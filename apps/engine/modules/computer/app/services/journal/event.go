@@ -9,9 +9,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // lifecycle is one call from its beginning to its end.
@@ -53,7 +54,7 @@ func (l lifecycle) entry(phase string, at time.Time, answer *document.Object, sa
 	if l.call.OperationID != "" || l.call.SubjectID != "" {
 		event = append(event, pair("execution", document.New(pair("operationRef", l.reference(l.call.OperationID)),
 			pair("subjectRef", l.reference(l.call.SubjectID)), pair("requestedAt", float64(l.began.UnixMilli())))))
-		if reason := answer.Text("nativeRefusalReason"); audit.NativeReason(reason) {
+		if reason := answer.Text("nativeRefusalReason"); process.NativeRefusalReason(reason).Valid() {
 			event = append(event, pair("reason", reason))
 		}
 	}
@@ -104,7 +105,7 @@ func target(from client.JournalTarget) *document.Object {
 // diagnosed is what the log keeps to explain a read that a path refused.
 func diagnosed(refusal *document.Object) []document.Pair {
 	stage, reason, binding := refusal.Text("stage"), refusal.Text("reason"), refusal.Text("diagnosticBinding")
-	if !response.Diagnostic(stage, reason) || !digest.Valid(binding) {
+	if !authority.SafeWorkspaceReadDiagnostic(stage, reason) || !digest.Valid(binding) {
 		return nil
 	}
 	return []document.Pair{pair("readDiagnostic", document.New(pair("stage", stage), pair("reason", reason))), pair("diagnosticBinding", binding)}

@@ -80,7 +80,7 @@ function inventory(directory, prefix = "") {
 
 // Owned processes as the kernel lists them, matched on the command line.
 export function countProcesses(pattern, table) {
-  const lines = table.split("\n").slice(1);
+  const lines = table.split("\n");
   return lines.filter((line) => line.length > 0 && pattern.test(line)).length;
 }
 
@@ -106,12 +106,13 @@ export function summarizeSamples(samples, intervalMs) {
     maxGapMs = Math.max(maxGapMs, Date.parse(samples[index].at) - idleFrom);
   }
   const counts = samples.map((sample) => sample.processes);
+  const measured = counts.filter(Number.isInteger);
   return {
     samples: samples.length,
     maxGapMs,
     processes: {
       first: counts[0] ?? null,
-      max: counts.length ? Math.max(...counts) : null,
+      max: measured.length ? Math.max(...measured) : null,
       last: counts.at(-1) ?? null,
     },
     errors: samples.filter((sample) => sample.error).length,

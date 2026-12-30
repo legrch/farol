@@ -78,12 +78,23 @@ func TestTheSchemaIsClosed(t *testing.T) {
 	}
 }
 
-func TestAnUnknownNativeReasonIsUnclassified(t *testing.T) {
+func TestNativeReasonStorage(t *testing.T) {
 	in := execution()
-	in["code"], in["outcome"], in["nativeRefusalReason"] = "PROCESS_NATIVE_REFUSED", "refused", "something else"
-	entry, ok := stored(t, in)
-	if !ok || *entry.NativeRefusalReason != "unclassified" {
-		t.Fatalf("%v", ok)
+	in["code"], in["outcome"] = "PROCESS_NATIVE_REFUSED", "refused"
+	for _, reason := range []string{
+		"admission_policy", "confinement_policy", "executable_integrity", "workspace_root_identity", "cwd_fence",
+		"directory_policy", "filesystem_policy", "runtime_integrity", "helper_preflight", "unclassified",
+		"", "future", "/private/path",
+	} {
+		want := reason
+		if reason == "" || reason == "future" || reason == "/private/path" {
+			want = "unclassified"
+		}
+		in["nativeRefusalReason"] = reason
+		entry, ok := stored(t, in)
+		if !ok || entry.NativeRefusalReason == nil || string(Marshal(*entry.NativeRefusalReason)) != `"`+want+`"` {
+			t.Errorf("stored reason for %q: %v", reason, entry.NativeRefusalReason)
+		}
 	}
 }
 
@@ -167,6 +178,33 @@ func TestTheActionsOfTheFullCheckAreStillRead(t *testing.T) {
 		in["kind"] = kind
 		if got, ok := stored(t, in); !ok || got.Kind != kind {
 			t.Error(kind, got, ok)
+		}
+	}
+}
+
+func TestReadDiagnosticPairs(t *testing.T) {
+	allowed := map[Diagnostic]bool{
+		{"policy", "policy_denied"}:          true,
+		{"root", "unsafe_root"}:              true,
+		{"root", "os_permission_denied"}:     true,
+		{"ancestor", "link_not_supported"}:   true,
+		{"ancestor", "os_permission_denied"}: true,
+		{"target", "link_not_supported"}:     true,
+		{"target", "hardlink_not_supported"}: true,
+		{"target", "os_permission_denied"}:   true,
+	}
+	for _, stage := range []string{"policy", "root", "ancestor", "target", "future", ""} {
+		for _, reason := range []string{"policy_denied", "unsafe_root", "os_permission_denied", "link_not_supported", "hardlink_not_supported", "future", "", "/private/path"} {
+			pair := Diagnostic{Stage: stage, Reason: reason}
+			got, ok := parseDiagnostic(Marshal(pair))
+			if ok != allowed[pair] || ok && got != pair {
+				t.Errorf("%+v: %v, %+v", pair, ok, got)
+			}
+		}
+	}
+	for _, raw := range []string{`{}`, `{"stage":"root"}`, `{"reason":"unsafe_root"}`, `{"stage":"root","reason":"unsafe_root","path":"x"}`, `{"stage":"root","reason":null}`} {
+		if _, ok := parseDiagnostic([]byte(raw)); ok {
+			t.Errorf("accepted %s", raw)
 		}
 	}
 }

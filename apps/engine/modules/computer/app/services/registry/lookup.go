@@ -3,6 +3,7 @@ package registry
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
 )
@@ -52,7 +53,7 @@ func (a *attempt) diagnostic(ctx context.Context) *document.Object {
 		return found(pair("lookup", data.Text("status")))
 	}
 	stage, reason := data.Text("stage"), data.Text("reason")
-	if !response.Diagnostic(stage, reason) {
+	if !authority.SafeWorkspaceReadDiagnostic(stage, reason) {
 		return unavailable
 	}
 	return found(pair("lookup", "found"), pair("subjectRequestId", subject),

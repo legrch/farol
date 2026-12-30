@@ -2,7 +2,6 @@ package audit
 
 import (
 	"encoding/json"
-	"slices"
 )
 
 const (
@@ -152,10 +151,7 @@ func executed(row object, raw json.RawMessage, said verdict, reason json.RawMess
 	row["timing"] = encoded(object{"requestedAt": in["requestedAt"], "startedAt": []byte("null"), "endedAt": []byte("null")})
 	row["exit"], row["executionFacts"] = []byte("null"), []byte("null")
 	if said.code == "PROCESS_NATIVE_REFUSED" && said.outcome == refused {
-		class, ok := text(reason)
-		if !ok || !slices.Contains(nativeReasons, class) {
-			class = "unclassified"
-		}
+		class, _ := nativeReason(reason)
 		row["nativeRefusalReason"] = Marshal(class)
 	}
 	return true

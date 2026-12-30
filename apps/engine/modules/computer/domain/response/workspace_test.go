@@ -57,7 +57,14 @@ func TestWorkspace(t *testing.T) {
 }
 
 func TestDiagnostic(t *testing.T) {
-	if !Diagnostic("policy", "policy_denied") || Diagnostic("policy", "unsafe_root") || Diagnostic("target", "unsafe_root") || Diagnostic("", "") {
-		t.Error("pairs")
+	digest := strings.Repeat("a", 64)
+	valid := `{"code":"WORKSPACE_PATH_REFUSED","source":"native-workspace","stage":"policy","reason":"policy_denied","diagnosticBinding":"` + digest + `"}`
+	if !diagnosed(decoded(t, valid)) {
+		t.Fatal("valid diagnostic refused")
+	}
+	for _, pair := range [][2]string{{"policy_denied", "unsafe_root"}, {"policy", "target"}, {"native-workspace", "other"}, {"WORKSPACE_PATH_REFUSED", "X"}, {digest, "invalid"}, {"policy_denied", ""}} {
+		if diagnosed(decoded(t, strings.Replace(valid, pair[0], pair[1], 1))) {
+			t.Errorf("accepted %v", pair)
+		}
 	}
 }
