@@ -123,7 +123,12 @@ async function parts(root: string, spawned: (client: Client) => void) {
     async start(
       executable: Readonly<{ path: string; sha256: string }>,
     ): Promise<string> {
-      await connectStandIn(call, { root, home: root, executable });
+      await connectStandIn(call, {
+        root,
+        home: root,
+        engine: binary,
+        executable,
+      });
       const { runtimeGeneration } = (await tunnel.observe({})).state;
       if (runtimeGeneration === undefined) throw new Error("no tunnel runs");
       await runtime.check(runtimeGeneration);

@@ -812,10 +812,9 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog-v31`. On
-30 December 2026 the four commands below passed for it on the owner's Mac outside any
-sandbox. `task dev:test:tools` did not reach the Shell: its stand-in connector is refused
-before that, and so it is at the previous record. The id stays until that journey passes.
+`macos-26A434-arm64-engine-watchdog-v31`. On
+30 December 2026 the four commands below and `task dev:test:tools` passed for it on the
+owner's Mac outside any sandbox.
 Image parents must belong to root or the current user. None may be world-writable.
 Only `/Applications` owned by root and group admin (UID 0, GID 80) may be
 group-writable. An administrator can already replace the app there. All parents

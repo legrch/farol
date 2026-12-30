@@ -210,8 +210,9 @@ export async function run(input: {
     // profile of its own, serves the state directory until the host runs.
     diagnostics.step("SETTINGS_CORE_START");
     const artifact = parseCoreArtifactDeclaration(input.artifact);
+    const engine = path.join(input.artifactRoot, artifact.binary.path);
     seed = await openSettingsCore({
-      executable: path.join(input.artifactRoot, artifact.binary.path),
+      executable: engine,
       buildId: artifact.build.buildId,
       stateDirectory: stateRoot,
       home,
@@ -413,16 +414,14 @@ export async function run(input: {
           {
             root: connection,
             home,
+            engine,
             executable: await standIn(connection, "publish();\n"),
           },
         );
         await host!.documents.refresh();
         const commands = await mcpCommands(connection);
         assert.equal(commands.length, 1);
-        const mcp = await configuredMcp(
-          commands[0]!,
-          path.join(input.artifactRoot, artifact.binary.path),
-        );
+        const mcp = await configuredMcp(commands[0]!, engine);
         return { launchFile: mcp.launchFile, mcp };
       },
     );
