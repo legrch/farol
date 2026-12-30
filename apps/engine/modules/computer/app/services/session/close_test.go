@@ -8,11 +8,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
-
-func sealOf(id string) authority.Participant { return authority.Participant{ParticipantID: id} }
 
 // The exact Close order: stop admission check, operation claim, negative
 // authority before any shutdown IO, renewal detach and join, endpoint close,

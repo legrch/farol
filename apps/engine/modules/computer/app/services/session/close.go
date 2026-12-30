@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
@@ -97,65 +96,4 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 // is an ordinary command.
 func (c CloseCommand) shaped() bool {
 	return c.Binding.Valid() && (c.OriginalStopParent == "" || wire.ValidID(c.OriginalStopParent))
-}
-
-// retire removes the files of a slot's closed endpoint where nothing reads them
-// again.
-func (s *Slot[A]) retire(clientGone bool) {
-	if clientGone && s.transport != nil {
-		s.transport.Retire()
-	}
-}
-
-// closeSlot retires the current slot. Negative authority precedes all
-// shutdown IO; the renewal is cancelled and joined before the endpoint closes.
-// retain releases a clean slot's participant for the next Open of the same
-// connector generation instead of revoking it; see Participant.
-func (s *Service[A]) closeSlot(ctx context.Context, originalStopParent string, retain bool) error {
-	slot := s.current
-	if slot == nil {
-		return nil
-	}
-	if slot.closing {
-		return slot.closeErr
-	}
-	slot.closing = true
-	slot.guard.Close() // Negative authority precedes all shutdown IO.
-	s.root.DetachRenewal(slot.attachment)
-	var failures []error
-	if slot.renewalCancel != nil {
-		slot.renewalCancel()
-		select {
-		case <-slot.renewalDone:
-		case <-ctx.Done():
-			failures = append(failures, ctx.Err())
-		}
-	}
-	if slot.startupUncertain {
-		failures = append(failures, s.unavailable())
-	}
-	if slot.transport != nil {
-		failures = append(failures, slot.transport.Close(ctx))
-	}
-	released := false
-	if slot.owner != nil {
-		switch {
-		case originalStopParent != "":
-			failures = append(failures, slot.owner.WithdrawOriginalStop(ctx, originalStopParent))
-		// Release only when every earlier close step acknowledged; otherwise
-		// the one durable revocation attempt below is kept, as before.
-		case retain && slot.participant != nil && errors.Join(failures...) == nil && slot.owner.Release(ctx) == nil:
-			released = true
-		default:
-			failures = append(failures, slot.owner.Withdraw(ctx))
-		}
-	}
-	slot.closeErr = errors.Join(failures...)
-	if slot.closeErr == nil {
-		s.current = nil
-		if released {
-			s.retained = slot.participant
-		}
-	}
-	return slot.closeErr
 }

@@ -4,16 +4,8 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 )
-
-func requireCalls(t *testing.T, got []string, want ...string) {
-	t.Helper()
-	if !slices.Equal(got, want) {
-		t.Fatalf("calls:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-	}
-}
 
 func TestShutdownCancelsTheLifetimeBeforeWaitingForTheAdmission(t *testing.T) {
 	h := newHarness(t)

@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"slices"
 	"time"
 )
 
@@ -27,24 +26,4 @@ func (s *Service[A]) OpenLimit(ctx context.Context, _ OpenLimitQuery) (*OpenLimi
 		return &OpenLimitResult{}, nil
 	}
 	return &OpenLimitResult{Reached: true, Until: s.reopens()}, nil
-}
-
-// reopens is when the oldest attempt of a spent window leaves it.
-func (s *Service[A]) reopens() time.Time {
-	return slices.MinFunc(s.recentOpens, time.Time.Compare).Add(OpenWindow)
-}
-
-// openAttemptAvailable forgets claimed attempts older than OpenWindow and
-// reports whether another fits. A clock that moved backwards keeps an attempt
-// (a negative age is inside the window), so it can only delay, never widen.
-func (s *Service[A]) openAttemptAvailable() bool {
-	now := s.clock.Now()
-	kept := s.recentOpens[:0]
-	for _, at := range s.recentOpens {
-		if now.Sub(at) < OpenWindow {
-			kept = append(kept, at)
-		}
-	}
-	s.recentOpens = kept
-	return len(kept) < OpenBurst
 }
