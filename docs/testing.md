@@ -213,11 +213,10 @@ that replaces the real first failure.
 ## Tests that need the Bash sandbox disabled
 
 `tests/integration/evidence-observe.test.mjs` observes real operating-system
-processes. Under the Bash sandbox it fails 3 of 5 — two time out after 30 s
-with `condition never reached`, and one reports an extra `PRODUCT_NOT_OBSERVED`
-reason — and passes all 5 in under four seconds without it. The same applies to
-any Electron or end-to-end run. The failures are an artifact of the sandbox,
-not of the code under test.
+processes in the cases that start one. Under the Bash sandbox `ps` is refused
+and those cases time out with `condition never reached`; the cases with a
+prepared list pass. The same applies to any Electron or end-to-end run. The
+failures are an artifact of the sandbox, not of the code under test.
 
 ## A new case is declared in the same commit that records it
 

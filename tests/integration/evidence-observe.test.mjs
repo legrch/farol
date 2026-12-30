@@ -68,6 +68,7 @@ describe("EV-03/EV-08 effect observer", () => {
     ["1 Farol", 1],
     ["1 launchd\n2 Farol", 1],
     ["1 Farol\n2 Farol (Renderer)\n", 2],
+    ["1 node tooling/evidence-observe.mjs --process Farol", 0],
   ])("counts matches in a headerless listing %s", (table, count) => {
     expect(countProcesses(/Farol/u, table)).toBe(count);
   });
