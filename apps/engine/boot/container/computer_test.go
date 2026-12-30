@@ -9,6 +9,7 @@ import (
 
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
@@ -29,7 +30,6 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	taskct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/admission"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
@@ -243,7 +243,7 @@ func TestStartupChecksOnlyTheOwnersRequiredForThisLaunch(t *testing.T) {
 		profile: new(profile.Qualified), store: new(accessrepo.Store), journal: new(chatrepo.Repository),
 		browser: new(exchange.Exchange), results: new(result.Native), chat: new(chatlifecycle.Service),
 		conversations: new(ChatIngress), ingress: new(ComputerIngress), connector: new(Connector),
-		liveTasks: new(registry.Service),
+		tabs: new(registry.Service),
 	}
 	if err := run.required(NativeLaunch{}); err != nil {
 		t.Fatal(err)

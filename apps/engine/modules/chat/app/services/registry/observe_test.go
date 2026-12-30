@@ -1,0 +1,61 @@
+package registry
+
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+)
+
+func TestObserveTakesOneFactAtATime(t *testing.T) {
+	w := opened(t)
+	id := w.admit()
+	observe := func(cmd ObserveCommand) Task {
+		t.Helper()
+		cmd.ID, cmd.TurnID = id, w.turnOf(id)
+		return *must[*ObserveResult](t)(w.s.Observe(background, cmd)).Task
+	}
+	failed, loaded := false, true
+	idle, running := conversation.ActivityIdle, conversation.ActivityRunning
+	if got := observe(ObserveCommand{Opened: &failed}).Lifecycle; got != conversation.Failed {
+		t.Fatal(got)
+	}
+	if got := observe(ObserveCommand{Opened: &loaded}).Lifecycle; got != conversation.Idle {
+		t.Fatal(got)
+	}
+	if got := observe(ObserveCommand{Activity: &running}).Lifecycle; got != conversation.Running {
+		t.Fatal(got)
+	}
+	if got := observe(ObserveCommand{Activity: &idle}).Lifecycle; got != conversation.TabCompleted {
+		t.Fatal(got)
+	}
+	summary := conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive}
+	if got := observe(ObserveCommand{Context: &summary}).Context; got != summary {
+		t.Fatal(got)
+	}
+	url := "https://chatgpt.com/c/1"
+	if got := observe(ObserveCommand{Conversation: &url}).ConversationURL; got != url {
+		t.Fatal(got)
+	}
+	none := ""
+	if got := observe(ObserveCommand{Conversation: &none}).ConversationURL; got != "" {
+		t.Fatal(got)
+	}
+	relative := "chatgpt.com/c/1"
+	turn := w.turnOf(id)
+	for _, cmd := range []ObserveCommand{{ID: id, TurnID: turn}, {ID: id, TurnID: turn, Opened: &loaded, Activity: &idle}, {ID: id, TurnID: turn, Conversation: &relative}} {
+		_, err := w.s.Observe(background, cmd)
+		refused(t, err, conversation.ErrValue)
+	}
+}
+
+func TestAFactTakesNoLease(t *testing.T) {
+	w := opened(t)
+	id := w.admit()
+	held := map[bool]int{}
+	w.disk.during = func() { held[w.lease.holding()]++ }
+	summary := conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive}
+	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: id, TurnID: w.turnOf(id), Context: &summary}))
+	if held[true] != 0 || held[false] != 1 {
+		t.Fatal(held)
+	}
+}

@@ -2,14 +2,11 @@ package container
 
 import (
 	"context"
-	"log"
-	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
@@ -34,7 +31,6 @@ import (
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
@@ -55,16 +51,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/signature"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
-	contextpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/continuity"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/process"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
-	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
@@ -72,6 +64,7 @@ import (
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
@@ -250,25 +243,6 @@ func (a *taskArea) codexRead() *selection.Service {
 		shared := a.sharedLifetime()
 		return NewCodexRead(a.lifetime, shared.Scratch(), NewTaskReads(a.owned.ingress.published, a.codexOf().read, shared.Open))
 	})
-}
-
-// liveTasks is the one owner of the live tasks of this run. It opens nothing
-// until the host calls task.registry.open; a launch without a state directory
-// gives it no repository, and that call is refused.
-func (a *taskArea) liveTasks(state func(func(string) error) error, buildID string, contexts *contextct.Contract) (*registry.Service, error) {
-	parts := registry.Dependencies{Clock: systemclock.System{}, IDs: id.Random{}, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: contextpeer.New(contexts)}
-	err := state(func(directory string) (err error) {
-		parts.Repository, err = registryrepo.New(filepath.Join(directory, "live-tasks"))
-		if err != nil {
-			return err
-		}
-		parts.Lease, err = lease.NewAdmission(directory, buildID)
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return registry.New(parts), nil
 }
 
 // NewCodexRead is the one selected read of a backend over the scratch of each

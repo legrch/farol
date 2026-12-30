@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ProductTaskSchema } from "../ipc/task/task";
 
 // The record shape `live-tasks.json` has on disk, as TypeScript reads it. The
-// Go registry (`apps/engine/modules/task/infra/repos/registry`) parses and writes the
+// Go registry (`apps/engine/modules/chat/infra/repos/registry`) parses and writes the
 // file; the desktop takes only the address rule from here, and its tests check the
 // file against the whole. The caller passes the task schema, the exported
 // `ProductTaskSchema`.

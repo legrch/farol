@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
@@ -24,7 +25,6 @@ import (
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/envelope"
@@ -167,8 +167,8 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		launch.CodexRead.Compose(func(read tasklaunch.Read) {
 			tasks.compose(r, read)
 		})
-		// wire: the owner of the live tasks. Nothing is opened until the host asks.
-		r.liveTasks, err = tasks.liveTasks(launch.State, r.buildID, r.contexts)
+		// wire: the owner of the ChatGPT tabs. Nothing is opened until the host asks.
+		r.tabs, err = tabs(launch.State, r.buildID, r.contexts)
 		if err != nil {
 			return err
 		}
@@ -215,8 +215,8 @@ func (r *nativeRuntime) release() error {
 		}),
 		// The contexts and the live tasks go once all work of the run is joined, and
 		// before the claim and the profile, which a successor takes first.
-		sealContexts(r.liveTasks),
-		desktoplifetime.Owned(r.liveTasks, func(s *registry.Service) error {
+		sealContexts(r.tabs),
+		desktoplifetime.Owned(r.tabs, func(s *registry.Service) error {
 			_, err := s.Close(context.Background(), registry.CloseCommand{})
 			return err
 		}),
@@ -260,7 +260,7 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 		return nil, err
 	}
 	// No context is written after this, or nothing is retired.
-	if _, err := r.liveTasks.SealContexts(ctx, registry.SealContextsCommand{}); err != nil {
+	if _, err := r.tabs.SealContexts(ctx, registry.SealContextsCommand{}); err != nil {
 		return nil, err
 	}
 	if _, err := r.chat.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {

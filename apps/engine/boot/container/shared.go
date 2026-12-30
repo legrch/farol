@@ -171,7 +171,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Session(r.fresh != nil, r.session),
 		bind.Route(r.codexRoute, claim),
 		bind.Model(r.modelRollback, claim),
-		bind.Registry(r.liveTasks),
+		bind.Registry(r.tabs),
 		bind.HandoffOwner(r.handoff.Owner()),
 		bind.Launch(r.launch.lifetime, r.launch.fence),
 		bind.Browse(SettingsReads(r.ingress.held, r.ingress.root)),

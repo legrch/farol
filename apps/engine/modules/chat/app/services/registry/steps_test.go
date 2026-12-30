@@ -1,0 +1,30 @@
+package registry
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+)
+
+func TestStepsJudgesOverTheCommittedTasksAndWritesNothing(t *testing.T) {
+	w := fresh(t)
+	w.disk.put(stored(record("a", conversation.Idle)))
+	query := StepsQuery{conversation.Command{Verb: conversation.CloseTask, Task: "a", Writable: true}}
+
+	// Before an open no task is held, and the command's own facts still refuse.
+	_, err := w.s.Steps(background, query)
+	refused(t, err, conversation.ErrMissing)
+	_, err = w.s.Steps(background, StepsQuery{conversation.Command{Verb: conversation.CloseTask, Task: "a", Closed: true}})
+	refused(t, err, conversation.ErrPending)
+	if w.disk.loads != 0 {
+		t.Fatal("a judgement touched the disk")
+	}
+
+	must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
+	result := must[*StepsResult](t)(w.s.Steps(background, query))
+	want := []conversation.Step{conversation.RemoveStep, conversation.ContextStep, conversation.RouteStep}
+	if !slices.Equal(result.Steps, want) || w.disk.saves != 0 {
+		t.Fatalf("%v, saves %d", result.Steps, w.disk.saves)
+	}
+}

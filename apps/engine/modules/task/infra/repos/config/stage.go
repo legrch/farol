@@ -7,8 +7,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	"github.com/legrch/farol/pkg/descriptor"
+	"github.com/legrch/farol/pkg/id"
 	"golang.org/x/sys/unix"
 )
 
