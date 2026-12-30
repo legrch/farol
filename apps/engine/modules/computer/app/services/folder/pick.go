@@ -36,7 +36,13 @@ func (s *Service) Pick(_ context.Context, command PickCommand) (*PickResult, err
 }
 
 // PickAnswer is what the native folder picker answered.
-type PickAnswer string
+type PickAnswer = rules.PickAnswer
+
+const (
+	PickChosen               = rules.PickChosen
+	PickCancelled            = rules.PickCancelled
+	pickInvalid   PickAnswer = "invalid"
+)
 
 // Picked is what the desktop measured at the pick. Root is canonical; it, the
 // label and the identity are set where the answer is chosen.
@@ -65,19 +71,10 @@ func (s *Service) take(id string) *Picked {
 	return &held.picked
 }
 
-const (
-	PickChosen    PickAnswer = "chosen"
-	PickCancelled PickAnswer = "cancelled"
-	pickInvalid   PickAnswer = "invalid"
-)
-
 // refusal is why a pick names no folder, empty when it does.
 func (p *Picked) refusal() string {
-	switch {
-	case p != nil && p.Answer == PickCancelled:
-		return rules.CodeCancelled
-	case p == nil || p.Answer != PickChosen || !authority.CanonicalPath(p.Root) || !rules.Measured(p.Identity):
+	if p == nil {
 		return rules.CodeSelection
 	}
-	return ""
+	return rules.PickRefusal(p.Answer, p.Root, p.Identity)
 }

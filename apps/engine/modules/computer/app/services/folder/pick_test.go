@@ -49,3 +49,10 @@ func TestWhatIsNoPick(t *testing.T) {
 		}
 	}
 }
+
+func TestANilPickIsNoSelection(t *testing.T) {
+	var none *Picked
+	if code := none.refusal(); code != rules.CodeSelection {
+		t.Fatal(code)
+	}
+}
