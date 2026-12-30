@@ -313,7 +313,7 @@ func TestCreateRefusesATaskThatAChatStartsMeanwhile(t *testing.T) {
 	e.onHead = func() {
 		i := task.Intent{OperationID: "chat", TaskID: "chat-task", Action: task.Create, Binding: e.grant.Selection.Binding(), Parent: task.Parent{ThreadID: "thread", TurnID: "turn"}, Digest: strings.Repeat("a", 64),
 			Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "chat-task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}}
-		if _, err := e.store.Admit(context.Background(), i, 0, task.Task{ID: i.TaskID, Binding: i.Binding, Parent: i.Parent, Lifecycle: task.Unknown, Admission: task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}}); err != nil {
+		if _, err := e.store.Admit(context.Background(), i, 0, task.Task{ID: i.TaskID, Binding: i.Binding, Parent: i.Parent, Admission: task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}, Run: task.Run{Lifecycle: task.Unknown}}); err != nil {
 			t.Error(err)
 		}
 	}

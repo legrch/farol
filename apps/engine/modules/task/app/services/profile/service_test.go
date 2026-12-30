@@ -412,9 +412,7 @@ func (f *selectorFixture) completed(t *testing.T) (string, *fixtureRoute) {
 
 func (f *selectorFixture) settle(route *fixtureRoute, turn capability.ProfileTurn) {
 	b := turn.Scope
-	route.state = &repo.Snapshot{Revision: 1, Task: task.Task{ID: b.TaskID, Binding: turn.Selection.Binding(), Parent: turn.Parent, DispatchID: "dispatch",
-		Lifecycle: task.Completed, Reference: task.Reference{ThreadID: "thread", TurnID: "provider-turn"},
-		Admission: task.ExecutionAdmission{State: task.AdmissionClosed, Binding: task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}}}
+	route.state = &repo.Snapshot{Revision: 1, Task: task.Task{ID: b.TaskID, Binding: turn.Selection.Binding(), Parent: turn.Parent, Admission: task.ExecutionAdmission{State: task.AdmissionClosed, Binding: task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}, Run: task.Run{DispatchID: "dispatch", Lifecycle: task.Completed, Reference: task.Reference{ThreadID: "thread", TurnID: "provider-turn"}}}}
 }
 
 func (f *selectorFixture) follow(handle string) (*ContinueResult, error) {
@@ -892,7 +890,7 @@ func dispatchFixture(t *testing.T, action task.Action) (*fixture, *fixtureRoute,
 	route.op = &repo.Operation{Intent: intent}
 	current := b
 	route.current = &current
-	route.state = &repo.Snapshot{Pending: intent.OperationID, Task: task.Task{ID: intent.TaskID, Binding: intent.Binding, Parent: intent.Parent, Reference: intent.Expected, Lifecycle: task.Running, Admission: task.ExecutionAdmission{Binding: intent.Admission, State: task.AdmissionActive}}}
+	route.state = &repo.Snapshot{Pending: intent.OperationID, Task: task.Task{ID: intent.TaskID, Binding: intent.Binding, Parent: intent.Parent, Admission: task.ExecutionAdmission{Binding: intent.Admission, State: task.AdmissionActive}, Run: task.Run{Reference: intent.Expected, Lifecycle: task.Running}}}
 	f.calls = nil
 	return f, route, intent
 }
@@ -1385,8 +1383,7 @@ func (f *handoffFixture) boundary(t *testing.T, action task.Action, change func(
 		route := f.routes[len(f.routes)-1]
 		op, current := repo.Operation{Intent: intent}, b
 		route.op, route.current = &op, &current
-		route.state = &repo.Snapshot{Pending: intent.OperationID, Task: task.Task{ID: intent.TaskID, Binding: intent.Binding, DispatchID: "dispatch", Reference: intent.Expected,
-			Lifecycle: task.Running, Admission: task.ExecutionAdmission{Binding: intent.Admission, State: state}}}
+		route.state = &repo.Snapshot{Pending: intent.OperationID, Task: task.Task{ID: intent.TaskID, Binding: intent.Binding, Admission: task.ExecutionAdmission{Binding: intent.Admission, State: state}, Run: task.Run{DispatchID: "dispatch", Reference: intent.Expected, Lifecycle: task.Running}}}
 		if change != nil {
 			change(route, &intent)
 		}

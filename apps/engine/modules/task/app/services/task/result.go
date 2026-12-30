@@ -21,9 +21,9 @@ func (s *Service) Result(ctx context.Context, req ResultQuery) (*ResultResult, e
 	if err != nil {
 		return nil, err
 	}
-	current := status.Task
+	current := status.Task.Run
 	if status.PendingOperationID != "" {
 		return nil, task.ErrUnknown
 	}
-	return &ResultResult{current.ID, current.DispatchID, current.Reference, current.Lifecycle, current.Result, current.Lifecycle.Terminal()}, nil
+	return &ResultResult{status.Task.ID, current.DispatchID, current.Reference, current.Lifecycle, current.Result, current.Lifecycle.Terminal()}, nil
 }
