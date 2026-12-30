@@ -47,6 +47,22 @@ func TestTheChosenCodexNeedsARouteAndACheckThatStands(t *testing.T) {
 	}
 }
 
+// A measurement counts only for the file it was made of.
+func TestTheChosenCodexIsUnmeasuredUntilItsFileIsHeld(t *testing.T) {
+	saved, want := savedCodex(t, `{}`, `{}`), Codex{ExecutablePath: "/c", ExecutableSHA256: "x"}
+	for name, held := range map[string]*Controls{"missing": nil, "another file": {ExecutableSHA256: "y"}} {
+		if got := Unmeasured(saved, held); got == nil || *got != want {
+			t.Error(name, got)
+		}
+	}
+	if got := Unmeasured(saved, &Controls{ExecutableSHA256: "x"}); got != nil {
+		t.Error("measured", got)
+	}
+	if got := Unmeasured(savedCodex(t, `null`, `{}`), nil); got != nil {
+		t.Error("none chosen", got)
+	}
+}
+
 func TestARecheckIsOfTheVerySavedCodex(t *testing.T) {
 	saved := savedCodex(t, `{}`, `{}`)
 	check := func() Checked {

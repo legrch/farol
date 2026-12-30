@@ -5,20 +5,20 @@ import (
 )
 
 // Reject irrelevant fields as well as crossed route evidence before any IO.
-func apply(q *turn.Queue, fixed turn.TurnBinding, c Change) (turn.Snapshot, error) {
+func apply(q *turn.Queue, fixed turn.TurnBinding, c change) (turn.Snapshot, error) {
 	i := fixed.Identity()
-	canonical := Change{Action: c.Action}
+	canonical := change{Action: c.Action}
 	switch c.Action {
-	case Enqueue:
-	case Accept, AwaitOwner:
+	case actionEnqueue:
+	case actionAccept, actionAwaitOwner:
 		canonical.Binding = c.Binding
-	case Delta:
+	case actionDelta:
 		canonical.Binding, canonical.Sequence = c.Binding, c.Sequence
-	case Acknowledge:
+	case actionAcknowledge:
 		canonical.ResultID = c.ResultID
-	case Settle:
+	case actionSettle:
 		canonical.Quiescence = c.Quiescence
-	case Release:
+	case actionRelease:
 		canonical.Reservation = c.Reservation
 	default:
 		return turn.Snapshot{}, Invalid
@@ -36,19 +36,19 @@ func apply(q *turn.Queue, fixed turn.TurnBinding, c Change) (turn.Snapshot, erro
 		return turn.Snapshot{}, Mismatch
 	}
 	switch c.Action {
-	case Enqueue:
+	case actionEnqueue:
 		return q.Enqueue(i)
-	case Accept:
+	case actionAccept:
 		return q.Accept(c.Binding)
-	case AwaitOwner:
+	case actionAwaitOwner:
 		return q.AwaitOwner(c.Binding)
-	case Delta:
+	case actionDelta:
 		return q.Delta(c.Binding, c.Sequence)
-	case Acknowledge:
+	case actionAcknowledge:
 		return q.Acknowledge(i, c.ResultID)
-	case Settle:
+	case actionSettle:
 		return q.Settle(c.Quiescence)
-	case Release:
+	case actionRelease:
 		if err := q.Release(c.Reservation); err != nil {
 			return turn.Snapshot{}, err
 		}

@@ -12,6 +12,13 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
+func (o *Observer) Read(ctx context.Context, request OutputCommand) (*OutputResult, error) {
+	if o == nil || o.service == nil || o.current == nil || o.workspace == nil && !o.service.intent.Seal.Full || ctx == nil {
+		return nil, fail("PROCESS_INPUT_INVALID", false)
+	}
+	return o.service.read(ctx, request, o.withCurrent)
+}
+
 // ObservationAuthority is an ordinary READ lifetime selected by trusted
 // composition, not a request. WithSnapshot must serialize current Computer and
 // admission owners (including withdrawal), call inspect exactly once with
@@ -63,13 +70,6 @@ func (s *Service) newObserver(current ObservationAuthority, workspace client.Obs
 		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	}
 	return &Observer{service: s, current: current, workspace: workspace, binding: binding, deadline: deadline}, nil
-}
-
-func (o *Observer) Read(ctx context.Context, request OutputCommand) (*OutputResult, error) {
-	if o == nil || o.service == nil || o.current == nil || o.workspace == nil && !o.service.intent.Seal.Full || ctx == nil {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
-	}
-	return o.service.read(ctx, request, o.withCurrent)
 }
 
 // observationGuard shares current READ policy between live and retained readers.

@@ -28,3 +28,11 @@ func (l Launches) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 	return connector.LaunchWithdrawal{Status: result.Status, Code: result.Code, Settled: result.Settled,
 		Drifts: result.Drifts, Vanished: result.Vanished, Withdrawn: result.Withdrawn}
 }
+
+// Admissions samples the desktop before the connector reservation.
+func Admissions(facts func() capability.ResumeFacts, busy func() bool) func() Facts {
+	return func() Facts {
+		held := facts()
+		return Facts{Closed: held.Closed, Connecting: busy()}
+	}
+}

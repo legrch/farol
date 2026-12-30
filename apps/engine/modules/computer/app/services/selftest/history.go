@@ -8,6 +8,48 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
+// Markers lists the workspace's markers under the slot's read lease.
+func (c Connector) Markers(ctx context.Context, workspace string) ([]selftest.MarkerHistoryEntry, error) {
+	if !c.joined() || !c.present() {
+		return nil, c.invalid()
+	}
+	owner := c.scratch()
+	return owner.Service.listMarkers(ctx, workspace, owner.Repository, c.access())
+}
+
+// History lists the workspace's durable parents under the slot's read lease.
+func (c Connector) History(ctx context.Context, workspace string) ([]selftest.HistoryEntry, error) {
+	if !c.joined() || !c.present() {
+		return nil, c.invalid()
+	}
+	owner := c.scratch()
+	return owner.Service.listHistory(ctx, workspace, owner.Repository, c.access())
+}
+
+// Observe reads the durable parent of binding under the slot's read lease.
+func (c Connector) Observe(ctx context.Context, binding mutation.SelfTestBinding) (selftest.Report, error) {
+	if !c.joined() || !c.present() {
+		return selftest.Report{Status: "unknown"}, c.invalid()
+	}
+	owner := c.scratch()
+	return owner.Service.observeParent(ctx, binding, owner.Repository, c.access())
+}
+
+// access is the observations' access over the slot: the slot as it is now,
+// its read lease and the root's identity.
+func (c Connector) access() historyAccess {
+	return historyAccess{Owner: c.Identity(),
+		Confirm: c.confirm,
+		Guard: func(ctx context.Context) (disclosure, error) {
+			observation, err := c.Files.Disclosure(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return observation.WithMutationObservation, nil
+		},
+		Invalid: c.invalid, Unavailable: c.unavailable}
+}
+
 // disclosure runs fn under the current read lease of the mutation of an
 // identity in a workspace at a path, and refuses when that lease does not
 // cover it.

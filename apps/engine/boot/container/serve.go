@@ -5,26 +5,13 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
-	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
-	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
-	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
-	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/envelope"
@@ -35,7 +22,7 @@ import (
 // NewNativeRuntime composes the native application of one checked launch over
 // its qualified profile, under the build that runs it. A failed composition
 // closes everything it built.
-func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation, buildID string) (*nativeRuntime, error) {
+func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation, buildID string) (*container, error) {
 	if err := launch.Check(ctx, generation, envelope.ValidID); err != nil {
 		return nil, err
 	}
@@ -46,7 +33,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaun
 	if err != nil {
 		return nil, err
 	}
-	runtime := &nativeRuntime{buildID: buildID, owners: owners{profile: qualified}, lifetime: desktoplifetime.NewLifetime(ctx)}
+	runtime := &container{buildID: buildID, profile: qualified, lifetime: desktoplifetime.NewLifetime(ctx)}
 	if err := runtime.start(ctx, launch, generation); err != nil {
 		return nil, errors.Join(err, runtime.Close())
 	}
@@ -57,7 +44,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaun
 // resource, verifies, wires, starts work or connects two parts; what a step
 // opened is in owners before the next step that can fail. The areas exist only
 // while this runs.
-func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) error {
+func (r *container) start(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) error {
 	// wire: the owners of the launch root that the connector and the context
 	// owner share.
 	err := launch.State(r.openLaunchRoot)
@@ -65,7 +52,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		return err
 	}
 	// wire: the context of task conversations, which a connector start asks too.
-	r.contexts, err = Contexts(launch.State, r.launch.fences)
+	r.chat().contexts, err = Contexts(launch.State, r.launch.fences)
 	if err != nil {
 		return err
 	}
@@ -73,11 +60,11 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	// before anything below creates a thing, and holds it until all of it ran.
 	return r.begin(ctx, lifecyclesvc.BeginCommand{Fresh: launch.Fresh(), Drained: launch.PreviousHostDrainConfirmed}, func(ctx context.Context) error {
 		lifetime := r.lifetime.Context()
-		stores := &storageArea{buildID: r.buildID, generation: generation, launch: launch, owned: &r.owners}
+		stores := &storageArea{buildID: r.buildID, generation: generation, launch: launch, owned: r}
 		chats := newChat(lifetime, r, stores)
 		computers := newComputer(lifetime, stores)
 		settings := computers.settings()
-		tasks := newTask(lifetime, &r.owners)
+		tasks := newTask(lifetime, r)
 
 		// verify: the profile roots.
 		stores.computer, stores.chat, err = r.profile.Roots()
@@ -85,7 +72,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// open: the Access Store.
-		r.store, err = accessrepo.OpenMode(ctx, launch.StoreMode, stores.computer.Path, stores.binding(), accessrepo.Clock{})
+		r.computer().store, err = accessrepo.OpenMode(ctx, launch.StoreMode, stores.computer.Path, stores.binding(), accessrepo.Clock{})
 		if err != nil {
 			return err
 		}
@@ -95,7 +82,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// wire: the close of a fresh session.
-		r.session = chats.session()
+		r.chat().session = chats.session()
 		// open: the Chat journal, over its handoff when this launch has one.
 		err = stores.openJournal(ctx, chats)
 		if err != nil {
@@ -106,7 +93,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// wire: the browser exchange and Chat's browser over it.
-		r.browser, err = chats.exchange()
+		r.chat().browser, err = chats.exchange()
 		if err != nil {
 			return err
 		}
@@ -115,17 +102,17 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// open: the result store.
-		r.results, err = chats.openResults(ctx)
+		r.chat().results, err = chats.openResults(ctx)
 		if err != nil {
 			return err
 		}
 		// start: the Chat lifecycle, which opens its journal.
-		r.chat, err = chats.startLifecycle(ctx, physical)
+		r.chat().lifecycle, err = chats.startLifecycle(ctx, physical)
 		if err != nil {
 			return err
 		}
 		// wire: the live turns.
-		r.conversations, err = chats.conversations()
+		r.chat().conversations, err = chats.conversations()
 		if err != nil {
 			return err
 		}
@@ -135,20 +122,20 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// wire: Computer's ingress and connector, and the facts the desktop pushes.
-		r.desktopFacts, r.slot = newAdmissions()
-		r.ingress, err = computers.ingress()
+		r.computer().desktopFacts, r.computer().slot = newAdmissions()
+		r.computer().ingress, err = computers.ingress()
 		if err != nil {
 			return err
 		}
-		computers.confirmations = settingssvc.Confirmations{Settings: func() *settingssvc.Service { return r.settings }, Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldChange(ctx) }, Now: time.Now}
-		r.connector, err = computers.connector()
+		computers.confirmations = settingssvc.Confirmations{Settings: func() *settingssvc.Service { return r.computer().settings }, Hold: func(ctx context.Context) (func(), bool) { return r.computer().reserving.HoldChange(ctx) }, Now: time.Now}
+		r.computer().connector, err = computers.connector()
 		if err != nil {
 			return err
 		}
 		// connect: the Stop owner, and Chat shared with the
 		// read intents.
-		r.ingress.stopOwner = computers.stopOwner()
-		err = ShareChat(r.conversations, r.ingress.held, r.ingress.intents)
+		r.computer().ingress.stopOwner = computers.stopOwner()
+		err = ShareChat(r.chat().conversations, r.computer().ingress.held, r.computer().ingress.intents)
 		if err != nil {
 			return err
 		}
@@ -168,7 +155,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			tasks.compose(r, read)
 		})
 		// wire: the owner of the ChatGPT tabs. Nothing is opened until the host asks.
-		r.tabs, err = tabs(launch.State, r.buildID, r.contexts)
+		r.chat().tabs, err = tabs(launch.State, r.buildID, r.chat().contexts)
 		if err != nil {
 			return err
 		}
@@ -185,147 +172,10 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	})
 }
 
-// Close releases only this lifetime's descriptors once. It neither unlinks a
-// journal claim nor qualifies clean retirement. EOF/exit alone cannot authorize
-// reopen, admission restoration, a new root or recovery of an unknown publication.
-// Previous-session successors retain their receipt/ACK/terminal requirements.
-// Fresh admission qualifies new owners separately and never reopens this session.
-// The order spans Task, Computer and Chat, so it stays with the runtime.
-func (r *nativeRuntime) Close() error { return desktoplifetime.Owned(r, (*nativeRuntime).release)() }
-
-func (r *nativeRuntime) release() error {
-	closed := r.lifetime.Close(
-		func() error { r.historyAuthority.Close(); return nil },
-		r.lifetime.Cancel,
-		// Nothing is started or checked by itself any more.
-		desktoplifetime.Owned(r.folderAdmissions.Guide, sealGuide),
-		desktoplifetime.Owned(r.connection, closeConnection),
-		desktoplifetime.Owned(r.folderAdmissions.Guide, closeGuide),
-		desktoplifetime.Owned(r.settings, settingssvc.RetireSettings),
-		// Close admission under the ledger lock before joining native and terminal work.
-		desktoplifetime.Owned(r.mutations, (*writeOwner).StopSelfTest),
-		desktoplifetime.Owned(r.stageOwner, (*stageinfra.Owner).Close),
-		desktoplifetime.Owned(r.mutations, (*writeOwner).JoinSelfTest),
-		r.withdrawAndCloseRead,
-		desktoplifetime.Owned(r.connector, (*Connector).Shutdown),
-		desktoplifetime.Owned(r.mutations, (*writeOwner).JoinCollectors),
-		desktoplifetime.Owned(r.chat, func(s *chatlifecycle.Service) error {
-			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
-			return err
-		}),
-		// The contexts and the live tasks go once all work of the run is joined, and
-		// before the claim and the profile, which a successor takes first.
-		sealContexts(r.tabs),
-		desktoplifetime.Owned(r.tabs, func(s *registry.Service) error {
-			_, err := s.Close(context.Background(), registry.CloseCommand{})
-			return err
-		}),
-		desktoplifetime.Owned(r.results, (*result.Native).Close),
-		desktoplifetime.Owned(r.journal, (*chatrepo.Repository).Close),
-		r.handOver,
-		desktoplifetime.Owned(r.profile, (*profile.Qualified).Close),
-	)
-	// Last: how the stop the closing flush began ended.
-	_ = desktoplifetime.Owned(r.connector, func(c *Connector) error { c.Stopped(closed); return nil })()
-	return closed
-}
-
-// freezeForRetirement joins and freezes every owner of this runtime, in the one
-// order retirement and a fresh-session close share, and returns Chat's clean
-// retirement. The order spans Task, Computer and Chat, so it stays with the
-// runtime lifetime. The first failed step ends it.
-func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
-	// Task's original selected read/client and every read handler must be
-	// joined before Chat retirement can snapshot or publish any receipt.
-	if err := r.closeOwnWork(); err != nil {
-		return nil, err
-	}
-	// Join all original publication/admission IO, then permanently close that
-	// existing owner before any retirement snapshot. Later negative withdrawal
-	// for the Settings pump remains possible, never publication.
-	if err := r.ingress.freezeForRetirement(ctx); err != nil {
-		return nil, err
-	}
-	// Close the reader before any retirement IO. This releases its gate before
-	// Capture takes the handoff gate; no reverse lock ordering.
-	r.historyAuthority.Close()
-	if _, err := r.settingsDelivery.FreezeForRetirement(ctx, delivery.FreezeForRetirementCommand{}); err != nil {
-		return nil, err
-	}
-	commands := r.connector.Commands()
-	if err := commands.DrainProcesses(ctx); err != nil {
-		return nil, err
-	}
-	if err := r.mutations.Retire(); err != nil {
-		return nil, err
-	}
-	// No context is written after this, or nothing is retired.
-	if _, err := r.tabs.SealContexts(ctx, registry.SealContextsCommand{}); err != nil {
-		return nil, err
-	}
-	if _, err := r.chat.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
-		return nil, err
-	}
-	retired, err := chatlifecycle.Retire(ctx, r.chat)
-	if err != nil {
-		return nil, err
-	}
-	if err := r.browser.QuiescePolling(); err != nil {
-		return nil, err
-	}
-	retireDocument := desktoplifetime.Owned(r.settings, settingssvc.RetireSettings)
-	if err := retireDocument(); err != nil {
-		return nil, err
-	}
-	return retired, nil
-}
-
-// withdrawAndCloseRead ends the access of a closing run before it waits for the
-// selected Codex read. The changes of the handoff end first, for what they came
-// to is recorded under the publication.
-func (r *nativeRuntime) withdrawAndCloseRead() error {
-	r.handoff.Settle(context.Background())
-	withdrawn := desktoplifetime.Owned(r.ingress, func(s *ComputerIngress) error {
-		_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
-		return err
-	})()
-	return errors.Join(withdrawn, r.closeCodexRead())
-}
-
-// closeOwnWork ends the selected Codex read and then what Farol does by itself
-// with the connection and with the settings, before anything a start or a
-// publication would write to is frozen.
-func (r *nativeRuntime) closeOwnWork() error {
-	if err := r.closeCodexRead(); err != nil {
-		return err
-	}
-	err := errors.Join(
-		desktoplifetime.Owned(r.folderAdmissions.Guide, sealGuide)(),
-		desktoplifetime.Owned(r.connection, closeConnection)(),
-		desktoplifetime.Owned(r.folderAdmissions.Guide, closeGuide)(),
-	)
-	if err != nil {
-		return err
-	}
-	return desktoplifetime.Owned(r.settings, settingssvc.StopOwnWork)()
-}
-
 // settleStop releases the original Stop an earlier run left unfinished. The
 // store it asks is opened by the start this is asked after.
-func (r *nativeRuntime) settleStop(ctx context.Context, proven bool) (bool, error) {
-	return r.store.SettleInheritedStop(ctx, proven)
-}
-
-// releaseStore ends the tunnel client of this run and only then lets go of the
-// profile's store, which the next core takes before it settles what this one
-// left unknown. Where the client's end is not confirmed the store stays held
-// until this process ends, which also closes the pipe of the client's anchor.
-func (r *nativeRuntime) releaseStore() error {
-	err := desktoplifetime.Owned(r.tunnel, closeTunnel)()
-	if err != nil {
-		return err
-	}
-	return desktoplifetime.Owned(r.store, (*accessrepo.Store).Close)()
+func (r *container) settleStop(ctx context.Context, proven bool) (bool, error) {
+	return r.computer().store.SettleInheritedStop(ctx, proven)
 }
 
 // A relaunch starts an engine while the one before still ends.
@@ -343,7 +193,7 @@ const another = "another Farol is running with this profile"
 // start holds the launch root alone while it runs, and the predecessor needs
 // that root to confirm its halt: waiting for the store while holding it would
 // have each wait for the other.
-func (r *nativeRuntime) begin(ctx context.Context, earlier lifecyclesvc.BeginCommand, start func(context.Context) error) error {
+func (r *container) begin(ctx context.Context, earlier lifecyclesvc.BeginCommand, start func(context.Context) error) error {
 	computer, _, err := r.profile.Roots()
 	if err != nil {
 		return err
@@ -355,39 +205,4 @@ func (r *nativeRuntime) begin(ctx context.Context, earlier lifecyclesvc.BeginCom
 	}
 	_, err = lifecyclesvc.Starting(r.launch.lifetime, start, r.settleStop).Begin(ctx, earlier)
 	return descriptor.HeldBy(err, another)
-}
-
-// handOver gives up what a successor asks for, in the order it asks. It waits at
-// the store first, so all that was given up before the store is free when it
-// gets there. Then it claims Chat's root, then the settings mutations.
-func (r *nativeRuntime) handOver() error {
-	return errors.Join(
-		r.releaseStore(),
-		desktoplifetime.Owned(r.handoffRepo, (*handoffrepo.Repository).Close)(),
-		desktoplifetime.Owned(r.fresh, (*fresh.Session).Close)(),
-		desktoplifetime.Owned(r.mutationStore, (*mutationrepo.Repository).Close)(),
-	)
-}
-
-func sealGuide(s *guidesvc.Service) error {
-	_, err := s.Close(context.Background(), guidesvc.CloseCommand{SealOnly: true})
-	return err
-}
-
-func closeGuide(s *guidesvc.Service) error {
-	_, err := s.Close(context.Background(), guidesvc.CloseCommand{})
-	return err
-}
-
-// closeConnection ends what Farol does by itself with the connection. It stops
-// no connector: the tunnel ends with its own owner.
-func closeConnection(s *connectionsvc.Service) error {
-	_, err := s.Close(context.Background(), connectionsvc.CloseCommand{})
-	return err
-}
-
-// closeTunnel ends the tunnel client and joins its calls.
-func closeTunnel(s *tunnelsvc.Service) error {
-	_, err := s.Close(context.Background(), tunnelsvc.CloseCommand{})
-	return err
 }

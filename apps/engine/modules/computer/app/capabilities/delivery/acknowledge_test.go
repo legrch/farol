@@ -20,7 +20,7 @@ func TestDeliveryACKRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.store.snapshot.Pending = nil
-		if err := f.ack(out.Offer.ReceiptID, out.Offer.Pending); !errors.Is(err, ErrConflict) {
+		if err := f.ack(out.Offer.ReceiptID, out.Offer.Pending); !errors.Is(err, errConflict) {
 			t.Fatal(err)
 		}
 	})
@@ -31,12 +31,12 @@ func TestDeliveryACKRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.store.saveHook = func(context.Context, Change) (SaveResult, error) { return SaveResult{Publication: NotWritten}, nil }
-		if err := f.ack(out.Offer.ReceiptID, out.Offer.Pending); !errors.Is(err, ErrNotWritten) {
+		if err := f.ack(out.Offer.ReceiptID, out.Offer.Pending); !errors.Is(err, errNotWritten) {
 			t.Fatal(err)
 		}
 		f.store.saveHook = nil
 		saves := f.store.saves
-		if err := f.ack(out.Offer.ReceiptID, out.Offer.Pending); !errors.Is(err, ErrNotWritten) || f.store.saves != saves {
+		if err := f.ack(out.Offer.ReceiptID, out.Offer.Pending); !errors.Is(err, errNotWritten) || f.store.saves != saves {
 			t.Fatal("refused ACK was retried", err)
 		}
 	})

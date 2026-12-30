@@ -32,7 +32,7 @@ func TestCommitInstallsOrMarksTheRootUnknown(t *testing.T) {
 		edit(h.svc)
 		installed := false
 		_, err := (committing{root: h.svc, install: func() { installed = true }}).Commit(context.Background(), CommitCommand{Fence: fence, Activate: true})
-		if !errors.Is(err, ErrCrossed) || installed || !h.svc.unknown || h.svc.activation.Revision < fence {
+		if !errors.Is(err, errCrossed) || installed || !h.svc.unknown || h.svc.activation.Revision < fence {
 			t.Fatal(name, err, installed)
 		}
 		if mutexHeld(&h.fence) || mutexHeld(&h.state) {
@@ -53,7 +53,7 @@ func TestCommitRefusesRevisionZeroOnAFreshService(t *testing.T) {
 	installed := false
 	_, err := (committing{root: h.svc, install: func() { installed = true }}).Commit(context.Background(), CommitCommand{Fence: 0, Activate: true})
 	active, _ := h.svc.Active(context.Background(), ActiveQuery{Fence: 0})
-	if !errors.Is(err, ErrCrossed) || installed || active.Active || h.svc.activation.Active || !h.svc.unknown || h.svc.activation.Revision != 0 {
+	if !errors.Is(err, errCrossed) || installed || active.Active || h.svc.activation.Active || !h.svc.unknown || h.svc.activation.Revision != 0 {
 		t.Fatal("revision zero committed", err, installed, active.Active)
 	}
 }

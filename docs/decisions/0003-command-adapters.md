@@ -9,7 +9,7 @@ Amends: [ADR-0002](0002-uniform-names-tests-composition.md) (the import rule for
 ## Context
 
 The table lists the command families of the day of this decision, without the
-maintenance commands that were deleted on 2026-12-30; `boot/boot.go` holds the
+maintenance commands that were deleted on 2026-12-30; `boot/commands.go` holds the
 current table. The original adapters accounted for about 7,000 lines in 44 boot
 files. They have no desktop methods, so
 ADR-0002 decision 5 (`modules/<module>/desktop/<feature>`) gives them no home,
@@ -106,7 +106,7 @@ func New(commands ...Command) (Table, error)
 func (t Table) Dispatch(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) (code int, found bool)
 ```
 
-`Run` has the exact signature `boot.Run` hands on. `New` refuses an empty
+`Run` has the exact signature `boot.App.Run` hands on. `New` refuses an empty
 name, a duplicate name and a missing entry. `Dispatch` matches `args[0]`
 exactly, passes `args[1:]` itself (no copy, no edit) and the caller's stream
 values untouched (an `*os.File` stays an `*os.File`), returns the command's code
@@ -114,7 +114,7 @@ unchanged, and returns `(0, false)` for no match or no arguments. Two things sta
 Farol's. `deferred` in `boot` registers a module's constructor so that its
 dependencies are built only when its command runs. `Dispatch` of
 `computer/command/launch`, which owns the `serve` the usage line names, is what
-`boot.Run` calls: it dispatches, and answers no match with the usage line on
+`boot.App.Run` calls: it dispatches, and answers no match with the usage line on
 diagnostics and exit 2; `boot` holds no such condition (`GO_BOOT_LOGIC`). `serve` is a table entry too, owned by
 `computer/command/launch`, which parses and checks the trusted launch and
 receives the Task read decode, the Shell metadata decode and the server from
@@ -167,12 +167,12 @@ crossed acknowledgement) are tested separately from successful output.
 
 ### 7. Packages and what is true at merge
 
-| PR     | Content                                                                                                                                   | True at merge                                                                                                                                                                                                                                                                                    |
-| ------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 0      | This record; `cli.Command` and `cli.Table`; `boot/application.go` as one table calling today's functions; checker rules; characterization | Every command behaves byte-identically; `tests/integration/command` drives `boot.Run` and pins dispatch, exit codes and bytes on inputs refused before any effect. The literal `"publish-installed-slot-binding"` stays in `boot/application.go` for `tests/e2e/lib/owner-beta-update-pair.mjs`. |
-| R1     | Desktop launcher moves to `release/command/launcher`                                                                                      | The launcher still exits as before with untouched `*os.File` streams; the manifests are updated.                                                                                                                                                                                                 |
-| R2, R3 | Install family, then release helper                                                                                                       | Source-bound manifests and the owner-beta pair point at the new owner in the same pull request; one-attempt semantics and codes unchanged.                                                                                                                                                       |
-| C1     | Terminal recording                                                                                                                        | The terminal command retains its per-command contract.                                                                                                                                                                                                                                           |
+| PR     | Content                                                                                                                                   | True at merge                                                                                                                                                                                                                                                                                        |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | This record; `cli.Command` and `cli.Table`; `boot/application.go` as one table calling today's functions; checker rules; characterization | Every command behaves byte-identically; `tests/integration/command` drives `boot.App.Run` and pins dispatch, exit codes and bytes on inputs refused before any effect. The literal `"publish-installed-slot-binding"` stays in `boot/application.go` for `tests/e2e/lib/owner-beta-update-pair.mjs`. |
+| R1     | Desktop launcher moves to `release/command/launcher`                                                                                      | The launcher still exits as before with untouched `*os.File` streams; the manifests are updated.                                                                                                                                                                                                     |
+| R2, R3 | Install family, then release helper                                                                                                       | Source-bound manifests and the owner-beta pair point at the new owner in the same pull request; one-attempt semantics and codes unchanged.                                                                                                                                                           |
+| C1     | Terminal recording                                                                                                                        | The terminal command retains its per-command contract.                                                                                                                                                                                                                                               |
 
 No pull request changes an exit code, byte or deadline. A defect found during a
 move gets its own fix pull request with a failing test first. The shared table has one integrator.
@@ -205,12 +205,12 @@ Each allowance and refusal has a positive and a negative fixture in
 ## Consequences
 
 - Each family leaves `boot` with zero analyzer rows for its new files, its
-  per-command contract proven, and `boot/boot.go` holds one registration
+  per-command contract proven, and `boot/commands.go` holds one registration
   table.
 - `netgex/command` holds one public type pair and a reader-visible table; it
   imports only the standard library.
 - The characterization lives in `tests/integration/command` and drives only the
-  exported `boot.Run`, so `boot` gains no test file and no baseline row; a
+  exported `boot.App.Run`, so `boot` gains no test file and no baseline row; a
   family pull request keeps its rows there until its adapter has its own tests.
 - Whole-command witnesses that drive the real `cmd/farol` entry for inherited
   descriptors move to `tests/` with an explicit repository-root fixture; the

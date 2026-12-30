@@ -8,17 +8,48 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
+// AuditCommand holds only an already projected excerpt, never the original input.
+// Its zero value represents unavailable data rather than an unfiltered command.
+type AuditCommand struct{ excerpt processdomain.AuditExcerpt }
+
+// ProjectAuditWithCommand combines a pre-filtered command with complete terminal
+// streams. It deliberately ignores AuditInput.Command so raw input need not survive
+// until the process exits.
+func ProjectAuditWithCommand(in AuditInput, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) processdomain.AuditDetails {
+	commandExcerpt := command.excerpt
+	if commandExcerpt.State == "" {
+		commandExcerpt = empty("unavailable", "filter_unavailable")
+	}
+	var details processdomain.AuditDetails
+	capture := output.Capture{
+		Stdout: in.Stdout, Stderr: in.Stderr,
+		OutputDrained: in.OutputDrained, OutputLimited: in.OutputLimited,
+		StdoutOffset: in.StdoutOffset, StderrOffset: in.StderrOffset,
+		StdoutNext: in.StdoutNext, StderrNext: in.StderrNext,
+		StdoutBytes: in.StdoutBytes, StderrBytes: in.StderrBytes,
+	}
+	if !capture.Complete() {
+		details = processdomain.AuditDetails{Command: commandExcerpt, Stdout: empty("unavailable", "source_incomplete"), Stderr: empty("unavailable", "source_incomplete")}
+	} else {
+		details = processdomain.AuditDetails{Command: commandExcerpt, Stdout: cleanBytes(in.Stdout, filter), Stderr: cleanBytes(in.Stderr, filter)}
+	}
+	if !fits(details, codec) {
+		details = output.WithoutStreams(details)
+		if !fits(details, codec) {
+			details = output.WithoutCommand(details)
+		}
+	}
+	return details
+}
+
 type AuditScalarFilter func(string) (string, error)
+
 type AuditInput struct {
 	Command                                                                      string
 	Stdout, Stderr                                                               []byte
 	OutputDrained, OutputLimited                                                 bool
 	StdoutOffset, StderrOffset, StdoutNext, StderrNext, StdoutBytes, StderrBytes uint64
 }
-
-// AuditCommand holds only an already projected excerpt, never the original input.
-// Its zero value represents unavailable data rather than an unfiltered command.
-type AuditCommand struct{ excerpt processdomain.AuditExcerpt }
 
 // ProjectAuditCommand runs while the original request is available. Retaining the
 // result does not retain command input, stdin or environment values.
@@ -58,36 +89,6 @@ func cleanBytes(value []byte, filter AuditScalarFilter) processdomain.AuditExcer
 // Unknown or incomplete capture never exposes a prefix or fallback error text.
 func ProjectAudit(in AuditInput, filter AuditScalarFilter, codec client.AuditCodec) processdomain.AuditDetails {
 	return ProjectAuditWithCommand(in, ProjectAuditCommand(in.Command, filter), filter, codec)
-}
-
-// ProjectAuditWithCommand combines a pre-filtered command with complete terminal
-// streams. It deliberately ignores AuditInput.Command so raw input need not survive
-// until the process exits.
-func ProjectAuditWithCommand(in AuditInput, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) processdomain.AuditDetails {
-	commandExcerpt := command.excerpt
-	if commandExcerpt.State == "" {
-		commandExcerpt = empty("unavailable", "filter_unavailable")
-	}
-	var details processdomain.AuditDetails
-	capture := output.Capture{
-		Stdout: in.Stdout, Stderr: in.Stderr,
-		OutputDrained: in.OutputDrained, OutputLimited: in.OutputLimited,
-		StdoutOffset: in.StdoutOffset, StderrOffset: in.StderrOffset,
-		StdoutNext: in.StdoutNext, StderrNext: in.StderrNext,
-		StdoutBytes: in.StdoutBytes, StderrBytes: in.StderrBytes,
-	}
-	if !capture.Complete() {
-		details = processdomain.AuditDetails{Command: commandExcerpt, Stdout: empty("unavailable", "source_incomplete"), Stderr: empty("unavailable", "source_incomplete")}
-	} else {
-		details = processdomain.AuditDetails{Command: commandExcerpt, Stdout: cleanBytes(in.Stdout, filter), Stderr: cleanBytes(in.Stderr, filter)}
-	}
-	if !fits(details, codec) {
-		details = output.WithoutStreams(details)
-		if !fits(details, codec) {
-			details = output.WithoutCommand(details)
-		}
-	}
-	return details
 }
 
 // An entry nobody can measure is over the limit.

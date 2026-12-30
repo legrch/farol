@@ -43,7 +43,7 @@ func validObservation(o *Observation, handle string, w Window) bool {
 		o.StdoutOffset != process.Position(w.StdoutOffset, o.StdoutDropped, o.StdoutBytes, w.Tail) ||
 		o.StderrOffset != process.Position(w.StderrOffset, o.StderrDropped, o.StderrBytes, w.Tail) ||
 		o.StdoutBytes > MaximumOutput || o.StderrBytes > MaximumOutput || o.StdoutBytes+o.StderrBytes > MaximumOutput ||
-		len(o.Stdout) > WindowBytes || len(o.Stderr) > WindowBytes || o.StdoutNext != o.StdoutOffset+uint64(len(o.Stdout)) || o.StderrNext != o.StderrOffset+uint64(len(o.Stderr)) ||
+		len(o.Stdout) > windowBytes || len(o.Stderr) > windowBytes || o.StdoutNext != o.StdoutOffset+uint64(len(o.Stdout)) || o.StderrNext != o.StderrOffset+uint64(len(o.Stderr)) ||
 		o.StdoutNext > o.StdoutBytes || o.StderrNext > o.StderrBytes {
 		return false
 	}

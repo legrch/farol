@@ -8,16 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// BoundRun checks admission and releases an unused run against one service.
-type BoundRun struct {
-	service *Service
-	run     *Run
-}
-
-func ForRun(v *Service, run *Run) BoundRun {
-	return BoundRun{service: v, run: run}
-}
-
 // OwnsQuery asks whether the bound run owns admission now.
 type OwnsQuery struct{}
 
@@ -31,6 +21,16 @@ type OwnsResult struct{ Owns bool }
 func (on BoundRun) Owns(_ context.Context, _ OwnsQuery) (*OwnsResult, error) {
 	s, run := on.service.s, on.run
 	return &OwnsResult{Owns: run != nil && s.run == run && run.state == s && run.active && run.ctx.Err() == nil && !run.cleanupStarted && !s.stagePending && !s.stageClosed && s.preflight == nil}, nil
+}
+
+// BoundRun checks admission and releases an unused run against one service.
+type BoundRun struct {
+	service *Service
+	run     *Run
+}
+
+func ForRun(v *Service, run *Run) BoundRun {
+	return BoundRun{service: v, run: run}
 }
 
 // ownerOf is the run an operation's record keeps, nil for none.

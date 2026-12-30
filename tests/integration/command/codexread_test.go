@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/boot"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 )
 
@@ -81,7 +80,7 @@ func TestCodexReadLaunchRunRefusesArgumentsBeforeServe(t *testing.T) {
 		if strings.HasPrefix(args[0], "--state-directory") {
 			command = command[:1]
 		}
-		status := boot.Run(append(command, args...), io.NopCloser(bytes.NewReader(nil)), codexReadLaunchOutput{&output}, &diagnostics)
+		status := runEngine(append(command, args...), io.NopCloser(bytes.NewReader(nil)), codexReadLaunchOutput{&output}, &diagnostics)
 		if status != 2 || output.Len() != 0 || strings.Contains(diagnostics.String(), "farol backend:") {
 			t.Fatal("invalid launch reached serve", args, status, diagnostics.String())
 		}

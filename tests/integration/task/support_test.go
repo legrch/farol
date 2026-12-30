@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -110,7 +110,7 @@ func (w *computerWorkspaceFixture) Search(_ context.Context, in computerstore.Se
 type taskSelection = publicationpeer.Selection
 
 // claims reads the root's claim set without its lock.
-func (s *ComputerIngress) claims() operationsvc.Fixture { return operationsvc.FixtureOf(s.operations) }
+func (s *ComputerIngress) claims() claimcap.Fixture { return claimcap.FixtureOf(s.operations) }
 
 // rootState reads and sets the root publication state without its locks.
 func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.root) }

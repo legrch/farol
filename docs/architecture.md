@@ -169,14 +169,16 @@ the only module layer that may import the contract libraries
 ([Typed contracts](desktop-core.md#typed-contracts)). `boot` owns concrete composition
 and lifetimes and holds no logic.
 
-`apps/engine/boot/boot.go` holds the build identity, the command table and the exit code.
+`apps/engine/boot` holds the build identity and the application (`app.go`), the command
+table (`commands.go`) and the server of `serve` (`server.go`);
+`apps/engine/cmd/farol` hands it the process arguments and streams.
 The table holds each command's name, taken from its module, and a root; the
 root builds the command's dependencies only when that command runs. Every
-composition is in `apps/engine/boot/container`, one area per file
+composition is in `apps/engine/boot/container`, one module or subject per file
 ([ADR-0005](decisions/0005-assembly-container.md)): a typed getter per
 wired component, kept by `pkg/assembly`, which only `boot` may import. The start
 of `serve` is one sequence in `serve.go` over the storage, Chat, Computer,
-Settings and Task areas; it records each owner in the runtime, which keeps no
+Settings and Task areas; it records each owner in the `container`, which keeps no
 area. `boot.NewNativeRuntime` passes it the build identity. The runtime's
 white-box tests sit beside it until they leave for their own places.
 

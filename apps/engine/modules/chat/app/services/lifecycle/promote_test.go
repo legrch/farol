@@ -130,7 +130,7 @@ func TestReadIntentPromotionRefusesInvalidInputAndMissingCapabilities(t *testing
 		apply func(*Service, *conversation.Input)
 	}{
 		{"empty prompt", func(_ *Service, i *conversation.Input) { i.Prompt = "" }},
-		{"large prompt", func(_ *Service, i *conversation.Input) { i.Prompt = strings.Repeat("x", PromptBytesLimit+1) }},
+		{"large prompt", func(_ *Service, i *conversation.Input) { i.Prompt = strings.Repeat("x", promptBytesLimit+1) }},
 		{"invalid UTF8", func(_ *Service, i *conversation.Input) { i.Prompt = string([]byte{0xff}) }},
 		{"selection", func(_ *Service, i *conversation.Input) { i.Selection.Provider = "other" }},
 		{"required", func(_ *Service, i *conversation.Input) { i.Required.Mode = true }},
@@ -167,7 +167,7 @@ func TestReadIntentPromotionRefusesForeignStaleAndNonBareHandles(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "queued":
-				applyOK(t, s, h, Change{Action: Enqueue})
+				applyOK(t, s, h, change{Action: actionEnqueue})
 			case "reserved":
 				prepared(t, s, h)
 			case "sent":
@@ -268,7 +268,7 @@ func TestReadIntentPromotionRefusesBrokenInjectedDigest(t *testing.T) {
 func TestReadIntentPromotionAcceptsExactUTF8PromptByteLimit(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	h, i := admit(t, s, "1"), input("1")
-	i.Prompt = strings.Repeat("é", PromptBytesLimit/2)
+	i.Prompt = strings.Repeat("é", promptBytesLimit/2)
 	if c, err := promoteOn(s, context.Background(), h, i); err != nil || c == nil || j.count() != 2 || h.prompt != i.Prompt {
 		t.Fatal("exact valid byte limit refused", err)
 	}

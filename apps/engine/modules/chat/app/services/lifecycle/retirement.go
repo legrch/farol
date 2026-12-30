@@ -144,7 +144,7 @@ func (s *Service) settleNeverStarted(ctx context.Context) error {
 		}
 		// The turn never had a view, so no release follows.
 		if !item.view.DeliveryAcknowledged {
-			if _, err := h.transition(ctx, Change{Action: Acknowledge, ResultID: resultID}); err != nil {
+			if _, err := h.transition(ctx, change{Action: actionAcknowledge, ResultID: resultID}); err != nil {
 				return err
 			}
 		}

@@ -25,9 +25,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -564,7 +564,7 @@ func (g *readIntentClaimHook) Unlock() {
 func readIntentAfterClaim(t *testing.T, computer *ComputerIngress) *readIntentClaimHook {
 	t.Helper()
 	gate := &readIntentClaimHook{root: computer}
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: gate, Revoked: computer.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := claimcap.New(claimcap.Dependencies{Gate: gate, Revoked: computer.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 	if err != nil {
 		t.Fatal(err)
 	}

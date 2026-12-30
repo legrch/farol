@@ -42,11 +42,11 @@ func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
-	if _, err := New(nil).Derive(t.Context(), DeriveQuery{Facts: facts}); !errors.Is(err, task.ErrUnavailable) || calls != 0 {
+	if _, err := New(nil).derive(t.Context(), DeriveQuery{Facts: facts}); !errors.Is(err, task.ErrUnavailable) || calls != 0 {
 		t.Fatal("owner was asked for refused facts", calls, err)
 	}
 	// Omitted facts need no owner and no live call.
-	if out, err := New(nil).Derive(canceled, DeriveQuery{}); err != nil || *out != (DeriveResult{}) {
+	if out, err := New(nil).derive(canceled, DeriveQuery{}); err != nil || *out != (DeriveResult{}) {
 		t.Fatal("omitted facts needed an owner", out, err)
 	}
 	if got, read, err := derive(t.Context(), absent, facts, publication.Grant{}); got != nil || read != nil || err != nil {

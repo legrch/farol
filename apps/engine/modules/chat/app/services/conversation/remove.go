@@ -62,7 +62,7 @@ func (s *Service) Remove(ctx context.Context, _ RemoveCommand) (*RemoveResult, e
 		s.parts.Log.Println("saved conversation: the shared operation was not dismissed:", err)
 		if failure.Of(err) == failure.Unknown {
 			s.saved = conversation.Saved{}
-			return nil, ErrUnconfirmed
+			return nil, errUnconfirmed
 		}
 		return nil, ErrUnavailable
 	}
@@ -76,5 +76,5 @@ func (s *Service) Remove(ctx context.Context, _ RemoveCommand) (*RemoveResult, e
 		}
 	}
 	s.saved = conversation.Saved{}
-	return nil, ErrUnconfirmed
+	return nil, errUnconfirmed
 }

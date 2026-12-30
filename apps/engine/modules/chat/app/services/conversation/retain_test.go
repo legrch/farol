@@ -84,7 +84,7 @@ func TestRetainAnUnprovenWrite(t *testing.T) {
 		kind   failure.Kind
 		next   string
 	}{
-		{repo.SavedConversationUnproven, ErrUnconfirmed, failure.Unknown, second},
+		{repo.SavedConversationUnproven, errUnconfirmed, failure.Unknown, second},
 		{repo.SavedConversationRefused, ErrUnavailable, failure.Refused, address},
 	} {
 		d := written(stored())

@@ -103,7 +103,7 @@ func (p *TaskProfile) ownedClients() []string {
 // nothing by itself, and closes that same journal for reads and writes.
 func TestNativeTaskProfileClosesItsOriginalJournal(t *testing.T) {
 	_, runtime := retirementStorageFixture(t, false)
-	chat := runtime.conversations
+	chat := runtime.chat().conversations
 	p, err := OpenTaskProfile(runtime.profile, chat.Peer(), chat.Owner(), chat, codexclient.NewNative().Clients)
 	if err != nil {
 		t.Fatal(err)

@@ -28,7 +28,7 @@ func (s *Service) Facts(context.Context, FactsQuery) (*FactsResult, error) {
 		Fresh: s.held.Fresh, Told: s.held.Resources.clone(),
 	}
 	for _, kind := range s.entries {
-		if kind == Edit {
+		if kind == edit {
 			result.Editing = true
 		} else {
 			result.Task = true

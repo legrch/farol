@@ -18,7 +18,7 @@ func TestHistoryLatestReturnsOnlyOriginalSummary(t *testing.T) {
 	for _, millis := range []uint64{999999, 1} {
 		results.value.Conversation.Observed.ObservedAtMillis = millis
 		results.value.Conversation.Evidence.Observed = results.value.Conversation.Observed
-		got, err := r.Latest(ctx, "provider-conversation")
+		got, err := r.latest(ctx, "provider-conversation")
 		if err != nil || got == nil || got.Key != historyKey() || got.Binding != store.match.Turn.Binding || got.ResultID != store.match.Turn.Snapshot.Result.ID || got.ProviderConversationID != "provider-conversation" {
 			t.Fatal("wrong latest history summary", got, err)
 		}
@@ -30,18 +30,18 @@ func TestHistoryLatestReturnsOnlyOriginalSummary(t *testing.T) {
 	if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
 		t.Fatal("history query consumed execution proof", err)
 	}
-	if got, err := r.Latest(ctx, "missing"); got != nil || err != nil {
+	if got, err := r.latest(ctx, "missing"); got != nil || err != nil {
 		t.Fatal("missing tail fabricated result", err)
 	}
 	empty, err := NewEmptyHistoryReader(r.scope, a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := empty.Latest(ctx, "provider-conversation"); got != nil || err != nil {
+	if got, err := empty.latest(ctx, "provider-conversation"); got != nil || err != nil {
 		t.Fatal("known-first reader fabricated tail", err)
 	}
 	a.active = false
-	if got, err := empty.Latest(ctx, "provider-conversation"); got != nil || err == nil {
+	if got, err := empty.latest(ctx, "provider-conversation"); got != nil || err == nil {
 		t.Fatal("empty tail bypassed current authority")
 	}
 }
@@ -64,7 +64,7 @@ func TestHistoryLatestRefusesCrossedOrIncompleteMatch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r, store, _, results, _ := historyFixture(t)
 			mutate(&store.match)
-			if got, err := r.Latest(context.Background(), "provider-conversation"); got != nil || err == nil || results.reads != 0 {
+			if got, err := r.latest(context.Background(), "provider-conversation"); got != nil || err == nil || results.reads != 0 {
 				t.Fatal("invalid tail exposed history", got, err)
 			}
 		})
@@ -99,7 +99,7 @@ func TestHistoryLatestRechecksOriginalLeaseAfterIOAndGuardWaits(t *testing.T) {
 				if missing {
 					cid = "missing"
 				}
-				if got, err := r.Latest(ctx, cid); got != nil || err == nil {
+				if got, err := r.latest(ctx, cid); got != nil || err == nil {
 					t.Fatal("withdrawn/stale query disclosed history", got, err)
 				}
 				if (at == "before" || at == "first-IO") && store.tails != 0 {
@@ -116,7 +116,7 @@ func TestHistoryLatestRechecksOriginalLeaseAfterIOAndGuardWaits(t *testing.T) {
 func TestHistoryLatestInvalidCIDOrCurrentScopeDoesNoIO(t *testing.T) {
 	r, store, a, results, _ := historyFixture(t)
 	for _, cid := range []string{"", "bad id", "bad\t", string([]byte{255})} {
-		if got, err := r.Latest(context.Background(), cid); got != nil || !errors.Is(err, Invalid) {
+		if got, err := r.latest(context.Background(), cid); got != nil || !errors.Is(err, Invalid) {
 			t.Fatal("invalid CID accepted", err)
 		}
 	}
@@ -125,7 +125,7 @@ func TestHistoryLatestInvalidCIDOrCurrentScopeDoesNoIO(t *testing.T) {
 		{ProfileID: "profile", BackendGeneration: "other", OwnerID: "owner"},
 	} {
 		a.scope = scope
-		if got, err := r.Latest(context.Background(), "provider-conversation"); got != nil || err == nil {
+		if got, err := r.latest(context.Background(), "provider-conversation"); got != nil || err == nil {
 			t.Fatal("crossed current scope accepted", err)
 		}
 	}

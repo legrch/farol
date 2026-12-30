@@ -60,7 +60,7 @@ func (s ConnectorOwner) valid() bool {
 // NewForConnectorExecution uses the existing selected lease and mutation engine.
 // It neither mints a lease nor constructs a repository or a second operation key.
 // Original host/call fields must come from trusted composition, never the body.
-func NewForConnectorExecution(selected ConnectorSelection, lease Execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*ConnectorService, error) {
+func NewForConnectorExecution(selected ConnectorSelection, lease execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*ConnectorService, error) {
 	if !selected.valid() || selected.ComputerGeneration > state.MaxSafeInteger || !selected.Origin.Valid() || lease == nil {
 		return nil, invalid()
 	}
@@ -68,7 +68,7 @@ func NewForConnectorExecution(selected ConnectorSelection, lease Execution, repo
 	if b.OwnerID != selected.OwnerID || b.SessionID != o.SessionID || b.TaskID != o.TaskID || b.TaskEpoch != o.TaskEpoch || b.ParticipantID != o.ParticipantID || b.TurnID != o.TurnID {
 		return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
-	bound := &connectorMutationLease{Execution: lease, selected: selected}
+	bound := &connectorMutationLease{execution: lease, selected: selected}
 	engine, err := NewForExecution(selected.OperationID, bound, repository, native, digester, gate, clock)
 	if err != nil {
 		return nil, err
@@ -79,14 +79,14 @@ func NewForConnectorExecution(selected ConnectorSelection, lease Execution, repo
 // Bind the stored Computer identity to each snapshot used by the original
 // engine, including the last check before native publication and disclosure.
 type connectorMutationLease struct {
-	Execution
+	execution
 	selected ConnectorSelection
 }
 
 func (l *connectorMutationLease) WithSnapshot(ctx context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
 	calls := 0
 	var inspected error
-	err := l.Execution.WithSnapshot(ctx, participant, func(snapshot port.AccessSnapshot) error {
+	err := l.execution.WithSnapshot(ctx, participant, func(snapshot port.AccessSnapshot) error {
 		calls++
 		if calls != 1 {
 			inspected = authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")

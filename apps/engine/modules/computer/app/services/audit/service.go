@@ -5,6 +5,7 @@
 package audit
 
 import (
+	"context"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
@@ -75,4 +76,19 @@ type Service struct {
 // New composes the service; it touches nothing until it is called.
 func New(d Dependencies) *Service {
 	return &Service{Dependencies: d, unknown: map[audit.Process]bool{}, observer: audit.NewObserver(d.Generation)}
+}
+
+func (s *Service) open() error {
+	if s == nil || s.Repository == nil {
+		return errUnavailable
+	}
+	return nil
+}
+
+// ready is a context that may still start work.
+func ready(ctx context.Context) error {
+	if ctx == nil || ctx.Err() != nil {
+		return errUnavailable
+	}
+	return nil
 }

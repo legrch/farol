@@ -52,5 +52,5 @@ func (s *Service) keep(ctx context.Context, operationID string, address *string)
 	case repo.SavedConversationRefused:
 		return ErrUnavailable
 	}
-	return ErrUnconfirmed
+	return errUnconfirmed
 }

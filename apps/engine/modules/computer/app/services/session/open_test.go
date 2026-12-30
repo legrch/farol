@@ -393,7 +393,7 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 		t.Fatalf("launch %+v", launch)
 	}
 	slot := h.service.current
-	if slot == nil || slot != h.ports.routeSlot || slot.StartupUncertain() || slot.Transport() == nil ||
+	if slot == nil || slot != h.ports.routeSlot || slot.uncertainStartup() || slot.Transport() == nil ||
 		slot.Host() != launch.Host || slot.Publication() != cmd.Publication || slot.Attachment().name != "opened" || h.ports.startLifetime != h.lifetime {
 		t.Fatal("slot", slot)
 	}
@@ -510,7 +510,7 @@ func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 			if len(h.service.recentOpens) != test.attempts || len(h.ports.timers.Durations()) != 0 {
 				t.Fatal("attempts or renewal", len(h.service.recentOpens))
 			}
-			if slot := h.service.current; (slot != nil) != (test.name == "publish") || slot != nil && !slot.StartupUncertain() {
+			if slot := h.service.current; (slot != nil) != (test.name == "publish") || slot != nil && !slot.uncertainStartup() {
 				t.Fatal("slot", slot)
 			}
 		})
@@ -572,7 +572,7 @@ func TestOpenFailuresAfterPublicationAreUnknown(t *testing.T) {
 				t.Fatal("steps", log)
 			}
 			slot := h.service.current
-			if slot == nil || !slot.StartupUncertain() || slot.participant != nil || len(h.ports.timers.Durations()) != 0 {
+			if slot == nil || !slot.uncertainStartup() || slot.participant != nil || len(h.ports.timers.Durations()) != 0 {
 				t.Fatal("slot after an unknown Open", slot)
 			}
 			if (slot.Transport() != nil) != !slices.Contains([]string{"ceiling", "route", "no endpoint"}, test.name) {
@@ -979,7 +979,7 @@ func TestOpenRetainedParticipantDecision(t *testing.T) {
 		if h.service.retained != nil {
 			t.Fatal("a failed resume kept the retained participant")
 		}
-		if slot := h.service.current; slot == nil || !slot.StartupUncertain() {
+		if slot := h.service.current; slot == nil || !slot.uncertainStartup() {
 			t.Fatal("the failed resume did not leave its startup uncertain slot", slot)
 		}
 		if _, err := h.openWith(h.openCommand("again")); !errors.Is(err, errUnavailable) {

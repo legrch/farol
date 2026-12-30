@@ -20,6 +20,14 @@ type Derived struct {
 	Unbound bool
 }
 
+// Publishable reports whether the approval may be published. An explicit empty
+// selection may. An unbound one may not, nor one with more folders or excluded
+// paths than an approval holds.
+func (d Derived) Publishable() bool {
+	return !d.Unbound && len(d.Approval.Workspaces) <= authority.ApprovedWorkspaces &&
+		len(d.Approval.ExcludedPaths) <= authority.ApprovedExclusions
+}
+
 // Derive grants only what the saved choices and their own evidence support. A
 // folder without a verified identity is left out, and restricted Shell needs a folder
 // check of exactly this generation, build and folder object.

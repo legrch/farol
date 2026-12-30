@@ -228,17 +228,9 @@ func (v *verification) admission() string {
 func (v *verification) record(ctx context.Context, w snapshot.Workspace, generation uint64,
 	measured authority.RootIdentity, seen capability.FolderInspection) (connector.Recorded, bool) {
 	s, command := v.s, v.command
-	runtime := command.Runtime
-	if runtime == "" {
-		runtime = "runtime-offline"
-	}
-	runtime += ":" + s.deps.BuildID
-	if !rules.ValidCheck(command.CheckID, s.deps.BuildID, measured) || len(runtime) > 160 || !canonical(seen.Git) {
+	verification, valid := rules.VerificationOf(w.Access, command.Runtime, s.deps.BuildID, command.CheckID, measured, seen.Git)
+	if !valid {
 		return connector.Recorded{}, false
-	}
-	protocol := "readonly-workspace/1"
-	if w.Access == authority.WriteAccess {
-		protocol = "mutable-workspace/1"
 	}
 	at := moment(s.deps.Now())
 	root := w.Root
@@ -247,14 +239,10 @@ func (v *verification) record(ctx context.Context, w snapshot.Workspace, generat
 	return s.deps.Records.Verify(kept, capability.FolderVerification{
 		Revision: command.ExpectedRevision,
 		Command: settings.VerifyCommand{
-			WorkspaceID: w.WorkspaceID, Profile: "computer.local." + string(w.Access) + "/1", RuntimeGeneration: runtime,
-			BuildID: s.deps.BuildID, Protocol: protocol, CheckID: command.CheckID, CheckedAt: at, VerifiedAt: at,
+			WorkspaceID: w.WorkspaceID, Profile: verification.Profile, RuntimeGeneration: verification.RuntimeGeneration,
+			BuildID: s.deps.BuildID, Protocol: verification.Protocol, CheckID: command.CheckID, CheckedAt: at, VerifiedAt: at,
 			RootIdentity: measured, WritableByOthers: seen.WritableByOthers,
 			GitMetadata: &settings.Next[authority.GitMetadata]{Value: seen.Git}, ExpectedGeneration: &generation, ExpectedRoot: &root, Unmarked: v.unmarked,
 		},
 	}), true
-}
-
-func canonical(found *authority.GitMetadata) bool {
-	return found == nil || authority.CanonicalPath(found.GitDirectory) && authority.CanonicalPath(found.CommonDirectory)
 }

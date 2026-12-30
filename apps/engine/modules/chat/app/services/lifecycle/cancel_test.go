@@ -23,13 +23,13 @@ func TestPendingWriteWithdrawsBeforeIOAndLateCommitCannotUndoCancel(t *testing.T
 		}
 	}
 	done := make(chan error, 1)
-	go func() { _, err := applyOn(s, context.Background(), h, Change{Action: Enqueue}); done <- err }()
+	go func() { _, err := applyOn(s, context.Background(), h, change{Action: actionEnqueue}); done <- err }()
 	<-entered
 	expectUnavailable(t, h)
 	if view, err := s.queue.Snapshot(h.fixed.Identity()); err != nil || view.Phase != turn.Admitted {
 		t.Fatal("uncommitted candidate published", view, err)
 	}
-	if _, err := applyOn(s, context.Background(), h, Change{Action: Enqueue}); !errors.Is(err, Busy) {
+	if _, err := applyOn(s, context.Background(), h, change{Action: actionEnqueue}); !errors.Is(err, Busy) {
 		t.Fatal("parallel journal writer", err)
 	}
 	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, Unsettled) {
@@ -73,9 +73,9 @@ func TestCancelBeforeAndAfterSendPreservesConservativeLifecycle(t *testing.T) {
 					t.Fatal(view)
 				}
 				expectCurrent(t, h, false)
-				applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "cancel"})
-				applyOK(t, s, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: binding, ResultID: "cancel", Sequence: 1, Confirmed: true}})
-				applyOK(t, s, h, Change{Action: Release, Reservation: binding.Reservation})
+				applyOK(t, s, h, change{Action: actionAcknowledge, ResultID: "cancel"})
+				applyOK(t, s, h, change{Action: actionSettle, Quiescence: turn.QuiescenceEvidence{Binding: binding, ResultID: "cancel", Sequence: 1, Confirmed: true}})
+				applyOK(t, s, h, change{Action: actionRelease, Reservation: binding.Reservation})
 			}
 		})
 	}

@@ -113,8 +113,8 @@ func (d Desktop) Changed() {
 // entered too: one operation is one entry. False where nothing is admitted or a
 // drain holds edits off; then nothing was entered.
 func (d Desktop) EnterEdit(operation string) (leave func(), entered bool) {
-	result, err := d.Owner.Enter(context.Background(), EnterCommand{Operation: operation, Kind: Edit})
-	if err != nil || result.Admission != Entered {
+	result, err := d.Owner.Enter(context.Background(), EnterCommand{Operation: operation, Kind: edit})
+	if err != nil || result.Admission != recorded {
 		return nil, false
 	}
 	return func() { _, _ = d.Owner.Leave(context.Background(), LeaveCommand{Operation: operation}) }, true

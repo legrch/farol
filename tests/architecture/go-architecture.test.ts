@@ -2322,11 +2322,11 @@ describe("ADR-0002 enforcement switch", () => {
   });
 
   const boot = (conditions: number) => ({
-    "apps/engine/boot/boot.go": `package boot\nfunc open(a bool) {\n${"\tif a {\n\t}\n".repeat(conditions)}}\n`,
+    "apps/engine/boot/app.go": `package boot\nfunc open(a bool) {\n${"\tif a {\n\t}\n".repeat(conditions)}}\n`,
   });
   const conditionRow = (amount: number) => ({
     code: "GO_BOOT_LOGIC",
-    file: "apps/engine/boot/boot.go",
+    file: "apps/engine/boot/app.go",
     detail: "conditions other than err != nil",
     amount,
   });
@@ -2341,7 +2341,7 @@ describe("ADR-0002 enforcement switch", () => {
     expect(at(2, 3)).toEqual([
       {
         code: "GO_REPORT_NEW",
-        file: "apps/engine/boot/boot.go",
+        file: "apps/engine/boot/app.go",
         detail:
           "GO_BOOT_LOGIC conditions other than err != nil: amount 3 exceeds the baseline 2; remove the new occurrences",
       },
@@ -2349,7 +2349,7 @@ describe("ADR-0002 enforcement switch", () => {
     expect(at(2, 1)).toEqual([
       {
         code: "GO_BASELINE_STALE",
-        file: "apps/engine/boot/boot.go",
+        file: "apps/engine/boot/app.go",
         detail:
           "GO_BOOT_LOGIC conditions other than err != nil: amount 1 is below the baseline 2; set it to 1 (node tooling/check-go-architecture.mjs --write-baseline)",
       },
@@ -2917,14 +2917,14 @@ describe("ADR-0002 migration rules", () => {
   it("GO_BOOT_TEST rejects boot tests and test data", () => {
     expect(
       reportsOf(
-        { "apps/engine/boot/boot.go": "package boot\n" },
+        { "apps/engine/boot/app.go": "package boot\n" },
         "GO_BOOT_TEST",
       ),
     ).toEqual([]);
     expect(
       reportsOf(
         {
-          "apps/engine/boot/boot.go": "package boot\n",
+          "apps/engine/boot/app.go": "package boot\n",
           "apps/engine/boot/boot_test.go": "package boot\n",
           "apps/engine/boot/testdata/source.json": "{}\n",
         },
@@ -2945,24 +2945,28 @@ describe("ADR-0002 migration rules", () => {
   });
 
   const containerStems = [
+    "authority",
+    "chat",
+    "close",
+    "commands",
+    "computer",
+    "connector",
     "container",
-    "newchat",
-    "newchatoperations",
-    "newcomputer",
-    "newcomputerauthority",
-    "newcomputerconnector",
-    "newcomputersettings",
-    "newcomputerworkspace",
-    "newservices",
-    "newtask",
-    "newtaskprofile",
+    "operations",
+    "profile",
     "serve",
+    "settings",
     "shared",
+    "task",
+    "workspace",
   ];
 
-  it("GO_BOOT_FILE admits only the module constructors and shared roots", () => {
+  it("GO_BOOT_FILE admits only the module files, their subjects and the roots", () => {
     const valid = Object.fromEntries([
-      ["apps/engine/boot/boot.go", "package boot\n"],
+      ...["app", "commands", "server"].map((stem) => [
+        `apps/engine/boot/${stem}.go`,
+        "package boot\n",
+      ]),
       ...containerStems.map((stem) => [
         `apps/engine/boot/container/${stem}.go`,
         "package container\n",
@@ -2975,16 +2979,14 @@ describe("ADR-0002 migration rules", () => {
     expect(reportsOf(valid, "GO_BOOT_FILE")).toEqual([]);
     expect(reportsOf(valid, "GO_FILE_WORD")).toEqual([]);
     const retired = [
-      "authority",
-      "chat",
-      "computer",
-      "connector",
+      "newchat",
+      "newcomputer",
+      "newservices",
+      "newtask",
       "recovery",
       "release",
-      "settings",
       "slot",
       "storage",
-      "task",
     ];
     const oldFiles = retired.map(
       (stem) => `apps/engine/boot/container/${stem}.go`,
@@ -2995,7 +2997,7 @@ describe("ADR-0002 migration rules", () => {
     expect(reportsOf(oldRoot, "GO_BOOT_FILE").map((row) => row.file)).toEqual(
       oldFiles,
     );
-    const set = "boot.go";
+    const set = "app.go, commands.go, server.go";
     const containers = containerStems.map((stem) => `${stem}.go`).join(", ");
     expect(
       reportsOf(
@@ -3003,11 +3005,12 @@ describe("ADR-0002 migration rules", () => {
           "apps/engine/boot/wiring.go": "package boot\n",
           "apps/engine/boot/chat_darwin.go": "package boot\n",
           // Every composition moved to the container: its boot file is refused.
+          "apps/engine/boot/boot.go": "package boot\n",
           "apps/engine/boot/chat.go": "package boot\n",
           "apps/engine/boot/computer.go": "package boot\n",
           "apps/engine/boot/release.go": "package boot\n",
           "apps/engine/boot/task.go": "package boot\n",
-          "apps/engine/boot/container/authority.go": "package container\n",
+          "apps/engine/boot/container/custody.go": "package container\n",
           "apps/engine/boot/container/serve_darwin.go": "package container\n",
           "apps/engine/boot/bind/workspace.go": "package bind\n",
           "apps/engine/boot/container/area/release.go": "package area\n",
@@ -3021,6 +3024,7 @@ describe("ADR-0002 migration rules", () => {
           "apps/engine/boot/bind/workspace.go",
           "A binding holds only chat.go, computer.go, release.go, task.go",
         ],
+        ["apps/engine/boot/boot.go", `Boot holds only ${set}`],
         ["apps/engine/boot/chat.go", `Boot holds only ${set}`],
         ["apps/engine/boot/chat_darwin.go", `Boot holds only ${set}`],
         ["apps/engine/boot/computer.go", `Boot holds only ${set}`],
@@ -3029,7 +3033,7 @@ describe("ADR-0002 migration rules", () => {
           "Boot has no subpackage but apps/engine/boot/bind and apps/engine/boot/container",
         ],
         [
-          "apps/engine/boot/container/authority.go",
+          "apps/engine/boot/container/custody.go",
           `A container holds only ${containers}`,
         ],
         [
@@ -3051,15 +3055,14 @@ describe("ADR-0002 migration rules", () => {
     expect(
       reportsOf(
         {
-          "apps/engine/boot/container/newservices.go": "package container\n",
-          "apps/engine/boot/container/newservices_test.go":
-            "package container\n",
+          "apps/engine/boot/container/commands.go": "package container\n",
+          "apps/engine/boot/container/commands_test.go": "package container\n",
           "apps/engine/boot/container/testdata/source.json": "{}\n",
         },
         "GO_BOOT_TEST",
       ).map(({ file }) => file),
     ).toEqual([
-      "apps/engine/boot/container/newservices_test.go",
+      "apps/engine/boot/container/commands_test.go",
       "apps/engine/boot/container/testdata",
     ]);
   });
@@ -3080,9 +3083,9 @@ type (
 )
 func (a *releaseArea) service() *Service { return NewService(a.buildID) }
 `;
-    expect(
-      found({ "apps/engine/boot/container/newservices.go": areas }),
-    ).toEqual([]);
+    expect(found({ "apps/engine/boot/container/commands.go": areas })).toEqual(
+      [],
+    );
     const open = `package container
 type Container struct{}
 type (
@@ -3097,9 +3100,9 @@ type (
 \tdoubled [size * 2]struct{}
 )
 `;
-    expect(
-      found({ "apps/engine/boot/container/newservices.go": open }),
-    ).toEqual(["container types other than unexported structs: 9"]);
+    expect(found({ "apps/engine/boot/container/commands.go": open })).toEqual([
+      "container types other than unexported structs: 9",
+    ]);
     const logic = `package container
 func run(modes []string) {
 \tfor _, mode := range modes {
@@ -3133,13 +3136,10 @@ func run(modes []string) {
         ({ file, amount }) => `${file}: ${amount}`,
       );
     const owners = {
-      container: [
-        "ChatIngress",
-        "ComputerIngress",
-        "Connector",
-        "ConnectorParts",
-        "TaskProfile",
-      ],
+      chat: ["ChatIngress"],
+      computer: ["ComputerIngress"],
+      connector: ["Connector", "ConnectorParts"],
+      profile: ["TaskProfile"],
     };
     expect(
       found(
@@ -3155,20 +3155,20 @@ func run(modes []string) {
     expect(
       found({
         // Another file's owner, another exported type and another shape.
-        "apps/engine/boot/container/newchat.go":
-          "package container\ntype NativeRuntime struct{}\n",
+        "apps/engine/boot/container/chat.go":
+          "package container\ntype Container struct{}\n",
         "apps/engine/boot/container/serve.go":
-          "package container\ntype (\n\tnativeRuntime struct{}\n\tNativeRuntime struct{}\n)\n",
-        "apps/engine/boot/container/newcomputerconnector.go":
-          "package container\ntype (\n\tConnector struct{}\n\tSlot struct{}\n)\n",
-        "apps/engine/boot/container/newtask.go":
+          "package container\ntype (\n\tcontainer struct{}\n\tContainer struct{}\n)\n",
+        "apps/engine/boot/container/connector.go":
+          "package container\ntype (\n\tTaskProfile struct{}\n\tSlot struct{}\n)\n",
+        "apps/engine/boot/container/task.go":
           "package container\ntype TaskProfile = taskProfile\n",
       }),
     ).toEqual([
-      "apps/engine/boot/container/newchat.go: 1",
-      "apps/engine/boot/container/newcomputerconnector.go: 2",
-      "apps/engine/boot/container/newtask.go: 1",
+      "apps/engine/boot/container/chat.go: 1",
+      "apps/engine/boot/container/connector.go: 2",
       "apps/engine/boot/container/serve.go: 1",
+      "apps/engine/boot/container/task.go: 1",
     ]);
   });
 
@@ -3181,7 +3181,7 @@ func run(modes []string) {
     const keeper = '"github.com/legrch/farol/pkg/assembly"';
     const areas = `package container
 import ${keeper}
-type nativeRuntime struct {
+type container struct {
 \towners
 }
 type owners struct{ store *Store }
@@ -3193,12 +3193,12 @@ type chatArea[T any] struct {
 \tstores *storageArea
 \tsessions assembly.Once[T]
 }
-func (r *nativeRuntime) start() {
+func (r *container) start() {
 \tstores := &storageArea{}
 \tchats := &chatArea[int]{stores: stores}
 \tr.open(chats)
 }
-func (r *nativeRuntime) open(chats *chatArea[int]) { chats.openHistory() }
+func (r *container) open(chats *chatArea[int]) { chats.openHistory() }
 func (a *chatArea[T]) other() { _ = &storageArea{} }
 func (s *ComputerIngress) other() { _ = &storageArea{} }
 `;
@@ -3206,7 +3206,7 @@ func (s *ComputerIngress) other() { _ = &storageArea{} }
     const held = `package container
 import kept ${keeper}
 type (
-\tnativeRuntime struct{ storageArea }
+\tcontainer struct{ storageArea }
 \towners struct{ chats *chatArea }
 \tingress struct{ once kept.Once[int] }
 \tholder struct{ nested struct{ lazy kept.Lazy[int] } }
@@ -3217,13 +3217,13 @@ type (
       "apps/engine/boot/container/serve.go: structs that keep components outside an area: 5",
     ]);
     const built = `package container
-func (r *nativeRuntime) Methods() { _ = (&taskArea{owned: &r.owners}).codexRead() }
-func (r nativeRuntime) Close() { _ = new(storageArea) }
-func (r *nativeRuntime) release() { newChatAreas(r).close() }
-func (r *nativeRuntime) later() { var kept computerArea; kept.ingress() }
+func (r *container) Methods() { _ = (&taskArea{owned: &r.owners}).codexRead() }
+func (r container) Close() { _ = new(storageArea) }
+func (r *container) release() { newChatAreas(r).close() }
+func (r *container) later() { var kept computerArea; kept.ingress() }
 `;
-    expect(found({ "apps/engine/boot/container/newtask.go": built })).toEqual([
-      "apps/engine/boot/container/newtask.go: runtime methods beside start that name an area: 4",
+    expect(found({ "apps/engine/boot/container/task.go": built })).toEqual([
+      "apps/engine/boot/container/task.go: container methods beside start that name an area: 4",
     ]);
   });
 
@@ -4594,12 +4594,12 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       );
 
     it.each([
-      ["any platform", "boot.go", ""],
+      ["any platform", "app.go", ""],
       ["darwin only, by file name", "boot_darwin.go", ""],
-      ["linux only, by build tag", "boot.go", "linux && gc || linux"],
-      ["the packaged build, which has no cgo", "boot.go", "!cgo"],
-      ["the oldest level of a processor", "boot.go", "arm64.v8.0 || amd64.v1"],
-      ["the release of go.mod", "boot.go", "go1.27 && !go1.28"],
+      ["linux only, by build tag", "app.go", "linux && gc || linux"],
+      ["the packaged build, which has no cgo", "app.go", "!cgo"],
+      ["the oldest level of a processor", "app.go", "arm64.v8.0 || amd64.v1"],
+      ["the release of go.mod", "app.go", "go1.27 && !go1.28"],
     ])("allows a package that a command imports on %s", (_name, file, tag) => {
       expect(
         unreached({ ...boot(file, "pkg/clock", tag), ...kit("clock") }),
@@ -4608,7 +4608,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
 
     it("takes a directive from the header alone, and none from a block comment", () => {
       const file = (head: string) => ({
-        "apps/engine/boot/boot.go": `${head}package boot\nimport _ "${prefix}pkg/clock"\n`,
+        "apps/engine/boot/app.go": `${head}package boot\nimport _ "${prefix}pkg/clock"\n`,
         ...kit("clock"),
       });
       for (const head of [
@@ -4648,7 +4648,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       ],
     ])("refuses a package that %s", (_name, files) => {
       const found = unreached({
-        ...boot("boot.go", "pkg/trace"),
+        ...boot("app.go", "pkg/trace"),
         ...kit("trace"),
         ...kit("clock"),
         ...files,
@@ -4666,7 +4666,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       const turnDomain = "apps/engine/modules/chat/domain/turn";
       expect(
         unreached({
-          ...boot("boot.go", "pkg/fake"),
+          ...boot("app.go", "pkg/fake"),
           ...kit("fake"),
           [`${turnDomain}/turn.go`]: "package turn\n",
         }).map(({ code, file }) => [code, file]),
@@ -4676,7 +4676,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       ]);
       expect(
         unreached({
-          ...boot("boot.go", "pkg/clock"),
+          ...boot("app.go", "pkg/clock"),
           ...kit("clock"),
           ...kit("fake"),
         }),

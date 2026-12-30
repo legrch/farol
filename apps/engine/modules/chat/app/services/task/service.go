@@ -21,10 +21,10 @@ import (
 var (
 	// ErrUnavailable: nothing was done, and no more is known.
 	ErrUnavailable = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED")
-	// ErrUnconfirmed: an intent may be stored, so no Send follows.
-	ErrUnconfirmed = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED")
-	// ErrDependencies refuses a service without one of its ports.
-	ErrDependencies = errors.New("the task service needs all its ports")
+	// errUnconfirmed: an intent may be stored, so no Send follows.
+	errUnconfirmed = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED")
+	// errDependencies refuses a service without one of its ports.
+	errDependencies = errors.New("the task service needs all its ports")
 )
 
 // Dependencies are a Service's ports; all are required.
@@ -54,7 +54,7 @@ type Service struct {
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
 	if parts.Gate == nil || parts.Ledger == nil || parts.Saved == nil || parts.Files == nil || parts.Clock == nil || parts.Log == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &Service{parts: parts}, nil
 }

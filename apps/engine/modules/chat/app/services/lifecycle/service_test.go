@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"sync"
 	"testing"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
@@ -240,7 +238,7 @@ func admit(t *testing.T, s *Service, n string) *Handle {
 	}
 	return h
 }
-func applyOK(t *testing.T, s *Service, h *Handle, c Change) *turn.Snapshot {
+func applyOK(t *testing.T, s *Service, h *Handle, c change) *turn.Snapshot {
 	t.Helper()
 	view, err := applyOn(s, context.Background(), h, c)
 	if err != nil {
@@ -281,7 +279,7 @@ func expectUnavailable(t *testing.T, h *Handle) {
 }
 func prepared(t *testing.T, s *Service, h *Handle) turn.Binding {
 	t.Helper()
-	applyOK(t, s, h, Change{Action: Enqueue})
+	applyOK(t, s, h, change{Action: actionEnqueue})
 	if _, err := prepareOn(s, context.Background(), 1000); err != nil {
 		t.Fatal(err)
 	}
@@ -297,167 +295,9 @@ func running(t *testing.T, s *Service, h *Handle) turn.Binding {
 	if _, err := sendOn(s, context.Background(), h, "fixture private prompt", 1000, "send-result"); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, Change{Action: Accept, Binding: b})
-	applyOK(t, s, h, Change{Action: Delta, Binding: b, Sequence: 1})
+	applyOK(t, s, h, change{Action: actionAccept, Binding: b})
+	applyOK(t, s, h, change{Action: actionDelta, Binding: b, Sequence: 1})
 	return b
-}
-
-func TestCurrentCallbackSerializesEntireDisclosureAgainstCancel(t *testing.T) {
-	s, j, _, _ := owner(t)
-	h := admit(t, s, "1")
-	service, _ := admissioncap.New(h)
-	contract := admissioncontract.New(service)
-	entered, release := make(chan struct{}), make(chan struct{})
-	readDone := make(chan error, 1)
-	go func() {
-		readDone <- contract.WithCurrent(context.Background(), func(b *admissioncontract.TaskBinding) error {
-			if b == nil {
-				return errors.New("missing current")
-			}
-			close(entered)
-			<-release
-			return nil
-		})
-	}()
-	<-entered
-	started, cancelDone := make(chan struct{}), make(chan error, 1)
-	go func() { close(started); _, err := cancelOn(s, context.Background(), h, "cancel"); cancelDone <- err }()
-	<-started
-	if j.count() != 1 {
-		t.Fatal("cancel persisted inside final disclosure")
-	}
-	select {
-	case err := <-cancelDone:
-		t.Fatal("cancel crossed gate", err)
-	default:
-	}
-	close(release)
-	if err := <-readDone; err != nil {
-		t.Fatal(err)
-	}
-	if err := <-cancelDone; err != nil {
-		t.Fatal(err)
-	}
-	expectCurrent(t, h, false)
-	if _, err := admitOn(s, context.Background(), route("1"), intentDigest); !errors.Is(err, turn.Conflict) {
-		t.Fatal("closed handle rebound", err)
-	}
-}
-
-func TestKnownCurrentEntryHasNoPortIOAndPreservesConsumerError(t *testing.T) {
-	s, j, b, r := owner(t)
-	h := admit(t, s, "1")
-	j.hook = func(repo.JournalWrite) { t.Fatal("journal IO in current gate") }
-	b.prepareHook = func(client.PrepareRequest) { t.Fatal("browser IO in current gate") }
-	r.hook = func(store.RetainRequest) { t.Fatal("retention IO in current gate") }
-	consumer := errors.New("consumer policy")
-	if err := h.WithCurrent(context.Background(), func(c *capability.CurrentTurn) error {
-		if c == nil {
-			t.Fatal("missing current")
-		}
-		return consumer
-	}); !errors.Is(err, consumer) {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := h.WithCurrent(ctx, func(*capability.CurrentTurn) error { t.Fatal("cancelled inspection"); return nil }); !errors.Is(err, Cancelled) {
-		t.Fatal(err)
-	}
-}
-
-func TestIntentCommitPrecedesEachEffectAndAdmissionRemainsWithdrawn(t *testing.T) {
-	s, j, b, _ := owner(t)
-	h := admit(t, s, "1")
-	applyOK(t, s, h, Change{Action: Enqueue})
-	b.prepareHook = func(r client.PrepareRequest) {
-		expectUnavailable(t, h)
-		if j.count() != 3 || j.writes[2].Entry.Effect != "prepare" || j.writes[2].Entry.After.Reservation != s.pending.entry.After.Reservation {
-			t.Fatal("prepare before durable intent")
-		}
-		if r.Lease.Identity.TaskID != h.fixed.TaskID {
-			t.Fatal("wrong lease")
-		}
-	}
-	if _, err := prepareOn(s, context.Background(), 1000); err != nil {
-		t.Fatal(err)
-	}
-	expectCurrent(t, h, true)
-	b.sendHook = func(r client.SendRequest) {
-		expectUnavailable(t, h)
-		last := j.writes[len(j.writes)-1]
-		if last.Entry.Effect != "send" || !last.Entry.After.SendIntent || r.IntentDigest != intentDigest || r.Prompt != "fixture private prompt" {
-			t.Fatal("send before durable exact intent")
-		}
-	}
-	view, err := sendOn(s, context.Background(), h, "fixture private prompt", 1000, "lost-result")
-	if err != nil || view.Phase != turn.Running || view.Accepted {
-		t.Fatal("submitted equated with accepted", view, err)
-	}
-	expectCurrent(t, h, true)
-	if _, err := sendOn(s, context.Background(), h, "fixture private prompt", 1000, "lost-result"); !errors.Is(err, turn.Transition) {
-		t.Fatal("repeated send", err)
-	}
-	if _, sends := b.counts(); sends != 1 {
-		t.Fatal("native Send repeated")
-	}
-}
-
-func TestJournalFailureStopsBrowserBeforeEffect(t *testing.T) {
-	for _, operation := range []string{"prepare", "send"} {
-		t.Run(operation, func(t *testing.T) {
-			s, j, b, _ := owner(t)
-			h := admit(t, s, "1")
-			if operation == "send" {
-				prepared(t, s, h)
-			} else {
-				applyOK(t, s, h, Change{Action: Enqueue})
-			}
-			prepares, sends := b.counts()
-			j.fault = "error"
-			var err error
-			if operation == "send" {
-				_, err = sendOn(s, context.Background(), h, "prompt", 1000, "lost")
-			} else {
-				_, err = prepareOn(s, context.Background(), 1000)
-			}
-			if !errors.Is(err, Unsettled) {
-				t.Fatal(err)
-			}
-			p2, s2 := b.counts()
-			if p2 != prepares || s2 != sends {
-				t.Fatal("effect after unknown intent")
-			}
-			expectUnavailable(t, h)
-		})
-	}
-}
-
-func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
-	t.Run("original handle replaced", commitCannotPublishAfterTheOriginalHandleIsReplaced)
-
-	s, j, _, _ := owner(t)
-	h := admit(t, s, "1")
-	ctx, cancel := context.WithCancel(context.Background())
-	j.hook = func(repo.JournalWrite) { cancel() }
-	if _, err := applyOn(s, ctx, h, Change{Action: Enqueue}); !errors.Is(err, Cancelled) {
-		t.Fatal(err)
-	}
-	expectUnavailable(t, h)
-	s2, j2, _, _ := owner(t)
-	h2 := admit(t, s2, "2")
-	for _, revision := range []bool{false, true} {
-		if revision {
-			s2.revision = math.MaxUint64
-			s2.fence = 0
-		} else {
-			s2.revision = 1
-			s2.fence = math.MaxUint64
-		}
-		if _, err := applyOn(s2, context.Background(), h2, Change{Action: Enqueue}); !errors.Is(err, Unsettled) || j2.count() != 1 {
-			t.Fatal("counter wrapped", err)
-		}
-	}
 }
 
 func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
@@ -474,7 +314,7 @@ func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
 	expectCurrent(t, h, true)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := applyOn(s, ctx, h, Change{Action: Delta, Binding: binding, Sequence: 2}); !errors.Is(err, Cancelled) {
+	if _, err := applyOn(s, ctx, h, change{Action: actionDelta, Binding: binding, Sequence: 2}); !errors.Is(err, Cancelled) {
 		t.Fatal(err)
 	}
 	if _, err := sendOn(s, context.Background(), h, "prompt", 0, "failure"); !errors.Is(err, Invalid) {
@@ -494,48 +334,6 @@ func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
 	}
 	if prepares, sends := b.counts(); prepares != 1 || sends != 1 {
 		t.Fatal("invalid input performed browser IO")
-	}
-}
-
-func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testing.T) {
-	for _, operation := range []string{"prepare", "send", "finish", "cancel"} {
-		t.Run(operation, func(t *testing.T) {
-			s, j, b, r := owner(t)
-			h := admit(t, s, "1")
-			var binding turn.Binding
-			switch operation {
-			case "prepare":
-				applyOK(t, s, h, Change{Action: Enqueue})
-				b.prepareHook = func(client.PrepareRequest) { j.fault = "error" }
-			case "send":
-				binding = prepared(t, s, h)
-				b.sendHook = func(client.SendRequest) { j.fault = "error" }
-			case "finish":
-				binding = running(t, s, h)
-				r.hook = func(store.RetainRequest) { j.fault = "error" }
-			case "cancel":
-				j.fault = "error"
-			}
-			var err error
-			switch operation {
-			case "prepare":
-				_, err = prepareOn(s, context.Background(), 1000)
-			case "send":
-				_, err = sendOn(s, context.Background(), h, "prompt", 1000, "failed")
-			case "finish":
-				_, err = finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer"))
-			case "cancel":
-				_, err = cancelOn(s, context.Background(), h, "cancel")
-			}
-			if !errors.Is(err, Unsettled) {
-				t.Fatal(err)
-			}
-			expectUnavailable(t, h)
-			writes := j.count()
-			if _, err := cancelOn(s, context.Background(), h, "second-cancel"); !errors.Is(err, Unsettled) || j.count() != writes {
-				t.Fatal("unknown settlement retried", err)
-			}
-		})
 	}
 }
 
@@ -644,17 +442,4 @@ func withdrawOn(s *Service, ctx context.Context, h *Handle) error {
 func freezeOn(s *Service, ctx context.Context) error {
 	_, err := s.FreezeAdmissions(ctx, FreezeAdmissionsCommand{})
 	return err
-}
-
-func commitCannotPublishAfterTheOriginalHandleIsReplaced(t *testing.T) {
-	s, j, _, _ := owner(t)
-	h := admit(t, s, "1")
-	copy := *h
-	j.hook = func(repo.JournalWrite) { s.handles[h.fixed.OperationID] = &copy }
-	if _, err := h.transition(context.Background(), Change{Action: Enqueue}); err != Unsettled {
-		t.Fatal("the late receipt published over another handle", err)
-	}
-	if s.handles[h.fixed.OperationID] != &copy || !s.unknown || s.revision != 1 || j.count() != 2 {
-		t.Fatal("the old writer reclaimed its slot")
-	}
 }

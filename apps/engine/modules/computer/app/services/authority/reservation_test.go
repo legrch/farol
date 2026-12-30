@@ -84,12 +84,12 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 func TestOneHolderAtATimeAndASecondIsRefusedAtOnce(t *testing.T) {
 	s, _ := open(t)
 	hold := Reservation{Authority: s}.hold
-	start, _ := hold(ConnectorStart)
+	start, _ := hold(connectorStart)
 	if start == nil {
 		t.Fatal("a free reservation was refused")
 	}
 	// Nothing waits: this returns while the first still holds.
-	if release, second := hold(AuthorityChange); release != nil || second.HeldBy != ConnectorStart {
+	if release, second := hold(AuthorityChange); release != nil || second.HeldBy != connectorStart {
 		t.Fatal("two holders", second.HeldBy)
 	}
 	start()
@@ -99,7 +99,7 @@ func TestOneHolderAtATimeAndASecondIsRefusedAtOnce(t *testing.T) {
 	}
 	// A release of the earlier hold releases nothing of the later one.
 	start()
-	if release, third := hold(ConnectorStart); release != nil || third.HeldBy != AuthorityChange {
+	if release, third := hold(connectorStart); release != nil || third.HeldBy != AuthorityChange {
 		t.Fatal("a stale release freed the reservation", third.HeldBy)
 	}
 }
@@ -113,7 +113,7 @@ func TestAHoldNeedsAKnownHolder(t *testing.T) {
 			t.Fatal("held for", holder)
 		}
 	}
-	for _, holder := range []Holder{AuthorityChange, ConnectorStart} {
+	for _, holder := range []Holder{AuthorityChange, connectorStart} {
 		got, _ := hold(holder)
 		if got == nil {
 			t.Fatal("refused for", holder)
@@ -134,7 +134,7 @@ func TestAStartHoldsTheOneReservation(t *testing.T) {
 		t.Fatal("a start did not take a free reservation")
 	}
 	free, other := reservation.hold(AuthorityChange)
-	if free != nil || other.HeldBy != ConnectorStart {
+	if free != nil || other.HeldBy != connectorStart {
 		t.Fatal(other)
 	}
 	if again, ok := reservation.HoldStart(ctx); ok || again != nil {
@@ -218,7 +218,7 @@ func TestAPanicFreesTheReservation(t *testing.T) {
 		if point == "read" {
 			panics(func() { _, _ = (Reservation{Authority: s}).HoldPublication(context.Background()) })
 		}
-		if held, _ := (Reservation{Authority: s}).hold(ConnectorStart); held == nil {
+		if held, _ := (Reservation{Authority: s}).hold(connectorStart); held == nil {
 			t.Error(point, "the authority is kept")
 		}
 		if point != "freed" && w.claimed {
@@ -238,7 +238,7 @@ func TestAPublicationIsRefusedWhileAConnectorStartsOrRuns(t *testing.T) {
 		"running":  {func(w *world, _ *Service) { w.running = true }, "CONNECTOR_STOP_REQUIRED"},
 		"starting": {func(w *world, _ *Service) { w.starting = true }, "CONNECTOR_STOP_REQUIRED"},
 		"a start that holds the authority": {func(_ *world, s *Service) {
-			_, _ = (Reservation{Authority: s}).hold(ConnectorStart)
+			_, _ = (Reservation{Authority: s}).hold(connectorStart)
 		}, "CONNECTOR_STOP_REQUIRED"},
 		// The owner's Connect starts under the hold of its key change.
 		"a start under a key change": {func(w *world, s *Service) {
@@ -266,11 +266,11 @@ func TestAPublicationIsRefusedWhileAConnectorStartsOrRuns(t *testing.T) {
 	if code != "" || release == nil {
 		t.Fatal(code)
 	}
-	if start, _ := (Reservation{Authority: s}).hold(ConnectorStart); start != nil {
+	if start, _ := (Reservation{Authority: s}).hold(connectorStart); start != nil {
 		t.Fatal("a start beside a publication")
 	}
 	release()
-	if start, _ := (Reservation{Authority: s}).hold(ConnectorStart); start == nil {
+	if start, _ := (Reservation{Authority: s}).hold(connectorStart); start == nil {
 		t.Fatal("the publication kept the authority")
 	}
 }

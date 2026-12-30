@@ -57,3 +57,25 @@ func TestOnlyAFileInsideIsAChoice(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatAPickNames(t *testing.T) {
+	identity := authority.RootIdentity{Device: "1", Inode: "2"}
+	for name, one := range map[string]struct {
+		answer   PickAnswer
+		root     string
+		identity authority.RootIdentity
+		want     string
+	}{
+		"chosen":                    {PickChosen, "/root", identity, ""},
+		"cancelled":                 {PickCancelled, "/root", identity, CodeCancelled},
+		"cancelled before the rest": {PickCancelled, "root", authority.RootIdentity{}, CodeCancelled},
+		"another answer":            {"invalid", "/root", identity, CodeSelection},
+		"no answer":                 {"", "/root", identity, CodeSelection},
+		"relative":                  {PickChosen, "root", identity, CodeSelection},
+		"unmeasured":                {PickChosen, "/root", authority.RootIdentity{}, CodeSelection},
+	} {
+		if got := PickRefusal(one.answer, one.root, one.identity); got != one.want {
+			t.Error(name, got)
+		}
+	}
+}

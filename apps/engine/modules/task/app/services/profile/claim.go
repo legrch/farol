@@ -9,15 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Read binds one publication to the lifetime asked to claim it. Only this
-// composition receives the reader of a successful claim.
-type Read struct {
-	Lifetime *Service
-	Reader   any
-	Origin   codex.ProfileOrigin
-	Source   clientport.ProfileSource
-}
-
 type ClaimCommand struct{}
 
 type ClaimResult struct{}
@@ -96,6 +87,15 @@ func (c *Read) Claim(ctx context.Context, _ ClaimCommand) (*ClaimResult, error) 
 	claimed.reader, claimed.err = reader, nil
 	c.Reader = reader
 	return &ClaimResult{}, nil
+}
+
+// Read binds one publication to the lifetime asked to claim it. Only this
+// composition receives the reader of a successful claim.
+type Read struct {
+	Lifetime *Service
+	Reader   any
+	Origin   codex.ProfileOrigin
+	Source   clientport.ProfileSource
 }
 
 // selectedRead marks the read's client among the owned ones.

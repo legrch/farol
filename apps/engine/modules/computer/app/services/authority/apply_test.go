@@ -60,7 +60,7 @@ func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
 		t.Fatal("start refused")
 	}
 	defer held()
-	if refused := asks(t, s, renaming()); refused.Status != Refused || refused.Code != codeTransition || refused.HeldBy != ConnectorStart {
+	if refused := asks(t, s, renaming()); refused.Status != Refused || refused.Code != codeTransition || refused.HeldBy != connectorStart {
 		t.Fatalf("%+v", refused)
 	}
 }

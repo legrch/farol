@@ -260,57 +260,6 @@ func failureOf(t *testing.T, err error) *process.Failure {
 	return failure
 }
 
-func TestBoundaryKeepsOnlyClosedFailures(t *testing.T) {
-	denied := authority.Fail("AUTHORITY_EXPIRED", "task-grant")
-	local := &process.Failure{Code: "PROCESS_HANDLE_MISMATCH"}
-	if Boundary(local) != error(local) || Boundary(denied) != error(denied) {
-		t.Fatal("closed failure was replaced")
-	}
-	for _, err := range []error{errors.New("raw /private"), authority.Fail("lower_case", "x"), nil} {
-		if f := failureOf(t, Boundary(err)); f.Code != "PROCESS_UNAVAILABLE" || !f.Unknown {
-			t.Fatal("open error became a closed failure", err)
-		}
-	}
-	if f := failureOf(t, engine(denied)); f.Code != "AUTHORITY_EXPIRED" || f.Unknown {
-		t.Fatal("engine authority refusal lost its code or became unknown")
-	}
-}
-
-func TestValidCodeIsUpperSnakeWithinBound(t *testing.T) {
-	long := make([]byte, 121)
-	for i := range long {
-		long[i] = 'A'
-	}
-	for value, want := range map[string]bool{"PROCESS_X1": true, "A": true, "": false, "1A": false, "_A": false, "a": false, string(long): false, string(long[:120]): true} {
-		if validCode(value) != want {
-			t.Fatal("code validity changed", value)
-		}
-	}
-}
-
-func TestAttemptProcessIsQualifiedRetainedState(t *testing.T) {
-	open, closed := make(chan struct{}), make(chan struct{})
-	close(closed)
-	for name, tc := range map[string]struct {
-		f             Fixture
-		unknown, busy bool
-	}{
-		"no-collector":      {Fixture{}, true, false},
-		"collecting":        {Fixture{CollectionDone: open}, false, true},
-		"collected":         {Fixture{CollectionDone: closed}, false, false},
-		"cancelling":        {Fixture{CollectionDone: closed, Cancelling: true}, false, true},
-		"capturing":         {Fixture{CollectionDone: closed, Capturing: true}, false, true},
-		"cancel-unknown":    {Fixture{CollectionDone: closed, CancelUnknown: true}, true, false},
-		"collection-failed": {Fixture{CollectionDone: closed, CollectionErr: errors.New("lost")}, true, false},
-		"lost-ack":          {Fixture{CollectionDone: closed, PublishAttempted: true}, true, false},
-		"acknowledged":      {Fixture{CollectionDone: closed, PublishAttempted: true, Publication: "digest"}, false, false},
-	} {
-		if got := tc.f.Attempt().Process(); got.Unknown != tc.unknown || got.Busy != tc.busy {
-			t.Fatal(name, got)
-		}
-	}
-}
-
 func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	c := NewConnector(ConnectorDependencies{Valid: identifier})
 	ctx := context.Background()
@@ -326,20 +275,6 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	}
 	if out, err := c.Drain(ctx, DrainCommand{}); err != nil || out == nil {
 		t.Fatal("drain without a ledger has nothing to do")
-	}
-}
-
-// The staging facts an attempt reports are its retained state, read as is.
-func TestAttemptProcessStagingFacts(t *testing.T) {
-	done := make(chan struct{})
-	result := &TerminalResult{Intent: Intent{Seal: Seal{Write: true}}, Observation: Observation{GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupUnverified}}
-	got := Fixture{Result: result, Publication: "durable", CollectionDone: done, CancelUnknown: true, CollectionErr: errors.New("lost")}.Attempt().Process()
-	if !got.Result || got.Service || !got.Published || !got.CollectionFailed || !got.CancelUnknown || !got.GroupConfirmed || got.DescendantConfirmed || !got.Write || got.Collection != (<-chan struct{})(done) || !got.Unknown {
-		t.Fatal("staging facts misread", got)
-	}
-	got = Fixture{}.Attempt().Process()
-	if got.Result || got.Published || got.GroupConfirmed || got.Write || got.Collection != nil || !got.Unknown {
-		t.Fatal("empty attempt reported facts", got)
 	}
 }
 

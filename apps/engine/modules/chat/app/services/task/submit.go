@@ -44,7 +44,7 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 		return nil, ErrUnavailable
 	}
 	if s.held != nil && s.held.ID() == cmd.ID && s.held.Sent() {
-		return nil, ErrUnconfirmed
+		return nil, errUnconfirmed
 	}
 	verdict := s.verdict(ctx, operation.Attachment, cmd.ID, cmd.Facts)
 	if verdict.Code == "" && !cmd.Saved {
@@ -71,7 +71,7 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 	if err != nil || !granted {
 		s.removed(ctx, cmd.ID)
 		s.held = nil
-		return nil, ErrUnconfirmed
+		return nil, errUnconfirmed
 	}
 	s.held = &next
 	files := next.Files()

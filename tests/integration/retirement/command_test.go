@@ -326,7 +326,7 @@ func TestNativeTerminalCommandDeliveryAndReplay(t *testing.T) {
 }
 
 // TestNativeTerminalCommandChild is the real command entry in its own process:
-// boot.Run over the process's own standard streams, as apps/engine/cmd/farol calls it.
+// App.Run over the process's own standard streams, as apps/engine/cmd/farol calls it.
 func TestNativeTerminalCommandChild(t *testing.T) {
 	if os.Getenv("FAROL_TEST_TERMINAL_CHILD") != "1" {
 		t.Skip("Only the vanished-host terminal parent launches this helper")
@@ -338,7 +338,7 @@ func TestNativeTerminalCommandChild(t *testing.T) {
 	boot.BuildID = os.Getenv("FAROL_TEST_TERMINAL_CHILD_BUILD")
 	stop := os.Getenv("FAROL_TEST_TERMINAL_CHILD_STOP")
 	if stop == "" {
-		os.Exit(boot.Run(os.Args[separator+1:], os.Stdin, os.Stdout, os.Stderr))
+		os.Exit(runEngine(os.Args[separator+1:], os.Stdin, os.Stdout, os.Stderr))
 	}
 	os.Exit(inspectioncommand.NewTerminal(stoppingInspection(stop)).Run(os.Args[separator+2:], os.Stdin, os.Stdout, os.Stderr))
 }
@@ -734,4 +734,14 @@ func TestNativeTerminalFailureWithFailedFenceStaysUnknown(t *testing.T) {
 			requireTerminalUnknown(t, launch, observation, 3)
 		})
 	}
+}
+
+// runEngine runs one application over these arguments and streams, as
+// apps/engine/cmd/farol does.
+func runEngine(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+	app, err := boot.New()
+	if err != nil {
+		app = new(boot.App)
+	}
+	return app.Run(args, in, out, diagnostics)
 }

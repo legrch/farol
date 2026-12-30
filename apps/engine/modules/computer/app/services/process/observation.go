@@ -4,7 +4,7 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-var _ ConnectorObservationAuthority = (*ReadLease)(nil)
+var _ ConnectorObservationAuthority = (*readLease)(nil)
 
 // observed maps one engine read as the process contract does. Facts that do not
 // allow the state they are answered with are an unknown outcome.

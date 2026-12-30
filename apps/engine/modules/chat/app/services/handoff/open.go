@@ -20,17 +20,6 @@ type OpenCommand struct {
 // provisioning has none.
 type OpenResult struct{ History *HistoryOrigin }
 
-// Opening binds the journal and attempt source to this start.
-type Opening struct {
-	service    *Service
-	journal    repo.JournalOpening
-	newAttempt func() (string, error)
-}
-
-func OpenWith(s *Service, opening repo.JournalOpening, newAttempt func() (string, error)) Opening {
-	return Opening{s, opening, newAttempt}
-}
-
 // Open opens this backend's journal after checking the handoff head against the
 // store mode. First provisioning needs a never-used handoff. Every other start
 // consumes exactly the recorded terminated handoff for a new generation. Each
@@ -54,6 +43,17 @@ func (s Opening) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error)
 		return s.succeed(ctx, head, cmd)
 	}
 	return nil, Refused
+}
+
+// Opening binds the journal and attempt source to this start.
+type Opening struct {
+	service    *Service
+	journal    repo.JournalOpening
+	newAttempt func() (string, error)
+}
+
+func OpenWith(s *Service, opening repo.JournalOpening, newAttempt func() (string, error)) Opening {
+	return Opening{s, opening, newAttempt}
 }
 
 func (s Opening) succeed(ctx context.Context, head *handoff.Head, cmd OpenCommand) (*OpenResult, error) {

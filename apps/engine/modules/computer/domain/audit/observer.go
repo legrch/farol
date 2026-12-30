@@ -34,6 +34,12 @@ func NewObserver(generation string) *Observer {
 	return &Observer{generation: generation, attempts: map[Process]*attempt{}}
 }
 
+// TrustedStart reports whether entry is the start of a process whose end may be
+// recorded: the read is clean, or the entry was written after its damage.
+func (r Read) TrustedStart(entry Entry) bool {
+	return entry.Kind == "computer_shell_start" && (r.Corrupt == 0 || r.Undamaged[entry.ID])
+}
+
 // unsettled are the started processes of this generation without a recorded end.
 func (o *Observer) unsettled(entries []Entry, ended map[Process]bool) []Reference {
 	var found []Reference

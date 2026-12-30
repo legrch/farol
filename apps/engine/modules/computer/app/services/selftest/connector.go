@@ -4,11 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // Boundary is what every self-test takes from outside the application, the same
@@ -154,73 +151,6 @@ func (c Connector) Reserved(workspace, operation string, publication wire.Public
 		return nil, c.unavailable()
 	}
 	return out, nil
-}
-
-// Markers lists the workspace's markers under the slot's read lease.
-func (c Connector) Markers(ctx context.Context, workspace string) ([]selftest.MarkerHistoryEntry, error) {
-	if !c.joined() || !c.present() {
-		return nil, c.invalid()
-	}
-	owner := c.scratch()
-	return owner.Service.listMarkers(ctx, workspace, owner.Repository, c.access())
-}
-
-// History lists the workspace's durable parents under the slot's read lease.
-func (c Connector) History(ctx context.Context, workspace string) ([]selftest.HistoryEntry, error) {
-	if !c.joined() || !c.present() {
-		return nil, c.invalid()
-	}
-	owner := c.scratch()
-	return owner.Service.listHistory(ctx, workspace, owner.Repository, c.access())
-}
-
-// Observe reads the durable parent of binding under the slot's read lease.
-func (c Connector) Observe(ctx context.Context, binding mutation.SelfTestBinding) (selftest.Report, error) {
-	if !c.joined() || !c.present() {
-		return selftest.Report{Status: "unknown"}, c.invalid()
-	}
-	owner := c.scratch()
-	return owner.Service.observeParent(ctx, binding, owner.Repository, c.access())
-}
-
-// access is the observations' access over the slot: the slot as it is now,
-// its read lease and the root's identity.
-func (c Connector) access() historyAccess {
-	return historyAccess{Owner: c.Identity(),
-		Confirm: c.confirm,
-		Guard: func(ctx context.Context) (disclosure, error) {
-			observation, err := c.Files.Disclosure(ctx)
-			if err != nil {
-				return nil, err
-			}
-			return observation.WithMutationObservation, nil
-		},
-		Invalid: c.invalid, Unavailable: c.unavailable}
-}
-
-// Operations is the slot's self-test operations for the desktop methods.
-func (c Connector) Operations() *Slot {
-	return &Slot{Markers: c.Markers, History: c.History, Select: c.Select, Reserved: c.Reserved, Observe: c.Observe,
-		MarkerRepository: func() repo.SelfTestMarkerRepository { return c.scratch().Repository },
-		Owner: func() Owner {
-			if c.Identity == nil {
-				return Owner{}
-			}
-			return c.Identity()
-		},
-	}
-}
-
-// Selection selects, for each request, the operations of the slot that is
-// current then. A slot is an S, and over is the self-test over one.
-func Selection[S any](current func(context.Context) (S, error), over func(S) Connector) func(context.Context) (*Slot, error) {
-	return func(ctx context.Context) (*Slot, error) {
-		slot, err := current(ctx)
-		if err != nil {
-			return nil, err
-		}
-		return over(slot).Operations(), nil
-	}
 }
 
 // IdentityOf is the self-test owner identity of the root's publication

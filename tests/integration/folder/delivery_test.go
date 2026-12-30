@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -97,11 +97,11 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	held, err := accessrepo.Create(state, accessrepo.Binding{ProfileID: liveProfile, OwnerID: "owner-desktop", ComputerID: computer}, accessrepo.Clock{})
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: envelope.ValidID,
+	claims, err := claimcap.New(claimcap.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: envelope.ValidID,
 		Unavailable: workspacect.StoreUnavailable})
 	must(t, err)
 	claim := func(operation string) error {
-		_, err := claims.Claim(context.Background(), operationsvc.ClaimCommand{OperationID: operation})
+		_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 		return err
 	}
 	root, err := publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},

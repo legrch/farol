@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -28,7 +29,6 @@ import (
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -228,14 +228,14 @@ func compose(t *testing.T) *composed {
 		ComputerID: composedComputer}, accessrepo.Clock{})
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false },
+	claims, err := claimcap.New(claimcap.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false },
 		Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 	must(t, err)
 	c.root, err = publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{},
 		Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Claims: func(publicationsvc.Gate, func() bool) (publicationsvc.Claims, error) {
 			return publicationsvc.ClaimFunc(func(operation string) error {
-				_, err := claims.Claim(context.Background(), operationsvc.ClaimCommand{OperationID: operation})
+				_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 				return err
 			}), nil
 		},

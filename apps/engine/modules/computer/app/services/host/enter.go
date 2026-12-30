@@ -20,14 +20,14 @@ func (s *Service) Enter(_ context.Context, command EnterCommand) (*EnterResult, 
 		if kind != command.Kind {
 			return &EnterResult{Conflict}, nil
 		}
-		return &EnterResult{Entered}, nil
+		return &EnterResult{recorded}, nil
 	}
 	switch {
 	case s.closed():
 		return &EnterResult{Closed}, nil
 	case s.quiet > 0:
-		return &EnterResult{Busy}, nil
+		return &EnterResult{busy}, nil
 	}
 	s.entries[command.Operation] = command.Kind
-	return &EnterResult{Entered}, nil
+	return &EnterResult{recorded}, nil
 }

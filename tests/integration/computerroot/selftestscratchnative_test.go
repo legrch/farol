@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -708,7 +708,7 @@ func TestNativeScratchClaimsOutsideTheLedgerGate(t *testing.T) {
 	const ws = "00000000-0000-4000-8000-000000000004"
 	root := runtime.ingress
 	probe := &ledgerProbeGate{root: &root.mu, ledger: runtime.mutations}
-	claims, err := operationsvc.New(operationsvc.Dependencies{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := claimcap.New(claimcap.Dependencies{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 	if err != nil {
 		t.Fatal(err)
 	}

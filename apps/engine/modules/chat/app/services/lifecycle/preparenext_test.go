@@ -19,7 +19,7 @@ func TestBadPrepareLeavesReservationFencedWithoutRepeat(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			s, j, b, _ := owner(t)
 			h := admit(t, s, "1")
-			applyOK(t, s, h, Change{Action: Enqueue})
+			applyOK(t, s, h, change{Action: actionEnqueue})
 			b.prepareFault = fault
 			if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, Unsettled) {
 				t.Fatal(err)
@@ -44,7 +44,7 @@ func TestRevokeDuringBrowserEffectRejectsLateSuccess(t *testing.T) {
 			if operation == "send" {
 				prepared(t, s, h)
 			} else {
-				applyOK(t, s, h, Change{Action: Enqueue})
+				applyOK(t, s, h, change{Action: actionEnqueue})
 			}
 			entered, release := make(chan struct{}), make(chan struct{})
 			if operation == "send" {
@@ -266,7 +266,7 @@ func TestAnUnsentTurnWithoutAFrameStaysUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A buffer that has its terminal frame takes no other.
-	if err := failureFrames(c.handle, "FIXTURE", c.handle.frames); err != nil {
+	if err := c.handle.responses(c.handle.frames).Failed(c.handle.output, "FIXTURE"); err != nil {
 		t.Fatal(err)
 	}
 	b.unsent = "prepare"

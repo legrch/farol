@@ -34,7 +34,7 @@ type nativeMutationPeer struct {
 	next   int
 }
 
-func openNativeMutationPeer(t *testing.T, runtime *nativeRuntime, publication wire.ComputerAuthorityPublication, suffix string) *nativeMutationPeer {
+func openNativeMutationPeer(t *testing.T, runtime *container, publication wire.ComputerAuthorityPublication, suffix string) *nativeMutationPeer {
 	t.Helper()
 	opened, err := viewConnector(runtime).Open(context.Background(), "open-"+suffix, wire.ComputerConnectorOpen{Publication: publication, RuntimeId: "runtime-" + suffix, ConnectorGeneration: suffix, LaunchDigest: strings.Repeat("b", 64)})
 	if err != nil {
@@ -55,7 +55,7 @@ func openNativeMutationPeer(t *testing.T, runtime *nativeRuntime, publication wi
 	t.Cleanup(func() {
 		// Close the exact selected owner before test-owned unlink. Changed or
 		// failed roots remain evidence; no glob or stale cleanup is performed.
-		if current, err := (session.Stops{Sessions: runtime.connector.Service}).CurrentStopBinding(context.Background()); err == nil && current.RuntimeID == opened.Endpoint.Binding.RuntimeId &&
+		if current, err := (session.Stops{Sessions: runtime.computer().connector.Service}).CurrentStopBinding(context.Background()); err == nil && current.RuntimeID == opened.Endpoint.Binding.RuntimeId &&
 			current.BackendGeneration == opened.Endpoint.Binding.BackendGeneration && current.ConnectorGeneration == opened.Endpoint.Binding.ConnectorGeneration {
 			if _, err := viewConnector(runtime).Close(context.Background(), "close-"+suffix, wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding}); err != nil {
 				t.Error(err)
@@ -164,7 +164,7 @@ func nativeContract(connectorGeneration string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func prepareNativeLaunch(t *testing.T, runtime *nativeRuntime, connectorGeneration string) {
+func prepareNativeLaunch(t *testing.T, runtime *container, connectorGeneration string) {
 	t.Helper()
 	now, err := runtime.launch.lifetime.Proof(context.Background(), app.ProofQuery{})
 	if err != nil {

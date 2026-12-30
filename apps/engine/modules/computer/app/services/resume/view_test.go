@@ -24,14 +24,14 @@ func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
 		if w.restoring() {
 			t.Fatal("restoring before the launch")
 		}
-		if got := w.launch(); got != StartRefused || !under || w.restoring() {
+		if got := w.launch(); got != startRefused || !under || w.restoring() {
 			t.Fatal(got, under, w.restoring())
 		}
 	})
 	t.Run("not where nothing may resume", func(t *testing.T) {
 		w := compose(t, ready())
 		crashed := func(command *LaunchCommand) { command.PreviousRunClean = false }
-		if got := w.launch(crashed); got != Skipped || w.restoring() {
+		if got := w.launch(crashed); got != skipped || w.restoring() {
 			t.Fatal(got, w.restoring())
 		}
 	})

@@ -15,7 +15,7 @@ import (
 // an answer that is not ok, isError. arguments may be empty for none. An error
 // means that no tool was asked and that the caller owes a protocol error; every
 // failure of a tool itself is a result.
-func (r *Registry) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
+func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([]byte, error) {
 	tool, ok := r.tools[name]
 	if !ok {
 		return nil, capability.ErrUnknownTool

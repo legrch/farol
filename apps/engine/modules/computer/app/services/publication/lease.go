@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -24,7 +25,7 @@ func (s *Service) Lease(ctx context.Context, q LeaseQuery) (*LeaseResult, error)
 	return &LeaseResult{}, nil
 }
 
-func (s *Service) lease(ctx context.Context, publication wire.Publication) (*Lease, error) {
+func (s *Service) lease(ctx context.Context, publication wire.Publication) (*lease, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, s.disclosed(false, s.unavailable())
 	}
@@ -36,7 +37,7 @@ func (s *Service) lease(ctx context.Context, publication wire.Publication) (*Lea
 	if snapshot.Unknown || p == nil || p.Publication != publication {
 		return nil, s.disclosed(false, s.unavailable())
 	}
-	return &Lease{root: s, publication: publication, approval: p.Approval}, nil
+	return &lease{root: s, publication: publication, approval: p.Approval}, nil
 }
 
 // matches checks the receipt under the borrowed fence and state gates.
@@ -47,12 +48,12 @@ func (held Current) matches(publication wire.Publication) bool {
 		held.Known != nil && held.Known.Publication == publication
 }
 
-// Lease is the fixed Settings lease over one current publication. One Settings
+// lease is the fixed Settings lease over one current publication. One Settings
 // call captures the publication and the Store revision at its first authority
 // check. Chat participant admission can precede this call, but cannot change
 // that revision while the native result is being prepared. No Task or Turn is
 // created for a Settings action, and no request path becomes an approval.
-type Lease struct {
+type lease struct {
 	root        *Service
 	publication wire.Publication
 	approval    authority.Approval
@@ -60,10 +61,12 @@ type Lease struct {
 	observed    bool
 }
 
+var _ capability.CurrentOwnerApproval = (*lease)(nil)
+
 // WithCurrent runs inspect over an independent copy of the owner approval
 // while the publication is still the leased one, holding the approval
 // projection for reading, then the Store's owner read, F and R.
-func (l *Lease) WithCurrent(ctx context.Context, inspect func(*authority.Approval) error) error {
+func (l *lease) WithCurrent(ctx context.Context, inspect func(*authority.Approval) error) error {
 	s := l.root
 	if ctx == nil || ctx.Err() != nil || inspect == nil {
 		return s.unavailable()

@@ -109,7 +109,7 @@ func TestScratchFileCleanupOneAttempt(t *testing.T) {
 			if mode == "lost custody" {
 				fileHold.bad = true
 			}
-			out, err := f.service.CleanupScratchFile(context.Background(), "work", *inventory, dirHold, fileHold, native)
+			out, err := f.service.cleanupScratchFile(context.Background(), "work", *inventory, dirHold, fileHold, native)
 			if mode == "admission lost" || mode == "lost custody" {
 				if err == nil || out != nil {
 					t.Fatal("expected refusal", out, err)
@@ -129,7 +129,7 @@ func TestScratchFileCleanupOneAttempt(t *testing.T) {
 					t.Fatal("incorrect outcome", out)
 				}
 			}
-			_, _ = f.service.CleanupScratchFile(context.Background(), "work", *inventory, dirHold, fileHold, native)
+			_, _ = f.service.cleanupScratchFile(context.Background(), "work", *inventory, dirHold, fileHold, native)
 			wantCall := 1
 			if mode == "admission lost" || mode == "existing prepared" || mode == "lost custody" {
 				wantCall = 0
@@ -139,7 +139,7 @@ func TestScratchFileCleanupOneAttempt(t *testing.T) {
 			}
 			changed := *inventory
 			changed.File.Inode = "46"
-			_, err = f.service.CleanupScratchFile(context.Background(), "work", changed, dirHold, fileHold, native)
+			_, err = f.service.cleanupScratchFile(context.Background(), "work", changed, dirHold, fileHold, native)
 			requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 			_, err = f.service.CleanupScratch(context.Background(), "work", &cleanupNative{})
 			requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")

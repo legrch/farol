@@ -16,7 +16,7 @@ type ConfirmMutationSlotQuery struct {
 // ConfirmMutationSlotResult confirms the slot; it carries nothing.
 type ConfirmMutationSlotResult struct{}
 
-// ConfirmMutationSlot confirms, under the admission, that the named slot is
+// confirmMutationSlot confirms, under the admission, that the named slot is
 // still the live connector incarnation the request's execution belongs to: it
 // is the current slot, is neither closing nor startup-uncertain, reports
 // exactly this execution, and the composition selected a write owner of this
@@ -26,7 +26,7 @@ type ConfirmMutationSlotResult struct{}
 // The admission is released before the caller does any repository or native
 // IO, so a confirmation proves the slot only as of the comparison. Every
 // refusal is the Service's refusal and changes nothing.
-func (s *Service[A]) ConfirmMutationSlot(ctx context.Context, q ConfirmMutationSlotQuery) (*ConfirmMutationSlotResult, error) {
+func (s *Service[A]) confirmMutationSlot(ctx context.Context, q ConfirmMutationSlotQuery) (*ConfirmMutationSlotResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}

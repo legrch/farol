@@ -78,7 +78,7 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.retirement != nil || r.mutations == nil {
+		if r.chat().retirement != nil || r.computer().mutations == nil {
 			t.Fatal("fresh native mutation composition unavailable")
 		}
 		methods, err := r.Methods()
@@ -99,7 +99,7 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 		}
 		hash := sha256.Sum256([]byte("before"))
 		request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: name, ExpectedSHA256: hex.EncodeToString(hash[:]), Edits: []wire.ComputerTextEdit{{OldText: "before", NewText: "after"}}}
-		owner := deliveryRoot{owner: r.settingsDelivery}
+		owner := deliveryRoot{owner: r.computer().settingsDelivery}
 		out, err := owner.apply(context.Background(), fmt.Sprintf("00000000-0000-4000-8000-%012d", n+1000), request)
 		if err != nil || !offered(out) || out.Outcome.Phase != "completed" || out.Outcome.Publication != "durable" {
 			t.Fatalf("fresh real mutation receipt unavailable: %+v %v", out, err)
@@ -130,9 +130,9 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 }
 
 // documentNext is one host wait for a settings state later than any.
-func documentNext(ctx context.Context, r *nativeRuntime, wait time.Duration) (*envelope.Outcome, error) {
+func documentNext(ctx context.Context, r *container, wait time.Duration) (*envelope.Outcome, error) {
 	body := json.RawMessage(fmt.Sprintf(`{"after":"18446744073709551615","deadlineMillis":"%d"}`, time.Now().Add(wait).UnixMilli()))
-	methods, err := invocation.Open(bind.Settings(r.settings, r.settingsClaim))
+	methods, err := invocation.Open(bind.Settings(r.computer().settings, r.computer().settingsClaim))
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +164,7 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The connector offers a member mutation and process methods from these two.
-	if r.retirement != nil || r.mutations != nil || r.ingress.processes != nil {
+	if r.chat().retirement != nil || r.computer().mutations != nil || r.computer().ingress.processes != nil {
 		t.Fatal("fresh run without settings mutations gained mutation or process authority")
 	}
 	original := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
@@ -228,7 +228,7 @@ func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 	if err != nil || !dropped || out.Status != "unknown" || out.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" {
 		t.Fatal("dropped claim reported drained", dropped, out, err)
 	}
-	if !r.browser.State().Quiesced {
+	if !r.chat().browser.State().Quiesced {
 		t.Fatal("the drain did not reach its last step")
 	}
 	if err := r.Close(); err == nil {
@@ -249,7 +249,7 @@ func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
 	release := sync.OnceFunc(func() { close(active) })
 	defer release()
 	owner := stageinfra.Fixture{Active: active}.Owner()
-	r.stageOwner = owner
+	r.computer().stageOwner = owner
 	methods, err := r.Methods()
 	if err != nil {
 		t.Fatal(err)

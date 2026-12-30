@@ -42,18 +42,18 @@ const (
 	// Passed: the folder of an unknown file mark passed, and nothing was to
 	// start.
 	Passed Outcome = "passed"
-	// Skipped: this run had nothing to do.
-	Skipped Outcome = "skipped"
+	// skipped: this run had nothing to do.
+	skipped Outcome = "skipped"
 	// Waiting: something is busy; Farol looks again.
 	Waiting Outcome = "waiting"
 	// CheckFailed: the folder of the mark did not pass, or could not be stopped
 	// for.
 	CheckFailed Outcome = "check-failed"
-	// VerificationRefused: a folder check before the start did not leave exactly
+	// verificationRefused: a folder check before the start did not leave exactly
 	// its own write.
-	VerificationRefused Outcome = "verification-refused"
-	// StartRefused: nothing was started.
-	StartRefused Outcome = "start-refused"
+	verificationRefused Outcome = "verification-refused"
+	// startRefused: nothing was started.
+	startRefused Outcome = "start-refused"
 	// Unknown: a check, a record or a start may have happened. It is not repeated.
 	Unknown Outcome = "unknown"
 )

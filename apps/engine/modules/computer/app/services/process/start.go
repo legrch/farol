@@ -11,17 +11,6 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// Starter binds one trusted selection to the live slot that admits it.
-type Starter struct {
-	on     Slotted
-	choose Selection
-	run    *Run
-}
-
-func (on Slotted) ForStart(choose Selection, run *Run) Starter {
-	return Starter{on: on, choose: choose, run: run}
-}
-
 // StartCommand starts one selected process. Requests cannot inject a slot,
 // lease, scope, journal or replacement producer.
 type StartCommand struct {
@@ -40,7 +29,7 @@ type StartResult struct{ Response *DispatchResult }
 // later error keeps that attempt consumed, and an error after Dispatch was
 // entered is never settled here: only the original child's collection and
 // publication can settle it.
-func (s Starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
+func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
 	on := s.on
 	c := on.c
 	if !c.slot(on.slot) || ctx == nil || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) || s.choose == nil {
@@ -198,6 +187,17 @@ func (s Starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		return nil, err
 	}
 	return &StartResult{Response: out}, nil
+}
+
+// starter binds one trusted selection to the live slot that admits it.
+type starter struct {
+	on     Slotted
+	choose Selection
+	run    *Run
+}
+
+func (on Slotted) ForStart(choose Selection, run *Run) starter {
+	return starter{on: on, choose: choose, run: run}
 }
 
 // Dispatched is the start's acknowledgement; an absent result has none.

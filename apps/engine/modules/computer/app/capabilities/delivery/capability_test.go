@@ -127,9 +127,9 @@ func TestDeliveryInitializationFailureIsSticky(t *testing.T) {
 		change func(*deliveryUnderTest)
 		want   error
 	}{
-		"profile":  {func(f *deliveryUnderTest) { f.store.snapshot.Current.ProfileID = fixtureID("other") }, ErrFenced},
-		"owner":    {func(f *deliveryUnderTest) { f.store.snapshot.Current.OwnerID = "other" }, ErrFenced},
-		"computer": {func(f *deliveryUnderTest) { f.store.snapshot.Current.ComputerID = fixtureID("other") }, ErrFenced},
+		"profile":  {func(f *deliveryUnderTest) { f.store.snapshot.Current.ProfileID = fixtureID("other") }, errFenced},
+		"owner":    {func(f *deliveryUnderTest) { f.store.snapshot.Current.OwnerID = "other" }, errFenced},
+		"computer": {func(f *deliveryUnderTest) { f.store.snapshot.Current.ComputerID = fixtureID("other") }, errFenced},
 		"identity": {func(f *deliveryUnderTest) { f.store.snapshot.Current.Generation = 0 }, ErrInvalid},
 		"retained-pending": {func(f *deliveryUnderTest) {
 			pending := retained(f.identity)
@@ -146,7 +146,7 @@ func TestDeliveryInitializationFailureIsSticky(t *testing.T) {
 					f.store.snapshot.Pending = &other
 				}
 			}
-		}, ErrConflict},
+		}, errConflict},
 		"an observation of another edit": {func(f *deliveryUnderTest) {
 			pending := retained(f.identity)
 			f.store.snapshot.Pending = &pending
@@ -162,7 +162,7 @@ func TestDeliveryInitializationFailureIsSticky(t *testing.T) {
 			if f.Capability, err = New(f.dependencies); err != nil || f.store.loads != 0 {
 				t.Fatal("construction read storage", err)
 			}
-			var unread *Unread
+			var unread *unread
 			if _, err := f.apply("one"); !errors.Is(err, attempt.want) || errors.As(err, &unread) {
 				t.Fatalf("first: %v", err)
 			}
@@ -211,7 +211,7 @@ func TestDeliveryReadsAgainAfterAFailedLoad(t *testing.T) {
 	pending := retained(f.identity)
 	f.store.snapshot.Pending = &pending
 	f.outcomes.out = completed(pending)
-	var unread *Unread
+	var unread *unread
 	if _, err := f.apply("one"); !errors.As(err, &unread) || !errors.Is(err, lost) || err.Error() != lost.Error() {
 		t.Fatal("apply:", err)
 	}
@@ -310,7 +310,7 @@ func TestDeliveryTellsAnInvalidRecordFromAFailedRead(t *testing.T) {
 			f.store.snapshot.Current.Generation = 0
 		}
 	}
-	var unread *Unread
+	var unread *unread
 	if _, err := f.apply("one"); !errors.Is(err, ErrInvalid) || errors.As(err, &unread) || f.store.saves != 0 || f.outcomes.executes != 0 {
 		t.Fatal(err, f.store.saves, f.outcomes.executes)
 	}
@@ -382,7 +382,7 @@ func TestDeliveryReadsAgainAfterAFailedReconciliation(t *testing.T) {
 			if f.Capability, err = New(f.dependencies); err != nil {
 				t.Fatal(err)
 			}
-			var unread *Unread
+			var unread *unread
 			if _, err := f.Apply(ctx, applyCommand("one")); !errors.As(err, &unread) || !errors.Is(err, row.want) {
 				t.Fatal("apply:", err)
 			}

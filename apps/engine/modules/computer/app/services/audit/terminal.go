@@ -31,9 +31,8 @@ func (s *Service) record(reference audit.Reference, fact audit.Fact) string {
 		return func(entry audit.Entry) bool { return entry.Kind == kind && audit.About(entry, fact) }
 	}
 	// A damaged line can hold the end only of a process started before it.
-	started := of("computer_shell_start")
 	if read.Incomplete || !slices.ContainsFunc(read.Entries, func(entry audit.Entry) bool {
-		return started(entry) && (read.Corrupt == 0 || read.Undamaged[entry.ID])
+		return read.TrustedStart(entry) && audit.About(entry, fact)
 	}) {
 		return unavailable
 	}

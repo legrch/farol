@@ -577,7 +577,7 @@
     "codes": ["GO_SERVICE_FILE"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n"
+      "apps/engine/boot/container/chat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n"
     },
     "reports": [],
     "blocking": []
@@ -622,7 +622,7 @@
     "codes": ["GO_USECASE_ORDER"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n",
+      "apps/engine/boot/container/chat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n",
       "apps/engine/modules/chat/app/services/turn/send.go": "package turn\nimport \"context\"\ntype SendCommand struct{}\ntype SendResult struct{}\nfunc (s *Service) Send(ctx context.Context, c SendCommand) (*SendResult, error) { return nil, nil }\nfunc (s *Service) check() {}\n"
     },
     "reports": [],
@@ -633,7 +633,7 @@
     "codes": ["GO_USECASE_ORDER"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
-      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n",
+      "apps/engine/boot/container/chat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n",
       "apps/engine/modules/chat/app/services/turn/send.go": "package turn\nimport \"context\"\nvar errBusy = 1\ntype SendResult struct{}\ntype SendCommand struct{}\nfunc (s *Service) Send(ctx context.Context, c SendCommand) (*SendResult, error) { return nil, nil }\n"
     },
     "reports": [
@@ -655,7 +655,7 @@
     "codes": ["GO_SERVICE_EXTRA"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\nfunc (s *Service) check() {}\n",
-      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n"
+      "apps/engine/boot/container/chat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n"
     },
     "reports": [],
     "blocking": []
@@ -665,7 +665,7 @@
     "codes": ["GO_SERVICE_EXTRA"],
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\ntype SendCommand struct{}\ntype SendResult struct{}\nfunc (s *Service) Send(ctx context.Context, c SendCommand) (*SendResult, error) { return nil, nil }\n",
-      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n"
+      "apps/engine/boot/container/chat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n"
     },
     "reports": [
       {
@@ -682,7 +682,7 @@
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\ntype Grant struct{}\ntype Phase struct{}\ntype presenter interface{ Present() }\nfunc New() *Service { return &Service{} }\nfunc (*Service) Issue() (Grant, error) { return Grant{}, nil }\nfunc (Grant) Present() {}\n",
       "apps/engine/modules/chat/app/services/turn/read.go": "package turn\ntype ReadQuery struct{}\ntype ReadResult struct{ Phase Phase }\n",
-      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New().Issue() }\n"
+      "apps/engine/boot/container/chat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New().Issue() }\n"
     },
     "reports": [],
     "blocking": []
@@ -693,8 +693,8 @@
     "files": {
       "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\ntype Grant struct{}\ntype Phase struct{}\ntype presenter interface{ Present() }\nfunc New() *Service { return &Service{} }\nfunc (*Service) Issue() (Grant, error) { return Grant{}, nil }\nfunc (Grant) Present() {}\ntype Spare struct{}\nfunc Recover() Spare { return Spare{} }\nfunc (Grant) Revision() {}\n",
       "apps/engine/modules/chat/app/services/turn/read.go": "package turn\ntype ReadQuery struct{}\ntype ReadResult struct{ Phase Phase }\n",
-      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New().Issue() }\n",
-      "apps/engine/boot/container/newchat_test.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc use() { turn.Recover() }\n"
+      "apps/engine/boot/container/chat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New().Issue() }\n",
+      "apps/engine/boot/container/chat_test.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc use() { turn.Recover() }\n"
     },
     "reports": [
       {

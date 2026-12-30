@@ -53,7 +53,7 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 	close(leave)
 	<-closed
 	<-queued.done
-	if first, second := <-launched, queued.outcome; first != Unknown || second != Skipped {
+	if first, second := <-launched, queued.outcome; first != Unknown || second != skipped {
 		t.Fatalf("%s %s", first, second)
 	}
 	w.expect("start")

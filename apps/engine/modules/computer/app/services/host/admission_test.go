@@ -31,8 +31,8 @@ func quiet(t *testing.T, s *Service) func() {
 
 func TestQuietStandsOnlyOverNothingUnderWay(t *testing.T) {
 	for name, under := range map[string]func(*Service){
-		"a task":    func(s *Service) { enter(t, s, "one", ChatTask) },
-		"an edit":   func(s *Service) { enter(t, s, "one", Edit) },
+		"a task":    func(s *Service) { enter(t, s, "one", chatTask) },
+		"an edit":   func(s *Service) { enter(t, s, "one", edit) },
 		"configure": func(s *Service) { push(t, s, 2, Snapshot{Configuring: true}) },
 		"Quit":      func(s *Service) { push(t, s, 2, Snapshot{Quit: true}) },
 	} {
@@ -56,8 +56,8 @@ func TestEntriesRacingTheQuiet(t *testing.T) {
 			defer work.Done()
 			for round := range 200 {
 				operation := strconv.Itoa(worker) + "/" + strconv.Itoa(round)
-				result, _ := s.Enter(context.Background(), EnterCommand{Operation: operation, Kind: ChatTask})
-				if result.Admission != Entered {
+				result, _ := s.Enter(context.Background(), EnterCommand{Operation: operation, Kind: chatTask})
+				if result.Admission != recorded {
 					continue
 				}
 				under.Add(1)

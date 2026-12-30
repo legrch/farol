@@ -25,7 +25,7 @@ func TestCompletionDuringPendingWriteFencesWithoutRetentionOrRetry(t *testing.T)
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := applyOn(s, context.Background(), h, Change{Action: Delta, Binding: b, Sequence: 2})
+		_, err := applyOn(s, context.Background(), h, change{Action: actionDelta, Binding: b, Sequence: 2})
 		done <- err
 	}()
 	<-entered

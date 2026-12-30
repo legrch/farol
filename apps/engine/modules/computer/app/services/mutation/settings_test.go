@@ -51,7 +51,7 @@ func TestSettingsReadsNothingWithoutAJournal(t *testing.T) {
 // The retained observer answers only the exact original identity: an engine
 // that cannot observe is classified, and no response is disclosed.
 func TestSettingsObserverDisclosesNothingWithoutAResult(t *testing.T) {
-	observer := settingsObserver{(*OwnerObserver)(nil)}
+	observer := settingsObserver{(*ownerObserver)(nil)}
 	answer, err := observer.Observe(context.Background(), repo.SettingsObservation{OperationID: "op", Workspace: "work", Path: "note.md", Generation: 3})
 	if answer != nil || err == nil {
 		t.Fatal("answer without a reader", answer, err)

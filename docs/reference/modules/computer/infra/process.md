@@ -61,7 +61,7 @@ mode and omits Full command and stream excerpts.
 ### Restricted commands
 
 The packaged desktop host conditionally registers the root-scoped Shell producer
-through `apps/engine/modules/computer/infra/shell` and `apps/engine/boot/container/newcomputersettings.go`. It requires compiled
+through `apps/engine/modules/computer/infra/shell` and `apps/engine/boot/container/settings.go`. It requires compiled
 support, resource/runtime qualification and mutation-capable profile storage.
 Version-1 profiles retain their readable Go route without Shell or migration;
 source Dev also retains the File route because it has no protected app bundle.
@@ -727,7 +727,7 @@ double tests only exact command mapping and refusal propagation. Independent rev
 native/race/full CI, package, normal route activation and installed/live acceptance
 remain Lead's serialized work.
 
-`app/services/process.PolicyBound` is a pure consumer port on the existing preparer
+`app/services/process.policyBound` is a pure consumer port on the existing preparer
 and prepared launch. Current guards compare participant/task/admission identity
 and recompile profile values from the SAME coherent current snapshot. The digest
 must still match before preparation, reservation, native check and disclosure.

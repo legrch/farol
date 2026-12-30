@@ -70,7 +70,7 @@ func cleanCancelled(t *testing.T, s *Service, n string) *Handle {
 	if _, err := cancelOn(s, context.Background(), h, "cancel-"+n); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "cancel-" + n})
+	applyOK(t, s, h, change{Action: actionAcknowledge, ResultID: "cancel-" + n})
 	return h
 }
 
@@ -93,18 +93,18 @@ func TestCleanRetirementRetainsExactWitnessAndKnownRevision(t *testing.T) {
 	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Failed, Code: "FAILED"}, []byte("fixture answer")); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "result"})
+	applyOK(t, s, h, change{Action: actionAcknowledge, ResultID: "result"})
 	ackRev := s.revision
 	evidence := turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 93, Confirmed: true}
-	applyOK(t, s, h, Change{Action: Settle, Quiescence: evidence})
+	applyOK(t, s, h, change{Action: actionSettle, Quiescence: evidence})
 	settleRev := s.revision
-	applyOK(t, s, h, Change{Action: Release, Reservation: b.Reservation})
+	applyOK(t, s, h, change{Action: actionRelease, Reservation: b.Reservation})
 	releaseRev := s.revision
 	// Duplicate ACK/event does not erase the original release prerequisites.
-	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "result"})
+	applyOK(t, s, h, change{Action: actionAcknowledge, ResultID: "result"})
 	later := evidence
 	later.Sequence++
-	applyOK(t, s, h, Change{Action: Settle, Quiescence: later})
+	applyOK(t, s, h, change{Action: actionSettle, Quiescence: later})
 	oldRev := s.revision
 	proof, err := retired(s, context.Background())
 	if err != nil || proof == nil || j.retireCalls != 1 {
@@ -142,13 +142,13 @@ func TestRetirementRequiresTerminalExplicitACKCleanupAndRelease(t *testing.T) {
 					t.Fatal(err)
 				}
 				if missing != "ack" {
-					applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "result"})
+					applyOK(t, s, h, change{Action: actionAcknowledge, ResultID: "result"})
 				}
 				if missing != "cleanup" {
-					applyOK(t, s, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 70, Confirmed: true}})
+					applyOK(t, s, h, change{Action: actionSettle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 70, Confirmed: true}})
 				}
 				if missing == "witness" {
-					applyOK(t, s, h, Change{Action: Release, Reservation: b.Reservation})
+					applyOK(t, s, h, change{Action: actionRelease, Reservation: b.Reservation})
 					h.quiescence = turn.QuiescenceEvidence{} // corruption cannot be patched from settled=true
 				}
 			}
@@ -170,7 +170,7 @@ func TestRetirementCannotEraseUnknownPendingOrUnresolvedComputerCall(t *testing.
 	if _, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "unknown"); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "unknown"})
+	applyOK(t, s, h, change{Action: actionAcknowledge, ResultID: "unknown"})
 	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
 		t.Fatal("unknown erased", proof, err)
 	}
@@ -182,7 +182,7 @@ func TestRetirementCannotEraseUnknownPendingOrUnresolvedComputerCall(t *testing.
 			t.Fatal("pending owner retired", err)
 		}
 	}
-	applyOK(t, s, h, Change{Action: Enqueue})
+	applyOK(t, s, h, change{Action: actionEnqueue})
 	if j.retireCalls != 0 {
 		t.Fatal("pending retirement IO")
 	}
@@ -194,9 +194,9 @@ func TestRetirementCannotEraseUnknownPendingOrUnresolvedComputerCall(t *testing.
 	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "failure", Outcome: turn.Failed, Code: "FAILED"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "failure"})
-	applyOK(t, s, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "failure", Sequence: 4, Confirmed: true}})
-	applyOK(t, s, h, Change{Action: Release, Reservation: b.Reservation})
+	applyOK(t, s, h, change{Action: actionAcknowledge, ResultID: "failure"})
+	applyOK(t, s, h, change{Action: actionSettle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "failure", Sequence: 4, Confirmed: true}})
+	applyOK(t, s, h, change{Action: actionRelease, Reservation: b.Reservation})
 	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Unsettled) || j.retireCalls != 0 {
 		t.Fatal("terminal snapshot erased unresolved call", err)
 	}
@@ -212,7 +212,7 @@ func TestRetirementFailureCancellationOrLateReceiptNeverMintsProof(t *testing.T)
 			j.retireFault = fault
 			j.retireHook = func() {
 				expectUnavailable(t, h)
-				if _, err := applyOn(s, context.Background(), h, Change{Action: Acknowledge, ResultID: "cancel-1"}); !errors.Is(err, Busy) {
+				if _, err := applyOn(s, context.Background(), h, change{Action: actionAcknowledge, ResultID: "cancel-1"}); !errors.Is(err, Busy) {
 					t.Fatal("effect during retirement", err)
 				}
 				if fault == "cancel" {
@@ -281,9 +281,9 @@ func TestGenericDurableResultCannotQualifyCompletedConversationRetirement(t *tes
 	if _, err := finishOn(s, context.Background(), h, b, r, []byte("generic bytes")); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: r.ID})
-	applyOK(t, s, h, Change{Action: Settle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: r.ID, Sequence: 93, Confirmed: true}})
-	applyOK(t, s, h, Change{Action: Release, Reservation: b.Reservation})
+	applyOK(t, s, h, change{Action: actionAcknowledge, ResultID: r.ID})
+	applyOK(t, s, h, change{Action: actionSettle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: r.ID, Sequence: 93, Confirmed: true}})
+	applyOK(t, s, h, change{Action: actionRelease, Reservation: b.Reservation})
 	if _, err := retired(s, context.Background()); !errors.Is(err, Unsettled) || j.retireCalls != 0 || store.reads != 0 {
 		t.Fatal("generic terminal acquired conversation retirement", err)
 	}
@@ -484,7 +484,7 @@ func strandedOwner(t *testing.T) (*Service, *retirementJournal, *Conversation, *
 	if _, err := cancelOn(s, context.Background(), other, "cancel-other"); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, other, Change{Action: Acknowledge, ResultID: "cancel-other"})
+	applyOK(t, s, other, change{Action: actionAcknowledge, ResultID: "cancel-other"})
 	return s, j, previous, stranded
 }
 
@@ -611,7 +611,7 @@ func TestRetirementResumesOnlyTheQueuedTurnsMissingAcknowledgement(t *testing.T)
 	s.deps.Gate = &unlockGate{Gate: gate, released: func() {
 		if j.count() == before+1 && s.pending == nil {
 			go func() {
-				_, err := other.transition(ctx, Change{Action: Acknowledge, ResultID: "cancel-2"})
+				_, err := other.transition(ctx, change{Action: actionAcknowledge, ResultID: "cancel-2"})
 				done <- err
 			}()
 			<-entered

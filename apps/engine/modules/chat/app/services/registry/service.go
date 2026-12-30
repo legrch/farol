@@ -120,9 +120,9 @@ var (
 	ErrUnready = failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE")
 	// ErrExcluded: another process holds the admission lease or took it over.
 	ErrExcluded = failure.New(failure.Refused, "TASK_ROUTE_UNAVAILABLE")
-	// ErrIdentity: an identity the caller brought cannot be a task's, or cannot
+	// errIdentity: an identity the caller brought cannot be a task's, or cannot
 	// be carried back as it is.
-	ErrIdentity = failure.New(failure.Refused, "TASK_IDENTITY_INVALID")
+	errIdentity = failure.New(failure.Refused, "TASK_IDENTITY_INVALID")
 	// ErrDraining: the service was drained and takes no new work.
 	ErrDraining = failure.New(failure.Refused, "TASK_OPERATION_IN_PROGRESS")
 	// ErrUnconfirmed: the change may be stored. It is not published, and no later
@@ -228,7 +228,7 @@ func (s *Service) apply(ctx context.Context, c change) (conversation.Registry, e
 	}
 	stored := next.Stored()
 	if !portable(stored) {
-		return none, ErrIdentity
+		return none, errIdentity
 	}
 	// A transition that leaves the file as it is has nothing to save.
 	if !same(stored, s.state.Stored()) {

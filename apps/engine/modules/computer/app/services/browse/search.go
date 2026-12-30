@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
-type SearchMatch struct {
+type searchMatch struct {
 	Path      string
 	Line      uint64
 	Text      string
@@ -24,7 +24,7 @@ type SearchMatch struct {
 type hits struct {
 	workspaceID, relativePath, pattern string
 	root                               port.Root
-	matches                            []SearchMatch
+	matches                            []searchMatch
 	resultLimited, scanLimited         bool
 }
 
@@ -122,9 +122,9 @@ func (s *Service) search(ctx context.Context, workspaceID, relativePath, pattern
 		if err := authority.AuthorizeOwnerSearch(current, workspaceID, target, now); err != nil {
 			return err
 		}
-		out := make([]SearchMatch, len(matches))
+		out := make([]searchMatch, len(matches))
 		for i, match := range matches {
-			out[i] = SearchMatch{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated}
+			out[i] = searchMatch{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated}
 		}
 		result = &hits{workspaceID: workspaceID, relativePath: relativePath, pattern: pattern,
 			root: witnessedRoot(binding), matches: out, resultLimited: resultLimited, scanLimited: scanLimited}

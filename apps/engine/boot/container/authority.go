@@ -1,0 +1,204 @@
+package container
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	servercommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
+	routect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
+	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
+	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
+	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
+	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
+	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/route"
+	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
+	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/profile"
+)
+
+// authorityArea wires the one owner of a change of the Computer's authority and
+// the one owner of the connector's starts and stops. Each asks the other: a
+// change stops the connector, and a start holds the authority.
+type authorityArea struct {
+	runtime *container
+	// directory is the state directory, whose document writer settings is.
+	directory string
+	// home is the account's, where its Codex keeps a profile.
+	home     string
+	settings *settingssvc.Service
+	folders  *foldersvc.Service
+
+	// slot is the runtime's.
+	slot      *admission.Slot
+	tunnel    tunnelsvc.Client
+	facts     hostservice.Desktop
+	starts    *lateStarts
+	authority *authoritysvc.Service
+	// resume is told what a change ended, once it is composed.
+	resume resumesvc.Connection
+}
+
+// lateStarts is the start owner as the authority's owner asks it: that one is
+// composed first and asks when a change runs.
+type lateStarts struct{ *startsvc.Service }
+
+func newAuthority(r *container, directory, home string, settings *settingssvc.Service, folders *foldersvc.Service) *authorityArea {
+	return &authorityArea{runtime: r, directory: directory, home: home, settings: settings, folders: folders}
+}
+
+// compose wires both. Nothing is read, written or started.
+func (a *authorityArea) compose() {
+	r := a.runtime
+	lifecycle := lifecyclesvc.Launch{Owner: r.launch.lifetime}
+	// Nothing but the session itself serves the connector in this process.
+	session := &sessionsvc.Starts{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: publication.Borrow(r.computer().ingress.root).Acknowledged,
+		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
+		Unavailable: workspacect.StoreUnavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)}
+	a.slot, a.starts = r.computer().slot, &r.computer().starting
+	a.tunnel = tunnelsvc.Client{Service: func() *tunnelsvc.Service { return r.computer().tunnel }, Host: a.environment().Host,
+		// The folder is known before the desktop names what the client runs in.
+		Unowned: a.environment().Unowned}
+	a.authority = authoritysvc.New(authoritysvc.Dependencies{
+		Records: settingssvc.Authorities{Settings: a.settings}, Stops: r.computer().ingress.stopOwner,
+		Continuity: r.computer().ingress.continuity, Lifecycle: lifecycle,
+		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
+			Ended: func(live bool) { a.resume.Ended(live) }},
+		Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},
+		Codex:     settingssvc.Codexes{Settings: a.settings},
+		Slot:      a.slot,
+		Commanded: r.window().NotifyCommanded, Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
+	})
+	a.starts.Service = startsvc.New(startsvc.Dependencies{
+		Records: settingssvc.Starts{Settings: a.settings}, Reservation: authoritysvc.Reservation{Authority: a.authority},
+		Slot: a.slot, Stops: r.computer().ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
+		Keys: custodysvc.Keys{Custody: r.computer().custody}, Desktop: a.facts,
+		MCP:     connectorMCP(),
+		Log:     auditsvc.NewConnectors(r.computer().log, &sync.Mutex{}, profile.NewID, time.Now),
+		Root:    a.environment().Root,
+		Held:    tunnelinfra.Held,
+		Shipped: a.facts.Shipped, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID, Wait: systemclock.System{}.Wait,
+	})
+}
+
+// connectorMCP wires the local server command into the tunnel client.
+func connectorMCP() computerclient.TunnelMCP {
+	return computerclient.TunnelMCP{Program: tunnelinfra.Program(), Command: servercommand.Name}
+}
+
+// Tunnel is the connector's tunnel client of one backend. Its owner is built
+// for the host the desktop names, with this executable as the group's anchor.
+func Tunnel() *tunnelsvc.Service {
+	return tunnelsvc.New(func(host tunnelsvc.Host, report func(tunnel.Report)) (computerclient.Tunnel, error) {
+		self, err := tunnelinfra.Executable()
+		if err != nil {
+			return nil, err
+		}
+		owner, err := tunnelinfra.New(tunnelinfra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp,
+			Anchor: []string{self, tunnelinfra.AnchorCommand}, Report: report})
+		if err != nil {
+			return nil, err
+		}
+		return owner, nil
+	}, systemclock.System{})
+}
+
+func (a *authorityArea) environment() tunnelsvc.Environment {
+	return tunnelsvc.Environment{Directory: filepath.Join(a.directory, "secure-mcp-connector"), Directories: a.facts.Directories, Held: tunnelinfra.Held, UnownedAt: tunnelinfra.Unowned}
+}
+
+// folderAdmissions is what the folder commands ask around their owner.
+func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
+	return folderrpc.Admissions{Facts: foldersvc.Admissions(a.facts.Facts, a.slot.Busy), Enter: a.facts.EnterEdit}
+}
+
+// codexCheck checks a Codex, one that the owner picked or the chosen one, in
+// folders of its own below the folder of the state directory that the desktop's own
+// check used, so that what that one left is swept too.
+func codexCheck(directory string) *probesvc.Service {
+	return probesvc.New(probesvc.Dependencies{Probe: probe.New(filepath.Join(directory, "codex-host-probe"))})
+}
+
+// codexRoutes approves the one route to the Codex of this account over the
+// owners of the settings. It runs nothing until it is asked, and what it runs
+// works in folders of its own below the state directory.
+func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *routesvc.Service {
+	policy := modelPolicy()
+	work := filepath.Join(a.directory, "codex-route")
+	return routesvc.New(routesvc.Dependencies{
+		Settings: routepeer.Settings{Contract: routect.New(a.settings, a.authority), Closed: a.facts.Closed, Commanded: commanded}, Decoder: settingsnative.JSONDecoder{}, Models: modelapp.Models{Policy: policy},
+		Folders: codexclient.Folders{}, Probe: probe.New(work), Connections: codexclient.NewConnections(work),
+		Home: filepath.Join(a.home, ".codex"), Now: time.Now, WithTimeout: context.WithTimeout,
+	})
+}
+
+// newAdmissions is what the desktop alone knows and the connector's one slot.
+// Until the facts were pushed, admission is closed.
+func newAdmissions() (*hostservice.Service, *admission.Slot) {
+	return hostservice.New(hostservice.Dependencies{Recheck: tunnelinfra.Bundle(connectorMCP().Program)}), new(admission.Slot)
+}
+
+// startConnection composes the change of the authority and the life of the
+// connection over the composed area. It starts the timer that checks a running
+// transport; nothing else runs until the desktop asks.
+func (r *container) startConnection(area *authorityArea) error {
+	area.facts = hostservice.Desktop{Owner: r.computer().desktopFacts, Notify: r.window().NotifyMoved, Recovered: recoverypeer.New(contextct.New(r.chat().contexts))}
+	area.compose()
+	r.computer().reserving.Authority, r.computer().client = area.authority, area.tunnel
+	r.computer().folders, r.computer().folderAdmissions = area.folders, area.folderAdmissions()
+	reservation := authoritysvc.Reservation{Authority: area.authority}
+	owner := area.starts.Service
+	resume := resumesvc.New(resumesvc.Dependencies{
+		Records: settingssvc.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingssvc.Folders{Settings: area.settings},
+		Connector: startsvc.Resumes{Owner: owner},
+		Folders:   authoritysvc.Resumes{Authority: area.authority, Slot: area.slot, Runtime: area.facts.Runtime},
+		Desktop:   area.facts, Authority: reservation, Slot: area.slot,
+		Timers: systemclock.System{}, BuildID: r.buildID,
+	})
+	area.resume = resumesvc.Connection{Owner: resume}
+	r.computer().connection = connectionsvc.New(connectionsvc.Dependencies{
+		Discovery: area.tunnel, Build: area.facts, Clients: settingssvc.Starts{Settings: area.settings},
+		Health: area.tunnel, Counters: sessionsvc.Counters{Sessions: r.computer().connector.Service},
+		Records: settingssvc.Starts{Settings: area.settings}, Starts: startsvc.Connection{Owner: owner},
+		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.computer().custody},
+		Reservation: reservation, Slot: area.slot, Folders: foldersvc.Launches{Folders: area.folders, Facts: foldersvc.Admissions(area.facts.Facts, area.slot.Busy)},
+		Taken: reservation.Busy, Busy: area.slot.Busy,
+		Earlier: area.environment().Earlier,
+		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
+	})
+	r.computer().folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
+		Settings: settingssvc.NewGuide(area.settings), Authority: authoritysvc.NewGuide(area.authority, func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }),
+		Folder: foldersvc.NewGuide(area.folders), Connection: connectionsvc.NewGuide(r.computer().connection),
+		Resume: resumesvc.NewGuide(resume), BuildID: r.buildID, NewID: profile.NewID,
+	})
+	r.computer().judge = connectionsvc.TunnelJudge{Owner: r.computer().connection}
+	r.task().codexRoute = area.codexRoutes(r.window().NotifyCommanded)
+	return nil
+}

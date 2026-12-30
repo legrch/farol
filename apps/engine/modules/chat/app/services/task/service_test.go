@@ -126,7 +126,7 @@ var (
 )
 
 func TestEveryPortIsNeededAndNoneIsCalled(t *testing.T) {
-	if _, err := New(Dependencies{}); !errors.Is(err, ErrDependencies) {
+	if _, err := New(Dependencies{}); !errors.Is(err, errDependencies) {
 		t.Fatal(err)
 	}
 	_, e := started(t)

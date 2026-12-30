@@ -10,14 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Start binds the selector to the origin and live reader of one publication.
-type Start struct {
-	Selector *Selector
-	Origin   codex.ProfileOrigin
-	Source   client.ProfilePublication
-	Delivery peer.Delivery
-}
-
 type BeginCommand struct {
 	ChatHandle string
 	Parent     task.Parent
@@ -75,4 +67,12 @@ func (start Start) Begin(ctx context.Context, c BeginCommand) (*BeginResult, err
 		return nil, err
 	}
 	return &BeginResult{HandleID: id}, nil
+}
+
+// Start binds the selector to the origin and live reader of one publication.
+type Start struct {
+	Selector *Selector
+	Origin   codex.ProfileOrigin
+	Source   client.ProfilePublication
+	Delivery peer.Delivery
 }

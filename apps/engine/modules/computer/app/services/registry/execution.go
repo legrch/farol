@@ -16,7 +16,7 @@ import (
 
 // attempt is one call of one tool whose arguments passed their check.
 type attempt struct {
-	registry    *Registry
+	registry    *connection
 	tool        catalogue.Tool
 	input       *document.Object
 	id          string

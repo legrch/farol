@@ -21,6 +21,6 @@ func (c Confirmation[A]) Confirm(ctx context.Context, current wire.Execution) er
 	if c.Slot != nil {
 		named = c.Slot
 	}
-	_, err := c.Sessions.ConfirmMutationSlot(ctx, ConfirmMutationSlotQuery{Slot: named, Execution: current})
+	_, err := c.Sessions.confirmMutationSlot(ctx, ConfirmMutationSlotQuery{Slot: named, Execution: current})
 	return err
 }

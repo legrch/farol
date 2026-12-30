@@ -18,7 +18,7 @@ func (s *Service) serve() {
 			s.mu.unlock()
 			s.disarm()
 			for _, left := range queued {
-				left.outcome = Skipped
+				left.outcome = skipped
 				close(left.done)
 			}
 			return
@@ -96,7 +96,7 @@ func (s *Service) enqueue(work func(uint64) Outcome) *run {
 // await waits for one turn. Ending ctx ends the waiting, not the run.
 func await(ctx context.Context, turn *run) (Outcome, error) {
 	if turn == nil {
-		return Skipped, nil
+		return skipped, nil
 	}
 	select {
 	case <-turn.done:

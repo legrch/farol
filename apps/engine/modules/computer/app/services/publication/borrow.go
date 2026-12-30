@@ -9,6 +9,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
+// Identity reads the identity for the same root as WithCurrent.
+func (b borrowed) Identity(ctx context.Context, q IdentityQuery) (*IdentityResult, error) {
+	if b.s == nil {
+		return nil, errDependencies
+	}
+	return b.s.Identity(ctx, q)
+}
+
 // Borrow returns the view of s.
 func Borrow(s *Service) borrowed { return borrowed{s: s} }
 
@@ -19,20 +27,30 @@ type borrowed struct{ s *Service }
 
 var _ capability.IntentRoot = borrowed{}
 
+// WithCurrent holds fence then state over one inspection. The inspector
+// takes neither gate and performs no IO.
+func (b borrowed) WithCurrent(_ context.Context, inspect func(Current) error) error {
+	s := b.s
+	if s == nil {
+		return errDependencies
+	}
+	if inspect == nil {
+		return s.unavailable()
+	}
+	s.fence.Lock()
+	defer s.fence.Unlock()
+	s.state.Lock()
+	defer s.state.Unlock()
+	return inspect(Current{Revision: s.activation.Revision, Active: s.activation.Active, Exhausted: s.activation.Exhausted,
+		Withdrawing: s.activation.Withdrawing, Unknown: s.unknown, Known: s.knownCopy()})
+}
+
 func (b borrowed) held(q HeldQuery) HeldResult {
 	out, err := b.s.Held(context.Background(), q)
 	if err != nil {
 		return HeldResult{}
 	}
 	return *out
-}
-
-// Identity reads the identity for the same root as WithCurrent.
-func (b borrowed) Identity(ctx context.Context, q IdentityQuery) (*IdentityResult, error) {
-	if b.s == nil {
-		return nil, errDependencies
-	}
-	return b.s.Identity(ctx, q)
 }
 
 // Known copies the record's identity and published approval; the caller holds

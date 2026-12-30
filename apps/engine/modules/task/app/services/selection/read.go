@@ -123,7 +123,7 @@ func (s *Slot) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
 }
 
 // current compares the whole grant and the exact pair, then the lease.
-func (f *Fence) current(ctx context.Context, lease peer.SelectedLease) error {
+func (f *fence) current(ctx context.Context, lease peer.SelectedLease) error {
 	now, err := f.owner(ctx)
 	if err != nil || now.Authority != f.published.Authority || now.Reference != f.published.Reference {
 		return task.ErrUnavailable
@@ -133,7 +133,7 @@ func (f *Fence) current(ctx context.Context, lease peer.SelectedLease) error {
 
 // Read asks the sealed reader once, between two checks of the publication and
 // lease. An answer that does not match the seal or itself proves nothing.
-func (f *Fence) Read(ctx context.Context, lease peer.SelectedLease, includeResult bool) (*codex.SelectedThread, error) {
+func (f *fence) Read(ctx context.Context, lease peer.SelectedLease, includeResult bool) (*codex.SelectedThread, error) {
 	if err := f.current(ctx, lease); err != nil {
 		return nil, task.ErrUnavailable
 	}

@@ -37,7 +37,7 @@ func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
 	var start func()
 	w.on["apply"] = func() {
 		second = change(t, s, w, rename)
-		start, _ = (Reservation{Authority: s}).hold(ConnectorStart)
+		start, _ = (Reservation{Authority: s}).hold(connectorStart)
 	}
 	if first := change(t, s, w, rename); first.Status != Done || !first.Applied {
 		t.Fatal(first.Status, first.Code)
@@ -67,7 +67,7 @@ func TestTheFactsAreJudgedAgainUnderTheReservation(t *testing.T) {
 		code     string
 	}{
 		// A start in progress holds the slot of the connector.
-		"connector start": {ConnectorStart, func(w *world) { w.busy, w.running = true, true },
+		"connector start": {connectorStart, func(w *world) { w.busy, w.running = true, true },
 			"CONNECTOR_STOP_REQUIRED"},
 	} {
 		for _, text := range []string{rename, folder} {

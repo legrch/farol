@@ -38,7 +38,7 @@ func retainedFixture(stdout, stderr []byte) (TerminalResult, *connectorReadDoubl
 }
 
 func TestRetainedObserverCopiedBoundedWindows(t *testing.T) {
-	for _, size := range []int{0, 1, WindowBytes, WindowBytes + 1, MaximumOutput} {
+	for _, size := range []int{0, 1, windowBytes, windowBytes + 1, MaximumOutput} {
 		for _, stream := range []string{"stdout", "stderr", "both"} {
 			t.Run(stream+"/"+strconv.Itoa(size), func(t *testing.T) {
 				stdout, stderr := bytes.Repeat([]byte{0xff}, size), []byte(nil)
@@ -241,7 +241,7 @@ func TestRetainedObserverRejectsHandleAndOffsetsBeforePhysical(t *testing.T) {
 	if out, err := o.Read(nil, OutputCommand{Handle: result.Observation.Handle}); out != nil || err == nil {
 		t.Fatal("nil context accepted")
 	}
-	var absent *RetainedObserver
+	var absent *retainedObserver
 	if out, err := absent.Read(context.Background(), OutputCommand{}); out != nil || err == nil {
 		t.Fatal("nil observer accepted")
 	}
@@ -445,7 +445,7 @@ func TestRetainedConnectionAcrossRenewal(t *testing.T) {
 }
 
 func TestFullRetainedTailAndAbsolutePositions(t *testing.T) {
-	result, current, e, _, clock := retainedFixture(append([]byte("abc"), bytes.Repeat([]byte("x"), WindowBytes)...), nil)
+	result, current, e, _, clock := retainedFixture(append([]byte("abc"), bytes.Repeat([]byte("x"), windowBytes)...), nil)
 	result.Intent.Seal = Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
 	fullGrant(e)
 	result.Observation.Supervisor = SupervisorExited
@@ -460,7 +460,7 @@ func TestFullRetainedTailAndAbsolutePositions(t *testing.T) {
 		want   uint64
 	}{{0, false, 0}, {MaximumOutput + 2, false, 1}, {0, true, 3}} {
 		out, err := reader.Read(t.Context(), OutputCommand{Handle: result.Observation.Handle, Tail: tc.tail, StdoutOffset: tc.cursor})
-		if err != nil || out.Observation.StdoutOffset != tc.want || len(out.Observation.Stdout) != WindowBytes || out.Observation.StdoutDropped != MaximumOutput+1 {
+		if err != nil || out.Observation.StdoutOffset != tc.want || len(out.Observation.Stdout) != windowBytes || out.Observation.StdoutDropped != MaximumOutput+1 {
 			t.Fatal(tc, err)
 		}
 	}

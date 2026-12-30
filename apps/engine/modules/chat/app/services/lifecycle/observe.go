@@ -98,12 +98,12 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	case browser.Accepted:
 		state, duplicate, err = state.Accept(event.UserTurnID)
 		if err == nil && !duplicate {
-			err = createdFrames(h, frames)
+			err = h.responses(frames).Created(h.output)
 		}
 	case browser.AnswerDelta:
 		state, duplicate, err = state.Block(event.UserTurnID, event.ReplyID, event.SegmentID, event.Text)
 		if err == nil && !duplicate {
-			err = deltaFrames(h, state, event.Text, frames)
+			err = h.responses(frames).Delta(h.output, state, event.Text)
 		}
 	case browser.Completed:
 		duplicate = state.Repeats(event.UserTurnID, event.ReplyID)
@@ -111,7 +111,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 			state, err = state.Finish(event.UserTurnID, event.ReplyID)
 		}
 		if err == nil && !duplicate {
-			err = completeFrames(h, state, frames)
+			err = h.responses(frames).Completed(state)
 		}
 	case browser.Quiescent:
 		if !before.HasResult || !state.Names(event.UserTurnID, event.ReplyID) {
@@ -126,7 +126,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		if event.Kind == browser.OutcomeUnknown {
 			code = "PROVIDER_OUTCOME_UNKNOWN"
 		}
-		err = failureFrames(h, code, frames)
+		err = h.responses(frames).Failed(h.output, code)
 	case browser.AwaitingOwner:
 	case browser.Status, browser.Commentary:
 		// No fabricated reasoning/token/tool events or private Activity text.
@@ -143,12 +143,12 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 			if before.Binding.Document.EffectiveProviderState() == turn.ProviderHome {
 				view, err = h.acceptProvider(internal, before.Binding, event.ProviderConversationID)
 			} else {
-				view, err = h.transition(internal, Change{Action: Accept, Binding: before.Binding})
+				view, err = h.transition(internal, change{Action: actionAccept, Binding: before.Binding})
 			}
 		}
 	case browser.AnswerDelta:
 		if !duplicate {
-			view, err = h.transition(internal, Change{Action: Delta, Binding: before.Binding, Sequence: event.Sequence})
+			view, err = h.transition(internal, change{Action: actionDelta, Binding: before.Binding, Sequence: event.Sequence})
 		}
 	case browser.Completed:
 		if !duplicate {
@@ -161,13 +161,13 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		}
 		view, err = h.finish(internal, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: outcome, Code: code}, []byte(state.Text()), &state)
 	case browser.AwaitingOwner:
-		view, err = h.transition(internal, Change{Action: AwaitOwner, Binding: before.Binding})
+		view, err = h.transition(internal, change{Action: actionAwaitOwner, Binding: before.Binding})
 	case browser.Quiescent:
 		// This event's settlement is already written when its release found the
 		// journal held.
 		evidence := turn.QuiescenceEvidence{Binding: before.Binding, ResultID: before.Result.ID, Sequence: event.Sequence, Confirmed: true}
 		if quiescence != evidence {
-			view, err = h.transition(internal, Change{Action: Settle, Quiescence: evidence})
+			view, err = h.transition(internal, change{Action: actionSettle, Quiescence: evidence})
 		}
 	}
 	if err == nil && event.Kind == browser.Quiescent {

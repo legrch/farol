@@ -94,7 +94,7 @@ func TestATurnThatIsGivenASecondPageStopsTheSend(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	for range 2 {
-		if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); out != nil || !errors.Is(err, ErrCrossed) {
+		if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); out != nil || !errors.Is(err, errCrossed) {
 			t.Fatal(out, err)
 		}
 	}

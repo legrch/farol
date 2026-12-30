@@ -29,6 +29,11 @@ type CloseResult struct {
 	Recovery string
 }
 
+// Close applies the command with this call's receipt writer.
+func (c boundClose) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, error) {
+	return c.sessions.close(ctx, cmd, c.acknowledge)
+}
+
 // boundClose holds the receipt writer for this close alone.
 type boundClose struct {
 	sessions    StartSessions
@@ -39,11 +44,6 @@ type boundClose struct {
 // disposition and returns the digest while the closed slot is still guarded.
 func For(s StartSessions, acknowledge func(string) (string, error)) boundClose {
 	return boundClose{s, acknowledge}
-}
-
-// Close applies the command with this call's receipt writer.
-func (c boundClose) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, error) {
-	return c.sessions.close(ctx, cmd, c.acknowledge)
 }
 
 // close closes the current slot of exactly the given binding. An original

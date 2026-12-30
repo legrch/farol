@@ -152,9 +152,9 @@ func TestRecoverWhereNothingIsSetAside(t *testing.T) {
 		asides  int
 	}{
 		"the disk":           {errors.New("input/output error"), repo.SavedConversationWritten, ErrUnavailable, 0},
-		"damaged, stays":     {repo.ErrSavedConversationCorrupt, repo.SavedConversationRefused, ErrCorrupt, 1},
-		"not private, stays": {repo.ErrSavedConversationUnsafe, repo.SavedConversationRefused, ErrUnsafe, 1},
-		"not proven":         {repo.ErrSavedConversationCorrupt, repo.SavedConversationUnproven, ErrUnconfirmed, 1},
+		"damaged, stays":     {repo.ErrSavedConversationCorrupt, repo.SavedConversationRefused, errCorrupt, 1},
+		"not private, stays": {repo.ErrSavedConversationUnsafe, repo.SavedConversationRefused, errUnsafe, 1},
+		"not proven":         {repo.ErrSavedConversationCorrupt, repo.SavedConversationUnproven, errUnconfirmed, 1},
 	} {
 		d := written(stored())
 		d.failure, d.answer = row.failure, row.answer
@@ -265,7 +265,7 @@ func TestRecoverWhenTheMissedOperationCannotBeKept(t *testing.T) {
 	}{
 		"ledger unread": {func(d *disk) { d.shared.unread = errors.New("corrupt") }, ErrUnavailable, 0},
 		"refused":       {func(d *disk) { d.answer = repo.SavedConversationRefused }, ErrUnavailable, 1},
-		"unproven":      {func(d *disk) { d.answer = repo.SavedConversationUnproven }, ErrUnconfirmed, 1},
+		"unproven":      {func(d *disk) { d.answer = repo.SavedConversationUnproven }, errUnconfirmed, 1},
 	} {
 		d := written(stored())
 		d.shared = shared(ledgerrules.Intended, "")

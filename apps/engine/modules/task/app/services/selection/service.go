@@ -77,16 +77,16 @@ func Current[H any](runtime *H, state func(*H) (closed bool, read *Service)) *Se
 	return read
 }
 
-// Fence holds one selected read to the publication and reader it was sealed to.
-type Fence struct {
+// fence holds one selected read to the publication and reader it was sealed to.
+type fence struct {
 	published peer.SelectedPublication
 	reader    client.SelectedReader
 	owner     peer.SelectedOwner
 }
 
-// Seal captures the current publication for the named host slot. Only the Codex
+// seal captures the current publication for the named host slot. Only the Codex
 // slot has a selected read.
-func Seal(ctx context.Context, hostID string, reader client.SelectedReader, owner peer.SelectedOwner) (*Fence, error) {
+func seal(ctx context.Context, hostID string, reader client.SelectedReader, owner peer.SelectedOwner) (*fence, error) {
 	if reader == nil || hostID != "codex" {
 		return nil, task.ErrUnavailable
 	}
@@ -95,11 +95,11 @@ func Seal(ctx context.Context, hostID string, reader client.SelectedReader, owne
 		return nil, err
 	}
 	published.Binding.HostID = hostID
-	return &Fence{published: published, reader: reader, owner: owner}, nil
+	return &fence{published: published, reader: reader, owner: owner}, nil
 }
 
 // Published is the sealed publication, with the host slot it was sealed for.
-func (f *Fence) Published() peer.SelectedPublication { return f.published }
+func (f *fence) Published() peer.SelectedPublication { return f.published }
 
 // HostRead is the trusted launcher's optional selected read of one host. It
 // reuses one original Task reader and owns no client, admission, journal or
@@ -124,7 +124,7 @@ type SlotDependencies struct {
 // Slot is the selected read of one connector slot, sealed to the publication it
 // was taken from.
 type Slot struct {
-	fence *Fence
+	fence *fence
 	d     SlotDependencies
 }
 
@@ -134,7 +134,7 @@ func (h *HostRead) Open(ctx context.Context, d SlotDependencies) *Slot {
 	if h == nil {
 		return nil
 	}
-	fence, err := Seal(ctx, h.HostID, h.Reader, d.Owner)
+	fence, err := seal(ctx, h.HostID, h.Reader, d.Owner)
 	if err != nil {
 		return nil
 	}

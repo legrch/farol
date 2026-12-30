@@ -39,7 +39,7 @@ func (b browser) List(_ context.Context, q ListQuery) (*ListResult, error) {
 }
 func (b browser) search(_ context.Context, workspaceID, relativePath, pattern string) (*hits, error) {
 	return &hits{workspaceID: b.id(workspaceID), relativePath: relativePath, pattern: pattern, root: at,
-		matches: make([]SearchMatch, b.matches)}, b.err
+		matches: make([]searchMatch, b.matches)}, b.err
 }
 func (b browser) snapshot(_ context.Context, workspaceID, relativePath string) (*content, error) {
 	return &content{workspaceID: b.id(workspaceID), relativePath: relativePath, root: at, bytes: b.bytes}, b.err

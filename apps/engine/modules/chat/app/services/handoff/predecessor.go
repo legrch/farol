@@ -10,7 +10,7 @@ import (
 
 // Predecessor mints a read witness for the exact latest completed retained
 // owner/CID pair. Selection and durable verification share one original lease;
-// public Latest/Read calls would independently admit and cannot build this proof.
+// separate latest/Read calls would independently admit and cannot build this proof.
 func (r *HistoryReader) Predecessor(ctx context.Context, conversationID string) (capability.HistoryPredecessor, error) {
 	if !opaque.Valid(conversationID) {
 		return nil, Invalid

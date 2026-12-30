@@ -109,3 +109,26 @@ func TestASlotIsFreedOnlyOnceTheLogProvesTheEnd(t *testing.T) {
 		t.Fatal("not freed")
 	}
 }
+
+func TestAStartIsTrustedOnlyPastTheDamage(t *testing.T) {
+	start := Entry{ID: "later", Kind: "computer_shell_start"}
+	before := Entry{ID: "earlier", Kind: "computer_shell_start"}
+	terminal := Entry{ID: "later", Kind: "computer.process.terminal"}
+	clean := Read{}
+	damaged := Read{Corrupt: 1, Undamaged: map[string]bool{"later": true}}
+	for name, each := range map[string]struct {
+		read  Read
+		entry Entry
+		want  bool
+	}{
+		"a clean start":             {clean, before, true},
+		"a start before the damage": {damaged, before, false},
+		"a start after the damage":  {damaged, start, true},
+		"a terminal entry, clean":   {clean, terminal, false},
+		"a terminal entry, after":   {damaged, terminal, false},
+	} {
+		if got := each.read.TrustedStart(each.entry); got != each.want {
+			t.Error(name, got)
+		}
+	}
+}

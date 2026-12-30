@@ -24,9 +24,9 @@ func (e *Entry) Open(ctx context.Context, session capability.ToolSession) (capab
 	return newRegistry(e.dependencies, session, journal, offer), journal.Close, nil
 }
 
-func newRegistry(deps Dependencies, session capability.ToolSession, journal client.MemberJournal, offer catalogue.Offer) *Registry {
+func newRegistry(deps Dependencies, session capability.ToolSession, journal client.MemberJournal, offer catalogue.Offer) *connection {
 	b, e := session.Launch.Opened.Endpoint.Binding, session.Launch.Opened.Execution
-	r := &Registry{
+	r := &connection{
 		deps: deps, session: session, journal: journal, offer: offer, tools: map[string]catalogue.Tool{}, state: make(chan *ledger[start], 1),
 		context: document.New(pair("profileId", b.ProfileID), pair("backendGeneration", b.BackendGeneration)),
 		binding: document.New(pair("buildId", b.BuildID), pair("profileId", b.ProfileID), pair("backendGeneration", b.BackendGeneration),

@@ -324,7 +324,7 @@ func TestOwnedCompletionAllowsPendingCancelButCaptureWaitsForACK(t *testing.T) {
 }
 
 func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
-	for _, size := range []int{0, 7, WindowBytes + 31, MaximumOutput} {
+	for _, size := range []int{0, 7, windowBytes + 31, MaximumOutput} {
 		for _, mode := range []string{"expired", "closed"} {
 			t.Run(mode+"/"+strconv.Itoa(size), func(t *testing.T) {
 				stdout := bytes.Repeat([]byte{0xff}, size*3/4)
@@ -342,7 +342,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 					!out.Intent.Same(intent) || out.Scope != scope || f.lease.accesses != accesses {
 					t.Fatal("private retention lost complete original facts or consulted authority", err)
 				}
-				wantReads := max(1, (max(len(stdout), len(stderr))+WindowBytes-1)/WindowBytes)
+				wantReads := max(1, (max(len(stdout), len(stderr))+windowBytes-1)/windowBytes)
 				if f.child.reads != wantReads || f.child.waits.Load() != 1 || f.child.cancels != 0 || f.launch.calls != 1 || f.r.calls != 1 {
 					t.Fatal("capture exceeded exact windows or made another effect")
 				}
@@ -398,7 +398,7 @@ func TestOwnedTerminalRequiresConnectorProvenanceAndKnownCompletion(t *testing.T
 func TestOwnedTerminalFactDriftAndMalformedPagesStayUnknown(t *testing.T) {
 	for _, fault := range []string{"exit", "aliased-exit", "signal", "root", "wait", "drain", "group", "descendants", "pending-cleanup", "size", "limit", "cancel", "timeout", "authority", "handle", "offset", "next", "oversize", "window", "zero-progress", "nil"} {
 		t.Run(fault, func(t *testing.T) {
-			f := newOwnedFixture(t, bytes.Repeat([]byte("x"), WindowBytes+3), nil, true)
+			f := newOwnedFixture(t, bytes.Repeat([]byte("x"), windowBytes+3), nil, true)
 			sharedCode := 4
 			f.child.mutate = func(page int, out *Observation) {
 				if fault == "aliased-exit" {
@@ -445,7 +445,7 @@ func TestOwnedTerminalFactDriftAndMalformedPagesStayUnknown(t *testing.T) {
 				case "oversize":
 					out.StdoutBytes = MaximumOutput + 1
 				case "window":
-					out.Stdout = bytes.Repeat([]byte("x"), WindowBytes+1)
+					out.Stdout = bytes.Repeat([]byte("x"), windowBytes+1)
 				case "zero-progress":
 					out.Stdout, out.StdoutNext = nil, out.StdoutOffset
 				case "nil":
@@ -470,7 +470,7 @@ func TestOwnedTerminalOwnerDriftDuringWaitOrReadStaysUnknown(t *testing.T) {
 	for _, phase := range []string{"wait", "first-page", "last-page"} {
 		for _, fault := range []string{"child", "handle", "intent", "scope", "provenance", "uncertain", "cancel-unknown"} {
 			t.Run(phase+"/"+fault, func(t *testing.T) {
-				f := newOwnedFixture(t, bytes.Repeat([]byte("x"), WindowBytes+1), nil, true)
+				f := newOwnedFixture(t, bytes.Repeat([]byte("x"), windowBytes+1), nil, true)
 				mutate := func() {
 					f.s.gate.Lock()
 					defer f.s.gate.Unlock()
@@ -489,7 +489,7 @@ func TestOwnedTerminalOwnerDriftDuringWaitOrReadStaysUnknown(t *testing.T) {
 						f.s.uncertain = true
 					case "cancel-unknown":
 						f.s.cancelAttempted = true
-						f.s.cancellation = &CancelReceipt{Handle: "owned-child", Status: CancelUnknown}
+						f.s.cancellation = &CancelReceipt{Handle: "owned-child", Status: cancelUnknown}
 					}
 				}
 				if phase == "wait" {
@@ -623,7 +623,7 @@ func TestOwnedTerminalMaximumSingleStreamAndImmutableExitCode(t *testing.T) {
 			completeOwned(t, f)
 			out, err := f.s.capture(context.Background())
 			if err != nil || out == nil || !bytes.Equal(out.Observation.Stdout, stdout) || !bytes.Equal(out.Observation.Stderr, stderr) ||
-				f.child.reads != MaximumOutput/WindowBytes || f.lease.accesses != accesses {
+				f.child.reads != MaximumOutput/windowBytes || f.lease.accesses != accesses {
 				t.Fatal("maximum stream was not collected in exact bounded windows", err)
 			}
 			code = 9
@@ -655,7 +655,7 @@ func (c *terminalChildDouble) Read(_ context.Context, w Window) (*Observation, e
 	c.reads++
 	limit := c.pageBytes
 	if limit == 0 {
-		limit = WindowBytes
+		limit = windowBytes
 	}
 	window := func(data []byte, offset uint64) []byte {
 		if offset > uint64(len(data)) {

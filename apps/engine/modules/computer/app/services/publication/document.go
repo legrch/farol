@@ -115,8 +115,7 @@ func (w withdrawn) Publish(ctx context.Context, saved *document.Object, measured
 	d := w.documents
 	now := d.Now()
 	derived, err := settings.Publishable(saved, now)
-	if err != nil || derived.Unbound || len(derived.Approval.Workspaces) > authority.ApprovedWorkspaces ||
-		len(derived.Approval.ExcludedPaths) > authority.ApprovedExclusions {
+	if err != nil || !derived.Publishable() {
 		return false, err
 	}
 	operation, err := d.NewID()

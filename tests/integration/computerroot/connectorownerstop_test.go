@@ -102,7 +102,7 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 	}
 	s, _, in, query, _ := stopOwnerFixture(t)
 	origin := connectorRecoveryOrigin{Binding: mapping.BindingFromWire(query.Binding), Publication: mapping.PublicationFromWire(in.Publication),
-		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations().Records}
+		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations().Capability}
 	foreign := origin
 	foreign.OwnerID = "foreign"
 	recovery := s.sessionFixture()

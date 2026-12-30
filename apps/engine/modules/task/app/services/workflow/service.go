@@ -24,11 +24,11 @@ func New(tasks capability.WorkflowTasks, composer capability.WorkflowComposer, a
 	return &Service{tasks, composer, admission, outputs}, nil
 }
 
-// Engine exposes the finite Service rounds through the consumer-owned
+// engine exposes the finite Service rounds through the consumer-owned
 // capability.WorkflowEngine, so infrastructure can drive them without importing this
 // package. It keeps the positional shape and the report-with-error contract of
 // the original rounds.
-type Engine struct{ service *Service }
+type engine struct{ service *Service }
 
 // Engines is the capability.WorkflowEngines factory implemented by this service.
 // Every engine it builds reads child output through outputs.
@@ -38,7 +38,7 @@ func Engines(outputs capability.WorkflowOutputs) capability.WorkflowEngines {
 		if err != nil {
 			return nil, err
 		}
-		return Engine{s}, nil
+		return engine{s}, nil
 	}
 }
 

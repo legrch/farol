@@ -1,0 +1,79 @@
+package ledger
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+)
+
+// edited is a Settings edit record double that reports its edit identity.
+type edited struct {
+	*record
+	edit *ledger.Edit
+}
+
+func (e *edited) Entry() ledger.Entry {
+	entry := e.record.Entry()
+	entry.Edit = e.edit
+	return entry
+}
+
+// Rest: an edit stays in memory.
+func (e *edited) Rest() (*edited, bool) { return nil, false }
+
+func newEditedLedger(t *testing.T) (*harness, *book[*edited]) {
+	t.Helper()
+	h := newHarness(t)
+	l, err := newBook[*edited](Dependencies{Gate: h.gate, Claims: h.claims, Staging: h.staging.ports()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h, l
+}
+
+func TestReadSettingsEditReadsOnlyTheReadableEditUnderTheGate(t *testing.T) {
+	want := ledger.Edit{Workspace: "work", Path: "note.md", Generation: 3}
+	other := ledger.Edit{Workspace: "work", Path: "other.md", Generation: 3}
+	for _, test := range []struct {
+		name   string
+		record *edited
+		found  bool
+		read   ledger.SettingsRead
+		reads  int
+	}{
+		{"absent", nil, false, 0, 0},
+		{"connector scoped", &edited{record: &record{settled: true}}, true, ledger.SettingsCrossed, 0},
+		{"another edit", &edited{record: &record{settled: true}, edit: &other}, true, ledger.SettingsCrossed, 0},
+		{"pending", &edited{record: &record{pending: true}, edit: &want}, true, ledger.SettingsPending, 0},
+		{"settled", &edited{record: &record{settled: true}, edit: &want}, true, ledger.SettingsReadable, 1},
+		{"unsettled", &edited{record: &record{}, edit: &want}, true, ledger.SettingsReadable, 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h, l := newEditedLedger(t)
+			if test.record != nil {
+				LedgerFixtureOf(l).Records()["op"] = test.record
+			}
+			reads := 0
+			found, read, err := l.readSettingsEdit("op", want, func(r *edited) {
+				if !h.gate.held.Load() || r != test.record {
+					t.Error("read without the gate or of another record")
+				}
+				reads++
+			})
+			if err != nil || found != test.found || read != test.read || reads != test.reads || h.gate.held.Load() {
+				t.Fatal(err, found, read, reads)
+			}
+		})
+	}
+}
+
+func TestSettingsEditOperationsRequireTheirCallback(t *testing.T) {
+	_, l := newEditedLedger(t)
+	if found, _, err := l.readSettingsEdit("op", ledger.Edit{}, nil); !errors.Is(err, errDependencies) || found {
+		t.Fatal(found, err)
+	}
+	if settled, err := l.settleSettingsEdit("op", ledger.Edit{Workspace: "work"}, nil); !errors.Is(err, errDependencies) || settled {
+		t.Fatal(settled, err)
+	}
+}

@@ -205,6 +205,15 @@ func TestDurableAdmissionPrecedesEveryChildAndNeverReplays(t *testing.T) {
 	}
 }
 
+func TestDurableFailedSaveKeepsAKnownFailureUncertain(t *testing.T) {
+	h := newHarness(t, context.Background())
+	store, owner := &durableStore{saveErr: errors.New("lost")}, &plannedOwner{ids: v1IDs, failAt: "scratch", status: "fail"}
+	out := h.execution(t, store, passing, owner, 0).Execute(context.Background())
+	if out.Status != "unknown" || store.saves != 1 || store.record.Phase() != mutation.Prepared || h.parent() != "operation_unknown" {
+		t.Fatal("lost save of a failure settled the parent", out, store.saves, h.parent())
+	}
+}
+
 func TestDurableLostParentAdmissionFencesAnotherRun(t *testing.T) {
 	h := newHarness(t, context.Background())
 	store, owner := &durableStore{admitErr: errors.New("lost admission")}, &plannedOwner{ids: v1IDs}

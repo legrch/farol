@@ -14,11 +14,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
@@ -37,7 +38,7 @@ import (
 
 // settingsMutationOperation is the data of one ledger record, which only the
 // test seam reaches.
-type settingsMutationOperation = operationsvc.Fields[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
+type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
 
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
@@ -61,7 +62,7 @@ type writeOwner interface {
 // owner's own.
 type SettingsMutationIngress struct {
 	writeOwner
-	*operationsvc.Records[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
+	*ledgercap.Capability[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
 	computer     *ComputerIngress
 	held         *mutationsvc.Root
 	dependencies *computercapability.MutationOwners
@@ -423,12 +424,12 @@ func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 // these helpers, not the pins.
 // fixture reads the operation ledger without its lock, as tests read its
 // fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() operationsvc.RecordsFixture[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt] {
-	return operationsvc.RecordsFixtureOf(s.Records)
+func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt] {
+	return ledgercap.FixtureOf(s.Capability)
 }
 
 // claims reads the root's claim set without its lock.
-func (s *ComputerIngress) claims() operationsvc.Fixture { return operationsvc.FixtureOf(s.operations) }
+func (s *ComputerIngress) claims() claimcap.Fixture { return claimcap.FixtureOf(s.operations) }
 
 // withClaims gives a literal root its publication service and claim set, as
 // its constructor does.
@@ -439,7 +440,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 		panic(err)
 	}
 	root.typed = typedCalls()
-	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *operationsvc.Service { return root.operations })
+	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *claimcap.Capability { return root.operations })
 	if err != nil {
 		panic(err)
 	}

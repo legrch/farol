@@ -9,7 +9,7 @@ import (
 )
 
 // lease admits one READ lease on the slot's route.
-func (on Slotted) lease(ctx context.Context) (*ReadLease, error) {
+func (on Slotted) lease(ctx context.Context) (*readLease, error) {
 	c := on.c
 	if !c.slot(on.slot) || ctx == nil || ctx.Err() != nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
@@ -29,18 +29,18 @@ func (on Slotted) lease(ctx context.Context) (*ReadLease, error) {
 	if lease == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	return &ReadLease{Execution: lease, scope: ConnectorReadScope{
+	return &readLease{Execution: lease, scope: ConnectorReadScope{
 		ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID, ComputerGeneration: generation}}, nil
 }
 
-// ReadLease is one admitted READ lease on a live slot with its immutable
+// readLease is one admitted READ lease on a live slot with its immutable
 // read scope. Its WithSnapshot already enters the current connector's host
 // guard through the lease's existing owner; a second nested host guard would
 // deadlock.
-type ReadLease struct {
+type readLease struct {
 	Execution
 	scope ConnectorReadScope
 }
 
 // ConnectorScope is the lease's immutable read scope.
-func (l *ReadLease) ConnectorScope() ConnectorReadScope { return l.scope }
+func (l *readLease) ConnectorScope() ConnectorReadScope { return l.scope }

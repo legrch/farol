@@ -14,7 +14,7 @@ func TestStopWaitsForNothingElse(t *testing.T) {
 		w.stopAnswered()
 		return w.passes(check)
 	}
-	if got := w.launch(); got != VerificationRefused {
+	if got := w.launch(); got != verificationRefused {
 		t.Fatal(got)
 	}
 	w.expect("verify:other")

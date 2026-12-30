@@ -13,7 +13,7 @@ import (
 // directory's custody and identity and, when the fixture file was written,
 // that file's custody, identity, durable operation and digest.
 type cleanupCall struct {
-	*Call
+	*call
 	owner         StageOwner
 	directory     store.ScratchDirectoryCustody
 	identity      mutation.DirectoryIdentity
@@ -65,7 +65,7 @@ func (v *Service) beginCleanup(ctx context.Context, r *Run, generation uint64) (
 		r.cleanupStarted = true
 		c := &cleanupCall{owner: s.owner, directory: r.scratchCustody, identity: r.scratchIdentity, hasFile: hasFile,
 			file: r.fixtureCustody, fileIdentity: r.fixtureFileIdentity, fileOperation: r.fixtureOperation, fileHash: r.fixtureFileHash}
-		c.Call = v.call(ctx, r, r.enter(), true, func(_ repo.LedgerHeld[*Attempt], completed bool) {
+		c.call = v.call(ctx, r, r.enter(), true, func(_ repo.LedgerHeld[*Attempt], completed bool) {
 			if completed && s.run == r && !s.stagePending {
 				s.release(r)
 			}

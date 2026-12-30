@@ -84,7 +84,7 @@ func (v *Service) createScratch(ctx context.Context, cmd scratchCreation) (*self
 		return nil, err
 	}
 	result, err := engine.Create(ctx, cmd.workspace, stage)
-	custody := stage.TakeCustody()
+	custody := stage.takeCustody()
 	settled := err == nil && result != nil && result.Publication == "durable" && (result.Phase == "completed" || result.Phase == "failed")
 	if run != nil && settled && result.Phase == "completed" {
 		if custody == nil || !result.Receipt {

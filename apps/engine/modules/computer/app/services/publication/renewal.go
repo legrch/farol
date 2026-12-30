@@ -7,6 +7,12 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
+// Refresh is Service.Refresh for the bound renewal, which Attached overrides. A
+// nil bound renewal refreshes the owner's own publication.
+func (r renewing) Refresh(ctx context.Context, cmd RefreshCommand) (*RefreshResult, error) {
+	return r.s.refreshOnce(ctx, cmd, r.renewal)
+}
+
 // readbackBound bounds the independent readback of one acknowledged renewal.
 const readbackBound = 5 * time.Second
 
@@ -62,12 +68,6 @@ type renewing struct {
 
 // For binds renewal to s. A nil renewal names none.
 func For(s *Service, renewal *Renewal) renewing { return renewing{s: s, renewal: renewal} }
-
-// Refresh is Service.Refresh for the bound renewal, which Attached overrides. A
-// nil bound renewal refreshes the owner's own publication.
-func (r renewing) Refresh(ctx context.Context, cmd RefreshCommand) (*RefreshResult, error) {
-	return r.s.refreshOnce(ctx, cmd, r.renewal)
-}
 
 // Attached renews the publication attached at call time, falling back to the
 // root's own publication when the root has no attached connector.

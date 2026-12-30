@@ -12,9 +12,9 @@ import (
 // edit is held under editHash, the digest it publishes. The custody may be
 // borrowed while the call's fence is held. Ordinary read
 // admission and final disclosure remain with the selected connector lease.
-func (v *Service) beginRead(ctx context.Context, r *Run, editHash string) (*Call, store.ScratchReadBinding, error) {
+func (v *Service) beginRead(ctx context.Context, r *Run, editHash string) (*call, store.ScratchReadBinding, error) {
 	s := v.s
-	var out *Call
+	var out *call
 	var binding store.ScratchReadBinding
 	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if !s.fenced(h, r) {

@@ -14,26 +14,26 @@ import (
 
 var (
 	ErrInvalid         = errors.New("settings_delivery_invalid")
-	ErrConflict        = errors.New("settings_delivery_conflict")
+	errConflict        = errors.New("settings_delivery_conflict")
 	ErrConsumed        = errors.New("settings_delivery_attempt_consumed")
-	ErrFenced          = errors.New("settings_delivery_publication_unknown")
-	ErrNotWritten      = errors.New("settings_delivery_not_written")
-	ErrNotReady        = errors.New("settings_delivery_result_not_ready")
-	ErrCapacity        = errors.New("settings_delivery_retention_full")
+	errFenced          = errors.New("settings_delivery_publication_unknown")
+	errNotWritten      = errors.New("settings_delivery_not_written")
+	errNotReady        = errors.New("settings_delivery_result_not_ready")
+	errCapacity        = errors.New("settings_delivery_retention_full")
 	ErrEffectUnsettled = errors.New("settings_delivery_effect_unsettled")
 )
 
-const MaxAttempts = 4096
+const maxAttempts = 4096
 
-// Permit is an opaque live-owner capability. Copies and restored Pending
+// permit is an opaque live-owner capability. Copies and restored Pending
 // values cannot mint execution. Its captured edit is never returned or persisted.
-type Permit struct {
+type permit struct {
 	pending  Pending
 	request  EditInput
 	consumed bool
 }
 
-func (p *Permit) Binding() Pending {
+func (p *permit) Binding() Pending {
 	if p == nil {
 		return Pending{}
 	}
@@ -47,11 +47,11 @@ const (
 	MemoryOnly
 )
 
-// Receipt binds the original pending, exact offered result and retention.
+// receipt binds the original pending, exact offered result and retention.
 // Pointer identity is authority; ID is a bounded owner-local correlation
 // projection ONLY. Root must correlate it within this live owner lifetime.
-// A copied Receipt or an ID from the wire cannot authorize ACK.
-type Receipt struct {
+// A copied receipt or an ID from the wire cannot authorize ACK.
+type receipt struct {
 	id                      uint64
 	pending                 Pending
 	result                  Outcome
@@ -60,25 +60,25 @@ type Receipt struct {
 	ackErr                  error
 }
 
-func (r *Receipt) ID() string {
+func (r *receipt) ID() string {
 	if r == nil {
 		return ""
 	}
 	return strconv.FormatUint(r.id, 10)
 }
-func (r *Receipt) Binding() Pending {
+func (r *receipt) Binding() Pending {
 	if r == nil {
 		return Pending{}
 	}
 	return r.pending
 }
-func (r *Receipt) Outcome() *Outcome {
+func (r *receipt) Outcome() *Outcome {
 	if r == nil {
 		return nil
 	}
 	return cloneResult(&r.result)
 }
-func (r *Receipt) Retention() Retention {
+func (r *receipt) Retention() Retention {
 	if r == nil {
 		return 0
 	}
@@ -87,9 +87,9 @@ func (r *Receipt) Retention() Retention {
 
 type attempt struct {
 	binding   Pending
-	permit    *Permit
+	permit    *permit
 	result    *Outcome
-	receipt   *Receipt
+	receipt   *receipt
 	settled   bool
 	uncertain bool
 	// checkedAt is when its folder had last passed a check as its receipt was
@@ -124,7 +124,7 @@ func newOwner(identity Identity, store Store, outcomes editor, clock port.Clock,
 // generation or existing pending, and saves before issuing one live permit.
 // A failed publication never yields a permit; no subsequent Load can repair an
 // uncertain save in this owner. Operation IDs cannot be reused in a lifetime.
-func (s *owner) begin(ctx context.Context, selected Selection, request EditInput) (*Permit, error) {
+func (s *owner) begin(ctx context.Context, selected Selection, request EditInput) (*permit, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if err := s.writable(ctx); err != nil {
@@ -143,21 +143,21 @@ func (s *owner) begin(ctx context.Context, selected Selection, request EditInput
 	if s.attempts[operationID] != nil {
 		return nil, ErrConsumed
 	}
-	if len(s.attempts) >= MaxAttempts {
-		return nil, ErrCapacity
+	if len(s.attempts) >= maxAttempts {
+		return nil, errCapacity
 	}
 	snapshot, err := s.load(ctx)
 	if errors.Is(err, ErrInvalid) {
 		return nil, err
 	}
 	if err != nil {
-		return nil, &Unread{cause: err}
+		return nil, &unread{cause: err}
 	}
 	if err := s.fenced(snapshot, request.WorkspaceID); err != nil {
 		return nil, err
 	}
 	if snapshot.Pending != nil || snapshot.Current.Generation != selected.ComputerGeneration {
-		return nil, ErrConflict
+		return nil, errConflict
 	}
 	pending := Pending{Backend: "go-owner-v2", OperationID: operationID, ProfileID: s.identity.ProfileID, ComputerGeneration: selected.ComputerGeneration,
 		WorkspaceID: request.WorkspaceID, RelativePath: edit.RelativePath, BeforeSHA256: edit.ExpectedSHA256, SubmittedAt: s.clock.Now().UTC().Format(time.RFC3339Nano)}
@@ -170,14 +170,14 @@ func (s *owner) begin(ctx context.Context, selected Selection, request EditInput
 		a.settled = !s.publicationFence
 		return nil, err
 	}
-	a.permit = &Permit{pending: pending, request: EditInput{WorkspaceID: request.WorkspaceID, Operation: edit}}
+	a.permit = &permit{pending: pending, request: EditInput{WorkspaceID: request.WorkspaceID, Operation: edit}}
 	return a.permit, nil
 }
 
 // execute consumes the permit before Load or any outcome call, even on refusal.
 // It performs no native admission/journal work itself: one injected invocation
 // dispatches the captured original edit through the existing owner engine.
-func (s *owner) execute(ctx context.Context, permit *Permit) (*Outcome, error) {
+func (s *owner) execute(ctx context.Context, permit *permit) (*Outcome, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if permit == nil {
@@ -201,7 +201,7 @@ func (s *owner) execute(ctx context.Context, permit *Permit) (*Outcome, error) {
 		return nil, err
 	}
 	if !samePending(snapshot.Pending, &a.binding) || snapshot.Current.Generation != a.binding.ComputerGeneration {
-		return nil, ErrConflict
+		return nil, errConflict
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -237,7 +237,7 @@ func (s *owner) observe(ctx context.Context, pending Pending) (*Outcome, error) 
 
 // offer exposes a delivery receipt, not an ACK or execution permission.
 // Prepared is observable but cannot be offered for terminal UI delivery.
-func (s *owner) offer(ctx context.Context, pending Pending) (*Receipt, error) {
+func (s *owner) offer(ctx context.Context, pending Pending) (*receipt, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	a, err := s.reconcile(ctx, pending)
@@ -245,7 +245,7 @@ func (s *owner) offer(ctx context.Context, pending Pending) (*Receipt, error) {
 		return nil, err
 	}
 	if a.result.Phase == "prepared" {
-		return nil, ErrNotReady
+		return nil, errNotReady
 	}
 	if a.uncertain && (a.receipt == nil || !a.receipt.acknowledged) {
 		if err := s.invalidate(ctx, a.binding); err != nil {
@@ -258,7 +258,7 @@ func (s *owner) offer(ctx context.Context, pending Pending) (*Receipt, error) {
 			retention = Durable
 		}
 		s.nextReceipt++
-		a.receipt = &Receipt{id: s.nextReceipt, pending: a.binding, result: *cloneResult(a.result), retention: retention}
+		a.receipt = &receipt{id: s.nextReceipt, pending: a.binding, result: *cloneResult(a.result), retention: retention}
 	}
 	return a.receipt, nil
 }
@@ -270,7 +270,7 @@ func (s *owner) offer(ctx context.Context, pending Pending) (*Receipt, error) {
 // retirement stay fenced until the folder's next check. Unknown clear publication
 // fences forever.
 // A proven NotWritten receipt retains that refusal; it is not silently retried.
-func (s *owner) ack(ctx context.Context, receipt *Receipt) error {
+func (s *owner) ack(ctx context.Context, receipt *receipt) error {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if receipt == nil {
@@ -284,7 +284,7 @@ func (s *owner) ack(ctx context.Context, receipt *Receipt) error {
 		return receipt.ackErr
 	}
 	if s.publicationFence {
-		return ErrFenced
+		return errFenced
 	}
 	if s.retired {
 		return ErrEffectUnsettled
@@ -297,7 +297,7 @@ func (s *owner) ack(ctx context.Context, receipt *Receipt) error {
 		return err
 	}
 	if !samePending(snapshot.Pending, &a.binding) || a.uncertain && !snapshot.VerificationInvalidated {
-		return ErrConflict
+		return errConflict
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -318,7 +318,7 @@ func (s *owner) freeze(ctx context.Context) error {
 	defer s.gate.Unlock()
 	s.retired = true
 	if s.publicationFence {
-		return ErrFenced
+		return errFenced
 	}
 	uncertain := false
 	for _, a := range s.attempts {
@@ -398,24 +398,24 @@ func (s *owner) reconcile(ctx context.Context, pending Pending) (*attempt, error
 	}
 	a := s.attempts[pending.OperationID]
 	if a != nil && a.binding != pending {
-		return nil, ErrConflict
+		return nil, errConflict
 	}
 	if a != nil && a.receipt != nil && a.receipt.acknowledged {
 		return a, nil
 	}
 	if a != nil && a.permit != nil && !a.permit.consumed {
-		return nil, ErrNotReady
+		return nil, errNotReady
 	}
 	snapshot, err := s.load(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if !samePending(snapshot.Pending, &pending) {
-		return nil, ErrConflict
+		return nil, errConflict
 	}
 	if a == nil {
-		if len(s.attempts) >= MaxAttempts {
-			return nil, ErrCapacity
+		if len(s.attempts) >= maxAttempts {
+			return nil, errCapacity
 		}
 		a = &attempt{binding: pending}
 		s.attempts[pending.OperationID] = a
@@ -451,7 +451,7 @@ func (s *owner) invalidate(ctx context.Context, pending Pending) error {
 		return ErrEffectUnsettled
 	}
 	if s.publicationFence {
-		return ErrFenced
+		return errFenced
 	}
 	if err := live(ctx); err != nil {
 		return err
@@ -461,7 +461,7 @@ func (s *owner) invalidate(ctx context.Context, pending Pending) error {
 		return err
 	}
 	if !samePending(snapshot.Pending, &pending) {
-		return ErrConflict
+		return errConflict
 	}
 	if snapshot.VerificationInvalidated {
 		return nil
@@ -476,7 +476,7 @@ func live(ctx context.Context) error {
 }
 func (s *owner) writable(ctx context.Context) error {
 	if s.publicationFence {
-		return ErrFenced
+		return errFenced
 	}
 	if s.retired {
 		return ErrEffectUnsettled
@@ -536,7 +536,7 @@ func (s *owner) save(ctx context.Context, expected Snapshot, next *Pending, inva
 	}
 	out, err := s.store.CompareAndSet(ctx, Change{Expected: cloneSnapshot(expected), Next: clonePending(next), InvalidateVerification: invalidate})
 	if err == nil && out.Publication == NotWritten && out.Readback == nil {
-		return ErrNotWritten
+		return errNotWritten
 	}
 	wanted := Snapshot{Revision: expected.Revision + 1, Current: expected.Current, Pending: next, VerificationInvalidated: expected.VerificationInvalidated || invalidate, Checked: expected.Checked}
 	if invalidate {
@@ -549,7 +549,7 @@ func (s *owner) save(ctx context.Context, expected Snapshot, next *Pending, inva
 	}
 	if err != nil || ctx.Err() != nil || out.Publication != Committed || out.Readback == nil || !sameSnapshot(*out.Readback, wanted) {
 		s.publicationFence = true
-		return ErrFenced
+		return errFenced
 	}
 	return nil
 }

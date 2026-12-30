@@ -29,30 +29,30 @@ type AdmitResult struct{ Receipt intent.Receipt }
 // the operation, consumes the Task and Turn IDs, admits in Chat, then in the
 // Store, and publishes the route, receipt and ceiling together at the fence it
 // started from. Whatever stops it before Chat is asked, except the claim, is
-// Refused. A failure after that leaves the outcome unknown and the root closed.
+// refused. A failure after that leaves the outcome unknown and the root closed.
 func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	proposed, err := s.propose(ctx, cmd)
 	if err != nil {
-		return nil, Refused(err)
+		return nil, refused(err)
 	}
 	fence, revision, identity := proposed.fence, proposed.revision, proposed.identity
 	approval, admission, participantID := proposed.approval, proposed.admission, proposed.participantID
 	if s.deps.Root.Withdrawing() {
-		return nil, Refused(s.deps.Unavailable())
+		return nil, refused(s.deps.Unavailable())
 	}
 	allowed, err := s.deps.ClaimAdmission(cmd.OperationID)
 	if err != nil {
 		return nil, err
 	}
 	if !allowed {
-		return nil, Refused(s.deps.Unavailable())
+		return nil, refused(s.deps.Unavailable())
 	}
 	// A withdrawal that does not wait for this admission may have come since the
 	// checks: nothing was sent yet.
 	if !s.deps.Root.Inactive(fence) {
-		return nil, Refused(s.deps.Unavailable())
+		return nil, refused(s.deps.Unavailable())
 	}
 	s.deps.State.Lock()
 	s.tasks[cmd.TaskID] = true
@@ -112,9 +112,9 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	return &AdmitResult{Receipt: receipt}, nil
 }
 
-// Refused is the refusal of an admission that claimed nothing, and so changed
+// refused is the refusal of an admission that claimed nothing, and so changed
 // nothing. cause stays reachable through errors.Is and errors.As.
-func Refused(cause error) error {
+func refused(cause error) error {
 	return failure.Wrap(failure.Refused, "COMPUTER_ADMISSION_REFUSED", cause)
 }
 

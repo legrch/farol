@@ -22,8 +22,8 @@ import (
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
 
-// ErrDependencies refuses a service without one of its ports.
-var ErrDependencies = errors.New("the read-only task service needs all its ports")
+// errDependencies refuses a service without one of its ports.
+var errDependencies = errors.New("the read-only task service needs all its ports")
 
 // Dependencies are a Service's ports; all are required.
 type Dependencies struct {
@@ -63,7 +63,7 @@ type preview struct {
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
 	if parts.Gate == nil || parts.Tasks == nil || parts.Intents == nil || parts.Models == nil || parts.Sender == nil || parts.Clock == nil || parts.NewID == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &Service{parts: parts}, nil
 }

@@ -42,7 +42,7 @@ func (s *Service) Cancel(ctx context.Context, req CancelCommand) (*CancelResult,
 	return &CancelResult{Report: s.report(ctx, p, v)}, nil
 }
 
-func (e Engine) Cancel(ctx context.Context, p wf.Plan) (wf.Report, error) {
+func (e engine) Cancel(ctx context.Context, p wf.Plan) (wf.Report, error) {
 	out, err := e.service.Cancel(ctx, CancelCommand{Plan: p})
 	if out == nil {
 		return wf.Report{}, err

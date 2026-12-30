@@ -144,7 +144,7 @@ func (c *Connector) stopForDrain(ctx context.Context, p *Attempt) {
 		service.gate.Unlock()
 		out, err := service.Stop(ctx, StopCommand{Handle: handle})
 		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
-			p.cancelUnknown = err != nil || out == nil || out.Status == CancelUnknown
+			p.cancelUnknown = err != nil || out == nil || out.Status == cancelUnknown
 			p.cancelling = false
 			close(p.cancelDone)
 		})

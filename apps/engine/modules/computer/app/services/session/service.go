@@ -101,7 +101,7 @@ type Service[A any] struct {
 	closedSequence    uint64
 
 	// Released by the last clean ordinary Close.
-	retained *Participant
+	retained *participant
 }
 
 // errDependencies reports a Service constructed without a required port.
@@ -173,7 +173,7 @@ func (s *Slot[A]) retire(clientGone bool) {
 // closeSlot retires the current slot. Negative authority precedes all
 // shutdown IO; the renewal is cancelled and joined before the endpoint closes.
 // retain releases a clean slot's participant for the next Open of the same
-// connector generation instead of revoking it; see Participant.
+// connector generation instead of revoking it; see participant.
 func (s *Service[A]) closeSlot(ctx context.Context, originalStopParent string, retain bool) error {
 	slot := s.current
 	if slot == nil {

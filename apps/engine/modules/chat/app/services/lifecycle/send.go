@@ -159,35 +159,6 @@ func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 	return &dispatch{Turn: m.entry.After, NotHandedOut: notHandedOut}, nil
 }
 
-func (s *Service) effectCurrent(ctx context.Context, m *mutation) error {
-	s.deps.Gate.Lock()
-	defer s.deps.Gate.Unlock()
-	return s.current(ctx, m)
-}
-
-// This is not a public arbitrary-effect callback. Only the two narrow browser
-// methods above can settle their own already committed intent.
-func (s *Service) settle(ctx context.Context, m *mutation, derive func(*turn.Queue, turn.Snapshot) (repo.JournalEntry, error)) error {
-	s.deps.Gate.Lock()
-	if err := s.current(ctx, m); err != nil {
-		s.deps.Gate.Unlock()
-		return err
-	}
-	candidate := s.queue.Clone()
-	entry, err := derive(candidate, m.entry.After)
-	if err != nil {
-		s.unknown = true
-		s.deps.Gate.Unlock()
-		return Unsettled
-	}
-	m.candidate, m.entry = candidate, entry
-	if entry.Closed {
-		m.handle.closed = true
-	}
-	s.deps.Gate.Unlock()
-	return s.commit(ctx, m, true)
-}
-
 func browserLease(r turn.Reservation) browser.Lease {
 	i := r.Identity
 	return browser.Lease{Identity: browser.RequestIdentity{ProfileID: i.ProfileID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TurnID: i.TurnID, OperationID: i.OperationID, TurnGeneration: i.Generation}, BackendGeneration: r.BackendGeneration, SlotOrdinal: r.Ordinal, SlotGeneration: r.Generation}

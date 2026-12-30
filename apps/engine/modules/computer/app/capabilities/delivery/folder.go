@@ -63,14 +63,14 @@ func (e Folders) Ready(context.Context) error {
 // Apply that could not read its store before it saved the pending edit says so
 // itself. The delivery owner answers a cancellation as itself only before its
 // publication: during it the answer is its own doubt, and after a dispatch it is
-// Unsettled, whatever the cause.
+// unsettled, whatever the cause.
 func proven(ctx context.Context, err error) error {
-	var unsettled *Unsettled
-	var unread *Unread
+	var unsettled *unsettled
+	var unread *unread
 	switch {
 	case errors.As(err, &unsettled):
 	case errors.As(err, &unread), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded),
-		ctx.Err() != nil && errors.Is(err, ErrNotWritten):
+		ctx.Err() != nil && errors.Is(err, errNotWritten):
 		return fmt.Errorf("%w: %w", capability.EditUnsent, err)
 	}
 	return err

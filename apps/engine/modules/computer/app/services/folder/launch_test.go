@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -26,5 +27,13 @@ func TestALaunchIsToldWhatTheWithdrawalFound(t *testing.T) {
 			t.Fatalf("got %+v, want %+v", got, want)
 		}
 		facts.Closed = false
+	}
+}
+
+func TestAdmissionsReadCurrentFactsBeforeTheSlot(t *testing.T) {
+	seen := false
+	ask := Admissions(func() capability.ResumeFacts { seen = true; return capability.ResumeFacts{Closed: true} }, func() bool { return seen })
+	if seen || ask() != (Facts{Closed: true, Connecting: true}) {
+		t.Fatal("stale admissions")
 	}
 }

@@ -268,7 +268,7 @@ async function fixture(options = {}) {
   const sdk = path.join(base, "sdk");
   const log = path.join(base, "commands");
   await fs.mkdir(path.join(root, "apps/engine/cmd/farol"), { recursive: true });
-  await fs.mkdir(path.dirname(path.join(root, "apps/engine/boot/boot.go")));
+  await fs.mkdir(path.dirname(path.join(root, "apps/engine/boot/app.go")));
   await fs.mkdir(path.join(sdk, "bin"), { recursive: true });
   await fs.mkdir(path.join(sdk, "pkg/tool"), { recursive: true });
   await fs.writeFile(path.join(root, ".gitignore"), "_output/\nignored.go\n");
@@ -293,7 +293,7 @@ async function fixture(options = {}) {
     );
   }
   await fs.writeFile(
-    path.join(root, "apps/engine/boot/boot.go"),
+    path.join(root, "apps/engine/boot/app.go"),
     'package boot\nvar BuildID = "development"\n',
   );
   await fs.writeFile(path.join(root, "README.md"), "whole HEAD input\n");

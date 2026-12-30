@@ -52,8 +52,8 @@ func composeConnector(ctx context.Context, root *ComputerIngress, journal comput
 }
 
 // viewConnector is that view of the connector a runtime composed.
-func viewConnector(r *nativeRuntime) *computerConnector {
-	return &computerConnector{Connector: r.connector, root: r.ingress}
+func viewConnector(r *container) *computerConnector {
+	return &computerConnector{Connector: r.computer().connector, root: r.computer().ingress}
 }
 
 // Open, Close and what follows ask the session as the start, the original Stop's
@@ -471,7 +471,7 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	s.root.held.Fence.Unlock()
 	endpoint.closing = make(chan struct{})
 	endpoint.release = make(chan struct{})
-	runtime := &nativeRuntime{owners: owners{ingress: s.root, connector: s.Connector}}
+	runtime := &container{computers: computerOwners{ingress: s.root, connector: s.Connector}}
 	done := make(chan error, 1)
 	go func() { done <- runtime.Close() }()
 	<-endpoint.closing

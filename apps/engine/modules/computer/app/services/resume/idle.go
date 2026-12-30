@@ -11,7 +11,7 @@ type IdleResult struct{}
 // Idle returns once every run queued before it has ended.
 func (s *Service) Idle(ctx context.Context, _ IdleQuery) (*IdleResult, error) {
 	s.mu.lock()
-	turn := s.enqueue(func(uint64) Outcome { return Skipped })
+	turn := s.enqueue(func(uint64) Outcome { return skipped })
 	s.mu.unlock()
 	if _, err := await(ctx, turn); err != nil {
 		return nil, err

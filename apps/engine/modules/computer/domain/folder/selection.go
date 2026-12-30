@@ -20,6 +20,26 @@ func ValidAccess(access authority.Access) bool {
 	return access == authority.ReadAccess || access == authority.WriteAccess
 }
 
+// PickAnswer is what the native folder picker answered.
+type PickAnswer string
+
+const (
+	PickChosen    PickAnswer = "chosen"
+	PickCancelled PickAnswer = "cancelled"
+)
+
+// PickRefusal is why a pick names no folder, empty when it does. A cancelled
+// pick is named as such whatever else it carries.
+func PickRefusal(answer PickAnswer, root string, identity authority.RootIdentity) string {
+	switch {
+	case answer == PickCancelled:
+		return CodeCancelled
+	case answer != PickChosen || !authority.CanonicalPath(root) || !Measured(identity):
+		return CodeSelection
+	}
+	return ""
+}
+
 // PickAccess defaults a new pick to read-only. Saved settings and explicit
 // changes must still specify a valid permission.
 func PickAccess(access authority.Access) (authority.Access, bool) {

@@ -47,7 +47,7 @@ func TestBorrowedDrivesTheFenceOfItsService(t *testing.T) {
 	if err := root.Commit(1, true, func() { installed++ }); err != nil || installed != 1 || !root.Active(1) || root.Inactive(1) {
 		t.Fatal("commit", err, installed)
 	}
-	if err := root.Commit(1, true, func() { installed++ }); !errors.Is(err, ErrCrossed) || installed != 1 {
+	if err := root.Commit(1, true, func() { installed++ }); !errors.Is(err, errCrossed) || installed != 1 {
 		t.Fatal("crossed commit", err, installed)
 	}
 	if !h.svc.unknown {
@@ -60,5 +60,35 @@ func TestBorrowedPoisonsItsService(t *testing.T) {
 	Borrow(h.svc).Poison()
 	if !h.svc.unknown {
 		t.Fatal("poison")
+	}
+}
+
+// WithCurrent holds F, then R, across one inspection of a copy, and returns
+// its refusal unchanged.
+func TestWithCurrentInspectsUnderTheFenceAndStateGates(t *testing.T) {
+	h := newHarness(t)
+	h.svc.activation.Revision, h.svc.activation.Active, h.svc.activation.Exhausted, h.svc.unknown = 3, true, true, true
+	h.svc.known = &Known{Publication: wire.Publication{Fence: "3"}, RefreshCount: 2}
+	var seen Current
+	var fence, state bool
+	if err := Borrow(h.svc).WithCurrent(context.Background(), func(c Current) error {
+		seen, fence, state = c, mutexHeld(&h.fence), mutexHeld(&h.state)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !fence || !state || seen.Revision != 3 || !seen.Active || !seen.Exhausted || !seen.Unknown || seen.Known == h.svc.known ||
+		seen.Known.Publication.Fence != "3" || seen.Known.RefreshCount != 2 {
+		t.Fatal(seen, fence, state)
+	}
+	refused := errors.New("refused")
+	if err := Borrow(h.svc).WithCurrent(context.Background(), func(Current) error { return refused }); !errors.Is(err, refused) {
+		t.Fatal(err)
+	}
+	if err := Borrow(h.svc).WithCurrent(context.Background(), nil); !errors.Is(err, errUnavailable) {
+		t.Fatal(err)
+	}
+	if mutexHeld(&h.fence) || mutexHeld(&h.state) {
+		t.Fatal("gate left held")
 	}
 }

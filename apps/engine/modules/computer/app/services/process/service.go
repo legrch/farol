@@ -8,7 +8,7 @@ import (
 
 const MaximumOutput = processdomain.MaximumOutput
 
-const WindowBytes = processdomain.WindowBytes
+const windowBytes = processdomain.WindowBytes
 
 func fail(code string, unknown bool) error {
 	return &processdomain.Failure{Code: code, Unknown: unknown}

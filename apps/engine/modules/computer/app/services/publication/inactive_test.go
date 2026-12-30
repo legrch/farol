@@ -30,14 +30,14 @@ func TestActivationFenceStatesAndTransitions(t *testing.T) {
 	if err := activate(g, 1); err != nil || !g.activation.Active || inactive(g, 1) {
 		t.Fatal("exact activation", err)
 	}
-	if err := activate(g, 1); !errors.Is(err, ErrCrossed) {
+	if err := activate(g, 1); !errors.Is(err, errCrossed) {
 		t.Fatal("second activation of one revision", err)
 	}
 	second, err := g.withdraw()
 	if err != nil || second != 2 || g.activation.Active || !inactive(g, 2) || inactive(g, 1) {
 		t.Fatal("withdrawal of an active fence", second, err)
 	}
-	if err := activate(g, 1); !errors.Is(err, ErrCrossed) || g.activation.Active {
+	if err := activate(g, 1); !errors.Is(err, errCrossed) || g.activation.Active {
 		t.Fatal("stale activation", err)
 	}
 	g.activation.Revision = math.MaxUint64 - 1
@@ -51,7 +51,7 @@ func TestActivationFenceStatesAndTransitions(t *testing.T) {
 			t.Fatal("exhausted fence moved", next, err)
 		}
 	}
-	if inactive(g, math.MaxUint64) || !errors.Is(activate(g, math.MaxUint64), ErrCrossed) {
+	if inactive(g, math.MaxUint64) || !errors.Is(activate(g, math.MaxUint64), errCrossed) {
 		t.Fatal("exhausted fence admitted")
 	}
 }

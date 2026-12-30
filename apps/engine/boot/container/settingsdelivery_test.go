@@ -107,11 +107,11 @@ func (s deliveryLoadFault) Load(context.Context) (delivery.Snapshot, error) {
 
 // withDeliveryStore recomposes a runtime's still unused delivery owner over a
 // controlled store: the fixtures have no desktop Settings responder.
-func withDeliveryStore(t *testing.T, runtime *nativeRuntime, store delivery.Store) {
+func withDeliveryStore(t *testing.T, runtime *container, store delivery.Store) {
 	t.Helper()
-	owner, err := newSettingsDelivery(viewMutations(runtime.mutations), store)
+	owner, err := newSettingsDelivery(viewMutations(runtime.computer().mutations), store)
 	if err != nil {
 		t.Fatal(err)
 	}
-	runtime.settingsDelivery = owner
+	runtime.computer().settingsDelivery = owner
 }

@@ -19,22 +19,6 @@ type ChangeCommand struct {
 	reduceCommands bool
 }
 
-// Writer binds one admitted change and its announcement to the same authority.
-type Writer struct {
-	Authority *Service
-	// Apply makes the change once it is admitted and answers what became of it.
-	// It runs under the reservation of a command that holds it.
-	Apply func(context.Context) (connector.Recorded, error)
-	// Announce tells the owner of what the change writes that it is about to be
-	// made, once the command is admitted and before anything is stopped for it.
-	// Where the change is then not made, unmade is called: refused says that the
-	// answer is a refusal, and otherwise nobody knows what became of what was
-	// asked before the change. The code it then returns, where there is one, says
-	// that a restart may give back what was taken away, and is answered in place
-	// of the Stop's own. It may be absent.
-	Announce func(context.Context) (unmade func(refused bool) (code string))
-}
-
 // ChangeResult is its answer. Applied says Apply ran, and the outcome is its
 // own; otherwise it did not run.
 type ChangeResult struct {
@@ -53,6 +37,22 @@ func (w Writer) Change(ctx context.Context, command ChangeCommand) (*ChangeResul
 	result := &ChangeResult{}
 	result.Outcome = w.change(context.WithoutCancel(ctx), command, result)
 	return result, nil
+}
+
+// Writer binds one admitted change and its announcement to the same authority.
+type Writer struct {
+	Authority *Service
+	// Apply makes the change once it is admitted and answers what became of it.
+	// It runs under the reservation of a command that holds it.
+	Apply func(context.Context) (connector.Recorded, error)
+	// Announce tells the owner of what the change writes that it is about to be
+	// made, once the command is admitted and before anything is stopped for it.
+	// Where the change is then not made, unmade is called: refused says that the
+	// answer is a refusal, and otherwise nobody knows what became of what was
+	// asked before the change. The code it then returns, where there is one, says
+	// that a restart may give back what was taken away, and is answered in place
+	// of the Stop's own. It may be absent.
+	Announce func(context.Context) (unmade func(refused bool) (code string))
 }
 
 func (w Writer) change(ctx context.Context, command ChangeCommand, result *ChangeResult) (outcome Outcome) {

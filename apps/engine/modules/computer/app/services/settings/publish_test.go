@@ -784,7 +784,7 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 		"commands off":     {verified(t), applied("commands", `{"commands":"none"}`), false},
 		"Tasks off":        {routed, applied("clearCodexRoute", "{}"), true},
 		"another route": {routed, func(t *testing.T, s *Service) connector.Recorded {
-			return said(change(t, s, Writer{Edit: Routed(route(t, "2"))}))
+			return said(change(t, s, Writer{Edit: routing(route(t, "2"))}))
 		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {

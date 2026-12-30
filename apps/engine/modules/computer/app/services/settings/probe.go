@@ -87,7 +87,7 @@ func (s *Service) beginProbe() *settings.Codex {
 	if shown.Unread {
 		return nil
 	}
-	chosen := unmeasured(shown.Document, s.measured.held)
+	chosen := settings.Unmeasured(shown.Document, s.measured.held)
 	s.probing.begun = chosen != nil
 	return chosen
 }

@@ -12,7 +12,7 @@ import (
 // can clear a retained owner, claim a new operation, renew its execution,
 // settle retirement, or reconstruct a child. The fixed original seal selects
 // the physical workspace; a request supplies no roots or callbacks.
-func (c *Connector) cold(ctx context.Context, lease *ReadLease, query ReadQuery) (*ReadResult, error) {
+func (c *Connector) cold(ctx context.Context, lease *readLease, query ReadQuery) (*ReadResult, error) {
 	request := query.Request
 	if !c.ready() || lease == nil || ctx == nil || c.d.Observe == nil ||
 		!c.valid(query.OperationID) || !c.valid(request.Handle) || !request.valid(true) {

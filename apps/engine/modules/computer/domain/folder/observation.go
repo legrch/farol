@@ -76,6 +76,34 @@ func Primary(root string, git *authority.GitMetadata) bool {
 	return git != nil && git.GitDirectory == inside && git.CommonDirectory == inside
 }
 
+// Verification is what one verification of a folder records about how it was
+// made.
+type Verification struct {
+	Profile, Protocol, RuntimeGeneration string
+}
+
+// VerificationOf names one, false for values the document cannot carry. An empty
+// runtime is an offline one.
+func VerificationOf(access authority.Access, runtime, build, checkID string, root authority.RootIdentity,
+	git *authority.GitMetadata) (Verification, bool) {
+	if runtime == "" {
+		runtime = "runtime-offline"
+	}
+	runtime += ":" + build
+	if !ValidCheck(checkID, build, root) || len(runtime) > 160 || !canonical(git) {
+		return Verification{}, false
+	}
+	protocol := "readonly-workspace/1"
+	if access == authority.WriteAccess {
+		protocol = "mutable-workspace/1"
+	}
+	return Verification{Profile: "computer.local." + string(access) + "/1", Protocol: protocol, RuntimeGeneration: runtime}, true
+}
+
+func canonical(found *authority.GitMetadata) bool {
+	return found == nil || authority.CanonicalPath(found.GitDirectory) && authority.CanonicalPath(found.CommonDirectory)
+}
+
 // Match is one matching line.
 type Match struct {
 	Path      string

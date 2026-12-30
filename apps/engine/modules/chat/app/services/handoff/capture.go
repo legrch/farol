@@ -17,20 +17,10 @@ type CaptureCommand struct {
 
 type CaptureResult struct{ Publication domainhandoff.Publication }
 
-// Publisher binds the exact retirement supplied by the retiring owner.
-type Publisher struct {
-	service *Service
-	origin  repo.CleanRetirement
-}
-
-func From(s *Service, origin repo.CleanRetirement) Publisher {
-	return Publisher{s, origin}
-}
-
 // Capture copies only inside the actual owner's callback. Store IO happens after
 // WithRetirement has returned, outside that owner's gate. No public receipt-only
 // entrypoint exists. The store is a trusted injected authority boundary.
-func (publisher Publisher) Capture(ctx context.Context, cmd CaptureCommand) (*CaptureResult, error) {
+func (publisher publisher) Capture(ctx context.Context, cmd CaptureCommand) (*CaptureResult, error) {
 	s, origin := publisher.service, publisher.origin
 	b, id := cmd.Binding, cmd.HandoffID
 	if s == nil || s.guard == nil {
@@ -71,4 +61,14 @@ func (publisher Publisher) Capture(ctx context.Context, cmd CaptureCommand) (*Ca
 		return nil, err
 	}
 	return &CaptureResult{Publication: p}, nil
+}
+
+// publisher binds the exact retirement supplied by the retiring owner.
+type publisher struct {
+	service *Service
+	origin  repo.CleanRetirement
+}
+
+func From(s *Service, origin repo.CleanRetirement) publisher {
+	return publisher{s, origin}
 }

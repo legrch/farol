@@ -10,17 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// ShellRunner binds the confirmation of one execution and its optional scratch run.
-type ShellRunner struct {
-	on      Slotted
-	confirm func(context.Context) error
-	run     *Run
-}
-
-func (on Slotted) ForShell(confirm func(context.Context) error, run *Run) ShellRunner {
-	return ShellRunner{on: on, confirm: confirm, run: run}
-}
-
 // ShellCommand starts one connector shell command. It is the owner-bound path
 // for connector commands; a foreground self-test check reuses it without
 // manufacturing a task, lease, producer or replacement.
@@ -80,6 +69,17 @@ func (r ShellRunner) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult,
 		return nil, uncertain()
 	}
 	return &ShellResult{Response: out.Response}, nil
+}
+
+// ShellRunner binds the confirmation of one execution and its optional scratch run.
+type ShellRunner struct {
+	on      Slotted
+	confirm func(context.Context) error
+	run     *Run
+}
+
+func (on Slotted) ForShell(confirm func(context.Context) error, run *Run) ShellRunner {
+	return ShellRunner{on: on, confirm: confirm, run: run}
 }
 
 // Dispatched is the shell start's acknowledgement; an absent result has none.

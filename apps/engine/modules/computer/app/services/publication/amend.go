@@ -8,12 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
-// Amendment binds the task selection for one call.
-type Amendment struct {
-	Root   *Service
-	Select func(context.Context, authority.Approval) (any, error)
-}
-
 // AmendCommand names the publication whose selection is to change.
 type AmendCommand struct{ Publication wire.Publication }
 
@@ -52,4 +46,10 @@ func (a Amendment) Amend(ctx context.Context, cmd AmendCommand) (*AmendResult, e
 	}
 	s.known.Task = selected
 	return &AmendResult{Amended: true}, nil
+}
+
+// Amendment binds the task selection for one call.
+type Amendment struct {
+	Root   *Service
+	Select func(context.Context, authority.Approval) (any, error)
 }

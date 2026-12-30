@@ -38,7 +38,7 @@ func (o Owner) Withdraw(ctx context.Context, h *Handle) error {
 		}
 		return Unsettled
 	}
-	if h.closed || !bareReadAdmission(before) {
+	if h.closed || !before.Bare() {
 		s.deps.Gate.Unlock()
 		return turn.Transition
 	}
@@ -73,8 +73,4 @@ func (s *Service) stageReadWithdrawalACK(m *mutation) error {
 	m.candidate = candidate
 	m.entry = repo.JournalEntry{Binding: m.handle.fixed, Kind: "acknowledge", Before: m.entry.After, After: after, Closed: true}
 	return nil
-}
-
-func bareReadAdmission(view turn.Snapshot) bool {
-	return view.Phase == turn.Admitted && !view.Reserved && !view.Bound && !view.SendIntent && !view.HasResult && view.OutstandingCallID == ""
 }

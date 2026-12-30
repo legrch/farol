@@ -123,8 +123,8 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		}
 	}
 	// Whatever is added to the kinds is refused until it is named here too.
-	for kind := range recordable {
-		if _, listed := recorded[kind]; !listed {
+	for _, kind := range request.Kinds() {
+		if _, listed := recorded[kind]; !listed && (Asked{Kind: kind}).Recordable() {
 			t.Error("the desktop records a kind no test names:", kind)
 		}
 	}

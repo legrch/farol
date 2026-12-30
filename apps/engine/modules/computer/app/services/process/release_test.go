@@ -1,54 +1,58 @@
 package process
 
 import (
-	"bytes"
+	"context"
+	"strings"
 	"testing"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// A released window takes only the chunks it needs, and is exactly the bytes
-// that were held.
-func TestReleasedWindowIsCutFromTheChunksItNeeds(t *testing.T) {
-	data := make([]byte, 150_000)
-	for i := range data {
-		data[i] = byte(i / 100)
-	}
-	digests := chunkDigests(data)
-	total := uint64(len(data))
-	for offset, want := range map[uint64]int{0: 2, 1: 3, 32_767: 3, 32_768: 2, 100_000: 2, 149_999: 1, 150_000: 0} {
-		chunks := windowChunks("stdout", digests, total, offset)
-		if len(chunks) != want {
-			t.Fatal("chunks at", offset, len(chunks))
-		}
-		loaded := make([][]byte, len(chunks))
-		for i, chunk := range chunks {
-			loaded[i] = data[chunk.Offset : chunk.Offset+uint64(chunk.Bytes)]
-		}
-		window, held := windowOf(chunks, loaded, total, offset)
-		if !held || window == nil || !bytes.Equal(window, data[offset:min(offset+WindowBytes, total)]) {
-			t.Fatal("window at", offset, held, len(window))
-		}
-	}
+// storedOutputDouble answers every chunk read with the same stored bytes.
+type storedOutputDouble struct {
+	journalDouble
+	stored []byte
+	loads  int
 }
 
-// Only the published bytes are answered.
-func TestReleasedWindowRefusesOtherBytes(t *testing.T) {
-	data := bytes.Repeat([]byte("out\n"), processdomain.OutputChunkBytes/2)
-	digests, total := chunkDigests(data), uint64(len(data))
-	chunks := windowChunks("stdout", digests, total, 0)
-	for name, change := range map[string]func([][]byte){
-		"other byte": func(loaded [][]byte) { loaded[1][0] = 'O' },
-		"short":      func(loaded [][]byte) { loaded[0] = loaded[0][1:] },
-		"missing":    func(loaded [][]byte) { loaded[1] = nil },
-		"swapped": func(loaded [][]byte) {
-			loaded[0], loaded[1] = loaded[1], bytes.Repeat([]byte("err\n"), len(loaded[0])/4)
-		},
-	} {
-		loaded := [][]byte{bytes.Clone(data[:processdomain.OutputChunkBytes]), bytes.Clone(data[processdomain.OutputChunkBytes:])}
-		change(loaded)
-		if _, held := windowOf(chunks, loaded, total, 0); held {
-			t.Error("accepted", name)
+func (s *storedOutputDouble) LoadProcessOutput(context.Context, mutation.Identity, string, []OutputChunk) ([][]byte, error) {
+	s.loads++
+	return [][]byte{s.stored}, nil
+}
+
+// A released command is answered only with the published bytes: other stored
+// bytes are an unknown outcome, and the store is not asked again.
+func TestStoredReadRefusesAlteredJournalBytes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		stored  string
+		altered bool
+	}{"published": {"out", false}, "altered": {"Out", true}} {
+		h := newConnectorHarness(t)
+		f := newOwnedFixture(t, []byte("out"), nil, true)
+		completeOwned(t, f)
+		p := Fixture{Origin: *f.s.connector, Service: f.s, Workspace: workspaceFixture(f.s, h.slot.lease.(*execution)), CollectionDone: make(chan struct{})}.Attempt()
+		h.stage("operation", p, true)
+		journal := &storedOutputDouble{stored: []byte(tc.stored)}
+		h.d.Journal = journal
+		c := NewConnector(h.d)
+		result, err := f.s.capture(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.execution.Result = result
+		c.release(p, "operation", strings.Repeat("c", 64), *result)
+		if p.released == nil {
+			t.Fatal(name, "output was not released")
+		}
+		out, err := For(c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Request: OutputCommand{Handle: "owned-child"}})
+		if !tc.altered {
+			if err != nil || string(out.Window().Observation.Stdout) != "out" || journal.loads != 1 {
+				t.Fatal(name, out, err, journal.loads)
+			}
+			continue
+		}
+		if failure := failureOf(t, err); failure.Code != "PROCESS_OUTCOME_UNKNOWN" || !failure.Unknown || out != nil || journal.loads != 1 {
+			t.Fatal(name, failure, out, journal.loads)
 		}
 	}
 }

@@ -131,3 +131,21 @@ func ReportOf(record *mutation.SelfTestState) Report {
 	}
 	return out
 }
+
+// Terminal is the durable parent of binding that records r: a partial report
+// completes it, a failed one fails it, and any other leaves its outcome
+// unknown.
+func (r Report) Terminal(binding mutation.SelfTestBinding) (*mutation.SelfTestState, error) {
+	result := mutation.SelfTestResult{Status: r.Status, Steps: make([]mutation.SelfTestStep, 0, len(r.Steps))}
+	phase := mutation.OutcomeUnknown
+	if r.Status == "partial" {
+		phase = mutation.Completed
+	}
+	if r.Status == "fail" {
+		phase, result.Status = mutation.Failed, "failed"
+	}
+	for _, step := range r.Steps {
+		result.Steps = append(result.Steps, mutation.SelfTestStep{Name: step.Name, Status: step.Status, Code: step.Code, Operation: step.Operation, Handle: step.Handle, CancelOperation: step.CancelOperation, DescendantCleanup: step.DescendantCleanup})
+	}
+	return mutation.RestoreSelfTest(binding, phase, &result)
+}

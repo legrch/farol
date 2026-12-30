@@ -45,7 +45,7 @@ func TestReadIntentStagedTurnTakesNoOtherTransition(t *testing.T) {
 		t.Fatal("second admission in its place", err)
 	}
 	for name, move := range map[string]func() error{
-		"enqueue": func() error { _, err := applyOn(s, ctx, h, Change{Action: Enqueue}); return err },
+		"enqueue": func() error { _, err := applyOn(s, ctx, h, change{Action: actionEnqueue}); return err },
 		"raw send": func() error {
 			_, err := sendOn(s, ctx, h, "other prompt", 100, "failure")
 			return err

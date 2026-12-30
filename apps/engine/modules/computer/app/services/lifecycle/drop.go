@@ -9,7 +9,7 @@ type DropResult struct{}
 // Drop is a member whose connection ended with every call of it returned. One
 // that did not leave leaves its marker as history. It runs nothing any more, so
 // its hold on the lifetime goes whatever could or could not be recorded.
-func (on Membership) Drop(_ context.Context, _ DropCommand) (*DropResult, error) {
+func (on departure) Drop(_ context.Context, _ DropCommand) (*DropResult, error) {
 	member := on.member
 	member.turn <- struct{}{}
 	defer func() { <-member.turn }()

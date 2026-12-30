@@ -180,7 +180,7 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, endpoint, opened := selectedReadConnectorWith(t, func(s *computerConnector, _ *taskReadSourceFixture) {
-				tasks := &taskArea{lifetime: context.Background(), owned: &owners{ingress: s.root},
+				tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: s.root}},
 					read: tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: c.rights}}
 				s.root.handoff = tasks.handoff(nil)
 			})
@@ -215,7 +215,7 @@ func TestTaskOwnerMethodsNeedNoRightOfTheConnector(t *testing.T) {
 	for name, rights := range map[string]tasklaunch.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
 		t.Run(name, func(t *testing.T) {
 			h := composeHandoff(t, func(h *handoffRun) { h.rights = &rights })
-			methods, err := invocation.Open(bind.HandoffOwner(h.run.handoff.Owner()))
+			methods, err := invocation.Open(bind.HandoffOwner(h.run.task().handoff.Owner()))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -319,7 +319,7 @@ func (j *heldListJournal) List(context.Context) ([]repo.ProfileTask, error) {
 }
 
 type handoffRun struct {
-	run       *nativeRuntime
+	run       *container
 	source    *taskReadSourceFixture
 	endpoint  *connectorEndpointFixture
 	call      func(string, json.RawMessage) wire.Outcome
@@ -362,8 +362,8 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 			return closeJournal()
 		}
 		h.directory = &handoffScratch{path: f.input.ScratchRoot, events: h.events}
-		h.run = &nativeRuntime{owners: owners{ingress: s.root, conversations: profile.chat, connector: &Connector{}}, lifetime: desktoplifetime.NewLifetime(context.Background())}
-		area := &taskArea{lifetime: context.Background(), owned: &h.run.owners}
+		h.run = &container{lifetime: desktoplifetime.NewLifetime(context.Background()), chats: chatOwners{conversations: profile.chat}, computers: computerOwners{ingress: s.root, connector: &Connector{}}}
+		area := &taskArea{lifetime: context.Background(), owned: h.run}
 		area.codex.Get(func() taskCodex {
 			return taskCodex{codexclient.ProfileRead{HostID: "codex", Verifier: f.verifier, Now: f.input.Now},
 				&codexclient.Native{Verifier: f.verifier, Clients: f.publication.f.clients}}
@@ -604,7 +604,7 @@ func TestAClosingRunWithdrawsBeforeItEndsTheRead(t *testing.T) {
 	// What every read and every task call is granted from. The fence's active bit is
 	// no part of it: only a bound conversation sets that, and none is bound here.
 	serving := func() bool {
-		_, err := h.run.ingress.currentCodexAuthority(context.Background(), "codex", h.source.input.ScratchRoot)
+		_, err := h.run.computer().ingress.currentCodexAuthority(context.Background(), "codex", h.source.input.ScratchRoot)
 		return err == nil
 	}
 	if !serving() {

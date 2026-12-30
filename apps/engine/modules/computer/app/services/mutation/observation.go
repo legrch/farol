@@ -30,7 +30,7 @@ func (on Slotted) observation(ctx context.Context) (capability.CurrentMutationOb
 // profile before any request lookup.
 type observation struct {
 	profile, owner, computer string
-	lease                    Execution
+	lease                    execution
 	clock                    port.Clock
 	valid                    func(string) bool
 }

@@ -36,7 +36,7 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 		t.Fatal("a spent window reads as room")
 	}
 	_, err := h.openWith(h.openCommand("beyond"))
-	var limited *Limited
+	var limited *limited
 	var unpublished *Unpublished
 	if !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) || !errors.As(err, &limited) ||
 		limited.Code() != capability.CodeStartLimit || !limited.Until.Equal(h.clock.now.Add(OpenWindow)) || len(h.calls.take()) != 0 {
