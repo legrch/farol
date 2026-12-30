@@ -97,3 +97,17 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(Current) error)
 	}
 	return ErrUnavailable
 }
+
+type reader interface {
+	Held(context.Context, app.HeldQuery) (*app.HeldResult, error)
+}
+
+// Carried reads the Task selection while the caller holds the state gate.
+// An unavailable read carries no selection.
+func Carried(owner reader) any {
+	held, err := owner.Held(context.Background(), app.HeldQuery{State: true, Known: true})
+	if err != nil {
+		return nil
+	}
+	return held.Known.Carried()
+}

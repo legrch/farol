@@ -52,7 +52,7 @@ func (l Launch[R, S]) Arguments(valid func(string) bool) error {
 	if l.StartupMode != "" && l.StartupMode != "normal" && l.StartupMode != "fresh" {
 		return refusal
 	}
-	if l.StartupMode == "fresh" && (l.PreviousHostDrainConfirmed || l.HostLifetimeID == "" || l.ChildLaunchID == "") {
+	if l.Fresh() && (l.PreviousHostDrainConfirmed || l.HostLifetimeID == "" || l.ChildLaunchID == "") {
 		return refusal
 	}
 	if !validModel(l.StateDirectory != "", l.BuildEnvironment, l.AccountHome) {
@@ -90,6 +90,9 @@ func (l Launch[R, S]) Check(ctx context.Context, generation string, valid func(s
 	}
 	return nil
 }
+
+// Fresh selects the launch that must claim a new session.
+func (l Launch[R, S]) Fresh() bool { return l.StartupMode == "fresh" }
 
 // Mutations says whether this launch's profile takes mutations; a serve without
 // a launch has no profile that could.

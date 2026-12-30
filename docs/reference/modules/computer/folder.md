@@ -254,7 +254,7 @@ Decided differences:
 
 ## What `serve` composes
 
-`startFolders` (`apps/engine/boot/container/settings.go`) composes the commands for a launch
+`startFolders` (`apps/engine/boot/container/newcomputersettings.go`) composes the commands for a launch
 that serves a settings document: `Records` over the settings writer;
 `publication.Folders` for the reads and the edit; `delivery.NewFolders` over the
 mutation owner and `settings.Deliveries`, which stores the pending edit through

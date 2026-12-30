@@ -55,7 +55,7 @@ mode and omits Full command and stream excerpts.
 ### Restricted commands
 
 The packaged desktop host conditionally registers the root-scoped Shell producer
-through `apps/engine/modules/computer/infra/shell` and `apps/engine/boot/container/settings.go`. It requires compiled
+through `apps/engine/modules/computer/infra/shell` and `apps/engine/boot/container/newcomputersettings.go`. It requires compiled
 support, resource/runtime qualification and mutation-capable profile storage.
 Version-1 profiles retain their readable Go route without Shell or migration;
 source Dev also retains the File route because it has no protected app bundle.

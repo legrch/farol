@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -32,4 +33,22 @@ func (s *Service) Judge(ctx context.Context, command JudgeCommand) (*JudgeResult
 		s.failed()
 	}
 	return &JudgeResult{Refused: refusalOf(err), Evidence: evidence}, nil
+}
+
+// TunnelJudge is the connection's owner as the tunnel's asks it.
+type TunnelJudge struct{ Owner *Service }
+
+func (j TunnelJudge) Client(ctx context.Context, probed bool) (*capability.TunnelAdmission, error) {
+	answer, err := j.Owner.Client(ctx, ClientQuery{Probed: probed})
+	return (*capability.TunnelAdmission)(answer), err
+}
+
+func (j TunnelJudge) Admit(ctx context.Context, runtime string) (*capability.TunnelAdmission, error) {
+	answer, err := j.Owner.Admit(ctx, AdmitQuery{Runtime: runtime})
+	return (*capability.TunnelAdmission)(answer), err
+}
+
+func (j TunnelJudge) Judge(ctx context.Context, sample connector.HealthSample) (*capability.TunnelJudgement, error) {
+	answer, err := j.Owner.Judge(ctx, JudgeCommand{Sample: sample})
+	return (*capability.TunnelJudgement)(answer), err
 }

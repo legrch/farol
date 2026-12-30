@@ -27,3 +27,11 @@ func (s Source) Approval(ctx context.Context, requested wire.Publication) (capab
 	}
 	return out.Lease, nil
 }
+
+// CurrentAuthority asks for the native workspace at lease time, including after
+// a withdrawal. The source checks it before requesting any approval.
+func CurrentAuthority(root *Service, native func() store.Files) func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+	return func(ctx context.Context, requested wire.Publication) (capability.CurrentOwnerApproval, error) {
+		return (Source{Root: root, Native: native()}).Approval(ctx, requested)
+	}
+}

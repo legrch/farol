@@ -12,6 +12,9 @@ import (
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
+	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
@@ -26,6 +29,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	taskct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/admission"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
@@ -232,4 +236,30 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	keptOnce(t, "stage owner", stores.stage)
 	owned.mutations = keptOnce(t, "mutations", settings.mutations)
 	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })
+}
+
+func TestStartupChecksOnlyTheOwnersRequiredForThisLaunch(t *testing.T) {
+	run := owners{
+		profile: new(profile.Qualified), store: new(accessrepo.Store), journal: new(chatrepo.Repository),
+		browser: new(exchange.Exchange), results: new(result.Native), chat: new(chatlifecycle.Service),
+		conversations: new(ChatIngress), ingress: new(ComputerIngress), connector: new(Connector),
+		liveTasks: new(registry.Service),
+	}
+	if err := run.required(NativeLaunch{}); err != nil {
+		t.Fatal(err)
+	}
+	for name, launch := range map[string]NativeLaunch{
+		"settings writer": {StateDirectory: "/state"},
+		"fresh session":   {StartupMode: "fresh"},
+		"selected read":   {CodexRead: new(tasklaunch.Read)},
+		"mutation owner":  {SettingsMutations: true},
+	} {
+		if err := run.required(launch); err == nil || !strings.Contains(err.Error(), name) {
+			t.Fatal(name, err)
+		}
+	}
+	run.connector = nil
+	if err := run.required(NativeLaunch{}); err == nil || !strings.Contains(err.Error(), "connector") {
+		t.Fatal(err)
+	}
 }

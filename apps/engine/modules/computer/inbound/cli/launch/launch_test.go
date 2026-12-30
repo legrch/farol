@@ -155,3 +155,11 @@ func TestModelHome(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestOnlyFreshLaunchesClaimANewSession(t *testing.T) {
+	for _, mode := range []string{"", "normal", "fresh", "Fresh"} {
+		if got := (testLaunch{StartupMode: mode}).Fresh(); got != (mode == "fresh") {
+			t.Fatal(mode, got)
+		}
+	}
+}

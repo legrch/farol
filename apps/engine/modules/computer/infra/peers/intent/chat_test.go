@@ -88,3 +88,33 @@ func TestPortBindingKeepsEveryField(t *testing.T) {
 		t.Fatal("binding changed")
 	}
 }
+
+type retainedTurn struct {
+	live   *conversation.Handle
+	before func(context.Context) error
+	err    error
+}
+
+func (r *retainedTurn) Retain(id string, binding conversation.Binding, live *conversation.Handle, before func(context.Context) error) (conversation.Turn, error) {
+	r.live, r.before = live, before
+	binding.TurnGeneration++
+	return conversation.Turn{ID: id + "-retained", Binding: binding}, r.err
+}
+
+func TestRegisterReportsTheIdentityChatKept(t *testing.T) {
+	turns := new(retainedTurn)
+	live := new(conversation.Handle)
+	refused := errors.New("publication withdrawn")
+	id, binding, err := Register(turns)("turn", conversation.Binding{TurnGeneration: 2}, live, func(context.Context) error { return refused })
+	if err != nil || id != "turn-retained" || binding.TurnGeneration != 3 || turns.live != live || turns.before(t.Context()) != refused {
+		t.Fatal(id, binding, turns.live)
+	}
+}
+
+func TestRegisterPropagatesRefusal(t *testing.T) {
+	refused := errors.New("retention refused")
+	_, _, err := Register(&retainedTurn{err: refused})("turn", conversation.Binding{}, nil, nil)
+	if err != refused {
+		t.Fatal(err)
+	}
+}

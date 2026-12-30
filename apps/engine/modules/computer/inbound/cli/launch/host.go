@@ -3,6 +3,7 @@ package launch
 import (
 	"context"
 	"errors"
+	"slices"
 )
 
 var errRuntimeUnavailable = errors.New("native_runtime_unavailable")
@@ -26,7 +27,7 @@ func Host[R Read, S, M any, A Application[M]](ctx context.Context, launch *Launc
 	application, err := open(ctx, *launch, generation)
 	if err != nil {
 		code := refusalCode(err)
-		if code == "PROFILE_IN_USE" && launch.StartupMode == "fresh" {
+		if code == "PROFILE_IN_USE" && launch.Fresh() {
 			code = "FRESH_SESSION_CLAIM_BUSY"
 		}
 		return &openingFailure{cause: err, code: code}
@@ -47,4 +48,9 @@ func Offer[A, M any](application *A, ready func(*A) bool, methods func(*A) (M, e
 		return none, errRuntimeUnavailable
 	}
 	return methods(application)
+}
+
+// Ready allows an open host to offer its methods only with its live entries.
+func Ready(closed bool, entries ...bool) bool {
+	return !closed && !slices.Contains(entries, false)
 }

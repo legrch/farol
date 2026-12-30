@@ -1,35 +1,26 @@
 package container
 
 import (
-	"cmp"
 	"context"
 	"sync"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	stopsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/stop"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
@@ -39,59 +30,29 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
-	selftestinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/selftest"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
-	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
-	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/pkg/invocation"
 )
 
-// ComputerIngress belongs to trusted root composition. It never restores live
-// membership from history, an operation body or approval. Publication and actual
-// Chat admission are separate one-shot effects. The first slice admits only fresh
-// ordinary list/read intents; it performs no browser/provider dispatch.
-//
-// The root's four locks are constructed once, in compose. The publication
-// service owns the fence, the uncertainty, the retirement, the publication
-// record and the attached renewal they guard (see its lock order). The read
-// intent service takes the same instances for the previews and consumed Task and
-// Turn IDs; the connector's route holder takes the state lock.
-type ComputerIngress struct {
-	// held is this root as its owners share it.
-	held rootinfra.Root
-	root *publication.Service
-	// published is the one contract a neighbor reads root through.
-	published *publicationct.Contract
-	// The interface keeps the root joins testable at the native storage
-	// boundary. Public construction still takes the concrete qualified Store;
-	// it cannot select a weaker authority owner.
-	store accessrepo.Held
-	// continuity is the same Store's record of folder changes.
-	continuity          computerrepo.ContinuityCustody
-	stopOwner           *stopsvc.Owner
-	intents             *intentsvc.Service // read intents over the root's gates
-	native              computerstore.Files
-	clock               computerport.Clock
-	peer                wire.Context
-	ownerID, computerID string
-	operations          *operationsvc.Service // claim set of this lifetime over the state lock
-	route               *execution.Holder
-	typed               workspacerpc.Typed // the calls of the typed contract
-	taskCurrentSource   publicationpeer.Resolver
-	// The late parts: trusted composition assigns them after the connector is
-	// built, and the connector reads them when it calls.
-	mutations *writeOwner
-	processes computercapability.ShellSelection
-	codexRead *selection.HostRead
-	handoff   *handoffsvc.Run
+func newComputer(lifetime context.Context, stores *storageArea) *computerArea {
+	return &computerArea{lifetime: lifetime, buildID: stores.buildID, launch: stores.launch,
+		peer: stores.peer(), stores: stores, owned: stores.owned}
+}
+
+func (a *computerArea) settings() *settingsArea {
+	return &settingsArea{lifetime: a.lifetime, launch: a.launch, peer: a.peer, stores: a.stores, computers: a, owned: a.owned}
+}
+
+func (r *nativeRuntime) currentTunnel() tunnelsvc.Current {
+	return func() *tunnelsvc.Service { return r.tunnel }
+}
+
+func (r *nativeRuntime) window() connectionsvc.Window {
+	return func() *connectionsvc.Service { return r.connection }
 }
 
 // computerArea wires one backend's Computer: its file policies, ingress,
@@ -182,7 +143,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 	}
 	s := &ComputerIngress{typed: typed, store: store, continuity: store, native: native, peer: peer, ownerID: ownerID, computerID: computerID}
 	if err := s.compose(); err != nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, connectorrpc.CompositionFailure(err)
 	}
 	s.taskCurrentSource = TaskCurrentSource()
 	err = intentsvc.Attach(s.intents, IntentChat(conversation.New(chatlifecycle.For(chat)), nil))
@@ -248,16 +209,7 @@ func (s *ComputerIngress) publicationIdentity() authority.PublicationIdentity {
 // publicationClock is the root's clock, or the Store's when none was
 // selected.
 func (s *ComputerIngress) publicationClock() computerport.Clock {
-	return cmp.Or(s.clock, computerport.Clock(accessrepo.Clock{}))
-}
-
-// renewal refreshes the attached renewal, or the owner's own publication when
-// none is attached.
-func renewal(root *publication.Service) func(context.Context) error {
-	return func(ctx context.Context) error {
-		_, err := root.Refresh(ctx, publication.RefreshCommand{Attached: true})
-		return err
-	}
+	return rootinfra.PublicationClock(s.clock)
 }
 
 // freezeForRetirement joins the original publication/admission work under
@@ -279,14 +231,7 @@ func ComputerIntents(held rootinfra.Root, root *publication.Service) (*intentsvc
 	intents, err := intentsvc.New(intentsvc.Dependencies{Effects: held.Effects, State: held.State, Root: publication.Borrow(root), Claim: held.Claim,
 		Store: heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
 		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue,
-		Route: func(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.IntentRoute, error) {
-			store := held.Store()
-			route, err := execution.NewRoute(store, current, execution.Ceiling{Participant: participant, Approval: approval}, held.Native(), accessrepo.Clock{})
-			if err != nil {
-				return computercapability.IntentRoute{}, workspacerpc.RouteFailure(err)
-			}
-			return computercapability.IntentRoute{Access: store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { holder.Install(route) }}, nil
-		}})
+		Route: execution.Admission(holder, func() repo.AccessRepository { return held.Store() }, held.Native, accessrepo.Clock{}, workspacerpc.RouteFailure)})
 	return intents, holder, err
 }
 
@@ -300,64 +245,5 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 // selects only a route minted by this root's known publication+actual admission;
 // body IDs and the presence of a registered read capability create no authority.
 func ComputerMethods(held rootinfra.Root, route *execution.Holder, typed workspacerpc.Typed) map[string]envelope.Method {
-	return workspacerpc.Selected(peerOf(held), typed, route.Selected)
-}
-
-// peerOf is the desktop peer a root serves.
-func peerOf(held rootinfra.Root) wire.Context {
-	identity := held.Identity()
-	return wire.Context{ProfileId: identity.ProfileID, BackendGeneration: identity.BackendGeneration}
-}
-
-// handoffGroup is the methods of the handoff for one connector slot, where the launch
-// turned it on.
-func handoffGroup(handoff *handoffsvc.Run, parts *ConnectorParts) invocation.Group {
-	return bind.Handoff(handoff.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(parts.Route.Issuer)), Read: parts.Route.LendRead, Published: connectorsvc.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
-		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
-			return parts.Route.Lend(ctx, authority.Write)
-		}}))
-}
-
-// selfTest selects the current slot of connector for one self-test request of
-// this root.
-func (s *ComputerIngress) selfTest(connector *Connector) func(context.Context) (*selftestsvc.Slot, error) {
-	return selftestsvc.Selection(sessionsvc.SelfTests(connector.Service),
-		ConnectorSelfTest(s.held, s.root, connector, func() selftestsvc.Scratch { return s.mutations.Scratch() },
-			func() bool { return s.mutations.Joined(mutationsvc.RootOf(s.root)) }, func() computercapability.ShellSelection { return s.processes }))
-}
-
-// SelfTestBoundary is what every self-test takes from outside the application.
-func SelfTestBoundary() selftestsvc.Boundary {
-	return selftestsvc.Boundary{Valid: envelope.ValidID, Gate: func() selftestsvc.Gate { return &sync.Mutex{} },
-		Invalid: selftestinfra.Invalid, Unavailable: workspacect.StoreUnavailable, Failure: selftestinfra.Failure}
-}
-
-// ConnectorSelfTest is the self-test of a root over one slot of connector.
-// Everything is read from the root when called.
-func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *Connector, scratch func() selftestsvc.Scratch, joined func() bool,
-	shell func() computercapability.ShellSelection) func(*sessionsvc.Slot[*ConnectorParts]) selftestsvc.Connector {
-	return func(slot *sessionsvc.Slot[*ConnectorParts]) selftestsvc.Connector {
-		port := connector.SlotPort(slot)
-		confirm := connector.Confirm(slot)
-		return selftestsvc.Connector{Boundary: SelfTestBoundary(), Slot: port, Confirm: confirm, Authority: connector.SettingsCurrent,
-			Scratch:  scratch,
-			Joined:   joined,
-			Identity: selftestsvc.IdentityOf(held.Identity),
-			Files:    mutationsvc.SelfTestSlot{Connector: connector.Writes, Slot: port},
-			Commands: processsvc.SelfTest{Connector: connector.Runs, Slot: port, Confirm: confirm,
-				Launch: func() computercapability.ShellSelection {
-					return processsvc.SelectShell(shell(), processct.ServiceFailure)
-				}},
-			Checks: func() computercapability.SelfTestChecks {
-				parts := slot.Attachment()
-				return workspacesvc.SelfTest{Execution: port.Execution, Native: parts.Route.Workspace, Scratch: parts.Scratch,
-					Call: selftestinfra.Calls(func() workspacerpc.Route { return workspacerpc.RouteOf(slot.Attachment().Route) })}
-			}}
-	}
-}
-
-// SelfTestSelection selects the slot of one self-test request from the self-test
-// that current gives then.
-func SelfTestSelection(current func() func(context.Context) (*selftestsvc.Slot, error)) func(context.Context) (*selftestsvc.Slot, error) {
-	return func(ctx context.Context) (*selftestsvc.Slot, error) { return current()(ctx) }
+	return workspacerpc.Selected(held.Peer(), typed, route.Selected)
 }

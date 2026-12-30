@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"maps"
 
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/pkg/envelope"
@@ -54,4 +55,14 @@ func (p Pipes) Stopped(confirmed bool) {
 	if p.Owner != nil {
 		p.Owner.Stopped(confirmed)
 	}
+}
+
+// Retired confirms the stop only when every owner released successfully.
+func (p Pipes) Retired(closed error) { p.Stopped(closed == nil) }
+
+// HostMethods gives the host its own writable method set even without a log.
+func (p Pipes) HostMethods() map[string]envelope.Method {
+	methods := map[string]envelope.Method{}
+	maps.Copy(methods, p.Host())
+	return methods
 }

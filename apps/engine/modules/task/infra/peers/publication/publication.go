@@ -121,6 +121,16 @@ func (p Publication) Authority(ctx context.Context, hostID, scratch string) (cod
 	return snapshot, ref, nil
 }
 
+// Published pairs the turn with the identity of the root it follows.
+func (p Publication) Published(turn codexclient.PublishedTurn) (codex.ProfileOrigin, codexclient.PublishedTurn) {
+	return p.Origin(), p.Turn(turn)
+}
+
+// Claim pairs a scratch-bound read with the same root that supplies its identity.
+func (p Publication) Claim(read codexclient.ProfileRead) (codex.ProfileOrigin, codexclient.ProfileRead) {
+	return p.Origin(), p.Read(read)
+}
+
 // Turn makes a turn follow this publication.
 func (p Publication) Turn(turn codexclient.PublishedTurn) codexclient.PublishedTurn {
 	turn.Current = func(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {

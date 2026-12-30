@@ -55,13 +55,13 @@ C can be reverted per area until the last packet, which deletes the old struct.
 ### 1. Layout
 
 ```text
-boot/boot.go             build identity, command table, exit code
-boot/container/<area>.go one area: storage, chat, computer, settings, task,
-                         authority, connector, recovery, release
-boot/container/slot.go   the connector of one root and the parts of its slot
-boot/container/serve.go  the serve root: start order and both shutdown protocols
-boot/bind/<module>.go    the typed calls of one module that are opened
-pkg/assembly/            Once and Lazy
+boot/boot.go                 build identity, command table, exit code
+boot/container/container.go  owners and required parts
+boot/container/new*.go       module constructors and their subject files (ADR-0002)
+boot/container/shared.go     shared components and bindings
+boot/container/serve.go      the serve root: start order and both shutdown protocols
+boot/bind/<module>.go        the typed calls of one module that are opened
+pkg/assembly/                Once and Lazy
 ```
 
 `boot.BuildID`, `boot.Run` and `boot.NewNativeRuntime` keep their names, because
@@ -191,9 +191,8 @@ The checker refuses:
 
 - `pkg/assembly` imported by anything but `boot`, and `boot/container` or
   `boot/bind` imported by `cmd`;
-- in `boot/container`, a type that is not an unexported struct, except the three
-  wiring structs of `serve`, and the connector and the parts of its slot, which
-  integration tests build;
+- in `boot/container`, a type that is not an unexported struct, except the five
+  wiring structs in `container.go` that integration tests build;
 - in `boot/container`, a struct that declares a field of an area or of
   `pkg/assembly` without being an area, which its name `...Area` says, and a
   method of the runtime other than `start` that names an area;

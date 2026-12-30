@@ -2,6 +2,7 @@ package publication
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -84,4 +85,19 @@ func (g loggedGate) Lock() {
 func (g loggedGate) Unlock() {
 	*g.log = append(*g.log, "-"+g.name)
 	g.RWGate.Unlock()
+}
+
+func TestCallbacksReportUncertaintyWithoutRetry(t *testing.T) {
+	for _, attached := range []bool{false, true} {
+		root := newLeasing(t).svc
+		root.unknown = true
+		renew := For(root, nil).BeforeAdmission
+		if attached {
+			renew = Attached(root)
+		}
+		var uncertain *Uncertain
+		if err := renew(t.Context()); !errors.As(err, &uncertain) {
+			t.Fatal(attached, err)
+		}
+	}
 }

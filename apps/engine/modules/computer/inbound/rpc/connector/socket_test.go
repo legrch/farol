@@ -17,6 +17,9 @@ import (
 	"testing"
 	"time"
 
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -281,13 +284,17 @@ func TestSocketMethodsWithoutTheReportOfEditsHaveNone(t *testing.T) {
 	}
 }
 
-func TestGroupWhenIsTheGroupOnlyWhereEnabled(t *testing.T) {
+func TestShellGroupPublishesOnlyASelectedShell(t *testing.T) {
 	asked := errors.New("asked")
+	selected := func(context.Context, computercapability.Execution, process.ShellInput) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+		t.Fatal("started during method binding")
+		return nil, nil, nil
+	}
 	group := func() (map[string]envelope.Method, error) { return nil, asked }
-	if GroupWhen(false, group) != nil || GroupWhen(true, nil) != nil {
+	if ShellGroup(nil, group) != nil || ShellGroup(selected, nil) != nil {
 		t.Fatal("a group that is not enabled")
 	}
-	if _, err := GroupWhen(true, group)(); err != asked {
+	if _, err := ShellGroup(selected, group)(); err != asked {
 		t.Fatal("another group", err)
 	}
 }
