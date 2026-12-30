@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"log"
 	"path/filepath"
 	"time"
 
@@ -274,7 +273,7 @@ func (c folderConnector) Running() bool {
 // takes their edit, and retirement freezes it; elsewhere an edit is refused
 // before anything is saved.
 func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error {
-	settingssvc.BindShell(area.writer, r.connector.shellRefusal, log.Println)
+	settingssvc.BindShell(area.writer, r.connector.shellRefusal)
 	published := publication.Folders{Root: r.ingress.root}
 	edits, err := computerdelivery.NewFolders(r.mutations, settingssvc.Deliveries{Settings: area.writer,
 		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, published)

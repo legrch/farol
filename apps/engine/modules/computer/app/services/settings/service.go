@@ -153,7 +153,6 @@ type Dependencies struct {
 type Service struct {
 	deps         Dependencies
 	shellRefusal process.NativeRefusalReason
-	logShell     func(...any)
 	// turn admits one owner change at a time, with its checks, through to the
 	// write. It is taken before mu and never while mu is held.
 	turn gate

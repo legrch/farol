@@ -39,23 +39,13 @@ func (s *Service) Snapshot(context.Context, SnapshotQuery) (*SnapshotResult, err
 
 // BindShell supplies this launch's diagnostic before the first desktop read.
 // It changes neither the saved consent nor the permissions of any slot.
-func BindShell(s *Service, reason process.NativeRefusalReason, log func(...any)) {
+func BindShell(s *Service, reason process.NativeRefusalReason) {
 	if reason == "" {
 		return
 	}
 	s.mu.lock()
 	defer s.mu.unlock()
 	s.shellRefusal = process.ParseNativeRefusalReason(string(reason))
-	s.logShell = log
-	s.tellShell()
-}
-
-// Under mu, report once, including when Commands first turn on after startup.
-func (s *Service) tellShell() {
-	if s.logShell != nil && s.held != nil && s.held.Text("computer.commands") == "workspace" {
-		s.logShell("farol backend: commands unavailable", s.shellRefusal)
-		s.logShell = nil
-	}
 }
 
 // shown is the current document under the floor, or why there is none, with

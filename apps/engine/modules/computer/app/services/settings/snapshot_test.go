@@ -2,7 +2,6 @@ package settings
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -187,13 +186,12 @@ func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
 	}
 }
 
-func TestOnlyAnEnabledWithheldShellIsReportedOnce(t *testing.T) {
+func TestOnlyAnEnabledWithheldShellIsExplained(t *testing.T) {
 	on := verified(t)
 	off := on.With("computer.commands", "none")
 	for _, first := range []*document.Object{on, off} {
 		s, _ := open(t, first)
-		var lines []string
-		BindShell(s, "executable_integrity", func(args ...any) { lines = append(lines, fmt.Sprintln(args...)) })
+		BindShell(s, "executable_integrity")
 		for _, doc := range []*document.Object{first, on, off, on} {
 			s.adopt(doc)
 			snapshot, err := s.Snapshot(t.Context(), SnapshotQuery{})
@@ -208,15 +206,14 @@ func TestOnlyAnEnabledWithheldShellIsReportedOnce(t *testing.T) {
 				t.Fatal(snapshot.Folders)
 			}
 		}
-		if len(lines) != 1 || lines[0] != "farol backend: commands unavailable executable_integrity\n" {
-			t.Fatal(lines)
-		}
 	}
 	s, _ := open(t, on)
-	BindShell(s, "", func(...any) { t.Fatal("available shell reported") })
-	BindShell(s, "/private/path", func(args ...any) {
-		if !strings.HasSuffix(fmt.Sprintln(args...), " unclassified\n") {
-			t.Fatal("unclassified native text escaped")
-		}
-	})
+	BindShell(s, "")
+	if got := s.shown().Folders.ShellRefusal; got != "" {
+		t.Fatal("available shell reported", got)
+	}
+	BindShell(s, "/private/path")
+	if got := s.shown().Folders.ShellRefusal; got != "unclassified" {
+		t.Fatal("native text escaped", got)
+	}
 }

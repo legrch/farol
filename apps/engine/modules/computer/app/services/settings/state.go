@@ -62,7 +62,6 @@ func (s *Service) take(held, saved *document.Object) bool {
 		return false
 	}
 	s.held, s.saved, s.fault = held, saved, ""
-	s.tellShell()
 	s.unread = false
 	s.mark()
 	return true

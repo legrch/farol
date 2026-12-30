@@ -1405,3 +1405,29 @@ func TestRepositoryConfigPureSelectedProfile(t *testing.T) {
 		})
 	}
 }
+
+// driftingFacts answers for one image as pinned once, and then as another file.
+type driftingFacts struct {
+	platformFactPort
+	path  string
+	reads int
+}
+
+func (d *driftingFacts) file(ctx context.Context, path string) (platformFileFacts, error) {
+	facts, err := d.platformFactPort.file(ctx, path)
+	if path == d.path {
+		if d.reads++; d.reads > 1 {
+			facts.identity.Inode = "777"
+		}
+	}
+	return facts, err
+}
+
+func TestTheSecondMeasurementKeepsItsOwnReason(t *testing.T) {
+	f := bundleFixtureCPU(t)
+	_, err := newRootScopedPlatformStrategy(context.Background(), f.descriptor, f.clock, &driftingFacts{platformFactPort: f.facts, path: f.descriptor.Backend.Path})
+	var refused *processsvc.NativeFailure
+	if !errors.As(err, &refused) || refused.Reason != processsvc.RefusalExecutableIntegrity {
+		t.Fatalf("a changed image is refused as %v", err)
+	}
+}
