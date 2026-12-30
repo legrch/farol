@@ -1800,7 +1800,7 @@
     {
       "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "One use case for each file: Lifetime.Append, Lifetime.Label, Lifetime.Notice, Lifetime.Flush, Lifetime.Snapshot, diagnosticReader.Lookup, Lifetime.Drain"
+      "detail": "One use case for each file: Lifetime.Append, Lifetime.Label, Lifetime.Notice, Lifetime.Flush, Lifetime.Snapshot, diagnosticReader.Lookup"
     },
     {
       "code": "GO_USECASE_ORDER",
