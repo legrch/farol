@@ -55,6 +55,7 @@ func TestApplicationRunBuildsOnlyTheCommandItRuns(t *testing.T) {
 		{nil, nil},
 		{[]string{"unknown"}, nil},
 		{[]string{"serve", "unexpected"}, nil},
+		{[]string{"record-native-terminal", "unexpected"}, []string{"ChatInspection"}},
 	} {
 		before := allocated(t)
 		boot.Run(c.args, &applicationInput{}, &applicationOutput{}, io.Discard)

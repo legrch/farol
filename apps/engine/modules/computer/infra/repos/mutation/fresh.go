@@ -420,7 +420,7 @@ func (q *historyQualifier) finish() (bool, error) {
 	return len(q.unsettledWrites) != 0, nil
 }
 
-// Fresh and staging history share the same bounded inventory and refusal.
+// maxPreservedRecords bounds the inventory of the staging baseline; a fresh start streams past it.
 const maxPreservedRecords = 128
 
 func preservedRefusal() error { return failure("COMPUTER_MUTATION_STORE_NOT_PRESERVED") }

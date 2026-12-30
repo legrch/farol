@@ -8,9 +8,10 @@ Amends: [ADR-0002](0002-uniform-names-tests-composition.md) (the import rule for
 
 ## Context
 
-The original dispatch table predates retirement of the maintenance commands.
-The current commands are listed below. The original adapters accounted for
-about 7,000 lines in 44 boot files. They have no desktop methods, so
+The table lists the command families of the day of this decision, without the
+maintenance commands that were deleted on 2026-12-30; `boot/boot.go` holds the
+current table. The original adapters accounted for about 7,000 lines in 44 boot
+files. They have no desktop methods, so
 ADR-0002 decision 5 (`modules/<module>/desktop/<feature>`) gives them no home,
 and ADR-0002 decision 3 leaves `boot` five composition files without logic.
 Argument handling, input decoding, the call into the module, settlement and
