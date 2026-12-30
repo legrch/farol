@@ -492,10 +492,6 @@ async function captureLaunch(run, current) {
     launch.opened.endpoint.binding.connectorGeneration,
     String(current.connectors.secureMcp.generation),
   );
-  assert.equal(
-    launch.challengeSha256,
-    hash(current.connectors.secureMcp.challenge.value),
-  );
   assert.ok(
     !run.socketRoots.some((value) => value.path === directory),
     "DAILY_SOCKET_ROOT_REUSED",
@@ -508,18 +504,6 @@ async function captureLaunch(run, current) {
   return { file, launch, mcp };
 }
 async function initialVerify(run, current, selected) {
-  assert.equal(
-    current.connectors.secureMcp.challenge.runtimeGeneration,
-    current.connectors.secureMcp.runtime.runtimeGeneration,
-    "DAILY_CHALLENGE_RUNTIME_CHANGED",
-  );
-  assert.ok(
-    current.computer.workspaces.some(
-      (workspace) =>
-        workspace.workspaceId === current.setup.computer.verified.workspaceId,
-    ),
-    "DAILY_VERIFIED_WORKSPACE_MISSING",
-  );
   const transport = new StdioClientTransport({
     command: selected.mcp.command,
     args: selected.mcp.args,
@@ -552,54 +536,26 @@ async function initialVerify(run, current, selected) {
   };
   try {
     await bounded(client.connect(transport), "DAILY_MCP_CONNECT_TIMEOUT");
+    // ChatGPT's first status call is what confirms the connection.
     const result = await bounded(
-      client.callTool({
-        name: "farol_connector_verify",
-        arguments: {
-          challenge: current.connectors.secureMcp.challenge.value,
-          workspaceId: current.setup.computer.verified.workspaceId,
-        },
-      }),
-      "DAILY_INITIAL_VERIFY_TIMEOUT",
+      client.callTool({ name: "computer_connection_status", arguments: {} }),
+      "DAILY_INITIAL_CALL_TIMEOUT",
     );
     assert.equal(result.isError ?? false, false);
-    const verified = result.structuredContent;
-    assert.equal(verified?.status, "ok");
-    assert.deepEqual(
-      verified.data.binding,
-      selected.launch.opened.endpoint.binding,
-    );
-    assert.deepEqual(
-      verified.data.receipt.execution,
-      selected.launch.opened.execution,
-    );
-    assert.equal(
-      verified.data.receipt.workspaceId,
-      current.setup.computer.verified.workspaceId,
-    );
-    assert.equal(
-      verified.data.receipt.challengeSha256,
-      selected.launch.challengeSha256,
-    );
-    assert.equal(
-      verified.data.receiptSha256,
-      hash(JSON.stringify(verified.data.receipt)),
-    );
-    run.evidence.initialVerification = {
-      binding: verified.data.binding,
-      receiptSha256: verified.data.receiptSha256,
-    };
+    assert.equal(result.structuredContent?.status, "ok");
   } finally {
     await closePeer(run, peer);
   }
-  await configure(run, { kind: "connector.check-attachment" });
-  const verified = await settings(run);
-  assert.equal(
-    verified.connectors.secureMcp.attachment.runtimeGeneration,
-    verified.connectors.secureMcp.runtime.runtimeGeneration,
+  const confirmed = await poll(
+    () => settings(run),
+    (value) => value.connectors.secureMcp.confirmed !== null,
+    "DAILY_CALL_NOT_CONFIRMED",
   );
-  assert.equal(verified.connectors.secureMcp.challenge, null);
-  return verified;
+  assert.equal(
+    confirmed.connectors.secureMcp.confirmed.tunnelId,
+    confirmed.connectors.secureMcp.tunnelId,
+  );
+  return confirmed;
 }
 async function closePeer(run, peer) {
   if (peer.closeAttempted) return;
@@ -812,7 +768,6 @@ async function exercise(run) {
       () => settings(run),
       (value) =>
         value.connectors.secureMcp.runtime?.state === "ready" &&
-        value.connectors.secureMcp.challenge !== null &&
         value.connectors.secureMcp.runtime.runtimeGeneration !==
           run.baseline.connectors.secureMcp.runtime.runtimeGeneration,
       "DAILY_KNOWN_DEATH_RECOVERY_TIMEOUT",
@@ -823,18 +778,11 @@ async function exercise(run) {
       after.connectors.secureMcp.generation,
       run.baseline.connectors.secureMcp.generation,
     );
-    assert.equal(after.connectors.secureMcp.attachment, null);
-    assert.equal(after.setup.connect.verified, null);
+    // A restarted runtime leaves the confirmation as it was.
     assert.deepEqual(
-      after.connectors.secureMcp.lastVerifiedAttachment,
-      run.baseline.connectors.secureMcp.lastVerifiedAttachment,
+      after.connectors.secureMcp.confirmed,
+      run.baseline.connectors.secureMcp.confirmed,
     );
-    const challenge = after.connectors.secureMcp.challenge;
-    const runtime = after.connectors.secureMcp.runtime;
-    assert.equal(challenge.runtimeGeneration, runtime.runtimeGeneration);
-    assert.equal(challenge.computerGeneration, runtime.computerGeneration);
-    assert.equal(challenge.buildId, build.buildId);
-    assert.equal(challenge.challengeSha256, hash(challenge.value));
     const next = await captureLaunch(run, after);
     assert.notDeepEqual(
       next.launch.opened.endpoint.binding,

@@ -25,6 +25,11 @@ export function writableSettings(computerId) {
     unavailable: null,
     outcomeUnknown: false,
   });
+  // The connection keeps no check of its own.
+  const connectReadiness = (needsAction) => {
+    const { verified: _, ...value } = readiness(needsAction);
+    return value;
+  };
   return {
     schema: 1,
     revision: 1,
@@ -51,16 +56,14 @@ export function writableSettings(computerId) {
         tunnelClient: null,
         credential: "missing",
         runtime: null,
-        challenge: null,
-        attachment: null,
-        lastVerifiedAttachment: null,
+        confirmed: null,
       },
     },
     setup: {
       journey: { currentStep: "chatgpt", dismissed: true },
       chatgpt: readiness("Sign in to the isolated Farol browser."),
       computer: readiness("Add a read-only workspace."),
-      connect: readiness("Configure the Next-only Computer connection."),
+      connect: connectReadiness("Configure the Next-only Computer connection."),
       hosts: readiness("Review one scoped native host integration."),
       verify: readiness("Run each configured capability check."),
     },

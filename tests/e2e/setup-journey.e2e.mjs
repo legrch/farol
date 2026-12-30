@@ -49,16 +49,13 @@ import { configuredMcp } from "./lib/configured-mcp.mjs";
 const repeatAfterFinish = process.argv[2] === "--repeat-after-finish";
 const rebuildReopen = process.argv[2] === "--finish-rebuild-reopen";
 const finishReopen = rebuildReopen || process.argv[2] === "--finish-reopen";
-const separateOnly = process.argv[2] === "--separate-after-unknown";
 assert.deepEqual(
   process.argv.slice(2),
   repeatAfterFinish
     ? ["--repeat-after-finish"]
     : finishReopen
       ? [rebuildReopen ? "--finish-rebuild-reopen" : "--finish-reopen"]
-      : separateOnly
-        ? ["--separate-after-unknown"]
-        : [],
+      : [],
   "SETUP_JOURNEY_ARGUMENTS_INVALID",
 );
 const root = process.cwd();
@@ -76,13 +73,8 @@ const executablePath = path.join(
   "dist/Electron.app/Contents/MacOS/Electron",
 );
 async function runScenario(scenario) {
-  const separate = scenario === "separate-after-unknown";
-  const expectedFinalSends = finishReopen
-    ? 3
-    : separate || repeatAfterFinish
-      ? 2
-      : 1;
-  const trackQuits = finishReopen || separate || repeatAfterFinish;
+  const expectedFinalSends = repeatAfterFinish ? 2 : 1;
+  const trackQuits = finishReopen || repeatAfterFinish;
   const appName = `${productName} Setup Fixture`;
   const id = randomUUID();
   const output = path.join(root, "_output/evidence/setup-journey", id);
@@ -135,7 +127,7 @@ async function runScenario(scenario) {
     negativeCases: scenario === "happy" ? "covered by matrix" : scenario,
     cleanup: "pending",
     limits: [
-      "Synthetic external provider/tunnel; actual local Go MCP receipt and production UI callbacks",
+      "Synthetic external provider/tunnel; actual local Go MCP call and production UI callbacks",
       "No real OAuth, MFA, live app, installed product or generic descendant proof",
     ],
   };
@@ -155,7 +147,6 @@ async function runScenario(scenario) {
     admission,
     quitAttempted = false;
   let sendCount = 0;
-  let delayedPrompt = null;
   const peers = [];
   const hash = (x) => createHash("sha256").update(x).digest("hex");
   async function bounded(promise, label, ms = 15000) {
@@ -180,34 +171,16 @@ async function runScenario(scenario) {
       await new Promise((r) => setTimeout(r, 50));
     }
   }
+  // The fixture's ChatGPT answers the Ping with one status call over the
+  // connector socket; that call is what completes the step.
   async function verify(prompt) {
     sendCount++;
     assert.ok(sendCount <= expectedFinalSends, "SETUP_SEND_REPLAYED");
-    if (scenario === "late-receipt") {
-      delayedPrompt = prompt;
-      return;
-    }
-    await verifyReceipt(prompt);
+    assert.equal(prompt, "farol test");
+    if (scenario === "late-call") return;
+    await callFarol();
   }
-  async function verifyReceipt(prompt) {
-    const current = await readSetupSettings(page);
-    const c = current.connectors.secureMcp;
-    const challenge = c.challenge;
-    const workspaceId = current.setup.computer.verified.workspaceId;
-    const statusCheckId = prompt.includes(
-      "call computer_connection_status ONCE",
-    );
-    assert.ok(
-      (statusCheckId ? current.connectors.secureMcp.attachment : challenge) &&
-        current.setup.computer.verified,
-      "SETUP_NO_FRESH_CHALLENGE",
-    );
-    assert.equal(
-      prompt,
-      statusCheckId
-        ? `Use the selected ${JSON.stringify(appName)} app to call computer_connection_status ONCE with no arguments ({}). Do not call any other tool. Report the observed result briefly.`
-        : `Use the selected ${JSON.stringify(appName)} app to call farol_connector_verify ONCE with challenge "${challenge.value}" and workspaceId "${workspaceId}". Do not read file contents or run commands. Report the observed result briefly.`,
-    );
+  async function callFarol() {
     const connectorRoot = path.join(
       userData,
       "farol-state/secure-mcp-connector",
@@ -236,12 +209,6 @@ async function runScenario(scenario) {
     assert.equal(
       launch.opened.endpoint.binding.buildId,
       build.identity.buildId,
-    );
-    assert.equal(
-      launch.challengeSha256,
-      statusCheckId
-        ? current.connectors.secureMcp.attachment.challengeSha256
-        : hash(challenge.value),
     );
     const mcp = await configuredMcp(
       args[args.indexOf("--mcp-command") + 1],
@@ -276,58 +243,13 @@ async function runScenario(scenario) {
       await bounded(client.connect(transport), "SETUP_MCP_CONNECT_TIMEOUT");
       const result = await bounded(
         client.callTool({
-          name: statusCheckId
-            ? "computer_connection_status"
-            : "farol_connector_verify",
-          arguments: statusCheckId
-            ? {}
-            : {
-                challenge:
-                  scenario === "wrong-nonce" || (separate && sendCount === 1)
-                    ? randomUUID()
-                    : challenge.value,
-                workspaceId,
-              },
+          name: "computer_connection_status",
+          arguments: {},
         }),
-        "SETUP_MCP_VERIFY_TIMEOUT",
+        "SETUP_MCP_CALL_TIMEOUT",
       );
-      let value = result.structuredContent;
-      if (statusCheckId) {
-        assert.ok(
-          typeof value?.data?.verification?.checkId === "string" &&
-            value.data.verification.checkId.length > 0,
-          "STATUS_CHECK_ACK_MISSING",
-        );
-        value = { ...value, data: value.data.verification };
-      }
-      if (scenario === "wrong-nonce" || (separate && sendCount === 1)) {
-        assert.equal(
-          value?.status,
-          "refused",
-          "SETUP_NONCE_DENIAL_NOT_CONFIRMED",
-        );
-        assert.equal(value.code, "CONNECTOR_VERIFICATION_CHALLENGE_MISMATCH");
-        report.expectedDenial = { status: value.status, code: value.code };
-        await save();
-        throw new Error("SETUP_SYNTHETIC_NONCE_REFUSED");
-      }
       assert.equal(result.isError ?? false, false);
-      assert.equal(value?.status, "ok");
-      assert.deepEqual(value.data.binding, launch.opened.endpoint.binding);
-      assert.deepEqual(value.data.receipt.execution, launch.opened.execution);
-      assert.equal(value.data.receipt.workspaceId, workspaceId);
-      assert.equal(value.data.receipt.challengeSha256, launch.challengeSha256);
-      assert.equal(
-        value.data.receiptSha256,
-        hash(JSON.stringify(value.data.receipt)),
-      );
-      report.receipt = {
-        workspaceId,
-        challengeSha256: launch.challengeSha256,
-        receiptSha256: value.data.receiptSha256,
-        buildId: build.identity.buildId,
-      };
-      await save();
+      assert.equal(result.structuredContent?.status, "ok");
     } finally {
       await closePeer(peer);
     }
@@ -343,12 +265,7 @@ async function runScenario(scenario) {
       assert.equal(peer.child.signalCode, null);
     }
   }
-  async function settledVerification(kind = "connector.verify-app") {
-    assert.ok(
-      kind === "connector.verify-app" ||
-        kind === "connector.verify-separate-app" ||
-        kind === "connector.check-attachment",
-    );
+  async function settledPing() {
     const directory = path.join(userData, "farol-state/operations");
     const entries = [];
     for (const name of (await fs.readdir(directory))
@@ -363,15 +280,11 @@ async function runScenario(scenario) {
       for (const line of (await fs.readFile(file, "utf8")).trim().split("\n")) {
         if (!line) continue;
         const entry = JSON.parse(line);
-        if (entry.kind === kind) entries.push(entry);
+        if (entry.kind === "connector.test-connection") entries.push(entry);
       }
     }
     const starts = entries.filter((e) => e.lifecycle?.phase === "started");
-    if (kind !== "connector.check-attachment")
-      assert.ok(
-        starts.length <= expectedFinalSends,
-        "SETUP_VERIFICATION_REPLAYED",
-      );
+    assert.ok(starts.length <= expectedFinalSends, "SETUP_PING_REPLAYED");
     if (starts.length === 0) return null;
     const latest = starts.at(-1);
     const done = entries.filter(
@@ -379,7 +292,7 @@ async function runScenario(scenario) {
         e.lifecycle?.id === latest.lifecycle.id &&
         e.lifecycle.phase === "observed",
     );
-    assert.ok(done.length <= 1, "SETUP_VERIFICATION_SETTLEMENT_AMBIGUOUS");
+    assert.ok(done.length <= 1, "SETUP_PING_SETTLEMENT_AMBIGUOUS");
     return done[0] ?? null;
   }
 
@@ -653,7 +566,7 @@ async function runScenario(scenario) {
         .count(),
       1,
     );
-    if (scenario === "happy" || separate) {
+    if (scenario === "happy") {
       const originalViewport = await page.evaluate(() => ({
         width: innerWidth,
         height: innerHeight,
@@ -714,211 +627,26 @@ async function runScenario(scenario) {
           }, new URL(fixture.url).origin)
         : null;
     await testAction.click();
-    if (separate) {
-      const old = await poll(
-        settledVerification,
-        (v) => v !== null,
-        "SEPARATE_ORIGINAL_UNSETTLED",
-        75000,
-      );
-      assert.equal(old.outcome, "unknown");
-      assert.equal(sendCount, 1);
-      const original = await readSetupSettings(page);
-      const oldDigest = original.connectors.secureMcp.challenge.challengeSha256;
-      const claimRoot = path.join(
-        userData,
-        "farol-state/secure-mcp-connector/computer-authority",
-      );
-      const oldClaim = path.join(
-        claimRoot,
-        `app-verification-${oldDigest}.json`,
-      );
-      const oldClaimBytes = await fs.readFile(oldClaim);
-      report.originalUnknown = {
-        operation: old.lifecycle.id,
-        challengeSha256: oldDigest,
-        claimSha256: hash(oldClaimBytes),
-        outcome: old.outcome,
-      };
-      await quit();
-      const childAdmission = await assertNativePreviewAdmission(undefined, {
-        profileRoot: home,
-        proof,
-        launchOptions,
-        fixture: fixture.server,
-        auxiliaryRoot: auxiliary,
-        previous: admission,
-      });
-      application = await _electron.launch(launchOptions);
-      const child = application.process();
-      report.pid = child.pid;
-      terminal = once(child, "exit");
-      closed = once(child, "close");
-      quitAttempted = false;
-      let childOutput = "";
-      child.stderr.on("data", (chunk) => {
-        assert.ok(
-          childOutput.length + chunk.length <= 131072,
-          "SEPARATE_OUTPUT_LIMIT",
-        );
-        childOutput += chunk.toString("utf8");
-      });
-      page = await application.firstWindow();
-      await poll(
-        () =>
-          fs
-            .readFile(path.join(home, ".farol-startup-stage"), "utf8")
-            .catch((e) => {
-              if (e.code === "ENOENT") return "";
-              throw e;
-            }),
-        (v) => v.trim() === "startup-complete",
-        "SEPARATE_STARTUP_NOT_SETTLED",
-        30000,
-      );
-      assert.equal(
-        await poll(
-          () => parseOwnerLaunchResult(childOutput),
-          (v) => v !== null,
-          "SEPARATE_STARTUP_RESULT",
-        ),
-        "primary-started",
-      );
-      const paths = await application.evaluate(({ app, BrowserWindow }) => ({
-        pid: process.pid,
-        home: app.getPath("home"),
-        userData: app.getPath("userData"),
-        sessionData: app.getPath("sessionData"),
-        temp: app.getPath("temp"),
-        windows: BrowserWindow.getAllWindows().map((w) => ({
-          visible: w.isVisible(),
-          focused: w.isFocused(),
-        })),
-      }));
-      admission = await recheckNativePreviewIsolation(
-        childAdmission,
-        paths,
-        child,
-      );
-      await waitForReactShell(page);
-      finish = page.getByRole("button", {
-        name: `Start using ${productName}`,
-        exact: true,
-      });
-      await openSetup(page);
-      await setupStep(page, "attachment");
-      const renewed = await poll(
-        () => readSetupSettings(page),
-        (v) =>
-          v.connectors.secureMcp.runtime?.state === "ready" &&
-          v.connectors.secureMcp.challenge !== null,
-        "SEPARATE_RUNTIME_NOT_READY",
-        30000,
-      );
-      assert.equal(renewed.setup.connect.outcomeUnknown, true);
-      assert.equal(renewed.connectors.secureMcp.appVerificationPending, true);
-      assert.notEqual(
-        renewed.connectors.secureMcp.challenge.challengeSha256,
-        oldDigest,
-      );
-      assert.equal(
-        await page
-          .getByRole("button", { name: "Test in ChatGPT", exact: true })
-          .isEnabled(),
-        true,
-      );
-      // Fixture-owned native approval port only. No shipping bypass, real owner
-      // consent or live-provider acceptance is inferred from this override.
-      await application.evaluate(({ dialog }) => {
-        globalThis.__farolSeparateFixtureApprovals = 0;
-        dialog.showMessageBox = async (_owner, options) => {
-          if (
-            options.message !== "Test this connection in ChatGPT?" ||
-            options.defaultId !== 0
-          )
-            throw Error("SEPARATE_UNEXPECTED_NATIVE_PROMPT");
-          globalThis.__farolSeparateFixtureApprovals++;
-          return { response: 1, checkboxChecked: false };
-        };
-      });
-      await page
-        .getByRole("button", { name: "Test in ChatGPT", exact: true })
-        .click();
-      const fresh = await poll(
-        () => settledVerification("connector.verify-separate-app"),
-        (v) => v !== null,
-        "SEPARATE_RESULT_UNSETTLED",
-        75000,
-      );
-      assert.equal(fresh.outcome, "done");
-      assert.equal(sendCount, 2);
-      assert.equal(
-        await application.evaluate(
-          () => globalThis.__farolSeparateFixtureApprovals,
-        ),
-        1,
-      );
-      assert.equal((await settledVerification()).outcome, "unknown");
-      assert.deepEqual(await fs.readFile(oldClaim), oldClaimBytes);
-      const freshClaim = JSON.parse(
-        await fs.readFile(
-          path.join(
-            claimRoot,
-            `app-verification-${renewed.connectors.secureMcp.challenge.challengeSha256}.json`,
-          ),
-          "utf8",
-        ),
-      );
-      assert.equal(freshClaim.schema, 2);
-      assert.equal(freshClaim.predecessorOutcome, "unknown");
-      report.separateVerification = {
-        operation: fresh.lifecycle.id,
-        outcome: fresh.outcome,
-        nativeFixtureApprovals: 1,
-        liveSends: 0,
-        syntheticSends: 2,
-        claimAttemptId: freshClaim.attemptId,
-      };
-    }
-    if (scenario === "wrong-app" || scenario === "wrong-nonce") {
+    if (scenario === "wrong-app") {
       const settled = await poll(
-        settledVerification,
+        settledPing,
         (v) => v !== null,
         "SETUP_NEGATIVE_ORIGINAL_UNSETTLED",
         75000,
       );
-      report.verificationOperation = {
+      report.pingOperation = {
         id: settled.lifecycle.id,
         outcome: settled.outcome,
         code: settled.code,
       };
-      assert.equal(
-        settled.outcome,
-        scenario === "wrong-app" ? "refused" : "unknown",
-      );
+      assert.equal(settled.outcome, "refused");
       settings = await readSetupSettings(page);
-      assert.equal(settings.connectors.secureMcp.attachment, null);
-      assert.equal(sendCount, scenario === "wrong-app" ? 0 : 1);
-      if (scenario === "wrong-nonce") {
-        assert.ok(report.expectedDenial);
-        assert.equal(settings.setup.connect.outcomeUnknown, true);
-      }
+      assert.equal(settings.connectors.secureMcp.confirmed, null);
+      assert.equal(sendCount, 0);
       await page
         .getByRole("button", { name: "Back to setup", exact: true })
         .click();
       assert.equal(await finish.count(), 0);
-      if (scenario === "wrong-nonce") {
-        const blockedTest = page.getByRole("button", {
-          name: "Test in ChatGPT",
-          exact: true,
-        });
-        assert.equal(await blockedTest.count(), 1);
-        assert.equal(await blockedTest.isEnabled(), false);
-        await page
-          .getByRole("button", { name: "Refresh status", exact: true })
-          .waitFor({ state: "visible" });
-        assert.equal(sendCount, 1);
-      }
       report.steps.attachment = "EXPECTED BLOCK";
       report.finalState = "Setup blocked";
       report.sendCount = sendCount;
@@ -930,59 +658,29 @@ async function runScenario(scenario) {
         report: path.join(output, "report.json"),
       };
     }
-
-    if (scenario === "late-receipt") {
-      const original = await poll(
-        settledVerification,
+    if (scenario === "late-call") {
+      const ping = await poll(
+        settledPing,
         (v) => v !== null,
-        "SETUP_LATE_RECEIPT_ORIGINAL_UNSETTLED",
+        "SETUP_LATE_CALL_PING_UNSETTLED",
         75000,
       );
-      assert.equal(original.outcome, "unknown");
-      assert.equal(sendCount, 1);
-      report.verificationOperation = {
-        id: original.lifecycle.id,
-        outcome: original.outcome,
-        code: original.code,
-      };
+      assert.equal(ping.outcome, "done");
       await page
         .getByRole("button", { name: "Back to setup", exact: true })
         .click();
+      await page
+        .getByText(/^Sent\. This step completes when ChatGPT calls /u)
+        .waitFor();
       assert.equal(await finish.count(), 0);
-      await page
-        .getByRole("button", { name: "Refresh status", exact: true })
-        .click();
-      settings = await poll(
-        () => readSetupSettings(page),
-        (v) => v.setup.connect.outcomeUnknown === true,
-        "SETUP_UNKNOWN_LOST_DURING_READBACK",
-      );
-      assert.equal(settings.connectors.secureMcp.attachment, null);
-      const missingReadback = await poll(
-        () => settledVerification("connector.check-attachment"),
-        (v) => v !== null,
-        "SETUP_MISSING_RECEIPT_READBACK_UNSETTLED",
-      );
-      assert.equal(missingReadback.outcome, "refused");
-      assert.equal(missingReadback.code, "CONNECTOR_ATTACHMENT_NOT_FOUND");
       assert.equal(sendCount, 1);
-      assert.ok(delayedPrompt, "SETUP_DELAYED_SUBMISSION_MISSING");
-      // Complete the first and only synthetic tool call after its reply budget.
-      // No new challenge, browser Send, settings verification or forced flags.
-      await verifyReceipt(delayedPrompt);
-      await page
-        .getByRole("button", { name: "Refresh status", exact: true })
-        .click();
-      report.lateReceiptReadback = {
-        sendCount,
-        originalOutcome: (await settledVerification()).outcome,
-      };
-      assert.equal(report.lateReceiptReadback.originalOutcome, "unknown");
+      // Nothing is pressed from here on: the window hears of the call.
+      await callFarol();
     }
     await poll(
       () => readSetupSettings(page),
-      (v) => v.connectors.secureMcp.attachment !== null,
-      "SETUP_MATCHING_RECEIPT_NOT_CONFIRMED",
+      (v) => v.connectors.secureMcp.confirmed !== null,
+      "SETUP_CALL_NOT_CONFIRMED",
       30000,
     );
     if (preservedOwner) {
@@ -1030,13 +728,13 @@ async function runScenario(scenario) {
       report.connectionCheckUsesRetainedBrowser = true;
       report.browserBackForward = "PASS";
     }
-    if (scenario !== "late-receipt")
+    if (scenario !== "late-call")
       await page
         .getByRole("button", { name: "Back to setup", exact: true })
         .click();
     await page.getByText("✓ Everything works", { exact: true }).waitFor();
-    assert.equal(sendCount, separate ? 2 : 1);
-    // Current Setup completes once its receipt-based checks are confirmed.
+    assert.equal(sendCount, 1);
+    // Current Setup completes once its checks are confirmed.
     // Returning to the completed flow offers the originating page instead
     // of a second Finish write.
     await poll(
@@ -1052,7 +750,7 @@ async function runScenario(scenario) {
       });
     assert.equal(await returnToOrigin.isEnabled(), true);
     report.steps.attachment = "PASS";
-    if (scenario === "stale-receipt") {
+    if (scenario === "renamed-app") {
       const replacement = "Changed Setup Fixture";
       await page
         .getByRole("textbox", { name: "ChatGPT app name" })
@@ -1065,12 +763,11 @@ async function runScenario(scenario) {
         (v) => v.connectors.secureMcp.chatgptApp?.name === replacement,
         "SETUP_STALE_CHANGE_NOT_SAVED",
       );
-      assert.equal(changed.connectors.secureMcp.attachment, null);
-      assert.equal(changed.connectors.secureMcp.lastVerifiedAttachment, null);
+      assert.equal(changed.connectors.secureMcp.confirmed, null);
       assert.equal(changed.setup.journey.dismissed, true);
       assert.equal(await finish.count(), 0);
       assert.equal(sendCount, 1);
-      report.finalState = "Stale receipt blocked";
+      report.finalState = "Renamed app unconfirmed";
       report.sendCount = sendCount;
       await quit();
       report.status = "passed-fixture-negative";
@@ -1100,29 +797,22 @@ async function runScenario(scenario) {
     report.sendCount = sendCount;
     await save();
     if (repeatAfterFinish) {
-      const originalReceipt = { ...report.receipt };
       const beforeRepeat = await readSetupSettings(page);
-      const oldOperation = await settledVerification();
-      const claim = path.join(
-        userData,
-        "farol-state/secure-mcp-connector/computer-authority",
-        `app-verification-${originalReceipt.challengeSha256}.json`,
-      );
-      const claimBytes = await fs.readFile(claim);
+      const oldOperation = await settledPing();
       await page
         .locator(".rail")
         .getByRole("button", { name: "ChatGPT", exact: true })
         .click();
       const repeat = page
         .locator(".toolbar")
-        .getByRole("button", { name: "Test in ChatGPT", exact: true });
+        .getByRole("button", { name: "Ping", exact: true });
       await repeat.waitFor();
       await repeat.evaluate((button) => {
         button.click();
         button.click();
       });
       const operation = await poll(
-        () => settledVerification(),
+        settledPing,
         (v) => v !== null && v.lifecycle.id !== oldOperation.lifecycle.id,
         "REPEAT_OPERATION_NOT_SETTLED",
         75000,
@@ -1130,26 +820,13 @@ async function runScenario(scenario) {
       assert.equal(operation.outcome, "done");
       const renewed = await readSetupSettings(page);
       assert.deepEqual(
-        renewed.connectors.secureMcp.attachment,
-        beforeRepeat.connectors.secureMcp.attachment,
+        renewed.connectors.secureMcp.confirmed,
+        beforeRepeat.connectors.secureMcp.confirmed,
       );
       assert.equal(sendCount, 2);
       assert.equal(renewed.setup.journey.dismissed, true);
-      assert.equal(
-        report.receipt.challengeSha256,
-        originalReceipt.challengeSha256,
-      );
-      assert.equal(
-        renewed.connectors.secureMcp.runtime.runtimeGeneration,
-        beforeRepeat.connectors.secureMcp.runtime.runtimeGeneration,
-      );
-      assert.equal(report.receipt.receiptSha256, originalReceipt.receiptSha256);
-      assert.equal(hash(await fs.readFile(claim)), hash(claimBytes));
       report.repeatConnectionTest = {
         status: "PASS",
-        original: originalReceipt,
-        current: report.receipt,
-        oldClaimUnchanged: true,
         doubleClickSyntheticSendCount: 1,
         totalSyntheticSends: sendCount,
         liveSends: 0,
@@ -1176,19 +853,14 @@ async function runScenario(scenario) {
         syntheticSendCount: sendCount,
         liveSendCount: 0,
       };
-      const initialCheck = await poll(
-        settledVerification,
-        (value) => value !== null,
-        "AUTO_HOME_INITIAL_CHECK_UNSETTLED",
-      );
-      assert.equal(initialCheck.outcome, "done");
-      let previousVerification = initialCheck.lifecycle.id;
+      const confirmed = (await readSetupSettings(page)).connectors.secureMcp
+        .confirmed;
       await quit();
       let previousBackend = completed.backendGeneration;
       for (const ordinal of [1, 2]) {
         // The original automatic completion is the only setup transition. Reopen the
-        // same private profile. Startup owns exactly one fresh check; the
-        // harness never presses Test, reconnects or reuses the old proof.
+        // same private profile. The confirmation stands over a restart and a
+        // rebuild; nothing is sent and the harness never presses Test.
         if (rebuildReopen && ordinal === 2) {
           const before = build.identity.buildId;
           const builder = spawn(
@@ -1296,23 +968,6 @@ async function runScenario(scenario) {
           .getByRole("heading", { name: "Home", exact: true })
           .waitFor();
         await poll(
-          () => readSetupSettings(page),
-          (v) => v.connectors.secureMcp.attachment !== null,
-          "AUTO_HOME_FRESH_ATTACHMENT_NOT_CONFIRMED",
-          30000,
-        );
-        // A receipt is published before the enclosing check and renderer
-        // observations settle. Do not Quit an active automatic check.
-        const automaticCheck = await poll(
-          settledVerification,
-          (value) =>
-            value !== null && value.lifecycle.id !== previousVerification,
-          "AUTO_HOME_CHECK_UNSETTLED",
-          30000,
-        );
-        assert.equal(automaticCheck.outcome, "done");
-        previousVerification = automaticCheck.lifecycle.id;
-        await poll(
           () =>
             page.evaluate(
               (expectedTitle) => ({
@@ -1325,7 +980,7 @@ async function runScenario(scenario) {
                     '.home-status-card[aria-label="Connection status"] h2',
                   )?.textContent === expectedTitle,
               }),
-              `${productName} is working`,
+              "Connected",
             ),
           (value) => !value.warning && !value.checking && value.confirmed,
           "AUTO_HOME_RENDERER_CHECK_UNSETTLED",
@@ -1338,8 +993,7 @@ async function runScenario(scenario) {
             profileId: b.chatHistoryContext?.profileId,
             backendGeneration: b.chatHistoryContext?.backendGeneration,
             runtimeState: b.runtimeState,
-            currentAttachment:
-              b.configuration.settings.connectors.secureMcp.attachment !== null,
+            confirmed: b.configuration.settings.connectors.secureMcp.confirmed,
             homeHealthWarning:
               document.querySelector(".home-health-warning") !== null,
             finishSetupCard:
@@ -1369,10 +1023,10 @@ async function runScenario(scenario) {
           },
           { ...observed, outcome, homeNavigationUsed: false },
         );
-        assert.equal(
-          observed.currentAttachment,
-          true,
-          "AUTO_HOME_FRESH_ATTACHMENT_MISSING",
+        assert.deepEqual(
+          observed.confirmed,
+          confirmed,
+          "AUTO_HOME_CONFIRMATION_LOST",
         );
         assert.equal(
           observed.homeHealthWarning,
@@ -1384,11 +1038,7 @@ async function runScenario(scenario) {
           false,
           "AUTO_HOME_REPEATS_SETUP",
         );
-        assert.equal(
-          sendCount,
-          1 + ordinal,
-          "AUTO_HOME_CHECK_NOT_ONCE_PER_LIFETIME",
-        );
+        assert.equal(sendCount, 1, "AUTO_HOME_SENT_AGAIN");
         await page.screenshot({
           path: path.join(output, `automatic-home-${ordinal}.png`),
         });
@@ -1397,7 +1047,7 @@ async function runScenario(scenario) {
           pid: child.pid,
           witness,
           liveHealth: {
-            currentAttachment: observed.currentAttachment,
+            confirmed: observed.confirmed !== null,
             warning: observed.homeHealthWarning,
             setupBadge: observed.setupBadge,
           },
@@ -1421,7 +1071,7 @@ async function runScenario(scenario) {
     await setupStep(page, "connection");
     const stopped = await disconnectMac(page);
     assert.equal(stopped.connectors.secureMcp.runtime, null);
-    assert.equal(stopped.connectors.secureMcp.attachment, null);
+    assert.notEqual(stopped.connectors.secureMcp.confirmed, null);
     await page
       .locator('.setup-page[data-setup-step="connection"]')
       .getByRole("button", { name: "Connect", exact: true })
@@ -1441,7 +1091,6 @@ async function runScenario(scenario) {
     report.disconnect = {
       clicks: 1,
       runtime: null,
-      attachment: null,
       state: observation.connectionStatus.state,
       label: observation.connectionStatus.label,
       sendCount,
@@ -1460,13 +1109,11 @@ async function runScenario(scenario) {
       1,
       "COMPLETED_CONNECTION_TEST_MISSING",
     );
-    assert.equal(await completedTest.isEnabled(), false);
     assert.equal((await readSetupSettings(page)).setup.journey.dismissed, true);
     assert.equal(sendCount, expectedFinalSends);
     report.sendCount = sendCount;
     report.completedConnectionReview = {
       testVisible: true,
-      enabled: false,
       completionPreserved: true,
     };
     await save();
@@ -1524,16 +1171,7 @@ async function runScenario(scenario) {
 const matrix = [];
 for (const scenario of finishReopen || repeatAfterFinish
   ? ["happy"]
-  : separateOnly
-    ? ["separate-after-unknown"]
-    : [
-        "happy",
-        "wrong-app",
-        "wrong-nonce",
-        "stale-receipt",
-        "late-receipt",
-        "separate-after-unknown",
-      ]) {
+  : ["happy", "wrong-app", "renamed-app", "late-call"]) {
   const result = await runScenario(scenario);
   matrix.push(result);
   if (result.status === "failed" || process.exitCode) break;
@@ -1546,8 +1184,7 @@ const matrixOutput = path.join(
 await fs.mkdir(matrixOutput, { recursive: true, mode: 0o700 });
 const matrixReport = {
   status:
-    matrix.length ===
-      (finishReopen || separateOnly || repeatAfterFinish ? 1 : 6) &&
+    matrix.length === (finishReopen || repeatAfterFinish ? 1 : 4) &&
     !process.exitCode
       ? finishReopen
         ? "passed-fixture-finish-reopen"
