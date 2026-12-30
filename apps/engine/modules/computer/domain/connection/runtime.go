@@ -47,8 +47,9 @@ func (c Connection) CanSample(build string, evidence *Evidence) bool {
 		(evidence == nil || evidence.RuntimeGeneration == c.Process.Runtime)
 }
 
-// Accepts checks a sample against the process read again after polling.
+// Accepts checks a sample against the process read again after polling. A client
+// that ended meanwhile answers for nothing, though its group is still owned.
 // The caller checks the saved revision before asking for the process again.
 func (c Connection) Accepts(current connector.Process, poll *Polling) bool {
-	return c.Process == current && poll != nil && poll.Binding == c.Process.Session.Binding
+	return c.Process == current && !current.Ended && poll != nil && poll.Binding == c.Process.Session.Binding
 }

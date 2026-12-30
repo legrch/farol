@@ -53,6 +53,11 @@ func TestObservationBelongsToTheSessionThatWasSampled(t *testing.T) {
 	if !c.Accepts(c.Process, poll) || c.Accepts(c.Process, nil) {
 		t.Fatal("wrong judgement of current polling")
 	}
+	ended := c
+	ended.Process.Ended = true
+	if c.Accepts(ended.Process, poll) || ended.Accepts(ended.Process, poll) {
+		t.Fatal("accepted the observation of a client that ended")
+	}
 	next := c.Process
 	next.Session.Binding.RuntimeID = "next"
 	if c.Accepts(next, poll) {

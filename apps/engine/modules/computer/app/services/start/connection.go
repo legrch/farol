@@ -20,7 +20,7 @@ func (s Connection) State() connector.Process {
 	if err != nil {
 		return connector.Process{Unresolved: true, Unrecorded: true}
 	}
-	return connector.Process{Running: held.Running, Unresolved: held.Unresolved, Unrecorded: held.Unrecorded, Starting: held.Starting,
+	return connector.Process{Running: held.Running, Ended: held.Ended, Unresolved: held.Unresolved, Unrecorded: held.Unrecorded, Starting: held.Starting,
 		Recovering: held.Recovering,
 		Runtime:    held.RuntimeGeneration, Session: held.Session, KeepsStopping: held.KeepsStopping, Restarts: held.Restarts}
 }

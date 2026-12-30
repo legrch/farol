@@ -381,6 +381,7 @@ func TestConnectDiscardsPollingAfterTheSavedOrLiveConnectionChanges(t *testing.T
 	for name, replace := range map[string]func(*world){
 		"revision": func(w *world) { w.document = w.document.With("revision", w.document.Count("revision")+1) },
 		"session":  func(w *world) { w.state.Session.Binding.RuntimeID = "next" },
+		"exit":     func(w *world) { w.state.Ended = true },
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := &world{document: withClient(runs("ready"))}
