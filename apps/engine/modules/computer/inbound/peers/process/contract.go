@@ -7,6 +7,7 @@ import (
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	domainprocess "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // engine is what this contract asks of one operation's process service.
@@ -94,10 +95,5 @@ func NativeRefusalReason(code, reason string) string {
 	if code != "PROCESS_NATIVE_REFUSED" {
 		return ""
 	}
-	switch reason {
-	case "admission_policy", "confinement_policy", "executable_integrity", "workspace_root_identity", "cwd_fence", "directory_policy", "filesystem_policy", "runtime_integrity", "helper_preflight", "unclassified":
-		return reason
-	default:
-		return "unclassified"
-	}
+	return string(domainprocess.ParseNativeRefusalReason(reason))
 }

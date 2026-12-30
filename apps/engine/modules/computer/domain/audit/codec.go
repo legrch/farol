@@ -4,12 +4,13 @@ import (
 	"encoding/json"
 	"math"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 const safeInteger = 1<<53 - 1
@@ -172,19 +173,8 @@ func parseDiagnostic(raw json.RawMessage) (Diagnostic, bool) {
 		return Diagnostic{}, false
 	}
 	stage, ok := text(in["stage"])
-	var reasons []string
-	switch stage {
-	case "policy":
-		reasons = []string{"policy_denied"}
-	case "root":
-		reasons = []string{"unsafe_root", "os_permission_denied"}
-	case "ancestor":
-		reasons = []string{"link_not_supported", "os_permission_denied"}
-	case "target":
-		reasons = []string{"link_not_supported", "hardlink_not_supported", "os_permission_denied"}
-	}
-	reason, known := one(in["reason"], reasons...)
-	return Diagnostic{Stage: stage, Reason: reason}, ok && known
+	reason, known := text(in["reason"])
+	return Diagnostic{Stage: stage, Reason: reason}, ok && known && authority.SafeWorkspaceReadDiagnostic(stage, reason)
 }
 
 func parseLifecycle(raw json.RawMessage) (Lifecycle, bool) {
@@ -314,17 +304,9 @@ func ParseDetails(raw json.RawMessage) (Details, bool) {
 	return out, command && stdout && stderr
 }
 
-var nativeReasons = []string{"admission_policy", "confinement_policy", "executable_integrity", "workspace_root_identity",
-	"cwd_fence", "directory_policy", "filesystem_policy", "runtime_integrity", "helper_preflight", "unclassified"}
-
-// NativeReason says that a value is one of the closed native reasons.
-func NativeReason(value string) bool { return slices.Contains(nativeReasons, value) }
-
 func nativeReason(raw json.RawMessage) (string, bool) {
-	if value, ok := one(raw, nativeReasons...); ok {
-		return value, true
-	}
-	return "unclassified", true
+	value, _ := text(raw)
+	return string(process.ParseNativeRefusalReason(value)), true
 }
 
 var (

@@ -2,10 +2,10 @@ package response
 
 import (
 	"encoding/base64"
-	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 const (
@@ -16,12 +16,6 @@ const (
 	pageBytes     = 64 << 10
 )
 
-// natives are the reasons the system may have for refusing a command.
-var natives = []string{
-	"admission_policy", "confinement_policy", "executable_integrity", "workspace_root_identity", "cwd_fence",
-	"directory_policy", "filesystem_policy", "runtime_integrity", "helper_preflight", "unclassified",
-}
-
 // Process judges the answer to the start of a command, a look at one or its
 // cancel, whose wire form answers names.
 func Process(call Call, reply Reply, answers string, valid Shapes) Verdict {
@@ -31,9 +25,7 @@ func Process(call Call, reply Reply, answers string, valid Shapes) Verdict {
 		}
 		verdict := Verdict{Status: reply.Status, Code: reply.Code}
 		if reply.Code == "PROCESS_NATIVE_REFUSED" {
-			if verdict.NativeRefusalReason = reply.NativeRefusalReason; !slices.Contains(natives, reply.NativeRefusalReason) {
-				verdict.NativeRefusalReason = "unclassified"
-			}
+			verdict.NativeRefusalReason = string(process.ParseNativeRefusalReason(reply.NativeRefusalReason))
 		}
 		return verdict
 	}

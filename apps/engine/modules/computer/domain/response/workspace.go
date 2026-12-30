@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
@@ -183,20 +184,5 @@ func diagnosed(refusal *document.Object) bool {
 		return true
 	}
 	return digest.Valid(refusal.Text("diagnosticBinding")) && refusal.Text("code") == "WORKSPACE_PATH_REFUSED" &&
-		refusal.Text("source") == "native-workspace" && Diagnostic(refusal.Text("stage"), refusal.Text("reason"))
-}
-
-// Diagnostic says that a stage of opening a file can fail for a reason.
-func Diagnostic(stage, reason string) bool {
-	switch stage {
-	case "policy":
-		return reason == "policy_denied"
-	case "root":
-		return reason == "unsafe_root" || reason == "os_permission_denied"
-	case "ancestor":
-		return reason == "link_not_supported" || reason == "os_permission_denied"
-	case "target":
-		return reason == "link_not_supported" || reason == "hardlink_not_supported" || reason == "os_permission_denied"
-	}
-	return false
+		refusal.Text("source") == "native-workspace" && authority.SafeWorkspaceReadDiagnostic(refusal.Text("stage"), refusal.Text("reason"))
 }

@@ -19,11 +19,19 @@ const (
 
 // ParseNativeRefusalReason fails closed for absent, future or malformed input.
 func ParseNativeRefusalReason(value string) NativeRefusalReason {
-	switch reason := NativeRefusalReason(value); reason {
-	case RefusalAdmissionPolicy, RefusalConfinementPolicy, RefusalExecutableIntegrity, RefusalWorkspaceRootIdentity, RefusalCwdFence, RefusalDirectoryPolicy, RefusalFilesystemPolicy, RefusalRuntimeIntegrity, RefusalHelperPreflight, RefusalUnclassified:
+	if reason := NativeRefusalReason(value); reason.Valid() {
 		return reason
+	}
+	return RefusalUnclassified
+}
+
+// Valid reports membership without classifying an unknown reason.
+func (reason NativeRefusalReason) Valid() bool {
+	switch reason {
+	case RefusalAdmissionPolicy, RefusalConfinementPolicy, RefusalExecutableIntegrity, RefusalWorkspaceRootIdentity, RefusalCwdFence, RefusalDirectoryPolicy, RefusalFilesystemPolicy, RefusalRuntimeIntegrity, RefusalHelperPreflight, RefusalUnclassified:
+		return true
 	default:
-		return RefusalUnclassified
+		return false
 	}
 }
 

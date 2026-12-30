@@ -78,10 +78,13 @@ function inventory(directory, prefix = "") {
   return records;
 }
 
-// Owned processes as the kernel lists them, matched on the command line.
+// Owned processes as the kernel lists them, matched on the command line. The
+// observer names the product in its own arguments and is never evidence of it.
 export function countProcesses(pattern, table) {
-  const lines = table.split("\n").slice(1);
-  return lines.filter((line) => line.length > 0 && pattern.test(line)).length;
+  const lines = table.split("\n");
+  return lines.filter(
+    (line) => pattern.test(line) && !/evidence-observe\.mjs/u.test(line),
+  ).length;
 }
 
 export function processTable() {
@@ -106,12 +109,13 @@ export function summarizeSamples(samples, intervalMs) {
     maxGapMs = Math.max(maxGapMs, Date.parse(samples[index].at) - idleFrom);
   }
   const counts = samples.map((sample) => sample.processes);
+  const measured = counts.filter(Number.isInteger);
   return {
     samples: samples.length,
     maxGapMs,
     processes: {
       first: counts[0] ?? null,
-      max: counts.length ? Math.max(...counts) : null,
+      max: measured.length ? Math.max(...measured) : null,
       last: counts.at(-1) ?? null,
     },
     errors: samples.filter((sample) => sample.error).length,

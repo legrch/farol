@@ -47,7 +47,15 @@ func TestProcess(t *testing.T) {
 		"refused":                    {Process(start, Reply{Status: "refused", Code: "X"}, started, every), "refused X"},
 		"refused with data":          {Process(start, Reply{Status: "refused", Code: "X", Held: true, Data: document.New()}, started, every), bad},
 	})
-	for reason, want := range map[string]string{"cwd_fence": "cwd_fence", "": "unclassified"} {
+	for _, reason := range []string{
+		"admission_policy", "confinement_policy", "executable_integrity", "workspace_root_identity", "cwd_fence",
+		"directory_policy", "filesystem_policy", "runtime_integrity", "helper_preflight", "unclassified",
+		"", "future", "/private/path",
+	} {
+		want := reason
+		if reason == "" || reason == "future" || reason == "/private/path" {
+			want = "unclassified"
+		}
 		got := Process(start, Reply{Status: "refused", Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: reason}, started, every)
 		if got.NativeRefusalReason != want {
 			t.Errorf("%q: %q", reason, got.NativeRefusalReason)

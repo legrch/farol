@@ -64,16 +64,33 @@ async function until(condition) {
 }
 
 describe("EV-03/EV-08 effect observer", () => {
-  it("counts only the owned processes the kernel lists and tolerates bounded gaps", () => {
-    const table = [
-      "PID COMMAND",
-      "1 /sbin/launchd",
-      "42 /Applications/Farol.app/Contents/MacOS/Farol",
-      "43 /Applications/Farol.app/Contents/Frameworks/x (Renderer)",
-      "",
-    ].join("\n");
-    expect(countProcesses(/Farol/u, table)).toBe(2);
-    expect(countProcesses(/Legacy/u, table)).toBe(0);
+  it.each([
+    ["1 Farol", 1],
+    ["1 launchd\n2 Farol", 1],
+    ["1 Farol\n2 Farol (Renderer)\n", 2],
+    ["1 node tooling/evidence-observe.mjs --process Farol", 0],
+  ])("counts matches in a headerless listing %s", (table, count) => {
+    expect(countProcesses(/Farol/u, table)).toBe(count);
+  });
+
+  it("keeps an unavailable count distinct from a measured zero", () => {
+    const failed = {
+      at: "2026-09-18T09:00:00.000Z",
+      processes: null,
+      error: "failed",
+    };
+    expect(summarizeSamples([failed], 100).processes).toEqual({
+      first: null,
+      max: null,
+      last: null,
+    });
+    expect(
+      summarizeSamples([failed, { ...failed, error: null, processes: 0 }], 100)
+        .processes,
+    ).toEqual({ first: null, max: 0, last: 0 });
+  });
+
+  it("tolerates bounded gaps", () => {
     expect(
       summarizeSamples(
         [
@@ -210,57 +227,54 @@ describe("EV-03/EV-08 effect observer", () => {
     ).toContain("OBSERVER_ATTEMPT_MISMATCH");
   });
 
-  it("is not healthy when it never saw the product's own process, however clean the files it hashed", async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-observe-"));
-    roots.push(root);
-    const laneRoot = path.join(root, "_output", "evidence", "e2e");
-    await fs.mkdir(laneRoot, { recursive: true });
-    // The runner does start a process, but not one the pattern names: the
-    // observer watched the files and never the product.
-    const observed = observeAttempt({
-      laneRoot,
-      lane: "sealed-package",
-      attemptId: null,
-      subject: candidate,
-      processPattern: new RegExp(`farol-observer-absent-${process.pid}`, "u"),
-      intervalMs: 100,
-      timeoutMs: OBSERVER_DEADLINE_MS,
-    });
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    const attempt = await openEvidenceAttempt(laneRoot, {
-      lane: "sealed-package",
-      input: { ...candidate },
-    });
-    const child = spawn(
-      process.execPath,
-      [
-        "-e",
-        "setTimeout(() => {}, 700)",
-        `farol-observer-other-${process.pid}`,
-      ],
-      { stdio: "ignore" },
-    );
-    // Capture exit before yielding and finish the child before publishing
-    // the report. Its exit event is then past regardless of host timing.
-    const childExited = new Promise((resolve) => child.once("exit", resolve));
-    children.push(child);
-    await childExited;
-    expect(child.exitCode).toBe(0);
-    await fs.writeFile(
-      path.join(attempt.directory, "report.json"),
-      JSON.stringify({ status: "PASS" }),
-    );
-    await attempt.finish("PASS", {
-      cases: [...EVIDENCE_LANES["sealed-package"].cases],
-    });
-    const receipt = await observed;
+  it.each([
+    [false, 0, "PRODUCT_NOT_OBSERVED"],
+    [true, 1, "SAMPLING_ERRORS"],
+  ])(
+    "refuses incomplete evidence with %s sampling failure",
+    async (failFirst, max, reason) => {
+      const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-observe-"));
+      roots.push(root);
+      const laneRoot = path.join(root, "_output", "evidence", "e2e");
+      await fs.mkdir(laneRoot, { recursive: true });
+      const sampled = Promise.withResolvers();
+      let started = false;
+      const observed = observeAttempt({
+        laneRoot,
+        lane: "sealed-package",
+        attemptId: null,
+        subject: candidate,
+        processPattern: /Farol/u,
+        table: () => {
+          if (started) sampled.resolve();
+          if (failFirst && !started) throw new Error("Observation failed");
+          return failFirst ? "1 Farol" : "1 launchd";
+        },
+        intervalMs: 100,
+        timeoutMs: OBSERVER_DEADLINE_MS,
+      });
+      const attempt = await openEvidenceAttempt(laneRoot, {
+        lane: "sealed-package",
+        input: { ...candidate },
+      });
+      started = true;
+      await sampled.promise;
+      await fs.writeFile(
+        path.join(attempt.directory, "report.json"),
+        JSON.stringify({ status: "PASS" }),
+      );
+      await attempt.finish("PASS", {
+        cases: [...EVIDENCE_LANES["sealed-package"].cases],
+      });
+      const receipt = await observed;
 
-    expect(receipt.attemptId).toBe(attempt.attemptId);
-    expect(receipt.effects.terminalSeenAt).not.toBeNull();
-    expect(receipt.summary.processes.max).toBe(0);
-    expect(receipt.healthy).toBe(false);
-    expect(receipt.reasons).toEqual(["PRODUCT_NOT_OBSERVED"]);
-  });
+      expect(receipt.attemptId).toBe(attempt.attemptId);
+      expect(receipt.effects.terminalSeenAt).not.toBeNull();
+      expect(receipt.summary.processes.max).toBe(max);
+      expect(receipt.healthy).toBe(false);
+      expect(receipt.reasons).toEqual([reason]);
+    },
+  );
 
   it("does not count a product process that was gone before the attempt it binds had started", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-observe-"));
