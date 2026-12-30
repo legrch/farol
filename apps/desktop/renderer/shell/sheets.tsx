@@ -5,13 +5,13 @@ import { RetiredReplies } from "../chat/archive/retired";
 import { SavedAnswers } from "../chat/history/saved";
 import { PanelBoundary } from "../kit/boundary";
 import { Overlay } from "../kit/overlay";
-import { FarolWork } from "../task/work/work";
+import { FarolWork } from "../task/list";
 import { UnresolvedSheet } from "../command/controls/sheet";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { ChatDirect } from "../chat/direct/direct";
 import { ChatReadonly } from "../chat/readonly/page";
-import { TaskEditor } from "../task/work/task";
+import { TaskEditor } from "../task/edit";
 import { Search } from "./search";
 
 type SheetsProps = Readonly<{

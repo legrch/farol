@@ -12,7 +12,10 @@ import {
   Unconfirmed,
   writeLiveTasks,
 } from "../support/tasks";
-import type { ProductTask } from "../../apps/desktop/ipc/task/task";
+import {
+  ProductTaskCommandSchema,
+  type ProductTask,
+} from "../../apps/desktop/ipc/task/task";
 
 // Every change of the live tasks against a save that fails, as the desktop sees
 // it: a save that did not happen is refused (`TASK_STATE_UNAVAILABLE`), and one
@@ -132,7 +135,6 @@ async function build(seed: ProductTask[]) {
     disposeRoute: () => undefined,
   });
   const commands = createTaskCommands({
-    parseCommand: (value: unknown) => ({ success: true, data: value as never }),
     taskFailure: surface.taskFailure,
     taskSuccess: surface.taskSuccess,
     desktopAdmission: {
@@ -166,7 +168,8 @@ async function build(seed: ProductTask[]) {
     surface,
     owner,
     go,
-    commands,
+    run: (value: unknown) =>
+      commands.run(ProductTaskCommandSchema.safeParse(value)),
     // The next write of the live tasks fails at this point.
     fail(point: Point) {
       fault = point;
@@ -200,14 +203,14 @@ describe.each(points)("a change whose save is %s", (point) => {
   it("admit by the owner: the task is never shown, and unknown unless nothing was stored", async () => {
     const h = await started([task("a")]);
     h.fail(point);
-    await expect(
-      h.commands.run({ kind: "task.create-chatgpt" }),
-    ).resolves.toMatchObject({
-      ok: false,
-      error: unconfirmed(point)
-        ? "TASK_OUTCOME_UNKNOWN"
-        : "TASK_STATE_UNAVAILABLE",
-    });
+    await expect(h.run({ kind: "task.create-chatgpt" })).resolves.toMatchObject(
+      {
+        ok: false,
+        error: unconfirmed(point)
+          ? "TASK_OUTCOME_UNKNOWN"
+          : "TASK_STATE_UNAVAILABLE",
+      },
+    );
     await untouched(h);
   });
 
@@ -216,13 +219,13 @@ describe.each(points)("a change whose save is %s", (point) => {
     await h.owner.observe(h.owner.ref("a")!, { activity: "running" });
     h.fail(point);
     await expect(
-      h.commands.run({ kind: "task.cancel", taskId: "a" }),
+      h.run({ kind: "task.cancel", taskId: "a" }),
     ).resolves.toMatchObject({ ok: true, selectedTaskId: "a" });
     expect(h.shown()).toEqual([["a", "outcome_unknown"]]);
     expect(await h.disk()).toEqual([["a", "running"]]);
     // Only an unconfirmed save ends the changes.
     await expect(
-      h.commands.run({ kind: "task.close", taskId: "a" }),
+      h.run({ kind: "task.close", taskId: "a" }),
     ).resolves.toMatchObject(
       unconfirmed(point)
         ? { ok: false, error: "TASK_STATE_UNAVAILABLE" }
@@ -234,7 +237,7 @@ describe.each(points)("a change whose save is %s", (point) => {
     const h = await started([task("a")]);
     h.fail(point);
     await expect(
-      h.commands.run({ kind: "task.close", taskId: "a" }),
+      h.run({ kind: "task.close", taskId: "a" }),
     ).resolves.toMatchObject({
       ok: false,
       error: unconfirmed(point)

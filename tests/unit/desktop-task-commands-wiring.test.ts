@@ -134,19 +134,18 @@ describe("task commands wiring in main", () => {
     );
     expect(body).toContain("taskLifecycle: ports.taskLifecycle,");
     expect(passed).toContain("taskLifecycle: thread.taskLifecycle,");
-    expect(body).toContain(
-      "parseCommand: (value) => ProductTaskCommandSchema.safeParse(value),",
-    );
   });
 
-  it("keeps only the thin wrapper, reaching the one lazily built instance", async () => {
+  it("passes the same parse result to the lazy owner on both paths", async () => {
     const { owner } = await factoryBody();
     const source = everyStep();
+    expect(
+      owner.match(/ProductTaskCommandSchema\.safeParse\(value\)/g),
+    ).toHaveLength(1);
     expect(owner).toContain(
-      "  function runProductTaskCommandObserved(\n    value: unknown,\n  ): Promise<ProductTaskCommandResult> {\n    return taskCommands().run(value);\n  }\n",
+      "if (!parsed.success) return taskCommands().run(parsed);",
     );
-    // The observing wrapper still reaches it through that function.
-    expect(owner).toContain("() => runProductTaskCommandObserved(value),");
+    expect(owner).toContain("() => taskCommands().run(parsed),");
     // None of the moved bodies is left behind.
     for (const fragment of [
       "task.activate",

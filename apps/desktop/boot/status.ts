@@ -19,7 +19,8 @@ import { createExecutableHost } from "../host/computer/executable";
 import { createInstance } from "../host/instance/instance";
 import { isPromotionLeaseHeldSync } from "../host/startup/lease";
 import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
-import { assembleModelHost } from "../model/assembly";
+import { desktopCodexChildHomes } from "../host/settings";
+import { createModelHost } from "../runtime/model";
 import { readRetiredRepliesView } from "../chat/history/retired";
 import { createRuntimeStatus, type EnginePort } from "../runtime/status";
 import { createIpc } from "../shell/ipc";
@@ -138,9 +139,9 @@ export function composeStatus(
     publishShellAction: done.publishShellAction,
   });
 
-  // The Codex host path helpers are assembled in apps/desktop/model/assembly.ts.
   // The host's home also serves the connector code.
-  const modelHost = assembleModelHost({
+  const modelHost = createModelHost({
+    desktopCodexChildHomes,
     env: process.env,
     app,
     dialog,

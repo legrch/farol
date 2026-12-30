@@ -144,7 +144,6 @@ async function build(
   const unhurried = vi.fn();
   const hurry = vi.fn(() => unhurried);
   const ports: Ports = {
-    parseCommand: (value) => ProductTaskCommandSchema.safeParse(value),
     taskFailure: (error) => ({ ok: false, error }),
     taskSuccess: (taskId) => ({ ok: true, selectedTaskId: taskId }),
     desktopAdmission: {
@@ -224,7 +223,8 @@ async function build(
     state,
     epochs,
     failure,
-    run: (value: unknown) => commands.run(value),
+    run: (value: unknown) =>
+      commands.run(ProductTaskCommandSchema.safeParse(value)),
   };
 }
 

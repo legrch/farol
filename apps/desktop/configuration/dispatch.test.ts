@@ -1,5 +1,4 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import { createConfigurationRequest } from "./request";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProductConfigurationCommandSchema,
@@ -342,58 +341,9 @@ describe("configuration dispatch", () => {
       expect(f.configurationFailure).not.toHaveBeenCalled();
     });
 
-    it("routes Ping to the plain send, not the connector", async () => {
-      const f = build();
-      const cmd = command("connector.test-connection", {
-        operationId: "press",
-      });
-      await expect(f.dispatch.configureAdmittedProduct(cmd)).resolves.toEqual({
-        route: "connectorPing.ping",
-        args: ["press"],
-      });
-      expect(f.owners.configurationConnector.get).not.toHaveBeenCalled();
-    });
-
-    it("sends every computer.-prefixed command, unchanged, to the computer owner", async () => {
-      const f = build();
-      for (const kind of ["computer.rename", "computer.anything-else"]) {
-        const cmd = command(kind);
-        const result = (await f.dispatch.configureAdmittedProduct(
-          cmd,
-        )) as unknown as Route;
-        expect(result.route).toBe(
-          "configurationComputer.configureAdmittedComputer",
-        );
-        expect(result.args[0]).toBe(cmd);
-      }
-      // The prefix is exact: a look-alike falls through to the final refusal.
-      await expect(
-        f.dispatch.configureAdmittedProduct(command("computers.rename")),
-      ).resolves.toEqual(failure("SETTINGS_INPUT_INVALID"));
-    });
-
-    const chatgptLabels = [
-      "chatgpt.inspect-chat-account",
-      "chatgpt.start-conversation",
-      "chatgpt.observe-readonly-conversation",
-      "chatgpt.ack-readonly-conversation",
-      "chatgpt.follow-readonly-conversation",
-      "chatgpt.recover-task-result",
-      "chatgpt.reset-conversation",
-      "chatgpt.ack-task-result",
-      "chatgpt.open-sign-in",
-      "chatgpt.observe-sign-in",
-      "chatgpt.present-browser",
-      "chatgpt.open-browser",
-      "chatgpt.verify",
-      "chatgpt.sign-in-return",
-      "chatgpt.verification-return",
-      "chatgpt.prepare-readonly-task",
-      "chatgpt.inspect-readonly-account",
-      "chatgpt.approve-readonly-account",
-      "chatgpt.submit-readonly-task",
-      "chatgpt.cancel-readonly-task",
-    ];
+    const kinds = ProductConfigurationCommandSchema.options.map(
+      (option) => option.shape.kind.value,
+    );
     const supportLabels = [
       "onboarding.open-help",
       "support.export",
@@ -418,73 +368,75 @@ describe("configuration dispatch", () => {
       "host.remove-codex",
     ];
     const modelLabels = ["model.rollback"];
-    const routes: ReadonlyArray<readonly [string, string, readonly string[]]> =
+    const routes: ReadonlyArray<readonly [string, readonly string[]]> = [
       [
-        [
-          "configurationChatgpt.configureAdmittedChatgpt",
-          "chatgpt",
-          chatgptLabels,
-        ],
-        [
-          "configurationSupport.configureAdmittedSupport",
-          "support",
-          supportLabels,
-        ],
-        [
-          "configurationConnector.configureAdmittedConnector",
-          "connector",
-          connectorLabels,
-        ],
-        ["configurationHost.configureAdmittedHost", "host", hostLabels],
-        ["configurationModel.configureAdmittedModel", "model", modelLabels],
-      ];
+        "configurationComputer.configureAdmittedComputer",
+        kinds.filter((kind) => kind.startsWith("computer.")),
+      ],
+      ["connectorPing.ping", ["connector.test-connection"]],
+      [
+        "configurationChatgpt.configureAdmittedChatgpt",
+        kinds.filter((kind) => kind.startsWith("chatgpt.")),
+      ],
+      ["configurationSupport.configureAdmittedSupport", supportLabels],
+      ["configurationConnector.configureAdmittedConnector", connectorLabels],
+      ["configurationHost.configureAdmittedHost", hostLabels],
+      ["configurationModel.configureAdmittedModel", modelLabels],
+    ];
 
     it.each(
-      routes.flatMap(([route, , labels]) =>
+      routes.flatMap(([route, labels]) =>
         labels.map((label) => [label, route] as const),
       ),
-    )(
-      "routes the case %s to %s with the command unchanged",
-      async (label, route) => {
-        const f = build();
-        const cmd = command(label);
-        const result = (await f.dispatch.configureAdmittedProduct(
-          cmd,
-        )) as unknown as Route;
-        expect(result.route).toBe(route);
-        expect(result.args).toHaveLength(1);
-        expect(result.args[0]).toBe(cmd);
-        // Exactly one owner was consulted, and only the one that owns the label.
-        const [owner] = route.split(".");
-        for (const [name, entry] of Object.entries(f.owners)) {
-          if (name === owner) expect(entry.get).toHaveBeenCalledOnce();
-          else expect(entry.get).not.toHaveBeenCalled();
-        }
-      },
-    );
-
-    it("covers every case label the switch names, each once", async () => {
-      const source = await readFile(
-        path.resolve(import.meta.dirname, "dispatch.ts"),
-        "utf8",
+    )("routes %s only to %s", async (label, route) => {
+      const f = build();
+      const cmd =
+        label === "connector.test-connection"
+          ? command(label, { operationId: "press" })
+          : command(label);
+      const result = (await f.dispatch.configureAdmittedProduct(
+        cmd,
+      )) as unknown as Route;
+      expect(result.route).toBe(route);
+      expect(result.args).toHaveLength(1);
+      expect(result.args[0]).toBe(
+        route === "connectorPing.ping" ? "press" : cmd,
       );
-      const body = source.slice(source.indexOf("switch (command.kind)"));
-      const named = [...body.matchAll(/case "([^"]+)":/gu)].map(
-        (match) => match[1],
-      );
-      const routed = routes.flatMap(([, , labels]) => labels);
-      expect(new Set(routed).size).toBe(routed.length);
-      expect([...named].sort()).toEqual([...routed].sort());
+      // Exactly one owner was consulted, and only the one that owns the label.
+      const [owner] = route.split(".");
+      for (const [name, entry] of Object.entries(f.owners)) {
+        if (name === owner) expect(entry.get).toHaveBeenCalledOnce();
+        else expect(entry.get).not.toHaveBeenCalled();
+      }
     });
 
-    it("yields the original refusal for a kind no case names", async () => {
+    it("routes every schema kind exactly once", () => {
+      const routed = routes.flatMap(([, labels]) => labels);
+      expect(new Set(routed).size).toBe(routed.length);
+      expect(routed.sort()).toEqual([...kinds].sort());
+    });
+
+    it.each([
+      "computer.rename",
+      "computer.anything-else",
+      "chatgpt.observe-sign-in",
+      "chatgpt.anything-else",
+    ])("rejects malformed %s before routing", async (kind) => {
       const f = build();
+      const request = createConfigurationRequest({
+        configuration: f.ports.configuration,
+        configurationFailure: f.configurationFailure,
+        desktopAdmission: {
+          closed: () => false,
+          leaving: () => false,
+          withConfigurationRequest: (work) => work(),
+        },
+        configureAdmittedProduct: f.dispatch.configureAdmittedProduct,
+        deliverConfigurationReply: f.dispatch.deliverConfigurationReply,
+      });
       await expect(
-        f.dispatch.configureAdmittedProduct(command("nothing.known")),
+        request.configureNewProductRequest({ kind }),
       ).resolves.toEqual(failure("SETTINGS_INPUT_INVALID"));
-      expect(f.configurationFailure).toHaveBeenCalledExactlyOnceWith(
-        "SETTINGS_INPUT_INVALID",
-      );
       untouched(f);
     });
 

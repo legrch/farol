@@ -49,7 +49,6 @@ export type DispatchAssemblyPorts = Pick<
 export function assembleTaskDispatch(ports: DispatchAssemblyPorts) {
   function taskCommands() {
     return (taskCommandsCache ??= createTaskCommands<ProductTaskCommandResult>({
-      parseCommand: (value) => ProductTaskCommandSchema.safeParse(value),
       taskFailure: ports.taskFailure,
       taskSuccess: ports.taskSuccess,
       desktopAdmission: ports.desktopAdmission(),
@@ -83,18 +82,12 @@ export function assembleTaskDispatch(ports: DispatchAssemblyPorts) {
     value: unknown,
   ): Promise<ProductTaskCommandResult> {
     const parsed = ProductTaskCommandSchema.safeParse(value);
-    if (!parsed.success) return runProductTaskCommandObserved(value);
+    if (!parsed.success) return taskCommands().run(parsed);
     return observeOperation(
       ports.operationsStore(),
       { source: "Codex", kind: `task.${parsed.data.kind}`, target: {} },
-      () => runProductTaskCommandObserved(value),
+      () => taskCommands().run(parsed),
     );
   }
-  function runProductTaskCommandObserved(
-    value: unknown,
-  ): Promise<ProductTaskCommandResult> {
-    return taskCommands().run(value);
-  }
-
   return { runProductTaskCommand };
 }

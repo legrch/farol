@@ -62,10 +62,19 @@ describe("task dispatch assembly", () => {
   });
 
   it("asks for the operations store for a command that parses", async () => {
-    const { runProductTaskCommand, operationsStore } = fixture();
+    const {
+      runProductTaskCommand,
+      operationsStore,
+      recorded,
+      desktopAdmission,
+    } = fixture();
     await expect(
       runProductTaskCommand({ kind: "task.create-chatgpt" }),
     ).resolves.toEqual({ ok: false, error: "TASK_OPERATION_IN_PROGRESS" });
     expect(operationsStore).toHaveBeenCalledTimes(1);
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ kind: "task.task.create-chatgpt" });
+    await runProductTaskCommand(null);
+    expect(desktopAdmission).toHaveBeenCalledTimes(1);
   });
 });

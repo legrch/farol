@@ -1,9 +1,9 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import type { RendererFacade } from "../../contract/facade";
-import type { WindowSnapshot } from "../../contract/snapshot";
-import { FarolWork } from "./work";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
+import { FarolWork } from "./list";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

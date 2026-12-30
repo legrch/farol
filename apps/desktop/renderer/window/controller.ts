@@ -17,7 +17,7 @@ import {
   acknowledgeDelivery,
   observeDelivery,
 } from "../computer/folder/deliver";
-import { sendTask } from "../task/work/send";
+import { sendTask } from "../task/send";
 import { createOwners } from "./owners";
 
 export class WindowController implements RendererFacade {

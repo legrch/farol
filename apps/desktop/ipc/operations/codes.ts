@@ -5,15 +5,6 @@ import {
 } from "./outcomes.ts";
 
 /** Recording and classification share the same closed vocabulary. */
-export const providerOperationCodes = [
-  "server_error",
-  "rate_limit_exceeded",
-  "invalid_api_key",
-  "insufficient_quota",
-  "invalid_request_error",
-  "context_length_exceeded",
-  "content_policy_violation",
-] as const;
 export const recordableOperationCodes = mappedOperationCodes;
 export type RecordableOperationCode = OperationOutcomeCode;
 /** Return a canonical closed value, never a regex-approved external string. */

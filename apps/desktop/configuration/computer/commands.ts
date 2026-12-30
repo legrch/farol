@@ -80,7 +80,6 @@ export function createConfigurationComputer(
       case "computer.cancel-workspace-edit":
         return folders.configureAdmittedFolder(command);
     }
-    return configurationFailure("SETTINGS_INPUT_INVALID");
   }
 
   return Object.freeze({ configureAdmittedComputer });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Intent } from "../../contract/intent";
-import type { WindowSnapshot } from "../../contract/snapshot";
-import { initial } from "../../window/snapshot";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
+import { initial } from "../window/snapshot";
 import { followsSelectedTask, sendTask, type TaskPorts } from "./send";
 
 const intent = (state: Intent["state"], code: string | null): Intent => ({

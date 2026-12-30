@@ -1,15 +1,15 @@
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { TaskEditor } from "./task";
-import { WindowController } from "../../window/controller";
+import { TaskEditor } from "./edit";
+import { WindowController } from "../window/controller";
 import {
   bootstrap,
   deferred,
   fixture,
   settings,
   task,
-} from "../../../../../tests/renderer/fixture";
+} from "../../../../tests/renderer/fixture";
 
 // Renderer/typed-adapter fixtures only. No provider or native task execution.
 (

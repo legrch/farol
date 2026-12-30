@@ -119,7 +119,6 @@ async function outcome(command: string, facts: Facts): Promise<string> {
   };
   const done = { status: "done", value: task } as const;
   const ports = {
-    parseCommand: (value: unknown) => ProductTaskCommandSchema.safeParse(value),
     taskFailure: (error: string) => error,
     taskSuccess: () => "done",
     desktopAdmission: {
@@ -169,7 +168,9 @@ async function outcome(command: string, facts: Facts): Promise<string> {
     chatGptTaskAdmissionReady: () => facts.ready === "1",
     createLiveChatGptRoute: () => route,
   } as unknown as TaskCommandsPorts<string>;
-  const result = await createTaskCommands<string>(ports).run(request);
+  const result = await createTaskCommands<string>(ports).run(
+    ProductTaskCommandSchema.safeParse(request),
+  );
   return result === "done" ? reached[0]! : result;
 }
 

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { WindowSnapshot } from "../../contract/snapshot";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { activateTask, type ActivatePort } from "./activate";
 
 const listed = { taskId: "t", sessionId: "s", turnId: "u" };
