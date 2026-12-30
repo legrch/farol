@@ -1,7 +1,7 @@
 //go:build linux
 
-// One conversation of ChatGPT with the bundled Computer MCP process over the
-// real engine: each journey asks as a model would, from what the answers before
+// One conversation of ChatGPT with the Computer MCP process over the real
+// engine: each journey asks as a model would, from what the answers before
 // it said. The calls and bytes of each journey are logged under -v.
 package engine
 
@@ -59,8 +59,8 @@ func (c *chat) begins(journey string) {
 }
 
 // connected starts the MCP process that the connection's client would start.
-func (c *chat) connected(node, bundle string) {
-	c.model = speaks(c.t, c.fx, node, bundle)
+func (c *chat) connected() {
+	c.model = speaks(c.t, c.fx)
 	c.waiting, c.replies = map[int]string{}, map[int]json.RawMessage{}
 }
 
@@ -239,14 +239,6 @@ func TestAChatsJourneys(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("NOT RUN: the fence refuses root")
 	}
-	node, err := exec.LookPath("node")
-	must(t, err)
-	bundle := filepath.Join(t.TempDir(), "computer-mcp.cjs")
-	built := exec.Command(node, filepath.Join("tests", "engine", "testdata", "soak-mcp.mjs"), bundle)
-	built.Dir = filepath.Join("..", "..")
-	if out, err := built.CombinedOutput(); err != nil {
-		t.Fatalf("bundle the MCP process: %v\n%s", err, out)
-	}
 	fx := newFixture(t)
 	fx.write(t, "outside.txt", "SECRET-VALUE\n")
 	repository := gitFolder(t, fx)
@@ -283,7 +275,7 @@ func TestAChatsJourneys(t *testing.T) {
 	e.choose(client)
 	e.connects("connect")
 	c := &chat{t: t, e: e, fx: fx, folder: fx.folder, calls: map[string]int{}, bytes: map[string]int{}, largest: map[string]int{}, seen: map[string]bool{}}
-	c.connected(node, bundle)
+	c.connected()
 	began := time.Now()
 	defer func() {
 		for _, journey := range c.order {
@@ -463,7 +455,7 @@ func TestAChatsJourneys(t *testing.T) {
 	twoChats(c)
 	gitSession(c, versioned)
 	bigSession(c, large)
-	takenAway(c, node, bundle, func() {
+	takenAway(c, func() {
 		for _, folder := range folders[1:] {
 			checked("removed-", folder)
 		}
@@ -482,7 +474,7 @@ func TestAChatsJourneys(t *testing.T) {
 	second.choose(other.standIn(t))
 	second.connects("connect")
 	c.fx, c.e, c.folder = other, second, other.folder
-	c.connected(node, bundle)
+	c.connected()
 	c.begins("excluded path")
 	for _, answer := range []said{
 		c.read("private/key.txt"),
@@ -655,7 +647,7 @@ func bigSession(c *chat, folder string) {
 
 // takenAway takes a folder's approval and then the connection away between two
 // calls, each time with a read of a running command under way.
-func takenAway(c *chat, node, bundle string, checkStayed func()) {
+func takenAway(c *chat, checkStayed func()) {
 	t := c.t
 	t.Helper()
 	gone := c.folder
@@ -698,7 +690,7 @@ func takenAway(c *chat, node, bundle string, checkStayed func()) {
 	})
 	// The owner connects again, and the client starts a new MCP process.
 	c.e.connects("again")
-	c.connected(node, bundle)
+	c.connected()
 	c.call("computer_shell_read", running)
 	if listed := c.call("computer_workspace_list", c.at(".", nil)); listed.Status != "ok" {
 		t.Errorf("after the connection is back: %s", listed.raw)
@@ -714,7 +706,7 @@ func takenAway(c *chat, node, bundle string, checkStayed func()) {
 	// connects again by itself (tests/renderer/settings-folders.test.tsx).
 	checkStayed()
 	c.e.connects("once-more")
-	c.connected(node, bundle)
+	c.connected()
 	catalogue := c.call("computer_workspace_catalogue", map[string]any{})
 	if strings.Contains(catalogue.raw, gone) {
 		t.Errorf("a removed folder is listed: %s", catalogue.raw)

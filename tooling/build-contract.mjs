@@ -4,12 +4,12 @@ import path from "node:path";
 import { BRAND_RESOURCES } from "./brand-contract.mjs";
 import { TUNNEL_CLIENT_ENTRIES } from "../apps/desktop/connector/client.ts";
 
-export const LEGACY_BUILD_ENTRIES = Object.freeze([
+// What every package generation carries.
+const COMMON_BUILD_ENTRIES = [
   "Geist-OFL.txt",
   "Geist-Variable.woff2",
   "GeistMono-Variable.woff2",
   "build-identity.json",
-  "computer-mcp.cjs",
   "computer-safe-open.py",
   "input-manifest.json",
   "main.cjs",
@@ -18,7 +18,12 @@ export const LEGACY_BUILD_ENTRIES = Object.freeze([
   "shell.css",
   "shell.html",
   "shell.js",
-]);
+];
+
+// A schema 5 package also carries the JavaScript tool server of its time.
+export const LEGACY_BUILD_ENTRIES = Object.freeze(
+  [...COMMON_BUILD_ENTRIES, "computer-mcp.cjs"].sort(),
+);
 
 // The window's style sheets in the order the build joins them into shell.css.
 // The order is the cascade: a later sheet wins a tie.
@@ -46,14 +51,13 @@ export const WINDOW_STYLE_SHEETS = Object.freeze([
 
 export const BUILD_ENTRIES = Object.freeze(
   [
-    ...LEGACY_BUILD_ENTRIES,
+    ...COMMON_BUILD_ENTRIES,
     ...TUNNEL_CLIENT_ENTRIES,
     ...BRAND_RESOURCES.map((resource) => resource.output),
   ].sort(),
 );
 
 const CAPABILITY_BOUNDARY_ENTRIES = Object.freeze([
-  "computer-mcp.cjs",
   "main.cjs",
   "preload.cjs",
   "shell.js",

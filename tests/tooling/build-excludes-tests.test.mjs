@@ -28,7 +28,6 @@ const colocated = "apps/desktop/host/profile/paths.test.ts";
 const node = { platform: "node", format: "cjs" };
 const bundles = [
   ["apps/desktop/main.ts", { ...node, external: ["electron", "original-fs"] }],
-  ["apps/desktop/mcp/main.ts", node],
   ["apps/desktop/preload.ts", { ...node, external: ["electron"] }],
   [
     "apps/desktop/renderer/window/entry.tsx",
@@ -135,7 +134,6 @@ describe("the Linux lock never reaches the application", () => {
     try {
       // The policy reads all of its entries; the others are empty here.
       for (const name of [
-        "computer-mcp.cjs",
         "main.cjs",
         "preload.cjs",
         "shell.js",
@@ -159,7 +157,6 @@ describe("the Linux lock never reaches the application", () => {
     "main.cjs",
     { ...node, external: ["electron", "original-fs"] },
   ];
-  const connector = ["apps/desktop/mcp/main.ts", "computer-mcp.cjs", node];
 
   // Each bundle that takes a lock: it proves the macOS one and the refusal.
   it.each([main])(
@@ -184,13 +181,4 @@ describe("the Linux lock never reaches the application", () => {
       );
     },
   );
-
-  // The connector's locks are the core's, so its bundle takes neither lock.
-  it("builds computer-mcp.cjs with no lock of its own", async () => {
-    const [entry, output, options] = connector;
-    const { verdict, inputs } = await judge(entry, output, options, []);
-    expect(inputs).not.toContain("apps/desktop/lock/darwin.ts");
-    expect(inputs).not.toContain("apps/desktop/lock/linux.ts");
-    expect(verdict).toBe("accepted");
-  });
 });

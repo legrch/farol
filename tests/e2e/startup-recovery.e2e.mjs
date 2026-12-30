@@ -15,7 +15,6 @@ import os from "node:os";
 import path from "node:path";
 import { sourceIdentity } from "../../tooling/source-identity.mjs";
 import {
-  linuxConnectorParent,
   linuxLock,
   testedApp,
 } from "../support/linux-app/layout.mjs";
@@ -342,7 +341,7 @@ try {
       platform: "node",
       format: "cjs",
       logLevel: "silent",
-      plugins: linux ? [linuxLock(root), linuxConnectorParent(root)] : [],
+      plugins: linux ? [linuxLock(root)] : [],
     });
     const { seedRecoveryProfile, prepareRecoverySettings } = createRequire(
       import.meta.url,
