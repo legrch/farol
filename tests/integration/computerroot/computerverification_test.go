@@ -13,22 +13,23 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // verificationFailedNative fails every inspection while fail is set, with
 // code when one is given. It is the root's native before Open, so the slot's
 // route inspects through it.
 type verificationFailedNative struct {
-	*settingsNativeFixture
+	*workspacefixture.Settings
 	fail bool
 	code string
 }
 
 func (n *verificationFailedNative) Inspect(ctx context.Context, request computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
 	if !n.fail {
-		return n.settingsNativeFixture.Inspect(ctx, request)
+		return n.Settings.Inspect(ctx, request)
 	}
-	_, _ = n.settingsNativeFixture.Inspect(ctx, request)
+	_, _ = n.Settings.Inspect(ctx, request)
 	if n.code != "" {
 		return nil, authority.Fail(n.code, "native-workspace")
 	}
@@ -44,7 +45,7 @@ func verificationInvoke(t *testing.T, method envelope.Method, body any) (*envelo
 	return method.Handle(context.Background(), envelope.Request{RequestID: "probe", Body: raw})
 }
 
-func verificationOpen(t *testing.T) (*computerConnector, *connectorJournalFixture, *settingsNativeFixture, *wire.ComputerConnectorOpened) {
+func verificationOpen(t *testing.T) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *wire.ComputerConnectorOpened) {
 	t.Helper()
 	s, journal, native, _, input := newConnectorFixture(t)
 	return s, journal, native, connectorOpen(t, s, "open", input)
@@ -70,7 +71,7 @@ type checkNativeFixture struct {
 	t        *testing.T
 	s        *computerConnector
 	journal  *connectorJournalFixture
-	native   *settingsNativeFixture
+	native   *workspacefixture.Settings
 	endpoint *connectorEndpointFixture
 	input    wire.ComputerConnectorOpen
 	opened   *wire.ComputerConnectorOpened
@@ -213,8 +214,8 @@ func TestVerificationObservationRefusesWithTheStoreUnavailableCode(t *testing.T)
 				if restore != nil {
 					restore()
 				}
-				if got := outcomeClass(out, err); got != refused || refreshes != 0 || f.native.calls != 0 {
-					t.Fatal(got, refreshes, f.native.calls)
+				if got := outcomeClass(out, err); got != refused || refreshes != 0 || f.native.Calls != 0 {
+					t.Fatal(got, refreshes, f.native.Calls)
 				}
 			})
 		}

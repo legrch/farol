@@ -7,8 +7,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,7 +14,6 @@ import (
 	computerprocess "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
@@ -27,184 +24,19 @@ import (
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 var taskRuntimeTestCtx = context.Background()
 
-// The names the composition tests read the Task-owned inputs and results by.
-type (
-	TaskRuntimeInputs  = delegation.Inputs
-	ClaudeTaskInputs   = claudeclient.Deferred
-	TaskRuntime        = delegation.Runtime
-	TaskRuntimeFailure = profilesvc.Failure
-)
-
-func claudeOf(in TaskRuntimeInputs) *ClaudeTaskInputs { return in.Claude.(*ClaudeTaskInputs) }
+func claudeOf(in taskfixture.TaskRuntimeInputs) *taskfixture.ClaudeTaskInputs {
+	return in.Claude.(*taskfixture.ClaudeTaskInputs)
+}
 
 // taskRuntime composes over a labelled CPU provider double, where NewTaskRuntime
 // would select the concrete one.
-func taskRuntime(in TaskRuntimeInputs, provider clientport.Provider) (*TaskRuntime, error) {
+func taskRuntime(in taskfixture.TaskRuntimeInputs, provider clientport.Provider) (*taskfixture.TaskRuntime, error) {
 	return delegation.Compose(delegation.Composition{Route: in.Route, Binding: in.Binding, Authority: in.Authority, Delivery: in.Delivery, Provider: provider, Fingerprint: intent.Fingerprint, Progress: progress.NewProgress})
-}
-
-// Private one-task in-memory backing port, not a shipping persistence engine.
-type taskRuntimeTestMemory struct {
-	repo.AdmissionJournal   // what no test here reaches
-	mu                      sync.Mutex
-	snapshot                *repo.Snapshot
-	ops                     map[string]repo.Operation
-	failFinish              bool
-	eventPublicationUnknown bool
-	unreadable              atomic.Bool
-}
-
-func (j *taskRuntimeTestMemory) Lookup(_ context.Context, id string) (*repo.Operation, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.unreadable.Load() {
-		return nil, task.ErrUnknown
-	}
-	out, ok := j.ops[id]
-	if !ok {
-		return nil, nil
-	}
-	return &out, nil
-}
-
-func (j *taskRuntimeTestMemory) Read(_ context.Context, id string) (*repo.Snapshot, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if j.unreadable.Load() {
-		return nil, task.ErrUnknown
-	}
-	if j.snapshot == nil {
-		return nil, nil
-	}
-	if j.snapshot.Task.ID != id {
-		return nil, task.ErrNotFound
-	}
-	out := *j.snapshot
-	return &out, nil
-}
-
-func (j *taskRuntimeTestMemory) Admit(_ context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if op, ok := j.ops[i.OperationID]; ok {
-		return &repo.Admission{Operation: op, Snapshot: *j.snapshot}, nil
-	}
-	if j.snapshot == nil {
-		if i.Action != task.Create || revision != 0 {
-			return nil, task.ErrState
-		}
-		j.snapshot = &repo.Snapshot{Task: prepared}
-	} else if i.Action == task.Create || j.snapshot.Revision != revision || j.snapshot.Pending != "" {
-		return nil, task.ErrConflict
-	}
-	j.snapshot.Task = prepared
-	j.snapshot.Pending = i.OperationID
-	j.snapshot.Revision++
-	op := repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
-	j.ops[i.OperationID] = op
-	return &repo.Admission{Operation: op, Snapshot: *j.snapshot, Claimed: true}, nil
-}
-
-func (j *taskRuntimeTestMemory) Progress(_ context.Context, id string, taskRuntimeTestRef task.Reference) error {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	op, ok := j.ops[id]
-	if !ok || j.snapshot.Pending != id || !op.Lineage.Extend(taskRuntimeTestRef, op.Intent.Binding.Provider) {
-		return task.ErrIdentity
-	}
-	op.Lineage = taskRuntimeTestRef
-	j.ops[id] = op
-	return nil
-}
-
-func (j *taskRuntimeTestMemory) Finish(_ context.Context, id string, r task.Receipt, next task.Task) error {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	op, ok := j.ops[id]
-	if !ok || op.Settled || j.snapshot.Pending != id {
-		return task.ErrState
-	}
-	if j.failFinish {
-		return errors.New("private journal finish unknown")
-	}
-	op.Receipt = r
-	op.Settled = true
-	j.ops[id] = op
-	j.snapshot.Task = next
-	j.snapshot.Pending = ""
-	j.snapshot.Revision++
-	return nil
-}
-
-func (j *taskRuntimeTestMemory) Observe(_ context.Context, before repo.Snapshot, next task.Task) error {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if *j.snapshot != before || before.Pending != "" || before.Task.Reference != next.Reference {
-		return task.ErrConflict
-	}
-	j.snapshot.Task = next
-	j.snapshot.Revision++
-	if next.Lifecycle.Terminal() {
-		op := j.ops[next.DispatchID]
-		op.Receipt.Lifecycle = next.Lifecycle
-		op.Receipt.Result = next.Result
-		j.ops[next.DispatchID] = op
-	}
-	return nil
-}
-
-func (j *taskRuntimeTestMemory) Fenced() bool { return j.unreadable.Load() }
-
-func (j *taskRuntimeTestMemory) Unreadable() bool { return j.unreadable.Load() }
-
-func (j *taskRuntimeTestMemory) Invalidate(_ context.Context, before repo.Snapshot) error {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if *j.snapshot != before {
-		return task.ErrConflict
-	}
-	j.snapshot.Task.Admission.State = task.AdmissionRevoked
-	j.snapshot.Revision++
-	return nil
-}
-
-type taskRuntimeTestAuthority struct {
-	binding               task.Binding
-	resolves              int
-	resolveErr, errorRead error
-}
-
-func (a *taskRuntimeTestAuthority) Resolve(_ context.Context, q task.Selection) (task.Binding, error) {
-	a.resolves++
-	if a.resolveErr != nil {
-		return task.Binding{}, a.resolveErr
-	}
-	b := a.binding
-	if q.Provider != b.Provider || q.ProjectID != b.ProjectID || q.WorkspaceID != b.WorkspaceID || q.ModelAlias != b.ModelAlias || q.Effort != b.Effort {
-		return task.Binding{}, task.ErrUnavailable
-	}
-	return b, nil
-}
-
-func (a *taskRuntimeTestAuthority) Recheck(_ context.Context, b task.Binding) error {
-	if a.errorRead != nil {
-		return a.errorRead
-	}
-	if b != a.binding {
-		return task.ErrIdentity
-	}
-	return nil
-}
-
-func (*taskRuntimeTestAuthority) RecheckParent(_ context.Context, p task.Parent) error {
-	if p != (task.Parent{ThreadID: "parent", TurnID: "parent-turn"}) {
-		return task.ErrIdentity
-	}
-	return nil
 }
 
 type taskRuntimeTestStep struct {
@@ -302,13 +134,13 @@ func (d *taskRuntimeTestDeliveryBoundary) Send(_ context.Context, p task.Parent,
 
 type taskRuntimeTestFixture struct {
 	t                        *testing.T
-	journal                  *taskRuntimeTestMemory
-	taskRuntimeTestAuthority *taskRuntimeTestAuthority
+	journal                  *taskfixture.TaskRuntimeTestMemory
+	taskRuntimeTestAuthority *taskfixture.TaskRuntimeTestAuthority
 	owner                    *taskrepo.Owner
 	delivery                 *taskRuntimeTestDeliveryBoundary
 	provider                 *taskRuntimeTestBoundary
 	facade                   *control.Contract
-	runtime                  *TaskRuntime
+	runtime                  *taskfixture.TaskRuntime
 	route                    *taskrepo.Route
 }
 
@@ -322,13 +154,13 @@ func taskRuntimeTestRef(p task.Provider, turn, op string) task.Reference {
 func taskRuntimeTestNewFixture(t *testing.T, p task.Provider) *taskRuntimeTestFixture {
 	t.Helper()
 	b := task.Binding{Provider: p, ProfileID: "profile", HostID: "selected-host", ProjectID: "saved-project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected-alias", Model: "selected-runtime-model", Effort: "high", ConfigDigest: "config-A"}
-	j := &taskRuntimeTestMemory{ops: map[string]repo.Operation{}}
+	j := &taskfixture.TaskRuntimeTestMemory{Ops: map[string]repo.Operation{}}
 	owner, err := taskrepo.New(j, "task")
 	if err != nil {
 		t.Fatal(err)
 	}
 	initial := taskRuntimeTestRef(p, "turn-1", "create-1")
-	f := &taskRuntimeTestFixture{t: t, journal: j, taskRuntimeTestAuthority: &taskRuntimeTestAuthority{binding: b}, owner: owner, provider: &taskRuntimeTestBoundary{t: t, binding: b, caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude}, steps: []taskRuntimeTestStep{{action: task.Create, operation: "create-1", message: "initial", reference: initial, lifecycle: task.Running}}, observed: clientport.Observation{Reference: initial, Lifecycle: task.Completed, Result: "retained result"}}}
+	f := &taskRuntimeTestFixture{t: t, journal: j, taskRuntimeTestAuthority: &taskfixture.TaskRuntimeTestAuthority{Binding: b}, owner: owner, provider: &taskRuntimeTestBoundary{t: t, binding: b, caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude}, steps: []taskRuntimeTestStep{{action: task.Create, operation: "create-1", message: "initial", reference: initial, lifecycle: task.Running}}, observed: clientport.Observation{Reference: initial, Lifecycle: task.Completed, Result: "retained result"}}}
 	f.delivery = &taskRuntimeTestDeliveryBoundary{t: t, reference: initial}
 	f.selectRoute(1)
 	return f
@@ -341,7 +173,7 @@ func (f *taskRuntimeTestFixture) selectRoute(epoch uint64) {
 		f.t.Fatal(err)
 	}
 	f.route = route
-	f.runtime, err = taskRuntime(TaskRuntimeInputs{Route: route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority, Delivery: f.delivery}, f.provider)
+	f.runtime, err = taskRuntime(taskfixture.TaskRuntimeInputs{Route: route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority, Delivery: f.delivery}, f.provider)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -350,7 +182,7 @@ func (f *taskRuntimeTestFixture) selectRoute(epoch uint64) {
 }
 
 func (f *taskRuntimeTestFixture) createRequest() control.CreateRequest {
-	b := f.taskRuntimeTestAuthority.binding
+	b := f.taskRuntimeTestAuthority.Binding
 	return control.CreateRequest{OperationID: "create-1", TaskID: "task", Message: "initial", Selection: control.Selection{Provider: control.Provider(b.Provider), ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}, Parent: control.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
 }
 
@@ -424,7 +256,7 @@ func TestTaskRuntimeSameOwnerFacadesAndExactFollowup(t *testing.T) {
 				t.Fatal("factory/facade auto-delivered result")
 			}
 			oldFacade := f.facade
-			beforeResolves := f.taskRuntimeTestAuthority.resolves
+			beforeResolves := f.taskRuntimeTestAuthority.Resolves
 			beforeSupports := f.provider.supports
 			reconnected, err := f.runtime.Reconnect()
 			if err != nil {
@@ -434,7 +266,7 @@ func TestTaskRuntimeSameOwnerFacadesAndExactFollowup(t *testing.T) {
 			if err != nil || old.Receipt.Result != "retained result" || old.Action != control.Create {
 				t.Fatalf("wrong reconnect %+v %v", old, err)
 			}
-			if f.provider.effects != 1 || f.provider.reads != 1 || f.taskRuntimeTestAuthority.resolves != beforeResolves || f.provider.supports != beforeSupports {
+			if f.provider.effects != 1 || f.provider.reads != 1 || f.taskRuntimeTestAuthority.Resolves != beforeResolves || f.provider.supports != beforeSupports {
 				t.Fatal("reconnect performed provider work")
 			}
 			previous := taskRuntimeTestRef(p, "turn-1", "create-1")
@@ -452,7 +284,7 @@ func TestTaskRuntimeSameOwnerFacadesAndExactFollowup(t *testing.T) {
 			} else {
 				followed, err = f.facade.Resume(taskRuntimeTestCtx, req)
 			}
-			if err != nil || followed.Receipt.State != control.Known || followed.Receipt.Reference == status.Reference || f.provider.effects != 2 || f.taskRuntimeTestAuthority.resolves != beforeResolves {
+			if err != nil || followed.Receipt.State != control.Known || followed.Receipt.Reference == status.Reference || f.provider.effects != 2 || f.taskRuntimeTestAuthority.Resolves != beforeResolves {
 				t.Fatalf("follow-up %+v %v", followed, err)
 			}
 			prior, readErr := f.runtime.Observation().Read(taskRuntimeTestCtx, observationct.Request{TaskID: "task", DispatchID: "create-1", Limit: 1, IncludeResult: true})
@@ -476,7 +308,7 @@ func TestTaskRuntimeUnknownReconnectNeverDispatchesOrReselects(t *testing.T) {
 			if out.Receipt.State != control.Uncertain {
 				t.Fatalf("unknown %+v", out)
 			}
-			resolves, supports := f.taskRuntimeTestAuthority.resolves, f.provider.supports
+			resolves, supports := f.taskRuntimeTestAuthority.Resolves, f.provider.supports
 			// Recompose the service/facades on the SAME existing owner and store.
 			var err error
 			f.selectRoute(1) // same original Owner/Route; no new journal or admission engine
@@ -508,7 +340,7 @@ func TestTaskRuntimeUnknownReconnectNeverDispatchesOrReselects(t *testing.T) {
 			}
 			_, err = f.facade.Cancel(taskRuntimeTestCtx, control.CancelRequest{OperationID: "cancel", TaskID: "task"})
 			taskRuntimeTestRequireFailure(t, err, "TASK_OUTCOME_UNKNOWN")
-			if f.provider.effects != 1 || f.provider.reads != 0 || f.taskRuntimeTestAuthority.resolves != resolves || f.provider.supports != supports {
+			if f.provider.effects != 1 || f.provider.reads != 0 || f.taskRuntimeTestAuthority.Resolves != resolves || f.provider.supports != supports {
 				t.Fatal("unknown caused extra provider call or resolve")
 			}
 			retained, readErr := f.runtime.Observation().Read(taskRuntimeTestCtx, observationct.Request{TaskID: "task", DispatchID: "create-1", Limit: 1, IncludeResult: true})
@@ -533,7 +365,7 @@ func taskRuntimeTestOutReference(p task.Provider) control.Reference {
 
 func TestTaskRuntimeCapturedSelectionCannotChangeOrAcquireAnotherProvider(t *testing.T) {
 	f := taskRuntimeTestNewFixture(t, task.Codex)
-	f.taskRuntimeTestAuthority.binding.Model = "different-model"
+	f.taskRuntimeTestAuthority.Binding.Model = "different-model"
 	_, err := f.facade.Resolve(taskRuntimeTestCtx, control.ResolveRequest{Selection: f.createRequest().Selection})
 	taskRuntimeTestRequireFailure(t, err, "TASK_IDENTITY_MISMATCH")
 	if f.provider.effects != 0 || f.provider.supports != 0 {
@@ -563,7 +395,7 @@ func (b *noLaunchBoundary) Launch(context.Context, codexclient.Selection) (codex
 
 func runtimeFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	var f *TaskRuntimeFailure
+	var f *taskfixture.TaskRuntimeFailure
 	if !errors.As(err, &f) || f.Code != code || err.Error() != code {
 		t.Fatalf("runtime error %v want %s", err, code)
 	}
@@ -573,12 +405,12 @@ func TestTaskRuntimeProductionConstructorIsLazyAndUsesConcreteCodex(t *testing.T
 	f := taskRuntimeTestNewFixture(t, task.Codex)
 	native := &noLaunchBoundary{}
 	now := time.Unix(1900000000, 0)
-	client, err := codexclient.New(codexclient.Options{Selection: codexclient.Selection{Binding: f.taskRuntimeTestAuthority.binding, ExecutablePath: "/fixture/codex", ExecutableSHA256: strings.Repeat("a", 64), SocketPath: "/fixture/socket", ExpectedCodexHome: "/fixture/home", ScratchRoot: "/fixture/scratch", Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("b", 64), Sandbox: "read-only", ApprovalPolicy: "never", GrantedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour)}, Boundary: native, Now: func() time.Time { return now }, Recheck: f.taskRuntimeTestAuthority.Recheck})
+	client, err := codexclient.New(codexclient.Options{Selection: codexclient.Selection{Binding: f.taskRuntimeTestAuthority.Binding, ExecutablePath: "/fixture/codex", ExecutableSHA256: strings.Repeat("a", 64), SocketPath: "/fixture/socket", ExpectedCodexHome: "/fixture/home", ScratchRoot: "/fixture/scratch", Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("b", 64), Sandbox: "read-only", ApprovalPolicy: "never", GrantedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour)}, Boundary: native, Now: func() time.Time { return now }, Recheck: f.taskRuntimeTestAuthority.Recheck})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer client.Close(taskRuntimeTestCtx)
-	r, err := container.NewTaskRuntime(TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority, Codex: client})
+	r, err := container.NewTaskRuntime(taskfixture.TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority, Codex: client})
 	if err != nil || r.Control() == nil || r.Admission() == nil || r.Observation() == nil {
 		t.Fatalf("composition %+v %v", r, err)
 	}
@@ -590,7 +422,7 @@ func TestTaskRuntimeProductionConstructorIsLazyAndUsesConcreteCodex(t *testing.T
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if native.calls != 0 || f.taskRuntimeTestAuthority.resolves != 0 || f.provider.effects != 0 {
+	if native.calls != 0 || f.taskRuntimeTestAuthority.Resolves != 0 || f.provider.effects != 0 {
 		t.Fatal("factory performed native/provider work")
 	}
 	if _, err := r.Control().Operation(taskRuntimeTestCtx, control.OperationRequest{OperationID: "missing"}); err == nil {
@@ -601,8 +433,8 @@ func TestTaskRuntimeProductionConstructorIsLazyAndUsesConcreteCodex(t *testing.T
 	}
 	// The concrete client still checks its own original model identity before
 	// any native boundary access; Root does not convert another binding into it.
-	f.taskRuntimeTestAuthority.binding.Model = "another-model"
-	mismatch, err := container.NewTaskRuntime(TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority, Codex: client})
+	f.taskRuntimeTestAuthority.Binding.Model = "another-model"
+	mismatch, err := container.NewTaskRuntime(taskfixture.TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority, Codex: client})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -615,8 +447,8 @@ func TestTaskRuntimeProductionConstructorIsLazyAndUsesConcreteCodex(t *testing.T
 
 func TestTaskRuntimeProductionMissingPrerequisitesNeverEnableClaude(t *testing.T) {
 	f := taskRuntimeTestNewFixture(t, task.Claude)
-	in := TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority}
-	_, err := container.NewTaskRuntime(TaskRuntimeInputs{})
+	in := taskfixture.TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority}
+	_, err := container.NewTaskRuntime(taskfixture.TaskRuntimeInputs{})
 	runtimeFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	invalid := in
 	invalid.Route = &taskrepo.Route{}
@@ -626,7 +458,7 @@ func TestTaskRuntimeProductionMissingPrerequisitesNeverEnableClaude(t *testing.T
 	invalid.Authority = nil
 	_, err = container.NewTaskRuntime(invalid)
 	runtimeFailure(t, err, "TASK_RUNTIME_AUTHORITY_UNAVAILABLE")
-	var typedNil *taskRuntimeTestAuthority
+	var typedNil *taskfixture.TaskRuntimeTestAuthority
 	invalid = in
 	invalid.Authority = typedNil
 	_, err = container.NewTaskRuntime(invalid)
@@ -635,7 +467,7 @@ func TestTaskRuntimeProductionMissingPrerequisitesNeverEnableClaude(t *testing.T
 	runtimeFailure(t, err, "TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE")
 	b := f.route.Selection()
 	scope := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
-	in.Claude = &ClaudeTaskInputs{OperationID: "create-1", Selection: claudeclient.Selection{Binding: in.Binding, Scope: scope, RuntimeID: "claude-runtime", AdmissionID: "selected-admission", SessionID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", ReportedModel: "selected-reported-model", Efforts: []claudeclient.EffortMapping{{Requested: "high", Argument: "high"}}}}
+	in.Claude = &taskfixture.ClaudeTaskInputs{OperationID: "create-1", Selection: claudeclient.Selection{Binding: in.Binding, Scope: scope, RuntimeID: "claude-runtime", AdmissionID: "selected-admission", SessionID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", ReportedModel: "selected-reported-model", Efforts: []claudeclient.EffortMapping{{Requested: "high", Argument: "high"}}}}
 	_, err = container.NewTaskRuntime(in)
 	runtimeFailure(t, err, "TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE")
 	// A present but unqualified public contract cannot replace a real native
@@ -646,15 +478,15 @@ func TestTaskRuntimeProductionMissingPrerequisitesNeverEnableClaude(t *testing.T
 	claudeOf(in).Selection.Scope.TaskEpoch++
 	_, err = container.NewTaskRuntime(in)
 	runtimeFailure(t, err, "TASK_RUNTIME_IDENTITY_MISMATCH")
-	if f.provider.effects != 0 || f.provider.reads != 0 || f.taskRuntimeTestAuthority.resolves != 0 {
+	if f.provider.effects != 0 || f.provider.reads != 0 || f.taskRuntimeTestAuthority.Resolves != 0 {
 		t.Fatal("unavailable native prerequisites produced work")
 	}
 	f = taskRuntimeTestNewFixture(t, task.Codex)
-	_, err = container.NewTaskRuntime(TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority})
+	_, err = container.NewTaskRuntime(taskfixture.TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority})
 	runtimeFailure(t, err, "TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE")
-	_, err = taskRuntime(TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority}, nil)
+	_, err = taskRuntime(taskfixture.TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority}, nil)
 	runtimeFailure(t, err, "TASK_RUNTIME_PROVIDER_UNAVAILABLE")
-	var absent *TaskRuntime
+	var absent *taskfixture.TaskRuntime
 	if absent.Control() != nil || absent.Admission() != nil || absent.Observation() != nil {
 		t.Fatal("nil runtime fabricated a facade")
 	}
@@ -664,18 +496,18 @@ func TestTaskRuntimeSelectedBindingAndTypedNilPorts(t *testing.T) {
 	f := taskRuntimeTestNewFixture(t, task.Claude)
 	b := f.route.Selection()
 	scope := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
-	in := TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority,
-		Claude: &ClaudeTaskInputs{OperationID: "create-1", Computer: new(computerprocess.Contract), Selection: claudeclient.Selection{Binding: f.taskRuntimeTestAuthority.binding, Scope: scope, RuntimeID: "claude-runtime", AdmissionID: "selected-admission", SessionID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", ReportedModel: "model", Efforts: []claudeclient.EffortMapping{{Requested: "high", Argument: "high"}}}}}
+	in := taskfixture.TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority,
+		Claude: &taskfixture.ClaudeTaskInputs{OperationID: "create-1", Computer: new(computerprocess.Contract), Selection: claudeclient.Selection{Binding: f.taskRuntimeTestAuthority.Binding, Scope: scope, RuntimeID: "claude-runtime", AdmissionID: "selected-admission", SessionID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", ReportedModel: "model", Efforts: []claudeclient.EffortMapping{{Requested: "high", Argument: "high"}}}}}
 	for _, c := range []struct {
-		edit func(*ClaudeTaskInputs)
+		edit func(*taskfixture.ClaudeTaskInputs)
 		code string
 	}{
-		{func(q *ClaudeTaskInputs) { q.Selection.Binding.Model = "other" }, "TASK_RUNTIME_IDENTITY_MISMATCH"},
-		{func(q *ClaudeTaskInputs) { q.Selection.Scope.ParticipantID = "other" }, "TASK_RUNTIME_IDENTITY_MISMATCH"},
-		{func(q *ClaudeTaskInputs) { q.Selection.SessionID = "not-a-session" }, "TASK_RUNTIME_INPUT_INVALID"},
-		{func(q *ClaudeTaskInputs) { q.Selection.Efforts = nil }, "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"},
-		{func(q *ClaudeTaskInputs) { q.OperationID = "" }, "TASK_RUNTIME_INPUT_INVALID"},
-		{func(q *ClaudeTaskInputs) {}, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"},
+		{func(q *taskfixture.ClaudeTaskInputs) { q.Selection.Binding.Model = "other" }, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		{func(q *taskfixture.ClaudeTaskInputs) { q.Selection.Scope.ParticipantID = "other" }, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		{func(q *taskfixture.ClaudeTaskInputs) { q.Selection.SessionID = "not-a-session" }, "TASK_RUNTIME_INPUT_INVALID"},
+		{func(q *taskfixture.ClaudeTaskInputs) { q.Selection.Efforts = nil }, "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"},
+		{func(q *taskfixture.ClaudeTaskInputs) { q.OperationID = "" }, "TASK_RUNTIME_INPUT_INVALID"},
+		{func(q *taskfixture.ClaudeTaskInputs) {}, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"},
 	} {
 		edited, selected := in, *claudeOf(in)
 		c.edit(&selected)
@@ -694,7 +526,7 @@ func TestTaskRuntimeSelectedBindingAndTypedNilPorts(t *testing.T) {
 	runtimeFailure(t, err, "TASK_RUNTIME_PROVIDER_UNAVAILABLE")
 	var delivery *taskRuntimeTestDeliveryBoundary
 	f = taskRuntimeTestNewFixture(t, task.Codex)
-	f.runtime, err = taskRuntime(TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.binding, Authority: f.taskRuntimeTestAuthority, Delivery: delivery}, f.provider)
+	f.runtime, err = taskRuntime(taskfixture.TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority, Delivery: delivery}, f.provider)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -710,9 +542,9 @@ func TestTaskRuntimeSelectedBindingAndTypedNilPorts(t *testing.T) {
 // The provider switch never picks an executor for a binding it does not know.
 func TestTaskRuntimeUnknownProviderNeverSelectsAnExecutor(t *testing.T) {
 	f := taskRuntimeTestNewFixture(t, task.Codex)
-	binding := f.taskRuntimeTestAuthority.binding
+	binding := f.taskRuntimeTestAuthority.Binding
 	binding.Provider = "other"
-	r, err := container.NewTaskRuntime(TaskRuntimeInputs{Route: f.route, Binding: binding, Authority: f.taskRuntimeTestAuthority, Claude: &ClaudeTaskInputs{}})
+	r, err := container.NewTaskRuntime(taskfixture.TaskRuntimeInputs{Route: f.route, Binding: binding, Authority: f.taskRuntimeTestAuthority, Claude: &taskfixture.ClaudeTaskInputs{}})
 	if r != nil {
 		t.Fatal("unknown provider composed a runtime")
 	}

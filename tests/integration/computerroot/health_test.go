@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/boot/container"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
@@ -152,7 +152,7 @@ func TestHealthIsInheritedCurrentReadWithoutJournalOrLifetimeEffects(t *testing.
 	if got.State != "unobserved" || got.Reason != "missing_snapshot" || got.LocalReady || got.ObservedAtMillis != nil || got.ValidUntilMillis != nil || got.LastPollSuccessMillis != nil || got.LastResponseAcceptedMillis != nil || got.NextRetryMillis != nil {
 		t.Fatalf("missing sample retained positive facts: %+v", got)
 	}
-	if j.publications != 1 || j.withdrawals != 0 || j.revision != revision || !j.approval.ExpiresAt.Equal(expiry) || native.calls != 0 || endpoint.closes != 0 || len(endpoint.published) != 0 || connectorAdmissionHeld(s) != 0 || s.root.rootState().Unknown() {
+	if j.publications != 1 || j.withdrawals != 0 || j.revision != revision || !j.approval.ExpiresAt.Equal(expiry) || native.Calls != 0 || endpoint.closes != 0 || len(endpoint.published) != 0 || connectorAdmissionHeld(s) != 0 || s.root.rootState().Unknown() {
 		t.Fatal("health query changed journal, proof, native effects or lifetime")
 	}
 	// The slot is still the current one and reads as before. The session test
@@ -193,7 +193,7 @@ func TestHealthRejectsForeignBindingsAndOperationIDs(t *testing.T) {
 		})
 	}
 	got := healthRead(t, s, healthWireQuery(uint64(s.Clock.Now().UnixMilli()), opened.Endpoint.Binding))
-	if got.State != "recent_transport" || j.publications != 1 || j.withdrawals != 0 || j.revision != revision || native.calls != 0 || endpoint.closes != 0 || connectorAdmissionHeld(s) != 0 {
+	if got.State != "recent_transport" || j.publications != 1 || j.withdrawals != 0 || j.revision != revision || native.Calls != 0 || endpoint.closes != 0 || connectorAdmissionHeld(s) != 0 {
 		t.Fatal("invalid read changed original owner or caused effects")
 	}
 }
@@ -259,7 +259,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 			if mode == "busy gate" {
 				wantGate = 1
 			}
-			if j.publications != publications || j.withdrawals != withdrawals || j.revision != revision || endpoint.closes != closes || native.calls != 0 || connectorAdmissionHeld(s) != wantGate {
+			if j.publications != publications || j.withdrawals != withdrawals || j.revision != revision || endpoint.closes != closes || native.Calls != 0 || connectorAdmissionHeld(s) != wantGate {
 				t.Fatal("refused health read caused effects")
 			}
 			if mode == "unknown effect" && !s.root.rootState().Unknown() {
@@ -424,7 +424,7 @@ func TestHealthRejectsMalformedBoundaryAndOptionalConversions(t *testing.T) {
 			healthRefused(t, out, err)
 		})
 	}
-	if j.publications != 1 || j.withdrawals != 0 || j.revision != revision || native.calls != 0 || connectorAdmissionHeld(s) != 0 {
+	if j.publications != 1 || j.withdrawals != 0 || j.revision != revision || native.Calls != 0 || connectorAdmissionHeld(s) != 0 {
 		t.Fatal("malformed health input caused effects")
 	}
 }

@@ -30,6 +30,7 @@ import (
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	claude "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 const taskClaudeSession = "12345678-1234-1234-1234-123456789abc"
@@ -155,8 +156,8 @@ type taskClaudeFixture struct {
 	clock              *computerClockFixture
 	access             *taskClaudeAccess
 	native             *taskClaudeNative
-	inputs             TaskRuntimeInputs
-	ingress            *TaskIngress
+	inputs             taskfixture.TaskRuntimeInputs
+	ingress            *taskfixture.TaskIngress
 	outputs            []string
 	qualificationCalls int
 	qualificationError error
@@ -200,8 +201,8 @@ func (f *taskClaudeFixture) selectInvocation(operation string, resume bool) {
 		final = strings.Replace(taskClaudeFinal, "Retained Claude result", "Retained resumed result", 1)
 	}
 	f.native = &taskClaudeNative{t: t, operation: operation, message: message, resume: resume, scope: processclient.Scope{RuntimeID: "controlled-cli", WorkspaceID: "writer", Root: "/fixture/writer", Cwd: "/fixture/writer", RootIdentity: approval.Workspaces[0].RootIdentity}, frames: []string{taskClaudeInit + taskClaudeDelta, final}}
-	q := claude.Selection{Binding: f.task.taskRuntimeTestAuthority.binding, Scope: task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}, RuntimeID: "controlled-cli", AdmissionID: "authority", SessionID: taskClaudeSession, ReportedModel: "selected-runtime-model", Efforts: []claude.EffortMapping{{Requested: "high", Argument: "high"}}, ExactResume: true}
-	f.inputs = TaskRuntimeInputs{Route: f.task.route, Binding: q.Binding, Authority: f.task.taskRuntimeTestAuthority, Claude: &ClaudeTaskInputs{Selection: q, OperationID: operation, Process: &ClaudeProcessInputs{Issuer: issuer, Preparer: f.native, Reservations: f.native, Clock: f.clock, Recheck: func(_ context.Context, got claude.Selection) (task.Capabilities, error) {
+	q := claude.Selection{Binding: f.task.taskRuntimeTestAuthority.Binding, Scope: task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}, RuntimeID: "controlled-cli", AdmissionID: "authority", SessionID: taskClaudeSession, ReportedModel: "selected-runtime-model", Efforts: []claude.EffortMapping{{Requested: "high", Argument: "high"}}, ExactResume: true}
+	f.inputs = taskfixture.TaskRuntimeInputs{Route: f.task.route, Binding: q.Binding, Authority: f.task.taskRuntimeTestAuthority, Claude: &taskfixture.ClaudeTaskInputs{Selection: q, OperationID: operation, Process: &ClaudeProcessInputs{Issuer: issuer, Preparer: f.native, Reservations: f.native, Clock: f.clock, Recheck: func(_ context.Context, got claude.Selection) (task.Capabilities, error) {
 		f.qualificationCalls++
 		if !reflect.DeepEqual(got, q) {
 			t.Fatal("qualification identity changed")
@@ -229,30 +230,30 @@ func TestTaskClaudeCommonWireDefersLeaseUntilAdmission(t *testing.T) {
 	if f.qualificationCalls != 0 || f.access.calls != 0 {
 		t.Fatal("constructor performed qualification/admission")
 	}
-	resolved := taskWireTestData[wire.TaskResolution](t, p.call("task.resolve", "", "{}"), "TaskResolution")
+	resolved := taskfixture.TaskWireTestData[wire.TaskResolution](t, p.Call("task.resolve", "", "{}"), "TaskResolution")
 	if !resolved.Capabilities.Create || !resolved.Capabilities.Resume || resolved.Capabilities.Continue || resolved.Capabilities.Cancel || f.access.calls != 0 {
 		t.Fatal("unavailable controls or early admission", resolved)
 	}
 	f.clock.now = f.clock.now.Add(time.Hour)
 	admittedAt := f.clock.Now()
-	taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
-	progress := taskWireTestData[wire.TaskObservation](t, p.call("task.observation.read", "", `{"dispatchId":"create-1","includeResult":true}`), "TaskObservation")
+	taskfixture.TaskWireTestData[wire.TaskMutation](t, p.Call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
+	progress := taskfixture.TaskWireTestData[wire.TaskObservation](t, p.Call("task.observation.read", "", `{"dispatchId":"create-1","includeResult":true}`), "TaskObservation")
 	if progress.Retained || progress.Lifecycle != "running" || len(progress.Events) != 1 || progress.Events[0].Kind != "provider_started" || !reflect.DeepEqual(f.outputs, []string{"Useful partial"}) || f.native.reads != 1 || !f.native.deadline.Equal(admittedAt.Add(authority.OrdinaryExecutionLifetime)) {
 		t.Fatal("output or lease ordering", progress, f.outputs, f.native.deadline)
 	}
-	taskWireTestData[wire.TaskStatus](t, p.call("task.observe", "", "{}"), "TaskStatus")
-	result := taskWireTestData[wire.TaskDispatch](t, p.call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
+	taskfixture.TaskWireTestData[wire.TaskStatus](t, p.Call("task.observe", "", "{}"), "TaskStatus")
+	result := taskfixture.TaskWireTestData[wire.TaskDispatch](t, p.Call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
 	if !result.Retained || result.Text != "Retained Claude result" || result.Delivery != "not_observed" || result.Reference.SessionId == nil || *result.Reference.SessionId != taskClaudeSession {
 		t.Fatal("provider report not retained", result)
 	}
 	// Re-reading after lease expiry serves durable Task state without reminting.
 	calls, reads := f.access.calls, f.native.reads
 	f.clock.now = f.clock.now.Add(time.Hour)
-	again := taskWireTestData[wire.TaskDispatch](t, p.call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
+	again := taskfixture.TaskWireTestData[wire.TaskDispatch](t, p.Call("task.result", "", `{"dispatchId":"create-1"}`), "TaskDispatch")
 	if !reflect.DeepEqual(again, result) || calls != f.access.calls || reads != f.native.reads || f.native.starts != 1 || f.native.reservations != 1 || f.native.prepares != 1 {
 		t.Fatal("retained result re-executed")
 	}
-	frames, _ := json.Marshal(p.frames)
+	frames, _ := json.Marshal(p.Frames)
 	if strings.Contains(string(frames), "PRIVATE_REASONING") {
 		t.Fatal("private reasoning disclosed")
 	}
@@ -278,10 +279,10 @@ func TestTaskClaudeCommonWireUnknownNeverReconstructs(t *testing.T) {
 			case "expiry-before-spawn":
 				f.native.beforeSpawn = func() { f.clock.now = f.clock.now.Add(authority.OrdinaryExecutionLifetime) }
 			}
-			r := p.call("task.create", "create-1", `{"message":"initial"}`)
+			r := p.Call("task.create", "create-1", `{"message":"initial"}`)
 			if mode == "cleanup" {
-				taskWireTestData[wire.TaskMutation](t, r, "TaskMutation")
-				r = p.call("task.observe", "", "{}")
+				taskfixture.TaskWireTestData[wire.TaskMutation](t, r, "TaskMutation")
+				r = p.Call("task.observe", "", "{}")
 			}
 			if r.Result == nil || r.Result.Status == "ok" {
 				t.Fatal("fault became known", r)
@@ -290,11 +291,11 @@ func TestTaskClaudeCommonWireUnknownNeverReconstructs(t *testing.T) {
 			f.access.fail = false
 			f.clock.now = f.clock.now.Add(time.Hour)
 			for _, id := range []string{"create-1", "replacement-2"} {
-				r = p.call("task.create", id, `{"message":"initial"}`)
+				r = p.Call("task.create", id, `{"message":"initial"}`)
 				if mode == "cleanup" && id == "create-1" {
 					// Start was acknowledged before the later observation failed.
 					// Exact replay may return that historical receipt without effect.
-					prior := taskWireTestData[wire.TaskMutation](t, r, "TaskMutation")
+					prior := taskfixture.TaskWireTestData[wire.TaskMutation](t, r, "TaskMutation")
 					if prior.Receipt.State != "known" || prior.Receipt.Lifecycle == nil || *prior.Receipt.Lifecycle != "running" || prior.Receipt.Result != "" {
 						t.Fatal("historical start became a terminal result", prior)
 					}
@@ -339,9 +340,9 @@ func TestTaskClaudeMissingQualificationCannotReachComputer(t *testing.T) {
 			case "revoked-after-admission":
 				qualify := process.Recheck
 				process.Recheck = func(ctx context.Context, q claude.Selection) (task.Capabilities, error) {
-					f.task.journal.mu.Lock()
-					admitted := f.task.journal.snapshot != nil
-					f.task.journal.mu.Unlock()
+					f.task.journal.Mu.Lock()
+					admitted := f.task.journal.Snapshot != nil
+					f.task.journal.Mu.Unlock()
 					if admitted {
 						return task.Capabilities{}, task.ErrUnavailable
 					}
@@ -354,7 +355,7 @@ func TestTaskClaudeMissingQualificationCannotReachComputer(t *testing.T) {
 					t.Fatal("lazy composition qualified", err)
 				}
 				p := taskWireTestConnect(t, ingress)
-				r := p.call("task.create", "create-1", `{"message":"initial"}`)
+				r := p.Call("task.create", "create-1", `{"message":"initial"}`)
 				if r.Result == nil || r.Result.Status == "ok" {
 					t.Fatal("missing qualification enabled dispatch", r)
 				}
@@ -385,7 +386,7 @@ func (h ClaudeProcessInputs) Provider(selected claude.Selection, operation strin
 
 // newTaskClaudeProvider builds the deferred provider over the operation's own
 // native host. Its reservation is explicit, so no route is read.
-func newTaskClaudeProvider(in *ClaudeTaskInputs) (*claude.Provider, error) {
+func newTaskClaudeProvider(in *taskfixture.ClaudeTaskInputs) (*claude.Provider, error) {
 	provider, err := in.Process.Provider(in.Selection, in.OperationID, nil)
 	concrete, _ := provider.(*claude.Provider)
 	return concrete, err
@@ -545,7 +546,7 @@ func TestTaskClaudeForeignAuthorityLeaseIsUnknownBeforePreparation(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := taskWireTestConnect(t, ingress).call("task.create", "create-1", `{"message":"initial"}`)
+	r := taskWireTestConnect(t, ingress).Call("task.create", "create-1", `{"message":"initial"}`)
 	if r.Result == nil || r.Result.Status == "ok" || f.access.calls == 0 || f.native.prepares != 0 || f.native.starts != 0 {
 		t.Fatal("foreign lease prepared an invocation", r)
 	}
@@ -634,7 +635,7 @@ func TestTaskClaudeHostRefusesInOrder(t *testing.T) {
 func TestTaskClaudeOpensOverTheAdmittedLease(t *testing.T) {
 	f := taskClaudeSetup(t)
 	p := taskWireTestConnect(t, f.ingress)
-	taskWireTestData[wire.TaskMutation](t, p.call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
+	taskfixture.TaskWireTestData[wire.TaskMutation](t, p.Call("task.create", "create-1", `{"message":"initial"}`), "TaskMutation")
 	if f.access.calls != 10 || f.native.starts != 1 {
 		t.Fatal("admissions of one operation", f.access.calls)
 	}

@@ -35,7 +35,7 @@ import (
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
-	"github.com/legrch/farol/tests/support/files"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // ComputerForChat takes the actual admitted handle's published facade and the
@@ -71,37 +71,6 @@ type computerClockFixture struct{ now time.Time }
 
 func (c *computerClockFixture) Now() time.Time { return c.now }
 
-type computerWorkspaceFixture struct {
-	files.Unasked
-	calls int
-	after func()
-}
-
-func (w *computerWorkspaceFixture) Read(context.Context, computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
-	w.calls++
-	if w.after != nil {
-		w.after()
-	}
-	return &computerstore.ReadResponse{Text: "test", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
-}
-
-func (w *computerWorkspaceFixture) List(_ context.Context, in computerstore.ListRequest) (*computerstore.ListResponse, error) {
-	w.calls++
-	if w.after != nil {
-		w.after()
-	}
-	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}, nil
-}
-
-// Preserve the same injected authority-change hook for discovery inspection.
-func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
-	out, err := w.List(ctx, r)
-	if err != nil {
-		return nil, err
-	}
-	return out.Binding, nil
-}
-
 // typedCalls are the calls a composed root opens on the typed contract.
 func typedCalls() workspacerpc.Typed {
 	typed, err := TypedCalls()
@@ -111,17 +80,13 @@ func typedCalls() workspacerpc.Typed {
 	return typed
 }
 
-// testWitness is the live root identity a port double reports for every
-// open, so one operation's phases agree on a single physical tree.
-var testWitness = port.Root{Path: "/work", Device: "1", Inode: "2"}
-
 // Composition refuses a missing concrete owner with the one unavailable
 // refusal, never with another owner's failure.
 func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 	store, native := &accessrepo.Store{}, &filesystem.Workspace{}
 	chat, task := &chatct.Current{}, &taskct.Contract{}
 	peer := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
-	service, doubles := &chatlifecycle.Service{}, &computerWorkspaceFixture{}
+	service, doubles := &chatlifecycle.Service{}, &workspacefixture.Workspace{}
 	routes := map[string]func() (bool, error){
 		"chat store": func() (bool, error) {
 			out, err := ComputerForChat(nil, chat, executionsvc.Ceiling{}, native)

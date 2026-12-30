@@ -38,6 +38,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 // chatRoot is the scripted physical root that the journal and the results share.
@@ -407,7 +408,7 @@ func (f *chatComputerFixture) count(kind string) int {
 }
 
 // chatComputerWireConnect shares Chat with the read intents and serves both.
-func chatComputerWireConnect(t *testing.T, f *chatComputerFixture, computer *ComputerIngress) *taskWireTestPeer {
+func chatComputerWireConnect(t *testing.T, f *chatComputerFixture, computer *ComputerIngress) *taskfixture.TaskWireTestPeer {
 	t.Helper()
 	if err := shareChat(f.ingress, computer); err != nil {
 		t.Fatal(err)
@@ -415,7 +416,7 @@ func chatComputerWireConnect(t *testing.T, f *chatComputerFixture, computer *Com
 	return chatComputerWireServe(t, f, computer)
 }
 
-func chatComputerWireServe(t *testing.T, f *chatComputerFixture, computer *ComputerIngress) *taskWireTestPeer {
+func chatComputerWireServe(t *testing.T, f *chatComputerFixture, computer *ComputerIngress) *taskfixture.TaskWireTestPeer {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	browser, err := container.BrowserExchange(ctx, f.ingress.Peer())
@@ -452,8 +453,8 @@ func chatComputerWireServe(t *testing.T, f *chatComputerFixture, computer *Compu
 			t.Error("CPU chat/computer server did not close")
 		}
 	})
-	p := &taskWireTestPeer{t: t, in: send, out: receive, scope: f.ingress.Peer()}
-	r := p.call("core.handshake", "", `{"protocolMajor":2,"protocolMinor":0,"buildId":"chat-computer","profileId":"profile"}`)
+	p := &taskfixture.TaskWireTestPeer{T: t, In: send, Out: receive, Scope: f.ingress.Peer()}
+	r := p.Call("core.handshake", "", `{"protocolMajor":2,"protocolMinor":0,"buildId":"chat-computer","profileId":"profile"}`)
 	if r.Result == nil || r.Result.Status != "ok" {
 		t.Fatal(r)
 	}

@@ -97,7 +97,7 @@ func TestTaskSurfaceSelectionWaitAllowsReadAndClosePreventsPublication(t *testin
 			t.Error("closed selection did not finish")
 		}
 		// The selection goroutine has reported, so the address map is quiescent.
-		if len(s.handles) != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
+		if len(s.handles) != 1 || f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 1 {
 			t.Error("late selection published a handle or another provider effect")
 		}
 	})
@@ -148,7 +148,7 @@ func TestTaskSurfaceForeignHandleAndMethodIdentityCannotQualifyProvider(t *testi
 			t.Fatal("foreign handle/method acquired provider authority")
 		}
 	}
-	if f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
+	if f.task.Pipe.Launches.Load() != 0 || f.task.Store.Snapshot != nil {
 		t.Fatal("invalid address/effect reached qualification or admission")
 	}
 }

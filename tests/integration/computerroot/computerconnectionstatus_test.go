@@ -26,7 +26,7 @@ func TestConnectorSocketRegistersBoundReadOnlyVerificationObservation(t *testing
 	query := wire.ComputerConnectorVerificationQuery{Binding: opened.Endpoint.Binding}
 	for range 3 {
 		out, err := verificationInvoke(t, method, query)
-		if observed := verificationState(t, out, err); observed.Binding != opened.Endpoint.Binding || native.calls != 0 {
+		if observed := verificationState(t, out, err); observed.Binding != opened.Endpoint.Binding || native.Calls != 0 {
 			t.Fatal("status performed List or answered another binding")
 		}
 	}
@@ -67,7 +67,7 @@ func TestConnectorSocketObservationRechecksCurrentAuthority(t *testing.T) {
 			if err == nil && out != nil && out.Status == "ok" {
 				t.Fatal("invalid current authority disclosed observation")
 			}
-			if native.calls != 0 {
+			if native.Calls != 0 {
 				t.Fatal("observation invoked native List")
 			}
 		})

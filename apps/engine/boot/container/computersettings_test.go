@@ -12,10 +12,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -30,7 +28,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/farol/tests/support/files"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // Real root/application/contract with controlled authority and native ports.
@@ -49,46 +47,14 @@ func (s *settingsStoreFixture) WithOwnerApproval(ctx context.Context, inspect fu
 	return err
 }
 
-type settingsNativeFixture struct {
-	files.Unasked
-	calls    int
-	writable bool
-	after    func()
-}
-
-func (*settingsNativeFixture) Read(context.Context, computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
-	return nil, errors.New("unexpected read")
-}
-
-func (n *settingsNativeFixture) List(_ context.Context, request computerstore.ListRequest) (*computerstore.ListResponse, error) {
-	n.calls++
-	if n.after != nil {
-		n.after()
-	}
-	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{Root: request.Workspace.Root, ApprovedRoot: request.Workspace.ApprovedRoot, RelativePath: request.RelativePath, Physical: testWitness, ApprovedPhysical: testWitness}, Entries: []string{"note.md", "folder/"}}, nil
-}
-
-// The inspection of a root also reads its Git layout; this folder has none.
-func (n *settingsNativeFixture) GitMetadata(context.Context, port.Root, bool) (*authority.GitMetadata, error) {
-	return nil, nil
-}
-
-func (n *settingsNativeFixture) Inspect(_ context.Context, request computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
-	n.calls++
-	if n.after != nil {
-		n.after()
-	}
-	return &computerstore.DirectoryBinding{Root: request.Workspace.Root, ApprovedRoot: request.Workspace.ApprovedRoot, RelativePath: request.RelativePath, Physical: testWitness, ApprovedPhysical: testWitness, WritableByOthers: n.writable}, nil
-}
-
-func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *settingsNativeFixture, wire.ComputerSettingsListRequest) {
+func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *workspacefixture.Settings, wire.ComputerSettingsListRequest) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
 		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
 	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repository: accessrepo.New(), approval: a.Clone(), clock: clock, revision: 4}}
-	native := &settingsNativeFixture{}
+	native := &workspacefixture.Settings{}
 	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
 	root := withKnown(withClaims(&ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}), publication, a.Clone())
 	if _, err := root.rootState().Withdraw(); err != nil {
@@ -150,7 +116,7 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	chat := newChatComputerFixture(t)
-	ingress, err := newComputerIngress(store, chat.service, &computerWorkspaceFixture{}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, "owner-desktop", writtenComputer)
+	ingress, err := newComputerIngress(store, chat.service, &workspacefixture.Workspace{}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, "owner-desktop", writtenComputer)
 	if err != nil {
 		t.Fatal(err)
 	}

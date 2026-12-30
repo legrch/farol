@@ -14,10 +14,11 @@ import (
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 type taskReadVerifier struct {
-	pipe  *taskIngressTestPipe
+	pipe  *taskfixture.TaskIngressTestPipe
 	calls atomic.Int32
 	hook  func(context.Context) error
 }
@@ -82,12 +83,12 @@ func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 	if err := publishTaskReadMetadata(t, p, &p.metadata, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"}); err != nil {
 		t.Fatal(err)
 	}
-	f := &taskReadSourceFixture{publication: p, verifier: &taskReadVerifier{pipe: p.f.task.pipe}}
+	f := &taskReadSourceFixture{publication: p, verifier: &taskReadVerifier{pipe: p.f.task.Pipe}}
 	f.chatRevision, f.chatEntries = p.f.chat.journal.revision, len(p.f.chat.journal.entries)
-	f.clock.Store(p.f.task.pipe.selection.GrantedAt.Add(time.Minute).UnixNano())
+	f.clock.Store(p.f.task.Pipe.Selection.GrantedAt.Add(time.Minute).UnixNano())
 	// The scripted boundary accepts only the identity the scratch owner reports.
-	p.f.task.pipe.selection.ScratchDevice, p.f.task.pipe.selection.ScratchInode = 7, 4
-	f.input = PublishedCodexReadSource{Current: p.ingress, HostID: p.f.task.pipe.selection.Binding.HostID, ScratchRoot: p.f.task.pipe.selection.ScratchRoot, ScratchDevice: 7, ScratchInode: 4, Verifier: f.verifier, Now: func() time.Time {
+	p.f.task.Pipe.Selection.ScratchDevice, p.f.task.Pipe.Selection.ScratchInode = 7, 4
+	f.input = PublishedCodexReadSource{Current: p.ingress, HostID: p.f.task.Pipe.Selection.Binding.HostID, ScratchRoot: p.f.task.Pipe.Selection.ScratchRoot, ScratchDevice: 7, ScratchInode: 4, Verifier: f.verifier, Now: func() time.Time {
 		f.clocks.Add(1)
 		return time.Unix(0, f.clock.Load()).UTC()
 	}}
@@ -101,7 +102,7 @@ func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 		return client, err
 	}
 	// Script an already stored completed turn; no Create/Continue establishes it.
-	p.f.task.pipe.turns = []taskIngressTestTurn{{ID: "turn-1", Status: "completed"}}
+	p.f.task.Pipe.Turns = []taskfixture.TaskIngressTestTurn{{ID: "turn-1", Status: "completed"}}
 	return f
 }
 

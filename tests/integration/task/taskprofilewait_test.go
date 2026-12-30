@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T) {
@@ -55,7 +56,7 @@ func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T)
 	}
 	g := f.selectTurn(t, 1)
 	route = f.route(t, f.input.Scope)
-	_, _ = g.Create(ctx, "create", TaskIngressCreateRequest{Message: "do not send after the parent ended during Task wait"})
+	_, _ = g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "do not send after the parent ended during Task wait"})
 	select {
 	case err := <-monitorDone:
 		if err != nil {
@@ -64,15 +65,15 @@ func TestTaskProfileParentWithdrawalDuringTaskGateWaitPreventsSend(t *testing.T)
 	case <-time.After(3 * time.Second):
 		t.Fatal("controlled gate monitor did not finish")
 	}
-	if f.task.pipe.count("thread/start") != 0 || f.task.pipe.count("turn/start") != 0 {
-		t.Fatalf("parent withdrawn during Task gate wait still dispatched: thread=%d turn=%d", f.task.pipe.count("thread/start"), f.task.pipe.count("turn/start"))
+	if f.task.Pipe.Count("thread/start") != 0 || f.task.Pipe.Count("turn/start") != 0 {
+		t.Fatalf("parent withdrawn during Task gate wait still dispatched: thread=%d turn=%d", f.task.Pipe.Count("thread/start"), f.task.Pipe.Count("turn/start"))
 	}
-	op, err := f.task.store.Lookup(ctx, "create")
+	op, err := f.task.Store.Lookup(ctx, "create")
 	if err != nil || op == nil || op.Settled || op.Receipt.State != task.Uncertain {
 		t.Fatal("original pending uncertainty was lost", op, err)
 	}
-	_, _ = g.Create(ctx, "fresh-id", TaskIngressCreateRequest{Message: "no replacement"})
-	if f.task.pipe.count("thread/start") != 0 || f.task.pipe.launches.Load() != 1 {
+	_, _ = g.Create(ctx, "fresh-id", taskfixture.TaskIngressCreateRequest{Message: "no replacement"})
+	if f.task.Pipe.Count("thread/start") != 0 || f.task.Pipe.Launches.Load() != 1 {
 		t.Fatal("withdrawn original operation retried or client replaced")
 	}
 }
@@ -85,7 +86,7 @@ func TestTaskProfileFinalRouteCheckDoesNotWaitForTheHeldTaskGate(t *testing.T) {
 		t.Run(cut, func(t *testing.T) {
 			f := taskProfileTestSetup(t, false)
 			ctx := context.Background()
-			order := &taskProfileOrder{AdmissionJournal: f.task.store, Authority: f.task.authority, t: t, free: func() bool { return true }}
+			order := &taskProfileOrder{AdmissionJournal: f.task.Store, Authority: f.task.Authority, t: t, free: func() bool { return true }}
 			f.input.Authority = order
 			factory := f.profile.clients.New
 			var armed atomic.Bool
@@ -120,14 +121,14 @@ func TestTaskProfileFinalRouteCheckDoesNotWaitForTheHeldTaskGate(t *testing.T) {
 					if cut == "parent" {
 						err = errors.Join(err, f.chat.end(f.parent))
 					} else {
-						f.task.store.unreadable.Store(true)
+						f.task.Store.Broken.Store(true)
 					}
-					sent <- f.task.pipe.count("thread/start")
+					sent <- f.task.Pipe.Count("thread/start")
 					close(release)
 					monitorDone <- errors.Join(err, <-holderDone)
 				}()
 			}
-			_, _ = g.Create(ctx, "create", TaskIngressCreateRequest{Message: "one write at most"})
+			_, _ = g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "one write at most"})
 			select {
 			case err := <-monitorDone:
 				if err != nil {
@@ -137,14 +138,14 @@ func TestTaskProfileFinalRouteCheckDoesNotWaitForTheHeldTaskGate(t *testing.T) {
 				t.Fatal("controlled gate monitor did not finish")
 			}
 			before := <-sent
-			if f.task.pipe.count("thread/start") != before || f.task.pipe.count("turn/start") != 0 {
-				t.Fatal("write after the withdrawal", before, f.task.pipe.count("thread/start"), f.task.pipe.count("turn/start"))
+			if f.task.Pipe.Count("thread/start") != before || f.task.Pipe.Count("turn/start") != 0 {
+				t.Fatal("write after the withdrawal", before, f.task.Pipe.Count("thread/start"), f.task.Pipe.Count("turn/start"))
 			}
 			if <-waited || before != 1 {
 				t.Fatal("final route check waited for the Task gate", before)
 			}
-			f.task.store.unreadable.Store(false)
-			op, err := f.task.store.Lookup(ctx, "create")
+			f.task.Store.Broken.Store(false)
+			op, err := f.task.Store.Lookup(ctx, "create")
 			if err != nil || op == nil || op.Settled || op.Receipt.State != task.Uncertain {
 				t.Fatal("original pending uncertainty was lost", op, err)
 			}
@@ -158,7 +159,7 @@ func taskProfileRouteCheckOrWrite(f *taskProfileTestFixture) (bool, error) {
 	deadline := time.Now().Add(2 * time.Second)
 	buffer := make([]byte, 1<<20)
 	for time.Now().Before(deadline) {
-		if f.task.pipe.count("thread/start") != 0 {
+		if f.task.Pipe.Count("thread/start") != 0 {
 			return false, nil
 		}
 		for _, stack := range strings.Split(string(buffer[:runtime.Stack(buffer, true)]), "\n\n") {

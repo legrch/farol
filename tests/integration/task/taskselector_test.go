@@ -23,9 +23,10 @@ import (
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
-func taskSelectorSetup(t *testing.T, drop bool) (*TaskSelector, *taskProfileTestFixture, *wire.TaskHandle, *TaskIngress) {
+func taskSelectorSetup(t *testing.T, drop bool) (*TaskSelector, *taskProfileTestFixture, *wire.TaskHandle, *taskfixture.TaskIngress) {
 	t.Helper()
 	f := taskProfileTestSetup(t, drop)
 	surface, err := NewTaskSurface(f.profile)
@@ -49,18 +50,18 @@ func TestTaskSelectorIndependentIdentityAndExactCompletedFollowup(t *testing.T) 
 	ctx := context.Background()
 	first := s.turn(t, h.HandleId).Scope
 	chat := f.parent.Binding
-	if first.OwnerID != f.profile.owner || first.TaskEpoch != 1 || first.SessionID == chat.SessionID || first.TaskID == chat.TaskID || first.ParticipantID == chat.ParticipantID || first.TurnID == chat.TurnID || f.task.store.snapshot != nil || f.task.pipe.launches.Load() != 0 {
+	if first.OwnerID != f.profile.owner || first.TaskEpoch != 1 || first.SessionID == chat.SessionID || first.TaskID == chat.TaskID || first.ParticipantID == chat.ParticipantID || first.TurnID == chat.TurnID || f.task.Store.Snapshot != nil || f.task.Pipe.Launches.Load() != 0 {
 		t.Fatal("coding scope reused Chat authority or selected provider", first)
 	}
-	created, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "independent coding task"})
+	created, err := g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "independent coding task"})
 	if err != nil || created.Receipt.State != controlct.Known {
 		t.Fatal(created, err)
 	}
-	f.task.pipe.complete("turn-1")
+	f.task.Pipe.Complete("turn-1")
 	if _, err := g.Observe(ctx); err != nil {
 		t.Fatal(err)
 	}
-	before, err := f.task.store.Read(ctx, first.TaskID)
+	before, err := f.task.Store.Read(ctx, first.TaskID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,23 +73,23 @@ func TestTaskSelectorIndependentIdentityAndExactCompletedFollowup(t *testing.T) 
 	if first.OwnerID != second.OwnerID || first.SessionID != second.SessionID || first.TaskID != second.TaskID || first.ParticipantID != second.ParticipantID || second.TaskEpoch != 2 || first.TurnID == second.TurnID || next.HandleId == h.HandleId || len(f.profile.ownedClients()) != 1 {
 		t.Fatal("follow-up changed original identity/lifetime", second)
 	}
-	after, err := f.task.store.Read(ctx, first.TaskID)
+	after, err := f.task.Store.Read(ctx, first.TaskID)
 	if err != nil || *before != *after || after.Task.Admission.State != task.AdmissionClosed {
 		t.Fatal("selection published admission", after, err)
 	}
 	g2 := s.surface.handles[next.HandleId]
-	followed, err := g2.Continue(ctx, "follow", TaskIngressContinueRequest{DispatchID: "create", Message: "same exact provider thread"})
+	followed, err := g2.Continue(ctx, "follow", taskfixture.TaskIngressContinueRequest{DispatchID: "create", Message: "same exact provider thread"})
 	if err != nil || followed.Receipt.Reference.ThreadID != created.Receipt.Reference.ThreadID || followed.Receipt.Reference.TurnID != "turn-2" {
 		t.Fatal(followed, err)
 	}
-	retained, err := g2.Result(ctx, TaskIngressDispatchRequest{DispatchID: "create"})
+	retained, err := g2.Result(ctx, taskfixture.TaskIngressDispatchRequest{DispatchID: "create"})
 	if err != nil || !retained.Retained || retained.Text != "retained turn-1" {
 		t.Fatal(retained, err)
 	}
 	if retry, err := s.ContinueCodex(ctx, *h, "create", f.input.ChatHandle); err == nil || retry != nil {
 		t.Fatal("old selected scope advanced again")
 	}
-	if f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 2 || f.task.pipe.launches.Load() != 1 {
+	if f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 2 || f.task.Pipe.Launches.Load() != 1 {
 		t.Fatal("selector substituted a provider lifetime")
 	}
 }
@@ -98,11 +99,11 @@ func TestTaskSelectorRefusesActiveUnknownAndForeignDispatch(t *testing.T) {
 		t.Run(cut, func(t *testing.T) {
 			s, f, h, g := taskSelectorSetup(t, cut == "unknown")
 			ctx := context.Background()
-			if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "one original task"}); err != nil {
+			if _, err := g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "one original task"}); err != nil {
 				t.Fatal(err)
 			}
 			if cut != "active" && cut != "unknown" {
-				f.task.pipe.complete("turn-1")
+				f.task.Pipe.Complete("turn-1")
 				if _, err := g.Observe(ctx); err != nil {
 					t.Fatal(err)
 				}
@@ -118,13 +119,13 @@ func TestTaskSelectorRefusesActiveUnknownAndForeignDispatch(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "host-changed":
-				f.task.authority.errorRead = task.ErrIdentity
+				f.task.Authority.ErrorRead = task.ErrIdentity
 			}
 			routes, owners := f.profile.retained().Routes, f.profile.retained().Tasks
 			if next, err := s.ContinueCodex(ctx, prior, dispatch, f.input.ChatHandle); err == nil || next != nil {
 				t.Fatal("unqualified scope was advanced", next, err)
 			}
-			if f.profile.retained().Routes != routes || f.profile.retained().Tasks != owners || len(s.surface.handles) != 1 || f.task.pipe.launches.Load() != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 1 {
+			if f.profile.retained().Routes != routes || f.profile.retained().Tasks != owners || len(s.surface.handles) != 1 || f.task.Pipe.Launches.Load() != 1 || f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 1 {
 				t.Fatal("refused selection created another route/owner/provider effect")
 			}
 		})
@@ -134,10 +135,10 @@ func TestTaskSelectorRefusesActiveUnknownAndForeignDispatch(t *testing.T) {
 func TestTaskSelectorConcurrentFollowupPublishesOnlyOneAddress(t *testing.T) {
 	s, f, h, g := taskSelectorSetup(t, false)
 	ctx := context.Background()
-	if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "completed task"}); err != nil {
+	if _, err := g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "completed task"}); err != nil {
 		t.Fatal(err)
 	}
-	f.task.pipe.complete("turn-1")
+	f.task.Pipe.Complete("turn-1")
 	if _, err := g.Observe(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +162,7 @@ func TestTaskSelectorConcurrentFollowupPublishesOnlyOneAddress(t *testing.T) {
 			count++
 		}
 	}
-	if count != 1 || len(s.surface.handles) != 2 || f.profile.retained().Routes != 2 || f.task.pipe.count("turn/start") != 1 {
+	if count != 1 || len(s.surface.handles) != 2 || f.profile.retained().Routes != 2 || f.task.Pipe.Count("turn/start") != 1 {
 		t.Fatal("concurrent selection duplicated a facade or started a turn")
 	}
 }
@@ -206,7 +207,7 @@ func taskSelectorCompleted(t *testing.T, mode string) (*TaskSelector, *taskProfi
 	t.Helper()
 	f := taskProfileTestSetup(t, false)
 	ctx := context.Background()
-	journal := &taskSelectorShiftJournal{AdmissionJournal: f.task.store, mode: mode}
+	journal := &taskSelectorShiftJournal{AdmissionJournal: f.task.Store, mode: mode}
 	f.profile.journal.Journal = journal
 	surface, err := NewTaskSurface(f.profile)
 	if err != nil {
@@ -222,10 +223,10 @@ func taskSelectorCompleted(t *testing.T, mode string) (*TaskSelector, *taskProfi
 		t.Fatal(err)
 	}
 	g := surface.handles[h.HandleId]
-	if _, err := g.Create(ctx, "create", TaskIngressCreateRequest{Message: "completed task"}); err != nil {
+	if _, err := g.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "completed task"}); err != nil {
 		t.Fatal(err)
 	}
-	f.task.pipe.complete("turn-1")
+	f.task.Pipe.Complete("turn-1")
 	if _, err := g.Observe(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +241,7 @@ func taskSelectorShifted(t *testing.T, mode string) (*TaskSelector, *taskProfile
 	ctx, in := context.Background(), f.input
 	journal.armed = true
 	next, err := s.ContinueCodex(ctx, *h, "create", in.ChatHandle)
-	var failure *TaskRuntimeFailure
+	var failure *taskfixture.TaskRuntimeFailure
 	if next != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OUTCOME_UNKNOWN" || journal.reads != 2 {
 		t.Fatal("moved state published a follow-up", next, err, journal.reads)
 	}
@@ -253,7 +254,7 @@ func taskSelectorShifted(t *testing.T, mode string) (*TaskSelector, *taskProfile
 
 // taskSelectorReselect advances the original address, which the failed
 // follow-up did not consume, and then does.
-func taskSelectorReselect(t *testing.T, s *TaskSelector, f *taskProfileTestFixture, h *wire.TaskHandle) *TaskIngress {
+func taskSelectorReselect(t *testing.T, s *TaskSelector, f *taskProfileTestFixture, h *wire.TaskHandle) *taskfixture.TaskIngress {
 	t.Helper()
 	ctx := context.Background()
 	next, err := s.ContinueCodex(ctx, *h, "create", f.input.ChatHandle)
@@ -272,12 +273,12 @@ func taskSelectorReselect(t *testing.T, s *TaskSelector, f *taskProfileTestFixtu
 func TestTaskSelectorFollowupOverAChangedJournalMaySelectAgain(t *testing.T) {
 	s, f, h := taskSelectorShifted(t, "changed")
 	g := taskSelectorReselect(t, s, f, h)
-	followed, err := g.Continue(context.Background(), "follow", TaskIngressContinueRequest{DispatchID: "create", Message: "reselected follow-up"})
+	followed, err := g.Continue(context.Background(), "follow", taskfixture.TaskIngressContinueRequest{DispatchID: "create", Message: "reselected follow-up"})
 	if err != nil || followed.Receipt.State != controlct.Known || followed.Receipt.Reference.ThreadID != "thread-exact" || followed.Receipt.Reference.TurnID != "turn-2" {
 		t.Fatal("reselected address is unusable", followed, err)
 	}
-	if f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 2 {
-		t.Fatal("reselected follow-up did not send exactly once", f.task.pipe.methods())
+	if f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 2 {
+		t.Fatal("reselected follow-up did not send exactly once", f.task.Pipe.Methods())
 	}
 }
 
@@ -287,14 +288,14 @@ func TestTaskSelectorFollowupOverAChangedJournalMaySelectAgain(t *testing.T) {
 func TestTaskSelectorFollowupOverAnUnreadableJournalRefusesTheNextAddress(t *testing.T) {
 	s, f, h := taskSelectorShifted(t, "unreadable")
 	facades := len(s.surface.handles)
-	before, routes, clients := f.task.pipe.methods(), f.profile.retained().Routes, len(f.profile.ownedClients())
+	before, routes, clients := f.task.Pipe.Methods(), f.profile.retained().Routes, len(f.profile.ownedClients())
 	next, err := s.ContinueCodex(context.Background(), *h, "create", f.input.ChatHandle)
 	if next != nil {
 		t.Fatal("address over an unreadable journal", next)
 	}
 	runtimeFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
-	if len(s.surface.handles) != facades || f.profile.retained().Routes != routes || len(f.profile.ownedClients()) != clients || !slices.Equal(before, f.task.pipe.methods()) {
-		t.Fatal("refused follow-up registered or sent something", f.task.pipe.methods())
+	if len(s.surface.handles) != facades || f.profile.retained().Routes != routes || len(f.profile.ownedClients()) != clients || !slices.Equal(before, f.task.Pipe.Methods()) {
+		t.Fatal("refused follow-up registered or sent something", f.task.Pipe.Methods())
 	}
 }
 
@@ -304,14 +305,14 @@ func TestTaskSelectorFollowupOverAKnownUnreadableJournalSelectsNothing(t *testin
 	s, f, h, journal := taskSelectorCompleted(t, "")
 	ctx := context.Background()
 	journal.damaged = true
-	before, routes := f.task.pipe.methods(), f.profile.retained().Routes
+	before, routes := f.task.Pipe.Methods(), f.profile.retained().Routes
 	next, err := s.ContinueCodex(ctx, *h, "create", f.input.ChatHandle)
 	if next != nil {
 		t.Fatal("address over an unreadable journal", next)
 	}
 	runtimeFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
-	if len(s.surface.handles) != 1 || f.profile.retained().Routes != routes || len(f.profile.ownedClients()) != 1 || !slices.Equal(before, f.task.pipe.methods()) {
-		t.Fatal("refused follow-up registered or sent something", f.task.pipe.methods())
+	if len(s.surface.handles) != 1 || f.profile.retained().Routes != routes || len(f.profile.ownedClients()) != 1 || !slices.Equal(before, f.task.Pipe.Methods()) {
+		t.Fatal("refused follow-up registered or sent something", f.task.Pipe.Methods())
 	}
 }
 
@@ -443,7 +444,7 @@ func taskSourceSetup(t *testing.T) (*TaskSelector, *taskProfileTestFixture, Curr
 	}
 	current := &taskSourceTestCurrent{snapshot: snap}
 	input := CurrentCodexTaskSource{Authority: codexclient.SelectionAuthorityOptions{
-		Selected: snap, ReadCurrent: current.read, Verifier: f.task.pipe,
+		Selected: snap, ReadCurrent: current.read, Verifier: f.task.Pipe,
 		Now: func() time.Time { return x.GrantedAt.Add(time.Minute) },
 	}, ChatHandle: f.input.ChatHandle, Parent: f.input.Parent}
 	return selector, f, input, current
@@ -456,15 +457,15 @@ func TestCurrentCodexSourceRetainsAuthorityAcrossSameChatFollowup(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
+	if f.task.Pipe.Launches.Load() != 0 || f.task.Store.Snapshot != nil {
 		t.Fatal("source selection caused an effect")
 	}
 	first := s.surface.handles[h.HandleId]
-	created, err := first.Create(ctx, "create", TaskIngressCreateRequest{Message: "actual current authority"})
+	created, err := first.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "actual current authority"})
 	if err != nil || created.Receipt.State != controlct.Known {
 		t.Fatal(created, err)
 	}
-	f.task.pipe.complete("turn-1")
+	f.task.Pipe.Complete("turn-1")
 	if _, err := first.Observe(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -484,14 +485,14 @@ func TestCurrentCodexSourceRetainsAuthorityAcrossSameChatFollowup(t *testing.T) 
 		t.Fatal("follow-up replaced grant authority or retained stale parent peer")
 	}
 	second := s.surface.handles[next.HandleId]
-	continued, err := second.Continue(ctx, "follow", TaskIngressContinueRequest{DispatchID: "create", Message: "same coding thread"})
+	continued, err := second.Continue(ctx, "follow", taskfixture.TaskIngressContinueRequest{DispatchID: "create", Message: "same coding thread"})
 	if err != nil || continued.Receipt.State != controlct.Known || continued.Receipt.Reference.ThreadID != created.Receipt.Reference.ThreadID || continued.Receipt.Reference.TurnID != "turn-2" {
 		t.Fatal(continued, err)
 	}
-	if f.task.pipe.launches.Load() != 1 || f.task.pipe.count("thread/start") != 1 || f.task.pipe.count("turn/start") != 2 {
+	if f.task.Pipe.Launches.Load() != 1 || f.task.Pipe.Count("thread/start") != 1 || f.task.Pipe.Count("turn/start") != 2 {
 		t.Fatal("provider lifetime replaced")
 	}
-	prior, err := second.Result(ctx, TaskIngressDispatchRequest{DispatchID: "create"})
+	prior, err := second.Result(ctx, taskfixture.TaskIngressDispatchRequest{DispatchID: "create"})
 	if err != nil || !prior.Retained || prior.Text != "retained turn-1" {
 		t.Fatal(prior, err)
 	}
@@ -517,7 +518,7 @@ func TestCurrentCodexSourceRechecksGrantAndParentAfterProviderWait(t *testing.T)
 			}
 			var catalogues atomic.Int32
 			var cutReached atomic.Bool
-			f.task.pipe.notifications = func(req taskIngressTestRPC) [][]byte {
+			f.task.Pipe.Notifications = func(req taskfixture.TaskIngressTestRPC) [][]byte {
 				if req.Method == "model/list" && catalogues.Add(1) == 2 {
 					if cut == "settings" {
 						current.withdraw()
@@ -528,8 +529,8 @@ func TestCurrentCodexSourceRechecksGrantAndParentAfterProviderWait(t *testing.T)
 				}
 				return nil
 			}
-			out, err := s.surface.handles[h.HandleId].Create(ctx, "create", TaskIngressCreateRequest{Message: "must not send after withdrawal"})
-			if !cutReached.Load() || (err == nil && out != nil && out.Receipt.State == controlct.Known) || f.task.pipe.count("thread/start") != 0 || f.task.pipe.count("turn/start") != 0 {
+			out, err := s.surface.handles[h.HandleId].Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "must not send after withdrawal"})
+			if !cutReached.Load() || (err == nil && out != nil && out.Receipt.State == controlct.Known) || f.task.Pipe.Count("thread/start") != 0 || f.task.Pipe.Count("turn/start") != 0 {
 				t.Fatal("withdrawn current source sent", out, err, catalogues.Load())
 			}
 		})
@@ -542,7 +543,7 @@ func TestCurrentCodexSourceMissingWitnessCannotSelectOwner(t *testing.T) {
 	if h, err := s.BeginCurrentCodex(context.Background(), input); err == nil || h != nil {
 		t.Fatal("missing handoff witness selected")
 	}
-	if f.profile.retained().Tasks != 0 || len(s.surface.handles) != 0 || f.task.pipe.launches.Load() != 0 || f.task.store.snapshot != nil {
+	if f.profile.retained().Tasks != 0 || len(s.surface.handles) != 0 || f.task.Pipe.Launches.Load() != 0 || f.task.Store.Snapshot != nil {
 		t.Fatal("unqualified source acquired owner or effect")
 	}
 }

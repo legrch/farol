@@ -53,8 +53,8 @@ type taskPublicationFixture struct {
 func newTaskPublicationFixture(t *testing.T) *taskPublicationFixture {
 	t.Helper()
 	f := taskProfileTestSetup(t, false)
-	f.task.pipe.selection.ApprovalPolicy = "on-request"
-	x := f.task.pipe.selection
+	f.task.Pipe.Selection.ApprovalPolicy = "on-request"
+	x := f.task.Pipe.Selection
 	i, store, _, _ := f.chat.computer(t)
 	store.clock.now = x.GrantedAt.Add(time.Minute)
 	p := &taskPublicationFixture{f: f, ingress: i, store: &taskPublicationStore{chatComputerStore: store}}

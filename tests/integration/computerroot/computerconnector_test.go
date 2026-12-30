@@ -42,6 +42,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/tests/support/mapping"
+	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
 // computerConnector is these composition tests' view of the module connector
@@ -564,7 +565,7 @@ func (e *connectorEndpointFixture) Close(context.Context) error {
 	return err
 }
 
-func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *settingsNativeFixture, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
+func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
 	root, store, native, request := settingsFixture(t)
 	store.PutApproval(store.approval)
@@ -640,7 +641,7 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 		t.Fatal("crossed admission")
 	}
 	route := connectorSlotHandle(t, s).Attachment().Route
-	if value := connectorListFixture(t, endpoint.methods, out); value.Status != "ok" || native.calls != 1 {
+	if value := connectorListFixture(t, endpoint.methods, out); value.Status != "ok" || native.Calls != 1 {
 		t.Fatal("list did not reach selected owner", value)
 	}
 	if _, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Reconnect(context.Background()); err != nil || connectorSlotHandle(t, s).Attachment().Route != route {
@@ -690,8 +691,8 @@ func TestComputerConnectorSurvivesACancelledGuardWait(t *testing.T) {
 			}
 			gate.Unlock()
 			got := connectorGateResultOf(t, "cancelled list", done)
-			if got.err != nil || got.out == nil || got.out.Status != "refused" || (got.out.Code == "WORKSPACE_REQUEST_CANCELLED") == lost || native.calls != 0 {
-				t.Fatal("cancelled list", got.out, got.err, native.calls)
+			if got.err != nil || got.out == nil || got.out.Status != "refused" || (got.out.Code == "WORKSPACE_REQUEST_CANCELLED") == lost || native.Calls != 0 {
+				t.Fatal("cancelled list", got.out, got.err, native.Calls)
 			}
 			if value := connectorListFixture(t, endpoint.methods, out); (value.Status == "ok") == lost {
 				t.Fatal("next list", value)
@@ -710,7 +711,7 @@ func TestComputerConnectorRejectsLateAuthorityAndLostPublication(t *testing.T) {
 			case "during":
 				j.afterAdmit = func() { s.root.rootState().Withdraw() }
 			case "disclosure":
-				native.after = func() { s.root.rootState().Withdraw() }
+				native.After = func() { s.root.rootState().Withdraw() }
 			case "lost":
 				j.lost = true
 			case "foreign":
@@ -972,7 +973,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	// TestAnOperationRefusesAWaiterWhoseContextEndsWithTheServiceRefusal pins
 	// that such a waiter never takes the admission.
 	state := func() string {
-		return fmt.Sprint(endpoint.closes, j.publications, j.withdrawals, native.calls)
+		return fmt.Sprint(endpoint.closes, j.publications, j.withdrawals, native.Calls)
 	}
 	handler := func(method envelope.Method, operation string, body any) func(context.Context) connectorGateResult {
 		return func(ctx context.Context) connectorGateResult {
