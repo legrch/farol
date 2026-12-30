@@ -180,7 +180,7 @@ func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	late, err := s.Watch(ctx, WatchQuery{After: first.Sequence})
-	if err != nil || late.Steps != first.Steps || late.Served.Kind != settings.ServedGranted || late.Served.Publication.Fence != "2" || late.Sequence <= first.Sequence {
+	if err != nil || late.Steps != first.Steps || first.Folders.Identified != 1 || late.Folders != first.Folders || late.Served.Kind != settings.ServedGranted || late.Served.Publication.Fence != "2" || late.Sequence <= first.Sequence {
 		t.Fatalf("after the withdrawal and the publication: %+v %v", late, err)
 	}
 }

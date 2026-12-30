@@ -88,12 +88,16 @@ function setup({
       accessCheck: null,
     }),
   ],
+  identified = 1,
+  exclusions = 0,
   allowed = true,
   pauseReason = null as string | null,
   commands,
   refresh = async () => null,
 }: {
   workspaces?: ReturnType<typeof workspace>[];
+  identified?: number;
+  exclusions?: number;
   allowed?: boolean;
   pauseReason?: string | null;
   commands?: Record<string, unknown>;
@@ -101,6 +105,7 @@ function setup({
 } = {}) {
   const value = settings();
   Object.assign(value.computer, { workspaces, ...commands });
+  const reply = published(value, buildId);
   const snapshot = {
     environment: "preview",
     status: "current",
@@ -109,7 +114,10 @@ function setup({
     destination: { area: "setup", setupStep: "folders" },
     evidence: null,
     intents: {},
-    configuration: published(value),
+    configuration: {
+      ...reply,
+      folderSet: { ...reply.folderSet, identified, exclusions },
+    },
   };
   const facade = {
     getSnapshot: () => snapshot,
@@ -187,25 +195,31 @@ describe("Folders", () => {
       );
     const excluded = (length: number) =>
       Array.from({ length }, (_, index) => `/work/x/${index}`);
-    const text = (workspaces: ReturnType<typeof many>) =>
-      setup({ workspaces }).host.textContent;
+    const text = (
+      workspaces: ReturnType<typeof many>,
+      identified: number,
+      exclusions = 0,
+    ) => setup({ workspaces, identified, exclusions }).host.textContent;
 
-    expect(text(many(32))).not.toContain("Farol can hold");
-    expect(text(many(33))).toContain("Remove one first.");
-    expect(text(many(34))).toContain(
+    expect(text(many(32), 32)).not.toContain("Farol can hold");
+    expect(text(many(33), 33)).toContain("Remove one first.");
+    expect(text(many(34), 34)).toContain(
       "Farol can hold 32 folders and shares none while there are more. Remove 2 first.",
     );
     // A folder without its identity is not part of what is shared.
     expect(
-      text([
-        ...many(32),
-        workspace("legacy", "/work/legacy", { rootIdentity: undefined }),
-      ]),
+      text(
+        [
+          ...many(32),
+          workspace("legacy", "/work/legacy", { rootIdentity: undefined }),
+        ],
+        32,
+      ),
     ).not.toContain("Farol can hold");
-    expect(text(many(2, { excludedPaths: excluded(16) }))).not.toContain(
+    expect(text(many(2, { excludedPaths: excluded(16) }), 2, 32)).not.toContain(
       "Farol can hold",
     );
-    expect(text(many(2, { excludedPaths: excluded(17) }))).toContain(
+    expect(text(many(2, { excludedPaths: excluded(17) }), 2, 34)).toContain(
       "Farol can hold 32 excluded paths in all and shares no folder while there are more.",
     );
   });

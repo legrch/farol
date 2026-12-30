@@ -5,6 +5,7 @@ package access
 import (
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -105,7 +106,8 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	}
 	target := folder(d, req.WorkspaceID)
 	ids := []string{}
-	for _, w := range folders(d) {
+	list := folders(d)
+	for _, w := range list {
 		ids = append(ids, w.Text("workspaceId"))
 	}
 	slices.Sort(ids)
@@ -118,7 +120,7 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	if uncertain(d) {
 		return nil, "unknown"
 	}
-	if req.Commands == "" && commandsReady(d, req) {
+	if req.Commands == "" && commandsReady(d, list, req) {
 		req.Commands = "workspace"
 	}
 	if req.GitHistoryApproved == nil && req.Commands == "workspace" {
@@ -130,11 +132,37 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	return p, ""
 }
 
-func commandsReady(d *document.Object, req Request) bool {
+// FolderSet describes the current publication candidates. Add checks the
+// length of the entire saved list, including folders without an identity.
+type FolderSet struct {
+	Identified, Exclusions, FolderLimit, ExclusionLimit, AddLimit uint32
+	CommandsReady                                                 bool
+}
+
+// Describe includes every saved folder in command consent. Only an
+// addition can inherit consent from the set before the change.
+func Describe(d *document.Object) FolderSet {
+	list := folders(d)
+	set := FolderSet{
+		FolderLimit:    authority.ApprovedWorkspaces,
+		ExclusionLimit: authority.ApprovedExclusions,
+		AddLimit:       authority.ApprovedWorkspaces,
+		CommandsReady:  commandsReady(d, list, Request{}),
+	}
+	for _, w := range list {
+		if w.At("rootIdentity") != nil {
+			set.Identified++
+			set.Exclusions += uint32(len(w.List("excludedPaths")))
+		}
+	}
+	return set
+}
+
+func commandsReady(d *document.Object, list []*document.Object, req Request) bool {
 	if d.Text("computer.commands") != "workspace" || d.Text("computer.filePolicy") != "approved-roots-v1" {
 		return false
 	}
-	for _, w := range folders(d) {
+	for _, w := range list {
 		// Adding a folder starts it without Git. Inherit only what was
 		// ready for every folder before this addition.
 		if req.NewlyAdded && w.Text("workspaceId") == req.WorkspaceID {

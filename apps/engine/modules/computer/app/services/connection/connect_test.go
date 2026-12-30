@@ -83,3 +83,55 @@ func TestAStopWithdrawsTheStartOfASaveAndConnect(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// Every answered row of the former window receipt. A lost reply has no engine result.
+func TestConnectEffects(t *testing.T) {
+	for _, row := range []struct {
+		step                    Step
+		status                  Status
+		credentials, connection string
+	}{
+		{discovery, Refused, "not-started", "not-started"},
+		{stopping, Refused, "not-started", "not-started"},
+		{KeyAdmission, Refused, "not-started", "not-started"},
+		{KeySaved, Refused, "refused", "not-started"},
+		{connectAdmission, Refused, "saved", "not-started"},
+		{connecting, Refused, "saved", "refused"},
+		{savedConnection, Refused, "not-started", "refused"},
+		{repair, Refused, "not-started", "refused"},
+		{savedHealth, Refused, "not-started", "connected"},
+		{health, Refused, "saved", "connected"},
+		{discovery, Unknown, "not-started", "not-started"},
+		{stopping, Unknown, "not-started", "not-started"},
+		{KeyAdmission, Unknown, "not-started", "not-started"},
+		{KeySaved, Unknown, "unknown", "not-started"},
+		{connectAdmission, Unknown, "saved", "not-started"},
+		{connecting, Unknown, "saved", "unknown"},
+		{savedConnection, Unknown, "not-started", "unknown"},
+		{repair, Unknown, "not-started", "unknown"},
+		{savedHealth, Unknown, "not-started", "connected"},
+		{health, Unknown, "saved", "connected"},
+		{Connected, Done, "saved", "connected"},
+		{savedComplete, Done, "not-started", "connected"},
+	} {
+		result := ConnectResult{Step: row.step, Outcome: Outcome{Status: row.status}}
+		effects := result.Effects()
+		key, link := effects.Credentials, effects.Connection
+		want := "cleared"
+		if row.credentials == "not-started" {
+			want = "kept"
+		}
+		if effects.RecoveryDisposition != want {
+			t.Errorf("%s %v recovery: want %s", row.step, row.status, want)
+		}
+		if row.step == KeySaved {
+			result.Recovery = &connector.KeyRecovery{}
+			if result.Effects().RecoveryDisposition != "held" {
+				t.Errorf("%s %v lost key recovery", row.step, row.status)
+			}
+		}
+		if key != row.credentials || link != row.connection {
+			t.Errorf("%s %v gave %s and %s, want %s and %s", row.step, row.status, key, link, row.credentials, row.connection)
+		}
+	}
+}

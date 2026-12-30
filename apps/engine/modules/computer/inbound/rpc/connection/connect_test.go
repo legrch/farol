@@ -22,7 +22,7 @@ const marker = "fixture-runtime-key-marker-0000000000"
 func TestConnectCarriesStopSettlement(t *testing.T) {
 	owner := &recorder{outcome: service.Outcome{Status: service.Unknown, Code: "CONNECTOR_START_FAILED", StopSettles: true}, step: "connection"}
 	answers(t, call(t, served(t, owner), "computer.connector.connect", "pending", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`),
-		`{"status":"unknown","code":"CONNECTOR_START_FAILED","step":"connection",`+shownState+`,"stopSettles":true}`)
+		`{"status":"unknown","code":"CONNECTOR_START_FAILED","step":"connection",`+shownState+`,"stopSettles":true,"credentials":"saved","connection":"unknown","recoveryDisposition":"cleared"}`)
 }
 
 func TestConnectRequiresRevisionAndComputerID(t *testing.T) {
@@ -41,17 +41,17 @@ func TestConnectRequiresRevisionAndComputerID(t *testing.T) {
 func TestAConnectAnswersTheStepItReached(t *testing.T) {
 	owner := &recorder{}
 	methods := served(t, owner)
-	answers(t, call(t, methods, connectMethod, "bare", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`), `{"status":"done","step":"complete",`+shownState+`}`)
+	answers(t, call(t, methods, connectMethod, "bare", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`), `{"status":"done","step":"complete",`+shownState+`,"credentials":"saved","connection":"connected","recoveryDisposition":"cleared"}`)
 	tunnel := "tunnel"
 	owner.outcome, owner.step = made(), service.KeySaved
 	owner.connect.Recovery = &connector.KeyRecovery{Generation: 1, Revision: 18446744073709551615, TunnelID: &tunnel}
 	answers(t, call(t, methods, connectMethod, "full", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`),
 		`{"status":"unknown","code":"CODE","step":"credentials","retryAtMillis":"1900000600000",`+shownState+
-			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,`+madeEvidence+`}`)
+			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,`+madeEvidence+`,"credentials":"unknown","connection":"not-started","recoveryDisposition":"held"}`)
 	owner.outcome, owner.step = service.Outcome{Status: service.Refused}, service.KeyAdmission
-	owner.connect.Recovery = &connector.KeyRecovery{}
+	owner.connect.Recovery = nil
 	answers(t, call(t, methods, connectMethod, "unnamed", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`),
-		`{"status":"refused","step":"credential-admission",`+shownState+`,"recovery":{"generation":"0","revision":"0"}}`)
+		`{"status":"refused","step":"credential-admission",`+shownState+`,"credentials":"not-started","connection":"not-started","recoveryDisposition":"kept"}`)
 }
 
 func TestAConnectReachesItsOwnerWhole(t *testing.T) {

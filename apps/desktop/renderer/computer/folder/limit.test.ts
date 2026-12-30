@@ -1,36 +1,49 @@
 import { expect, it } from "vitest";
-import type { ApprovedProductWorkspace } from "../../../ipc/configuration/contract";
-import { guidedSettingsFixture } from "../../../../../tests/fixtures/guided-onboarding";
 import { folderLimitNotice, folderLimitRefusal } from "./limit";
 
-const folder = guidedSettingsFixture().computer.workspaces[0]!;
-const folders = (
-  count: number,
-  change: Partial<ApprovedProductWorkspace> = {},
-) => Array.from({ length: count }, () => ({ ...folder, ...change }));
+const set = {
+  identified: 32,
+  exclusions: 32,
+  folderLimit: 32,
+  exclusionLimit: 32,
+  addLimit: 40,
+  commandsReady: false,
+};
 
-it("tells the refusal of a full list, and no other", () => {
-  expect(folderLimitRefusal("WORKSPACE_LIMIT_REACHED")).toBe(
-    "Farol can hold 32 folders. Remove one first.",
+it("uses the saved list ceiling from the refusal", () => {
+  const full = {
+    id: "add",
+    state: "refused",
+    code: "WORKSPACE_LIMIT_REACHED",
+  } as const;
+  expect(folderLimitRefusal({ ...full, addLimit: set.addLimit })).toBe(
+    "Farol can hold 40 folders. Remove one first.",
   );
-  expect(folderLimitRefusal("WORKSPACE_NOT_FOUND")).toBeNull();
+  expect(folderLimitRefusal(full)).toBe(
+    "The folder list is full. Remove one first.",
+  );
+  expect(
+    folderLimitRefusal({ ...full, code: "WORKSPACE_NOT_FOUND" }),
+  ).toBeNull();
   expect(folderLimitRefusal(null)).toBeNull();
 });
 
-it("says how many folders are over, and counts none without an identity", () => {
-  expect(folderLimitNotice(folders(32))).toBeNull();
-  expect(folderLimitNotice(folders(33))).toContain("Remove one first.");
-  expect(folderLimitNotice(folders(35))).toContain("Remove 3 first.");
-  const { rootIdentity: _, ...unbound } = folder;
-  expect(folderLimitNotice([...folders(32), unbound])).toBeNull();
+it("uses the identified count and names the folder excess first", () => {
+  expect(folderLimitNotice(undefined)).toBeNull();
+  expect(folderLimitNotice(set)).toBeNull();
+  expect(
+    folderLimitNotice({ ...set, identified: 33, exclusions: 33 }),
+  ).toContain("Remove one first.");
+  expect(folderLimitNotice({ ...set, folderLimit: 29 })).toContain(
+    "Remove 3 first.",
+  );
 });
 
-it("counts the excluded paths of all folders together", () => {
-  const excluded = (count: number) => ({
-    excludedPaths: Array.from({ length: count }, (_, index) => `p${index}`),
-  });
-  expect(folderLimitNotice(folders(2, excluded(16)))).toBeNull();
-  expect(folderLimitNotice(folders(3, excluded(16)))).toContain(
+it("uses the total exclusion limit from the same publication", () => {
+  expect(folderLimitNotice({ ...set, exclusions: 33 })).toContain(
     "32 excluded paths in all",
+  );
+  expect(folderLimitNotice({ ...set, exclusionLimit: 24 })).toContain(
+    "24 excluded paths in all",
   );
 });

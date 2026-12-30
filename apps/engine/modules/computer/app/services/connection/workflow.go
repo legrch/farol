@@ -16,6 +16,7 @@ const (
 	savedConnection Step = "saved-connection"
 	repair          Step = "repair"
 	savedHealth     Step = "saved-health"
+	savedComplete   Step = "saved-complete"
 	health          Step = "health"
 	changed              = "CONNECTOR_SETUP_BINDING_CHANGED"
 )

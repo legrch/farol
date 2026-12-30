@@ -206,6 +206,9 @@ describe("the connection client", () => {
           ...(kind === "connect"
             ? {
                 step: status === "done" ? "complete" : "connection",
+                recoveryDisposition: "cleared",
+                credentials: "saved",
+                connection: status === "done" ? "connected" : "unknown",
                 ...(status === "done"
                   ? {
                       checkedRuntime: "b".repeat(64),
@@ -309,7 +312,14 @@ describe("the connection client", () => {
       computerId: "desktop",
       tunnelId: "tunnel",
     });
-    h.calls[0]!.answer({ status, step, state: state("3") });
+    h.calls[0]!.answer({
+      status,
+      step,
+      credentials: "saved",
+      recoveryDisposition: "cleared",
+      connection: "connected",
+      state: state("3"),
+    });
     await readBack(h);
     await expect(reply).resolves.toEqual({ status: "unknown" });
     expect(h.of("connector.connect")).toHaveLength(1);
@@ -412,7 +422,14 @@ describe("the connection client", () => {
     });
     h.calls[0]!.fail(new ReadExpiredError());
     await settle();
-    h.calls[0]!.late({ status: "done", step: "complete", state: state("3") });
+    h.calls[0]!.late({
+      status: "done",
+      step: "complete",
+      credentials: "saved",
+      recoveryDisposition: "cleared",
+      connection: "connected",
+      state: state("3"),
+    });
     await readBack(h);
     await expect(reply).resolves.toMatchObject({
       status: "done",

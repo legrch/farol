@@ -15,6 +15,7 @@ it("lets the newest refusal speak, and an earlier one end with a later check", (
     "settings:computer.choose-workspace:",
     "WORKSPACE_LIMIT_REACHED",
   );
+  const full = { ...add, addLimit: 37 };
   const verified: Intent = {
     id: "settings:computer.guide-folder:one",
     state: "applied",
@@ -23,12 +24,12 @@ it("lets the newest refusal speak, and an earlier one end with a later check", (
   const at = (setupCheckOrder: object) =>
     foldersStep(stepWindow({ setupCheckOrder }), false, [
       change,
-      add,
+      full,
       verified,
     ]);
   expect(
     at({ [change.id]: 2, [add.id]: 3, [verified.id]: 1 }).actionError?.cause,
-  ).toBe("Farol can hold 32 folders. Remove one first.");
+  ).toBe("Farol can hold 37 folders. Remove one first.");
   expect(
     at({ [change.id]: 1, [add.id]: 2, [verified.id]: 3 }).actionError,
   ).toBeNull();

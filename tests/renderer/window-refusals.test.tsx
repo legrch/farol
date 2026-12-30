@@ -116,8 +116,15 @@ const donors = kinds.filter(
 const ownWords =
   /Nothing was sent: |ChatGPT is busy with another check or task/u;
 /** The sentence written for a code, as the product's own owners hold it. */
-function written(kind: string, code: string): string | null {
-  const refused = { id: `settings:${kind}:`, state: "refused", code } as const;
+function written(kind: string, code: string, addLimit?: number): string | null {
+  const refused = {
+    id: `settings:${kind}:`,
+    state: "refused",
+    code,
+    ...(code === "WORKSPACE_LIMIT_REACHED" && addLimit !== undefined
+      ? { addLimit }
+      : {}),
+  } as const;
   return (
     everyStepRefusal(refused) ??
     changeRefusal(refused) ??
@@ -481,7 +488,11 @@ describe("a refusal from main", () => {
             holes.set(key, (holes.get(key) ?? new Set()).add(code));
             samples[key] ??= `${code}: ${said.slice(0, 300)}`;
           };
-          const sentence = written(kind, code);
+          const sentence = written(
+            kind,
+            code,
+            page.h.configuration().folderSet?.addLimit,
+          );
           // The general words where another command's code has its own.
           const elsewhere =
             !sentence &&

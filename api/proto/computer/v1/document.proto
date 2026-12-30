@@ -37,6 +37,16 @@ message SettingsState {
   reserved 8;
   AccessStays access_stays = 9;
   SetupSteps steps = 10;
+  FolderSet folder_set = 11;
+}
+
+message FolderSet {
+  uint32 identified = 1;
+  uint32 exclusions = 2;
+  uint32 folder_limit = 3;
+  uint32 exclusion_limit = 4;
+  uint32 add_limit = 5;
+  bool commands_ready = 6;
 }
 
 message SetupSteps {

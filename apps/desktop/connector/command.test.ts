@@ -213,7 +213,13 @@ describe("the owner's connector commands", () => {
     });
     h.link.connect.mockResolvedValue({
       ...limit,
-      answer: { ...named, step: "connection", state },
+      answer: {
+        ...named,
+        step: "connection",
+        credentials: "saved",
+        connection: "refused",
+        state,
+      },
     });
     const saved = await h.commands.saveAndConnect(save, () => {});
     expect(failure(saved)).toBe("CONNECTOR_START_LIMIT");
@@ -329,7 +335,13 @@ describe("the owner's connector commands", () => {
       const answer = { status: "refused", code: "CONNECTOR_START_FAILED" };
       started.resolve({
         ...answer,
-        answer: { ...answer, step: "connection", state },
+        answer: {
+          ...answer,
+          step: "connection",
+          credentials: "saved",
+          connection: "refused",
+          state,
+        },
       });
       await Promise.resolve();
       expect(h.desktopAdmission.occupied("connector-task")).toBe(true);
@@ -413,7 +425,19 @@ describe("save and connect as one command of Go", () => {
     status: "done" | "refused" | "unknown",
     step: string,
     more: object = {},
-  ) => ({ status, ...more, answer: { status, step, state, ...more } });
+  ) => ({
+    status,
+    ...more,
+    answer: {
+      status,
+      step,
+      state,
+      credentials: "saved",
+      connection: "connected",
+      recoveryDisposition: "cleared",
+      ...more,
+    },
+  });
 
   it("leaves a lost saved-key intention unknown and never guesses a credential change", async () => {
     const h = harness();
@@ -463,7 +487,9 @@ describe("save and connect as one command of Go", () => {
   it("a local check never implies external verification or a key write", async () => {
     const h = harness();
     h.link.connect.mockResolvedValue(
-      answered("done", "complete", {
+      answered("done", "saved-complete", {
+        recoveryDisposition: "kept",
+        credentials: "not-started",
         polling,
         checkedRuntime: evidence.runtimeGeneration,
         checkedComputer: "1",
@@ -535,11 +561,41 @@ describe("save and connect as one command of Go", () => {
     },
   );
 
+  it.each(["health", "saved-health"])(
+    "keeps a local start when %s fails",
+    async (step) => {
+      const h = harness();
+      const credentials = step === "health" ? "saved" : "not-started";
+      h.link.connect.mockResolvedValue(
+        answered("refused", step, {
+          credentials,
+          connection: "connected",
+          recoveryDisposition: step === "health" ? "cleared" : "kept",
+          code: "CONNECTOR_POLLING_EXPIRED",
+        }),
+      );
+      const result = await h.commands.saveAndConnect(
+        { ...save, runtimeKey: step === "health" ? save.runtimeKey : "" },
+        vi.fn(),
+      );
+      expect(result.connectorSetup).toMatchObject({
+        state: "refused",
+        stoppedAt: step,
+        credentials,
+        connection: "connected",
+        externalVerification: "not-proven",
+      });
+    },
+  );
+
   it("keeps the engine settlement only for an unanswered replacement Stop", async () => {
     const h = harness();
     h.link.connect.mockResolvedValue(
       answered("unknown", "stop", {
         code: "CONNECTOR_STOP_UNCONFIRMED",
+        credentials: "not-started",
+        connection: "not-started",
+        recoveryDisposition: "kept",
         stopSettles: true,
       }),
     );
@@ -588,6 +644,8 @@ describe("save and connect as one command of Go", () => {
     h.link.connect.mockResolvedValue(
       answered("refused", step, {
         code: step === "connection" ? shown : "SETTINGS_WRITE_FAILED",
+        credentials: step === "connection" ? "saved" : "refused",
+        connection: step === "connection" ? "refused" : "not-started",
       }),
     );
     const result = await h.commands.saveAndConnect(save, () => {});
@@ -659,7 +717,15 @@ describe("save and connect as one command of Go", () => {
     "receipts a %s end at %s",
     async (status, step, code, [credentials, connection]) => {
       const h = harness();
-      h.link.connect.mockResolvedValue(answered(status, step, { code }));
+      h.link.connect.mockResolvedValue(
+        answered(status, step, {
+          code,
+          credentials,
+          connection,
+          recoveryDisposition:
+            credentials === "not-started" ? "kept" : "cleared",
+        }),
+      );
       const recovered = vi.fn();
       const result = await h.commands.saveAndConnect(save, recovered);
       expect(result.connectorSetup).toMatchObject({
@@ -761,6 +827,7 @@ describe("save and connect as one command of Go", () => {
     const stopping = h.commands.stop();
     connect.resolve(
       answered("refused", "connection", {
+        connection: "refused",
         code: "CONNECTOR_START_FAILED",
       }),
     );

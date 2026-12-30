@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 // SnapshotQuery asks for the document.
@@ -14,6 +15,7 @@ type SnapshotQuery struct{}
 type SnapshotResult struct {
 	Document *document.Object
 	Steps    settings.Steps
+	Folders  access.FolderSet
 	Error    string
 	Held     string
 	// Withheld says that the document grants what a refused write was to take
@@ -41,5 +43,5 @@ func (s *Service) shown() *SnapshotResult {
 		return &SnapshotResult{Error: s.fault, Held: s.holding, Withheld: s.withheld, Sequence: s.sequence, Served: s.served}
 	}
 	doc := settings.Floored(s.held, s.floor)
-	return &SnapshotResult{Document: doc, Steps: settings.Assess(doc, s.deps.BuildID), Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}
+	return &SnapshotResult{Document: doc, Steps: settings.Assess(doc, s.deps.BuildID), Folders: access.Describe(doc), Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}
 }

@@ -177,7 +177,7 @@ func TestWhatEndsAHold(t *testing.T) {
 		"a rename":         {func(t *testing.T, s *Service) { outcome(t, owned(t, s, rename), Done, "") }, false},
 		"another folder":   {func(t *testing.T, s *Service) { outcome(t, owned(t, s, another(true)), Done, "") }, false},
 		"write for it": {func(t *testing.T, s *Service) {
-			outcome(t, owned(t, s, ChangeCommand{Edit: access("write")}), Done, "")
+			outcome(t, owned(t, s, ChangeCommand{Edit: allowing("write")}), Done, "")
 		}, false},
 		"a record of Farol":    {func(t *testing.T, s *Service) { outcome(t, change(t, s, ChangeCommand{Edit: record}), Done, "") }, false},
 		"his word in a record": {func(t *testing.T, s *Service) { change(t, s, keep) }, false},
