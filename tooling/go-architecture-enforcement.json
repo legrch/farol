@@ -560,11 +560,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses NewForExecution"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
       "detail": "No other production package uses NewForOwnerExecution"
     },
     {
@@ -1184,11 +1179,6 @@
     },
     {
       "code": "GO_SERVICE_FILE",
-      "file": "apps/engine/modules/computer/app/services/mutation/service.go",
-      "detail": "service.go declares no New that returns *Service"
-    },
-    {
-      "code": "GO_SERVICE_FILE",
       "file": "apps/engine/modules/computer/app/services/registry/service.go",
       "detail": "service.go declares no New that returns *Service"
     },
@@ -1211,16 +1201,6 @@
       "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/audit/lookup.go",
       "detail": "LookupResult belongs with diagnosticReader.Lookup in lifetime.go"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/mutation/connector.go",
-      "detail": "ConnectorCommand belongs with ConnectorService.Execute in execution.go"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/mutation/connector.go",
-      "detail": "ConnectorResult belongs with ConnectorService.Execute in execution.go"
     }
   ]
 }

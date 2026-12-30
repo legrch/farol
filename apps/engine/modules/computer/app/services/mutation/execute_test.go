@@ -151,7 +151,7 @@ func newExecutionFixture(t *testing.T) executionFixture {
 	lease := &testLease{binding: binding, deadline: now.Add(15 * time.Second), p: authority.Participant{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, a: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
 	store := &testStore{lease: lease}
 	native := &testNative{lease: lease}
-	s, err := NewForExecution("op", lease, store, native, testDigest{}, &sync.Mutex{}, clock)
+	s, err := New("op", lease, store, native, testDigest{}, &sync.Mutex{}, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestMutationExecutionMemoryOnlyAndRestartPrepared(t *testing.T) {
 	if f.native.calls != 1 || f.store.saves != 1 || f.store.record.Phase() != state.Prepared {
 		t.Fatal("retried terminal save/native")
 	}
-	restarted, err := NewForExecution("op", f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
+	restarted, err := New("op", f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ func TestMutationExecutionPendingAndCrossServicePrepared(t *testing.T) {
 	f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
 		_, err := f.service.Execute(ctx, ExecuteCommand(f.request))
 		requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
-		other, err := NewForExecution("op", f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
+		other, err := New("op", f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -348,7 +348,7 @@ func TestMutationExecutionBodyCannotSelectOwnerOrExtendDeadline(t *testing.T) {
 	if f.native.calls != 0 {
 		t.Fatal("extended selected deadline")
 	}
-	_, err = NewForExecution("another", f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
+	_, err = New("another", f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
 	requireCode(t, err, "AUTHORITY_EXPIRED")
 }
 
@@ -395,7 +395,7 @@ func TestMutationExecutionCrossServiceDifferentPayloadConflicts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := NewForExecution("op", f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
+	other, err := New("op", f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
 	if err != nil {
 		t.Fatal(err)
 	}

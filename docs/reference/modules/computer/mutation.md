@@ -9,7 +9,7 @@ Existing refused/unknown operations remain frozen.
 
 ## Selected execution and durable intent
 
-`NewForExecution` captures one trusted operation ID,
+`mutation.New` captures one trusted operation ID,
 consumer-owned Execution lease, injected clock/gate, journal, digester and native
 producer. Body owner/session/task/epoch/participant/turn must equal the selected
 binding. Turn Generation and CallID are correlation, not Computer generation or

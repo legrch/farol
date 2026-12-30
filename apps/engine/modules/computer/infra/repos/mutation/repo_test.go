@@ -466,7 +466,7 @@ func appFixture(t *testing.T) (*mutationsvc.Service, *Repository, *memory, *cpuN
 	policy := authority.Policy{ExpiresAt: now.Add(15 * time.Second), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
 	lease := &cpuLease{binding: binding, deadline: policy.ExpiresAt, participant: authority.Participant{ParticipantID: id.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, approval: authority.Approval{OwnerID: id.OwnerID, ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
 	native := &cpuNative{lease: lease}
-	service, err := mutationsvc.NewForExecution(id.OperationID, lease, r, native, filesystem.Digester{}, &sync.Mutex{}, clock)
+	service, err := mutationsvc.New(id.OperationID, lease, r, native, filesystem.Digester{}, &sync.Mutex{}, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +486,7 @@ func TestAppRetainsKnownCompletionAfterLostSaveAck(t *testing.T) {
 		if err != nil || read.Phase != "completed" || read.Publication != "memory_only" || native.calls != 1 || m.replaces != 1 {
 			t.Fatal("memory result replayed native/save", err)
 		}
-		observer, err := mutationsvc.NewForExecution(request.OperationID, lease, r, native, filesystem.Digester{}, &sync.Mutex{}, clock)
+		observer, err := mutationsvc.New(request.OperationID, lease, r, native, filesystem.Digester{}, &sync.Mutex{}, clock)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -512,7 +512,7 @@ func TestAppKnownDurableResultSurvivesInjectedSuccessorWithoutEffects(t *testing
 	if err != nil || result.Phase != "completed" || result.Publication != "durable" {
 		t.Fatal(err)
 	}
-	observer, err := mutationsvc.NewForExecution(request.OperationID, lease, r, native, filesystem.Digester{}, &sync.Mutex{}, clock)
+	observer, err := mutationsvc.New(request.OperationID, lease, r, native, filesystem.Digester{}, &sync.Mutex{}, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
