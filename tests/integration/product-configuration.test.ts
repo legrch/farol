@@ -2145,7 +2145,8 @@ describe("Farol product configuration", () => {
               generation: 5,
               credential: "stored",
               runtime: null,
-              confirmed,
+              // The tunnel and the key stay, so it moves with the generation.
+              confirmed: { ...confirmed, connectorGeneration: 5 },
             },
           },
           setup: {
