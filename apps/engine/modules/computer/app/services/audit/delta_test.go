@@ -2,6 +2,9 @@ package audit
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -82,5 +85,50 @@ func TestADeltaHoldsWhatTheReaderLacks(t *testing.T) {
 	appended(t, s, entry(t, 8, nil))
 	if all, _ := s.Snapshot(ctx, SnapshotQuery{Writer: writer, Known: window.revision}); all.Since != "" || len(all.Entries) != 1 {
 		t.Fatal("no row stands", all.Since)
+	}
+}
+
+// A delta keeps its pages once the read it builds on is no longer held, and
+// loses them with its own read.
+func TestAPagedDeltaOutlivesItsBaseAndNotItsOwnRead(t *testing.T) {
+	s, store, _ := composed(t)
+	ctx := context.Background()
+	appended(t, s, entry(t, 1, nil))
+	appended(t, s, entry(t, 2, nil))
+	base, err := s.Snapshot(ctx, SnapshotQuery{Writer: writer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const added = 100
+	for n := range added {
+		appended(t, s, entry(t, n+3, nil))
+	}
+	long := strings.Repeat("a&<> ", 800)
+	for n := range added {
+		store.entries[n+2].Target.RelativePath = &long
+	}
+	first, err := s.Snapshot(ctx, SnapshotQuery{Writer: writer, Known: base.Revision})
+	if err != nil || first.Since != base.Revision || first.Next == "" {
+		t.Fatal(first, err)
+	}
+	another := func(n int) {
+		appended(t, s, entry(t, added+3+n, nil))
+		if _, err := s.Snapshot(ctx, SnapshotQuery{Writer: writer}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for n := range heldLimit - 1 {
+		another(n)
+	}
+	if slices.ContainsFunc(s.held, func(each held) bool { return each.revision == base.Revision }) {
+		t.Fatal("the base is still held")
+	}
+	next, err := s.Snapshot(ctx, SnapshotQuery{Writer: writer, Cursor: first.Next})
+	if err != nil || next.Since != base.Revision || next.Revision != first.Revision || len(next.Entries) == 0 {
+		t.Fatal(next, err)
+	}
+	another(heldLimit)
+	if _, err := s.Snapshot(ctx, SnapshotQuery{Writer: writer, Cursor: first.Next}); !errors.Is(err, errExpired) {
+		t.Fatal(err)
 	}
 }

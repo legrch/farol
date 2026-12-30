@@ -27,8 +27,7 @@ func (s *Service) next() (audit.Reference, bool) {
 	}
 	entries := slices.DeleteFunc(slices.Clone(read.Entries), func(entry audit.Entry) bool {
 		// The end of an earlier start may be in a line that cannot be read.
-		return entry.Execution == nil ||
-			read.Corrupt > 0 && entry.Kind == "computer_shell_start" && !read.Undamaged[entry.ID]
+		return entry.Execution == nil || entry.Kind == "computer_shell_start" && !read.TrustedStart(entry)
 	})
 	if read.Corrupt == 0 {
 		s.executions, s.known = entries, true
