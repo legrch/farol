@@ -2,10 +2,12 @@ package shell
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -93,16 +95,65 @@ func (a account) environment(inherited []string) []string {
 	return env
 }
 
-// Workspace commands use the same login account and inherited PATH as Full.
-// Never source login files or pass the rest of the environment to Bash.
-func (a account) workspaceLogin() native.Login {
-	var dirs []string
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if !filepath.IsAbs(dir) {
+// Inspect only one level of stable nvm releases. Ignore an oversized listing
+// instead of selecting a version from a filesystem-dependent partial result.
+func newestNodeBin(home string) string {
+	root := filepath.Join(home, ".nvm/versions/node")
+	dir, err := os.Open(root)
+	if err != nil {
+		return ""
+	}
+	defer dir.Close()
+	entries, err := dir.ReadDir(1025)
+	if err != nil || len(entries) > 1024 {
+		return ""
+	}
+	var best []uint64
+	var bin string
+	for _, entry := range entries {
+		var major, minor, patch uint64
+		if !entry.IsDir() {
 			continue
 		}
+		if _, err := fmt.Sscanf(entry.Name(), "v%d.%d.%d", &major, &minor, &patch); err != nil ||
+			entry.Name() != fmt.Sprintf("v%d.%d.%d", major, minor, patch) {
+			continue
+		}
+		version := []uint64{major, minor, patch}
+		if slices.Compare(version, best) > 0 {
+			best, bin = version, filepath.Join(root, entry.Name(), "bin")
+		}
+	}
+	return bin
+}
+
+// Resolve the login once. Finder can supply just the system directories.
+// Neither login files nor version managers run during discovery.
+func (a account) workspaceLogin(root, gitBin string) native.Login {
+	system := []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}
+	var candidates []string
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if filepath.IsAbs(dir) && !slices.Contains(system, filepath.Clean(dir)) {
+			candidates = append(candidates, dir)
+		}
+	}
+	home := func(path string) string { return filepath.Join(a.home, path) }
+	candidates = append(candidates, home(".local/bin"), home("go/bin"), home(".cargo/bin"),
+		filepath.Join(root, "opt/homebrew/bin"), filepath.Join(root, "opt/homebrew/sbin"), filepath.Join(root, "usr/local/bin"), gitBin)
+	for _, dir := range system {
+		candidates = append(candidates, filepath.Join(root, dir))
+	}
+	candidates = append(candidates, filepath.Join(root, "usr/local/go/bin"), home(".volta/bin"), home(".bun/bin"),
+		newestNodeBin(a.home), home(".asdf/shims"))
+	var dirs []string
+	seen := map[string]bool{}
+	for _, dir := range candidates {
+		if dir == "" || seen[dir] {
+			continue
+		}
+		seen[dir] = true
 		physical, err := filepath.EvalSymlinks(dir)
-		if err != nil || strings.Contains(physical, ":") {
+		if err != nil || strings.Contains(physical, ":") || slices.Contains(dirs, physical) {
 			continue
 		}
 		if info, err := os.Stat(physical); err == nil && info.IsDir() {

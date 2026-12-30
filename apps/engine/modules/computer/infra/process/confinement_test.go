@@ -997,7 +997,7 @@ func TestProtectedBundleUsesExistingWatchdogReservationAndRelease(t *testing.T) 
 			template := copyCommand(pf.original)
 			template.Binding, template.Confinement = nil, nil
 			template.Args, template.Input = nil, nil
-			preparer, err := NewRootScopedSupervisedPreparer("cli", template, pf.policy, pf.strategy(t), context.Background(), f.clock)
+			preparer, err := NewRootScopedSupervisedPreparer("cli", template, pf.policy, pf.strategy(t), context.Background(), f.clock, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1484,12 +1484,12 @@ func TestWorkspaceEnvironment(t *testing.T) {
 			}
 		}
 	}
-	check(true, "PATH=/tools/bin:/bin:/owner/home/.local/bin:/owner/home/go/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/usr/sbin:/sbin", "HOME="+s.Home, "USER=owner", "SHELL=/bin/zsh", "LANG=en_US.UTF-8", "TMPDIR="+s.Scratch,
+	check(true, "PATH=/tools/bin:/bin", "HOME="+s.Home, "USER=owner", "SHELL=/bin/zsh", "LANG=en_US.UTF-8", "TMPDIR="+s.Scratch,
 		"GOCACHE=/approved/work/project/cache", "GOMODCACHE="+s.Scratch+"/go-mod", "npm_config_cache="+s.Scratch+"/npm")
 	check(false, "GOCACHE="+s.Scratch+"/go-build")
 	s.Login = Login{}
 	addRootScope(&s, "home", s.Home, authority.WriteAccess)
-	check(true, "PATH=/owner/home/.local/bin:/owner/home/go/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+	check(true, "PATH=")
 	for _, v := range seatbeltEnvironment(s, true) {
 		for _, key := range []string{"GOCACHE=", "GOMODCACHE=", "npm_config_cache="} {
 			if strings.HasPrefix(v, key) {
@@ -1498,5 +1498,11 @@ func TestWorkspaceEnvironment(t *testing.T) {
 		}
 	}
 	s.Snapshot.Approval.Workspaces[1].Access = authority.ReadAccess
-	check(true, "GOCACHE="+s.Scratch+"/go-build", "GOMODCACHE="+s.Scratch+"/go-mod", "npm_config_cache="+s.Scratch+"/npm")
+	s.Login = Login{GoCache: s.Home + "/build", GoModCache: s.Home + "/modules", NPMCache: s.Home + "/npm"}
+	for _, write := range []bool{false, true} {
+		check(write, "GOCACHE="+s.Scratch+"/go-build", "GOMODCACHE="+s.Home+"/modules", "npm_config_cache="+s.Scratch+"/npm")
+	}
+	addRootScope(&s, "deps", "/usr/local/deps", authority.ReadAccess)
+	s.Login.GoModCache = "/usr/local/deps/modules"
+	check(false, "GOMODCACHE="+s.Login.GoModCache)
 }

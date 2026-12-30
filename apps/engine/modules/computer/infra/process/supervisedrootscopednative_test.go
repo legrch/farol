@@ -3,6 +3,7 @@
 package process
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -248,7 +250,9 @@ exit 7
 
 // Use the actual installed-runtime compiler with a disposable HOME and state.
 // This proves neither packaged selection nor the owner's installed environment.
-func developerCommand(t *testing.T, homeWorkspace bool, script string) watchdogPrepare {
+type developerSetup func(*SeatbeltSelection, string)
+
+func developerCommand(t *testing.T, homeWorkspace bool, script string, setup ...developerSetup) watchdogPrepare {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
@@ -294,6 +298,9 @@ func developerCommand(t *testing.T, homeWorkspace bool, script string) watchdogP
 	c.Root, c.Cwd, c.RootIdentity = root, root, identity(root)
 	c.Executable, c.ExecutableSHA256 = s.Executables[0].Path, s.Executables[0].SHA256
 	c.Args = []string{"--noprofile", "--norc", "-c", "set -euo pipefail\n" + script, "fixture", base, tools}
+	for _, configure := range setup {
+		configure(&s, root)
+	}
 	c.Input, c.Write, c.Environment = nil, true, seatbeltEnvironment(s, true)
 	plan, err := compileSeatbelt(s, c)
 	must(t, err)
@@ -306,9 +313,9 @@ func developerCommand(t *testing.T, homeWorkspace bool, script string) watchdogP
 	return order
 }
 
-func runDeveloper(t *testing.T, homeWorkspace bool, script string) {
+func runDeveloper(t *testing.T, homeWorkspace bool, script string, setup ...developerSetup) {
 	t.Helper()
-	order := developerCommand(t, homeWorkspace, script+"\nprintf 'complete\\n'\n")
+	order := developerCommand(t, homeWorkspace, script+"\nprintf 'complete\\n'\n", setup...)
 	cmd := exec.Command(order.Executable, order.Args...)
 	cmd.Dir = order.Cwd
 	for k, v := range order.Environment {
@@ -353,19 +360,96 @@ npm --version
 	runDeveloper(t, true, script)
 }
 
-func TestNativeWorkspaceGo(t *testing.T) {
-	if _, err := exec.LookPath("go"); err != nil {
-		t.Skip("Go absent from PATH")
+// Populate a real module cache entirely from a disposable file proxy.
+func offlineModule(t *testing.T, root, cache string) {
+	t.Helper()
+	proxy := t.TempDir()
+	version := proxy + "/example.invalid/dep/@v/v1.0.0"
+	must(t, os.MkdirAll(filepath.Dir(version), 0700))
+	mod := []byte("module example.invalid/dep\n\ngo 1.22\n")
+	must(t, os.WriteFile(version+".mod", mod, 0600))
+	must(t, os.WriteFile(version+".info", []byte(`{"Version":"v1.0.0","Time":"2026-01-01T00:00:00Z"}`), 0600))
+	var archive bytes.Buffer
+	w := zip.NewWriter(&archive)
+	for name, data := range map[string][]byte{"go.mod": mod, "dep.go": []byte("package dep\nconst Value = 42\n")} {
+		f, err := w.Create("example.invalid/dep@v1.0.0/" + name)
+		must(t, err)
+		_, err = f.Write(data)
+		must(t, err)
 	}
+	must(t, w.Close())
+	must(t, os.WriteFile(version+".zip", archive.Bytes(), 0600))
+	must(t, os.WriteFile(root+"/go.mod", []byte("module example.invalid/fixture\n\ngo 1.22\nrequire example.invalid/dep v1.0.0\n"), 0600))
+	must(t, os.WriteFile(root+"/main.go", []byte("package main\nimport \"example.invalid/dep\"\nfunc main(){ if dep.Value != 42 { panic(0) } }\n"), 0600))
+	cmd := exec.Command(filepath.Join(runtime.GOROOT(), "bin/go"), "mod", "download", "example.invalid/dep")
+	cmd.Dir, cmd.Env = root, []string{"HOME=" + root, "GOPROXY=file://" + proxy, "GOSUMDB=off", "GOTOOLCHAIN=local", "GOMODCACHE=" + cache}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("populate: %v: %s", err, out)
+	}
+	t.Cleanup(func() { must(t, os.Chmod(cache+"/example.invalid/dep@v1.0.0", 0700)) })
+}
+
+func TestNativeWorkspaceGo(t *testing.T) {
 	runDeveloper(t, false, `
+export GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
+[ "$GOMODCACHE" = "$HOME/modules" ]
+if touch "$GOMODCACHE/write" 2>/dev/null; then exit 1; fi
 go version
-printf 'module example.invalid/fixture\n\ngo 1.22\n' > go.mod
-printf 'package main\nfunc main() {}\n' > main.go
 printf 'package main\nimport "testing"\nfunc TestOK(t *testing.T) {}\n' > main_test.go
-go build -p=2 -o hello .
+go build -p=2 -mod=readonly -o hello .
 ./hello
-go test -p=2 -count=1 .
-`)
+go test -p=2 -mod=readonly -count=1 .
+`, func(s *SeatbeltSelection, root string) {
+		s.Login.Path = filepath.Join(runtime.GOROOT(), "bin") + ":/usr/bin:/bin"
+		cache := s.Home + "/modules"
+		offlineModule(t, root, cache)
+		s.Login.GoModCache = cache
+		addRootScope(s, "modules", cache, authority.ReadAccess)
+		id, err := LiveRootIdentity(cache)
+		must(t, err)
+		s.Snapshot.Approval.Workspaces[1].RootIdentity = id
+	})
+}
+
+func TestNativeWorkspaceGitInstallations(t *testing.T) {
+	for _, name := range []string{"measured", "homebrew"} {
+		t.Run(name, func(t *testing.T) {
+			runDeveloper(t, true, `
+gitbin=${PATH%%:*}
+[ "$(command -v git)" = "$gitbin/git" ]
+[ -z "${GIT_EXEC_PATH+x}${GIT_TEMPLATE_DIR+x}" ]
+[ "$(git --exec-path)" -ef "$PWD/expected-helpers" ]
+git init -q
+cat > .git/hooks/pre-commit <<'HOOK'
+#!/bin/sh
+set -e
+test "$(command -v git)" -ef "$PWD/expected-git"
+test "$(git --exec-path)" -ef "$PWD/expected-helpers"
+echo done > hook-output
+HOOK
+chmod +x .git/hooks/pre-commit
+git -c user.name=Fixture -c user.email=fixture@example.invalid commit --allow-empty -qm initial
+[ "$(cat hook-output)" = done ]
+`, func(s *SeatbeltSelection, root string) {
+				bin := s.HostRuntime.GitBin()
+				if bin == "" {
+					t.Fatal("measured Git required")
+				}
+				s.Login.Path = bin + ":/usr/bin:/bin"
+				if name == "homebrew" {
+					bin = "/opt/homebrew/bin"
+					if _, err := os.Stat(bin + "/git"); os.IsNotExist(err) {
+						t.Skip("Homebrew Git absent")
+					}
+					s.Login.Path = bin + ":" + s.Login.Path
+				}
+				image, err := filepath.EvalSymlinks(bin + "/git")
+				must(t, err)
+				must(t, os.Symlink(image, root+"/expected-git"))
+				must(t, os.Symlink(filepath.Dir(filepath.Dir(image))+"/libexec/git-core", root+"/expected-helpers"))
+			})
+		})
+	}
 }
 
 func TestNativeWorkspaceGitHook(t *testing.T) {

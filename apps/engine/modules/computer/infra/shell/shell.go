@@ -91,7 +91,8 @@ func New(ctx context.Context, config Config, clock port.Clock, state port.Root, 
 	}
 	f := &Factory{config: config, lifetime: ctx, clock: clock, valid: valid, protectedState: &nativeprocess.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}, scratch: newScratch, rootIdentity: nativeprocess.LiveRootIdentity}
 	f.prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
-		preparer, err := nativeprocess.NewRootScopedSupervisedPreparer(config.RuntimeID, command, policy, strategy, f.lifetime, clock)
+		scratch := Scratch{Path: policy.Scratch, Identity: policy.ScratchIdentity}
+		preparer, err := nativeprocess.NewRootScopedSupervisedPreparer(config.RuntimeID, command, policy, strategy, f.lifetime, clock, scratch.releaseCaches)
 		if err != nil {
 			return nil, err
 		}
@@ -239,11 +240,11 @@ func (f *Factory) Select(ctx context.Context, lease capability.Execution, reques
 		if err != nil {
 			return refuse(err)
 		}
-		login = owner.workspaceLogin()
 		hostRuntime, err = nativeprocess.DiscoverInstalledHostRuntime(preparation)
 		if err != nil {
 			return refuse(err)
 		}
+		login = owner.workspaceLogin("/", hostRuntime.GitBin())
 	}
 	policy := nativeprocess.SeatbeltSelection{Login: login, FilePolicy: authority.RootScopedFiles, Snapshot: snapshot, RuntimeID: f.config.RuntimeID,
 		WorkspaceID: workspace.WorkspaceID, Home: f.config.Home, Scratch: scratch.Path, ScratchIdentity: scratch.Identity,

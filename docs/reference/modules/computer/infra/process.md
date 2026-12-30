@@ -263,13 +263,29 @@ The tests of `infra/fence` and `infra/confinement` run in `go test ./...` on hos
 Workspace only runs the owner's tools with the existing access snapshot,
 execution lease, Seatbelt compiler and watchdog. The installed macOS policy
 allows programs under approved roots, system and developer locations and
-physical tool directories on the engine's inherited PATH. Missing standard
-directories follow those entries. Login startup files do not run. The shell
-gets a fixed set of account, locale, Git, Python and cache variables. A tool
-directory supplies no write access. Go and npm use private scratch when their
-caches lack an effective writable workspace. Go can execute test binaries there.
+physical tool directories on the engine's inherited PATH. At login the engine
+keeps non-system PATH entries first, then searches `~/.local/bin`, `~/go/bin`,
+`~/.cargo/bin`, `/opt/homebrew/bin`, `/opt/homebrew/sbin`, `/usr/local/bin`,
+the measured Git bin if available, `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`,
+`/usr/local/go/bin`, `~/.volta/bin`, `~/.bun/bin`, the newest stable nvm Node
+version's bin under `~/.nvm/versions/node` and `~/.asdf/shims`. Missing or
+duplicate directories are omitted. Discovery skips nvm listings over 1024
+entries. No startup files or version managers run. Each Git resolves its own
+helpers and templates, including inside hooks. Without a measured installation
+ordinary PATH lookup still applies. Linux keeps its separate surveyed search
+path of `/usr/local/bin`, `/usr/bin` and `/bin`.
 
-Git retains its measured runtime. The general toolchain can change without
+A tool directory supplies no write access. Go can read an approved module cache
+even with `write=false`. The build and npm caches require write access. Each
+unavailable cache falls back to private scratch. Go can execute tests there.
+Only assigned scratch caches are reclaimed after a known start and supervisor
+exit, drained output, settled control and confirmed group disappearance.
+Unknown outcomes and unverified groups retain their caches. Cleanup failures
+do not change the result. The 64 KiB command limit counts the script alone.
+The environment has its own 64 KiB limit. The wrapper and watchdog keep their
+existing limits.
+
+The general toolchain can change without
 changing the release pins. The separate finite Git and Python resource
 selections below retain their own scopes.
 
@@ -865,6 +881,14 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
+`NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog-v37`. This candidate changes
+tool discovery, Git helper selection, offline cache access, scratch cache
+cleanup and the command budget. Native qualification is pending. In addition
+to the v36 checks below, run
+`GOFLAGS=-p=2 nice -n 10 go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/shell -run '^TestNativeWorkspace'`
+for Finder login and repeated builds through the scratch owner.
+
+**Previous qualification.** The previous record was
 `macos-26A434-arm64-engine-watchdog-v36`. Workspace only
 now allows installed developer tools. The four commands below and
 `task dev:test:tools` passed for it on 30 December 2026 on the owner's Mac

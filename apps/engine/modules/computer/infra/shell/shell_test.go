@@ -3,6 +3,7 @@ package shell
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -108,5 +109,44 @@ func TestNewKeepsTheNativeRefusal(t *testing.T) {
 	var failure *process.NativeFailure
 	if !errors.Is(err, ErrUnavailable) || !errors.As(err, &failure) || failure.Reason != process.RefusalConfinementPolicy {
 		t.Fatalf("lost refusal: %v", err)
+	}
+}
+
+func TestCacheReleaseStaysInAssignedScratch(t *testing.T) {
+	parent := t.TempDir()
+	s, err := scratchIn(t.Context(), parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	if err := os.WriteFile(other+"/keep", []byte("kept"), 0400); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, s.Path+"/npm"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"go-build", "go-mod", "unrelated"} {
+		if err := os.Mkdir(s.Path+"/"+name, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(other, s.Path+"/go-build/nested"); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"GOCACHE=" + s.Path + "/go-build", "GOMODCACHE=" + other, "npm_config_cache=" + s.Path + "/npm"}
+	replaced := s
+	replaced.Identity.Inode = "0"
+	replaced.releaseCaches(env)
+	if _, err := os.Stat(s.Path + "/go-build"); err != nil {
+		t.Fatal("removed replacement")
+	}
+	s.releaseCaches(env)
+	if _, err := os.Stat(s.Path + "/go-build"); !os.IsNotExist(err) {
+		t.Fatal("assigned build cache remains")
+	}
+	for _, path := range []string{other + "/keep", s.Path + "/npm", s.Path + "/go-mod", s.Path + "/unrelated"} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Fatal("removed unrelated entry", err)
+		}
 	}
 }

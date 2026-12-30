@@ -802,9 +802,6 @@ func seatbeltEnvironment(s SeatbeltSelection, write bool) []string {
 		environment = append(environment, variables[1:]...)
 		if s.HostRuntime != nil {
 			environment = append(environment, "PYTHONDONTWRITEBYTECODE=1", "PYTHONNOUSERSITE=1", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1")
-			if s.HostRuntime.frozen.GitExecPath != "" {
-				environment = append(environment, "GIT_EXEC_PATH="+s.HostRuntime.frozen.GitExecPath, "GIT_TEMPLATE_DIR="+s.HostRuntime.frozen.GitTemplateDirectory)
-			}
 		}
 		if s.Git == RootScopedGit && !s.UserGitSettings {
 			environment[2] = "XDG_CONFIG_HOME=" + s.Scratch
@@ -909,18 +906,11 @@ func (s SeatbeltSelection) toolPath() []string {
 		}
 		dirs = append(dirs, dir)
 	}
-	// A desktop launch can inherit only /usr/bin and /bin. Keep the
-	// owner's order and supply missing standard locations last.
-	for _, dir := range []string{filepath.Join(s.Home, ".local/bin"), filepath.Join(s.Home, "go/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"} {
-		if !slices.Contains(dirs, dir) {
-			dirs = append(dirs, dir)
-		}
-	}
 	return dirs
 }
 
 func (s SeatbeltSelection) cacheEnvironment(write bool) []string {
-	// A failed scope check yields no writable roots. Compilation refuses
+	// A failed scope check yields no approved roots. Compilation refuses
 	// the command independently before comparing the environment.
 	roots, _ := rootScopedScopes(s, Command{Write: write})
 	var env []string
@@ -933,9 +923,10 @@ func (s SeatbeltSelection) cacheEnvironment(write bool) []string {
 		if path == "" {
 			path = filepath.Join(s.Home, cache.relative)
 		}
+		needsWrite := cache.name != "GOMODCACHE"
 		if !absolutePolicyPath(path) || !slices.ContainsFunc(roots, func(r rootScopeBinding) bool {
-			return r.Access == authority.WriteAccess && insidePolicy(r.ScopeRoot, path)
-		}) || slices.ContainsFunc(developerTrees, func(dir string) bool { return insidePolicy(dir, path) }) ||
+			return (!needsWrite || r.Access == authority.WriteAccess) && insidePolicy(r.ScopeRoot, path)
+		}) || needsWrite && slices.ContainsFunc(developerTrees, func(dir string) bool { return insidePolicy(dir, path) }) ||
 			s.ProtectedState != nil && insidePolicy(s.ProtectedState.Path, path) ||
 			s.ProtectedBundle != nil && insidePolicy(s.ProtectedBundle.Path, path) {
 			path = filepath.Join(s.Scratch, cache.temporary)

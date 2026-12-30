@@ -238,6 +238,21 @@ func TestHostRuntimeSelectsQualifiedCLTBeforeQualifiedHomebrew(t *testing.T) {
 	if !slices.Equal(p.frozen.ExecFiles, []string{clt}) {
 		t.Fatalf("qualified Homebrew Git won over qualified CLT Git: %+v", p.frozen)
 	}
+	if p.GitBin() != filepath.Dir(clt) {
+		t.Fatal("wrong measured bin")
+	}
+	s, _ := rootScopedFixture(t)
+	s.HostRuntime = p
+	s.Login.Path = "/opt/homebrew/bin:" + p.GitBin() + ":/usr/bin"
+	env := seatbeltEnvironment(s, true)
+	if !slices.Contains(env, "PATH="+s.Login.Path) {
+		t.Fatal("changed login order")
+	}
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "GIT_EXEC_PATH=") || strings.HasPrefix(entry, "GIT_TEMPLATE_DIR=") {
+			t.Fatal("forced helpers from another installation")
+		}
+	}
 }
 func TestHostRuntimeDoesNotPinGeneralTools(t *testing.T) {
 	fs := &hostRuntimeFixtureFS{nodes: map[string]hostRuntimeNode{}}

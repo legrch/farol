@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Command is a trusted composition input, NOT a request DTO. Its caller owns
@@ -138,8 +139,8 @@ func newPrepared(command Command, native boundary, clock port.Clock, scheduler s
 
 // The limits of a caller's own command.
 const (
-	commandArguments = 256
-	commandTextBytes = 64 * 1024
+	commandArguments = processdomain.MaximumArguments
+	commandTextBytes = processdomain.MaximumArgumentBytes
 )
 
 // The limits of the same command inside sandbox-exec. The profile and its path
@@ -151,13 +152,23 @@ const (
 	wrappedTextBytes = 512 * 1024
 )
 
-func validCommand(c Command) bool { return boundedCommand(c, commandArguments, commandTextBytes) }
-
-func validWrappedCommand(c Command) bool {
-	return boundedCommand(c, wrappedArguments, wrappedTextBytes)
+func validCommand(c Command) bool {
+	return boundedCommand(c, false)
 }
 
-func boundedCommand(c Command, arguments, text int) bool {
+func validWrappedCommand(c Command) bool {
+	return boundedCommand(c, true)
+}
+
+func boundedCommand(c Command, wrapped bool) bool {
+	// The wrapper has a single combined limit. Before wrapping, the script
+	// and the environment each have their own budget.
+	arguments, text := commandArguments, watchdogVariableBytes
+	if wrapped {
+		arguments, text = wrappedArguments, wrappedTextBytes
+	} else if !processdomain.ValidArguments(c.Args) {
+		return false
+	}
 	plain := func(v string) bool {
 		return filepath.IsAbs(v) && filepath.Clean(v) == v && len(v) <= 4096 && !strings.ContainsRune(v, 0)
 	}
@@ -176,7 +187,9 @@ func boundedCommand(c Command, arguments, text int) bool {
 		if strings.ContainsRune(arg, 0) {
 			return false
 		}
-		bytes += len(arg)
+		if wrapped {
+			bytes += len(arg)
+		}
 	}
 	names := map[string]bool{}
 	for _, entry := range c.Environment {

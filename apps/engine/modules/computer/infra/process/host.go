@@ -31,7 +31,6 @@ type hostRuntimeSnapshot struct {
 	Installations                                                []hostRuntimeInstallation
 	Nodes                                                        []hostRuntimeNode
 	ExecFiles, ReadFiles, ReadTrees, DeniedTrees, MutableParents []string
-	GitExecPath, GitTemplateDirectory                            string
 	Unavailable                                                  []hostRuntimeUnavailable
 }
 type hostRuntimeUnavailable struct{ Kind, Code string }
@@ -65,6 +64,14 @@ type hostRuntimeBuilder struct {
 	visited        map[string]bool
 	bytes          int64
 	mainExecutable string
+}
+
+// GitBin is an optional search directory. Each Git resolves its own helpers.
+func (p *HostRuntimePlan) GitBin() string {
+	if p != nil && p.frozen != nil && len(p.frozen.Installations) > 0 {
+		return filepath.Dir(p.frozen.Installations[0].Image)
+	}
+	return ""
 }
 
 func (p *HostRuntimePlan) MarshalJSON() ([]byte, error) {
@@ -140,13 +147,6 @@ func (p *HostRuntimePlan) valid() bool {
 	for _, installation := range p.frozen.Installations {
 		if installation.Kind != "git" || !absolutePolicyPath(installation.Root) || !insidePolicy(installation.Root, installation.Image) || !slices.Contains(p.frozen.ExecFiles, installation.Image) {
 			return false
-		}
-	}
-	for _, path := range []string{p.frozen.GitExecPath, p.frozen.GitTemplateDirectory} {
-		if path != "" {
-			if n, ok := nodes[path]; !ok || n.Kind != "directory" || !n.Listed {
-				return false
-			}
 		}
 	}
 	return true
@@ -571,8 +571,6 @@ func discoverHostRuntime(ctx context.Context, fs hostRuntimeFilesystem) (*HostRu
 
 		if err == nil {
 			selected.snapshot.Installations = []hostRuntimeInstallation{{"git", layout.root, image}}
-			selected.snapshot.GitExecPath = layout.trees[0]
-			selected.snapshot.GitTemplateDirectory = layout.trees[1]
 			var plan *HostRuntimePlan
 			plan, err = selected.finish()
 			if err == nil {
