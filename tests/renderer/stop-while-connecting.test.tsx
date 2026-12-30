@@ -2,7 +2,7 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../apps/desktop/ipc/configuration/contract";
 import { deferred } from "./fixture";
-import { change, mount, readySettings } from "./setup-fixture";
+import { change, mount, published, readySettings } from "./setup-fixture";
 
 // The owner's Stop of a connection that is still being made, through the real
 // renderer and controller with scripted configuration replies. No tunnel.
@@ -212,7 +212,7 @@ describe("Stop while connecting", () => {
       h.stopped.resolve(h.done());
       h.answer.resolve({
         ok: true,
-        snapshot: { status: "ready", settings: found },
+        snapshot: published(found),
       });
     });
     await h.settled();

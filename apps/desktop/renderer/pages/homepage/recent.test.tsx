@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { afterEach, expect, it } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -115,16 +116,13 @@ it("Home shows the same recorded operations while Setup is unfinished", async ()
   if (configuration?.status !== "ready") throw Error("fixture settings");
   const snapshot = {
     ...state,
-    configuration: {
-      ...configuration,
-      settings: {
-        ...configuration.settings,
-        setup: {
-          ...configuration.settings.setup,
-          chatgpt: { ...configuration.settings.setup.chatgpt, verified: null },
-        },
+    configuration: published({
+      ...configuration.settings,
+      setup: {
+        ...configuration.settings.setup,
+        chatgpt: { ...configuration.settings.setup.chatgpt, verified: null },
       },
-    },
+    }),
     activity: entries,
   };
   const host = document.createElement("div");

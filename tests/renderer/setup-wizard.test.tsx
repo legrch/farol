@@ -81,16 +81,7 @@ describe("linear Setup", () => {
       const stale = {
         ...pending,
         buildId: "f".repeat(64),
-        configuration: {
-          status: "ready" as const,
-          settings: value,
-          steps: {
-            signin: false,
-            folders: false,
-            connection: false,
-            attachment: false,
-          },
-        },
+        configuration: published(value, "f".repeat(64)),
       };
       expect(
         setupChecklist(stale).entries.some((e) => e.state === "verified"),
@@ -198,7 +189,7 @@ describe("linear Setup", () => {
       settings.revision++;
       settings.setup.journey = { currentStep: "connect", dismissed: true };
       await act(async () =>
-        waiting.resolve({ ok: true, snapshot: { status: "ready", settings } }),
+        waiting.resolve({ ok: true, snapshot: published(settings) }),
       );
       expect(h.c.getSnapshot().destination).toMatchObject(
         leave ? { area: "setup", setupStep: "overview" } : { area: "home" },
@@ -629,7 +620,7 @@ describe("Add to ChatGPT", () => {
         settings.connectors.secureMcp.chatgptApp!.name = appName;
         settings.revision = 4;
         settings.setup.journey = { currentStep: "connect", dismissed: true };
-        return { ok: true, snapshot: { status: "ready", settings } };
+        return { ok: true, snapshot: published(settings) };
       });
       // ChatGPT calls: the settings change is all the window waits for.
       const verified = readySettings(true);

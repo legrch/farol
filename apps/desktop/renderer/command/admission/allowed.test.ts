@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { expect, it } from "vitest";
 import {
   fixtureBuildId,
@@ -14,7 +15,7 @@ const current: WindowSnapshot = {
   status: "current",
   runtime: "ready",
   buildId: fixtureBuildId,
-  configuration: { status: "ready", settings: guidedSettingsFixture() },
+  configuration: published(guidedSettingsFixture(), fixtureBuildId),
 };
 const after = (kind: string, state: Intent["state"], subject = "") => {
   const id = `settings:${kind}:${subject}`;

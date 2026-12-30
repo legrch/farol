@@ -1,3 +1,4 @@
+import { published } from "../fixtures/steps";
 // The replies and windows that the tests of what each entity adopts share.
 import { initial } from "../../apps/desktop/renderer/window/snapshot";
 import type { Answer, Answered } from "../../apps/desktop/renderer/kit/steps";
@@ -14,7 +15,7 @@ export const session: string = "55555555-5555-4555-8555-555555555555";
 export const workspaceId: string = "22222222-2222-4222-8222-222222222222";
 
 export function ready(revision = 1): WindowSnapshot["configuration"] {
-  return { status: "ready", settings: settings(revision) };
+  return published(settings(revision));
 }
 export function snapshot(
   overrides: Partial<WindowSnapshot> = {},

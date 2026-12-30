@@ -14,7 +14,13 @@ import { initial } from "../../apps/desktop/renderer/window/snapshot";
 import { createConnectorCommands } from "../../apps/desktop/connector/command";
 import { openAdmission } from "../support/desktop-admission";
 import { deferred } from "./fixture";
-import { buildId, change, mount, readySettings } from "./setup-fixture";
+import {
+  buildId,
+  change,
+  mount,
+  published,
+  readySettings,
+} from "./setup-fixture";
 
 // The Setup form may send its one retry only while main says it holds the
 // recovery for the exact fenced document, or while the document shows the bare
@@ -52,7 +58,7 @@ function snapshot(
     status: "current",
     runtime: "ready",
     buildId,
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
     intents,
     ...(setupCheckOrder ? { setupCheckOrder } : {}),
     ...(recoveryRetries ? { recoveryRetries } : {}),
@@ -449,8 +455,7 @@ function setupReply(
     observeStatus: () => {},
   }).saveAndConnect(command, () => {});
 }
-const ready = (settings: ReturnType<typeof document>) =>
-  ({ status: "ready" as const, settings }) as const;
+const ready = (settings: ReturnType<typeof document>) => published(settings);
 
 describe("Setup Connect this Mac page over a recoverable credential fence", () => {
   it("enables Connect and explains the retry when the flag matches", async () => {

@@ -1,3 +1,5 @@
+import { published } from "../fixtures/steps";
+import { settings } from "./fixture";
 import { vi } from "vitest";
 import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
@@ -16,15 +18,7 @@ export function turnFixture(view: object = turn, over: object = {}) {
     status: "current",
     buildId: "build",
     intents: {},
-    configuration: {
-      status: "ready",
-      settings: {
-        revision: 1,
-        setup: { chatgpt: {} },
-        computer: {},
-        connectors: { secureMcp: {} },
-      },
-    },
+    configuration: published(settings()),
     readConversation: {
       operationId: "operation",
       buildId: "build",

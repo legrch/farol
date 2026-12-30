@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -24,7 +25,7 @@ async function setup() {
   };
   let snapshot: WindowSnapshot = {
     ...controller.getSnapshot(),
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
   };
   const configure = vi.fn<RendererFacade["configure"]>(
     async (_command, id) => ({
@@ -434,7 +435,7 @@ it.each([
     if (change === "a changed folder") next.computer.generation += 1;
     h.set({
       ...h.snapshot,
-      configuration: { status: "ready", settings: next },
+      configuration: published(next),
     });
     await render();
     expect(host.querySelector('[role="status"]')).toBeNull();

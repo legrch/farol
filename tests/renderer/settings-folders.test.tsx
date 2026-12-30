@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../apps/desktop/ipc/configuration/contract";
 import { commandAllowed } from "../../apps/desktop/renderer/command/admission/allowed";
 import { deferred } from "./fixture";
-import { change, mount, readySettings, workspaceId } from "./setup-fixture";
+import {
+  change,
+  mount,
+  published,
+  readySettings,
+  workspaceId,
+} from "./setup-fixture";
 
 // Pins the Setup "Workspaces" page (the Folders component) through the real
 // renderer and controller with scripted configuration replies. No native
@@ -867,7 +873,7 @@ describe("Setup Folders page", () => {
   const maySave = "your last change of access may not have been saved. ";
   const unheld = () => ({
     ok: true,
-    snapshot: { status: "ready", settings: reducible() },
+    snapshot: published(reducible()),
   });
 
   it.each([
@@ -916,7 +922,7 @@ describe("Setup Folders page", () => {
     const button = h.button(USE)!;
     const settled = {
       ...h.c.getSnapshot(),
-      configuration: { status: "ready" as const, settings: reducible() },
+      configuration: published(reducible()),
     };
     const latest = vi.spyOn(h.c, "getSnapshot").mockReturnValue(settled);
     // The press lands on the card that was drawn before.
@@ -1258,7 +1264,7 @@ describe("Setup Folders page after a folder is removed from a connected Mac", ()
       const settings = structuredClone(saved.settings);
       settings.revision += 1;
       edit(settings);
-      saved = { status: "ready" as const, settings };
+      saved = published(settings);
       return { ok: true as const, snapshot: saved };
     };
     const runtime = saved.settings.connectors.secureMcp.runtime!;
@@ -1339,7 +1345,7 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
       const settings = structuredClone(h.configuration().settings);
       settings.revision += 1;
       settings.connectors.secureMcp.runtime = null;
-      return { status: "ready" as const, settings };
+      return published(settings);
     };
     let saved = h.configuration();
     h.reply(async (command) => {
@@ -1386,7 +1392,7 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
         const settings = structuredClone(saved.settings);
         settings.revision += 1;
         settings.connectors.secureMcp.runtime = null;
-        saved = { status: "ready" as const, settings };
+        saved = published(settings);
         return failedGuide(command, saved);
       }
       return { ok: true, snapshot: saved };
@@ -1418,7 +1424,7 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
           const settings = structuredClone(saved.settings);
           settings.revision += 1;
           settings.connectors.secureMcp.runtime = null;
-          saved = { status: "ready" as const, settings };
+          saved = published(settings);
         }
         if (command.kind !== "computer.guide-folder")
           return { ok: true, snapshot: saved };
@@ -1459,7 +1465,7 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
       settings.connectors.secureMcp.runtime = runtime
         ? connected.settings.connectors.secureMcp.runtime
         : null;
-      return { status: "ready" as const, settings };
+      return published(settings);
     };
     let saved = connected;
     h.reply(async (command) => {
@@ -1494,7 +1500,7 @@ describe("Setup Folders page after a failed check of a connected Mac", () => {
       settings.connectors.secureMcp.runtime = runtime
         ? connected.settings.connectors.secureMcp.runtime
         : null;
-      return { status: "ready" as const, settings };
+      return published(settings);
     };
     let saved = connected;
     h.reply(async (command) => {
@@ -1551,8 +1557,7 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
       submittedAt: "2026-12-23T10:00:00.000Z",
     };
     const snapshot = (settings: typeof pending) => ({
-      status: "ready" as const,
-      settings,
+      ...published(settings),
       ...(settings.setup.computer.outcomeUnknown ? { folderCheck: check } : {}),
     });
     const answer = async () => ({
@@ -1663,7 +1668,7 @@ describe("Setup Folders page after an edit of unknown outcome", () => {
     e.h.reply(async () => ({
       ok: false,
       error: code,
-      snapshot: { status: "ready", settings: e.delivered },
+      snapshot: published(e.delivered),
     }));
     await act(async () => {
       await e.h.c.observeWorkspaceEdit("66666666-6666-4666-8666-666666666666");

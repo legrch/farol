@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { describe, expect, it } from "vitest";
 import { initial } from "../../window/snapshot";
 import { settings } from "../../../../../tests/renderer/fixture";
@@ -32,7 +33,7 @@ function snapshot(
     status: "current",
     runtime: "ready",
     buildId: "3".repeat(64),
-    configuration: { status: "ready", settings: value },
+    configuration: published(value),
     intents: Object.fromEntries(intents.map((item) => [item.id, item])),
   };
 }

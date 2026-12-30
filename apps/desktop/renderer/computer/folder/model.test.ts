@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { describe, expect, it } from "vitest";
 import {
   fixtureBuildId,
@@ -35,7 +36,7 @@ function page({
       status: "current",
       runtime: "ready",
       buildId: fixtureBuildId,
-      configuration: { status: "ready", settings },
+      configuration: published(settings, fixtureBuildId),
       ...snapshot,
     } as unknown as WindowSnapshot,
     settings,

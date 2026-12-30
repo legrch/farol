@@ -2,7 +2,7 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../apps/desktop/ipc/configuration/contract";
 import { deferred } from "./fixture";
-import { change, mount, readySettings } from "./setup-fixture";
+import { change, mount, published, readySettings } from "./setup-fixture";
 
 // Pins the Setup "Add to ChatGPT" page (the AddToChatGPT component) through the
 // real renderer and controller with scripted configuration replies. No live
@@ -257,7 +257,7 @@ describe("Setup Add to ChatGPT page", () => {
           tunnelId: command.tunnelId,
           connectorGeneration: command.connectorGeneration,
         };
-        return { ok: true, snapshot: { status: "ready", settings: saved } };
+        return { ok: true, snapshot: published(saved) };
       }
       return sending.promise;
     });

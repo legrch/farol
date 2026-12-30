@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { afterEach, expect, it, vi } from "vitest";
 import { act } from "react";
 import { bootstrap, deferred } from "../../../../../tests/renderer/fixture";
@@ -27,7 +28,7 @@ it("says why Farol no longer restarts the connection", async () => {
     status: "current",
     runtime: "ready",
     connectionStatus: unavailableConnectionStatus,
-    configuration: { status: "ready", settings, keepsStopping: true },
+    configuration: { ...published(settings), keepsStopping: true },
   });
   expect(h.host.textContent).toContain(
     "Your setup is saved. The connection keeps stopping. Farol tried three times in ten minutes; choose Connect to try again.",
@@ -94,7 +95,10 @@ it("keeps Connected when the tunnel is live but ChatGPT has not called yet", asy
   if (value.configuration?.status !== "ready")
     throw Error("fixture settings missing");
   value.configuration.settings.connectors.secureMcp.confirmed = null;
-  const h = await mount(value);
+  const h = await mount({
+    ...value,
+    configuration: published(value.configuration.settings),
+  });
   expect(h.host.querySelector(".home-status-card h2")?.textContent).toBe(
     "Connected",
   );
@@ -134,11 +138,14 @@ it.each(["runtime restart", "new build", "changed folder"])(
   "keeps the app connected after %s",
   async (scenario) => {
     const { value: restored, settings } = restoredSetup();
-    const value =
-      scenario === "new build"
-        ? { ...restored, buildId: "f".repeat(64) }
-        : restored;
+    const buildId =
+      scenario === "new build" ? "f".repeat(64) : bootstrap().build.buildId;
     if (scenario === "changed folder") settings.computer.generation += 1;
+    const value = {
+      ...restored,
+      buildId,
+      configuration: published(settings, buildId),
+    };
     const h = await mount(value);
     const snapshot = { ...h.c.getSnapshot(), ...value };
     expect(computerSetup(snapshot).externalAccessVerified).toBe(true);
@@ -150,13 +157,14 @@ it.each(["runtime restart", "new build", "changed folder"])(
 it.each(["a different tunnel", "a changed key", "another app chosen"])(
   "does not claim the app for %s while the tunnel stays Connected",
   async (scenario) => {
-    const { value, connector } = restoredSetup();
+    const { value: restored, connector, settings } = restoredSetup();
     if (scenario === "a different tunnel")
       connector.confirmed!.tunnelId = "other";
     if (scenario === "a changed key")
       connector.confirmed!.connectorGeneration += 1;
     // Choosing another app takes the record away.
     if (scenario === "another app chosen") connector.confirmed = null;
+    const value = { ...restored, configuration: published(settings) };
     const h = await mount(value);
     const presentation = connectionPresentation({
       ...h.c.getSnapshot(),

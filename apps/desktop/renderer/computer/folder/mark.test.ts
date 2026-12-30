@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { expect, it } from "vitest";
 import {
   fixtureBuildId,
@@ -16,7 +17,10 @@ function marked(...intents: Intent[]): WindowSnapshot {
     status: "current",
     runtime: "ready",
     buildId: fixtureBuildId,
-    configuration: { status: "ready", settings, folderCheck: "waiting" },
+    configuration: {
+      ...published(settings, fixtureBuildId),
+      folderCheck: "waiting",
+    },
     intents: Object.fromEntries(intents.map((intent) => [intent.id, intent])),
   };
 }
@@ -33,7 +37,7 @@ it("knows the mark from any other unknown outcome", () => {
   expect(
     onlyFileMark({
       ...marked(),
-      configuration: { status: "ready", settings: guidedSettingsFixture() },
+      configuration: published(guidedSettingsFixture(), fixtureBuildId),
     }),
   ).toBe(false);
 });

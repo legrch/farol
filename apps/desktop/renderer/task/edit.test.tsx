@@ -1,3 +1,4 @@
+import { published } from "../../../../tests/fixtures/steps";
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -38,7 +39,7 @@ async function mount(over: Record<string, unknown> = {}) {
   const state = { revision: 1, tasks: [running] };
   vi.mocked(f.api.bootstrap).mockResolvedValue({
     ...bootstrap(),
-    configuration: { status: "ready", settings: withWorkspace() },
+    configuration: published(withWorkspace()),
     taskRevision: 1,
     tasks: [running],
   });

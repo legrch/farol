@@ -10,7 +10,6 @@ import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade
 import {
   ProductSettingsSchema,
   type ProductSettings,
-  type ProductConfigurationSnapshot,
   type ProductConfigurationCommand,
 } from "../../apps/desktop/ipc/configuration/contract";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
@@ -18,6 +17,7 @@ import type {
   SetupStep,
   SettingsPage,
 } from "../../apps/desktop/renderer/navigation/destinations";
+import { buildId, published } from "../fixtures/steps";
 import { bootstrap, fixture, settings, signInReply } from "./fixture";
 
 // Scripted renderer/IPC evidence only: no native filesystem, account or tunnel.
@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 export const workspaceId = "22222222-2222-4222-8222-222222222222";
 export const selectionId = "33333333-3333-4333-8333-333333333333";
-export const buildId = "3".repeat(64);
+export { buildId, published };
 export function readySettings(confirmed = false) {
   const value = settings();
   const runtimeGeneration = "a".repeat(64);
@@ -97,29 +97,6 @@ export function readySettings(confirmed = false) {
   }
   return ProductSettingsSchema.parse(value);
 }
-// Scripted replies for the records in readySettings.
-export function published(
-  settings: ProductSettings,
-): Extract<ProductConfigurationSnapshot, { status: "ready" }> {
-  const workspace = settings.computer.workspaces[0];
-  const connector = settings.connectors.secureMcp;
-  return {
-    status: "ready" as const,
-    settings,
-    steps: {
-      signin: settings.setup.chatgpt.verified?.buildId === buildId,
-      folders: Boolean(
-        settings.setup.computer.verified &&
-        workspace?.accessCheck &&
-        workspace.rootIdentity?.inode ===
-          workspace.accessCheck.rootIdentity.inode,
-      ),
-      connection: Boolean(connector.runtime),
-      attachment: Boolean(connector.confirmed),
-    },
-  };
-}
-
 const binding = { documentGeneration: 1, sequence: 1 };
 /** A window whose four steps are done, with what a test changes. */
 export const stepWindow = (change = {}, value = readySettings(true)) =>

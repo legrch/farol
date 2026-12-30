@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { describe, expect, it, vi } from "vitest";
 import { readySettings } from "../../../../../tests/renderer/setup-fixture";
 import type { WindowSnapshot } from "../../contract/snapshot";
@@ -47,7 +48,7 @@ describe("keeping the shown name before a test", () => {
     const destination = { area: "setup", setupStep: "attachment" };
     let latest = {
       destination,
-      configuration: { status: "ready", settings },
+      configuration: published(settings),
     } as unknown as WindowSnapshot;
     const p = {
       busy: { current: false },

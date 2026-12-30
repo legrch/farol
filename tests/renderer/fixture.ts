@@ -1,3 +1,4 @@
+import { buildId, published } from "../fixtures/steps";
 import { createHash, randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import {
@@ -67,9 +68,9 @@ export function bootstrap() {
       sourceCommit: "1".repeat(40),
       sourceTreeDigest: "2".repeat(64),
       sourceDirty: false,
-      buildId: "3".repeat(64),
+      buildId,
     },
-    configuration: { status: "ready", settings: settings() },
+    configuration: published(settings()),
     runtimeState: "ready",
     // The core observes the connector run, as most window tests assume.
     connectionRuntime: "running" as const,
@@ -114,10 +115,7 @@ export function signInReply(
     { kind: "chatgpt.observe-sign-in" }
   >,
   state: "authenticated" | "signed_out" | "unknown" = "unknown",
-  snapshot: ProductConfigurationSnapshot = {
-    status: "ready",
-    settings: settings(),
-  },
+  snapshot: ProductConfigurationSnapshot = published(settings()),
 ) {
   return {
     ok: true,

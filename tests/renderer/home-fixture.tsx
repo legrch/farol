@@ -7,7 +7,7 @@ import { WindowController } from "../../apps/desktop/renderer/window/controller"
 import type { ActivityEntry } from "../../apps/desktop/renderer/computer/activity/entry";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { bootstrap, fixture } from "./fixture";
-import { readySettings } from "./setup-fixture";
+import { published, readySettings } from "./setup-fixture";
 import { unavailableConnectionStatus } from "../../apps/desktop/ipc/computer/status";
 
 const mounted: (() => Promise<void>)[] = [];
@@ -21,7 +21,7 @@ export function working(): Partial<WindowSnapshot> {
   const settings = readySettings(true);
   settings.setup.journey.dismissed = true;
   return {
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
     connectionStatus: {
       ...unavailableConnectionStatus,
       revision: 1,

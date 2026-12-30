@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
@@ -433,7 +434,7 @@ it("says on an unconfirmed Stop that it may be pressed again", async () => {
   };
   const snapshot = {
     ...current,
-    configuration: { status: "ready" as const, settings: running },
+    configuration: published(running),
     activity: [stop],
   };
   try {
@@ -455,7 +456,7 @@ it("says on an unconfirmed Stop that it may be pressed again", async () => {
     idle.connectors.secureMcp.runtime = null;
     const after = {
       ...snapshot,
-      configuration: { status: "ready" as const, settings: idle },
+      configuration: published(idle),
     };
     await act(async () =>
       root.render(

@@ -9,7 +9,7 @@ import { WindowController } from "../../apps/desktop/renderer/window/controller"
 import { activityGroups } from "../../apps/desktop/renderer/computer/activity/model";
 import type { OperationEntry } from "../../apps/desktop/ipc/operations/row";
 import { bootstrap, fixture, task } from "./fixture";
-import { readySettings } from "./setup-fixture";
+import { published, readySettings } from "./setup-fixture";
 
 // A window with a long life behind it, and the engine read every 1.5 seconds.
 // jsdom has no modal of its own.
@@ -70,7 +70,7 @@ async function window_(faked: ("setTimeout" | "clearTimeout")[] = []) {
   );
   vi.mocked(f.api.bootstrap).mockImplementation(async () => ({
     ...bootstrap(),
-    configuration: { status: "ready" as const, settings: value },
+    configuration: published(value),
     taskRevision: 1,
     // The most chats a window holds: its task list takes no more.
     tasks: Array.from({ length: 5 }, (_, n) => task(`task-${n}`)),

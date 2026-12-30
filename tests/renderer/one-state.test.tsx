@@ -23,7 +23,7 @@ import type { ConnectorSupervisorPorts } from "../../apps/desktop/connector/port
 import { menuBarReading, startMenuBar } from "../../apps/desktop/shell/menubar";
 import { createMenuBar } from "../../apps/desktop/shell/tray";
 import { fixture } from "./fixture";
-import { buildId, readySettings } from "./setup-fixture";
+import { buildId, published, readySettings } from "./setup-fixture";
 
 // One state of the connection against every place that speaks of it: Home, the
 // rail light, the menu bar icon, the tray, Connect and the setup overview. A row
@@ -386,20 +386,18 @@ async function places(state: State) {
       status: "current",
       runtime: "ready",
       buildId,
-      configuration: {
-        status: "ready",
+      configuration: published(
         // The overview sums up live checks only until setup is finished.
-        settings:
-          step === "overview"
-            ? {
-                ...settings,
-                setup: {
-                  ...settings.setup,
-                  journey: { currentStep: "connect", dismissed: false },
-                },
-              }
-            : settings,
-      },
+        step === "overview"
+          ? {
+              ...settings,
+              setup: {
+                ...settings.setup,
+                journey: { currentStep: "connect", dismissed: false },
+              },
+            }
+          : settings,
+      ),
       connectionRuntime: connectionRuntime(main.core(), main.startupChecking()),
       connectionStatus,
       connectionChecking: connectionChecking(

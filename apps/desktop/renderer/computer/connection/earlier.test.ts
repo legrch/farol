@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { describe, expect, it } from "vitest";
 import { guidedSettingsFixture } from "../../../../../tests/fixtures/guided-onboarding";
 import type { WindowSnapshot } from "../../contract/snapshot";
@@ -16,8 +17,7 @@ function snapshot(phase?: Phase, uncertain = false): WindowSnapshot {
   return {
     ...initial,
     configuration: {
-      status: "ready",
-      settings,
+      ...published(settings),
       ...(phase ? { earlierClient: phase } : {}),
     },
   };

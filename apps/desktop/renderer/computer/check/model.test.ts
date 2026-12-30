@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { describe, expect, it } from "vitest";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import {
@@ -23,7 +24,7 @@ const snapshot = (value = settings(), change = {}) =>
     connectionRuntime: "running",
 
     intents: {},
-    configuration: { status: "ready", settings: value },
+    configuration: published(value),
     ...change,
   }) as unknown as WindowSnapshot;
 

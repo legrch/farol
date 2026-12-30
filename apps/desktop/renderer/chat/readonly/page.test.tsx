@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
@@ -59,10 +60,7 @@ function configured(revision = 1) {
   value.setup.computer.verified = proof;
   value.setup.computer.reachable = "reachable";
   value.setup.chatgpt.verified = { ...proof, workspaceId: null };
-  return {
-    status: "ready" as const,
-    settings: ProductSettingsSchema.parse(value),
-  };
+  return published(ProductSettingsSchema.parse(value));
 }
 function preview(
   overrides: Partial<

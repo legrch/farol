@@ -8,7 +8,7 @@ import { openAdmission } from "../support/desktop-admission";
 import { fixture } from "./fixture";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import { initial } from "../../apps/desktop/renderer/window/snapshot";
-import { buildId, readySettings } from "./setup-fixture";
+import { buildId, published, readySettings } from "./setup-fixture";
 
 // What the owner reads in the setup step where the connection helper ended or
 // never got ready, or the server refuses what it asks.
@@ -20,7 +20,7 @@ function snapshot(given: Readonly<{ transport?: string }>): WindowSnapshot {
     runtime: "ready",
     connectionRuntime: "running",
     buildId,
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
     intents: {},
     ...(given.transport
       ? {
@@ -46,7 +46,7 @@ describe("why the connection step did not pass", () => {
     settings.connectors.secureMcp!.runtime = null;
     const stopped: WindowSnapshot = {
       ...given,
-      configuration: { status: "ready", settings, keepsStopping: true },
+      configuration: { ...published(settings), keepsStopping: true },
     };
     expect(setupStepCheck(stopped, "connection")).toMatchObject({
       allowed: false,
@@ -64,7 +64,7 @@ describe("why the connection step did not pass", () => {
     const id = "settings:connector.start:";
     const refused: WindowSnapshot = {
       ...given,
-      configuration: { status: "ready", settings },
+      configuration: published(settings),
       intents: {
         [id]: { id, state: "refused", code: "CONNECTOR_CONFIGURE_FAILED" },
       },
@@ -113,7 +113,7 @@ describe.each(Object.entries(answers))(
     ] as const)("%s reports the client's %s outcome", async (kind, status) => {
       const settings = readySettings();
       settings.connectors.secureMcp!.runtime = null;
-      const held = { status: "ready" as const, settings };
+      const held = published(settings);
       const reply = {
         status,
         code: answer.code,

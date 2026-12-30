@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { expect, it, vi } from "vitest";
 import {
   fixtureBuildId,
@@ -13,7 +14,7 @@ const current: WindowSnapshot = {
   status: "current",
   runtime: "ready",
   buildId: fixtureBuildId,
-  configuration: { status: "ready", settings: guidedSettingsFixture() },
+  configuration: published(guidedSettingsFixture(), fixtureBuildId),
 };
 const over = (...intents: Intent[]): WindowSnapshot => ({
   ...current,

@@ -4,7 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../apps/desktop/ipc/configuration/contract";
 import { unavailableConnectionStatus } from "../../apps/desktop/ipc/computer/status";
 import { bootstrap, deferred, settings } from "./fixture";
-import { change, mount, readySettings, workspaceId } from "./setup-fixture";
+import {
+  change,
+  mount,
+  published,
+  readySettings,
+  workspaceId,
+} from "./setup-fixture";
 
 // Pins the Setup "Connect this Mac" page (ConnectMac) and "Sign in" page
 // (SignInStep) through the real renderer and controller with scripted
@@ -354,11 +360,11 @@ describe("Setup Connect this Mac page", () => {
         value = { ...readySettings(), revision: 3 };
         return {
           ok: true,
-          snapshot: { status: "ready", settings: value },
+          snapshot: published(value),
           connectorSetup: receipt(command),
         };
       }
-      return { ok: true, snapshot: { status: "ready", settings: value } };
+      return { ok: true, snapshot: published(value) };
     });
     await change(h.inputs()[0]!, tunnel);
     await change(h.inputs()[1]!, key);
@@ -395,11 +401,11 @@ describe("Setup Connect this Mac page", () => {
         value = { ...readySettings(), revision: 3 };
         return {
           ok: true,
-          snapshot: { status: "ready", settings: value },
+          snapshot: published(value),
           connectorSetup: receipt(command),
         };
       }
-      return { ok: true, snapshot: { status: "ready", settings: value } };
+      return { ok: true, snapshot: published(value) };
     });
     await change(h.inputs()[1]!, key);
     await h.click("Save and connect");
@@ -777,7 +783,7 @@ describe("Setup Sign in page", () => {
     expect(h.button("Continue")!.disabled).toBe(true);
     h.reply(async () => ({
       ok: true,
-      snapshot: { status: "ready", settings: readySettings() },
+      snapshot: published(readySettings()),
       evidence: {
         kind: "chatgpt.readiness",
         state: "authenticated",

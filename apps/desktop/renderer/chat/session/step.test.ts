@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { expect, it } from "vitest";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
@@ -24,7 +25,7 @@ const snapshot = (change = {}, value = readySettings(true)) =>
       binding,
     },
     setupSignInCheck: { buildId, binding },
-    configuration: { status: "ready", settings: value },
+    configuration: published(value),
     ...change,
   }) as unknown as WindowSnapshot;
 const refused = (id: string, code: string): Intent => ({

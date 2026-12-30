@@ -4,7 +4,13 @@ import type { ProductSettings } from "../../apps/desktop/ipc/configuration/contr
 import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import type { SetupCheckpoint } from "../../apps/desktop/renderer/checkpoint/model";
-import { buildId, mount, readySettings, workspaceId } from "./setup-fixture";
+import {
+  buildId,
+  mount,
+  published,
+  readySettings,
+  workspaceId,
+} from "./setup-fixture";
 
 // Every end of the four Setup steps has to offer a way on: something to press
 // that is not only the thing that has just been done, and a true sentence.
@@ -467,7 +473,7 @@ function scene(source: WindowSnapshot, entry: Scene): WindowSnapshot {
     status: "current",
     runtime: "ready",
     buildId,
-    configuration: { status: "ready", settings },
+    configuration: published(settings),
     intents: entry.intent
       ? {
           [entry.intent.id]: {

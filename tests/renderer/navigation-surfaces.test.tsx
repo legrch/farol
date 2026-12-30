@@ -12,7 +12,7 @@ import { unresolvedActions } from "../../apps/desktop/renderer/command/controls/
 import { setupSections } from "../../apps/desktop/renderer/checkpoint/sections";
 import type { Destination } from "../../apps/desktop/renderer/contract/destination";
 import { deferred } from "./fixture";
-import { mount, readySettings, workspaceId } from "./setup-fixture";
+import { mount, published, readySettings, workspaceId } from "./setup-fixture";
 
 // DOM-only renderer contracts. cancel models the browser's Escape dialog event;
 // no Electron, native focus, provider, filesystem or connection evidence.
@@ -337,7 +337,7 @@ describe("Unresolved actions sheet", () => {
     expect(h.host.querySelector(selector)?.textContent).toContain(operationId);
     h.reply(() => ({
       ok: true,
-      snapshot: { status: "ready", settings: value },
+      snapshot: published(value),
     }));
     await h.click("Observe existing edit");
     expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith({

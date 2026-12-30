@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
@@ -73,7 +74,7 @@ describe("useActions", () => {
       intents: {},
       activity: [],
 
-      configuration: { status: "ready", settings: value },
+      configuration: published(value),
     } as unknown as WindowSnapshot;
     const lost = {
       ...read,

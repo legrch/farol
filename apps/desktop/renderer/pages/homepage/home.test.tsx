@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -460,21 +461,21 @@ function scene(source: WindowSnapshot, row: Row): WindowSnapshot {
     dismissed: !row.unfinished,
   };
   row.settings?.(settings);
+  const over = row.snapshot?.();
   return {
     ...source,
     status: "current",
     runtime: "ready",
     buildId,
     configuration: {
-      status: "ready",
-      settings,
+      ...published(settings, over?.buildId ?? buildId),
       ...(row.folderCheck ? { folderCheck: row.folderCheck } : {}),
     },
     connectionStatus: transport("recent_transport"),
     connectionChecking: false,
     signInObservation: observed("authenticated"),
     setupSignInCheck: { buildId, binding },
-    ...row.snapshot?.(),
+    ...over,
   };
 }
 
@@ -483,7 +484,7 @@ async function start(settings?: ProductSettings) {
   if (settings)
     vi.mocked(f.api.bootstrap).mockImplementation(async () => ({
       ...bootstrap(),
-      configuration: { status: "ready" as const, settings },
+      configuration: published(settings),
     }));
   const c = new WindowController(f.api);
   await c.start();
@@ -625,7 +626,7 @@ describe("a check and the sign-in page", () => {
   async function read() {
     const settings = readySettings(true);
     settings.setup.journey = { currentStep: "connect", dismissed: true };
-    const configuration = { status: "ready" as const, settings };
+    const configuration = published(settings);
     const h = await start(settings);
     const page = { state: "authenticated" as "signed_out" | "authenticated" };
     const check = { passes: false };
@@ -730,7 +731,7 @@ describe("a page signed out after setup", () => {
   it("is read after a refused Ping and leaves Home once signed in", async () => {
     const settings = readySettings(true);
     settings.setup.journey = { currentStep: "connect", dismissed: true };
-    const configuration = { status: "ready" as const, settings };
+    const configuration = published(settings);
     const h = await start(settings);
     let page: "signed_out" | "authenticated" = "signed_out";
     vi.mocked(h.f.api.configure).mockImplementation(async (command) =>

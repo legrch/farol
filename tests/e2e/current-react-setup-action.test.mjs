@@ -1,3 +1,4 @@
+import { unchecked } from "../fixtures/steps.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   setupAction,
@@ -35,7 +36,7 @@ function pageFixture(snapshots, pendingSamples = []) {
       locator: vi.fn(() => control),
       getByText: vi.fn(() => control),
       evaluate: vi.fn(async () => ({
-        configuration: { status: "ready", settings: snapshots.shift() },
+        configuration: unchecked(snapshots.shift()),
       })),
     },
   };

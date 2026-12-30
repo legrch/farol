@@ -1,3 +1,4 @@
+import { published } from "../../../../../tests/fixtures/steps";
 import { expect, it } from "vitest";
 import { settings } from "../../../../../tests/renderer/fixture";
 import type { WindowSnapshot } from "../../contract/snapshot";
@@ -22,8 +23,7 @@ function told(
   return {
     ...initial,
     configuration: {
-      status: "ready",
-      settings: value,
+      ...published(value),
       earlierClient: "closing",
     },
     ...change,
