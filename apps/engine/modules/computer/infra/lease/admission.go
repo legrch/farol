@@ -2,6 +2,7 @@ package lease
 
 import (
 	"context"
+	"log"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	promotion "github.com/legrch/farol/pkg/lease"
@@ -34,4 +35,8 @@ func (a admitted) Verify(context.Context) bool { return a.held.Verify() == nil }
 
 // Release ends the hold. The kernel releases it with the descriptor whatever
 // the close answers.
-func (a admitted) Release(context.Context) { _ = a.held.Release() }
+func (a admitted) Release(context.Context) {
+	if err := a.held.Release(); err != nil {
+		log.Println("computer settings lease release failed")
+	}
+}
