@@ -1450,8 +1450,58 @@
     },
     {
       "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/begin.go",
+      "detail": "BeginCommand publishes client.ProfileSelection: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/begin.go",
+      "detail": "BeginCommand publishes peer.Authority: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/begin.go",
+      "detail": "BeginCommand publishes peer.Delivery: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/captureworkflow.go",
+      "detail": "CaptureCommand publishes capability.WorkflowComposer: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/task/app/services/profile/claim.go",
       "detail": "ClaimCommand publishes client.ProfileSource: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/current.go",
+      "detail": "CurrentCommand publishes client.ProfileAuthority: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/current.go",
+      "detail": "CurrentCommand publishes client.ProfileSelection: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/current.go",
+      "detail": "CurrentCommand publishes func at Authority: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/current.go",
+      "detail": "CurrentCommand publishes peer.Delivery: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/published.go",
+      "detail": "PublishedCommand publishes client.ProfilePublication: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/task/app/services/profile/published.go",
+      "detail": "PublishedCommand publishes peer.Delivery: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -1485,63 +1535,13 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/selector.go",
-      "detail": "BeginCommand publishes client.ProfileSelection: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/selector.go",
-      "detail": "BeginCommand publishes peer.Authority: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/selector.go",
-      "detail": "BeginCommand publishes peer.Delivery: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/selector.go",
-      "detail": "CurrentCommand publishes client.ProfileAuthority: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/selector.go",
-      "detail": "CurrentCommand publishes client.ProfileSelection: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/selector.go",
-      "detail": "CurrentCommand publishes func at Authority: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/selector.go",
-      "detail": "CurrentCommand publishes peer.Delivery: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/selector.go",
-      "detail": "PublishedCommand publishes client.ProfilePublication: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/selector.go",
-      "detail": "PublishedCommand publishes peer.Delivery: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "file": "apps/engine/modules/task/app/services/profile/turns.go",
       "detail": "TurnsResult publishes capability.ProfileTurn: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/selector.go",
+      "file": "apps/engine/modules/task/app/services/profile/turns.go",
       "detail": "TurnsResult publishes repo.SelectedJournal: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/task/app/services/profile/workflow.go",
-      "detail": "CaptureCommand publishes capability.WorkflowComposer: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_TEST_ORPHAN",
