@@ -575,11 +575,11 @@ func TestRuntimeCloseRefusesNewWorkFromItsStartAndAnotherCallerWaits(t *testing.
 	}
 }
 
-// retired keeps the retirement operation's value shape for the cases.
+// retired returns the original proof only on success.
 func retired(s *chatlifecycle.Service, ctx context.Context) (repo.CleanRetirement, error) {
-	out, err := s.Retire(ctx, chatlifecycle.RetireCommand{})
+	out, err := chatlifecycle.Retire(ctx, s)
 	if err != nil {
 		return nil, err
 	}
-	return out.Retirement, nil
+	return out, nil
 }

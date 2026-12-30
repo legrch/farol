@@ -382,12 +382,11 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 	switch stop {
 	case "before-attempt":
 		service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.Stores{}, Recorders: stoppingRecorders{}, BuildID: boot.BuildID, Now: time.Now})
-		dependencies.Record = service.Record
+		dependencies.Bind(service)
 	case "before-reply":
 		record := dependencies.Record
-		dependencies.Record = func(ctx context.Context, cmd chatinspection.RecordCommand) (*chatinspection.RecordResult, error) {
-			cmd.Acknowledge = func(domainrecovery.Acknowledgement) error { terminalEntered(); return io.ErrClosedPipe }
-			return record(ctx, cmd)
+		dependencies.Record = func(ctx context.Context, cmd chatinspection.RecordCommand, _ func(domainrecovery.Acknowledgement) error) (*chatinspection.RecordResult, error) {
+			return record(ctx, cmd, func(domainrecovery.Acknowledgement) error { terminalEntered(); return io.ErrClosedPipe })
 		}
 	case "before-commit":
 		dependencies.Confirmation = func() (inspectioncommand.Confirmation, error) {

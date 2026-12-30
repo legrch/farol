@@ -196,7 +196,7 @@ func stop(t *testing.T, s *Service) {
 func (noIdentity) Identity() (string, error) { return "", fs.ErrPermission }
 
 func freshStart(s *Service) error {
-	_, err := s.Fresh(ctx, FreshCommand{Admit: func(context.Context) error { return nil }})
+	_, err := Starting(s, func(context.Context) error { return nil }, nil).Fresh(ctx, FreshCommand{})
 	return err
 }
 
@@ -282,7 +282,6 @@ func process(t *testing.T, root string, environment ...string) (kill func()) {
 }
 
 func beginOf(s *Service, ctx context.Context, cmd BeginCommand, start func(context.Context) error) error {
-	cmd.Start = start
-	_, err := s.Begin(ctx, cmd)
+	_, err := Starting(s, start, nil).Begin(ctx, cmd)
 	return err
 }

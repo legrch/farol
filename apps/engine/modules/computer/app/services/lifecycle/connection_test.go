@@ -101,7 +101,7 @@ func TestAnEndedConnectionIsNoMember(t *testing.T) {
 	if members, err := domain.Members(entries); err != nil || len(members) != 1 {
 		t.Fatal(members, err)
 	}
-	if _, err := m.Serve(ctx, ServeCommand{Class: Recording}); !errors.Is(err, domain.ErrUnjoined) {
+	if err := m.Serve(ctx, Recording, false, nil); !errors.Is(err, domain.ErrUnjoined) {
 		t.Fatal(err)
 	}
 }

@@ -252,12 +252,11 @@ func (r *Runtime) Retire(t *testing.T, handoff string) wire.CoreTerminalObservat
 // record-native-terminal does; reply is what the host does with the answer.
 func Record(ctx context.Context, launch Launch, observed wire.CoreTerminalObservation, reply func(wire.CoreRetirementAcknowledged) error) error {
 	_, err := container.ChatInspection(boot.BuildID).Record(ctx, inspection.RecordCommand{Profile: recovery.RecoveryProfile(launch.Profile),
-		Acknowledge: func(a recovery.Acknowledgement) error {
-			return reply(wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
-		},
 		Observation: recovery.TerminalObservation{HandoffID: observed.HandoffId, ReceiptDigest: observed.ReceiptDigest, AckDigest: observed.AckDigest,
 			BackendGeneration: observed.BackendGeneration, HostLifetimeID: observed.HostLifetimeId, ChildLaunchID: observed.ChildLaunchId,
-			ExitCode: observed.ExitCode, Signal: observed.Signal, Forced: observed.Forced}})
+			ExitCode: observed.ExitCode, Signal: observed.Signal, Forced: observed.Forced}}, func(a recovery.Acknowledgement) error {
+		return reply(wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
+	})
 	return err
 }
 

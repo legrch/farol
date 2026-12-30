@@ -49,7 +49,7 @@ func TestHistoryPredecessorCapturesExactCompletionWithOneLease(t *testing.T) {
 	if raw, err := json.Marshal(p); err != nil || string(raw) != "{}" {
 		t.Fatal("opaque witness exposed state/payload", string(raw), err)
 	}
-	if err := next.Proof.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
+	if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
 		t.Fatal("read witness consumed execution proof", err)
 	}
 }

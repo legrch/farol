@@ -25,10 +25,10 @@ func TestACutMemberMarkerHidesNoLivingMember(t *testing.T) {
 		t.Fatal(err)
 	}
 	next, _, _ := at(t, root)
-	if _, err := next.Fresh(ctx, FreshCommand{Patience: 50 * time.Millisecond, Admit: func(context.Context) error {
+	if _, err := Starting(next, func(context.Context) error {
 		t.Error("admitted beside a living member")
 		return nil
-	}}); !errors.Is(err, domain.ErrMember) {
+	}, nil).Fresh(ctx, FreshCommand{Patience: 50 * time.Millisecond}); !errors.Is(err, domain.ErrMember) {
 		t.Fatal(err)
 	}
 	stop(t, s)

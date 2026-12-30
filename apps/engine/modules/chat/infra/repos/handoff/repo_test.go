@@ -896,7 +896,7 @@ func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
 // operation contract: a refusal has no result, anything else has one.
 
 func captured(s *policy.Service, ctx context.Context, binding handoff.Binding, id string, origin repoport.CleanRetirement) (*handoff.Publication, error) {
-	out, err := s.Capture(ctx, policy.CaptureCommand{Binding: binding, HandoffID: id, Origin: origin})
+	out, err := policy.From(s, origin).Capture(ctx, policy.CaptureCommand{Binding: binding, HandoffID: id})
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
 	}
@@ -928,25 +928,24 @@ func observed(s *policy.Service, ctx context.Context, terminal handoff.Terminal)
 	return out, nil
 }
 
-func consumeOnce(s *policy.Service, ctx context.Context, publication handoff.Publication, consumption handoff.Consumption) (*policy.ConsumeResult, error) {
-	out, err := s.Consume(ctx, policy.ConsumeCommand{Publication: publication, Consumption: consumption})
+func consumeOnce(s *policy.Service, ctx context.Context, publication handoff.Publication, consumption handoff.Consumption) (*policy.Successor, error) {
+	out, err := policy.Consume(ctx, s, publication, consumption)
 	if (out == nil) == (err == nil) {
 		panic("consumption result disagrees with its refusal")
 	}
 	return out, err
 }
 
-// retired keeps the operation's value shape for the cases and holds its
-// contract: a refusal has no result, anything else has a retirement.
+// retired returns the original proof only on success.
 func retired(s *lifecycle.Service, ctx context.Context) (repoport.CleanRetirement, error) {
-	out, err := s.Retire(ctx, lifecycle.RetireCommand{})
+	out, err := lifecycle.Retire(ctx, s)
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")
 	}
 	if err != nil {
 		return nil, err
 	}
-	return out.Retirement, nil
+	return out, nil
 }
 
 // The stored record of each stage: ACK, terminal and consumption appear as null

@@ -540,7 +540,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := next.Proof.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
+	if err := next.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
 		if !journal.SameRetirement(r.Write, want) {
 			t.Fatal("consumed proof changed results")
 		}

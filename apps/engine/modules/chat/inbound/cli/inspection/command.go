@@ -6,12 +6,19 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/pipe"
 )
 
-// Record records one terminal observation; it has the signature of
-// inspection.Service.Record.
-type Record func(context.Context, inspection.RecordCommand) (*inspection.RecordResult, error)
+// Record binds the host reply for one terminal observation.
+type Record func(context.Context, inspection.RecordCommand, func(recovery.Acknowledgement) error) (*inspection.RecordResult, error)
+
+// Bind installs the service that records the command and confirms its reply.
+func (d *Dependencies) Bind(service *inspection.Service) {
+	d.Record = func(ctx context.Context, cmd inspection.RecordCommand, acknowledge func(recovery.Acknowledgement) error) (*inspection.RecordResult, error) {
+		return inspection.For(service, acknowledge).Record(ctx, cmd)
+	}
+}
 
 // Confirmation is the claimed channel on which the host confirms the terminal
 // record's reply. Read returns every byte of it to end of file by the deadline

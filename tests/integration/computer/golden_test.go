@@ -348,12 +348,12 @@ func lifecycle(t *testing.T, root string) owner {
 			}
 			return "stop=" + strconv.Itoa(result.Proof.Stop) + " preparation=" + strconv.Itoa(result.Proof.Preparation)
 		case "fresh":
-			_, err := current.Fresh(ctx, lifetimes.FreshCommand{Patience: short, Admit: func(context.Context) error {
+			_, err := lifetimes.Starting(current, func(context.Context) error {
 				if first == "fail" {
 					return errAdmission
 				}
 				return nil
-			}})
+			}, nil).Fresh(ctx, lifetimes.FreshCommand{Patience: short})
 			// A failure after a revocation is classified, never renamed.
 			if errors.Is(err, errAdmission) {
 				return errAdmission.Error()

@@ -27,7 +27,9 @@ import (
 // ChatInspection wires the terminal recorder for the running build.
 func ChatInspection(buildID string) inspectioncommand.Dependencies {
 	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.Stores{}, Recorders: chathandoff.Recorder{}, BuildID: buildID, Now: time.Now})
-	return inspectioncommand.Dependencies{Record: service.Record, Now: time.Now}
+	dependencies := inspectioncommand.Dependencies{Now: time.Now}
+	dependencies.Bind(service)
+	return dependencies
 }
 
 // SupportReport is the role of the one-shot report, for a computer whose core

@@ -725,15 +725,14 @@ func TestRetirementLeavesATurnThatIsStillBeingQueued(t *testing.T) {
 	}
 }
 
-// retired keeps the operation's value shape for the cases and holds its
-// contract: a refusal has no result, anything else has a retirement.
+// retired returns the original proof only on success.
 func retired(s *Service, ctx context.Context) (repo.CleanRetirement, error) {
-	out, err := s.Retire(ctx, RetireCommand{})
+	out, err := Retire(ctx, s)
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")
 	}
 	if err != nil {
 		return nil, err
 	}
-	return out.Retirement, nil
+	return out, nil
 }

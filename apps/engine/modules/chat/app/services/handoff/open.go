@@ -14,8 +14,17 @@ type OpenCommand struct {
 	Mode                       handoff.StoreMode
 	Binding                    handoff.Binding
 	PreviousHostDrainConfirmed bool
-	NewAttempt                 func() (string, error)
-	Journal                    repo.JournalOpening
+}
+
+// Opening binds the journal and attempt source to this start.
+type Opening struct {
+	service    *Service
+	journal    repo.JournalOpening
+	newAttempt func() (string, error)
+}
+
+func OpenWith(s *Service, opening repo.JournalOpening, newAttempt func() (string, error)) Opening {
+	return Opening{s, opening, newAttempt}
 }
 
 // OpenResult carries the history origin of a consumed predecessor; first
@@ -27,8 +36,8 @@ type OpenResult struct{ History *HistoryOrigin }
 // consumes exactly the recorded terminated handoff for a new generation. Each
 // refusal precedes every write, and no failure is retried or answered by the
 // other mode.
-func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error) {
-	head, err := s.store.Load(ctx)
+func (s Opening) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error) {
+	head, err := s.service.store.Load(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +46,7 @@ func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error
 		if head == nil || head.Record != nil {
 			return nil, Refused
 		}
-		if err := cmd.Journal.Create(ctx); err != nil {
+		if err := s.journal.Create(ctx); err != nil {
 			return nil, err
 		}
 		return &OpenResult{}, nil
@@ -47,36 +56,25 @@ func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error
 	return nil, Refused
 }
 
-func (s *Service) succeed(ctx context.Context, head *handoff.Head, cmd OpenCommand) (*OpenResult, error) {
+func (s Opening) succeed(ctx context.Context, head *handoff.Head, cmd OpenCommand) (*OpenResult, error) {
 	if !cmd.PreviousHostDrainConfirmed || head == nil || head.Record == nil {
 		return nil, Refused
 	}
-	attempt, err := cmd.NewAttempt()
+	attempt, err := s.newAttempt()
 	if err != nil {
 		return nil, err
 	}
 	next := journal.Scope{ProfileID: cmd.Binding.ProfileID, BackendGeneration: cmd.Binding.BackendGeneration}
-	successor, err := s.Consume(ctx, ConsumeCommand{Publication: head.Record.Publication, Consumption: handoff.Consumption{PreviousHostDrainConfirmed: cmd.PreviousHostDrainConfirmed, Next: next, NextBinding: cmd.Binding, AttemptID: attempt}})
+	successor, err := Consume(ctx, s.service, head.Record.Publication, handoff.Consumption{PreviousHostDrainConfirmed: cmd.PreviousHostDrainConfirmed, Next: next, NextBinding: cmd.Binding, AttemptID: attempt})
 	if err != nil {
 		return nil, err
 	}
 	// Consume fences this exact attempt before journal/open/handshake. Any later
 	// error retains that fence; no constructor fallback or replacement generation.
-	if err := cmd.Journal.Succeed(ctx, successor.Scope, successor.Proof); err != nil {
+	if err := successor.Succeed(ctx, s.journal); err != nil {
 		return nil, err
 	}
 	return &OpenResult{History: successor.History}, nil
-}
-
-// JournalCommand is how one backend start opens its lifecycle journal.
-type JournalCommand struct {
-	// Fresh reports a start that claimed a new session, and HostLifetimeID the
-	// exact host lifetime the launcher named, if any.
-	Fresh          bool
-	HostLifetimeID string
-	// Strict creates the strict journal; Handoff opens it through the handoff
-	// owner.
-	Strict, Handoff func(context.Context) error
 }
 
 // OpenJournal selects the one way a start opens its journal. A start that names
@@ -84,9 +82,9 @@ type JournalCommand struct {
 // session, and a legacy or test launch without an exact host lifetime, create
 // only the strict journal and receive no retirement or successor capability.
 // A failure is never answered by the other way.
-func OpenJournal(ctx context.Context, cmd JournalCommand) error {
-	if !cmd.Fresh && cmd.HostLifetimeID != "" {
-		return cmd.Handoff(ctx)
+func OpenJournal(ctx context.Context, fresh bool, hostLifetimeID string, strict, throughHandoff func(context.Context) error) error {
+	if !fresh && hostLifetimeID != "" {
+		return throughHandoff(ctx)
 	}
-	return cmd.Strict(ctx)
+	return strict(ctx)
 }

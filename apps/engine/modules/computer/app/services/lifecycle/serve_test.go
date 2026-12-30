@@ -14,11 +14,6 @@ import (
 
 var fencedClasses = []Class{Working, Searching, Settling}
 
-func (m membership) serve(cmd ServeCommand) error {
-	_, err := m.Serve(ctx, cmd)
-	return err
-}
-
 func never(t *testing.T) func(context.Context, Under) {
 	return func(context.Context, Under) { t.Error("a refused call ran") }
 }
@@ -26,23 +21,23 @@ func never(t *testing.T) func(context.Context, Under) {
 func TestOnlyARecordPassesAStandingStopAndTheFence(t *testing.T) {
 	m := joined(t)
 	for i, class := range fencedClasses {
-		if err := m.serve(ServeCommand{Class: class, Run: func(ctx context.Context, under Under) {
+		if err := m.Serve(ctx, class, false, func(ctx context.Context, under Under) {
 			if under.Stands == nil || under.Stands(ctx) || (under.Ending != nil) != (class == Settling) || (m.fence.giveWay != nil) != (class == Searching) {
 				t.Error("what the call was told", class, under)
 			}
-		}}); err != nil {
+		}); err != nil {
 			t.Fatal(class, err)
 		}
 		m.fence.balanced(t, i+1)
 	}
 	stop(t, m.owner)
 	for _, class := range fencedClasses {
-		if err := m.serve(ServeCommand{Class: class, Run: never(t)}); !errors.Is(err, domain.ErrStopping) {
+		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, domain.ErrStopping) {
 			t.Fatal(class, err)
 		}
 	}
 	ran := false
-	if err := m.serve(ServeCommand{Class: Recording, Run: func(_ context.Context, under Under) { ran = under.Stands == nil && under.Ending == nil }}); err != nil || !ran {
+	if err := m.Serve(ctx, Recording, false, func(_ context.Context, under Under) { ran = under.Stands == nil && under.Ending == nil }); err != nil || !ran {
 		t.Fatal(ran, err)
 	}
 	m.fence.balanced(t, len(fencedClasses))
@@ -52,13 +47,13 @@ func TestAStopDuringTheWaitForTheFenceRunsNothing(t *testing.T) {
 	for _, class := range fencedClasses {
 		m := joined(t)
 		m.fence.admitting = func() { stop(t, m.owner) }
-		if err := m.serve(ServeCommand{Class: class, Run: never(t)}); !errors.Is(err, domain.ErrStopping) {
+		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, domain.ErrStopping) {
 			t.Fatal(class, err)
 		}
 		m.fence.balanced(t, 1)
 		m = joined(t)
 		m.fence.admitting, m.fence.release = func() { stop(t, m.owner) }, errDisk
-		if err := m.serve(ServeCommand{Class: class, Run: never(t)}); !errors.Is(err, execution.ErrRelease) {
+		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, execution.ErrRelease) {
 			t.Fatal(class, err)
 		}
 	}
@@ -76,7 +71,7 @@ func TestAStopUnderACall(t *testing.T) {
 		{Searching, false, domain.ErrStopping}, {Settling, false, domain.ErrOvertaken}, {Settling, true, nil},
 	} {
 		m := joined(t)
-		err := m.serve(ServeCommand{Class: row.class, Says: row.says, Run: func(ctx context.Context, under Under) {
+		err := m.Serve(ctx, row.class, row.says, func(ctx context.Context, under Under) {
 			stop(t, m.owner)
 			if !under.Stands(ctx) {
 				t.Error("the Stop does not stand", row)
@@ -90,7 +85,7 @@ func TestAStopUnderACall(t *testing.T) {
 					t.Error("the call was cut")
 				}
 			}
-		}})
+		})
 		// The refusal and the unknown outcome have one code.
 		if failure.Of(err) != failure.Of(row.want) || !errors.Is(err, row.want) {
 			t.Fatal(row, err)
@@ -104,7 +99,7 @@ func TestAnotherOwnersStopReachesACallUnderWay(t *testing.T) {
 	for class, want := range map[Class]error{Searching: domain.ErrStopping, Settling: domain.ErrOvertaken} {
 		m := joined(t)
 		done := m.looking()
-		if err := m.serve(ServeCommand{Class: class, Run: func(ctx context.Context, under Under) {
+		if err := m.Serve(ctx, class, false, func(ctx context.Context, under Under) {
 			// The looks before the call are over.
 			for len(done) > 0 {
 				<-done
@@ -118,7 +113,7 @@ func TestAnotherOwnersStopReachesACallUnderWay(t *testing.T) {
 			case <-ctx.Done():
 			case <-under.Ending:
 			}
-		}}); !errors.Is(err, want) {
+		}); !errors.Is(err, want) {
 			t.Fatal(class, err)
 		}
 		if asked := m.timers.Durations(); len(asked) != 1 || asked[0] != watch {
@@ -133,11 +128,11 @@ func TestASearchGivesWayToWhoeverTakesTheFenceAlone(t *testing.T) {
 		m.fence.giveWay(execution.ErrActive)
 		<-ctx.Done()
 	}
-	if err := m.serve(ServeCommand{Class: Searching, Run: run}); !errors.Is(err, execution.ErrActive) {
+	if err := m.Serve(ctx, Searching, false, run); !errors.Is(err, execution.ErrActive) {
 		t.Fatal(err)
 	}
 	m.fence.release = errDisk
-	if err := m.serve(ServeCommand{Class: Searching, Run: run}); !errors.Is(err, execution.ErrRelease) {
+	if err := m.Serve(ctx, Searching, false, run); !errors.Is(err, execution.ErrRelease) {
 		t.Fatal(err)
 	}
 }
@@ -147,7 +142,7 @@ func TestAFailedReleaseLeavesTheOutcomeUnknown(t *testing.T) {
 	for _, class := range fencedClasses {
 		m := joined(t)
 		m.fence.release = errDisk
-		if err := m.serve(ServeCommand{Class: class, Says: true, Run: func(context.Context, Under) { stop(t, m.owner) }}); !errors.Is(err, execution.ErrRelease) {
+		if err := m.Serve(ctx, class, true, func(context.Context, Under) { stop(t, m.owner) }); !errors.Is(err, execution.ErrRelease) {
 			t.Fatal(class, err)
 		}
 	}
@@ -160,7 +155,7 @@ func TestARefusedAdmissionThatStaysHeldIsSaidUnderAStop(t *testing.T) {
 		m := joined(t)
 		m.fence.refusal = errors.Join(execution.ErrRelease, execution.ErrActive, errDisk)
 		m.fence.admitting = func() { stop(t, m.owner) }
-		if err := m.serve(ServeCommand{Class: class, Run: never(t)}); !errors.Is(err, execution.ErrRelease) || failure.Of(err) != failure.Unknown {
+		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, execution.ErrRelease) || failure.Of(err) != failure.Unknown {
 			t.Fatal(class, err)
 		}
 	}
@@ -175,7 +170,7 @@ func TestACallThatPanicsLeavesNothingHeld(t *testing.T) {
 					t.Error("the panic was kept", class)
 				}
 			}()
-			_ = m.serve(ServeCommand{Class: class, Run: func(context.Context, Under) { panic("call") }})
+			_ = m.Serve(ctx, class, false, func(context.Context, Under) { panic("call") })
 		}()
 		m.fence.balanced(t, 1)
 		if err := depart(m.Connection); err != nil {
@@ -188,7 +183,7 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 	m := joined(t)
 	m.lifetime = unread{m.owner}
 	for _, class := range fencedClasses {
-		if err := m.serve(ServeCommand{Class: class, Run: never(t)}); !errors.Is(err, domain.ErrStopping) {
+		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, domain.ErrStopping) {
 			t.Fatal(class, err)
 		}
 	}

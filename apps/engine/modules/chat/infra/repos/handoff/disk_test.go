@@ -183,18 +183,18 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if _, err = consumeOnce(service, ctx, *publication, handoff.Consumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"}); err == nil {
 		t.Fatal("consumed successor replayed")
 	}
-	reopened, err := lifecyclerepo.NewAfterRetirement(ctx, chatRoot, successor.Scope, limits, successor.Proof)
+	reopened, err := lifecyclerepo.NewAfterRetirement(ctx, chatRoot, successor.Scope(), limits, successor)
 	if err != nil {
 		t.Fatal("existing lifecycle successor rejected retained actual origin", err)
 	}
 	t.Cleanup(func() { reopened.Close() })
-	if err := successor.Proof.WithRetirement(ctx, func(*domainjournal.RetirementReceipt) error {
+	if err := successor.WithRetirement(ctx, func(*domainjournal.RetirementReceipt) error {
 		t.Fatal("native constructor proof reused")
 		return nil
 	}); !errors.Is(err, policy.Refused) {
 		t.Fatal("native constructor did not consume proof", err)
 	}
-	actualNext, err := lifecycleapp.New(ctx, successor.Scope, lifecycleapp.Dependencies{Gate: &sync.Mutex{}, Journal: reopened})
+	actualNext, err := lifecycleapp.New(ctx, successor.Scope(), lifecycleapp.Dependencies{Gate: &sync.Mutex{}, Journal: reopened})
 	if err != nil {
 		t.Fatal(err)
 	}
