@@ -41,8 +41,13 @@ func (r *Service) Run(ctx context.Context, cmd RunCommand) (*RunResult, error) {
 	if r.attempted {
 		return &RunResult{}, nil
 	}
+	standing, err := r.fences.Standing(ctx)
+	// An answer of a cut off listing is not what stands.
+	if cut := ctx.Err(); cut != nil {
+		return nil, cut
+	}
 	// Records that cannot be listed count as standing.
-	if standing, err := r.fences.Standing(ctx); err == nil && !standing {
+	if err == nil && !standing {
 		r.conclude(RecoverResult{Status: fenceUntouched})
 		return &RunResult{}, nil
 	}

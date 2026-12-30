@@ -168,6 +168,8 @@ type fences struct {
 	standing bool
 	unlisted error
 	listed   int
+	// during runs while Standing lists.
+	during func()
 }
 
 func (f *fences) Raise(_ context.Context, op, _ string) error {
@@ -193,6 +195,9 @@ func (f *fences) Release(_ context.Context, task string) error {
 
 func (f *fences) Standing(context.Context) (bool, error) {
 	f.listed++
+	if f.during != nil {
+		f.during()
+	}
 	return f.standing, f.unlisted
 }
 

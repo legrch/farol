@@ -808,5 +808,185 @@
         "detail": "21 production files, more than 20"
       }
     ]
+  },
+  {
+    "name": "two use cases of another receiver in one file",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/retire.go": "package turn\nimport \"context\"\ntype PrepareCommand struct{}\ntype PrepareResult struct{}\nfunc (r *Retirement) Prepare(ctx context.Context, c PrepareCommand) (*PrepareResult, error) { return nil, nil }\ntype Retirement struct{}\ntype AcknowledgeCommand struct{}\ntype AcknowledgeResult struct{}\nfunc (r *Retirement) Acknowledge(ctx context.Context, c AcknowledgeCommand) (*AcknowledgeResult, error) { return nil, nil }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/retire.go",
+        "detail": "One use case for each file: Retirement.Prepare, Retirement.Acknowledge"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "two free use cases and a mixed pair",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/read.go": "package turn\nimport \"context\"\ntype ReadQuery struct{}\nfunc Read(ctx context.Context, q ReadQuery) error { return nil }\ntype ListQuery struct{}\nfunc List(ctx context.Context, q ListQuery) error { return nil }\n",
+      "apps/engine/modules/chat/app/services/turn/send.go": "package turn\nimport \"context\"\ntype SendCommand struct{}\nfunc (s *Service) Send(ctx context.Context, c SendCommand) error { return nil }\ntype StopCommand struct{}\nfunc Stop(c StopCommand) {}\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/read.go",
+        "detail": "One use case for each file: Read, List"
+      },
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/send.go",
+        "detail": "One use case for each file: Service.Send, Stop"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a use case of another receiver in each file and a bound port view",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/prepare.go": "package turn\nimport \"context\"\ntype PrepareCommand struct{}\ntype PrepareResult struct{}\nfunc (r *Retirement) Prepare(ctx context.Context, c PrepareCommand) (*PrepareResult, error) { return nil, nil }\ntype Retirement struct{}\n",
+      "apps/engine/modules/chat/app/services/turn/acknowledge.go": "package turn\nimport \"context\"\ntype AcknowledgeCommand struct{}\ntype AcknowledgeResult struct{}\nfunc (r *Retirement) Acknowledge(ctx context.Context, c AcknowledgeCommand) (*AcknowledgeResult, error) { return nil, nil }\n",
+      "apps/engine/modules/chat/app/services/turn/restore.go": "package turn\nimport \"context\"\ntype view struct{}\nfunc (v view) Raise(ctx context.Context, id string) error { return nil }\nfunc (v view) Lower(ctx context.Context, id string) error { return nil }\n"
+    },
+    "reports": [],
+    "blocking": []
+  },
+  {
+    "name": "the types of a use case of another receiver in a foreign file",
+    "codes": ["GO_USECASE_ORDER"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n",
+      "apps/engine/modules/chat/app/services/turn/prepare.go": "package turn\nimport \"context\"\nfunc (r *Retirement) Prepare(ctx context.Context, c PrepareCommand) (*PrepareResult, error) { return nil, nil }\ntype Retirement struct{}\n",
+      "apps/engine/modules/chat/app/services/turn/types.go": "package turn\ntype PrepareResult struct{}\n"
+    },
+    "reports": [
+      {
+        "code": "GO_USECASE_ORDER",
+        "file": "apps/engine/modules/chat/app/services/turn/types.go",
+        "detail": "PrepareResult belongs with Retirement.Prepare in prepare.go"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a New that returns a slice of services",
+    "codes": ["GO_SERVICE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() []*Service { return nil }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_SERVICE_FILE",
+        "file": "apps/engine/modules/chat/app/services/turn/service.go",
+        "detail": "service.go declares no New that returns *Service"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a New that returns a map of services",
+    "codes": ["GO_SERVICE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() map[string]*Service { return nil }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_SERVICE_FILE",
+        "file": "apps/engine/modules/chat/app/services/turn/service.go",
+        "detail": "service.go declares no New that returns *Service"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a New that returns a function of services",
+    "codes": ["GO_SERVICE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() func() *Service { return nil }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_SERVICE_FILE",
+        "file": "apps/engine/modules/chat/app/services/turn/service.go",
+        "detail": "service.go declares no New that returns *Service"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a New that returns a slice beside an error of services",
+    "codes": ["GO_SERVICE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() ([]*Service, error) { return nil }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_SERVICE_FILE",
+        "file": "apps/engine/modules/chat/app/services/turn/service.go",
+        "detail": "service.go declares no New that returns *Service"
+      }
+    ],
+    "blocking": []
+  },
+  {
+    "name": "a New that returns the service with an error",
+    "codes": ["GO_SERVICE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() (*Service, error) { return }\n"
+    },
+    "reports": [],
+    "blocking": []
+  },
+  {
+    "name": "a New that returns the service with named results",
+    "codes": ["GO_SERVICE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() (service *Service, err error) { return }\n"
+    },
+    "reports": [],
+    "blocking": []
+  },
+  {
+    "name": "a New that returns the service with one named result",
+    "codes": ["GO_SERVICE_FILE"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() (service *Service) { return }\n"
+    },
+    "reports": [],
+    "blocking": []
+  },
+  {
+    "name": "an unused function, constant and variable named like an input or a result",
+    "codes": ["GO_INTERNAL_EXPORT"],
+    "files": {
+      "apps/engine/modules/chat/app/services/turn/service.go": "package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\ntype ReadResult struct{}\nfunc ParseResult() {}\nconst DefaultQuery = 1\nvar LastCommand = 1\n",
+      "apps/engine/boot/container/newchat.go": "package container\nimport turn \"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn\"\nfunc build() { turn.New() }\n"
+    },
+    "reports": [
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses DefaultQuery"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses LastCommand"
+      },
+      {
+        "code": "GO_INTERNAL_EXPORT",
+        "file": "apps/engine/modules/chat/app/services/turn",
+        "detail": "No other production package uses ParseResult"
+      }
+    ],
+    "blocking": []
   }
 ]

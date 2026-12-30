@@ -54,3 +54,27 @@ func TestACutOffRecoveryConcludesNothing(t *testing.T) {
 		t.Fatal(store.restored, fenceOf(r))
 	}
 }
+
+func TestARecoveryCutOffWhileTheRecordsAreListedConcludesNothing(t *testing.T) {
+	ctx, cut := context.WithCancel(context.Background())
+	records := &fences{during: cut}
+	store := &restorer{answer: RestoreResult{Fence: RecoverResult{Status: fenceReconciled}}}
+	held := HoldFences(records)
+	r := New(held, store)
+	if got, err := r.Run(ctx, RunCommand{}); got != nil || !errors.Is(err, context.Canceled) {
+		t.Fatal(got, err)
+	}
+	select {
+	case <-r.concluded:
+		t.Fatal("concluded")
+	default:
+	}
+	if err := held.Lower(context.Background(), "operation"); err != nil || len(records.lowered) != 0 {
+		t.Fatal(err, records.lowered)
+	}
+	records.during, records.standing = nil, true
+	got, err := r.Run(context.Background(), RunCommand{})
+	if err != nil || !got.Restored || len(store.restored) != 1 || *fenceOf(r) != store.answer.Fence {
+		t.Fatal(got, err, store.restored, fenceOf(r))
+	}
+}

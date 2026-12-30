@@ -2554,14 +2554,16 @@ function roleReports(sources, report) {
     let found = false;
     for (const { name, tokens } of files) {
       const { functions } = declarations(tokens);
-      const methods = functions
-        .filter(
-          (fn) =>
-            fn.receiver &&
-            /^\p{Lu}/u.test(fn.name) &&
-            receiverType(tokens, fn.receiver) === role.type,
-        )
-        .map((fn) => fn.name);
+      const methods = (
+        role.type === "Service"
+          ? functions.filter((fn) => operationOf(tokens, fn)?.method)
+          : functions.filter(
+              (fn) =>
+                fn.receiver &&
+                exported(fn.name) &&
+                receiverType(tokens, fn.receiver) === role.type,
+            )
+      ).map((fn) => fn.name);
       if (role.type === "Service")
         for (const method of methods) operations.set(method, name);
       if (!role.file || path.posix.basename(name) !== role.file) {
@@ -2616,8 +2618,17 @@ function operationOf(tokens, fn) {
   const name = fn.receiver
     ? `${receiverType(tokens, fn.receiver)}.${fn.name}`
     : fn.name;
-  return { fn, name, inputs };
+  return { fn, name, inputs, method };
 }
+
+// The types that a signature names as the input and the result of an operation.
+const operationNames = (tokens, { fn, inputs }) => [
+  ...inputs,
+  ...tokens
+    .slice(...fn.results)
+    .map(({ value }) => value)
+    .filter((value) => value.endsWith("Result")),
+];
 
 // Every top-level declaration of a file, in source order.
 function topLevel(tokens, functions) {
@@ -2648,10 +2659,9 @@ function orderReports(file, tokens, declared, operation, report) {
   const commands = new Set([`${fn.name}Command`, `${fn.name}Query`, ...inputs]);
   const results = new Set([
     `${fn.name}Result`,
-    ...tokens
-      .slice(...fn.results)
-      .map(({ value }) => value)
-      .filter((value) => value.endsWith("Result")),
+    ...operationNames(tokens, operation).filter((name) =>
+      name.endsWith("Result"),
+    ),
   ]);
   let result;
   for (const item of declared) {
@@ -2669,9 +2679,54 @@ function orderReports(file, tokens, declared, operation, report) {
   }
 }
 
+// A use case file holds one operation, whatever its receiver, and an operation
+// of another receiver keeps its input and result. Two methods of Service and
+// their types are GO_ROLE_FILE, which blocks everywhere.
+function useCaseFileReports(files, report) {
+  const methods = new Set();
+  const users = new Map();
+  for (const { name, tokens } of files) {
+    const operations = declarations(tokens).functions.flatMap(
+      (fn) => operationOf(tokens, fn) ?? [],
+    );
+    for (const operation of operations) {
+      if (operation.method) methods.add(operation.fn.name);
+      for (const type of operationNames(tokens, operation)) {
+        if (!users.has(type))
+          users.set(type, { label: operation.name, files: new Set() });
+        users.get(type).files.add(name);
+      }
+    }
+    if (operations.length > 1 && !operations.every(({ method }) => method))
+      report(
+        "GO_USECASE_ORDER",
+        name,
+        `One use case for each file: ${operations.map((operation) => operation.name).join(", ")}`,
+      );
+  }
+  for (const { name, tokens } of files)
+    for (const spec of typeSpecs(tokens)) {
+      const owner = users.get(spec.name);
+      if (
+        owner &&
+        !owner.files.has(name) &&
+        !methods.has(spec.name.replace(/(?:Command|Query|Result)$/u, ""))
+      )
+        report(
+          "GO_USECASE_ORDER",
+          name,
+          `${spec.name} belongs with ${owner.label} in ${path.posix.basename([...owner.files][0])}`,
+        );
+    }
+}
+
 // A service folder has service.go with Service and New and no use case in it;
 // every other use case file is read in one order.
 function serviceFileReports(directory, files, report) {
+  useCaseFileReports(
+    files.filter(({ name }) => name !== `${directory}/service.go`),
+    report,
+  );
   const home = `${directory}/service.go`;
   let service;
   for (const { name, tokens } of files) {
@@ -2706,13 +2761,12 @@ function serviceFileReports(directory, files, report) {
     refuse(home, "service.go declares no New that returns *Service");
 }
 
+// Whether one of the answered values is the pointer itself, not a slice, a map
+// or a function that holds it.
 const returnsPointer = (tokens, fn, type) =>
-  tokens
-    .slice(...fn.results)
-    .some(
-      ({ value }, at, results) =>
-        value === "*" && results[at + 1]?.value === type,
-    );
+  answered(tokens, ...fn.results).some(
+    ([from]) => tokens[from].value === "*" && tokens[from + 1]?.value === type,
+  );
 
 // Methods that the standard library calls through its own interfaces.
 const standardMethods = new Set(
@@ -2789,11 +2843,13 @@ function seen(tokens, from, end) {
 function exportReports(directory, files, used, report) {
   if (used.whole.has(directory)) return;
   const declared = new Map();
+  const types = new Set();
   const methods = [];
   for (const { tokens } of files) {
     const { functions } = declarations(tokens);
     for (const { name, at } of typeSpecs(tokens)) {
       const [, end] = statements(tokens, at, tokens.length)[0];
+      types.add(name);
       declared.set(name, {
         tokens,
         ranges: seen(tokens, specType(tokens, at), end),
@@ -2818,7 +2874,10 @@ function exportReports(directory, files, used, report) {
   };
   const external = used.names.get(directory) ?? new Set();
   for (const name of declared.keys())
-    if (external.has(name) || /(?:Command|Query|Result)$/u.test(name))
+    if (
+      external.has(name) ||
+      (types.has(name) && /(?:Command|Query|Result)$/u.test(name))
+    )
       need(name);
   const unused = [];
   for (const { tokens, fn } of methods) {

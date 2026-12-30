@@ -1175,6 +1175,11 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
+      "detail": "No other production package uses AuditInput"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses CancelReceipt"
     },
     {
@@ -1300,6 +1305,16 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
+      "detail": "No other production package uses ProjectAuditCommand"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/services/process",
+      "detail": "No other production package uses ProjectAuditWithCommand"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses ReadLease"
     },
     {
@@ -1396,6 +1411,11 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Unknown"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/services/process",
+      "detail": "No other production package uses ValidTerminalResult"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -2239,6 +2259,16 @@
     },
     {
       "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/computer/app/services/audit/append.go",
+      "detail": "One use case for each file: Service.Append, batchWriter.Append"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
+      "detail": "One use case for each file: Lifetime.Append, Lifetime.Label, Lifetime.Notice, Lifetime.Flush, Lifetime.Snapshot, diagnosticReader.Lookup, Lifetime.Drain"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
       "detail": "const callBound stands before Lifetime.Append"
     },
@@ -2291,6 +2321,16 @@
       "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
       "detail": "var errBusy stands before Lifetime.Append"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/computer/app/services/audit/lookup.go",
+      "detail": "LookupQuery belongs with diagnosticReader.Lookup in lifetime.go"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/computer/app/services/audit/lookup.go",
+      "detail": "LookupResult belongs with diagnosticReader.Lookup in lifetime.go"
     },
     {
       "code": "GO_USECASE_ORDER",
@@ -2376,6 +2416,16 @@
       "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/computer/app/services/lifecycle/leave.go",
       "detail": "type Membership stands before Membership.Leave"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/computer/app/services/mutation/connector.go",
+      "detail": "ConnectorCommand belongs with ConnectorService.Execute in execution.go"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/computer/app/services/mutation/connector.go",
+      "detail": "ConnectorResult belongs with ConnectorService.Execute in execution.go"
     },
     {
       "code": "GO_USECASE_ORDER",
@@ -2689,6 +2739,56 @@
     },
     {
       "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/task/app/services/handoff/catalogue.go",
+      "detail": "One use case for each file: oneCall.Catalogue, Connector.Catalogue"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/task/app/services/handoff/continue.go",
+      "detail": "One use case for each file: oneCall.Continue, Connector.Continue"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/task/app/services/handoff/create.go",
+      "detail": "One use case for each file: oneCall.Create, Connector.Create"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/task/app/services/handoff/list.go",
+      "detail": "One use case for each file: oneCall.List, Connector.List"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/task/app/services/handoff/message.go",
+      "detail": "One use case for each file: oneCall.Message, Connector.Message"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/task/app/services/handoff/operation.go",
+      "detail": "One use case for each file: oneCall.Operation, Connector.Operation"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/task/app/services/handoff/release.go",
+      "detail": "One use case for each file: ownerCalls.Release, Desktop.Release"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/task/app/services/handoff/result.go",
+      "detail": "One use case for each file: oneCall.Result, Connector.Result"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/task/app/services/handoff/status.go",
+      "detail": "One use case for each file: oneCall.Status, Connector.Status"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/task/app/services/handoff/stop.go",
+      "detail": "One use case for each file: oneCall.Stop, Connector.Stop"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/task/app/services/handoff/stop.go",
       "detail": "type OwnerStop stands before oneCall.Stop"
     },
@@ -2706,6 +2806,11 @@
       "code": "GO_USECASE_ORDER",
       "file": "apps/engine/modules/task/app/services/profile/select.go",
       "detail": "type Selection stands before Selection.Select"
+    },
+    {
+      "code": "GO_USECASE_ORDER",
+      "file": "apps/engine/modules/task/app/services/selection/read.go",
+      "detail": "One use case for each file: Service.Read, Slot.Read"
     }
   ]
 }
