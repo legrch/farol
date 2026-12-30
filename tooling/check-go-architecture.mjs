@@ -1205,8 +1205,9 @@ function localImports({ dependencies }, describe) {
 const typeWords = new Set(["chan", "func", "interface", "map", "struct"]);
 
 // The types of one parameter or result list, without the names in it: a list
-// names all of its values or none, and `a, b T` spells one type for both.
-function listed(tokens, start, end) {
+// names all of its values or none, and `a, b T` spells one type for both. With
+// `each` that type is given once for every value.
+function listed(tokens, start, end, each = false) {
   const items = [];
   let depth = 0;
   let from = start;
@@ -1230,13 +1231,15 @@ function listed(tokens, start, end) {
     );
   };
   if (!items.some(names)) return items;
-  return items.filter(names).map(([at, to]) => [at + 1, to]);
+  const typed = ([at, to]) => [at + 1, to];
+  if (!each) return items.filter(names).map(typed);
+  return items.map((_, k) => typed(items.slice(k).find(names)));
 }
 
 // The types a signature answers, in parentheses or bare.
-function answered(tokens, start, end) {
+function answered(tokens, start, end, each = false) {
   if (tokens[start]?.value === "(" && closing(tokens, start) === end - 1)
-    return listed(tokens, start + 1, end - 1);
+    return listed(tokens, start + 1, end - 1, each);
   return end > start ? [[start, end]] : [];
 }
 
@@ -2576,12 +2579,7 @@ function roleReports(sources, report) {
         (fn) =>
           !fn.receiver &&
           fn.name === "New" &&
-          tokens
-            .slice(...fn.results)
-            .some(
-              ({ value }, at, results) =>
-                value === "*" && results[at + 1]?.value === role.type,
-            ),
+          returnsPointer(tokens, fn, role.type),
       );
       if (!constructs)
         refuse(name, `${role.file} declares no New that returns *${role.type}`);
@@ -2601,22 +2599,24 @@ function roleReports(sources, report) {
 // exported function or method that takes a Command or a Query.
 function operationOf(tokens, fn) {
   if (!exported(fn.name)) return null;
-  const inputs = listed(tokens, ...fn.params).flatMap(([from, to]) =>
-    tokens
-      .slice(from, to)
-      .filter(
-        ({ value }, at) =>
-          /(?:Command|Query)$/u.test(value) &&
-          tokens[from + at - 1]?.value !== ".",
-      )
-      .map(({ value }) => value),
-  );
+  // Every parameter that takes a Command or a Query, as its type is written.
+  const takes = listed(tokens, ...fn.params, true).flatMap(([from, to]) => {
+    const written = tokens.slice(from, to).map(({ value }) => value);
+    const names = written.filter(
+      (value, at) =>
+        /(?:Command|Query)$/u.test(value) &&
+        tokens[from + at - 1]?.value !== ".",
+    );
+    return names.length ? [{ shape: written.join(" "), names }] : [];
+  });
+  const inputs = takes.flatMap(({ names }) => names);
   const method = fn.receiver && receiverType(tokens, fn.receiver) === "Service";
   if (!method && !inputs.length) return null;
   const name = fn.receiver
     ? `${receiverType(tokens, fn.receiver)}.${fn.name}`
     : fn.name;
-  return { fn, name, inputs, method };
+  const shapes = takes.map(({ shape }) => shape);
+  return { fn, name, inputs, shapes, method };
 }
 
 // The types that a signature names as the input and the result of an operation.
@@ -2654,12 +2654,13 @@ function topLevel(tokens, functions) {
 // stands: the inner call and its door.
 const oneUseCase = ([first, ...others]) =>
   others.every(
-    ({ fn, inputs }) =>
+    ({ fn, shapes }) =>
       fn.receiver &&
       first.fn.receiver &&
       fn.name === first.fn.name &&
-      inputs.length > 0 &&
-      inputs.join() === first.inputs.join(),
+      shapes.length === 1 &&
+      first.shapes.length === 1 &&
+      shapes[0] === first.shapes[0],
   );
 
 // A use case file reads: Command or Query, Result, the operation, the rest.
@@ -2675,6 +2676,10 @@ function orderReports(file, tokens, declared, operations, report) {
       .flatMap((other) => operationNames(tokens, other))
       .filter((name) => name.endsWith("Result")),
   ]);
+  // Of one use case on several receivers, only the operations themselves stand
+  // between the first and the last.
+  const own = new Set(operations.map((other) => other.fn.at));
+  const last = oneUseCase(operations) ? operations.at(-1).fn.at : fn.at;
   let result;
   for (const item of declared) {
     const input = item.kind === "type" && commands.has(item.name);
@@ -2682,6 +2687,8 @@ function orderReports(file, tokens, declared, operations, report) {
     const label = `${item.kind} ${item.name}`;
     if (item.at > fn.at) {
       if (input || answer) row(`${label} stands after ${operation.name}`);
+      else if (item.at < last && !own.has(item.at))
+        row(`${label} stands between the operations of ${fn.name}`);
       continue;
     }
     if (item.at === fn.at) continue;
@@ -2777,12 +2784,18 @@ function serviceFileReports(directory, files, report) {
     refuse(home, "service.go declares no New that returns *Service");
 }
 
-// Whether one of the answered values is the pointer itself, not a slice, a map
-// or a function that holds it.
-const returnsPointer = (tokens, fn, type) =>
-  answered(tokens, ...fn.results).some(
-    ([from]) => tokens[from].value === "*" && tokens[from + 1]?.value === type,
+// Whether a function answers the pointer to the type itself, alone or with an
+// error: not a slice, a map or a function that holds it.
+function returnsPointer(tokens, fn, type) {
+  const [first, ...rest] = answered(tokens, ...fn.results, true);
+  return (
+    first !== undefined &&
+    tokens[first[0]].value === "*" &&
+    tokens[first[0] + 1]?.value === type &&
+    rest.length <= 1 &&
+    rest.every(([from]) => tokens[from].value === "error")
   );
+}
 
 // Methods that the standard library calls through its own interfaces.
 const standardMethods = new Set(
@@ -2856,7 +2869,7 @@ function seen(tokens, from, end) {
 // package, or a used signature, a Command, Query or Result, or an interface
 // needs it. A method is judged by its name alone, so a namesake elsewhere hides
 // an unused one and nothing used is reported. What the standard itself demands,
-// `home.type` and New in `home.file`, is not judged.
+// `home.type` and its constructor New in `home.file`, is not judged.
 function exportReports(directory, home, files, used, report) {
   if (used.whole.has(directory)) return;
   const declared = new Map();
@@ -2868,7 +2881,14 @@ function exportReports(directory, home, files, used, report) {
     if (file === `${directory}/${home.file}`) {
       if (typeSpecs(tokens).some(({ name }) => name === home.type))
         demanded.add(home.type);
-      if (functions.some((fn) => !fn.receiver && fn.name === "New"))
+      if (
+        functions.some(
+          (fn) =>
+            !fn.receiver &&
+            fn.name === "New" &&
+            returnsPointer(tokens, fn, home.type),
+        )
+      )
         demanded.add("New");
     }
     for (const { name, at } of typeSpecs(tokens)) {
