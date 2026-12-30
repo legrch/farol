@@ -45,6 +45,15 @@ func ChosenCodex(saved *document.Object) *Codex {
 	return &Codex{ExecutablePath: saved.Text("nativeHosts.codex.executablePath"), ExecutableSHA256: saved.Text("nativeHosts.codex.executableSha256")}
 }
 
+// Unmeasured is the Codex that saved chose, nil where held is a measurement of it.
+func Unmeasured(saved *document.Object, held *Controls) *Codex {
+	chosen := ChosenCodex(saved)
+	if chosen == nil || held != nil && held.ExecutableSHA256 == chosen.ExecutableSHA256 {
+		return nil
+	}
+	return chosen
+}
+
 // Checked is what one check found of a Codex file: the file it ran, what that said
 // of itself and what it proves.
 type Checked struct {

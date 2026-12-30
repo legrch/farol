@@ -37,6 +37,18 @@ func (asked Asked) Command(buildID string) (Change, error) {
 	return command, nil
 }
 
+// Recordable reports a change the desktop may ask for by itself: what it measured
+// and what the owner prefers. Any other kind is refused, a new one too: a change
+// of the authority belongs to its owner, and the records of the key, the connector
+// and the edits to theirs.
+func (asked Asked) Recordable() bool {
+	switch asked.Kind {
+	case "general", "visitStep", "journey", "observeChatGpt", "selectClient", "selectApp":
+		return true
+	}
+	return false
+}
+
 // Change describes a validated rule or edit and its write conditions.
 type Change struct {
 	// Revision, when set, is the revision the change was decided over.

@@ -12,7 +12,7 @@ type RecordResult struct{ Outcome }
 // anything is asked.
 func (s *Service) Record(ctx context.Context, command RecordCommand) (*RecordResult, error) {
 	writer, change, err := ParseChange(command.Asked, s.deps.BuildID)
-	if err != nil || !recordable[command.Kind] {
+	if err != nil || !command.Recordable() {
 		return &RecordResult{s.refused(codeInvalid)}, nil
 	}
 	writer.Settings = s
@@ -21,13 +21,4 @@ func (s *Service) Record(ctx context.Context, command RecordCommand) (*RecordRes
 		return nil, err
 	}
 	return &RecordResult{result.Outcome}, nil
-}
-
-// recordable are the changes the desktop may ask for by itself: what it measured
-// and what the owner prefers. Any other kind is refused, a new one too: a change
-// of the authority belongs to its owner, and the records of the key, the connector
-// and the edits to theirs.
-var recordable = map[string]bool{
-	"general": true, "visitStep": true, "journey": true, "observeChatGpt": true,
-	"selectClient": true, "selectApp": true,
 }

@@ -47,17 +47,8 @@ func (s *Service) proven() *settings.Controls {
 // unproven names the Codex the document chose for its tasks, where a measurement of
 // it is wanted and none is held.
 func (s *Service) unproven(saved *document.Object) *settings.Codex {
-	chosen := unmeasured(saved, s.proven())
+	chosen := settings.Unmeasured(saved, s.proven())
 	if chosen == nil || !s.wanted() {
-		return nil
-	}
-	return chosen
-}
-
-// unmeasured is the Codex that saved chose, nil where held is a measurement of it.
-func unmeasured(saved *document.Object, held *settings.Controls) *settings.Codex {
-	chosen := settings.ChosenCodex(saved)
-	if chosen == nil || held != nil && held.ExecutableSHA256 == chosen.ExecutableSHA256 {
 		return nil
 	}
 	return chosen

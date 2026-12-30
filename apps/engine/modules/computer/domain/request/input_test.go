@@ -145,6 +145,25 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 	}
 }
 
+// The desktop records six kinds by itself. An unknown kind and a change of the
+// authority are none of them.
+func TestOnlySixKindsAreRecordable(t *testing.T) {
+	permitted := map[string]bool{
+		"general": true, "visitStep": true, "journey": true, "observeChatGpt": true,
+		"selectClient": true, "selectApp": true,
+	}
+	for kind := range permitted {
+		if !(Asked{Kind: kind}).Recordable() {
+			t.Error(kind, "is not recordable")
+		}
+	}
+	for _, kind := range append(Kinds(), "", "forget", "access") {
+		if (Asked{Kind: kind}).Recordable() != permitted[kind] {
+			t.Errorf("%q: recordable %v", kind, !permitted[kind])
+		}
+	}
+}
+
 // signedInFinish is a Finish beside the sign-in the desktop saw and the build it
 // was checked under.
 func signedInFinish(state, build string) string {
