@@ -1172,7 +1172,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 			"computer.workspace.edit":          {id(11), wire.ComputerConnectorEdit{Execution: e, CallId: "call", WorkspaceId: "work", RelativePath: "edit.md", ExpectedSHA256: digest, Edits: []wire.ComputerTextEdit{{OldText: "a", NewText: "b"}}}},
 			"computer.workspace.remove":        {id(12), wire.ComputerConnectorRemove{Execution: e, CallId: "call", WorkspaceId: "work", RelativePath: "remove.md", ExpectedSHA256: digest}},
 			"computer.workspace.mutation.read": {"", wire.ComputerConnectorMutationRead{Execution: e, CallId: "call", WorkspaceId: "work", RelativePath: "unwritten.md", OperationId: id(15)}},
-			"computer.process.start":           {id(13), wire.ComputerConnectorProcessStart{Execution: e, CallId: "call", WorkspaceId: "work", RelativeCwd: ".", Command: "probe"}},
+			"computer.process.start":           {id(13), wire.ComputerConnectorProcessStart{Execution: e, CallId: "call", WorkspaceId: new("work"), RelativeCwd: ".", Command: "probe"}},
 			"computer.process.read":            {"", wire.ComputerConnectorProcessRead{Execution: e, CallId: "call", OperationId: id(16), Handle: "handle", StdoutOffset: "0", StderrOffset: "0"}},
 			"computer.process.cancel":          {id(14), wire.ComputerConnectorProcessCancel{Execution: e, CallId: "call", OperationId: id(16), Handle: "handle"}},
 			"computer.connector.verification":  {"", wire.ComputerConnectorVerificationQuery{Binding: b}},

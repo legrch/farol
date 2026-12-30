@@ -43,7 +43,8 @@ func (s *Service) withCurrent(ctx context.Context, disclose func() error) error 
 			inspected = authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 			return inspected
 		}
-		if a.Commands == authority.FullCommands || p.Grant.Commands == authority.FullCommands {
+		full := s.intent.Seal.Full
+		if full != (p.Grant.Commands == authority.FullCommands) || full && (s.connector == nil || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork) {
 			inspected = fail("PROCESS_UNAVAILABLE", false)
 			return inspected
 		}
@@ -54,15 +55,12 @@ func (s *Service) withCurrent(ctx context.Context, disclose func() error) error 
 		}
 		// Path-bound approval: join by workspace ID and path. The seal's root
 		// identity is the live preparation witness, verified natively.
-		matched := false
-		for _, workspace := range a.Workspaces {
-			if workspace.WorkspaceID == s.intent.Seal.WorkspaceID && workspace.Root == s.intent.Seal.Root && workspace.ShellVerified {
-				matched = true
+		if !full {
+			workspace, ok := authority.FindApproved(a, s.intent.Seal.WorkspaceID)
+			if !ok || workspace.Root != s.intent.Seal.Root || !workspace.ShellVerified {
+				inspected = authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
+				return inspected
 			}
-		}
-		if !matched {
-			inspected = authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
-			return inspected
 		}
 		s.gate.Lock()
 		prepared, preparer := s.prepared, s.preparer

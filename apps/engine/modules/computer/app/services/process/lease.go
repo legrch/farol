@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -17,7 +18,11 @@ func (on Slotted) lease(ctx context.Context) (*ReadLease, error) {
 	if err != nil || generation > 9007199254740991 {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	lease, err := on.slot.Admit(ctx, authority.Read)
+	kind := authority.Read
+	if on.slot.Sealed().Commands == authority.FullCommands {
+		kind = capability.FullObservation
+	}
+	lease, err := on.slot.Admit(ctx, kind)
 	if err != nil {
 		return nil, err
 	}

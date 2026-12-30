@@ -13,6 +13,7 @@ type Seal struct {
 	Digest, WorkspaceID, Root, Cwd string
 	RootIdentity                   authority.RootIdentity
 	Write                          bool
+	Full                           bool
 }
 
 // Intent is the exact launch one operation publishes before its effects.

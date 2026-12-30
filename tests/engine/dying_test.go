@@ -362,7 +362,7 @@ func allowCommands(e *engine) {
 func (c *connector) command(operation, line string) wire.Outcome {
 	c.t.Helper()
 	return c.call("computer.process.start", wire.ComputerConnectorProcessStart{Execution: c.opened.Execution, CallId: c.callID(),
-		WorkspaceId: c.folder, RelativeCwd: ".", Command: line, Write: true}, operation)
+		WorkspaceId: new(c.folder), RelativeCwd: ".", Command: line, Write: true}, operation)
 }
 
 // processState reads a Linux process: its parent and whether it still runs. One

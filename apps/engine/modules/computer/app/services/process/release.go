@@ -104,7 +104,7 @@ func (c *Connector) release(p *Attempt, operation, publication string, result Te
 // them back is an unknown outcome, never other or empty output.
 func (c *Connector) stored(ctx context.Context, lease *ReadLease, operation string, p *Attempt, kept released, facts TerminalResult,
 	workspace ObservationWorkspace, request OutputCommand) (*ReadResult, error) {
-	if workspace == nil {
+	if workspace == nil && !facts.Intent.Seal.Full {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	current := c.guard(lease, operation, p)

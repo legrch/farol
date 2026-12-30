@@ -105,11 +105,11 @@ func TestLaunchPolicyFollowsTheComposedProducers(t *testing.T) {
 	}
 }
 
-func TestFullLaunchNeedsBothProducers(t *testing.T) {
+func TestFullLaunchNeedsOnlyTheSharedWriter(t *testing.T) {
 	a := authority.Approval{Commands: authority.FullCommands, Network: authority.ApprovedNetwork, Capabilities: []authority.Capability{authority.Shell}}
 	for _, pair := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
 		p, owner := LaunchPolicy(a, pair[0], pair[1])
-		if pair[0] && pair[1] {
+		if pair[0] {
 			if p.Commands != authority.FullCommands || p.Network != authority.ApprovedNetwork || owner != authority.TaskOwnership {
 				t.Fatal(p, owner)
 			}

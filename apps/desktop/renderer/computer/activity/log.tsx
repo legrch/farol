@@ -141,6 +141,9 @@ export function OperationsActivity({
             : []),
           ...(row.executionFacts
             ? [
+                ...(row.executionFacts.mode
+                  ? [["Command access", row.executionFacts.mode]]
+                  : []),
                 ["Root waited", row.executionFacts.rootWaited ? "Yes" : "No"],
                 [
                   "Output drained",

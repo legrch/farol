@@ -115,14 +115,15 @@ func PublicationFence(p wire.Publication) uint64 {
 // with from the current approval. Every approved workspace is a subtree; it
 // keeps its approved access only when write is composed (the shared mutation
 // owner), and is read-only otherwise. List, read, search and verify are kept;
-// write needs write; shell and the approved commands need shell, which is
-// composed only together with write. Only a full shell inherits network. A
+// write needs the shared writer. Restricted commands need the qualified shell.
+// Full commands need the writer and inherit the approved network. A
 // policy with write or full shell gives the participant task mutation ownership.
 func LaunchPolicy(approval authority.Approval, write, shell bool) (authority.Policy, authority.Ownership) {
 	policy := authority.Policy{FilePolicy: approval.FilePolicy, ExcludedPaths: approval.Clone().ExcludedPaths, Network: authority.NoNetwork,
 		Commands: authority.NoCommands, ExpiresAt: approval.ExpiresAt}
-	if approval.Commands == authority.FullCommands && !write {
-		shell = false
+	// Full has its own native producer, even when restricted support is withheld.
+	if approval.Commands == authority.FullCommands {
+		shell = write
 	}
 	if shell {
 		policy.Commands = approval.Commands

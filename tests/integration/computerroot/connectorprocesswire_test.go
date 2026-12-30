@@ -90,7 +90,7 @@ func processWireFixtureWithPolicy(t *testing.T, policy authority.FilePolicy) (*c
 
 func processWireStart(t *testing.T, s *computerConnector) wire.ComputerConnectorProcessStart {
 	t.Helper()
-	return wire.ComputerConnectorProcessStart{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "start-call", WorkspaceId: "work", RelativeCwd: ".", Command: "synthetic command", Write: false}
+	return wire.ComputerConnectorProcessStart{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "start-call", WorkspaceId: new("work"), RelativeCwd: ".", Command: "synthetic command", Write: false}
 }
 
 func processWireStarted(t *testing.T, s *computerConnector) *wire.ComputerConnectorProcessStarted {
@@ -214,7 +214,7 @@ func TestConnectorProcessWireRejectsUntrustedInputBeforeOwner(t *testing.T) {
 			case "cwd-mismatch":
 				in.RelativeCwd = "other"
 			case "workspace":
-				in.WorkspaceId = "other"
+				in.WorkspaceId = new("other")
 			case "nul":
 				in.Command = "one\x00two"
 			case "command-limit":

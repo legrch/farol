@@ -1084,3 +1084,18 @@ func TestOpenReportsOnlyWithheldWorkspaceCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenFullWithoutFoldersOrRestrictedSelection(t *testing.T) {
+	h := newHarness(t)
+	h.ports.composition = client.ConnectorComposition{Write: true, ShellRefusal: "executable_integrity"}
+	a := &h.ports.approval
+	a.Workspaces = nil
+	a.Commands, a.Network, a.Capabilities = authority.FullCommands, authority.ApprovedNetwork, []authority.Capability{authority.Shell}
+	out, err := h.openWith(h.openCommand("open"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Opened.ShellRefusal != nil || !h.ports.launch.Admission.Policy.WithoutFolders() || h.ports.launch.Participant.MutationOwnership != authority.TaskOwnership {
+		t.Fatal("full shell depends on restricted support")
+	}
+}

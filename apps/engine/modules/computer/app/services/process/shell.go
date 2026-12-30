@@ -27,7 +27,8 @@ type ShellResult struct{ Response *DispatchResult }
 // command and starts the selected launch whose seal matches the input.
 func (on Slotted) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, error) {
 	c, in := on.c, cmd.Input
-	if ctx == nil || on.selected == nil || !authority.RelativeCwd(in.RelativeCwd) || strings.ContainsRune(in.Command, 0) {
+	if ctx == nil || on.slot == nil || on.selected == nil || strings.ContainsRune(in.Command, 0) ||
+		!authority.RelativeCwd(in.RelativeCwd) && !authority.CommandCwd(in.RelativeCwd, on.slot.Sealed().Commands == authority.FullCommands) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	if cmd.Run != nil && (in.WorkspaceID != cmd.Run.Workspace || in.RelativeCwd != "." || in.Write) {
@@ -39,12 +40,18 @@ func (on Slotted) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, er
 	if err := cmd.Confirm(ctx); err != nil {
 		return nil, err
 	}
-	// Only the filtered command enters the ledger.
-	command := c.filter(ctx, in.Command)
+	full := on.slot.Sealed().Commands == authority.FullCommands
+	// Full commands can print the entire login environment. Keep only the mode.
+	var command AuditCommand
+	if full {
+		in.Write = true
+	} else {
+		command = c.filter(ctx, in.Command)
+	}
 	out, err := on.Start(ctx, StartCommand{OperationID: cmd.OperationID, CallID: cmd.CallID, Audit: command, Run: cmd.Run,
 		Select: func(ctx context.Context, lease Execution) (Prepared, ObservationWorkspace, error) {
 			prepared, workspace, err := on.selected(ctx, lease, in)
-			if err != nil || prepared == nil || workspace == nil {
+			if err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full {
 				return nil, nil, Preparation(err)
 			}
 			seal := prepared.Seal()
@@ -52,7 +59,7 @@ func (on Slotted) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, er
 			if in.RelativeCwd != "." {
 				cwd += "/" + in.RelativeCwd
 			}
-			if seal.WorkspaceID != in.WorkspaceID || seal.Cwd != cwd || seal.Write != in.Write {
+			if seal.Full != full || seal.WorkspaceID != in.WorkspaceID || seal.Write != in.Write || !full && seal.Cwd != cwd || full && strings.HasPrefix(in.RelativeCwd, "/") && seal.Cwd != in.RelativeCwd {
 				return nil, nil, refuse("PROCESS_PREPARATION_SCOPE_REFUSED")
 			}
 			return prepared, workspace, nil

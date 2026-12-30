@@ -21,7 +21,8 @@ var starting = invocation.Call[wire.ComputerConnectorProcessStart, *computerv1.C
 // Start starts one command. The owner asks the check of the slot itself, before
 // the dispatch.
 func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart) (*computerv1.ConnectorProcessStarted, error) {
-	if !authority.RelativeCwd(in.GetRelativeCwd()) || strings.ContainsRune(in.GetCommand(), 0) {
+	full := s.slot != nil && s.slot.Sealed().Commands == authority.FullCommands
+	if !authority.CommandCwd(in.GetRelativeCwd(), full) || !full && in.GetWorkspaceId() == "" || strings.ContainsRune(in.GetCommand(), 0) {
 		return nil, errRequest
 	}
 	request := process.ShellInput{WorkspaceID: in.GetWorkspaceId(), RelativeCwd: in.GetRelativeCwd(), Command: in.GetCommand(), Stdin: in.GetStdin(), Write: in.GetWrite()}

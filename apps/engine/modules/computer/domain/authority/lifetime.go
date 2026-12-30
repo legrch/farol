@@ -12,6 +12,7 @@ const VerificationExecutionLifetime = 120 * time.Second
 // ProcessExecutionLifetime bounds root-scoped Shell preparation and execution.
 // Reading progress cannot renew this original lease or the owner's earlier cap.
 const ProcessExecutionLifetime = 10 * time.Minute
+const FullExecutionLifetime = 12 * time.Hour
 
 // Reissue derives through the existing policy mechanism. Only the admitted
 // ceiling's expiry changes; current owner approval independently bounds it.

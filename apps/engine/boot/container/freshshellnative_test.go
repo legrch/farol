@@ -235,7 +235,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 	if f.Generation == 2 {
 		command += "; /bin/sleep 8 &"
 	}
-	started := peer.call(t, "computer.process.start", op, wire.ComputerConnectorProcessStart{Execution: peer.opened.Execution, CallId: "shell-call", WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativeCwd: ".", Command: command, Write: true})
+	started := peer.call(t, "computer.process.start", op, wire.ComputerConnectorProcessStart{Execution: peer.opened.Execution, CallId: "shell-call", WorkspaceId: new("00000000-0000-4000-8000-000000000004"), RelativeCwd: ".", Command: command, Write: true})
 	var start wire.ComputerConnectorProcessStarted
 	if started.Status != "ok" || json.Unmarshal(started.Data, &start) != nil {
 		t.Fatal("native Shell start refused", started.Status, started.Code)

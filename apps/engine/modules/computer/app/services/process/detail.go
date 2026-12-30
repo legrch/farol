@@ -12,6 +12,10 @@ func projectTerminalDetails(result TerminalResult, command AuditCommand, filter 
 	if !ValidTerminalResult(result) {
 		return processdomain.AuditDetails{}, false
 	}
+	if result.Intent.Seal.Full {
+		unavailable := empty("unavailable", "filter_unavailable")
+		return processdomain.AuditDetails{Command: unavailable, Stdout: unavailable, Stderr: unavailable}, true
+	}
 	o := result.Observation
 	return ProjectAuditWithCommand(AuditInput{
 		Stdout: o.Stdout, Stderr: o.Stderr,

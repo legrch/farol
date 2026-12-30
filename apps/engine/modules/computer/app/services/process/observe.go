@@ -71,7 +71,7 @@ func (s *Service) newObserver(current ObservationAuthority, workspace Observatio
 }
 
 func (o *Observer) Read(ctx context.Context, request OutputCommand) (*OutputResult, error) {
-	if o == nil || o.service == nil || o.current == nil || o.workspace == nil || ctx == nil {
+	if o == nil || o.service == nil || o.current == nil || o.workspace == nil && !o.service.intent.Seal.Full || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	return o.service.read(ctx, request, o.withCurrent)
@@ -95,6 +95,9 @@ func (o *Observer) withCurrent(ctx context.Context, disclose func() error) error
 }
 
 func withObservedWorkspace(ctx context.Context, workspace ObservationWorkspace, seal Seal, current func(context.Context, func() error) error, disclose func() error) error {
+	if seal.Full {
+		return current(ctx, disclose)
+	}
 	// Current READ authority gates even the physical qualification lookup.
 	if err := current(ctx, nil); err != nil {
 		return err
@@ -183,17 +186,22 @@ func (g observationGuard) withAuthority(ctx context.Context, seal Seal, original
 			}
 		}
 		action := authority.Action{Identity: g.binding.Identity, Operation: authority.Operation{Kind: authority.Read, WorkspaceID: seal.WorkspaceID, Path: seal.Cwd}}
+		if seal.Full {
+			if g.connector == nil || p.Grant.Commands != authority.FullCommands || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork {
+				return reject(authority.Fail("AUTHORITY_COMMAND_DENIED", "computer-policy"))
+			}
+			action.Operation.Kind, action.Operation.Write = authority.Shell, true
+		}
 		if err := authority.AuthorizeComputer(p, a, action, now); err != nil {
 			return reject(err)
 		}
-		workspace, ok := authority.FindApproved(a, seal.WorkspaceID)
-		// Path-bound approval: the seal's identity is the original execution
-		// witness, checked by the native observer; join the approval by path.
-		if !ok || workspace.Root != seal.Root {
-			return reject(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy"))
+		if !seal.Full {
+			// Restricted reads still need the same approved physical root.
+			workspace, ok := authority.FindApproved(a, seal.WorkspaceID)
+			if !ok || workspace.Root != seal.Root {
+				return reject(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy"))
+			}
 		}
-		// READ may be narrower than the original Shell policy, but must still
-		// authorize its original cwd. Shell/write/command rights are not required.
 		if ctx.Err() != nil {
 			return reject(fail("PROCESS_CANCELLED", false))
 		}
