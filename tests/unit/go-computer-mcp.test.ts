@@ -444,30 +444,23 @@ describe("selected Go process MCP projection", () => {
       };
       const ask = (input: Record<string, unknown>) =>
         client.callTool({ name, arguments: input });
-      expect(tool.annotations?.openWorldHint).toBe(full);
-      if (full) {
-        for (const term of [
-          "login shell",
-          "login environment",
-          "writes anywhere",
-          "network",
-          "12 hours",
-        ])
-          expect(tool.description).toContain(term);
-        expect(tool.description).not.toContain("write=false");
-        expect(tool.inputSchema.properties).not.toHaveProperty("write");
-        expect(tool.inputSchema.properties?.access).toMatchObject({
-          const: "full",
-        });
-        expect(tool.inputSchema.required).toContain("access");
-        expect(tool.inputSchema.required).not.toContain("workspaceId");
-      } else {
-        expect(tool.description).toContain("write=false");
-        expect(tool.inputSchema.required).toEqual(
-          expect.arrayContaining(["workspaceId", "write"]),
-        );
-        expect(tool.inputSchema.properties).not.toHaveProperty("access");
-      }
+      expect(tool.annotations?.openWorldHint).toBe(true);
+      for (const term of [
+        "login shell",
+        "login environment",
+        "writes anywhere",
+        "network",
+        "12 hours",
+        "write set to true or false",
+      ])
+        expect(tool.description).toContain(term);
+      expect(tool.inputSchema.required).toEqual([
+        "operationId",
+        "relativeCwd",
+        "command",
+      ]);
+      for (const field of ["workspaceId", "write", "access", "keepStdinOpen"])
+        expect(tool.inputSchema.properties).toHaveProperty(field);
       const stale = full
         ? [
             { ...startInput, operationId: "original" },
@@ -481,8 +474,10 @@ describe("selected Go process MCP projection", () => {
         expect(result.structuredContent).toMatchObject({
           status: "refused",
           code: "PROCESS_ACCESS_MISMATCH",
-          retry: "never",
-          message: expect.stringContaining("Refresh the tools"),
+          retry: "corrected",
+          message: expect.stringContaining(
+            full ? "set to Full access" : "set to Workspace only",
+          ),
         });
       }
       for (const relativeCwd of full

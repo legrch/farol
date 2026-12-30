@@ -2,14 +2,13 @@ package registry
 
 import (
 	"context"
-	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
 )
 
 // How a look at a running command waits, by the test's own clock.
@@ -57,96 +56,156 @@ func TestALookEndsWithItsConnection(t *testing.T) {
 	}
 }
 
-func TestShellAccessThroughListAndCall(t *testing.T) {
-	const name = "computer_shell_start"
-	methods := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
-	for _, level := range []authority.Commands{authority.FullCommands, authority.WorkspaceCommands} {
+var commandMethods = []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
+
+const commandExecution = `"execution":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"1","participantId":"participant","turnId":"turn","generation":"1"},"callId":"<UUID_1>"`
+
+// lostCommand is a connection in one mode whose engine takes one request and
+// never answers it.
+func lostCommand(t *testing.T, level authority.Commands) session {
+	t.Helper()
+	s := openCommands(t, commandMethods, []exchange{{err: context.DeadlineExceeded}}, nil, level)
+	s.engine.anything = true
+	return s
+}
+
+// refusedForTheMode says that a call reached neither the engine nor the log and
+// was told what the mode in force takes.
+func refusedForTheMode(t *testing.T, s session, raw []byte, message string) {
+	t.Helper()
+	answer := object(object(decoded(t, raw)).At("structuredContent"))
+	if answer.Text("code") != "PROCESS_ACCESS_MISMATCH" || answer.Text("retry") != "corrected" || answer.Text("status") != "refused" || answer.Text("message") != message {
+		t.Fatal("wrong refusal", string(raw))
+	}
+	if len(s.engine.asked) != 0 || len(s.log.begun) != 0 || s.gate.last.Effect {
+		t.Fatal("a mismatch was dispatched or recorded", s.engine.asked)
+	}
+}
+
+func decoded(t *testing.T, raw []byte) any {
+	t.Helper()
+	value, err := document.Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return value
+}
+
+func TestEveryFormOfACommandStart(t *testing.T) {
+	for _, level := range []authority.Commands{authority.WorkspaceCommands, authority.FullCommands} {
 		full := level == authority.FullCommands
-		for _, path := range []string{".", "/tmp", "../outside", "link/../dest"} {
-			fields := `"workspaceId":"work","relativeCwd":"` + path + `","command":"true","write":false`
-			if full {
-				fields = `"relativeCwd":"` + path + `","command":"true","access":"full"`
-			}
-			const execution = `"execution":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"1","participantId":"participant","turnId":"turn","generation":"1"},"callId":"<UUID_1>"`
-			reply, err := document.Decode([]byte(`{"status":"ok","data":{` + execution + `,"operationId":"op","handle":"handle"}}`))
-			if err != nil {
-				t.Fatal(err)
-			}
-			s := openCommands(t, methods, []exchange{{method: methods[0], operationID: "op", body: "{" + fields + "," + execution + "}", reply: object(reply)}}, nil, level)
-			var list struct {
-				Tools []struct {
-					Name, Description string
-					Annotations       struct{ OpenWorldHint bool }
-					InputSchema       struct {
-						Required   []string
-						Properties map[string]struct{ Const string }
-					}
-				}
-			}
-			if err := json.Unmarshal(s.List(), &list); err != nil {
-				t.Fatal(err)
-			}
-			found, input := false, false
-			for _, tool := range list.Tools {
-				if tool.Name == "computer_shell_input" {
-					input = true
-				}
-				if (tool.Name == name || tool.Name == "computer_shell_input") && tool.Annotations.OpenWorldHint != full {
-					t.Fatal(level, tool.Name, tool.Annotations)
-				}
-				if tool.Name != name {
-					continue
-				}
-				found = true
-				schema := tool.InputSchema
-				_, write := schema.Properties["write"]
-				if write == full || slices.Contains(schema.Required, "workspaceId") == full || slices.Contains(schema.Required, "write") == full || slices.Contains(schema.Required, "access") != full || (schema.Properties["access"].Const == "full") != full || strings.Contains(tool.Description, "write=false") == full {
-					t.Fatal("wrong contract", level)
-				}
-				if full {
-					for _, word := range []string{"login shell", "login environment", "network", "writes anywhere", "12 hours"} {
-						if !strings.Contains(tool.Description, word) {
-							t.Fatal("missing", word)
+		message := outcome.StartsWorkspace
+		if full {
+			message = outcome.StartsFull
+		}
+		for _, access := range []string{"", `,"access":"workspace"`, `,"access":"full"`} {
+			for _, write := range []string{"", `,"write":true`, `,"write":false`} {
+				for _, folder := range []string{"", `,"workspaceId":"work"`} {
+					for _, open := range []string{"", `,"keepStdinOpen":true`, `,"keepStdinOpen":false`} {
+						for _, cwd := range []string{".", "/tmp", "../outside"} {
+							request := `{"operationId":"op","command":"true","relativeCwd":"` + cwd + `"` + access + write + folder + open + `}`
+							fits := access != `,"access":"full"` && write != "" && folder != "" && open == "" && cwd == "."
+							if full {
+								fits = access == `,"access":"full"` && write == ""
+							}
+							s := lostCommand(t, level)
+							raw, err := s.Call(t.Context(), "computer_shell_start", []byte(request))
+							if err != nil {
+								t.Fatal(err)
+							}
+							if !fits {
+								refusedForTheMode(t, s, raw, message)
+							} else if len(s.engine.asked) != 1 {
+								t.Fatal(level, request, string(raw))
+							}
 						}
 					}
 				}
 			}
-			if !found || input != full {
-				t.Fatal("missing command tool")
+		}
+	}
+}
+
+// A caller that holds the form of the mode left behind is told the form of the
+// one in force, and its corrected call runs once under the same operation ID.
+func TestACorrectedStartRunsOnceAfterASwitch(t *testing.T) {
+	const restricted = `"workspaceId":"work","relativeCwd":".","command":"true","write":false`
+	const unrestricted = `"relativeCwd":".","command":"true","access":"full"`
+	for _, tc := range []struct {
+		level                      authority.Commands
+		stale, fixed, sent, answer string
+	}{
+		{authority.FullCommands, restricted, unrestricted, unrestricted, outcome.StartsFull},
+		{authority.WorkspaceCommands, unrestricted, restricted + `,"access":"workspace"`, restricted, outcome.StartsWorkspace},
+	} {
+		reply := object(decoded(t, []byte(`{"status":"ok","data":{`+commandExecution+`,"operationId":"op","handle":"handle"}}`)))
+		s := openCommands(t, commandMethods, []exchange{{method: commandMethods[0], operationID: "op", body: "{" + tc.sent + "," + commandExecution + "}", reply: reply}}, nil, tc.level)
+		raw, err := s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op",`+tc.stale+`}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		refusedForTheMode(t, s, raw, tc.answer)
+		raw, err = s.Call(t.Context(), "computer_shell_start", []byte(`{"operationId":"op",`+tc.fixed+`}`))
+		if err != nil || !strings.Contains(string(raw), `"status":"ok"`) || len(s.engine.asked) != 1 || len(s.log.begun) != 1 {
+			t.Fatal(tc.level, string(raw), err)
+		}
+	}
+}
+
+func TestAReadFitsTheModeInForce(t *testing.T) {
+	const target = `"operationId":"op","handle":"h"`
+	for _, tc := range []struct {
+		more       string
+		restricted bool
+	}{
+		{``, true}, {`,"tail":false`, true}, {`,"stdoutOffset":4194304,"stderrOffset":4194304`, true},
+		{`,"tail":true`, false}, {`,"stdoutOffset":4194305`, false}, {`,"stderrOffset":9007199254740991`, false},
+	} {
+		for _, level := range []authority.Commands{authority.WorkspaceCommands, authority.FullCommands} {
+			s := lostCommand(t, level)
+			raw, err := s.Call(t.Context(), "computer_shell_read", []byte("{"+target+tc.more+"}"))
+			if err != nil {
+				t.Fatal(err)
 			}
-			stale := []string{`"access":"full"`}
-			if full {
-				stale = []string{`"write":false`, `"write":true`, `"access":"full","write":false`, `"stdin":""`}
+			if level == authority.WorkspaceCommands && !tc.restricted {
+				refusedForTheMode(t, s, raw, outcome.ReadsWorkspace)
+			} else if len(s.engine.asked) != 1 {
+				t.Fatal(level, tc.more, string(raw))
 			}
-			for _, different := range stale {
-				raw, err := s.Call(t.Context(), name, []byte(`{"operationId":"op","workspaceId":"work","relativeCwd":".","command":"true",`+different+`}`))
-				if err != nil || !strings.Contains(string(raw), "PROCESS_ACCESS_MISMATCH") || !strings.Contains(string(raw), "Refresh the tools") || len(s.engine.asked) != 0 || s.gate.last.Effect {
-					t.Fatal("stale request reached admission", err, string(raw))
-				}
+		}
+	}
+	// The engine takes no tail at all from Workspace only.
+	s := openCommands(t, commandMethods, []exchange{{method: commandMethods[1], body: "{" + target + `,"stdoutOffset":"0","stderrOffset":"0",` + commandExecution + "}", err: context.DeadlineExceeded}}, nil, authority.WorkspaceCommands)
+	if _, err := s.Call(t.Context(), "computer_shell_read", []byte("{"+target+`,"tail":false}`)); err != nil || len(s.engine.asked) != 1 {
+		t.Fatal(err)
+	}
+}
+
+// Full starts are sent once, and a directory is checked in either mode.
+func TestAStartIsCheckedAndSentOnce(t *testing.T) {
+	const name = "computer_shell_start"
+	for _, level := range []authority.Commands{authority.FullCommands, authority.WorkspaceCommands} {
+		full := level == authority.FullCommands
+		fields := `"workspaceId":"work","relativeCwd":".","command":"true","write":false`
+		if full {
+			fields = `"relativeCwd":"../outside","command":"true","access":"full"`
+		}
+		reply := object(decoded(t, []byte(`{"status":"ok","data":{`+commandExecution+`,"operationId":"op","handle":"handle"}}`)))
+		s := openCommands(t, commandMethods, []exchange{{method: commandMethods[0], operationID: "op", body: "{" + fields + "," + commandExecution + "}", reply: reply}}, nil, level)
+		for _, bad := range []string{"", `a\u0000`, strings.Repeat("é", 2049)} {
+			raw, err := s.Call(t.Context(), name, []byte(`{"operationId":"op","command":"true","relativeCwd":"`+bad+`","access":"full"}`))
+			if err != nil || !strings.Contains(string(raw), `"isError":true`) || len(s.engine.asked) != 0 {
+				t.Fatal("invalid cwd reached engine", err)
 			}
-			invalid := []string{`{"operationId":"op","command":"true","relativeCwd":".","write":false}`}
-			if full {
-				invalid = nil
-				for _, bad := range []string{"", `a\u0000`, `\ud800`, strings.Repeat("é", 2049)} {
-					invalid = append(invalid, `{"operationId":"op","command":"true","relativeCwd":"`+bad+`","access":"full"}`)
-				}
-			}
-			for _, request := range invalid {
-				raw, err := s.Call(t.Context(), name, []byte(request))
-				if err != nil || !strings.Contains(string(raw), `"isError":true`) || len(s.engine.asked) != 0 {
-					t.Fatal("invalid cwd reached engine", err)
-				}
-			}
-			raw, err := s.Call(t.Context(), name, []byte(`{"operationId":"op",`+fields+`}`))
-			allowed := full || path == "."
-			if err != nil || strings.Contains(string(raw), `"status":"ok"`) != allowed || (len(s.engine.asked) == 1) != allowed {
-				t.Fatal(level, path, err, string(raw))
-			}
-			if full {
-				raw, err = s.Call(t.Context(), name, []byte(`{"operationId":"op",`+fields+`}`))
-				if err != nil || !strings.Contains(string(raw), "PROCESS_OUTCOME_UNKNOWN") || len(s.engine.asked) != 1 {
-					t.Fatal("duplicate start", string(raw), err)
-				}
+		}
+		raw, err := s.Call(t.Context(), name, []byte(`{"operationId":"op",`+fields+`}`))
+		if err != nil || !strings.Contains(string(raw), `"status":"ok"`) || len(s.engine.asked) != 1 {
+			t.Fatal(level, err, string(raw))
+		}
+		if full {
+			raw, err = s.Call(t.Context(), name, []byte(`{"operationId":"op",`+fields+`}`))
+			if err != nil || !strings.Contains(string(raw), "PROCESS_OUTCOME_UNKNOWN") || len(s.engine.asked) != 1 {
+				t.Fatal("duplicate start", string(raw), err)
 			}
 		}
 	}
@@ -177,7 +236,7 @@ func TestFullJobTools(t *testing.T) {
 			}
 		}
 		restricted := openCommands(t, methods, nil, nil, authority.WorkspaceCommands)
-		if strings.Contains(string(restricted.List()), tc.name) {
+		if strings.Contains(string(restricted.List()), `"name":"`+tc.name+`"`) {
 			t.Fatal("exposed to Workspace", tc.name)
 		}
 	}

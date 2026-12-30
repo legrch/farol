@@ -9,12 +9,15 @@ unknown settlement never authorizes replay. A restart can read a published
 result under fresh authority. It cannot restore control from a PID.
 
 The connector-open answer carries the participant's sealed `commands` level.
-Both MCP registries use that level for `tools/list` and `tools/call`. A Full
-start takes `access: "full"` and forbids `write`. A Workspace start requires
-an explicit boolean `write`, a workspace and a workspace-relative directory.
-The start wire preserves which fields were present. The engine compares them
-with the slot before admission. A stale form returns `PROCESS_ACCESS_MISMATCH`
-and asks the caller to refresh the tools. It consumes no operation ID.
+Both MCP registries list one form of Start and Read in every mode and use that
+level at `tools/call`. A Full start takes `access: "full"` and forbids `write`.
+A Workspace start requires an explicit boolean `write`, a workspace and a
+workspace-relative directory, and takes `access: "workspace"` or none; the
+registry removes it, so the internal wire is unchanged. The start wire
+preserves which fields were present. The engine compares them with the slot
+before admission. A call in the other mode's form returns
+`PROCESS_ACCESS_MISMATCH` with the mode in force and its form. It consumes no
+operation ID and records no attempt.
 
 ### Full commands
 

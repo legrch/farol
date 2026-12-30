@@ -39,6 +39,35 @@ func (a *attempt) process(ctx context.Context) *document.Object {
 	return a.watched(ctx, input)
 }
 
+// moded holds a command call to the mode in force, which one published form
+// cannot say. It gives the call as the engine takes it, or what to tell a
+// caller whose call is in the other mode's form.
+func (r *Registry) moded(tool catalogue.Tool, input *document.Object) (*document.Object, string) {
+	full := r.offer.Commands == authority.FullCommands
+	switch tool.Name {
+	case "computer_shell_start":
+		switch {
+		case full && !catalogue.FullForm(input):
+			return nil, outcome.StartsFull
+		case full:
+			return input, ""
+		case !catalogue.WorkspaceForm(input):
+			return nil, outcome.StartsWorkspace
+		}
+		// The engine takes no access for Workspace only.
+		return input.Without("access"), ""
+	case "computer_shell_read":
+		switch {
+		case full:
+		case !catalogue.WorkspaceWindow(input):
+			return nil, outcome.ReadsWorkspace
+		default:
+			return input.Without("tail"), ""
+		}
+	}
+	return input, ""
+}
+
 // processed asks one method of a command and gives its answer.
 func (a *attempt) processed(ctx context.Context, id, operationID string, input *document.Object) *document.Object {
 	body := a.owned(id, input)

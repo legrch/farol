@@ -120,8 +120,17 @@ const link = table([
   ],
 ]);
 
-export const accessMismatch =
-  "Command access has changed. Refresh the tools before starting a command.";
+// What a call in the form of the other command mode is told: the mode in force
+// and the form that it takes.
+export const startsFull =
+  'Nothing started. Commands are set to Full access. To run this command without a sandbox, send it under the same operationId with access="full" and without write. Otherwise do not run it.';
+export const startsWorkspace =
+  'Nothing started. Commands are set to Workspace only. To run this command in the sandbox, send it under the same operationId with workspaceId, a relativeCwd inside that workspace and write set to true or false, without access="full" and without keepStdinOpen (input stays open only under Full access). It then has no network. Otherwise do not run it.';
+export const readsWorkspace =
+  "Nothing was read. Commands are set to Workspace only: read with the same operationId and handle, stdoutOffset and stderrOffset up to 4194304 and without tail.";
+// The engine's own refusal, where the form in force is not known here.
+const accessMismatch =
+  "This request does not fit the command access in force. Use the form that computer_shell_start describes for the mode the owner has set.";
 const causes = table([
   ["PROCESS_ACCESS_MISMATCH", accessMismatch],
   [

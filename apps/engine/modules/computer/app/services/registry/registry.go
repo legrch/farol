@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
 )
 
@@ -144,19 +143,16 @@ func (r *Registry) Call(ctx context.Context, name string, arguments []byte) ([]b
 	}
 	// The protocol's own reader leaves this one name out.
 	input = input.Without("__proto__")
-	if tool.Kind == catalogue.Start {
-		_, write := input.Member("write")
-		_, access := input.Member("access")
-		full := r.offer.Commands == authority.FullCommands
-		if full && (input.Text("access") != "full" || write) || !full && access {
-			return encoded(document.New(pair("status", "refused"), pair("code", "PROCESS_ACCESS_MISMATCH"), pair("retry", "never"), pair("message", outcome.AccessMismatch))), nil
-		}
-	}
 	if wrong := tool.Input.Check(input); wrong != "" {
 		text := codec.QuoteUTF16(nil, "Input validation error: Invalid arguments for tool "+name+": "+wrong)
 		return []byte(`{"content":[{"type":"text","text":` + string(text) + `}],"isError":true}`), nil
 	}
 	input, _ = tool.Input.Clean(input).(*document.Object)
+	input, mismatch := r.moded(tool, input)
+	if mismatch != "" {
+		// Nothing was asked or recorded, so a corrected call is safe.
+		return encoded(document.New(pair("status", "refused"), pair("code", "PROCESS_ACCESS_MISMATCH"), pair("retry", "corrected"), pair("message", mismatch))), nil
+	}
 	id, err := r.deps.IDs.NewID()
 	if err != nil {
 		return nil, err

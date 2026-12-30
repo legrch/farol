@@ -8,7 +8,8 @@ known to have happened and the one next step. The words come from
 that the sources can answer with, so a new code without an answer fails there.
 
 `retry: "never"` in an answer is about the call that was made: the same operation
-ID is never sent again. A read that got no result can be called again, and its
+ID is never sent again. The one other word, `corrected`, is described below for
+a command in the other mode's form. A read that got no result can be called again, and its
 message says so.
 
 An argument that a tool's schema refuses never reaches Farol. Such an answer has
@@ -84,13 +85,34 @@ any of them, and the operations log still records the whole answer.
 when the command ends, when a 64 KiB page is waiting, or when output that is
 waiting has been quiet for a second.
 
-A stale `computer_shell_start` form returns `PROCESS_ACCESS_MISMATCH` before
-admission. Refresh the tools to see the connection's current contract.
-Workspace requires `write`, `workspaceId` and a relative directory. Full
-requires `access: "full"` and rejects `write`, including `false`. Its login
-shell can write anywhere the owner can, use the network and read the login
-environment for up to 12 hours. The directory can be absolute or relative
-to the selected workspace or, without a workspace, the owner's home.
+`computer_shell_start` and `computer_shell_read` have one published form in
+both command modes, because a client keeps the list it was given while the
+owner switches Commands. The mode in force is checked at the call:
+
+| Field                                 | Workspace only          | Full access        |
+| ------------------------------------- | ----------------------- | ------------------ |
+| `operationId`, `command`              | required                | required           |
+| `relativeCwd`                         | required, inside folder | required           |
+| `workspaceId`                         | required                | optional           |
+| `access`                              | `"workspace"` or absent | `"full"`, required |
+| `write`                               | required boolean        | refused            |
+| `stdin`                               | optional                | optional           |
+| `keepStdinOpen`                       | refused                 | optional           |
+| `stdoutOffset`, `stderrOffset` (read) | up to 4194304           | any                |
+| `tail` (read)                         | refused when true       | optional           |
+
+A call in the other mode's form is refused with `PROCESS_ACCESS_MISMATCH`
+before anything is asked or recorded, so no operation ID is used. Its message
+names the mode in force and the form that it takes, and `retry` is
+`corrected`: the caller may send the corrected call under the same operation
+ID. No other refusal says so. Absent `access` is never read as Full. Full's
+login shell can write anywhere the owner can, use the network and read the
+login environment for up to 12 hours; its directory can be absolute or
+relative to the selected workspace or, without a workspace, the owner's home.
+
+The desktop connector has no `computer_shell_input` and reads by position
+only: it refuses `keepStdinOpen: true` and `tail: true` under Full access with
+`PROCESS_INPUT_INVALID`.
 
 A `computer_shell_start` sent again on the same connection, with the same
 operation ID and the same request, still answers `unknown`, and gives back the

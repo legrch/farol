@@ -98,7 +98,7 @@ const rows: readonly (readonly [string, string, string])[] = [
     "invalid_computer_result crossed_computer_response invalid_connector_mutation_response invalid_connector_process_response selected_codex_read_response_crossed selected_codex_read_response_invalid crossed_connector_verification invalid_connector_verification crossed_connector_status_check connector_mutation_result_crossed owner_output_invalid",
   ],
   ["computer_workspace_search", "ask for a smaller part", "owner_output_bound"],
-  ["computer_shell_start", "Refresh the tools", "PROCESS_ACCESS_MISMATCH"],
+  ["computer_shell_start", "for the mode", "PROCESS_ACCESS_MISMATCH"],
   [
     "computer_workspace_list",
     "does not offer this: tell the owner",

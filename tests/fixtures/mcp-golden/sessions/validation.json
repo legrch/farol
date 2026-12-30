@@ -897,7 +897,7 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_shell_start: operationId: Invalid input: expected string, received undefined, workspaceId: Invalid input: expected string, received undefined, relativeCwd: Invalid input: expected string, received undefined, command: Invalid input: expected string, received undefined, write: Invalid input: expected boolean, received undefined, Unrecognized key: \"golden\""
+            "text": "Input validation error: Invalid arguments for tool computer_shell_start: operationId: Invalid input: expected string, received undefined, relativeCwd: Invalid input: expected string, received undefined, command: Invalid input: expected string, received undefined, Unrecognized key: \"golden\""
           }
         ],
         "isError": true
@@ -1222,9 +1222,15 @@
         "content": [
           {
             "type": "text",
-            "text": "Input validation error: Invalid arguments for tool computer_shell_read: stdoutOffset: Too big: expected number to be <=4194304"
+            "text": "{\"status\":\"refused\",\"code\":\"PROCESS_ACCESS_MISMATCH\",\"retry\":\"corrected\",\"message\":\"Nothing was read. Commands are set to Workspace only: read with the same operationId and handle, stdoutOffset and stderrOffset up to 4194304 and without tail.\"}"
           }
         ],
+        "structuredContent": {
+          "status": "refused",
+          "code": "PROCESS_ACCESS_MISMATCH",
+          "retry": "corrected",
+          "message": "Nothing was read. Commands are set to Workspace only: read with the same operationId and handle, stdoutOffset and stderrOffset up to 4194304 and without tail."
+        },
         "isError": true
       },
       "jsonrpc": "2.0",

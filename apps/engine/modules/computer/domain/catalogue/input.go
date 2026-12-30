@@ -24,12 +24,14 @@ const (
 	messageRule = "Expected at most 8 KiB of UTF-8 without NUL"
 	cursorRule  = "Expected at most 128 bytes"
 	cancelRule  = "cancelOperationId must differ from operationId"
+	cwdRule     = "Expected at most 4096 bytes of UTF-8 without NUL"
 )
 
 const (
 	window = 256 << 10 // the most text one call takes
-	stream = 4 << 20   // the most output a command may write
 	safe   = 1<<53 - 1
+	// workspaceOutput is the most a Workspace only command may write.
+	workspaceOutput = 4 << 20
 )
 
 func object(fields ...input.Field) input.Schema {
@@ -91,10 +93,32 @@ var (
 	scope     = ruled(0, `Expected "." or `+pathRule, func(path string) bool { return path == "." || inside(path) })
 	file      = ruled(0, "Expected "+pathRule, inside)
 	content   = ruled(0, textRule, func(text string) bool { return plain(text, window) })
-	offset    = bounded(input.Count, 0, stream)
+	position  = bounded(input.Count, 0, safe)
 	taskID    = matching("^t-[0-9a-f]{24}$")
 	message   = ruled(1, messageRule, func(text string) bool { return plain(text, 8<<10) })
 )
+
+// WorkspaceForm says whether a command start fits Workspace only: a workspace,
+// a directory inside it, an explicit write and no input held open.
+func WorkspaceForm(start *document.Object) bool {
+	_, write := start.Member("write")
+	_, folder := start.Member("workspaceId")
+	_, open := start.Member("keepStdinOpen")
+	return write && folder && !open && start.Text("access") != "full" && scope.Check(start.Text("relativeCwd")) == ""
+}
+
+// FullForm says whether a command start fits Full access: the access named and
+// no write, not even false.
+func FullForm(start *document.Object) bool {
+	_, write := start.Member("write")
+	return !write && start.Text("access") == "full"
+}
+
+// WorkspaceWindow says whether a read of a command fits Workspace only: no tail
+// and no position past what such a command can write.
+func WorkspaceWindow(read *document.Object) bool {
+	return !read.Flag("tail") && read.Count("stdoutOffset") <= workspaceOutput && read.Count("stderrOffset") <= workspaceOutput
+}
 
 func nullable(schema input.Schema) input.Schema {
 	schema.Nullable = true
