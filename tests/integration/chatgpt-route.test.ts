@@ -5758,7 +5758,7 @@ describe("a Send the runner refuses to issue", () => {
     expect(sendScripts(execute)).toHaveLength(1);
   });
 
-  it("stays outcome_unknown when the page moves while the Send script runs", async () => {
+  it("keeps a confirmed click when the page moves while the Send script runs", async () => {
     const candidate = unsentRoute(
       vi
         .fn()
@@ -5775,8 +5775,8 @@ describe("a Send the runner refuses to issue", () => {
     await expect(
       candidate.runReadonlyTask("fixture prompt"),
     ).resolves.toMatchObject({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_PAGE_LOST",
+      state: "send_requested",
+      code: null,
     });
   });
 });

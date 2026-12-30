@@ -58,7 +58,6 @@ export type TurnRoute = Readonly<{
   leave: (active: ActiveTurn, local: TurnCall["local"]) => void;
   surface: () => ChatGptRouteSurface | null;
   documentGeneration: () => number;
-  awaitingCommit: () => boolean;
   observationGeneration: () => number;
   open: () => Promise<ChatGptOpenResult>;
   observe: () => Promise<ChatGptPageObservation>;

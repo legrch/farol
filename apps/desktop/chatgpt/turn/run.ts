@@ -30,9 +30,6 @@ export async function runTurn(
     if ("refused" in prepared) return prepared.refused;
     const sent = await sendTurn(turn, prepared);
     if (sent !== "submitted") return sent;
-    // The document may have changed before the click acknowledgement arrived.
-    if (route.awaitingCommit())
-      return turn.seen.unknown("CHATGPT_TASK_PAGE_LOST");
     return turn.seen.sendRequested();
   } catch (error) {
     return turn.seen.thrown(error);

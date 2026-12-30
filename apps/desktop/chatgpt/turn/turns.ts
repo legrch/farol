@@ -156,7 +156,6 @@ export class RouteTurns {
       },
       surface: live.surface,
       documentGeneration: live.documentGeneration,
-      awaitingCommit: live.awaitingCommit,
       observationGeneration: () => this.taskObservationGeneration,
       recordActivity: ports.activity.record,
       markTurn: (contents, epoch) => this.markTurn(contents, epoch),
