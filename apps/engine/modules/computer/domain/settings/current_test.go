@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -31,6 +32,37 @@ func TestUnboundWithdrawsAVerificationByPathnameAlone(t *testing.T) {
 	}
 	if unbound(d.With("computer.workspaces", []any{})).Text("setup.computer.needsAction") != "Verify a folder." {
 		t.Fatal("a folder that is gone")
+	}
+}
+
+func TestUnboundReadsOnlyTheBinding(t *testing.T) {
+	d := rich(t)
+	if odd := d.With("computer.name", false); unbound(odd) != odd {
+		t.Fatal("an unrelated unreadable field withdrew a bound verification")
+	}
+	// A label may hold half of a surrogate pair. The guidance keeps it.
+	label := object(t, `{"label":"A\ud800"}`).Text("label")
+	folder, _ := d.List("computer.workspaces")[0].(*document.Object)
+	next := unbound(d.With("computer.workspaces", []any{folder.With("label", label).Without("rootIdentity")}))
+	if !bytes.Contains(document.File(next), []byte(`"Verify A\ud800 again`)) {
+		t.Fatalf("%s", document.Compact(next.At("setup.computer")))
+	}
+}
+
+func TestUnboundChangesOnlyTheVerificationFields(t *testing.T) {
+	d := rich(t).With("tasks", object(t, `{"other":[null,false]}`)).
+		With("setup.computer.outcomeUnknown", true)
+	w, _ := d.List("computer.workspaces")[0].(*document.Object)
+	legacy := w.Without("rootIdentity").Without("accessCheck").Without("gitHistoryApproved")
+	for _, folder := range []*document.Object{legacy, legacy.With("accessCheck", nil)} {
+		before := d.With("computer.workspaces", []any{folder})
+		want := before.With("setup.computer.reachable", "unknown").
+			With("setup.computer.verified", nil).
+			With("setup.computer.needsAction", "Verify Alpha again so Farol binds it to the folder you approved.")
+		got := unbound(before)
+		if !bytes.Equal(document.File(got), document.File(want)) || unbound(got) != got {
+			t.Fatal("withdrawal changed other saved fields or withdrew twice")
+		}
 	}
 }
 
@@ -131,6 +163,32 @@ func TestAMarkThatChangesTheApprovalMovesTheGeneration(t *testing.T) {
 	quiet := d.With("computer.commands", "none")
 	if same, err := Marked(quiet, quiet.With("setup.computer.visited", false)); err != nil || same.Count("computer.generation") != 4 {
 		t.Fatal("an unchanged approval keeps its generation", err)
+	}
+}
+
+func TestMarkedMovesOnlyCurrentCheckGenerations(t *testing.T) {
+	d := rich(t).With("tasks", object(t, `{"other":[null,false]}`))
+	w, _ := d.List("computer.workspaces")[0].(*document.Object)
+	current := w.With("accessCheck.checkId", "00000000-0000-4000-8000-000000000004").With("accessCheck.writableByOthers", true)
+	stale := w.With("accessCheck.computerGeneration", uint64(3))
+	absent := w.With("workspaceId", "00000000-0000-4000-8000-000000000005").Without("accessCheck").Without("gitHistoryApproved")
+	cleared := w.With("workspaceId", "00000000-0000-4000-8000-000000000006").With("accessCheck", nil).With("gitHistoryApproved", false)
+	// Even a manually repeated ID must not move evidence to a different row.
+	before, err := document.Parse(d.With("computer.workspaces", []any{stale, current, absent, cleared}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, _ = before.List("computer.workspaces")[1].(*document.Object)
+	marked := before.With("setup.computer.outcomeUnknown", true)
+	want := marked.With("computer.generation", uint64(5)).With("computer.workspaces", []any{
+		stale, current.With("accessCheck.computerGeneration", uint64(5)), absent, cleared,
+	})
+	got, err := Marked(before, marked)
+	if err != nil || !bytes.Equal(document.File(got), document.File(want)) {
+		t.Fatal("the mark changed more than current folder generations", err)
+	}
+	if folder, _ := before.List("computer.workspaces")[1].(*document.Object); folder.Count("accessCheck.computerGeneration") != 4 {
+		t.Fatal("the document it was given changed")
 	}
 }
 
