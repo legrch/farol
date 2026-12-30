@@ -2,7 +2,8 @@
   "rules": [
     "nativeHosts.taskRoute: a check of the Codex host which is refused or cannot run sets the route aside, where the desktop removed it; it returns onto the same executable only",
     "setup.hosts.unavailable: the sentence for an unsupported version names a version, not a build",
-    "setup.chatgpt.observedAt: Go dates ChatGPT observations so an older task cannot replace a newer check"
+    "setup.chatgpt.observedAt: Go dates ChatGPT observations so an older task cannot replace a newer check",
+    "computer.workspaces[].accessCheck.rootIdentity: for two folders sharing an ID, Go records the first folder's measured identity in its successful check where the desktop saved the second folder's identity"
   ],
   "rows": {
     "rich": {
@@ -624,9 +625,9 @@
       "15": "705e6e67f8f23079",
       "16": "181ae46dd2ed45df",
       "17": "2a7460d93603c4f8",
-      "18": "bed8f613514aacae",
-      "19": "bed8f613514aacae",
-      "20": "4b1e409206460a03",
+      "18": "38fbdd12aaee2ded",
+      "19": "38fbdd12aaee2ded",
+      "20": "d617715e325a9708",
       "21": "adb19b68f80ff05d",
       "22": "adb19b68f80ff05d",
       "23": "adb19b68f80ff05d",

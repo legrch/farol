@@ -699,6 +699,18 @@ var unapproved = map[string]bool{
 // the approval refused. Go keeps the check before it, as a verification does.
 const unkept = "a check refused with COMPUTER_APPROVAL_NOT_FOUND"
 
+// Go measures the folder again after a successful inspection, before saving
+// the check. A replacement at the same path gets a failed check.
+const replaced = "the folder changes while it is checked"
+
+var remeasured = map[string]bool{
+	"a folder is checked":                     true,
+	"a checked folder on a renumbered device": true,
+	replaced: true,
+	"settings move while a folder is checked": true,
+	"a check that is not written":             true,
+}
+
 // expected is the recorded row as Go has to answer it, with the differences
 // that are decided.
 func expected(t *testing.T, name string, steps []row, step row) (string, []string, map[string]any) {
@@ -717,6 +729,17 @@ func expected(t *testing.T, name string, steps []row, step row) (string, []strin
 		word = rules.CodeUnavailable
 	}
 	switch {
+	case remeasured[name] && step.Op == "check":
+		if len(events) != 3 || !strings.HasPrefix(events[0], "measure:") || !strings.HasPrefix(events[1], "inspect:") || events[2] != "check" {
+			t.Fatal("the desktop check changed", name, events)
+		}
+		events = []string{events[0], events[1], events[0], "check"}
+		if name == replaced {
+			if word != "ok" {
+				t.Fatal("the desktop no longer accepts the replacement", word)
+			}
+			word = rules.CodeRootChanged
+		}
 	case name == unrecorded, name == unkept:
 		events = slices.DeleteFunc(slices.Clone(events), func(e string) bool { return e == "check" })
 	case reserved[name]:
@@ -794,6 +817,10 @@ func TestFolderRows(t *testing.T) {
 				d.save, d.readback, d.unreadable = false, false, false
 				at := fmt.Sprintf("step %d %s", i, step.Op)
 				word, events, shown := expected(t, c.Name, c.Steps, step)
+				if c.Name == replaced && step.Op == "check" {
+					// The same saved refusal as an inspection of another root.
+					step.D = "c2050930f478bb5b"
+				}
 				if c.Name == unrecorded {
 					if answer.outcome.Status != service.Unknown {
 						t.Fatal(at, "is not unknown", answer.outcome)
