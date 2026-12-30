@@ -23,11 +23,12 @@ const (
 )
 
 type ConnectorProcessStart struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Execution   *ConnectorExecution    `protobuf:"bytes,1,opt,name=execution,proto3" json:"execution,omitempty"`
-	CallId      string                 `protobuf:"bytes,2,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	WorkspaceId string                 `protobuf:"bytes,3,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	RelativeCwd string                 `protobuf:"bytes,4,opt,name=relative_cwd,json=relativeCwd,proto3" json:"relative_cwd,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Execution *ConnectorExecution    `protobuf:"bytes,1,opt,name=execution,proto3" json:"execution,omitempty"`
+	CallId    string                 `protobuf:"bytes,2,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	// Omitted only for Full commands, whose default directory is home.
+	WorkspaceId *string `protobuf:"bytes,3,opt,name=workspace_id,json=workspaceId,proto3,oneof" json:"workspace_id,omitempty"`
+	RelativeCwd string  `protobuf:"bytes,4,opt,name=relative_cwd,json=relativeCwd,proto3" json:"relative_cwd,omitempty"`
 	// Private to the caller: no error or log repeats it, or the input.
 	Command       string  `protobuf:"bytes,5,opt,name=command,proto3" json:"command,omitempty"`
 	Stdin         *string `protobuf:"bytes,6,opt,name=stdin,proto3,oneof" json:"stdin,omitempty"`
@@ -81,8 +82,8 @@ func (x *ConnectorProcessStart) GetCallId() string {
 }
 
 func (x *ConnectorProcessStart) GetWorkspaceId() string {
-	if x != nil {
-		return x.WorkspaceId
+	if x != nil && x.WorkspaceId != nil {
+		return *x.WorkspaceId
 	}
 	return ""
 }
@@ -670,15 +671,16 @@ var File_computer_v1_process_proto protoreflect.FileDescriptor
 
 const file_computer_v1_process_proto_rawDesc = "" +
 	"\n" +
-	"\x19computer/v1/process.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/mutation.proto\x1a\x14method/v1/name.proto\"\x90\x02\n" +
+	"\x19computer/v1/process.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/mutation.proto\x1a\x14method/v1/name.proto\"\xa6\x02\n" +
 	"\x15ConnectorProcessStart\x12C\n" +
 	"\texecution\x18\x01 \x01(\v2%.farol.computer.v1.ConnectorExecutionR\texecution\x12\x17\n" +
-	"\acall_id\x18\x02 \x01(\tR\x06callId\x12!\n" +
-	"\fworkspace_id\x18\x03 \x01(\tR\vworkspaceId\x12!\n" +
+	"\acall_id\x18\x02 \x01(\tR\x06callId\x12&\n" +
+	"\fworkspace_id\x18\x03 \x01(\tH\x00R\vworkspaceId\x88\x01\x01\x12!\n" +
 	"\frelative_cwd\x18\x04 \x01(\tR\vrelativeCwd\x12\x18\n" +
 	"\acommand\x18\x05 \x01(\tR\acommand\x12\x19\n" +
-	"\x05stdin\x18\x06 \x01(\tH\x00R\x05stdin\x88\x01\x01\x12\x14\n" +
-	"\x05write\x18\a \x01(\bR\x05writeB\b\n" +
+	"\x05stdin\x18\x06 \x01(\tH\x01R\x05stdin\x88\x01\x01\x12\x14\n" +
+	"\x05write\x18\a \x01(\bR\x05writeB\x0f\n" +
+	"\r_workspace_idB\b\n" +
 	"\x06_stdin\"\xb2\x01\n" +
 	"\x17ConnectorProcessStarted\x12C\n" +
 	"\texecution\x18\x01 \x01(\v2%.farol.computer.v1.ConnectorExecutionR\texecution\x12\x17\n" +

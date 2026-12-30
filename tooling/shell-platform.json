@@ -1,6 +1,6 @@
 {
   "schema": "farol-shell-platform/1",
-  "id": "macos-26A434-arm64-engine-watchdog-v31",
+  "id": "macos-26A434-arm64-engine-watchdog-v32",
   "osBuild": "26A434",
   "compiler": "approved-roots-seatbelt-v1",
   "filesystemClass": "system-apfs-kernel-mount-boundaries-v1",
@@ -26,6 +26,10 @@
     {
       "path": "apps/engine/modules/computer/infra/process/drain.go",
       "sha256": "cca6fc8f5c6e22ef3a7c7578faff4de015576decf91d0b696a83d860ccbceb29"
+    },
+    {
+      "path": "apps/engine/modules/computer/infra/process/full.go",
+      "sha256": "0b10a773bdd74ab6a9962e59b60590830256a76558389b819f5a5d12a831e9b9"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/git.go",
@@ -61,7 +65,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/message.go",
-      "sha256": "fb321745e986af49645febf3723104957ef64abbfc625b2e86c6b4239124d8e5"
+      "sha256": "935204e92ae36f61742b2f3dc591bdd6bf6a097cfb8a8be6796a437226c3aa7d"
     },
     {
       "path": "apps/engine/modules/computer/infra/process/mount.go",
@@ -125,7 +129,7 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/process/watchdog.go",
-      "sha256": "72e9276da0f230877990ccc2c3cab63d8426468f26ba99ee2fa9d8634f896729"
+      "sha256": "5d9e5dcf6bebf3e046fed3ad3e4adaa412b9bfe0bae6f69e0dc1e494b6095369"
     }
   ],
   "mechanism": {

@@ -33,7 +33,8 @@ service ProcessService {
 message ConnectorProcessStart {
   ConnectorExecution execution = 1;
   string call_id = 2;
-  string workspace_id = 3;
+  // Omitted only for Full commands, whose default directory is home.
+  optional string workspace_id = 3;
   string relative_cwd = 4;
   // Private to the caller: no error or log repeats it, or the input.
   string command = 5;
