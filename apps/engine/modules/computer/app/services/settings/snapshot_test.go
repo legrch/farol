@@ -164,8 +164,9 @@ func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
 	if !Attach(s, w) {
 		t.Fatal("not bound")
 	}
+	s.deps.BuildID = strings.Repeat("c", 64)
 	first, err := s.Publish(ctx, PublishCommand{})
-	if err != nil || first.Served.Publication == nil || first.Served.Publication.Fence != "1" {
+	if err != nil || !first.Steps.Folders || first.Served.Publication == nil || first.Served.Publication.Fence != "1" {
 		t.Fatal("the first publication", first, err)
 	}
 
@@ -179,7 +180,7 @@ func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	late, err := s.Watch(ctx, WatchQuery{After: first.Sequence})
-	if err != nil || late.Served.Kind != settings.ServedGranted || late.Served.Publication.Fence != "2" || late.Sequence <= first.Sequence {
+	if err != nil || late.Steps != first.Steps || late.Served.Kind != settings.ServedGranted || late.Served.Publication.Fence != "2" || late.Sequence <= first.Sequence {
 		t.Fatalf("after the withdrawal and the publication: %+v %v", late, err)
 	}
 }

@@ -10,5 +10,5 @@ func (s *Service) outcome(status Status, code string) Outcome {
 	s.mu.lock()
 	defer s.mu.unlock()
 	shown := s.shown()
-	return Outcome{Status: status, Code: code, Document: shown.Document, Sequence: shown.Sequence, Error: shown.Error, Held: shown.Held, Withheld: shown.Withheld, Stays: shown.Stays, Served: shown.Served}
+	return Outcome{Status: status, Code: code, Document: shown.Document, Steps: shown.Steps, Sequence: shown.Sequence, Error: shown.Error, Held: shown.Held, Withheld: shown.Withheld, Stays: shown.Stays, Served: shown.Served}
 }

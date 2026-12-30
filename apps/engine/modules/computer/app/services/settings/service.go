@@ -85,6 +85,7 @@ type Outcome struct {
 	Status   Status
 	Code     string
 	Document *document.Object
+	Steps    settings.Steps
 	// Sequence orders this answer among every state the owner has shown.
 	Sequence uint64
 	// Error, Held, Withheld and Served belong to that same state.

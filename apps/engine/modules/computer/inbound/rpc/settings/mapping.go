@@ -28,7 +28,7 @@ var statuses = map[service.Status]string{service.Done: "done", service.Refused: 
 
 // answered is one outcome with the document as it then stands.
 func answered(outcome service.Outcome) *computerv1.SettingsAnswer {
-	state := state(service.SnapshotResult{Document: outcome.Document, Sequence: outcome.Sequence, Error: outcome.Error,
+	state := state(service.SnapshotResult{Document: outcome.Document, Steps: outcome.Steps, Sequence: outcome.Sequence, Error: outcome.Error,
 		Held: outcome.Held, Withheld: outcome.Withheld, Stays: outcome.Stays, Served: outcome.Served})
 	out := &computerv1.SettingsAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state}
 	if outcome.SourceChanged {
@@ -73,6 +73,9 @@ func state(shown service.SnapshotResult) *computerv1.SettingsState {
 	// not.
 	encoded := base64.StdEncoding.EncodeToString(document.Compact(shown.Document))
 	state.Document = &encoded
+	steps := shown.Steps
+	state.Steps = &computerv1.SetupSteps{Signin: steps.Signin, Folders: steps.Folders,
+		Connection: steps.Connection, Attachment: steps.Attachment}
 	return state
 }
 

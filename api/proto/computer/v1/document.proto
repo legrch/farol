@@ -36,6 +36,14 @@ message SettingsState {
   // The Codex that the desktop was to check.
   reserved 8;
   AccessStays access_stays = 9;
+  SetupSteps steps = 10;
+}
+
+message SetupSteps {
+  bool signin = 1;
+  bool folders = 2;
+  bool connection = 3;
+  bool attachment = 4;
 }
 
 message AccessStays {

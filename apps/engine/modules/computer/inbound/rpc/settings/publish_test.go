@@ -4,15 +4,17 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 func TestAPublicationIsAskedWithWhatTheCallCarries(t *testing.T) {
-	owner := &recorder{outcome: service.Outcome{Status: service.Done, Document: small(), Sequence: 5, Served: granted()}}
+	owner := &recorder{outcome: service.Outcome{Status: service.Done, Document: small(), Steps: settings.Steps{Signin: true, Connection: true}, Sequence: 5, Served: granted()}}
 	methods := served(t, owner)
 	answers(t, call(t, methods, publishing, "bare", `{}`),
-		`{"status":"done","state":{"sequence":"5","document":"`+encoded+`","served":"granted",`+publication+`}}`)
+		`{"status":"done","state":{"sequence":"5","document":"`+encoded+`","served":"granted",`+publication+`,"steps":{"signin":true,"folders":false,"connection":true,"attachment":false}}}`)
 	if asked, _ := owner.asked[0].(service.PublishCommand); asked.Withheld || asked.Unanswered != nil {
 		t.Fatalf("a bare publication: %+v", asked)
 	}

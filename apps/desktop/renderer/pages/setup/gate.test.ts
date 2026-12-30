@@ -3,6 +3,7 @@ import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   buildId,
+  published,
   readySettings,
   workspaceId,
 } from "../../../../../tests/renderer/setup-fixture";
@@ -17,7 +18,7 @@ const snapshot = (connectionRuntime: string) =>
 
     intents: {},
     connectionRuntime,
-    configuration: { status: "ready", settings: readySettings(true) },
+    configuration: published(readySettings(true)),
   }) as unknown as WindowSnapshot;
 const intent = (id: string): Intent => ({ id, state: "refused", code: null });
 

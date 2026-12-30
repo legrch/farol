@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -144,5 +145,38 @@ func TestAStatedSignInIsRead(t *testing.T) {
 	}
 	if seen, err := SignInOf(nil); err != nil || seen != (SignIn{}) {
 		t.Fatal(seen, err)
+	}
+}
+
+func TestSteps(t *testing.T) {
+	for mask := 0; mask < 16; mask++ {
+		d := ready(t)
+		if mask&1 == 0 {
+			d = d.With("setup.chatgpt.verified", nil)
+		}
+		if mask&2 == 0 {
+			d = d.With("setup.computer.verified", nil)
+		}
+		if mask&4 == 0 {
+			d = d.With("connectors.secureMcp.runtime", nil)
+		}
+		if mask&8 == 0 {
+			d = d.With("connectors.secureMcp.confirmed", nil)
+		}
+		want := Steps{mask&1 != 0, mask&2 != 0, mask&4 != 0, mask&12 == 12}
+		if got := Assess(d, runningBuild); got != want || Complete(d, signedIn(), runningBuild) != (mask == 15) {
+			t.Errorf("mask %d: %+v want %+v", mask, got, want)
+		}
+	}
+}
+
+func TestChangingTheAppEndsOnlyAttachment(t *testing.T) {
+	changed := made(t, Recorded(func(s connector.Settings) (connector.Delta, error) {
+		app := *s.Connector.ChatGPTApp
+		app.Name = "Office Mac"
+		return connector.SelectApp(s, app)
+	}), ready(t))
+	if got := Assess(changed, runningBuild); got != (Steps{Signin: true, Folders: true, Connection: true}) {
+		t.Fatal(got)
 	}
 }

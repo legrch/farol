@@ -14,18 +14,16 @@ export function setupChecklist(
   inputsChanged = false,
   local: readonly Intent[] = [],
 ) {
-  const settings =
-    snapshot.configuration?.status === "ready"
-      ? snapshot.configuration.settings
-      : null;
-  const confirmed = setupCompletionChecks(settings, {
+  const ready =
+    snapshot.configuration?.status === "ready" ? snapshot.configuration : null;
+  const confirmed = setupCompletionChecks(ready?.steps, {
     connectionRuntime: snapshot.connectionRuntime,
     buildId: snapshot.buildId ?? "",
     current: snapshot.status === "current" && snapshot.runtime === "ready",
     signInObservation: snapshot.signInObservation ?? null,
     signInCheck: snapshot.setupSignInCheck ?? null,
   });
-  const completed = settings?.setup.journey.dismissed === true;
+  const completed = ready?.settings.setup.journey.dismissed === true;
   let allGatesAllowed = true;
   const entries: readonly SetupChecklistEntry[] = setupSections
     .filter(([step]) => step !== "overview")
