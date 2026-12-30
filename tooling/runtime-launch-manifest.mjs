@@ -147,8 +147,8 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "app-owned-go-executable",
       ["farol-backend"],
     ),
-    // That watchdog, a mode of the same binary, starts the one confined command
-    // that the engine prepared.
+    // That watchdog, a mode of the same binary, starts the one command that
+    // the engine prepared, confined unless the owner chose full access.
     launch(
       "computer.go-watchdog-command",
       "apps/engine/modules/computer/infra/process/anchor.go",
@@ -156,6 +156,24 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       "go.Command",
       "a.order.executable",
       "confined-user-command",
+    ),
+    // Full access runs the owner's login shell: the system's own directory says
+    // which one it is.
+    launch(
+      "computer.go-login-account-darwin",
+      "apps/engine/modules/computer/infra/shell/account.go",
+      "loginAccount",
+      "go.CommandContext",
+      '"/usr/bin/dscacheutil"',
+      "legacy-system-tool",
+    ),
+    launch(
+      "computer.go-login-account-linux",
+      "apps/engine/modules/computer/infra/shell/account.go",
+      "loginAccount",
+      "go.CommandContext",
+      '"/usr/bin/getent"',
+      "legacy-system-tool",
     ),
     // The host of an engine without a desktop: this application's own binary as
     // its engine.
