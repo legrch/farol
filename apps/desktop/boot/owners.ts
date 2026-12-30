@@ -60,6 +60,7 @@ export function startEngine(
 
     stateRoot,
     home: () => app.getPath("home"),
+    trustedTemp: () => realpathSync(app.getPath("temp")),
     reading: done.startupReading,
 
     ...settings,

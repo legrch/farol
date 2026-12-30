@@ -20,6 +20,7 @@ it("offers the reads the core serves and passes only what was asked", async () =
     "coding_task_operation_read",
   ]);
   expect(bench.described("coding_task_status")).not.toContain("includeResult");
+  expect(bench.described("coding_task_list")).toContain("across chats");
   await bench.call("coding_task_list", { limit: 2 });
   await bench.call("coding_task_status", { taskId: "t" });
   expect(handoff.read).toHaveBeenCalledExactlyOnceWith(

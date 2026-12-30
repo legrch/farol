@@ -17,3 +17,25 @@ type GrantWorkspace struct {
 	WorkspaceID, Root, Access, GitCommonDirectory string
 	HistoryApproved                               bool
 }
+
+// AgentProject names the route whose current slot is being checked.
+type AgentProject struct {
+	OwnerID                                        string
+	Generation                                     uint64
+	WorkspaceID, Root, GitCommonDirectory, Sandbox string
+}
+
+// AgentAccess is the live participant decision for one selected folder.
+type AgentAccess struct {
+	Commands                       string
+	Allowed, Read, Write, Excluded bool
+}
+
+func (a AgentAccess) CanRead() bool {
+	return a.Read && !a.Excluded
+}
+
+func (a AgentAccess) Covers(sandbox string) bool {
+	return a.Allowed && (a.Commands == "workspace" || a.Commands == "full") && a.CanRead() &&
+		(sandbox == "read-only" || sandbox == "workspace-write" && a.Write)
+}

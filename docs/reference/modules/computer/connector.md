@@ -917,8 +917,11 @@ effect runs a second time:
 
 The record key is the operation ID with the owner, profile
 and Computer, none of which changes with a restart, and no record is removed.
-The `task.handoff` methods are declared on the wire and served by nothing; a
-handoff effect needs its own durable record before it is served here.
+The ordinary desktop connector serves [Task handoff](../task/handoff.md)
+catalogue, list, status, result and operation reads from the authorized
+journal. Only controllers can refresh or settle turns and request changes.
+The separate provider history tool stays off. Owner list and stop use the host
+pipe alone.
 
 ## The Go owner of the automatic resume
 

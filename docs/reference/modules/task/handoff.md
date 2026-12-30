@@ -1,20 +1,17 @@
 # Task handoff
 
-The `handoff` application service lets the participant of a granted connector see
-the owner's coding tasks that no Chat turn started, start one, steer it, follow
-it up and stop it. It adds no store and no provider engine: tasks, operations and
-receipts are those of the Task journal. The connector's methods are registered
-only where a launch turns the rights on, which no launch can yet: there is no
-flag and no setting for it. The owner's methods come with every launch that
-carries the selected Codex read, and no desktop code calls them yet.
+The `handoff` service shows a connector participant the owner's coding tasks
+that no Chat turn started. Farol saves tasks, operations and final answers in
+the Task journal. An authorized participant can find them across chats.
 
 ## Where it is composed
 
-A launch with the selected Codex read carries the two rights of the handoff,
-`see` and `control`. Both are off. Without `see` no connector method is
-registered; a call answers `capability_unavailable`. The owner's own methods are
-registered on the host pipe with every such launch, and are told under
-[The owner](#the-owner).
+The ordinary native desktop launch selects `see` and `JournalOnly` with
+`control` off. It exposes saved work through the connector. It starts no agent
+and omits the separate `codex_selected_thread_read` provider history tool.
+Without `see` the connector offers no handoff methods. The host pipe alone
+serves `task.owner.list` and `task.owner.stop` for [the owner](#the-owner)
+independently of connector rights.
 
 The methods are the typed contract `api/proto/task/v1/handoff.proto`, served by
 `task/inbound/rpc/handoff`, which only decodes, asks once and encodes. What is checked
@@ -109,10 +106,20 @@ share a folder.
 
 ## What is seen now
 
-Status and result observe a running turn. An answer without `Observed` is what
-was stored last: Codex did not answer, or another call was observing or changing
-a task at that moment. A list always comes from the journal. When the journal
-cannot tell whether its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`.
+A list always comes from the journal. When the journal cannot tell whether
+its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`. Journal-only status
+and result return saved progress. A running or pending row has `Observed` false.
+Only a controller can refresh a running turn or settle pending work during a
+read. If Codex does not answer or another call holds the turn, the controller
+may also see the last saved progress.
+
+Disclosure checks the original publication, owner, expiry, selected binding,
+physical project and writer folders, shared Git directory, current participant
+and exclusions. A journal reader needs read access to that project even when
+commands are off. A missing or replaced Codex socket leaves those reads
+available. Provider access, controls and owner stop retain their own full
+verification. If the result request reveals lost access, the combined MCP
+response also withholds the earlier status.
 
 A completed turn whose final answer the client cannot read within its bounds is
 `completed` all the same, and its result has no text and is not `retained`. The
@@ -121,7 +128,9 @@ could not be read.
 
 ## What an ended turn reported
 
-A status that asks for evidence also reads what Codex stored of the turn that its
+A journal-only status reports `turn_not_seen_ended` for an unseen end and
+`unreadable` for unavailable evidence of an ended turn. A controller that
+asks for evidence reads what Codex stored of the turn that its
 `reference` names, once that turn is seen to have ended and no outcome is
 pending. It carries the exit codes of command items, the names of changed files
 under the project folder, counts, and the gaps.
@@ -181,9 +190,9 @@ message that it has no room for answers `TASK_UNAVAILABLE` too: nothing was stor
 or sent. It keeps room for the stop and the end of what runs. An answer that was
 lost while the journal wrote stays unknown.
 
-A pending operation is settled by reading Codex. Status, result and every new
-change do that first; a list and an operation read do not. The reading ends with
-the call that asked. A connection that was lost is replaced and asked once more.
+Only a controller can settle a pending operation by reading Codex. Status,
+result and new changes can do this. Lists and operation reads never do.
+The reading ends with the call that asked. A connection that was lost is replaced and asked once more.
 Only what is certain is stored:
 
 | Lost answer      | What is read                        | Outcome                          |
@@ -222,10 +231,10 @@ lost message is never known once the turn has ended.
 A thread that shows no newer turn proves nothing: Codex may still run what it
 took. Such a create or continue stays pending, is never sent again and keeps its
 folder. Status says so with three fields: `Pending` names it, the task is not
-`Observed`, and no action is offered. It is settled by the first status that
-finds the turn. If the request was lost on its way to Codex, nothing ends the
-wait today: the journal does not store when an intent was written, so a restart
-of the machine proves nothing either.
+`Observed`, and no action is offered. A controller can settle it by finding
+the turn. If the request was lost on its way to Codex, the operation stays
+pending. The journal stores no intent timestamp, so restarting the machine
+does not settle it.
 
 **Never known** is told as an unknown outcome with the code
 `TASK_OUTCOME_NEVER_KNOWN`. A turn that completed says nothing of its lost stop:

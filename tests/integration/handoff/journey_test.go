@@ -193,9 +193,9 @@ func TestATaskIsCreatedAndFollowedOverAnotherConnector(t *testing.T) {
 func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
 	t.Parallel()
 	m := newMachine(t, control)
+	// Exercise the actual host's shell availability before the task launch.
+	m.withholdShell = runtime.GOOS == "darwin"
 	m.start()
-	m.engine.push()
-	m.decide("computer.update-file-policy", "policy", map[string]any{"filePolicy": "approved-roots-v1"})
 	m.approve()
 	m.connect()
 	const path = "delivery.py"
@@ -250,6 +250,10 @@ func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
 		}
 	}
 
+	if m.withholdShell {
+		m.withholdShell = false
+		m.replace("retired")
+	}
 	const operation = "check-shop"
 	request := m.creating("Check that delivery.py displays free delivery at zero.")
 	made := m.mutation("task.handoff.create", request, operation, "ok")
@@ -331,7 +335,7 @@ func TestAStopSaysWhatIsKnownOfIt(t *testing.T) {
 		made := m.create("create-1", "goal")
 		arrived, run := m.codex.delay("turn/interrupt")
 		asked := m.chat.ask("task.handoff.stop", stopping(made, "create-1"), "stop-1")
-		<-arrived
+		m.await(arrived, asked)
 		m.codex.finish(t, threadOf(made), "finished anyway")
 		run()
 		answer := <-asked
@@ -397,7 +401,7 @@ func TestALostStartIsFoundAndNeverRepeated(t *testing.T) {
 		m := ready(t, control)
 		arrived, run := m.codex.delay("turn/start")
 		asked := m.chat.ask("task.handoff.create", m.creating("goal"), "create-1")
-		<-arrived
+		m.await(arrived, asked)
 		m.codex.disconnect()
 		answer := <-asked
 		if answer == nil || answer.Result == nil || answer.Result.Status != "unknown" {
@@ -450,8 +454,8 @@ func TestATaskOutlivesItsEngine(t *testing.T) {
 		t.Parallel()
 		m := ready(t, control)
 		arrived, release := m.codex.hold("turn/start")
-		m.chat.ask("task.handoff.create", m.creating("goal"), "create-1")
-		<-arrived
+		asked := m.chat.ask("task.handoff.create", m.creating("goal"), "create-1")
+		m.await(arrived, asked)
 		m.engine.kill()
 		release()
 		m.start()
@@ -474,7 +478,7 @@ func TestAnAccountChangeBeforeTheTurnLeavesTheFolderFree(t *testing.T) {
 	m := ready(t, control)
 	arrived, release := m.codex.hold("thread/start")
 	asked := m.chat.ask("task.handoff.create", m.creating("goal"), "create-1")
-	<-arrived
+	m.await(arrived, asked)
 	m.codex.changeAccount()
 	release()
 	if answer := <-asked; answer == nil || answer.Result == nil || answer.Result.Status != "refused" || text(answer.Result.Code) != "TASK_NOT_SENT" {

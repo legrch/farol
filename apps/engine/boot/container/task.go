@@ -321,12 +321,12 @@ func SelectedCodex(hostID string) (codexclient.ProfileRead, *codexclient.Native)
 	return codexclient.ProfileRead{HostID: hostID, Verifier: native.Verifier, Now: time.Now}, native
 }
 
-// compose wires the selected read of a launch and, where it turned it on, the
-// handoff beside it, over one lifetime.
+// compose shares the profile lifetime. The ordinary task route has no
+// selected provider history method.
 func (a *taskArea) compose(r *nativeRuntime, read tasklaunch.Read) {
 	a.read = read
 	r.codexRead = a.codexRead()
-	r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
+	read.OfferTurn(func(host string) { r.ingress.codexRead = selectedRead(host, thread.ReaderFunc(r.ReadSelectedCodex)) })
 	r.handoff = a.handoff(documentpeer.Measured(settingssvc.Measurements{Settings: r.settings}.Last))
 	r.ingress.handoff = r.handoff
 	// Only a launch that may control tasks publishes the proofs that offer it.
