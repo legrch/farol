@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -363,4 +364,70 @@ type waiting struct {
 func (w *waiting) Hold(ctx context.Context) (func(), error) {
 	close(w.waits)
 	return w.HandoffLifetime.Hold(ctx)
+}
+
+func TestCreateRequiresAKnownRevision(t *testing.T) {
+	e := start(t)
+	e.head = ""
+	call := For(e.Service, allowed)
+	out, err := call.Catalogue(context.Background(), CatalogueQuery{})
+	if err != nil || out.Project == nil || out.Project.Capabilities.Create {
+		t.Fatal(out, err)
+	}
+	command := creating("op")
+	command.ExpectedRevision = ""
+	if result, err := call.Create(context.Background(), command); !errors.Is(err, task.ErrUnavailable) || result != nil || e.codex.sent() != 0 {
+		t.Fatal(result, err)
+	}
+}
+
+func TestCreateRechecksProjectBeforeEachProviderWrite(t *testing.T) {
+	for _, afterThread := range []bool{false, true} {
+		e := start(t)
+		withdrawn := false
+		e.project = func(ctx context.Context, _ publication.AgentProject) (bool, error) {
+			op, err := e.store.Lookup(ctx, "op")
+			if op != nil && (!afterThread || op.Lineage.ThreadID != "") {
+				withdrawn = true
+			}
+			return !withdrawn, err
+		}
+		out, err := For(e.Service, allowed).Create(context.Background(), creating("op"))
+		if !errors.Is(err, task.ErrUnknown) || out != nil || len(e.codex.order) != 0 || (e.codex.sent() == 1) != afterThread {
+			t.Fatal(afterThread, out, err, e.codex.sent(), e.codex.order)
+		}
+	}
+}
+
+func TestCreateRequiresCommandsAndTheSelectedFolderAccess(t *testing.T) {
+	for _, commands := range []string{"none", "verification", "workspace", "full"} {
+		for _, writable := range []bool{false, true} {
+			for _, sandbox := range []string{"read-only", "workspace-write"} {
+				e := start(t)
+				e.grant.Sandbox = sandbox
+				e.grant.ComputerGeneration = 3
+				e.project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+					if q.Generation != 3 || q.WorkspaceID != "workspace" || q.Root != "/fixture/project" || q.Sandbox != sandbox {
+						return false, task.ErrUnavailable
+					}
+					access := publication.AgentAccess{Allowed: true, Commands: commands, Read: true, Write: writable}
+					return access.Covers(q.Sandbox), nil
+				}
+				call := For(e.Service, allowed)
+				want := commands == "full" && (writable || sandbox == "read-only")
+				list, err := call.Catalogue(context.Background(), CatalogueQuery{})
+				if err != nil || list.Project == nil || !list.Project.See || list.Project.Capabilities.Create != want {
+					t.Fatal(commands, writable, sandbox, list, err)
+				}
+				out, err := call.Create(context.Background(), creating("op"))
+				if want {
+					if err != nil || out == nil || out.Receipt.State != task.Known || len(e.codex.order) != 1 {
+						t.Fatal(commands, writable, sandbox, out, err)
+					}
+				} else if err != task.ErrUnsupported || out != nil || e.codex.sent() != 0 {
+					t.Fatal(commands, writable, sandbox, out, err)
+				}
+			}
+		}
+	}
 }

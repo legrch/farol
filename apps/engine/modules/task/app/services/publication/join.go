@@ -92,7 +92,10 @@ func join(profile string, in publication.Source, grant publication.Grant) (*publ
 	if matched != 1 || slices.Contains(grant.Excluded, in.WorkspaceID) {
 		return nil, task.ErrUnavailable
 	}
+	// A saved record remains readable when command permission is withdrawn.
+	// Broad provider reads cannot honor an exclusion in another workspace.
 	out := &publication.Publication{
+		FullShell: grant.FullShell && len(grant.Excluded) == 0,
 		Binding: task.Binding{Provider: task.Codex, ProfileID: profile,
 			ProjectID: in.ProjectID, WorkspaceID: in.WorkspaceID, Project: in.Project, Writer: in.Writer,
 			ModelAlias: in.ModelAlias, Model: in.Model, Effort: in.Effort, ConfigDigest: in.ConfigDigest},

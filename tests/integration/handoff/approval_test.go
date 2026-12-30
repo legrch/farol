@@ -67,6 +67,10 @@ func (m *machine) decide(command, kind string, input map[string]any) {
 // approve is everything the owner does before the first task: the folder, the
 // tunnel client, Codex and the route between them.
 func (m *machine) approve() {
+	m.approveCommands("full")
+}
+
+func (m *machine) approveCommands(commands string) {
 	t := m.t
 	t.Helper()
 	m.engine.push()
@@ -79,7 +83,7 @@ func (m *machine) approve() {
 		t.Fatal("the folder ", added.Status, " ", text(added.Code))
 	}
 	m.decide("computer.update-file-policy", "policy", map[string]any{"filePolicy": "approved-roots-v1"})
-	m.decide("computer.update-commands", "commands", map[string]any{"commands": "workspace"})
+	m.decide("computer.update-commands", "commands", map[string]any{"commands": commands})
 	selected := ok[wire.SettingsDocumentAnswer](m.engine.line, "computer.settings.document.change", "SettingsDocumentAnswer",
 		*asked("", "selectClient", map[string]any{"executablePath": m.tunnel.Path, "executableSha256": m.tunnel.Sha256, "version": "1.0.0",
 			"protocol": "openai-tunnel-client/v1"}).Change, m.next("change"))

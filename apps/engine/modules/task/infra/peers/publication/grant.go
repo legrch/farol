@@ -21,9 +21,9 @@ type Grants struct {
 	Scratch  store.SelectedDirectory
 	Verifier codexclient.SelectionVerifier
 	Now      func() time.Time
-	// See and Control select the methods of this run. The slot separately
+	// See, Create and Control select the methods of this run. The slot separately
 	// checks the live participant for the selected workspace.
-	See, Control bool
+	See, Create, Control bool
 	// Retained remembers what was read for the owner's stop. Nil remembers nothing.
 	Retained *Retained
 }
@@ -68,10 +68,14 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 		return nil, task.ErrUnavailable
 	}
 	g.Retained.retain(snapshot, g.Now())
+	actions := proven(snapshot)
+	if g.Create && !g.Control {
+		actions = task.Capabilities{Create: actions.Create}
+	}
 	return &capability.HandoffGrant{
 		ComputerGeneration: snapshot.ComputerGeneration, Origin: origin, Selection: snapshot.Profile(), Authority: authority, RecheckJournal: authority.RecheckJournal,
 		Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt,
-		See: g.See, Control: g.Control, Capabilities: proven(snapshot),
+		See: g.See, Control: g.Control || g.Create && actions.Create, Capabilities: actions,
 	}, nil
 }
 
@@ -80,6 +84,9 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 // not be found again; a follow-up needs its own proof beside that one, and a stop
 // its own. Steering is covered by what the grant already requires.
 func proven(s codexclient.AuthoritySnapshot) task.Capabilities {
+	if !s.Selection.FullShell {
+		return task.Capabilities{Cancel: s.Interrupt != codexclient.InterruptQualification{}}
+	}
 	start := s.Message != codexclient.MessageQualification{}
 	return task.Capabilities{
 		Create:   start,

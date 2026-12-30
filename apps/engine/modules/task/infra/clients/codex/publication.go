@@ -12,6 +12,7 @@ func Published(in *publication.Publication) *AuthoritySnapshot {
 		return nil
 	}
 	x := Selection{
+		FullShell:      in.FullShell,
 		Binding:        in.Binding,
 		ExecutablePath: in.ExecutablePath, ExecutableSHA256: in.ExecutableSHA256,
 		SocketPath: in.SocketPath, ExpectedCodexHome: in.ExpectedCodexHome,

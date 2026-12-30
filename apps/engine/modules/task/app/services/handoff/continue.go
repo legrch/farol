@@ -32,7 +32,7 @@ func (call Call) Continue(ctx context.Context, c ContinueCommand) (*ContinueResu
 // the next epoch of the task's admission.
 
 func (c *Connector) Continue(ctx context.Context, d ContinueCommand) (*ContinueResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, true, func(ctx context.Context, calls calls) (*ContinueResult, error) {
+	return changed(ctx, c, d.DeadlineMillis, task.Continue, func(ctx context.Context, calls calls) (*ContinueResult, error) {
 		return calls.Continue(ctx, d)
 	})
 }

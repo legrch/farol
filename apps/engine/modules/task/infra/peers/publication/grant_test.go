@@ -64,7 +64,7 @@ func TestJournalRecheckKeepsTheOriginalOwnerAndBinding(t *testing.T) {
 // granting is a publication an owner approved, with the given policy.
 func granting(policy string) (*scripted, *Selection) {
 	root := task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}
-	snapshot := codexclient.Published(&publication.Publication{
+	snapshot := codexclient.Published(&publication.Publication{FullShell: true,
 		Binding:        task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "codex", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)},
 		ExecutablePath: "/fixture/codex", ExecutableSHA256: strings.Repeat("b", 64), SocketPath: "/fixture/socket", ExpectedCodexHome: "/fixture/home",
 		Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("c", 64), Sandbox: "workspace-write", ApprovalPolicy: policy,
@@ -150,6 +150,11 @@ func TestAStartIsOfferedOnlyWithTheProofThatItCanBeFoundAgain(t *testing.T) {
 		grant, err := g.Current(context.Background())
 		if err != nil || grant.Capabilities != c.want {
 			t.Fatal(name, grant, err)
+		}
+		g.Create = true
+		start, err := g.Current(context.Background())
+		if err != nil || start.Control != c.message || start.Capabilities != (task.Capabilities{Create: c.message}) {
+			t.Fatal(name, "create must have its own proof and expose no other action", start, err)
 		}
 		// The clients opened under the grant hold the same proof.
 		if got := codexclient.SelectedProfile(grant.Selection); (got.Message != codexclient.MessageQualification{}) != c.message {

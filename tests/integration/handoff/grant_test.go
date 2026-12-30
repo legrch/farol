@@ -71,10 +71,12 @@ func TestARouteWithdrawnBeforeTheTurnStartsNoWorker(t *testing.T) {
 			m.reached(moment.threads, 0, 0, 0)
 			m.restore()
 			again := m.chat.call("task.handoff.create", m.creating("goal"), "create-1")
-			if again.Status != moment.repeat {
+			// The collector may already have established that no turn started.
+			settled := again.Status == "refused" && text(again.Code) == "TASK_TURN_NOT_STARTED"
+			if again.Status != moment.repeat && !(moment.repeat == "unknown" && settled) {
 				t.Fatal("the repeat ", again.Status, " ", text(again.Code), " ", string(again.Data))
 			}
-			if again.Status == "unknown" {
+			if moment.repeat == "unknown" {
 				m.create("create-2", "another goal") // It settles the first, so the folder is free.
 				if stored := m.operation("create-1"); stored.Receipt.State != "refused" || stored.Receipt.Code != "TASK_TURN_NOT_STARTED" {
 					t.Fatalf("operation %+v", stored)
@@ -223,8 +225,11 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 	made := m.create("create-1", "goal")
 	m.codex.finish(t, threadOf(made), "saved answer")
 	m.is(made, "create-1", "completed")
+	m.disconnect()
+	m.decide("computer.update-commands", "commands", map[string]any{"commands": "workspace"})
 	m.withholdShell = true
-	m.replace("retired")
+	m.route(time.Hour)
+	m.connect()
 
 	projects := ok[wire.TaskHandoffCatalogue](m.chat, "task.handoff.catalogue", "TaskHandoffCatalogue", wire.Empty{}, "").Projects
 	if len(projects) != 1 || !projects[0].See || projects[0].Control || projects[0].Capabilities.Create {

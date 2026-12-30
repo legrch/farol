@@ -103,6 +103,13 @@ func AuthorizeNativeHost(p Participant, host NativeHost, action Action, now time
 	return authorizePolicy(host.Policy, action, now, "native-host")
 }
 
+// FullShell reports whether this approval covers commands outside a workspace.
+// A full shell still needs a live participant with mutation ownership.
+func (a Approval) FullShell() bool {
+	return a.Commands == FullCommands && a.Commands.ValidNetwork(a.Network) &&
+		slices.Contains(a.Capabilities, Shell) && slices.Contains(a.Capabilities, Read)
+}
+
 // AgentAccess describes the whole folder that a coding route can cover.
 // A path restriction cannot be enforced by the current provider sandbox.
 type AgentAccess struct {
@@ -120,7 +127,7 @@ func AgentWork(p Participant, a Approval, id, root string, now time.Time) AgentA
 	out := AgentAccess{Commands: g.Commands}
 	for _, paths := range [][]Exclusion{a.ExcludedPaths, g.ExcludedPaths} {
 		for _, x := range paths {
-			if x.WorkspaceID == id {
+			if x.WorkspaceID == id || ComparableWithin(root, x.Path) || ComparableWithin(x.Path, root) {
 				out.Excluded = true
 			}
 		}
@@ -128,7 +135,7 @@ func AgentWork(p Participant, a Approval, id, root string, now time.Time) AgentA
 	w, ok := FindApproved(a, id)
 	scope, found := FindScope(g, id)
 	if !ok || !found || !w.GitHistoryApproved || w.GitMetadata == nil || w.GitMetadata.CommonDirectory == "" || w.Root != root || scope.Root != root ||
-		!accessIncludes(w.Access, scope.Access) || scope.Mode != Subtree || !CanonicalPath(root) ||
+		!accessIncludes(w.Access, scope.Access) || scope.Mode != Subtree || len(scope.Paths) != 0 || !CanonicalPath(root) ||
 		!now.Before(a.ExpiresAt) || !now.Before(g.ExpiresAt) || g.OwnerID == "" || g.OwnerID != a.OwnerID || g.ComputerID == "" || g.ComputerID != a.ComputerID ||
 		a.Generation == 0 || g.ComputerGeneration != a.Generation || !g.FilePolicy.Valid() || g.FilePolicy != a.FilePolicy {
 		return out
@@ -142,6 +149,10 @@ func AgentWork(p Participant, a Approval, id, root string, now time.Time) AgentA
 			out.Access = WriteAccess
 		}
 	}
-	out.ShellVerified = has(Shell) && a.Commands == g.Commands && (g.Commands == FullCommands || g.Commands == WorkspaceCommands && w.ShellVerified)
+	// This provider can read outside its writer. Only a full shell covers
+	// that access, and even it cannot preserve a separate folder exclusion.
+	out.ShellVerified = a.FullShell() && g.Commands == FullCommands && g.Commands.ValidNetwork(g.Network) &&
+		len(a.ExcludedPaths) == 0 && len(g.ExcludedPaths) == 0 &&
+		p.MutationOwnership == TaskOwnership && slices.Contains(g.Capabilities, Shell)
 	return out
 }

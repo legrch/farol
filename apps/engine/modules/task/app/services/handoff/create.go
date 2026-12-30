@@ -63,7 +63,7 @@ func (s *Service) create(ctx context.Context, grant *capability.HandoffGrant, ef
 		return none, err
 	}
 	// True for this moment only: nothing keeps the folder at the revision.
-	if head, err := s.d.Revisions.Head(ctx, binding.Writer); err != nil {
+	if head, err := s.d.Revisions.Head(ctx, binding.Writer); err != nil || head == "" {
 		return none, task.ErrUnavailable
 	} else if head != revision {
 		return none, ErrRevision
@@ -79,7 +79,7 @@ func (s *Service) create(ctx context.Context, grant *capability.HandoffGrant, ef
 }
 
 func (c *Connector) Create(ctx context.Context, d CreateCommand) (*CreateResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, true, func(ctx context.Context, calls calls) (*CreateResult, error) {
+	return changed(ctx, c, d.DeadlineMillis, task.Create, func(ctx context.Context, calls calls) (*CreateResult, error) {
 		return calls.Create(ctx, d)
 	})
 }

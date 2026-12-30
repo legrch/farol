@@ -352,3 +352,62 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 		})
 	}
 }
+
+func TestSourceOnlyHandoffUsesTheExactReadOnlySandbox(t *testing.T) {
+	for _, mode := range []string{"ready", "unqualified", "unavailable"} {
+		t.Run(mode, func(t *testing.T) {
+			c, f := newFixture(t)
+			c.selection.Sandbox, c.selection.ApprovalPolicy = "read-only", "on-request"
+			f.selection = c.selection
+			f.valid.Store(mode != "unqualified")
+			f.launchError = mode == "unavailable"
+			c.message = messageQualification(c.selection)
+			d := dispatch(c.selection, "create-once")
+			d.Intent.Parent = task.Parent{}
+			d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}
+			r, err := c.Create(context.Background(), d, func(task.Reference) error { return nil })
+			threads, turns := f.seen("thread/start"), f.seen("turn/start")
+			if mode != "ready" {
+				if err != nil || r.State != task.Rejected || len(threads)+len(turns) != 0 || f.launches.Load() > 1 {
+					t.Fatal(r, err, f.launches.Load())
+				}
+				return
+			}
+			if err != nil || r.State != task.Known || len(threads) != 1 || len(turns) != 1 || f.launches.Load() != 1 {
+				t.Fatal(r, err, len(threads), len(turns))
+			}
+			thread, turn := threads[0].params, turns[0].params
+			policy, ok := object(turn, "sandboxPolicy")
+			network, explicit := boolean(policy, "networkAccess")
+			if !equals(thread, "sandbox", "read-only") || !equals(thread, "approvalPolicy", "on-request") ||
+				!equals(turn, "approvalPolicy", "on-request") || !equals(turn, "clientUserMessageId", d.Intent.OperationID) ||
+				!ok || !equals(policy, "type", "readOnly") || !explicit || network || len(policy) != 2 {
+				t.Fatal("read-only handoff changed its execution limits")
+			}
+		})
+	}
+}
+
+func TestRestrictedSelectionDoesNotLaunch(t *testing.T) {
+	for _, sandbox := range []string{"read-only", "workspace-write"} {
+		c, f := newFixture(t)
+		c.selection.FullShell, c.selection.Sandbox = false, sandbox
+		f.selection = c.selection
+		c.followup = followupQualification(c.selection)
+		c.message = messageQualification(c.selection)
+		ctx := context.Background()
+		if caps, err := c.Supports(ctx, c.selection.Binding); err != task.ErrUnsupported || caps != (task.Capabilities{}) {
+			t.Fatal(caps, err)
+		}
+		create := dispatch(c.selection, "create")
+		follow := followupDispatch(c.selection, "continue")
+		message := followupDispatch(c.selection, "steer")
+		message.Intent.Action = task.Message
+		for _, request := range []client.Dispatch{create, follow, message} {
+			r, _ := c.Dispatch(ctx, request, func(task.Reference) error { t.Fatal("unexpected progress"); return nil })
+			if r.State != task.Rejected || r.Code != "TASK_CONTROL_NOT_QUALIFIED" || f.launches.Load() != 0 || f.checks.Load() != 0 {
+				t.Fatal(sandbox, request.Intent.Action, r, f.launches.Load(), f.checks.Load())
+			}
+		}
+	}
+}

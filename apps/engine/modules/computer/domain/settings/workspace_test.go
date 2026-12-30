@@ -154,3 +154,21 @@ func TestAFolderIsNotBoundPastWhatAPublicationHolds(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryNeedsExplicitApprovalAfterChangingCommands(t *testing.T) {
+	for _, commands := range []authority.Commands{authority.NoCommands, authority.VerificationCommands, authority.WorkspaceCommands, authority.FullCommands} {
+		for _, generation := range []uint64{2, 3} {
+			state := bound(generation)
+			state.Computer.Commands = commands
+			d, err := SetHistory(state, "work", true)
+			want := generation == state.Computer.Generation && (commands == authority.WorkspaceCommands || commands == authority.FullCommands)
+			if want {
+				if err != nil || len(d.Folders) != 1 || d.Folders[0].GitHistoryApproved == nil || !*d.Folders[0].GitHistoryApproved {
+					t.Fatal(commands, generation, d, err)
+				}
+			} else if !errors.Is(err, InputInvalid) || d.Revision != nil {
+				t.Fatal(commands, generation, d, err)
+			}
+		}
+	}
+}

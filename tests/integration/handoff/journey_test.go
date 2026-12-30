@@ -72,10 +72,24 @@ func (m *machine) status(at wire.TaskHandoffMutation) wire.TaskHandoffStatus {
 	return ok[wire.TaskHandoffStatus](m.chat, "task.handoff.status", "TaskHandoffStatus", wire.TaskHandoffStatusRequest{TaskId: at.TaskId}, "")
 }
 
+// Only poll status. Collection of a lost reply can own the turnstile
+// while the caller reads the previous row. Never resend the effect.
+func (m *machine) observed(at wire.TaskHandoffMutation) wire.TaskHandoffStatus {
+	m.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		seen := m.status(at)
+		if seen.Observed || time.Now().After(deadline) {
+			return seen
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // is requires what a status says of the task now, seen at Codex.
 func (m *machine) is(at wire.TaskHandoffMutation, dispatch, lifecycle string) wire.TaskHandoffStatus {
 	m.t.Helper()
-	seen := m.status(at)
+	seen := m.observed(at)
 	if text(seen.Row.DispatchId) != dispatch || seen.Row.Lifecycle != lifecycle || seen.Row.Pending != nil || !seen.Observed {
 		m.t.Fatalf("status %+v pending %s, want %s %s", seen, text(seen.Row.Pending), dispatch, lifecycle)
 	}
@@ -196,7 +210,7 @@ func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
 	// Exercise the actual host's shell availability before the task launch.
 	m.withholdShell = runtime.GOOS == "darwin"
 	m.start()
-	m.approve()
+	m.approveCommands("workspace")
 	m.connect()
 	const path = "delivery.py"
 	const before = "if price:\n    show(price)\n"
@@ -250,10 +264,14 @@ func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
 		}
 	}
 
-	if m.withholdShell {
-		m.withholdShell = false
-		m.replace("retired")
-	}
+	// A workspace shell cannot cover this provider's broad reads.
+	m.refused("task.handoff.create", m.creating("Check delivery"), "restricted", "TASK_CAPABILITY_UNAVAILABLE")
+	m.reached(0, 0, 0, 0)
+	m.disconnect()
+	m.withholdShell = false
+	m.decide("computer.update-commands", "commands", map[string]any{"commands": "full"})
+	m.route(time.Hour)
+	m.connect()
 	const operation = "check-shop"
 	request := m.creating("Check that delivery.py displays free delivery at zero.")
 	made := m.mutation("task.handoff.create", request, operation, "ok")
@@ -339,13 +357,20 @@ func TestAStopSaysWhatIsKnownOfIt(t *testing.T) {
 		m.codex.finish(t, threadOf(made), "finished anyway")
 		run()
 		answer := <-asked
-		if answer == nil || answer.Result == nil || answer.Result.Status != "unknown" || text(answer.Result.Code) != "TASK_OUTCOME_NEVER_KNOWN" {
+		if answer == nil || answer.Result == nil || answer.Result.Status != "unknown" {
 			t.Fatal("stop ", told(answer))
 		}
-		if stopped := read[wire.TaskHandoffStopped](t, "TaskHandoffStopped", *answer.Result); !stopped.Requested || !stopped.Ended {
-			t.Fatalf("stop %+v", stopped)
+		// If collection holds the turnstile, the stop can return before
+		// the final observation. Only that observation settles its receipt.
+		stopped := read[wire.TaskHandoffStopped](t, "TaskHandoffStopped", *answer.Result)
+		code := text(answer.Result.Code)
+		if !stopped.Requested || stopped.Ended && code != "TASK_OUTCOME_NEVER_KNOWN" || !stopped.Ended && code != "TASK_OUTCOME_UNKNOWN" {
+			t.Fatal("stop ", told(answer))
 		}
 		m.is(made, "create-1", "completed")
+		if stored := m.operation("stop-1"); stored.Receipt.State != "outcome_unknown" || stored.Receipt.Code != "TASK_OUTCOME_NEVER_KNOWN" {
+			t.Fatalf("stop after completion %+v", stored)
+		}
 		m.result(made, "create-1", "finished anyway")
 		m.reached(1, 1, 0, 1)
 	})

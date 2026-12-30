@@ -34,8 +34,7 @@ const (
 	ProxyRPCError        = "CODEX_SHARED_PROXY_RPC_ERROR"
 )
 
-// What a refused route was refused by. The last two are what a saved route also
-// needs to be a Task source: without them it would be saved and never work.
+// What a refused route was refused by. A saved route also needs Git history.
 const (
 	ModelPolicy       = "model_policy"
 	WorkspaceIdentity = "workspace_identity"
@@ -43,7 +42,6 @@ const (
 	GitIdentity       = "git_identity"
 	ProjectCatalogue  = "project_catalogue"
 	GitHistory        = "git_history"
-	ExcludedPaths     = "excluded_paths"
 )
 
 const (

@@ -4,6 +4,7 @@ import "time"
 
 // Grant is the part of a Computer approval a Task source is joined with.
 type Grant struct {
+	FullShell  bool
 	Generation uint64
 	ExpiresAt  time.Time
 	Workspaces []GrantWorkspace
@@ -36,6 +37,6 @@ func (a AgentAccess) CanRead() bool {
 }
 
 func (a AgentAccess) Covers(sandbox string) bool {
-	return a.Allowed && (a.Commands == "workspace" || a.Commands == "full") && a.CanRead() &&
+	return a.Allowed && a.Commands == "full" && a.CanRead() &&
 		(sandbox == "read-only" || sandbox == "workspace-write" && a.Write)
 }

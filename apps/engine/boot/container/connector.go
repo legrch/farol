@@ -204,7 +204,7 @@ func closeTunnel(s *tunnelsvc.Service) error {
 func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 	shared, current, chats := a.sharedLifetime(), a.owned.ingress, a.owned.conversations
 	grants := publicationpeer.Grants{Publication: taskPublication(current.published), HostID: a.read.HostID, Scratch: shared.Scratch(),
-		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control,
+		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, See: a.read.Handoff.See, Create: a.read.Handoff.Create, Control: a.read.Handoff.Control,
 		Retained: new(publicationpeer.Retained)}
 	deadlines := budget.New(time.Now, context.WithDeadline)
 	turns := tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}

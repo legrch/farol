@@ -171,6 +171,8 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 		want   []string
 	}{
 		"off":           {},
+		"create alone":  {rights: tasklaunch.HandoffRights{Create: true}},
+		"start":         {tasklaunch.HandoffRights{See: true, Create: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create"}, reads...)))},
 		"control alone": {rights: tasklaunch.HandoffRights{Control: true}},
 		"see":           {tasklaunch.HandoffRights{See: true}, reads},
 		"control":       {tasklaunch.HandoffRights{See: true, Control: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)))},
@@ -462,8 +464,8 @@ func TestTaskHandoffCreateNeedsTheWriteCapabilityOfTheSlot(t *testing.T) {
 	}
 }
 
-// The ordinary launch registers the reads alone even on a write-capable slot.
-func TestOrdinaryHandoffReadsOnly(t *testing.T) {
+// The ordinary launch offers one effect. The live project still has to qualify.
+func TestOrdinaryHandoffOffersOnlyReadsAndCreate(t *testing.T) {
 	read, err := tasklaunch.Decode(tasklaunch.Flag{Value: "codex", Count: 1}, tasklaunch.Flag{Value: t.TempDir(), Count: 1}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -472,12 +474,12 @@ func TestOrdinaryHandoffReadsOnly(t *testing.T) {
 	if _, ok := h.endpoint.methods[selectedCodexReadMethod]; ok {
 		t.Fatal("exposed unrelated provider history")
 	}
-	for _, action := range []string{"catalogue", "list", "status", "operation", "result"} {
+	for _, action := range []string{"catalogue", "list", "status", "operation", "result", "create"} {
 		if _, ok := h.endpoint.methods["task.handoff."+action]; !ok {
 			t.Fatal(action)
 		}
 	}
-	for _, action := range []string{"create", "message", "continue", "stop"} {
+	for _, action := range []string{"message", "continue", "stop"} {
 		if _, ok := h.endpoint.methods["task.handoff."+action]; ok {
 			t.Fatal(action)
 		}

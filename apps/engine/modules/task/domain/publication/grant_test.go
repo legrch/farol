@@ -3,7 +3,7 @@ package publication
 import "testing"
 
 func TestAgentAccessCoversTheSelectedSandbox(t *testing.T) {
-	a := AgentAccess{Commands: "workspace", Allowed: true, Read: true}
+	a := AgentAccess{Commands: "full", Allowed: true, Read: true}
 	if !a.Covers("read-only") || a.Covers("workspace-write") || a.Covers("unknown") {
 		t.Fatal(a)
 	}
@@ -11,7 +11,7 @@ func TestAgentAccessCoversTheSelectedSandbox(t *testing.T) {
 	if !a.Covers("workspace-write") {
 		t.Fatal(a)
 	}
-	a.Commands = "verification"
+	a.Commands = "workspace"
 	if a.Covers("read-only") {
 		t.Fatal(a)
 	}
