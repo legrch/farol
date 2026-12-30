@@ -329,7 +329,12 @@ describe("one guided folder change", () => {
       "guide.observe": done({ ...answer, state: "done" }),
     });
     await expect(
-      f.run({ ...command, commands: "workspace", previousCommands: "none" }),
+      f.run({
+        ...command,
+        commands: "workspace",
+        previousCommands: "none",
+        commandGeneration: 7,
+      }),
     ).resolves.toMatchObject({
       ok: false,
       error: "SETTINGS_WRITE_FAILED",
@@ -340,6 +345,7 @@ describe("one guided folder change", () => {
           operationId,
           gitHistoryApproved: false,
           previousCommands: "none",
+          commandGeneration: "7",
         },
       },
     ]);

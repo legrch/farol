@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,14 +27,17 @@ import (
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -622,6 +626,125 @@ func (n noTasks) Carry(context.Context, *peer.DocumentFacts, authority.Approval)
 	return nil, nil
 }
 
+func (c *composed) off(id string) wire.ComputerAuthorityChanged {
+	c.t.Helper()
+	const body = `{"command":"{\"kind\":\"computer.update-commands\",\"commands\":\"none\"}","change":{"kind":"commands","now":"2026-12-24T09:00:00.000Z","input":"{\"commands\":\"none\"}"}}`
+	out, err := c.change["computer.authority.change"].Handle(c.t.Context(), envelope.Request{OperationID: id, Body: []byte(body)})
+	must(c.t, err)
+	var reply wire.ComputerAuthorityChanged
+	if out.Status != "ok" {
+		c.t.Fatal(out.Status, out.Code)
+	}
+	must(c.t, json.Unmarshal(out.Data, &reply))
+	if reply.Status != "done" {
+		c.t.Fatal(reply.Status, reply.Code)
+	}
+	return reply
+}
+
+type pausedGrant struct {
+	capability.GuideAuthority
+	capability.GuideConnection
+	entered, release chan struct{}
+}
+
+func (*pausedGrant) OwnerStops() uint64 { return 0 }
+func (*pausedGrant) OwesGuide() bool    { return false }
+func (p *pausedGrant) ApplyGuide(ctx context.Context, step access.Step) capability.GuideOutcome {
+	if step.Kind == "commands" {
+		close(p.entered)
+		<-p.release
+	}
+	return p.GuideAuthority.ApplyGuide(ctx, step)
+}
+
+func (c *composed) choice(level string) access.Request {
+	d := c.saved()
+	return access.Request{OperationID: "choice", WorkspaceID: composedFolder, FolderIDs: []string{composedFolder},
+		BuildID: composedBuild, Credential: "missing", ConnectorGeneration: d.Count("connectors.secureMcp.generation"),
+		CommandGeneration: new(d.Count("computer.commandGeneration")), Generation: d.Count("computer.generation"), Commands: level, PreviousCommands: d.Text("computer.commands")}
+}
+
+func (c *composed) assertOff() {
+	c.t.Helper()
+	state, err := settings.Read(c.saved())
+	must(c.t, err)
+	grant := approval.Derive(state.Computer, state.Step, time.Now()).Approval
+	if state.Computer.Commands != authority.NoCommands || grant.Network != authority.NoNetwork || slices.Contains(grant.Capabilities, authority.Shell) {
+		c.t.Fatal(state.Computer.Commands, grant)
+	}
+}
+
+func TestCommandConsentOrder(t *testing.T) {
+	for _, level := range []string{"full", "workspace"} {
+		for _, order := range []string{"off-first", "grant-first", "fresh"} {
+			t.Run(level+"/"+order, func(t *testing.T) {
+				c := compose(t)
+				c.off("initial")
+				if order == "fresh" {
+					c.off("second")
+				}
+				choice := c.choice(level)
+				pause := &pausedGrant{GuideAuthority: authoritysvc.NewGuide(c.authority, func(string) {}), entered: make(chan struct{}), release: make(chan struct{})}
+				release := sync.OnceFunc(func() { close(pause.release) })
+				defer release()
+				owner := guide.New(guide.Dependencies{Settings: service.NewGuide(c.owner), Authority: pause, Connection: pause, Resume: pause, BuildID: composedBuild, NewID: profile.NewID})
+				started, err := owner.Guide(t.Context(), guide.GuideCommand{Request: choice})
+				must(t, err)
+				if started.State != "running" {
+					t.Fatal(started)
+				}
+				select {
+				case <-pause.entered:
+				case <-time.After(3 * time.Second):
+					t.Fatal("grant never reached authority")
+				}
+				if order == "off-first" {
+					c.off("second")
+				}
+				release()
+				var answer *guide.ObserveResult
+				for until := time.Now().Add(5 * time.Second); time.Now().Before(until); {
+					answer, err = owner.Observe(t.Context(), guide.ObserveQuery{OperationID: choice.OperationID})
+					must(t, err)
+					if answer.State != "running" {
+						break
+					}
+					time.Sleep(time.Millisecond)
+				}
+				if order == "off-first" {
+					c.assertOff()
+					if answer.State != "changed" {
+						t.Fatal(answer)
+					}
+				} else {
+					if c.saved().Text("computer.commands") != level || answer.State != "done" {
+						t.Fatal(answer, c.saved().Text("computer.commands"))
+					}
+					if order == "grant-first" {
+						c.off("second")
+						c.assertOff()
+					}
+				}
+				if c.saved().Count("computer.commandGeneration") != 2 {
+					t.Fatal("withdrawal count", c.saved().Count("computer.commandGeneration"))
+				}
+			})
+		}
+	}
+}
+
+func TestCommandConsentReplay(t *testing.T) {
+	c := compose(t)
+	a := c.off("first")
+	c.off("second")
+	before := c.saved()
+	b := c.off("first")
+	if a.State.Sequence != b.State.Sequence || before.Count("computer.commandGeneration") != 2 || !document.Same(c.saved(), before) {
+		t.Fatal("replayed withdrawal", a.State.Sequence, b.State.Sequence, before.Count("computer.commandGeneration"))
+	}
+}
+
 func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 	ctx := t.Context()
 	c := compose(t)
@@ -637,8 +760,17 @@ func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 		must(t, json.Unmarshal(outcome.Data, &changed))
 		return changed
 	}
-	if got := change("full"); got.Status != "done" {
-		t.Fatal(got.Status, got.Code)
+	choice := c.choice("full")
+	plan, state := access.New(choice, composedBuild, c.saved(), false)
+	if state != "" {
+		t.Fatal(state)
+	}
+	step, state := plan.Next(c.saved())
+	if state != "" || !step.CommitsFull() {
+		t.Fatal(step, state)
+	}
+	if got := authoritysvc.NewGuide(c.authority, func(string) {}).ApplyGuide(ctx, step); got.Status != "done" {
+		t.Fatal(got)
 	}
 	c.file.set(func() { c.file.armed = 2 })
 	if got := change("none"); got.Status != "unknown" {

@@ -91,6 +91,8 @@ message FolderGuideRequest {
   optional string previous_runtime = 16;
   // The command level displayed when the owner chose a new level.
   optional string previous_commands = 17;
+  // Absent on old journals. Explicit zero is the first command generation.
+  optional uint64 command_generation = 18;
 }
 
 message FolderObserveGuideRequest {

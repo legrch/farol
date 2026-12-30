@@ -10,7 +10,7 @@ Use a narrow project folder and review exclusions. Approved roots may contain se
 
 The **Commands** selector applies across this Mac.
 
-- **Off** blocks new commands. File tools keep their own permissions.
+- **Off** blocks new commands and cancels earlier requests for command access that have yet to save. File tools keep their own permissions.
 - **Workspace only** limits commands to approved workspaces and blocks network access. Git history can expose older versions of excluded files. Hooks and your Git settings can affect what runs.
 - **Full access** runs commands as you, without a sandbox. They can use the network and read or change files outside approved folders. Folder exclusions and read-only settings do not constrain these commands.
 

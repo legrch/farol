@@ -22,6 +22,8 @@ Full requires the shared writer and explicit Full authority on both the
 participant and the current approval. It works without a verified workspace
 or a restricted shell selection. The window offers Full access in the Commands
 selector alongside Off and Workspace only. Full requires explicit confirmation.
+Saving Off also prevents an earlier pending grant from restoring access.
+It requests termination of running commands. Detached processes may continue.
 This source behavior does not establish installed qualification.
 
 The engine looks up the account by UID with `dscacheutil` on macOS and

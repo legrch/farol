@@ -394,6 +394,7 @@ describe("Folders", () => {
     expect(runClassified).not.toHaveBeenCalled();
     const live = structuredClone(snapshot);
     live.configuration.settings.computer.generation++;
+    live.configuration.settings.computer.commandGeneration = 1;
     Object.assign(facade, { getSnapshot: () => live });
     rerender(live);
     await act(async () => button(host, "Allow full access").click());
@@ -402,6 +403,7 @@ describe("Folders", () => {
         kind: "computer.guide-folder",
         commands: "full",
         previousCommands: "none",
+        commandGeneration: 0,
         generation: 1,
         workspaceId: projectId,
         folderIds: [projectId, scratchId],

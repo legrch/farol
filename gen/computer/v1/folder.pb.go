@@ -44,8 +44,10 @@ type FolderGuideRequest struct {
 	PreviousRuntime *string `protobuf:"bytes,16,opt,name=previous_runtime,json=previousRuntime,proto3,oneof" json:"previous_runtime,omitempty"`
 	// The command level displayed when the owner chose a new level.
 	PreviousCommands *string `protobuf:"bytes,17,opt,name=previous_commands,json=previousCommands,proto3,oneof" json:"previous_commands,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Absent on old journals. Explicit zero is the first command generation.
+	CommandGeneration *uint64 `protobuf:"varint,18,opt,name=command_generation,json=commandGeneration,proto3,oneof" json:"command_generation,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *FolderGuideRequest) Reset() {
@@ -195,6 +197,13 @@ func (x *FolderGuideRequest) GetPreviousCommands() string {
 		return *x.PreviousCommands
 	}
 	return ""
+}
+
+func (x *FolderGuideRequest) GetCommandGeneration() uint64 {
+	if x != nil && x.CommandGeneration != nil {
+		return *x.CommandGeneration
+	}
+	return 0
 }
 
 type FolderObserveGuideRequest struct {
@@ -1603,7 +1612,7 @@ var File_computer_v1_folder_proto protoreflect.FileDescriptor
 
 const file_computer_v1_folder_proto_rawDesc = "" +
 	"\n" +
-	"\x18computer/v1/folder.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/document.proto\x1a\x1bcomputer/v1/workspace.proto\x1a\x14method/v1/name.proto\"\xd2\x06\n" +
+	"\x18computer/v1/folder.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/document.proto\x1a\x1bcomputer/v1/workspace.proto\x1a\x14method/v1/name.proto\"\x9d\a\n" +
 	"\x12FolderGuideRequest\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x1b\n" +
@@ -1628,7 +1637,9 @@ const file_computer_v1_folder_proto_rawDesc = "" +
 	"\fselected_app\x18\x0e \x01(\tH\x06R\vselectedApp\x88\x01\x01\x12!\n" +
 	"\tcontinues\x18\x0f \x01(\tH\aR\tcontinues\x88\x01\x01\x12.\n" +
 	"\x10previous_runtime\x18\x10 \x01(\tH\bR\x0fpreviousRuntime\x88\x01\x01\x120\n" +
-	"\x11previous_commands\x18\x11 \x01(\tH\tR\x10previousCommands\x88\x01\x01B\t\n" +
+	"\x11previous_commands\x18\x11 \x01(\tH\tR\x10previousCommands\x88\x01\x01\x122\n" +
+	"\x12command_generation\x18\x12 \x01(\x04H\n" +
+	"R\x11commandGeneration\x88\x01\x01B\t\n" +
 	"\a_accessB\v\n" +
 	"\t_commandsB\x0e\n" +
 	"\f_file_policyB\x17\n" +
@@ -1640,7 +1651,8 @@ const file_computer_v1_folder_proto_rawDesc = "" +
 	"\n" +
 	"_continuesB\x13\n" +
 	"\x11_previous_runtimeB\x14\n" +
-	"\x12_previous_commands\">\n" +
+	"\x12_previous_commandsB\x15\n" +
+	"\x13_command_generation\">\n" +
 	"\x19FolderObserveGuideRequest\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\"\xa6\x02\n" +
 	"\x11FolderGuideAnswer\x12\x16\n" +

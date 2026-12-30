@@ -30,7 +30,7 @@ For an authorized repository, begin by asking ChatGPT to run `git status` throug
 
 Workspace only cannot fetch, pull or push over the network. Full permits network access, but a permission choice alone does not qualify Git SSH or any particular transport on an installed build.
 
-Choosing Off blocks new commands and asks running commands to stop. Detached processes may continue even after the original process exits. Inspect an unconfirmed stop or unknown outcome using the original operation ID. Never repeat an unresolved command.
+Choosing Off blocks new commands and asks running commands to stop. Once Off is saved, an earlier request cannot turn commands back on. Detached processes may continue even after the original process exits. Inspect an unconfirmed stop or unknown outcome using the original operation ID. Never repeat an unresolved command.
 
 ## Other workflows
 

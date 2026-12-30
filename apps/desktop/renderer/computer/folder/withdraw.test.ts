@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import type { ProductConfigurationCommand } from "../../../ipc/configuration/contract";
+import {
+  ProductConfigurationCommandSchema,
+  type ProductConfigurationCommand,
+} from "../../../ipc/configuration/contract";
 import { takesAway } from "./withdraw";
 
 const workspaceId = "00000000-0000-4000-8000-000000000001";
@@ -23,11 +26,31 @@ it.each<[ProductConfigurationCommand, boolean]>([
   [{ ...guide, gitHistoryApproved: false }, true],
   [{ ...guide, access: "read", continues: "addition" }, false],
   [{ ...guide, commands: "none" }, true],
-  [{ ...guide, commands: "workspace" }, false],
-  [{ ...guide, access: "read", commands: "workspace" }, false],
+  [
+    {
+      ...guide,
+      commands: "workspace",
+      previousCommands: "none",
+      commandGeneration: 0,
+    },
+    false,
+  ],
+  [
+    {
+      ...guide,
+      access: "read",
+      commands: "workspace",
+      previousCommands: "none",
+      commandGeneration: 0,
+    },
+    false,
+  ],
   [{ ...guide, commands: "none", access: "write" }, false],
   [{ ...guide, access: "read", gitHistoryApproved: true }, false],
   [{ kind: "connector.stop" }, false],
 ])("tells what only takes access away: %o", (command, away) => {
+  expect(ProductConfigurationCommandSchema.safeParse(command).success).toBe(
+    true,
+  );
   expect(takesAway(command)).toBe(away);
 });

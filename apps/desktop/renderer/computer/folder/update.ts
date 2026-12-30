@@ -40,7 +40,10 @@ export function guideFolder(
     operationId: crypto.randomUUID(),
     workspaceId,
     ...plan,
-    ...(plan.commands && { previousCommands: computer.commands }),
+    ...(plan.commands && {
+      previousCommands: computer.commands,
+      commandGeneration: computer.commandGeneration ?? 0,
+    }),
     buildId: snapshot.buildId,
     generation: computer.generation,
     folderIds: computer.workspaces.map((item) => item.workspaceId).sort(),

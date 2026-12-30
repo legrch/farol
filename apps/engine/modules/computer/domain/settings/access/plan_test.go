@@ -156,6 +156,9 @@ func TestSequence(t *testing.T) {
 			}
 			r.Access, r.Commands, r.FilePolicy, r.GitHistoryApproved = tc.edit.Access, tc.edit.Commands, tc.edit.FilePolicy, tc.edit.GitHistoryApproved
 			r.PreviousCommands = d.Text("computer.commands")
+			if r.Commands != "" {
+				r.CommandGeneration = new(d.Count("computer.commandGeneration"))
+			}
 			p := begin(t, d, r, false)
 			for i, want := range strings.Fields(tc.want) {
 				step, state := p.Next(d)
@@ -201,6 +204,7 @@ func TestCommandScope(t *testing.T) {
 		t.Fatal("missing displayed level")
 	}
 	r.PreviousCommands = "none"
+	r.CommandGeneration = new(uint64(0))
 	r.GitHistoryApproved = new(true)
 	if r.Valid() {
 		t.Fatal("combined Full and Git grant")
@@ -209,6 +213,46 @@ func TestCommandScope(t *testing.T) {
 	r.Commands = "workspace"
 	if _, state := New(r, "build", d.With("computer.commands", "full"), false); state != "changed" {
 		t.Fatal("mismatched displayed level", state)
+	}
+}
+
+func TestCommandGenerationStaysWithTheChoice(t *testing.T) {
+	for _, level := range []string{"full", "workspace"} {
+		d, r := fixture(t, "a")
+		r.Commands, r.PreviousCommands = level, "none"
+		if _, state := New(r, "build", d, false); state != "refused" {
+			t.Fatal(level, state)
+		}
+		r.CommandGeneration = new(uint64(0))
+		moved := d.With("computer.commandGeneration", 1.0)
+		if _, state := New(r, "build", moved, false); state != "changed" {
+			t.Fatal(level, state)
+		}
+		if level == "workspace" {
+			r.FilePolicy = "approved-roots-v1"
+		}
+		plan := begin(t, d, r, false)
+		*r.CommandGeneration = 1
+		if _, state := plan.Next(moved); state != "changed" {
+			t.Fatal(level, state)
+		}
+		step, state := plan.Next(d)
+		if level == "workspace" {
+			after, err := expected(step, d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if end := plan.Accept(step, d, after.With("computer.commandGeneration", 1.0)); end != "changed" {
+				t.Fatal(end)
+			}
+			if end := plan.Accept(step, d, after); end != "" {
+				t.Fatal(end)
+			}
+			step, state = plan.Next(after)
+		}
+		if state != "" || step.Kind != "commands" || step.CommandGeneration == nil || *step.CommandGeneration != 0 {
+			t.Fatal(level, step, state)
+		}
 	}
 }
 

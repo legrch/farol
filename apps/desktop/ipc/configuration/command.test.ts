@@ -53,7 +53,12 @@ it("binds a guide to the visible scope without the settings revision", () => {
     gitHistoryApproved: false,
   };
   expect(ProductConfigurationCommandSchema.parse(request)).toEqual(request);
-  const grant = { ...request, commands: "workspace", previousCommands: "none" };
+  const grant = {
+    ...request,
+    commands: "workspace",
+    previousCommands: "none",
+    commandGeneration: 0,
+  };
   expect(ProductConfigurationCommandSchema.parse(grant)).toEqual(grant);
   const previousRuntime = "b".repeat(64);
   for (const continues of ["addition", "removal"]) {
@@ -78,8 +83,10 @@ it("binds a guide to the visible scope without the settings revision", () => {
       .success,
   ).toBe(false);
   for (const change of [
-    { commands: "workspace" },
-    { commands: "full", previousCommands: "invalid" },
+    { commands: "workspace", commandGeneration: 0 },
+    { commands: "full", previousCommands: "invalid", commandGeneration: 0 },
+    { commands: "full", previousCommands: "none" },
+    { commands: "workspace", previousCommands: "none", commandGeneration: -1 },
     { continues: "" },
     { continues: "other" },
     { previousRuntime },

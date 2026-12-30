@@ -1,3 +1,4 @@
+import { ProductConfigurationCommandSchema } from "../../ipc/configuration/contract";
 import { describe, expect, it, vi } from "vitest";
 import {
   answeredResult,
@@ -142,13 +143,25 @@ describe("what is admitted", () => {
     if (current.configuration?.status !== "ready") throw new Error("fixture");
     current.configuration.settings.setup.computer.outcomeUnknown = true;
     const { configure, configureApi } = owner(true, current);
+    const displayed = current.configuration.settings.computer;
+    const scope = {
+      previousCommands: displayed.commands,
+      commandGeneration: displayed.commandGeneration ?? 0,
+    };
     for (const plan of [
       { access: "write" },
-      { commands: "workspace" },
-    ] as const)
-      expect(await configure({ ...guide, ...plan }, "grant")).toMatchObject({
+      { ...scope, commands: "workspace" },
+      { ...scope, commands: "full" },
+    ] as const) {
+      const request = { ...guide, ...plan };
+      expect(ProductConfigurationCommandSchema.safeParse(request).success).toBe(
+        true,
+      );
+      expect(await configure(request, "grant")).toMatchObject({
         state: "refused",
+        code: "AUTHORITY_CHANGE_IN_PROGRESS",
       });
+    }
     expect(configureApi).not.toHaveBeenCalled();
     await configure(guide, "check");
     await configure({ ...guide, access: "read" }, "withdraw");

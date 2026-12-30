@@ -40,8 +40,19 @@ and verification. Folder tools still require their own approved paths and
 access. A child grant can only keep or reduce the command level. The
 desktop offers Off, Workspace only and Full access in one Commands selector.
 It offers grants when a workspace is listed and the guide has settled state.
-Off remains available for withdrawal. The guide binds a command change to the
-displayed level. Full access requires confirmation and one conditional settings
+Off remains available while a grant is unconfirmed. Every saved Off advances
+`computer.commandGeneration`, even when the level was already Off. A missing
+number in older settings means zero. A same-level withdrawal preserves folder
+checks and unresolved file evidence. Within one backend lifetime, an identical
+Off request with the same operation ID returns its first answer.
+
+The window sends the displayed level and command generation. The guide keeps
+both in the original request, including in its journal. It checks consent as it
+advances. The serialized settings writer refuses a grant when the number differs.
+An older unfinished grant without a number cannot run. A new choice requires
+the updated snapshot.
+
+Full access requires confirmation and one conditional settings
 write after any required stop. No folder check or Git approval follows that
 write. Reconnecting is a separate action. Workspace only retains its guided
 checks. These source choices do not establish installed qualification.

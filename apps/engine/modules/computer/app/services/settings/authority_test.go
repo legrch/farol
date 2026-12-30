@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 // The owner of the authority has a change of the document made once, and is told
@@ -75,6 +76,55 @@ func TestAForgottenRouteOutdatesEarlierApprovals(t *testing.T) {
 	}
 }
 
+func TestWithdrawalSurvivesRestart(t *testing.T) {
+	before := verified(t).With("computer.commands", "none")
+	choice := access.Request{WorkspaceID: folderID, FolderIDs: []string{folderID}, BuildID: "build", Credential: "missing",
+		Generation: before.Count("computer.generation"), ConnectorGeneration: before.Count("connectors.secureMcp.generation"),
+		PreviousCommands: before.Text("computer.commands"), CommandGeneration: new(before.Count("computer.commandGeneration"))}
+	for _, level := range []string{"full", "workspace"} {
+		choice.Commands = level
+		if _, state := access.New(choice, "build", before, false); state != "" {
+			t.Fatal(level, state)
+		}
+	}
+	s, w := open(t, before)
+	off := authority.Change{Kind: "commands", ReduceOnly: true, Input: []byte(`{"commands":"none"}`)}
+	apply, err := (Changes{Settings: s}).Applied(off)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := apply(ByOwner(t.Context())); err != nil || got.Status != connector.RecordDone {
+		t.Fatal(got, err)
+	}
+	restarted, saved := open(t, w.file)
+	for _, level := range []string{"full", "workspace"} {
+		choice.Commands = level
+		if _, state := access.New(choice, "build", saved.file, false); state != "changed" {
+			t.Fatal(level, state)
+		}
+		// A step already dispatched by the old guide meets the same refusal inside the writer.
+		old := authority.Change{Kind: "commands", CommandGeneration: choice.CommandGeneration, Generation: &choice.Generation, Input: []byte(`{"commands":"` + level + `"}`)}
+		grant, err := (Changes{Settings: restarted}).Applied(old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := grant(ByOwner(t.Context())); err != nil || got.Status != connector.RecordRefused || got.Code != string(settings.AuthorityMoved) || saved.file.Text("computer.commands") != "none" {
+			t.Fatal(level, got, err)
+		}
+	}
+	state, err := settings.Read(saved.file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := approval.Derive(state.Computer, state.Step, time.Time{}).Approval
+	if slices.Contains(grant.Capabilities, authority.Shell) || grant.Network != authority.NoNetwork {
+		t.Fatal(grant)
+	}
+	if saved.file.Count("computer.commandGeneration") != 1 || !document.Same(before.At("setup.computer"), saved.file.At("setup.computer")) {
+		t.Fatal("lost consent or folder evidence")
+	}
+}
+
 func TestFullWriteRequiresCurrentRevision(t *testing.T) {
 	for _, moved := range []bool{false, true} {
 		before := verified(t).With("computer.commands", "none")
@@ -84,7 +134,7 @@ func TestFullWriteRequiresCurrentRevision(t *testing.T) {
 		s, w := open(t, before)
 		changes := Changes{Settings: s}
 		apply, err := changes.Applied(authority.Change{Kind: "commands", Input: []byte(`{"commands":"full"}`),
-			Generation: new(before.Count("computer.generation")), Revision: new(before.Count("revision"))})
+			CommandGeneration: new(uint64(0)), Generation: new(before.Count("computer.generation")), Revision: new(before.Count("revision"))})
 		if err != nil {
 			t.Fatal(err)
 		}

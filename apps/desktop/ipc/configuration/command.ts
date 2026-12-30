@@ -29,6 +29,7 @@ export const GuideScopeSchema = z.object({
   access: z.enum(["read", "write"]).optional(),
   commands: ComputerCommandsSchema.optional(),
   previousCommands: ComputerCommandsSchema.optional(),
+  commandGeneration: z.number().int().nonnegative().optional(),
   filePolicy: z.literal("approved-roots-v1").optional(),
   gitHistoryApproved: z.boolean().optional(),
   continues: z.enum(["addition", "removal"]).optional(),
@@ -57,7 +58,8 @@ const guideCommand = z
       : GuideScopeSchema.safeParse(command).success &&
         (command.commands === undefined ||
           command.commands === "none" ||
-          command.previousCommands !== undefined) &&
+          (command.previousCommands !== undefined &&
+            command.commandGeneration !== undefined)) &&
         (command.previousRuntime === undefined ||
           command.continues !== undefined),
   );

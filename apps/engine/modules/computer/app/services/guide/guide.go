@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
@@ -116,6 +117,10 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			pending = slices.Delete(pending, i, i+1)
 		}
 		outcome := s.execute(ctx, step, r.stops)
+		if step.CommandGeneration != nil && outcome.Status == "refused" && outcome.Code == string(settings.AuthorityMoved) {
+			a.State, a.Code = "changed", reason("changed")
+			return
+		}
 		if step.CommitsFull() {
 			// A later read or reconnect cannot change the outcome of this write.
 			a.State, a.Code = outcome.Status, outcome.Code

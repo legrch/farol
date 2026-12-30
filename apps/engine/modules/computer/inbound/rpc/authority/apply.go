@@ -2,6 +2,7 @@ package authority
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -10,6 +11,12 @@ import (
 )
 
 var changing = invocation.Call[wire.ComputerAuthorityChange, *computerv1.AuthorityChanged]{
+	Replay: func(in *wire.ComputerAuthorityChange) bool {
+		var input struct {
+			Commands string `json:"commands"`
+		}
+		return in.Change != nil && in.Change.Kind == "commands" && json.Unmarshal([]byte(in.Change.Input), &input) == nil && input.Commands == "none"
+	},
 	Request: "ComputerAuthorityChange", Response: "ComputerAuthorityChanged", Ended: ended[wire.ComputerAuthorityChange],
 }
 

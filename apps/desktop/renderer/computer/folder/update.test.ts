@@ -11,6 +11,7 @@ describe("updating a folder", () => {
   it("binds one operation to the displayed settings, excluding revision", async () => {
     const w = folderWindow();
     const settings = w.saved();
+    settings.computer.commandGeneration = 7;
     const connector = settings.connectors.secureMcp;
     const plan = {
       access: "write",
@@ -24,6 +25,7 @@ describe("updating a folder", () => {
       kind: GUIDE,
       ...plan,
       previousCommands: settings.computer.commands,
+      commandGeneration: 7,
       operationId: expect.any(String),
       workspaceId: fixtureWorkspaceId,
       folderIds: [fixtureWorkspaceId],

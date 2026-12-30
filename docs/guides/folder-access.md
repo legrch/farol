@@ -31,7 +31,7 @@ One **Commands** selector applies to all workspaces. Choose the narrowest level 
 - **Workspace only** checks the approved workspaces and allows restricted commands without network access. It includes Git history, hooks and user Git settings. History can contain excluded files.
 - **Full access** lets commands run as you without a sandbox, use the network and change files outside approved folders. Read-only settings and exclusions still govern file tools, but they do not restrict Full commands.
 
-Changing a folder or removing the last workspace does not revoke Full. Choose Off to withdraw command access. If the connection stays stopped after a change, use **Connect** separately. See [Shell and Git qualification](file-and-shell.md) for installed build limits.
+Changing a folder or removing the last workspace does not revoke Full. If a change is unconfirmed, choose Off even if commands were already off. Once saved, Off supersedes any earlier request for command access. If the connection stays stopped after a change, use **Connect** separately. See [Shell and Git qualification](file-and-shell.md) for installed build limits.
 
 ## Narrow or remove access
 

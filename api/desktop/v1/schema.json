@@ -3986,6 +3986,7 @@
         "workspaceId": { "type": "id" },
         "access": { "type": "text", "optional": true },
         "commands": { "type": "text", "optional": true },
+        "commandGeneration": { "type": "decimal", "optional": true },
         "previousCommands": {
           "type": "text",
           "values": ["none", "verification", "workspace", "full"],

@@ -56,7 +56,10 @@ func TestGuideSpendsOnlyTheEnclosingOperationAndObservesWithoutAnEffect(t *testi
 	if out := call(t, methods, start, "one", body); out.Status != "unknown" || out.Code != codeRepeated {
 		t.Fatal(out)
 	}
+	const off = `{"operationId":"off","commands":"none","workspaceId":"w","generation":"4","connectorGeneration":"2","folderIds":["w"],"buildId":"build","credential":"missing"}`
 	for range 2 {
+		answers(t, call(t, methods, start, "off", off),
+			`{"status":"done","operationId":"off","state":"refused","code":"SETTINGS_UNAVAILABLE","workspaceId":"w","reconnected":false,"leftStopped":false}`)
 		answers(t, call(t, methods, observe, "", query),
 			`{"status":"done","operationId":"one","state":"unknown","reconnected":false,"leftStopped":false}`)
 	}
@@ -82,14 +85,14 @@ func TestGuideContinuationRequiresAKnownChange(t *testing.T) {
 
 func TestGuideMapsConsentAndProgress(t *testing.T) {
 	in := &computerv1.FolderGuideRequest{
-		OperationId: "one", WorkspaceId: "w", Access: new("write"), Commands: new("workspace"), PreviousCommands: new("full"),
+		OperationId: "one", WorkspaceId: "w", Access: new("write"), Commands: new("workspace"), PreviousCommands: new("full"), CommandGeneration: new(uint64(8)),
 		FilePolicy: new("approved-roots-v1"), GitHistoryApproved: new(false), Generation: 7,
 		ConnectorGeneration: 3, FolderIds: []string{"w", "other"}, BuildId: "build",
 		TunnelId: new("tunnel"), Credential: "stored", ExecutableSha256: new("digest"), SelectedApp: new("app"),
 		Continues: new("addition"), PreviousRuntime: new("runtime"),
 	}
 	want := access.Request{
-		OperationID: "one", WorkspaceID: "w", Access: "write", Commands: "workspace", PreviousCommands: "full",
+		OperationID: "one", WorkspaceID: "w", Access: "write", Commands: "workspace", PreviousCommands: "full", CommandGeneration: new(uint64(8)),
 		FilePolicy: "approved-roots-v1", GitHistoryApproved: new(false), Generation: 7,
 		ConnectorGeneration: 3, FolderIDs: []string{"w", "other"}, BuildID: "build",
 		TunnelID: "tunnel", Credential: "stored", ExecutableSHA256: "digest", SelectedApp: "app",

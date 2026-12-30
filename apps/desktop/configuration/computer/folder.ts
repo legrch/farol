@@ -348,6 +348,9 @@ export function createFolderCommands(ports: FolderCommandPorts) {
         ...(command.commands === undefined
           ? {}
           : { commands: command.commands }),
+        ...(command.commandGeneration === undefined
+          ? {}
+          : { commandGeneration: String(command.commandGeneration) }),
         ...(command.previousCommands === undefined
           ? {}
           : { previousCommands: command.previousCommands }),
