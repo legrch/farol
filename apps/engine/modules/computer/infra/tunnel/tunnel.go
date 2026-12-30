@@ -232,8 +232,10 @@ func (s *Supervisor) watch(r *run) {
 	}
 	s.mutex.Lock()
 	r.exit, r.lost = &exit, !exit.Exited
+	// A waiting start may begin its cleanup as soon as the end is known.
+	phase := r.life.phase
 	s.mutex.Unlock()
-	s.reportClient(r, said, exit)
+	s.reportClient(r, phase, said, exit)
 	close(r.observed)
 	s.end(r, s.limits.grace, s.limits.kill)
 }

@@ -82,6 +82,20 @@ func TestReportsAnExitBeforeReadinessAsStartup(t *testing.T) {
 	}
 }
 
+// The cleanup of a failed start may begin before the exit is reported.
+func TestAnExitKeepsThePhaseItWasSeenIn(t *testing.T) {
+	f := script(t, true, syscall.ESRCH)
+	var said []tunnel.Report
+	f.supervisor.config.Report = func(report tunnel.Report) { said = append(said, report) }
+	f.run.life = newLifetime()
+	seen := f.run.life.phase
+	f.supervisor.phase(f.run, tunnel.Closing)
+	f.supervisor.reportClient(f.run, seen, true, tunnel.Exit{Exited: true})
+	if len(said) != 1 || said[0].Phase != tunnel.Startup {
+		t.Fatal(said)
+	}
+}
+
 // An announced stop that does not happen leaves what was seen meanwhile
 // unconfirmed, and says nothing when nothing was seen.
 func TestClosingAnnouncesAStop(t *testing.T) {

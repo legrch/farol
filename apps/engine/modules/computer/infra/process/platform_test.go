@@ -146,7 +146,7 @@ func TestRootScopedPlatformAdmitsEveryFolderBesideTheLongestCommand(t *testing.T
 	command.Confinement = nil
 	command.Args = slices.Repeat([]string{"a"}, commandArguments)
 	size := 0
-	for _, text := range slices.Concat(command.Args, command.Environment) {
+	for _, text := range command.Args {
 		size += len(text)
 	}
 	command.Args[0] = strings.Repeat("a", commandTextBytes-size+1)

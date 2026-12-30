@@ -12,6 +12,8 @@ type StateQuery struct{}
 // StateResult is its answer, from memory.
 type StateResult struct {
 	Running bool
+	// Ended: the end of the client was seen, while its group is still owned.
+	Ended bool
 	// Unresolved: an effect of the connector has no confirmed end, the tunnel's
 	// own or a runtime which nothing could record.
 	Unresolved bool
@@ -39,7 +41,7 @@ func (s *Service) State(context.Context, StateQuery) (*StateResult, error) {
 	for session := s.deps.Session.Last(); ; {
 		tunnel := s.deps.Tunnel.State()
 		seen := &StateResult{
-			Running: tunnel.Running, Unresolved: s.unresolved(), Unrecorded: s.unrecorded(), Starting: s.starting(), Recovering: s.recovering(),
+			Running: tunnel.Running, Ended: tunnel.Exit != nil, Unresolved: s.unresolved(), Unrecorded: s.unrecorded(), Starting: s.starting(), Recovering: s.recovering(),
 			RuntimeGeneration: tunnel.RuntimeGeneration, Session: session, KeepsStopping: s.keepsStopping(),
 			Restarts: s.restarts(),
 		}

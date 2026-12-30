@@ -120,7 +120,7 @@ func StageContext(l *Stage) context.Context { return l.l.ctx }
 
 // AbandonFixture abandons run through the service that began it.
 func AbandonFixture(run *Run) error {
-	_, err := run.service.AbandonRun(context.Background(), AbandonRunCommand{Run: run})
+	_, err := ForRun(run.service, run).AbandonRun(context.Background(), AbandonRunCommand{})
 	return err
 }
 

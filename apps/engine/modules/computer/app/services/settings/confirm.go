@@ -2,11 +2,11 @@ package settings
 
 import (
 	"context"
-	"strconv"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -39,12 +39,13 @@ func (r Confirmations) Prepare(ctx context.Context, connectorGeneration string) 
 		return nil
 	}
 	held, err := settings.Held(current)
-	c := held.Connector
-	if err != nil || c.TunnelID == nil || strconv.FormatUint(c.Generation, 10) != connectorGeneration || c.Confirmed() {
+	if err != nil {
 		return nil
 	}
-	tunnel, generation := *c.TunnelID, c.Generation
-	name, chosen := c.SelectedApp()
+	call := connection.Capture(held.Connector, connectorGeneration)
+	if call == nil {
+		return nil
+	}
 	return func() {
 		release, ok := r.Hold(ctx)
 		if !ok {
@@ -53,12 +54,7 @@ func (r Confirmations) Prepare(ctx context.Context, connectorGeneration string) 
 		defer release()
 		at := stamp(r.Now())
 		writer := rule(func(s connector.Settings) (connector.Delta, error) {
-			current := s.Connector
-			app, selected := current.SelectedApp()
-			if current.TunnelID == nil || *current.TunnelID != tunnel || current.Generation != generation || selected != chosen || app != name {
-				return connector.Delta{}, connector.RefusedAppChanged
-			}
-			return connector.Confirm(s, at)
+			return call.Confirm(s, at)
 		})
 		writer.SkipUnchanged = true
 		writer.Settings = owner

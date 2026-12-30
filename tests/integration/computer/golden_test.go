@@ -324,7 +324,7 @@ func lifecycle(t *testing.T, root string) owner {
 			if member == nil {
 				return "done"
 			}
-			_, err := current.Leave(ctx, lifetimes.LeaveCommand{Member: member, EffectsUnresolved: first == "unresolved"})
+			_, err := lifetimes.ForMember(current, member).Leave(ctx, lifetimes.LeaveCommand{EffectsUnresolved: first == "unresolved"})
 			return said(err, "done")
 		case "stop":
 			_, err := current.Stop(ctx, lifetimes.StopCommand{})

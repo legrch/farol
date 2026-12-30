@@ -214,7 +214,7 @@ func (s *SettingsMutationIngress) abandonSelfTestRun(run *selfTestRunLease) erro
 	if s == nil || run == nil {
 		return workspacect.StoreUnavailable()
 	}
-	if _, err := s.selftest.AbandonRun(context.Background(), selftestsvc.AbandonRunCommand{Run: run}); err != nil {
+	if _, err := selftestsvc.ForRun(s.selftest, run).AbandonRun(context.Background(), selftestsvc.AbandonRunCommand{}); err != nil {
 		return workspacect.StoreUnavailable()
 	}
 	return nil

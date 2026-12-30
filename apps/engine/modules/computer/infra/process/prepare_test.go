@@ -3,6 +3,8 @@ package process
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -103,5 +105,35 @@ func TestInvocationProducerPreservesLegacyCommandEncoding(t *testing.T) {
 	}
 	if strings.Contains(string(encoded), `"Binding"`) {
 		t.Fatal("legacy fingerprint gained absent binding")
+	}
+}
+
+func TestWorkspaceScriptBudget(t *testing.T) {
+	s, command := rootScopedFixture(t)
+	s.HostRuntime = &HostRuntimePlan{&hostRuntimeSnapshot{Assurance: InstalledHostRuntimeAssurance}}
+	var paths []string
+	for i := range 96 {
+		paths = append(paths, fmt.Sprintf("/tools/developer/installations/version-%03d/bin", i))
+	}
+	for _, path := range []string{"/bin", strings.Join(paths, ":")} {
+		s.Login.Path = path
+		command.Environment = seatbeltEnvironment(s, true)
+		if !slices.Contains(command.Environment, "PATH="+path) {
+			t.Fatal("the test did not preserve the developer PATH")
+		}
+		command.Args = []string{"--noprofile", "--norc", "-c", strings.Repeat("x", commandTextBytes)}
+		inv := processsvc.Invocation{RuntimeID: "cli", SessionID: "session", ModelID: "chatgpt", AdmissionID: "authority", Arguments: command.Args}
+		if !inv.Valid() || !validCommand(command) {
+			t.Fatal("producer overhead consumed command budget")
+		}
+		command.Args[3] += "x"
+		if inv.Valid() || validCommand(command) {
+			t.Fatal("accepted oversized script")
+		}
+		command.Args[3] = "true"
+		command.Environment = []string{"PATH=" + strings.Repeat("x", watchdogVariableBytes)}
+		if validCommand(command) {
+			t.Fatal("accepted oversized environment")
+		}
 	}
 }

@@ -132,7 +132,7 @@ func (p *planOwner) Create(ctx context.Context) selftest.Step {
 	p.run = begun.Run
 	out, err := p.steps.CreateScratch(ctx, p.run, p.ids.Run, p.workspace)
 	if err != nil {
-		_, _ = p.v.AbandonRun(context.Background(), AbandonRunCommand{Run: p.run})
+		_, _ = ForRun(p.v, p.run).AbandonRun(context.Background(), AbandonRunCommand{})
 		return failed(step.Name, step.Operation, err)
 	}
 	return durable(step, out, out != nil && out.Receipt)

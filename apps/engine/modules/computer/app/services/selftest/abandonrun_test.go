@@ -25,13 +25,13 @@ func TestRunCopiesAreRefused(t *testing.T) {
 		t.Fatal("ownership of the run or a copy")
 	}
 	call.End()
-	if out, err := h.v.AbandonRun(context.Background(), AbandonRunCommand{Run: &copied}); !errors.Is(err, ErrUnavailable) || out != nil {
+	if out, err := ForRun(h.v, &copied).AbandonRun(context.Background(), AbandonRunCommand{}); !errors.Is(err, ErrUnavailable) || out != nil {
 		t.Fatal("a copied run abandoned the run", out, err)
 	}
 	if FixtureOf(h.v).Run() != run {
 		t.Fatal("the run is no longer current")
 	}
-	if _, err := h.v.AbandonRun(context.Background(), AbandonRunCommand{Run: run}); err != nil {
+	if _, err := ForRun(h.v, run).AbandonRun(context.Background(), AbandonRunCommand{}); err != nil {
 		t.Fatal(err)
 	}
 }

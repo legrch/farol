@@ -56,8 +56,10 @@ not widen supported product dependencies to make a fixture pass.
 
 ## Independent Shell qualification
 
-The current record is `macos-26A434-arm64-engine-watchdog-v35`.
-Its changed watchdog handshake was qualified natively on 30 December 2026.
+The current record is `macos-26A434-arm64-engine-watchdog-v38`. Tool discovery,
+Git helper selection, offline module reads, cache cleanup and command budgets
+were qualified natively on 30 December 2026. The previous record was
+`macos-26A434-arm64-engine-watchdog-v36`.
 The declaration tests below check source consistency only.
 
 `tests/fixtures/shell-qualified-process.go.txt` is an immutable, non-executed
@@ -66,12 +68,12 @@ natively qualified `macos-26A434-arm64-engine-watchdog-v34` record at
 `9b14b61f4`. It includes open input and rolling output for Full commands.
 Its independent SHA-256 is
 `4ae2c2fb36460a6e40137943daa1916e51204c10864357da8b42e957182c24a1`.
-It changes only with a reviewed native requalification. Producer/consumer contract tests use
-that fixture, so negative tests reach their intended changed/missing/link
-conditions instead of failing early on unrelated live-source drift.
+It changes only with a reviewed native requalification. The declaration tests check the
+current compiler inputs against the candidate record and separately verify
+that substituting the old v34 source fails the current digest check.
 
 A separate test compares actual current process bytes to the independent pin:
-an unqualified source must refuse with `SHELL_SUPPORT_INPUT_CHANGED`. A passing
+a source digest mismatch must refuse with `SHELL_SUPPORT_INPUT_CHANGED`. A passing
 refusal test does not qualify current Shell source, enable its declaration or
 make packaging available. Native qualification and reviewed pin updates remain
 required before current-source Shell/package acceptance. Never replace a pin

@@ -5,9 +5,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 const (
@@ -18,17 +17,8 @@ const (
 	savedHealth     Step = "saved-health"
 	savedComplete   Step = "saved-complete"
 	health          Step = "health"
-	changed              = "CONNECTOR_SETUP_BINDING_CHANGED"
+	changed              = domain.BindingChanged
 )
-
-// Polling holds the local observation of the runtime that passed the check.
-type Polling struct {
-	ComputerGeneration uint64
-	Runtime            string
-	Binding            wire.Binding
-	State              string
-	ObservedAtMillis   uint64
-}
 
 func (s *Service) progress(step Step, outcome Status) {
 	s.mu.lock()
@@ -114,45 +104,28 @@ func (w *workflow) admit() func() {
 	return release
 }
 
+func (w *workflow) binding() connector.KeyBinding {
+	return connector.KeyBinding{Revision: w.revision, ComputerID: w.command.ComputerID}
+}
+
 func (w *workflow) loadSettings() bool {
 	origin := w.service.deps.Records.Current(w.ctx)
-	if origin == nil || w.revision == 0 || w.command.ComputerID == "" || origin.Text("computer.computerId") != w.command.ComputerID {
-		w.result.Outcome = Outcome{Status: Refused, Code: changed}
+	held, denial := domain.Admit(origin, w.binding(), w.command.TunnelID, w.command.Key, w.command.Recovery)
+	if denial != "" {
+		w.result.Outcome = refused(denial)
+		if denial == connector.RefusedUnknown {
+			w.result.Status = Unknown
+		}
 		return false
 	}
-	held, err := settings.Held(origin)
-	if err != nil || held.Revision != w.revision || !connector.ValidTunnelID(w.command.TunnelID) ||
-		w.command.Key != nil && !w.command.Key.Valid() ||
-		w.command.Key == nil && (w.command.Recovery != nil || held.Connector.TunnelID == nil || *held.Connector.TunnelID != w.command.TunnelID) {
-		w.result.Outcome = Outcome{Status: Refused, Code: changed}
-		return false
-	}
-
 	w.held = held
-	if held.Uncertain() && w.command.Recovery == nil {
-		w.result.Outcome = Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
-		return false
-	}
-	if w.command.Key == nil && held.Connector.Credential != connector.CredentialStored {
-		w.result.Outcome = refused(connector.RefusedCredential)
-		return false
-	}
-	if named := w.command.Recovery; named != nil && (!held.CredentialFenced() || named.Revision != w.revision || named.Generation != held.Connector.Generation) {
-		w.result.Outcome = Outcome{Status: Refused, Code: "CONNECTOR_RECOVERY_STALE"}
-		return false
-	}
 	return true
 }
 
-// Only this command's published revisions may advance the window's view.
 func (w *workflow) current() bool {
 	origin := w.service.deps.Records.Current(w.ctx)
-	if origin == nil || origin.Count("revision") != w.revision || origin.Text("computer.computerId") != w.command.ComputerID {
-		w.result.Outcome = Outcome{Status: Refused, Code: changed}
-		return false
-	}
-	next, err := settings.Held(origin)
-	if err != nil || next.Computer.Generation != w.held.Computer.Generation {
+	next, ok := domain.Follow(origin, w.binding(), w.held.Computer.Generation)
+	if !ok {
 		w.result.Outcome = Outcome{Status: Refused, Code: changed}
 		return false
 	}
@@ -224,7 +197,7 @@ func (w *workflow) saveKey() bool {
 		return false
 	}
 	change := capability.KeyChange{
-		Binding:  connector.KeyBinding{Revision: w.revision, ComputerID: w.command.ComputerID},
+		Binding:  w.binding(),
 		TunnelID: w.command.TunnelID,
 		Key:      w.command.Key,
 		Recovery: w.command.Recovery,
@@ -239,8 +212,7 @@ func (w *workflow) saveKey() bool {
 	if !w.current() {
 		return false
 	}
-	if w.held.Connector.TunnelID == nil || *w.held.Connector.TunnelID != w.command.TunnelID ||
-		w.held.Connector.Credential != connector.CredentialStored {
+	if !domain.KeySaved(w.held, w.command.TunnelID) {
 		w.result.Outcome, w.result.Step = Outcome{Status: Unknown, Code: codeStep}, KeySaved
 		return false
 	}
@@ -248,19 +220,19 @@ func (w *workflow) saveKey() bool {
 }
 
 func (w *workflow) start() bool {
-	process := w.service.deps.Starts.State()
-	if process.Unresolved || w.held.Connector.Runtime != nil && w.held.Connector.Runtime.State == connector.RuntimeUnknown {
+	c := domain.Connection{Saved: w.held, Process: w.service.deps.Starts.State()}
+	plan := c.PlanStart(w.service.deps.BuildID, w.command.Key != nil)
+	switch plan {
+	case domain.Unresolved:
 		w.result.Outcome = Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
 		return false
-	}
-
-	if w.command.Key == nil && currentRuntime(w.held, process, w.service.deps.BuildID) {
+	case domain.CheckRunning:
 		return true
 	}
 	step := connecting
 	if w.command.Key == nil {
 		step = savedConnection
-		if w.held.Connector.Runtime != nil {
+		if plan == domain.Repair {
 			step = repair
 		}
 	}
@@ -284,20 +256,19 @@ func (w *workflow) checkHealth() {
 	w.result.Attempt = nil
 	w.result.Evidence = nil
 	shown, read := w.service.saved(w.ctx)
-	process := w.service.deps.Starts.State()
-	if !read || !currentRuntime(shown, process, w.service.deps.BuildID) || !process.Session.Open ||
-		evidence != nil && evidence.RuntimeGeneration != process.Runtime {
+	c := domain.Connection{Saved: shown, Process: w.service.deps.Starts.State()}
+	if !read || !c.CanSample(w.service.deps.BuildID, evidence) {
 		w.result.Outcome = refused(connector.RefusedAppChanged)
 		return
 	}
-	polling, code := w.service.health(w.ctx, process)
+	polling, code := w.service.health(w.ctx, c.Process)
 	if code != "" {
 		w.result.Outcome = Outcome{Status: Refused, Code: code}
 		return
 	}
 	latest, read := w.service.saved(w.ctx)
 	if w.ctx.Err() != nil || !read || latest.Revision != shown.Revision ||
-		process != w.service.deps.Starts.State() || polling == nil || polling.Binding != process.Session.Binding {
+		!c.Accepts(w.service.deps.Starts.State(), polling) {
 		w.result.Outcome = refused(connector.RefusedAppChanged)
 		return
 	}

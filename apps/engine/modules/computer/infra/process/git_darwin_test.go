@@ -65,8 +65,8 @@ func nativeCLTGitRuntimeResources(t *testing.T, python, security, installed bool
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(hostRuntime.frozen.Installations) != 2 {
-			t.Skip("Git/Python native journey requires optional installed programs")
+		if len(hostRuntime.frozen.Installations) == 0 {
+			t.Skip("Git native journey requires a measured Git installation")
 		}
 		r = &GitRuntimeResources{}
 		for _, image := range hostRuntime.frozen.Installations {
@@ -186,6 +186,7 @@ Path(proof).write_text('hook-ran\n')
 	if installed {
 		s.GitRuntimeResources = nil
 		s.HostRuntime = hostRuntime
+		s.Login = Login{User: "fixture", Shell: "/bin/bash", Path: os.Getenv("PATH")}
 		raw, e := os.ReadFile("../../../../../../tooling/shell-platform.json")
 		must(e)
 		var base struct{ Executables []ExecutablePin }
@@ -225,11 +226,8 @@ printf 'fixture\n' > source.txt
 		must(os.WriteFile(filepath.Join(denied, "commit-msg"), []byte("#!/bin/sh\nexit 0\n"), 0700))
 		pythonImage := pythonRuntimeImage
 		if installed {
-			for _, v := range hostRuntime.frozen.Installations {
-				if v.Kind == "python" {
-					pythonImage = v.Image
-				}
-			}
+			pythonImage, err = exec.LookPath("python3")
+			must(err)
 		}
 		image, e := os.ReadFile(pythonImage)
 		must(e)
