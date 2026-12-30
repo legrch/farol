@@ -12,13 +12,7 @@ import {
 // certificate, codesign, the notary service or Gatekeeper.
 const MARK = "\n#scripted-signature#";
 const TICKET = "Contents/CodeResources";
-// What Go's test of the package claims too.
-export const SUBMISSION = JSON.parse(
-  fs.readFileSync(
-    new URL("../fixtures/release-signed-cases.json", import.meta.url),
-    "utf8",
-  ),
-).submission;
+export const SUBMISSION = "2efe2717-52ef-43a5-96dc-0797e4ca1041";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const ok = (stdout = "", stderr = "") => ({ status: 0, stdout, stderr });
 const bad = (stderr) => ({ status: 1, stdout: "", stderr });

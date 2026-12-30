@@ -18,15 +18,3 @@ export function onboardingHelpUrl(destination: unknown): string {
   }
   return destinations[destination as OnboardingHelpDestination];
 }
-
-export async function openOnboardingHelp(
-  destination: unknown,
-  open: (url: string) => Promise<void>,
-): Promise<boolean> {
-  try {
-    await open(onboardingHelpUrl(destination));
-    return true;
-  } catch {
-    return false;
-  }
-}

@@ -72,6 +72,21 @@ func connectorReadSelectionDouble(c *clock, original *execution) (*connectorRead
 	return &connectorReadDouble{ObservationAuthority: read, selected: ConnectorReadScope{host, "owner", "computer", 9}}, read
 }
 
+// newForConnectorInvocation captures provenance before Prepare, using the SAME
+// invocation engine and durable reservation as NewForInvocation.
+func newForConnectorInvocation(operationID string, selected ConnectorReservationScope, lease Execution, preparer InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
+	bound, err := connectorLease(selected, lease)
+	if err != nil {
+		return nil, err
+	}
+	s, err := NewForInvocation(operationID, bound, preparer, reservations, gate, clock)
+	if err != nil {
+		return nil, err
+	}
+	s.connector = &selected
+	return s, nil
+}
+
 func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *testing.T) {
 	s, builder, c, original, r, _ := connectorPreparedDouble(t)
 	intent, invocation, origin, child := s.intent, s.invocation.Clone(), *s.connector, s.child

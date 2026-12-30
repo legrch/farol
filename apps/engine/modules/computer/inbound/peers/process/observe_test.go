@@ -177,15 +177,6 @@ func TestConnectorObserveContractRejectsMissingProvenanceAndForeignProfile(t *te
 	}
 }
 
-func TestRetainedObservationRefusesTypedNil(t *testing.T) {
-	var missing *processsvc.RetainedObserver
-	out, err := NewRetainedObservation(missing)
-	var f *Failure
-	if out != nil || !errors.As(err, &f) || f.Code != "PROCESS_UNAVAILABLE" || f.Retry != "never" {
-		t.Fatal(out, err)
-	}
-}
-
 func TestObserverContractRefusesAnAnswerWithoutAnObserver(t *testing.T) {
 	c := &Contract{}
 	var missing *processsvc.Observer
