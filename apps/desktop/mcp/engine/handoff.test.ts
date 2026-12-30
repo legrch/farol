@@ -298,6 +298,11 @@ it("offers no tool without its method and keeps today's catalogue text", async (
       .map((tool) => tool.name),
   ).toEqual(["coding_task_create"]);
 
+  const create = one.coding.find((tool) => tool.name === "coding_task_create")!;
+  expect(create.description).toContain("Commands must be on");
+  expect(create.description).toContain("A read-only agent cannot write");
+  expect(create.description).toContain("capabilities.create");
+
   const all = await mcp();
   expect(all.coding.map((tool) => tool.name).sort()).toEqual(
     [...calls.map(([tool]) => tool)].sort(),

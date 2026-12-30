@@ -157,7 +157,7 @@ func TestALostStopIsToldByHowItsTurnEnds(t *testing.T) {
 					t.Fatalf("lost %+v", lost)
 				}
 				on(m)
-				if seen := m.status(made); text(seen.Row.Pending) != "cancel" || seen.Row.Lifecycle != "running" || !seen.Observed {
+				if seen := m.observed(made); text(seen.Row.Pending) != "cancel" || seen.Row.Lifecycle != "running" || !seen.Observed {
 					t.Fatalf("status %+v pending %s", seen, text(seen.Row.Pending))
 				}
 				m.stops(made, "create-1", "stop-1", "unknown")

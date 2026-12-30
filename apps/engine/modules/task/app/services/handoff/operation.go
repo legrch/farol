@@ -20,7 +20,7 @@ type OperationResult struct {
 }
 
 // Operation is how a caller learns what became of an answer it never got. It asks
-// no provider: a status is what settles an unknown outcome.
+// no provider. Collection or a foreground observation may settle the outcome.
 func (call Call) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
 	s := call.s
 	grant, err := s.enter(ctx, call.caller)
@@ -35,7 +35,7 @@ func (call Call) Operation(ctx context.Context, q OperationQuery) (*OperationRes
 	receipt := op.Receipt
 	receipt.Result = ""
 	out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: receipt}
-	if err := s.disclose(ctx, call.caller, grant); err != nil {
+	if err := s.discloseJournal(ctx, call.caller, grant); err != nil {
 		return nil, err
 	}
 	return out, nil

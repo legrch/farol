@@ -170,7 +170,7 @@ func (c *Client) Supports(parent context.Context, b task.Binding) (task.Capabili
 	if c.blocked {
 		return task.Capabilities{}, task.ErrUnknown
 	}
-	if c.dispatchRecheck == nil {
+	if c.dispatchRecheck == nil || !c.selection.FullShell && !c.selection.StopOnly {
 		return task.Capabilities{}, task.ErrUnsupported
 	}
 	if _, err := c.qualify(ctx); err != nil {
@@ -201,7 +201,7 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	}
 	// A delegation of a Chat turn needs no proof to be sent, so this one is
 	// refused by name.
-	if c.selection.StopOnly || !c.sendable(i) {
+	if !c.selection.FullShell || c.selection.StopOnly || !c.sendable(i) {
 		return refused("TASK_CONTROL_NOT_QUALIFIED"), nil
 	}
 	raw, err := json.Marshal(d)
@@ -248,11 +248,7 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	thread, ok := object(m, "thread")
 	id, haveID := str(thread, "id")
 	sandbox, haveSandbox := object(m, "sandbox")
-	kind := "readOnly"
-	if c.selection.Sandbox == "workspace-write" {
-		kind = "workspaceWrite"
-	}
-	if !ok || !haveID || !providerID(id) || !equals(thread, "projectId", i.Binding.ProjectID) || !equals(m, "cwd", i.Binding.Writer.Path) || !equals(m, "model", i.Binding.Model) || !equals(m, "approvalPolicy", c.selection.ApprovalPolicy) || !haveSandbox || !equals(sandbox, "type", kind) {
+	if !ok || !haveID || !providerID(id) || !equals(thread, "projectId", i.Binding.ProjectID) || !equals(m, "cwd", i.Binding.Writer.Path) || !equals(m, "model", i.Binding.Model) || !equals(m, "approvalPolicy", c.selection.ApprovalPolicy) || !haveSandbox || !equals(sandbox, "type", c.selection.sandboxKind()) {
 		return uncertain()
 	}
 	ref.ThreadID = id
@@ -261,15 +257,7 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	if publish(progress, ref) != nil || c.current(ctx, qualified.epoch) != nil {
 		return c.unanswered(errNotWritten, i, ref)
 	}
-	policy := map[string]any{"type": kind, "networkAccess": false}
-	if c.selection.Sandbox == "workspace-write" {
-		policy["writableRoots"] = []string{i.Binding.Writer.Path}
-	}
-	params := map[string]any{"threadId": ref.ThreadID, "input": []any{map[string]any{"type": "text", "text": d.Message}}, "cwd": i.Binding.Writer.Path, "model": i.Binding.Model, "approvalPolicy": c.selection.ApprovalPolicy, "sandboxPolicy": policy}
-	if i.Binding.Effort != "" {
-		params["effort"] = i.Binding.Effort
-	}
-	nameMessage(params, i)
+	params := c.selection.turnParams(ref.ThreadID, d)
 	m, err = c.mutationRPC(ctx, "turn/start", params, i, qualified)
 	if err != nil {
 		return c.unanswered(err, i, ref)
@@ -287,6 +275,34 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 		return uncertain()
 	}
 	return task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, nil
+}
+
+func (s Selection) sandboxKind() string {
+	if s.Sandbox == "workspace-write" {
+		return "workspaceWrite"
+	}
+	return "readOnly"
+}
+
+// The first turn and every continuation request identical restrictions.
+// Writable roots alone would leave both temporary directories writable.
+func (s Selection) turnParams(thread string, d client.Dispatch) map[string]any {
+	b := s.Binding
+	policy := map[string]any{"type": s.sandboxKind(), "networkAccess": false}
+	if s.Sandbox == "workspace-write" {
+		policy["writableRoots"] = []string{b.Writer.Path}
+		policy["excludeTmpdirEnvVar"] = true
+		policy["excludeSlashTmp"] = true
+	}
+	params := map[string]any{
+		"threadId": thread, "input": []any{map[string]any{"type": "text", "text": d.Message}},
+		"cwd": b.Writer.Path, "model": b.Model, "approvalPolicy": s.ApprovalPolicy, "sandboxPolicy": policy,
+	}
+	if b.Effort != "" {
+		params["effort"] = b.Effort
+	}
+	nameMessage(params, d.Intent)
+	return params
 }
 
 // The same producer can be injected into the Task Provider port without a

@@ -112,6 +112,7 @@ func Handoff(tasks *handoffapp.Connector) invocation.Group {
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
 				envelope.When(tasks.Sees(), func() map[string]envelope.Method { return handoffrpc.Reads(opened) }),
+				envelope.When(tasks.Creates(), func() map[string]envelope.Method { return handoffrpc.Starts(opened) }),
 				envelope.When(tasks.Controls(), func() map[string]envelope.Method { return handoffrpc.Changes(opened) }),
 			}
 		},

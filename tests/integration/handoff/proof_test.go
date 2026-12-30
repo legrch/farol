@@ -205,6 +205,9 @@ func TestProofsThatArriveEndNoLookUnderWay(t *testing.T) {
 		let := m.answers()
 		m.restart("killed")
 		m.connect()
+		// Let the collector's opening read finish before counting the
+		// foreground observation's requests.
+		m.is(made, "create-1", "running")
 		arrived, release := m.codex.holdNth(n)
 		answer := m.chat.ask("task.handoff.status", wire.TaskHandoffStatusRequest{TaskId: made.TaskId}, "")
 		var response *wire.Response

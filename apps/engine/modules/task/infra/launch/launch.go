@@ -1,5 +1,5 @@
 // Package launch decodes what the trusted launcher selects of Task beside a start:
-// the Codex host slot and its read methods.
+// the Codex host slot and its connector methods.
 package launch
 
 import (
@@ -35,8 +35,11 @@ type Read struct {
 	JournalOnly bool
 }
 
-// HandoffRights select connector methods. Native launches offer reads only.
-type HandoffRights struct{ See, Control bool }
+// HandoffRights select connector methods. Create alone adds no other controls.
+type HandoffRights struct{ See, Create, Control bool }
+
+// Starts selects the measurements needed to qualify a start.
+func (r HandoffRights) Starts() bool { return r.See && (r.Create || r.Control) }
 
 func (r Read) Valid() bool { return r.HostID == "codex" && profile.ValidPath(r.TrustedTemp) }
 

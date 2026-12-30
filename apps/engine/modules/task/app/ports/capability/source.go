@@ -28,7 +28,7 @@ type TaskSourceModelResolver interface {
 // snapshot at one moment. Neither, without an error, is an absent source. Only
 // the facts are asked for: what was measured is no part of the answer.
 type TaskPublicationSources interface {
-	Source(ctx context.Context, snapshot []byte, nowMillis int64) (*publication.Source, *publication.Read, error)
+	Source(ctx context.Context, snapshot []byte, nowMillis int64, journalOnly bool) (*publication.Source, *publication.Read, error)
 }
 
 // TaskPublicationJoin gives what one publication carries for Task: its facts

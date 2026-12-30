@@ -80,7 +80,7 @@ func (s *Service) stop(ctx context.Context, grant *capability.HandoffGrant, effe
 
 // Stop ends work, so it may still be sent while the run retires.
 func (c *Connector) Stop(ctx context.Context, d StopCommand) (*StopResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, false, func(ctx context.Context, calls calls) (*StopResult, error) {
+	return changed(ctx, c, d.DeadlineMillis, task.Cancel, func(ctx context.Context, calls calls) (*StopResult, error) {
 		return calls.Stop(ctx, d)
 	})
 }

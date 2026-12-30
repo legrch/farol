@@ -64,7 +64,7 @@ func TestJournalRecheckKeepsTheOriginalOwnerAndBinding(t *testing.T) {
 // granting is a publication an owner approved, with the given policy.
 func granting(policy string) (*scripted, *Selection) {
 	root := task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}
-	snapshot := codexclient.Published(&publication.Publication{
+	snapshot := codexclient.Published(&publication.Publication{FullShell: true,
 		Binding:        task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "codex", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)},
 		ExecutablePath: "/fixture/codex", ExecutableSHA256: strings.Repeat("b", 64), SocketPath: "/fixture/socket", ExpectedCodexHome: "/fixture/home",
 		Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("c", 64), Sandbox: "workspace-write", ApprovalPolicy: policy,
@@ -151,6 +151,11 @@ func TestAStartIsOfferedOnlyWithTheProofThatItCanBeFoundAgain(t *testing.T) {
 		if err != nil || grant.Capabilities != c.want {
 			t.Fatal(name, grant, err)
 		}
+		g.Create = true
+		start, err := g.Current(context.Background())
+		if err != nil || start.Control != c.message || start.Capabilities != (task.Capabilities{Create: c.message}) {
+			t.Fatal(name, "create must have its own proof and expose no other action", start, err)
+		}
 		// The clients opened under the grant hold the same proof.
 		if got := codexclient.SelectedProfile(grant.Selection); (got.Message != codexclient.MessageQualification{}) != c.message {
 			t.Fatal(name, "the selection lost the proof")
@@ -203,5 +208,28 @@ func TestNoGrantWithoutTheRightTheRouteAndAPolicyThatAsks(t *testing.T) {
 		g, _, _ = grants(source)
 		change(&g)
 		refused(name, g)
+	}
+}
+
+func TestJournalSelectionCannotReachTheProvider(t *testing.T) {
+	source, carried := granting("on-request")
+	g, _, _ := grants(source)
+	g.Control, g.Create = true, true
+	s := carried.Codex
+	carried.Journal, carried.Codex = s, nil
+	s.State = codexclient.AuthorityJournal
+	s.Approved, s.Selection.FullShell = false, false
+	s.ComputerGeneration++
+	s.VerifiedComputerGeneration, s.VerifiedWorkspaceID = 0, ""
+	ctx := context.Background()
+	grant, err := g.Current(ctx)
+	if err != nil || grant.Control || grant.Capabilities != (task.Capabilities{}) || grant.RecheckJournal(ctx, grant.Selection.Binding()) != nil {
+		t.Fatal(grant, err)
+	}
+	if grant.Authority.Recheck(ctx, grant.Selection.Binding()) == nil {
+		t.Fatal("provider authority survived withdrawal")
+	}
+	if _, _, err := g.Publication.Current(ctx, g.HostID, "/private/scratch"); err == nil {
+		t.Fatal("journal exposed a provider route")
 	}
 }

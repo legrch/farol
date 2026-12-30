@@ -413,7 +413,7 @@ func messageQualification(s Selection) MessageQualification {
 func TestSourceOnlyOnlyHandedOffStartsNeedAndNameTheirMessage(t *testing.T) {
 	const (
 		thread = `{"allowProviderModelFallback":false,"approvalPolicy":"never","cwd":"/fixture/writer","ephemeral":false,"model":"fixture-model","projectId":"saved-project","sandbox":"workspace-write"}`
-		turn   = `{"approvalPolicy":"never",%s"cwd":"/fixture/writer","effort":"high","input":[{"text":"source-only bounded request","type":"text"}],"model":"fixture-model","sandboxPolicy":{"networkAccess":false,"type":"workspaceWrite","writableRoots":["/fixture/writer"]},"threadId":"thread-exact"}`
+		turn   = `{"approvalPolicy":"never",%s"cwd":"/fixture/writer","effort":"high","input":[{"text":"source-only bounded request","type":"text"}],"model":"fixture-model","sandboxPolicy":{"excludeSlashTmp":true,"excludeTmpdirEnvVar":true,"networkAccess":false,"type":"workspaceWrite","writableRoots":["/fixture/writer"]},"threadId":"thread-exact"}`
 	)
 	sent := func(t *testing.T, f *pipeFixture, method string) string {
 		t.Helper()

@@ -19,9 +19,10 @@ type Workspace struct {
 }
 
 type Response struct {
-	Generation uint64
-	ExpiresAt  time.Time
-	Workspaces []Workspace
+	FullShell, JournalOnly bool
+	Generation             uint64
+	ExpiresAt              time.Time
+	Workspaces             []Workspace
 	// Excluded names each workspace that carries an excluded path.
 	Excluded []string
 }
@@ -32,7 +33,7 @@ type saved interface{ Clone() authority.Approval }
 // Project copies one approval, keeping its order and its duplicates.
 func Project(approval saved) Response {
 	in := approval.Clone()
-	out := Response{Generation: in.Generation, ExpiresAt: in.ExpiresAt}
+	out := Response{FullShell: in.FullShell(), JournalOnly: in.Commands == authority.NoCommands, Generation: in.Generation, ExpiresAt: in.ExpiresAt}
 	for _, w := range in.Workspaces {
 		git := ""
 		if w.GitMetadata != nil {

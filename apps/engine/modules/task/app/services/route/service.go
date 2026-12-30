@@ -55,8 +55,8 @@ type Service struct {
 // New is inert.
 func New(d Dependencies) *Service { return &Service{d: d, lane: make(chan struct{}, 1)} }
 
-// Outcome is what became of one change. Detail narrows some codes by another
-// closed word. Unknown is never retried here: the route may be saved.
+// Outcome is what became of one change. Detail names the failed check or explains
+// the excluded folder to the owner. Unknown is never retried here: the route may be saved.
 type Outcome struct {
 	Status       Status
 	Code, Detail string

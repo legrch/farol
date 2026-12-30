@@ -31,6 +31,7 @@ export const doneCodes = [
   "done",
   "existing",
   "installed",
+  "journal",
   "known",
   "listened",
   "listening",

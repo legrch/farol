@@ -38,6 +38,7 @@ type Dependencies struct {
 type Service struct {
 	d       Dependencies
 	project capability.ProjectAccess
+	watch   func()
 }
 
 func New(d Dependencies) (*Service, error) {
@@ -103,6 +104,14 @@ func (s *Service) granted(ctx context.Context) (*capability.HandoffGrant, error)
 		return nil, task.ErrUnavailable
 	}
 	return grant, nil
+}
+
+// Stored rows need the same publication, participant and physical folder.
+// They carry no authority to open a provider connection.
+func (s *Service) discloseJournal(ctx context.Context, caller capability.HandoffCaller, grant *capability.HandoffGrant) error {
+	reader := *grant
+	reader.Control = false
+	return s.disclose(ctx, caller, &reader)
 }
 
 // disclose rechecks the publication and the live slot after the read.
@@ -188,6 +197,7 @@ func (s *Service) refresh(ctx context.Context, grant *capability.HandoffGrant, b
 	if before.Task.Lifecycle != task.Running {
 		return before, true, nil
 	}
+	var storeErr error
 	failed := s.d.Lifetime.Read(ctx, scope(grant, before.Task.Admission.Binding), func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
 		seen, err := look(ctx, turn, grant.Selection.Binding(), before.Task.Reference)
 		if err != nil {
@@ -197,9 +207,14 @@ func (s *Service) refresh(ctx context.Context, grant *capability.HandoffGrant, b
 		if err != nil {
 			return err
 		}
-		return route.Observe(context.WithoutCancel(ctx), *before, next)
+		// Read can reconnect on a provider failure. Never repeat a journal
+		// write whose outcome is unknown, or publish an unchanged poll.
+		if next != before.Task {
+			storeErr = route.Observe(context.WithoutCancel(ctx), *before, next)
+		}
+		return nil
 	})
-	if failed != nil {
+	if failed != nil || storeErr != nil {
 		return before, false, nil
 	}
 	now, err = s.find(ctx, grant, before.Task.ID)
@@ -292,6 +307,7 @@ func (s *Service) settle(ctx context.Context, grant *capability.HandoffGrant, be
 	if err != nil {
 		return nil, err
 	}
+	var storeErr error
 	err = s.d.Lifetime.Read(ctx, scope(grant, op.Intent.Admission), func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
 		receipt, err := decide(ctx, turn, op)
 		if err != nil || receipt.State == task.Uncertain {
@@ -301,8 +317,12 @@ func (s *Service) settle(ctx context.Context, grant *capability.HandoffGrant, be
 		if err != nil {
 			return err
 		}
-		return route.Finish(context.WithoutCancel(ctx), op.Intent.OperationID, receipt, next)
+		storeErr = route.Finish(context.WithoutCancel(ctx), op.Intent.OperationID, receipt, next)
+		return nil
 	})
+	if storeErr != nil {
+		return nil, storeErr
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -395,6 +415,9 @@ func (r *Run) Settle(ctx context.Context) {
 	r.settling.do(func() {
 		r.mu.lock()
 		r.closed = true
+		if r.stopReading != nil {
+			r.stopReading()
+		}
 		changes := r.changes.drained()
 		r.mu.unlock()
 		began := r.clock.Now()
@@ -455,8 +478,10 @@ func (r *Run) Over(slot capability.HandoffSlot) *Connector {
 // operation.
 func (c *Connector) Sees() bool { return c != nil }
 
-// Controls says that the changes are served as well: create, message, continue and
-// stop.
+// Creates selects the start method independently of later controls.
+func (c *Connector) Creates() bool { return c != nil && (c.run.rights.Create || c.run.rights.Control) }
+
+// Controls selects message, continue and stop as well.
 func (c *Connector) Controls() bool { return c != nil && c.run.rights.Control }
 
 // operation asks one operation of the lifetime, bound to its caller.
@@ -474,9 +499,12 @@ func seen[Out any](ctx context.Context, c *Connector, ask operation[Out]) (*Out,
 	return leased(reading, c, c.slot.Read, false, false, ask)
 }
 
-// changed admits one change. starts says that it asks for work: once the end of the
-// run began, no such change is sent.
-func changed[Out any](ctx context.Context, c *Connector, millis string, starts bool, ask operation[Out]) (*Out, error) {
+// changed admits only methods this launch serves. Only a stop may still be
+// sent once retirement has begun.
+func changed[Out any](ctx context.Context, c *Connector, millis string, action task.Action, ask operation[Out]) (*Out, error) {
+	if !c.Controls() && !(action == task.Create && c.Creates()) {
+		return nil, task.ErrUnsupported
+	}
 	if !c.run.enter(true, false) {
 		return nil, task.ErrUnavailable
 	}
@@ -491,11 +519,19 @@ func changed[Out any](ctx context.Context, c *Connector, millis string, starts b
 	if c.slot.Published(ctx) != nil {
 		return nil, task.ErrUnavailable
 	}
-	lease := c.slot.Read
 	if c.run.writes(ctx) {
-		lease = c.slot.Write
+		return leased(ctx, c, c.slot.Write, true, action != task.Cancel, ask)
 	}
-	return leased(ctx, c, lease, true, starts, ask)
+	// The publication may change while we take the lease. A read lease
+	// can never carry a later workspace-write selection.
+	reader := *c
+	reader.slot.Project = func(ctx context.Context, project publication.AgentProject) (bool, error) {
+		if project.Sandbox != codexdomain.ReadOnly {
+			return false, task.ErrUnavailable
+		}
+		return c.slot.Project(ctx, project)
+	}
+	return leased(ctx, &reader, reader.slot.Read, true, action != task.Cancel, ask)
 }
 
 // leased runs one admitted call under a lease of its slot.
@@ -637,8 +673,8 @@ type ownedTasks interface {
 	Stop(context.Context, OwnerStop) (*StopResult, error)
 }
 
-// Rights are what the owner turned on. The zero value is off.
-type Rights struct{ See, Control bool }
+// Rights select methods for this launch. The live slot authorizes each call.
+type Rights struct{ See, Create, Control bool }
 
 // RunDependencies are what one engine run composes the handoff from.
 type RunDependencies struct {
@@ -680,6 +716,8 @@ type Run struct {
 	ownerCalled bool
 	// calls are all under way, changes those of them that may change something.
 	calls, changes underWay
+	wake           chan struct{}
+	stopReading    context.CancelFunc
 
 	settling once
 	settled  bool          // every change ended within its wait
@@ -709,6 +747,8 @@ func NewRun(d RunDependencies) *Run {
 		if err != nil {
 			return nil, err
 		}
+		s.watch = func() { r.watch(s) }
+		s.watch()
 		return func(caller capability.HandoffCaller, project capability.ProjectAccess) calls {
 			bound := *s
 			bound.project = project
@@ -721,7 +761,14 @@ func NewRun(d RunDependencies) *Run {
 			if err != nil {
 				return nil, err
 			}
-			return newOwner(parts, d.Ways)
+			o, err := newOwner(parts, d.Ways)
+			if err != nil {
+				return nil, err
+			}
+			if s, err := New(parts); err == nil {
+				r.watch(s)
+			}
+			return o, nil
 		})
 	}
 	return r
@@ -825,13 +872,31 @@ func (s *Service) change(ctx context.Context, caller capability.HandoffCaller, e
 	if err := caller(ctx); err != nil {
 		return none, err
 	}
-	// The journal is asked before the grant: a stored change is never told as one
-	// that was not, whatever became of the grant since.
-	release, err := s.d.Lifetime.Claim(effect.OperationID, caller)
+	// Bind the project after the wait, under the same grant as dispatch.
+	// The lifetime asks again before each provider write, including the turn
+	// after a thread has already been created.
+	var sending *capability.HandoffGrant
+	release, err := s.d.Lifetime.Claim(effect.OperationID, func(ctx context.Context) error {
+		if sending == nil {
+			return task.ErrUnavailable
+		}
+		if allowed, err := s.checkProject(ctx, sending); err != nil || !allowed {
+			return task.ErrUnavailable
+		}
+		if err := caller(ctx); err != nil {
+			return err
+		}
+		if !s.d.Clock.Now().Before(sending.ExpiresAt) {
+			return task.ErrUnavailable
+		}
+		return nil
+	})
 	if err != nil {
 		return none, err
 	}
 	defer release()
+	// Ask the journal before the grant. A stored change must never be
+	// reported as unsent, even if the grant has since been withdrawn.
 	stored, err := s.d.Journal.Lookup(ctx, effect.OperationID)
 	if err != nil {
 		return none, task.ErrUnknown // An unreadable journal is never an empty one.
@@ -844,7 +909,14 @@ func (s *Service) change(ctx context.Context, caller capability.HandoffCaller, e
 		}
 		receipt, err = s.replay(ctx, grant, stored, effect)
 	} else {
-		receipt, grant, err = s.launch(ctx, caller, effect, admit)
+		receipt, grant, err = s.launch(ctx, caller, effect, func(ctx context.Context, current *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
+			sending = current
+			return admit(ctx, current, effect)
+		})
+		// The turnstile is free. Even an unknown launch may have started.
+		if s.watch != nil && grant != nil {
+			s.watch()
+		}
 	}
 	if err != nil {
 		return none, err

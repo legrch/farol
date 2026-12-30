@@ -116,7 +116,7 @@ func SetAccess(state State, workspaceID string, access authority.Access) (Delta,
 	return changeFolder(state, updated, "Verify "+string(access)+" access after changing workspace access."), nil
 }
 
-// SetHistory grants or withdraws Git history. A grant needs workspace commands
+// SetHistory grants or withdraws Git history. A grant needs workspace or full commands
 // and a bound folder the Computer step verified at this generation; withdrawing
 // is never refused.
 func SetHistory(state State, workspaceID string, approved bool) (Delta, error) {
@@ -124,7 +124,7 @@ func SetHistory(state State, workspaceID string, approved bool) (Delta, error) {
 	if current == nil {
 		return Delta{}, FolderMissing
 	}
-	if approved && (state.Computer.Commands != authority.WorkspaceCommands || current.RootIdentity == nil || !state.Verified(workspaceID)) {
+	if approved && (!state.Computer.Commands.Includes(authority.WorkspaceCommands) || current.RootIdentity == nil || !state.Verified(workspaceID)) {
 		return Delta{}, InputInvalid
 	}
 	if current.GitHistoryApproved != nil && *current.GitHistoryApproved == approved {

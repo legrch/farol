@@ -155,3 +155,16 @@ func TestJoinAcceptsItsBoundaries(t *testing.T) {
 		t.Fatal("boundary query refused", out, err)
 	}
 }
+
+func TestJoinKeepsReadsWithoutGrantingBroadCommands(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		for _, excluded := range [][]string{nil, {"other"}} {
+			q := query()
+			q.Grant.FullShell, q.Grant.Excluded = full, excluded
+			out, err := New(nil).Join(context.Background(), q)
+			if err != nil || out.Read == nil || out.Selection.FullShell != (full && len(excluded) == 0) {
+				t.Fatal(full, excluded, out, err)
+			}
+		}
+	}
+}

@@ -330,6 +330,28 @@ func TestAnApprovedRouteIsATaskSourceUntilItIsRevoked(t *testing.T) {
 	}
 }
 
+func TestExcludedFolderRefusesTheRouteBeforeAnyProviderCall(t *testing.T) {
+	a := approves(t)
+	a.edit(func(d *document.Object) (*document.Object, error) {
+		folder := d.List("computer.workspaces")[0].(*document.Object)
+		folder = folder.With("excludedPaths", []any{a.folder + "/customers"})
+		return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{folder}), nil
+	})
+	// Fixture setup checked the executable. Approval must not start it again.
+	started := filepath.Join(a.root, "started")
+	before, err := os.ReadFile(started)
+	must(t, err)
+	want := route.Outcome{Status: route.Refused, Code: domain.RouteRefused, Detail: `This agent cannot keep the excluded folder "customers" private.`}
+	if got := a.approve(); got.Outcome != want {
+		t.Fatal(got)
+	}
+	after, err := os.ReadFile(started)
+	must(t, err)
+	if string(before) != string(after) || a.records.Current(context.Background()).At("nativeHosts.taskRoute") != nil {
+		t.Fatal("an excluded project reached the provider or saved a route")
+	}
+}
+
 func TestWhatChangedWhileCodexWasAskedIsNeverApproved(t *testing.T) {
 	moved := func(key string) func(*approving) {
 		return func(a *approving) {
@@ -351,6 +373,10 @@ func TestWhatChangedWhileCodexWasAskedIsNeverApproved(t *testing.T) {
 		"the host":    {moved("nativeHosts.generation"), route.Outcome{Status: route.Refused, Code: domain.InputInvalid}},
 		"the executable": {func(a *approving) { a.write(a.executable, "#!/bin/sh\nexit 1\n", 0o700) },
 			route.Outcome{Status: route.Refused, Code: domain.RouteUnavailable}},
+		"a replacement folder with the same Git history": {func(a *approving) {
+			must(a.t, os.Rename(a.folder, a.folder+".old"))
+			a.repository()
+		}, route.Outcome{Status: route.Refused, Code: domain.RouteRefused, Detail: domain.WorkspaceIdentity}},
 		"the approved folder": {func(a *approving) {
 			must(a.t, os.Rename(a.folder, a.folder+".old"))
 			must(a.t, os.Symlink(a.folder+".old", a.folder))

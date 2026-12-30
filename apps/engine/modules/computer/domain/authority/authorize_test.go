@@ -112,14 +112,27 @@ func TestAgentWorkUsesTheParticipantAndTheCurrentFolder(t *testing.T) {
 	}
 	check(false, true, false)
 	w.ShellVerified = true
-	check(true, true, false)
+	check(false, true, false)
 	for _, mode := range []Commands{NoCommands, VerificationCommands} {
 		p.Grant.Commands = mode
 		check(false, true, false)
 	}
 	a.Commands, p.Grant.Commands = FullCommands, FullCommands
 	w.ShellVerified = false
+	check(false, true, false)
+	a.Network, p.Grant.Network = ApprovedNetwork, ApprovedNetwork
 	check(true, true, false)
+	p.MutationOwnership = NoOwnership
+	check(false, false, false)
+	p.MutationOwnership = TaskOwnership
+	p.Grant.ExcludedPaths = []Exclusion{{WorkspaceID: "other", Path: "/other/customers"}}
+	check(false, true, false)
+	p.Grant.ExcludedPaths[0].Path = "/WORK/customers"
+	check(false, true, true)
+	p.Grant.ExcludedPaths = nil
+	p.Grant.Workspaces[0].Paths = []string{"/work/file"}
+	check(false, false, false)
+	p.Grant.Workspaces[0].Paths = nil
 	p.Grant.Workspaces[0].Access = ReadAccess
 	check(true, false, false)
 	p.Grant.ExcludedPaths = []Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
@@ -138,6 +151,21 @@ func TestAgentWorkUsesTheParticipantAndTheCurrentFolder(t *testing.T) {
 	p.Grant.Capabilities = []Capability{Read}
 	check(false, false, false)
 	if got := AgentWork(p, a, "work", "/another", now); got.Allowed() {
+		t.Fatal(got)
+	}
+}
+
+func TestAgentWorkWithoutCommandsOnlyReadsTheApprovedFolder(t *testing.T) {
+	a, _, p := fixtures(t)
+	a.Commands, p.Grant.Commands = NoCommands, NoCommands
+	w := &a.Workspaces[0]
+	w.GitHistoryApproved = false
+	w.GitMetadata = &GitMetadata{CommonDirectory: "/work/.git"}
+	if got := AgentWork(p, a, "work", "/work", now); got.Allowed() || got.Access != ReadAccess {
+		t.Fatal(got)
+	}
+	p.Grant.OwnerID = "another"
+	if got := AgentWork(p, a, "work", "/work", now); got.Access != "" {
 		t.Fatal(got)
 	}
 }

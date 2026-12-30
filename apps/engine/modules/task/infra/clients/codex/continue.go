@@ -21,7 +21,7 @@ func (c *Client) Continue(parent context.Context, d client.Dispatch, progress fu
 // prepare stages observed follow-up metadata inside the same dispatch gate. It
 // never publishes a partial new lineage or makes a second provider call.
 func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progress func(task.Reference) error, prepare func(uint64)) (task.Receipt, error) {
-	if !c.followup.valid(c.selection) {
+	if !c.selection.FullShell || !c.followup.valid(c.selection) {
 		return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
 	}
 	ctx, leave, err := c.enter(parent)
@@ -89,19 +89,7 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 	}
 	ref := i.Expected
 	uncertain := func() (task.Receipt, error) { c.blocked = true; return unknown(ref), nil }
-	kind := "readOnly"
-	if c.selection.Sandbox == "workspace-write" {
-		kind = "workspaceWrite"
-	}
-	policy := map[string]any{"type": kind, "networkAccess": false}
-	if c.selection.Sandbox == "workspace-write" {
-		policy["writableRoots"] = []string{i.Binding.Writer.Path}
-	}
-	params := map[string]any{"threadId": i.Expected.ThreadID, "input": []any{map[string]any{"type": "text", "text": d.Message}}, "cwd": i.Binding.Writer.Path, "model": i.Binding.Model, "approvalPolicy": c.selection.ApprovalPolicy, "sandboxPolicy": policy}
-	if i.Binding.Effort != "" {
-		params["effort"] = i.Binding.Effort
-	}
-	nameMessage(params, i)
+	params := c.selection.turnParams(i.Expected.ThreadID, d)
 	// The vendor method has no parent CAS. Pre/post history witnesses detect a
 	// changed parent conservatively; any failure from the first byte is uncertain.
 	if prepare != nil {

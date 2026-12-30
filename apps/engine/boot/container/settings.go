@@ -127,6 +127,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	}
 	// connect: the authority of the approval the writer publishes.
 	served := SettingsDocuments(r.ingress.held, r.ingress.root, r.ingress.taskCurrentSource)
+	served.Published = func() { r.handoff.Wake() }
 	settingssvc.Attach(area.writer, served)
 	r.settings, r.settingsClaim = area.writer, settingsrpc.Claims()
 	// wire: the owner of the connector key, over that writer.

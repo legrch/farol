@@ -11,6 +11,7 @@ import (
 // Publication is the joined selection metadata. It names no host and no
 // scratch directory: a current read binds those.
 type Publication struct {
+	FullShell, JournalOnly                                          bool
 	Binding                                                         task.Binding
 	ExecutablePath, ExecutableSHA256, SocketPath, ExpectedCodexHome string
 	Protocol, SchemaSHA256, Sandbox, ApprovalPolicy                 string

@@ -171,6 +171,8 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 		want   []string
 	}{
 		"off":           {},
+		"create alone":  {rights: tasklaunch.HandoffRights{Create: true}},
+		"start":         {tasklaunch.HandoffRights{See: true, Create: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create"}, reads...)))},
 		"control alone": {rights: tasklaunch.HandoffRights{Control: true}},
 		"see":           {tasklaunch.HandoffRights{See: true}, reads},
 		"control":       {tasklaunch.HandoffRights{See: true, Control: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)))},
@@ -385,14 +387,19 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 				t.Fatal(err)
 			}
 		}
-		p.approval.Commands = authority.WorkspaceCommands
-		p.approval.Capabilities = append(p.approval.Capabilities, authority.Shell)
-		p.approval.Workspaces[0].ShellVerified = true
+		readRef := &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"}
 		if h.commandsOff {
 			p.approval.Commands = authority.NoCommands
-			p.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
+			p.approval.Generation++
+			p.approval.Workspaces[0].GitHistoryApproved = false
+			p.metadata.ComputerGeneration = "8"
+			p.metadata.VerifiedWorkspaceID, p.metadata.VerifiedComputerGeneration = "", "0"
+			readRef = nil
+		} else {
+			p.approval.Capabilities = append(p.approval.Capabilities, authority.Shell)
+			p.approval.Workspaces[0].ShellVerified = true
 		}
-		if err := publishTaskReadMetadata(t, p, &p.metadata, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"}); err != nil {
+		if err := publishTaskReadMetadata(t, p, &p.metadata, readRef); err != nil {
 			t.Fatal(err)
 		}
 		rights := tasklaunch.HandoffRights{See: true, Control: true}
@@ -462,8 +469,7 @@ func TestTaskHandoffCreateNeedsTheWriteCapabilityOfTheSlot(t *testing.T) {
 	}
 }
 
-// The ordinary launch registers the reads alone even on a write-capable slot.
-func TestOrdinaryHandoffReadsOnly(t *testing.T) {
+func TestOrdinaryHandoffOffersOnlyReads(t *testing.T) {
 	read, err := tasklaunch.Decode(tasklaunch.Flag{Value: "codex", Count: 1}, tasklaunch.Flag{Value: t.TempDir(), Count: 1}, true)
 	if err != nil {
 		t.Fatal(err)

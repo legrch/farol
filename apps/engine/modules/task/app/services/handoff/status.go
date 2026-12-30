@@ -59,13 +59,13 @@ func (call Call) Status(ctx context.Context, q StatusQuery) (*StatusResult, erro
 			// A turn whose work cannot be read is still a turn that ended.
 			out.EvidenceState = EvidenceUnreadable
 			if grant.Control {
-				if read, err := s.d.Lifetime.Evidence(ctx, scope(grant, found.Task.Admission.Binding), found.Task.Reference); err == nil {
+				if read, err := s.d.Lifetime.Evidence(ctx, scope(grant, found.Task.Admission.Binding), found.Task.Reference); err == nil && grant.Authority.Recheck(ctx, grant.Selection.Binding()) == nil {
 					out.Evidence, out.EvidenceState = &read, EvidenceRead
 				}
 			}
 		}
 	}
-	if err := s.disclose(ctx, call.caller, grant); err != nil {
+	if err := s.discloseJournal(ctx, call.caller, grant); err != nil {
 		return nil, err
 	}
 	return out, nil

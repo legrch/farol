@@ -331,7 +331,7 @@ func (a *taskArea) compose(r *nativeRuntime, read tasklaunch.Read) {
 	r.ingress.handoff = r.handoff
 	// Only a launch that may control tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
-	r.measures(read.Handoff.Control, taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
+	r.measures(read.Handoff.Starts(), taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
 }
 
 func (a *taskArea) codexOf() taskCodex {

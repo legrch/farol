@@ -74,6 +74,10 @@ func (p Publication) Names(ctx context.Context, hostID string, binding task.Bind
 // metadata may be republished without replacing a retained Task client; a
 // withdrawn or unknown root cannot.
 func (p Publication) Current(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *publication.Read, error) {
+	return p.current(ctx, hostID, scratch, false)
+}
+
+func (p Publication) current(ctx context.Context, hostID, scratch string, includeJournal bool) (codexclient.AuthoritySnapshot, *publication.Read, error) {
 	var snapshot, none codexclient.AuthoritySnapshot
 	var read *publication.Read
 	// An ended caller or a route that names no read visits nothing.
@@ -82,11 +86,15 @@ func (p Publication) Current(ctx context.Context, hostID, scratch string) (codex
 	}
 	err := p.published.WithCurrent(ctx, func(held publicationct.Current) error {
 		carried := Selected(held.Carried)
+		selected := carried.Codex
+		if includeJournal && carried.Journal != nil && carried.Journal.State == codexclient.AuthorityJournal {
+			selected = carried.Journal
+		}
 		if err := task.Readable(task.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Withdrawing: held.Withdrawing, Published: held.Published,
-			Selected: carried.Codex != nil, Fence: held.Fence, Revision: held.Revision}); err != nil {
+			Selected: selected != nil, Fence: held.Fence, Revision: held.Revision}); err != nil {
 			return err
 		}
-		snapshot, read = *carried.Codex, copied(carried.Read)
+		snapshot, read = *selected, copied(carried.Read)
 		return nil
 	})
 	if errors.Is(err, publicationct.ErrUnavailable) {
