@@ -56,8 +56,8 @@ not widen supported product dependencies to make a fixture pass.
 
 ## Independent Shell qualification
 
-The current record is `NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog-v35`.
-The changed watchdog handshake still needs native qualification by the Lead.
+The current record is `macos-26A434-arm64-engine-watchdog-v35`.
+Its changed watchdog handshake was qualified natively on 30 December 2026.
 The declaration tests below check source consistency only.
 
 `tests/fixtures/shell-qualified-process.go.txt` is an immutable, non-executed

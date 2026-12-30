@@ -861,9 +861,9 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`NOT-QUALIFIED-macos-26A434-arm64-engine-watchdog-v35`. Pending watchdog
-startup now follows cancellation until the ready handoff. Native qualification
-of these inputs by the Lead is pending.
+`macos-26A434-arm64-engine-watchdog-v35`. Pending watchdog
+startup now follows cancellation until the ready handoff. The four commands
+below and `task dev:test:tools` passed for it on 30 December 2026.
 
 **Previous qualification.** The previous record was
 `macos-26A434-arm64-engine-watchdog-v34`, which adds the open input and the
