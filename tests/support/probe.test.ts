@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { taskProbeScript } from "./output";
+import { taskProbeScript } from "./probe";
 
 it("quotes the prompt and the baseline message IDs independently", () => {
   const text = 'line 1\n"quoted"';

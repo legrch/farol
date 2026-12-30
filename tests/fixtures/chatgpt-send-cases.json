@@ -27,7 +27,7 @@
         "dispatches": 1,
         "mayHaveSent": true,
         "result": {
-          "state": "completed",
+          "state": "send_requested",
           "code": null
         }
       }
@@ -57,7 +57,7 @@
         "dispatches": 2,
         "mayHaveSent": true,
         "result": {
-          "state": "completed",
+          "state": "send_requested",
           "code": null
         }
       }
@@ -97,7 +97,7 @@
         "dispatches": 3,
         "mayHaveSent": true,
         "result": {
-          "state": "completed",
+          "state": "send_requested",
           "code": null
         }
       }
@@ -421,7 +421,7 @@
         "dispatches": 2,
         "mayHaveSent": true,
         "result": {
-          "state": "completed",
+          "state": "send_requested",
           "code": null
         }
       }

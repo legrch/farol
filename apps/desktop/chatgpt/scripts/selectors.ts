@@ -27,13 +27,3 @@ export const labelledSignInPattern =
   /^(log in|sign in|sign up|войти|войти в аккаунт|регистрация)$/iu;
 
 export const stopControlSelectorList = stopControlSelectors.join(",");
-export const selectedModelControlPredicate = `((button) => {
-  const label = (button.innerText || "").trim();
-  const aria = button.getAttribute("aria-label");
-  return aria === "Select ChatGPT model" || aria === "Выбрать модель ChatGPT" ||
-    aria === "Thinking effort" || aria === "Reasoning effort" ||
-    aria === "Уровень рассуждения" || aria === "Уровень усилий рассуждения" ||
-    button.getAttribute("data-testid") === "model-switcher-dropdown-button" ||
-    (button.getAttribute("aria-haspopup") === "menu" &&
-      /^(?:(?:Thinking\\s+effort|Reasoning\\s+effort|Уровень\\s+рассуждения|Уровень\\s+усилий\\s+рассуждения)\\s+)?(?:(?:GPT[- ]?)?\\d+(?:\\.\\d+)?\\s+)?(?:Instant|Thinking|Medium|High|Extra High|Pro(?: Standard| Extended)?)$/iu.test(label));
-})`;

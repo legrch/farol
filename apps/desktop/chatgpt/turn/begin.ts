@@ -1,11 +1,10 @@
 import type { WebContents } from "electron";
-import type { InstantProfileRefusal } from "../profile/instant";
 import type {
   ReadinessObserver,
   TaskScriptDispatchGate,
   TaskScriptRunner,
 } from "../observation/observe";
-import { taskDeadline, type TaskProfile } from "./task";
+import { taskDeadline } from "./task";
 import { raceDeadline } from "../../host/deadline";
 import { monotonicClock, monotonicNow } from "../clock";
 import type { ChatGptTaskObserver } from "./observer";
@@ -24,7 +23,6 @@ export type TurnCall = Readonly<{
   prompt: string;
   attachments: readonly StagedChatGptAttachment[];
   observer: ChatGptTaskObserver;
-  profile: TaskProfile;
   appTarget: Readonly<{ name: string }> | undefined;
   // Set by a Cancel that ends this turn before it was sent.
   local: { cancelled: boolean };
@@ -47,9 +45,7 @@ export type TurnRoute = Readonly<{
     homeUrl: string;
     e2eOrigin: string | null;
     requiredAppName?: string;
-    publicOutputProfile?: "message-anchors-v1";
     taskTimeoutMs?: number;
-    taskPollMs?: number;
   }>;
   taskInFlight: () => boolean;
   // Takes the route for a turn, before anything is observed.
@@ -62,6 +58,7 @@ export type TurnRoute = Readonly<{
   leave: (active: ActiveTurn, local: TurnCall["local"]) => void;
   surface: () => ChatGptRouteSurface | null;
   documentGeneration: () => number;
+  awaitingCommit: () => boolean;
   observationGeneration: () => number;
   open: () => Promise<ChatGptOpenResult>;
   observe: () => Promise<ChatGptPageObservation>;
@@ -70,12 +67,6 @@ export type TurnRoute = Readonly<{
     "latest" | "sequence" | "invalidate"
   >;
   runScript: TaskScriptRunner<WebContents>;
-  prepareInstantProfile: (
-    candidate: ChatGptRouteSurface,
-    temporary: boolean,
-    deadline: number,
-    generation: number,
-  ) => Promise<InstantProfileRefusal | null>;
   recordActivity: (running: boolean) => void;
   // Leaves the epoch in the page; nothing waits for it.
   markTurn: (contents: WebContents, epoch: number) => void;
@@ -93,8 +84,6 @@ export type Turn = Readonly<{
   // The observation this turn began. It is compared by `superseded` alone.
   generation: number;
   deadline: number;
-  // The turn asks for a prepared Instant profile.
-  instant: boolean;
   // A Cancel, or a later turn, has ended this one's observation.
   superseded: () => boolean;
   // Called right before an effect on the page, with nothing awaited between.
@@ -102,7 +91,7 @@ export type Turn = Readonly<{
   execute: (
     contents: WebContents,
     script: string,
-    allowNavigationAfter?: boolean | "response",
+    allowNavigationAfter?: boolean,
     gate?: TaskScriptDispatchGate,
   ) => Promise<unknown>;
   observeReadiness: () => Promise<ChatGptPageObservation>;
@@ -130,9 +119,6 @@ export function beginTurn(
     requiredAppName,
     generation,
     deadline,
-    instant:
-      call.profile === "temporary-instant" ||
-      call.profile === "connector-instant",
     superseded,
     throwIfCancelled: () => {
       if (superseded()) throw new Error("CHATGPT_TASK_CANCELLED");

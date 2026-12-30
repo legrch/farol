@@ -27,7 +27,6 @@ vi.mock("../../apps/desktop/chatgpt/scripts", async (original) => ({
   prepareTaskScript: () => "prepare",
   verifyChatGptAppScript: () => "verify",
   activateTaskScript: () => "send",
-  taskProbeScript: () => "probe",
 }));
 
 import { ChatGptRoute } from "../../apps/desktop/chatgpt/route";
@@ -52,25 +51,11 @@ const composed = {
   baselineUserCount: 0,
   baselineMessageIds: [],
 };
-const reply = (text: string, over: object = {}) => ({
-  assistantCount: 1,
-  assistantCharacters: text.length,
-  assistantText: text,
-  userCount: 1,
-  turnUserId: "u",
-  turnAssistantId: "a",
-  busy: false,
-  sendVisible: true,
-  signInVisible: false,
-  errorVisible: false,
-  ...over,
-});
-const correlated = { turnUserId: "u", turnAssistantId: "a" };
 
 // The n-th time a script reaches the page (from 1) it gets this answer.
 type Page = Partial<
   Record<
-    "readiness" | "activity" | "bind" | "prepare" | "verify" | "send" | "probe",
+    "readiness" | "activity" | "bind" | "prepare" | "verify" | "send",
     (n: number) => unknown
   >
 >;
@@ -89,7 +74,6 @@ function pageRoute(
     prepare: () => composed,
     verify: () => ({ state: "bound" }),
     send: () => ({ activated: true }),
-    probe: () => reply("Done"),
     ...page,
   };
   const route = new ChatGptRoute({
@@ -97,7 +81,6 @@ function pageRoute(
     initialUrl: HOME,
     e2eOrigin: null,
     parent: () => null,
-    taskPollMs: 1,
     taskTimeoutMs: 2_000,
     ...options,
   });
@@ -116,14 +99,9 @@ function pageRoute(
       },
     },
   });
-  Reflect.set(route, "prepareTemporaryInstantProfile", async () => {
-    trace.push("profile");
-    return null;
-  });
   return {
     route,
     trace,
-    moveTo: (next: string) => (url = next),
     sends: () => trace.filter((step) => step === "send").length,
     dispatched: (): boolean | undefined =>
       Reflect.get(Reflect.get(route, "turns"), "activeTurn")?.dispatched,
@@ -146,10 +124,7 @@ describe("the order of one turn", () => {
       h.trace.push("upload");
       return { status: "uploaded" };
     });
-    const h = pageRoute(
-      { probe: (n) => reply(n === 1 ? "Do" : "Done") },
-      { requiredAppName: APP.name },
-    );
+    const h = pageRoute({}, { requiredAppName: APP.name });
     // A write that takes a while: whatever follows it comes after its end.
     const written = (name: string) => async () => {
       h.trace.push(`${name}(`);
@@ -162,11 +137,8 @@ describe("the order of one turn", () => {
         h.trace.push("beforeSend");
         return true;
       },
-      onSendAcknowledged: written("acknowledged"),
-      onCorrelation: written("correlation"),
-      onTextDelta: written("delta"),
     });
-    expect(result.state).toBe("completed");
+    expect(result.state).toBe("send_requested");
     expect(h.trace).toEqual([
       "readiness",
       "activity",
@@ -177,44 +149,6 @@ describe("the order of one turn", () => {
       "verify",
       "beforeSend",
       "send",
-      ...["acknowledged(", ")acknowledged"],
-      "probe",
-      // The user's turn, then the answer beside it.
-      ...["correlation(", ")correlation", "correlation(", ")correlation"],
-      ...["delta(", ")delta"],
-      "probe",
-      ...["delta(", ")delta"],
-      ...["probe", "probe", "probe"],
-    ]);
-  });
-
-  it("reads readiness again after a prepared profile", async () => {
-    const h = pageRoute();
-    const result = await h.route.runReadonlyTask(
-      "hello",
-      [],
-      {
-        onDispatchIntent: () => void h.trace.push("intent"),
-        beforeSend: () => h.trace.push("beforeSend") > 0,
-        onSendAcknowledged: () => void h.trace.push("acknowledged"),
-      },
-      "connector-instant",
-      APP,
-    );
-    expect(result.state).toBe("completed");
-    expect(h.trace.slice(0, 12)).toEqual([
-      "readiness",
-      "activity",
-      "profile",
-      "readiness",
-      "activity",
-      "bind",
-      "prepare",
-      "intent",
-      "verify",
-      "beforeSend",
-      "send",
-      "acknowledged",
     ]);
   });
 
@@ -224,7 +158,6 @@ describe("the order of one turn", () => {
       "farol test",
       [],
       { ping: true },
-      "ordinary",
       APP,
     );
     expect(result).toMatchObject({ state: "send_requested" });
@@ -249,7 +182,6 @@ describe("the stretch before the Send script leaves", () => {
           return true;
         },
       },
-      "connector-instant",
       APP,
     );
     expect(seen).toEqual([[1, true]]);
@@ -257,32 +189,25 @@ describe("the stretch before the Send script leaves", () => {
 
   // A Cancel in every microtask of a turn, one turn for each: wherever it
   // lands, a turn it found unsent never reaches the page again.
-  it.each([
-    ["an ordinary turn", "ordinary", {}],
-    ["a connector turn", "connector-instant", {}],
-  ] as const)("cancels %s at any microtask", async (_name, profile, extra) => {
+  it("cancels an ordinary turn at any microtask", async () => {
     upload.mockImplementation(async (_contents, _files, { cancelled }) => {
       await Promise.resolve();
       if (cancelled())
         return { status: "failed", code: "CHATGPT_ATTACHMENT_UPLOAD_FAILED" };
       return { status: "uploaded" };
     });
-    // The page's readiness is only read, and the profile stubbed here fences
-    // its own steps: neither is an effect of this turn.
     // The intent spends the owner's permit, so it counts as an effect.
     const steps = ["activity", "bind", "prepare", "intent", "verify", "send"];
     const reached = new Set<number>();
     let after = 0;
     for (let at = 0; at < 200 && after < 5; at += 1) {
-      const h = pageRoute({ probe: () => reply("", { busy: true }) });
+      const h = pageRoute({});
       const settled = h.route.runReadonlyTask(
         "hello",
-        profile === "ordinary" ? [attachment] : [],
+        [attachment],
         {
-          ...extra,
           onDispatchIntent: async () => void h.trace.push("intent"),
         },
-        profile,
         APP,
       );
       for (let tick = 0; tick < at; tick += 1) await Promise.resolve();
@@ -383,7 +308,7 @@ describe("the stretch before the Send script leaves", () => {
         },
       });
       await expect(settled).resolves.toMatchObject({
-        state: send ? "completed" : "failed_before_submit",
+        state: send ? "send_requested" : "failed_before_submit",
       });
       const bind = vi.fn(async (script: string) =>
         script.includes("activated")
@@ -410,7 +335,7 @@ describe("the stretch before the Send script leaves", () => {
     let held = 0;
     for (let at = 0; at < 200 && after < 3; at += 1) {
       const h = pageRoute();
-      const settled = h.route.runReadonlyTask("hello", [], {}, "ordinary", APP);
+      const settled = h.route.runReadonlyTask("hello", [], {}, APP);
       for (let tick = 0; tick < at; tick += 1) await Promise.resolve();
       const release = h.route.holdSend(h.route.pageTurnEpoch());
       const sent = h.sends();
@@ -419,7 +344,7 @@ describe("the stretch before the Send script leaves", () => {
       if (sent) after += 1;
       else held += 1;
       release();
-      await expect(settled).resolves.toMatchObject({ state: "completed" });
+      await expect(settled).resolves.toMatchObject({ state: "send_requested" });
       expect(h.sends(), `microtask ${at}`).toBe(1);
     }
     expect(after).toBe(3);
@@ -449,9 +374,6 @@ describe("a throw in each phase", () => {
   const refused = {
     state: "failed_before_submit",
     code: "CHATGPT_SUBMIT_UNAVAILABLE",
-    deltaCount: 0,
-    observedCharacters: 0,
-    outputText: "",
   };
   const unknown = {
     ...refused,
@@ -468,26 +390,6 @@ describe("a throw in each phase", () => {
       { send: thrown("ChatGPT task document unavailable") },
       {},
       { ...unknown, code: "CHATGPT_TASK_PAGE_LOST" },
-    ],
-    ["the acknowledgement", {}, { onSendAcknowledged: thrown("x") }, unknown],
-    ["the first probe", { probe: thrown("x") }, {}, unknown],
-    [
-      "the first correlation",
-      {},
-      { onCorrelation: thrown("x") },
-      { ...unknown, turnUserId: "u", turnAssistantId: null },
-    ],
-    [
-      "a text delta",
-      {},
-      { onTextDelta: thrown("x") },
-      {
-        ...unknown,
-        deltaCount: 1,
-        observedCharacters: 4,
-        outputText: "Done",
-        ...correlated,
-      },
     ],
   ];
   it.each(cases)("of %s", async (_name, page, observer, expected) => {
@@ -519,13 +421,14 @@ describe("a throw in each phase", () => {
   it("ends only what is its own", async () => {
     const other = { epoch: 99, dispatched: false };
     const local = { cancelled: false };
-    const h = pageRoute();
-    await h.route.runReadonlyTask("hello", [], {
-      onSendAcknowledged: () => {
+    const h = pageRoute({
+      send: () => {
         Reflect.set(Reflect.get(h.route, "turns"), "activeTurn", other);
         Reflect.set(Reflect.get(h.route, "turns"), "activeTurnLocal", local);
+        return { activated: true };
       },
     });
+    await h.route.runReadonlyTask("hello");
     expect(Reflect.get(Reflect.get(h.route, "turns"), "activeTurn")).toBe(
       other,
     );
@@ -537,8 +440,6 @@ describe("a throw in each phase", () => {
 });
 
 describe("the shape of each result", () => {
-  const nothing = { deltaCount: 0, observedCharacters: 0 };
-
   it("has no text where the call itself, or the composer, was refused", async () => {
     const call = pageRoute();
     await expect(
@@ -546,7 +447,6 @@ describe("the shape of each result", () => {
     ).resolves.toStrictEqual({
       state: "failed_before_submit",
       code: "CHATGPT_SUBMIT_UNAVAILABLE",
-      ...nothing,
     });
     expect(call.trace).toEqual([]);
     for (const answer of [null, { ...composed, ready: false }]) {
@@ -554,16 +454,15 @@ describe("the shape of each result", () => {
       await expect(h.route.runReadonlyTask("hello")).resolves.toStrictEqual({
         state: "failed_before_submit",
         code: "CHATGPT_COMPOSER_UNAVAILABLE",
-        ...nothing,
       });
     }
   });
 
-  it("has an empty text for every other refusal", async () => {
-    const empty = { state: "failed_before_submit", ...nothing, outputText: "" };
+  it("reports each refusal with its code", async () => {
+    const empty = { state: "failed_before_submit" };
     const target = pageRoute();
     await expect(
-      target.route.runReadonlyTask("hello", [], {}, "ordinary", { name: "/" }),
+      target.route.runReadonlyTask("hello", [], {}, { name: "/" }),
     ).resolves.toStrictEqual({ ...empty, code: "CHATGPT_APP_TARGET_INVALID" });
     const busy = pageRoute();
     Reflect.set(busy.route, "taskInFlight", true);
@@ -590,65 +489,10 @@ describe("the shape of each result", () => {
   it("has no text for a Ping", async () => {
     const h = pageRoute();
     await expect(
-      h.route.runReadonlyTask("hello", [], { ping: true }, "ordinary", APP),
+      h.route.runReadonlyTask("hello", [], { ping: true }, APP),
     ).resolves.toStrictEqual({
       state: "send_requested",
       code: null,
-      ...nothing,
-    });
-  });
-
-  it("names the turn it saw, and the conversation once completed", async () => {
-    const h = pageRoute({
-      probe: () => {
-        h.moveTo("https://chatgpt.com/c/abcdefgh-1234");
-        return reply("Done");
-      },
-    });
-    await expect(h.route.runReadonlyTask("hello")).resolves.toStrictEqual({
-      state: "completed",
-      code: null,
-      deltaCount: 1,
-      observedCharacters: 4,
-      outputText: "Done",
-      ...correlated,
-      conversationUrl: "https://chatgpt.com/c/abcdefgh-1234",
-    });
-  });
-
-  it("names no turn for a Send whose answer cannot be read, nor for a text that was rewritten", async () => {
-    const unread = pageRoute({ send: () => ({}) });
-    await expect(unread.route.runReadonlyTask("hello")).resolves.toStrictEqual({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_ERROR",
-      ...nothing,
-      outputText: "",
-    });
-    const rewritten = pageRoute({
-      probe: (n) => reply(n === 1 ? "Done" : "Other"),
-    });
-    await expect(
-      rewritten.route.runReadonlyTask("hello"),
-    ).resolves.toStrictEqual({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_OUTPUT_CHANGED",
-      deltaCount: 1,
-      observedCharacters: 4,
-      outputText: "Done",
-    });
-  });
-
-  it("names the turn where the answer changed its author", async () => {
-    const h = pageRoute({
-      probe: (n) => reply("Done", n === 1 ? {} : { turnAssistantId: "b" }),
-    });
-    await expect(h.route.runReadonlyTask("hello")).resolves.toStrictEqual({
-      state: "outcome_unknown",
-      code: "CHATGPT_TASK_OUTPUT_CHANGED",
-      deltaCount: 1,
-      observedCharacters: 4,
-      outputText: "Done",
-      ...correlated,
     });
   });
 });

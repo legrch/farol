@@ -1,15 +1,15 @@
-import { publicMarkdownBlock } from "../public/markdown";
+import { publicMarkdownBlock } from "../../apps/desktop/chatgpt/scripts/public/markdown";
 import {
   readPublicAssistantMessages,
   publicContentVisible,
-} from "../public/turn";
+} from "../../apps/desktop/chatgpt/scripts/public/turn";
 import {
   labelledSignInPattern,
   sendControlSelectors,
   stopControlSelectors,
-} from "../selectors";
+} from "../../apps/desktop/chatgpt/scripts/selectors";
 
-export const chatGptUsageLimitPattern =
+const chatGptUsageLimitPattern =
   /(?:usage|message|rate)\s+limit|limit\s+(?:has\s+been\s+)?reached|reached\s+(?:your|the)\s+(?:usage|message|rate)?\s*limit|too\s+many\s+requests/iu;
 
 export function taskProbeScript(

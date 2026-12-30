@@ -40,7 +40,7 @@ function turnsOf(open: () => Promise<unknown>, ports: object = {}) {
       prompt: "hello",
       attachments: [],
       observer: {},
-      profile: "ordinary",
+
       appTarget: undefined,
     });
   return { turns, run, vacate };
@@ -90,7 +90,7 @@ it("reports a manual cancellation while the preparation probe is pending", async
         ping: true,
         onDispatchIntent,
       },
-      profile: "ordinary",
+
       appTarget: { name: "Farol" },
     });
   const pending = run();
@@ -100,8 +100,6 @@ it("reports a manual cancellation while the preparation probe is pending", async
   await expect(pending).resolves.toMatchObject({
     state: "failed_before_submit",
     code: "CHATGPT_TASK_CANCELLED",
-    deltaCount: 0,
-    observedCharacters: 0,
   });
   expect(onDispatchIntent).not.toHaveBeenCalled();
   await cancelled;

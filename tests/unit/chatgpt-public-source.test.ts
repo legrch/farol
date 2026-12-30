@@ -1,7 +1,7 @@
 import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("electron", () => ({ BrowserWindow: class {}, session: {} }));
-import { taskProbeScript } from "../../apps/desktop/chatgpt/scripts";
+import { taskProbeScript } from "../support/probe";
 import { ChatGptPublicTurn } from "../../apps/desktop/chatgpt/scripts/public/turn";
 import { publicMarkdownBlock } from "../../apps/desktop/chatgpt/scripts/public/markdown";
 import { readPublicAssistantMessages } from "../../apps/desktop/chatgpt/scripts/public/turn";

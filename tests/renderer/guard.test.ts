@@ -64,9 +64,7 @@ it("does not send if an attachment appears after preparation", () => {
     value: { length: 1 },
   });
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ draftPresent: true });
   expect(click).not.toHaveBeenCalled();
 });
@@ -75,18 +73,14 @@ it("does not send a changed composer or visible attachment preview", () => {
   const { text, click } = composer();
   text.value = "other draft";
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ draftPresent: true });
   text.value = "check";
   const preview = document.createElement("div");
   preview.dataset.testid = "attachment-preview";
   document.querySelector("form")!.append(preview);
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ draftPresent: true });
   expect(click).not.toHaveBeenCalled();
 });
@@ -95,9 +89,7 @@ it("sends only the unchanged manual prompt with a recognized empty composer", ()
   const { text, click } = composer();
   text.value = "check";
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ activated: true });
   expect(click).toHaveBeenCalledOnce();
 });
@@ -115,18 +107,14 @@ it("accepts a Russian composer scaffold while keeping the draft and attachment f
   const click = vi.spyOn(send, "click");
   text.value = "check";
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ activated: true });
   expect(click).toHaveBeenCalledOnce();
   const preview = document.createElement("div");
   preview.setAttribute("aria-label", "Удалить вложение");
   document.querySelector("form")!.append(preview);
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ draftPresent: true });
   expect(click).toHaveBeenCalledOnce();
 });
@@ -140,9 +128,7 @@ it("sends beside a control it does not know and without a file input", () => {
   control.setAttribute("aria-label", "Unknown control");
   document.querySelector("form")!.append(control);
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ activated: true });
   expect(click).toHaveBeenCalledOnce();
 });
@@ -154,18 +140,14 @@ it("refuses an ambiguous composer or a Send button owned by another form", () =>
   second.dataset.testid = "prompt-textarea";
   document.body.append(second);
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ draftPresent: true });
   second.remove();
   const other = document.createElement("form");
   document.body.append(other);
   other.append(send);
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ draftPresent: true });
   expect(click).not.toHaveBeenCalled();
 });
@@ -181,9 +163,7 @@ it("accepts the exact prompt beside the selected inline app link", () => {
     "click",
   );
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ activated: true });
   expect(click).toHaveBeenCalledOnce();
 });
@@ -192,9 +172,7 @@ it("refuses changed whitespace in a prepared prompt", () => {
   const { text, click } = composer();
   text.value = " check";
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ draftPresent: true });
   expect(click).not.toHaveBeenCalled();
 });
@@ -228,9 +206,7 @@ it("binds, prepares and sends with four empty form-associated pickers", async ()
   ).toMatchObject({ ready: true });
   expect(text.value).toBe("check");
   expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
+    window.eval(activateTaskScript(location.href, "Farol", "check")),
   ).toEqual({ activated: true });
   expect(click).toHaveBeenCalledOnce();
 });
@@ -255,9 +231,7 @@ it.each([0, 1, 2, 3])(
     expect(text.value).toBe("");
     text.value = "check";
     expect(
-      window.eval(
-        activateTaskScript(location.href, "Farol", false, false, "check"),
-      ),
+      window.eval(activateTaskScript(location.href, "Farol", "check")),
     ).toEqual({ draftPresent: true });
     expect(click).not.toHaveBeenCalled();
   },
@@ -300,13 +274,7 @@ it("prepares the exact prompt after a selected chip scaffold and sends its uncha
   });
   expect(
     window.eval(
-      activateTaskScript(
-        location.href,
-        "Farol",
-        false,
-        false,
-        prepared.preparedComposerText,
-      ),
+      activateTaskScript(location.href, "Farol", prepared.preparedComposerText),
     ),
   ).toEqual({ activated: true });
   expect(click).toHaveBeenCalledOnce();
@@ -333,9 +301,7 @@ it.each([0, 1, 2, 3])(
       ),
     ).toEqual({ draftPresent: true });
     expect(
-      window.eval(
-        activateTaskScript(location.href, "Farol", false, false, "\n check"),
-      ),
+      window.eval(activateTaskScript(location.href, "Farol", "\n check")),
     ).toEqual({ draftPresent: true });
     expect(insert).not.toHaveBeenCalled();
     expect(click).not.toHaveBeenCalled();
@@ -359,26 +325,14 @@ it("refuses owner text before preparation and exact changes after preparation", 
   editor.append(" ");
   expect(
     window.eval(
-      activateTaskScript(
-        location.href,
-        "Farol",
-        false,
-        false,
-        prepared.preparedComposerText,
-      ),
+      activateTaskScript(location.href, "Farol", prepared.preparedComposerText),
     ),
   ).toEqual({ draftPresent: true });
   editor.lastChild!.remove();
   editor.append("owner edit");
   expect(
     window.eval(
-      activateTaskScript(
-        location.href,
-        "Farol",
-        false,
-        false,
-        prepared.preparedComposerText,
-      ),
+      activateTaskScript(location.href, "Farol", prepared.preparedComposerText),
     ),
   ).toEqual({ draftPresent: true });
   expect(click).not.toHaveBeenCalled();
@@ -413,13 +367,7 @@ it("preserves the exact scaffold around an inline plugin link", () => {
   });
   expect(
     window.eval(
-      activateTaskScript(
-        location.href,
-        "Farol",
-        false,
-        false,
-        prepared.preparedComposerText,
-      ),
+      activateTaskScript(location.href, "Farol", prepared.preparedComposerText),
     ),
   ).toEqual({ activated: true });
   expect(click).toHaveBeenCalledOnce();
@@ -469,13 +417,7 @@ it("accepts the known Expand control appearing when the native editor receives a
   });
   expect(
     window.eval(
-      activateTaskScript(
-        location.href,
-        "Farol",
-        false,
-        false,
-        prepared.preparedComposerText,
-      ),
+      activateTaskScript(location.href, "Farol", prepared.preparedComposerText),
     ),
   ).toEqual({ activated: true });
   expect(click).toHaveBeenCalledOnce();

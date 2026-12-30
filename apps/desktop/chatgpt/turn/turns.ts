@@ -29,13 +29,7 @@ export type RouteTurnsPorts = Readonly<{
 }> &
   Pick<
     TurnRoute,
-    | "taskInFlight"
-    | "occupy"
-    | "open"
-    | "observe"
-    | "readiness"
-    | "runScript"
-    | "prepareInstantProfile"
+    "taskInFlight" | "occupy" | "open" | "observe" | "readiness" | "runScript"
   >;
 
 /**
@@ -162,6 +156,7 @@ export class RouteTurns {
       },
       surface: live.surface,
       documentGeneration: live.documentGeneration,
+      awaitingCommit: live.awaitingCommit,
       observationGeneration: () => this.taskObservationGeneration,
       recordActivity: ports.activity.record,
       markTurn: (contents, epoch) => this.markTurn(contents, epoch),

@@ -13,22 +13,7 @@ export {
 } from "./scripts/page/cancel";
 export { composerHoldsContentProbe } from "./scripts/page/draft";
 export { installManualAppGateScript } from "./scripts/page/gate";
-export {
-  chatGptUsageLimitPattern,
-  taskProbeScript,
-} from "./scripts/page/output";
 export { activityProbe, readinessProbe } from "./scripts/page/probes";
-export {
-  chatgptTemporaryToggleLabels,
-  dismissInstantPowerPickerScript,
-  focusInstantPowerSliderScript,
-  instantModelLabelPattern,
-  lowerInstantPowerSliderScript,
-  openInstantPowerPickerScript,
-  openTemporaryPersonalizationScript,
-  selectTemporaryPersonalizationScript,
-  temporaryInstantProfileProbe,
-} from "./scripts/page/profile";
 export { collapseChatGptSidebarScript } from "./scripts/page/sidebar";
 export {
   SIGN_IN_RETURN_SENTINEL,

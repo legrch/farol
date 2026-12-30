@@ -938,7 +938,7 @@ try {
       import fs from 'node:fs';
       import path from 'node:path';
       import { createHash } from 'node:crypto';
-      import { taskProbeScript } from './apps/desktop/chatgpt/scripts.ts';
+      import { taskProbeScript } from './tests/support/probe.ts';
       import { publicMarkdownBlock } from './apps/desktop/chatgpt/scripts/public/markdown.ts';
       import { publicContentVisible, ChatGptPublicTurn } from './apps/desktop/chatgpt/scripts/public/turn.ts';
       import { physicalComposerDraft } from './apps/desktop/chatgpt/scripts/physical/page.ts';

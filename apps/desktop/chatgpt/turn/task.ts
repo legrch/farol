@@ -18,9 +18,6 @@ import type {
 // the page's own in-page refusal (which touched nothing) takes the phase back.
 // Nothing here retries, and nothing turns an unknown outcome into a known one.
 
-export type TaskProfile =
-  "ordinary" | "temporary-instant" | "connector-instant";
-
 export type SubmissionPhase =
   "not_attempted" | "awaiting_acknowledgement" | "submitted";
 
@@ -42,9 +39,6 @@ export function newOrdinaryChat(url: string, homeUrl: string): boolean {
 }
 export const DEFAULT_TASK_TIMEOUT_MS = 180_000;
 export const SUBMIT_WINDOW_MS = 5_000;
-export const DEFAULT_TASK_POLL_MS = 250;
-// A reply is complete only after this many consecutive stable polls.
-export const STABLE_POLLS_REQUIRED = 3;
 
 // A Ping ends at the click acknowledgement, so it gets a short budget; every
 // other task, and every observation, gets the configured one.
@@ -64,20 +58,7 @@ export function remainingMs(deadline: number, now: number): number {
   return Math.max(0, Math.ceil(deadline - now));
 }
 
-// One poll's wait for a probe: never longer than a poll, never past the
-// deadline.
-export function probeWaitMs(
-  pollMs: number,
-  deadline: number,
-  now: number,
-): number {
-  return Math.min(pollMs, remainingMs(deadline, now));
-}
-
-// The call shape ---------------------------------------------------------------
-
 export type TaskCallFacts = Readonly<{
-  profile: TaskProfile;
   hasAppTarget: boolean;
   attachmentCount: number;
   ping: boolean;
@@ -138,18 +119,6 @@ export function readinessRefusal(
   return state === "signed_out"
     ? { state: "not_authenticated", code: "CHATGPT_SIGN_IN_REQUIRED" }
     : { state: "failed_before_submit", code: "CHATGPT_UI_UNRECOGNIZED" };
-}
-
-// A connector profile never reports a missing temporary chat as such: the
-// check reads it as an interface it does not recognize.
-export function instantProfileFailureCode<Code extends string>(
-  profile: TaskProfile,
-  failure: Code,
-): Code | "CHATGPT_UI_UNRECOGNIZED" {
-  return profile === "connector-instant" &&
-    failure === "CHATGPT_TEMPORARY_CHAT_REQUIRED"
-    ? "CHATGPT_UI_UNRECOGNIZED"
-    : failure;
 }
 
 // The app binding ---------------------------------------------------------------
@@ -232,7 +201,6 @@ type ActivationDecision =
       code:
         | "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT"
         | "CHATGPT_APP_SELECTION_LOST"
-        | "CHATGPT_INSTANT_MODEL_REQUIRED"
         | "CHATGPT_COMPOSER_DRAFT_PRESENT";
     }>
   | Readonly<{ kind: "activated" }>
@@ -244,8 +212,6 @@ export function activationDecision(activated: Activated): ActivationDecision {
     return { kind: "refused", code: "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT" };
   if ("appSelectionLost" in activated)
     return { kind: "refused", code: "CHATGPT_APP_SELECTION_LOST" };
-  if ("profileLost" in activated)
-    return { kind: "refused", code: "CHATGPT_INSTANT_MODEL_REQUIRED" };
   if ("draftPresent" in activated)
     return { kind: "refused", code: "CHATGPT_COMPOSER_DRAFT_PRESENT" };
   return activated.activated
@@ -303,156 +269,4 @@ export function taskThrowOutcome(
       ? "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT"
       : "CHATGPT_SUBMIT_UNAVAILABLE",
   };
-}
-
-// The conversation a submission owns -----------------------------------------------
-
-// A submission made from the home page is allowed exactly one transition, to
-// the conversation it creates. Once pinned, any other conversation, or the home
-// page again, is a page this submission does not own.
-export function pinnedConversationAfter(
-  pinned: string | null,
-  current: string | null,
-): Readonly<{ lost: true }> | Readonly<{ lost: false; pinned: string | null }> {
-  if (pinned === null) return { lost: false, pinned: current };
-  if (current !== pinned) return { lost: true };
-  return { lost: false, pinned };
-}
-
-// The one allowed transition: from no conversation to the one an allowed
-// ChatGPT page now shows.
-export function conversationCreatedBySubmission(
-  pinned: string | null,
-  created: string | null,
-  pageAllowed: boolean,
-): boolean {
-  return pinned === null && created !== null && pageAllowed;
-}
-
-// A page that changed address across an await, other than by creating its
-// conversation, is a page the submission lost.
-export function pageLostAcrossAwait(
-  before: string,
-  after: string,
-  createdConversation: boolean,
-): boolean {
-  return after !== before && !createdConversation;
-}
-
-// What a probe says -------------------------------------------------------------------
-
-type ProbeSignals = Readonly<{
-  signInVisible: boolean;
-  errorVisible: boolean;
-  errorKind: "none" | "usage_limited" | "generic";
-}>;
-
-// A visible sign-in or error ends a submitted task as unknown: the send may
-// already have been accepted.
-export function submittedProbeFailureCode(
-  probe: ProbeSignals,
-):
-  | "CHATGPT_TASK_PAGE_LOST"
-  | "CHATGPT_USAGE_LIMITED"
-  | "CHATGPT_TASK_ERROR"
-  | null {
-  if (!probe.signInVisible && !probe.errorVisible) return null;
-  if (probe.signInVisible) return "CHATGPT_TASK_PAGE_LOST";
-  return probe.errorKind === "usage_limited"
-    ? "CHATGPT_USAGE_LIMITED"
-    : "CHATGPT_TASK_ERROR";
-}
-
-type CorrelationStep =
-  | Readonly<{ kind: "none" | "keep" | "changed" }>
-  | Readonly<{ kind: "adopt"; id: string; userId: string }>;
-
-// The first sight of the user's turn is adopted; afterwards another user turn
-// is a changed output.
-export function userCorrelation(
-  probeUserId: string | null,
-  correlatedUserId: string | null,
-): CorrelationStep {
-  if (probeUserId === null) return { kind: "none" };
-  if (correlatedUserId === null)
-    return { kind: "adopt", id: probeUserId, userId: probeUserId };
-  return { kind: probeUserId === correlatedUserId ? "keep" : "changed" };
-}
-
-// An assistant turn counts only beside the user turn already correlated, and,
-// once adopted, never changes.
-export function assistantCorrelation(
-  probeUserId: string | null,
-  probeAssistantId: string | null,
-  correlatedUserId: string | null,
-  correlatedAssistantId: string | null,
-): CorrelationStep {
-  if (probeAssistantId === null) return { kind: "none" };
-  if (probeUserId === null || probeUserId !== correlatedUserId)
-    return { kind: "changed" };
-  if (correlatedAssistantId === null)
-    return { kind: "adopt", id: probeAssistantId, userId: probeUserId };
-  return {
-    kind: probeAssistantId === correlatedAssistantId ? "keep" : "changed",
-  };
-}
-
-// The reply text --------------------------------------------------------------------
-
-type TextGrowth =
-  // The page shows what is already recorded.
-  | "unchanged"
-  // The page shows less than is recorded: a transient shorter read.
-  | "regressed"
-  // The page shows text that is no extension of what is recorded.
-  | "diverged"
-  | "grew";
-
-export function textGrowth(observed: string, shown: string): TextGrowth {
-  if (shown === observed) return "unchanged";
-  if (observed.startsWith(shown)) return "regressed";
-  if (!shown.startsWith(observed)) return "diverged";
-  return "grew";
-}
-
-// Semantic output: each answer item joins the answer with a blank line.
-export function appendAnswerItem(answer: string, text: string): string {
-  return `${answer}${answer ? "\n\n" : ""}${text}`;
-}
-
-export function nextStablePolls(
-  facts: Readonly<{
-    grew: boolean;
-    correlated: boolean;
-    observedCharacters: number;
-    busy: boolean;
-    sendVisible: boolean;
-    stablePolls: number;
-  }>,
-): number {
-  if (facts.grew) return 0;
-  return facts.correlated &&
-    facts.observedCharacters > 0 &&
-    !facts.busy &&
-    facts.sendVisible
-    ? facts.stablePolls + 1
-    : 0;
-}
-
-export function textTurnCompleted(
-  facts: Readonly<{
-    accepted: boolean;
-    correlated: boolean;
-    observedCharacters: number;
-    sendVisible: boolean;
-    stablePolls: number;
-  }>,
-): boolean {
-  return (
-    facts.accepted &&
-    facts.correlated &&
-    facts.observedCharacters > 0 &&
-    facts.sendVisible &&
-    facts.stablePolls >= STABLE_POLLS_REQUIRED
-  );
 }

@@ -1,36 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_TASK_POLL_MS,
   DEFAULT_TASK_TIMEOUT_MS,
   PING_BUDGET_MS,
-  STABLE_POLLS_REQUIRED,
   SUBMIT_WINDOW_MS,
   activationDecision,
   appBindingRefusal,
   appVerificationRefusal,
-  appendAnswerItem,
-  assistantCorrelation,
-  conversationCreatedBySubmission,
   initialReadinessRefusal,
-  instantProfileFailureCode,
   isTaskDocumentUnavailable,
   isValidAppTargetName,
-  nextStablePolls,
-  pageLostAcrossAwait,
-  pinnedConversationAfter,
   preparedTaskDecision,
-  probeWaitMs,
   readinessRefusal,
   remainingMs,
   submissionMayHaveOccurred,
-  submittedProbeFailureCode,
   taskCallRefusal,
   taskDeadline,
   taskInProgressRefusal,
   taskThrowOutcome,
-  textGrowth,
-  textTurnCompleted,
-  userCorrelation,
   type SubmissionPhase,
   type TaskCallFacts,
 } from "./task";
@@ -40,8 +26,6 @@ describe("budgets", () => {
     expect(PING_BUDGET_MS).toBe(15_000);
     expect(DEFAULT_TASK_TIMEOUT_MS).toBe(180_000);
     expect(SUBMIT_WINDOW_MS).toBe(5_000);
-    expect(DEFAULT_TASK_POLL_MS).toBe(250);
-    expect(STABLE_POLLS_REQUIRED).toBe(3);
   });
 
   it.each([
@@ -70,30 +54,16 @@ describe("budgets", () => {
     expect(remainingMs(100, 0.4)).toBe(100);
     expect(remainingMs(100, 99.9)).toBe(1);
     expect(remainingMs(100, 100.4)).toBe(0);
-    expect(probeWaitMs(250, 100, 0.4)).toBe(100);
-  });
-
-  it.each([
-    [250, 1_000, 0, 250],
-    [250, 100, 0, 100],
-    [250, 100, 100, 0],
-    [250, 100, 200, 0],
-    [250, 1_000, 750, 250],
-    [250, 1_000, 751, 249],
-  ])("probeWaitMs(poll=%i, deadline=%i, now=%i) is %i", (p, d, n, out) => {
-    expect(probeWaitMs(p, d, n)).toBe(out);
   });
 });
 
 describe("taskCallRefusal", () => {
   const ping: TaskCallFacts = {
-    profile: "ordinary",
     hasAppTarget: true,
     attachmentCount: 0,
     ping: true,
   };
   const ordinary: TaskCallFacts = {
-    profile: "ordinary",
     hasAppTarget: false,
     attachmentCount: 2,
     ping: false,
@@ -198,30 +168,6 @@ describe("readiness", () => {
   ] as const)("readinessRefusal(%s) is %s / %s", (observed, state, code) => {
     expect(readinessRefusal(observed)).toEqual({ state, code });
   });
-
-  it("reads a missing temporary chat as unrecognized only for the connector profile", () => {
-    expect(
-      instantProfileFailureCode(
-        "connector-instant",
-        "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-      ),
-    ).toBe("CHATGPT_UI_UNRECOGNIZED");
-    expect(
-      instantProfileFailureCode(
-        "temporary-instant",
-        "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-      ),
-    ).toBe("CHATGPT_TEMPORARY_CHAT_REQUIRED");
-    expect(
-      instantProfileFailureCode("ordinary", "CHATGPT_TEMPORARY_CHAT_REQUIRED"),
-    ).toBe("CHATGPT_TEMPORARY_CHAT_REQUIRED");
-    expect(
-      instantProfileFailureCode(
-        "connector-instant",
-        "CHATGPT_INSTANT_MODEL_REQUIRED",
-      ),
-    ).toBe("CHATGPT_INSTANT_MODEL_REQUIRED");
-  });
 });
 
 describe("app binding", () => {
@@ -321,7 +267,6 @@ describe("the Send click", () => {
   it.each([
     [{ navigated: true as const }, "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT"],
     [{ appSelectionLost: true as const }, "CHATGPT_APP_SELECTION_LOST"],
-    [{ profileLost: true as const }, "CHATGPT_INSTANT_MODEL_REQUIRED"],
     [{ draftPresent: true as const }, "CHATGPT_COMPOSER_DRAFT_PRESENT"],
   ])("an in-page refusal %j refuses as %s", (activated, code) => {
     expect(activationDecision(activated)).toEqual({ kind: "refused", code });
@@ -431,188 +376,5 @@ describe("a throw never undoes a send", () => {
     [null, false],
   ])("isTaskDocumentUnavailable(%j) is %s", (error, out) => {
     expect(isTaskDocumentUnavailable(error)).toBe(out);
-  });
-});
-
-describe("the conversation a submission owns", () => {
-  const a = "https://chatgpt.com/c/a";
-  const b = "https://chatgpt.com/c/b";
-
-  it.each([
-    [null, null, false, null],
-    [null, a, false, a],
-    [a, a, false, a],
-    [a, b, true, null],
-    [a, null, true, null],
-  ])("pinnedConversationAfter(%s, %s)", (pinned, current, lost, nextPinned) => {
-    const outcome = pinnedConversationAfter(pinned, current);
-    expect(outcome.lost).toBe(lost);
-    if (!outcome.lost) expect(outcome.pinned).toBe(nextPinned);
-  });
-
-  it.each([
-    [null, a, true, true],
-    [null, a, false, false],
-    [null, null, true, false],
-    [a, a, true, false],
-    [a, b, true, false],
-  ])(
-    "conversationCreatedBySubmission(%s, %s, allowed=%s) is %s",
-    (pinned, created, allowed, out) => {
-      expect(conversationCreatedBySubmission(pinned, created, allowed)).toBe(
-        out,
-      );
-    },
-  );
-
-  it.each([
-    [a, a, false, false],
-    [a, a, true, false],
-    [a, b, false, true],
-    [a, b, true, false],
-  ])(
-    "pageLostAcrossAwait(%s -> %s, created=%s) is %s",
-    (before, after, created, out) => {
-      expect(pageLostAcrossAwait(before, after, created)).toBe(out);
-    },
-  );
-});
-
-describe("what a probe says", () => {
-  const quiet = {
-    signInVisible: false,
-    errorVisible: false,
-    errorKind: "none" as const,
-  };
-
-  it("says nothing for a quiet page", () => {
-    expect(submittedProbeFailureCode(quiet)).toBeNull();
-    // An error kind without a visible error is not an error.
-    expect(
-      submittedProbeFailureCode({ ...quiet, errorKind: "usage_limited" }),
-    ).toBeNull();
-  });
-
-  it.each([
-    [{ signInVisible: true }, "CHATGPT_TASK_PAGE_LOST"],
-    [
-      { signInVisible: true, errorVisible: true, errorKind: "usage_limited" },
-      "CHATGPT_TASK_PAGE_LOST",
-    ],
-    [
-      { errorVisible: true, errorKind: "usage_limited" },
-      "CHATGPT_USAGE_LIMITED",
-    ],
-    [{ errorVisible: true, errorKind: "generic" }, "CHATGPT_TASK_ERROR"],
-    [{ errorVisible: true, errorKind: "none" }, "CHATGPT_TASK_ERROR"],
-  ] as const)("a submitted task with %j fails as %s", (change, code) => {
-    expect(submittedProbeFailureCode({ ...quiet, ...change })).toBe(code);
-  });
-});
-
-describe("turn correlation", () => {
-  it.each([
-    [null, null, "none"],
-    [null, "u1", "none"],
-    ["u1", null, "adopt"],
-    ["u1", "u1", "keep"],
-    ["u2", "u1", "changed"],
-  ])("userCorrelation(%s, %s) is %s", (probe, held, kind) => {
-    const step = userCorrelation(probe, held);
-    expect(step.kind).toBe(kind);
-    if (step.kind === "adopt") expect(step.id).toBe(probe);
-  });
-
-  it.each([
-    // [probeUser, probeAssistant, heldUser, heldAssistant, kind]
-    [null, null, null, null, "none"],
-    ["u1", null, "u1", null, "none"],
-    [null, "a1", "u1", null, "changed"],
-    ["u2", "a1", "u1", null, "changed"],
-    ["u1", "a1", null, null, "changed"],
-    ["u1", "a1", "u1", null, "adopt"],
-    ["u1", "a1", "u1", "a1", "keep"],
-    ["u1", "a2", "u1", "a1", "changed"],
-  ])(
-    "assistantCorrelation(%s, %s, %s, %s) is %s",
-    (probeUser, probeAssistant, heldUser, heldAssistant, kind) => {
-      const step = assistantCorrelation(
-        probeUser,
-        probeAssistant,
-        heldUser,
-        heldAssistant,
-      );
-      expect(step.kind).toBe(kind);
-      if (step.kind === "adopt") {
-        expect(step.id).toBe(probeAssistant);
-        expect(step.userId).toBe(heldUser);
-      }
-    },
-  );
-});
-
-describe("the reply text", () => {
-  it.each([
-    ["", "", "unchanged"],
-    ["abc", "abc", "unchanged"],
-    ["abc", "ab", "regressed"],
-    ["abc", "", "regressed"],
-    ["abc", "abcd", "grew"],
-    ["", "abc", "grew"],
-    ["abc", "abx", "diverged"],
-    ["abc", "xyz", "diverged"],
-    ["abc", "xabc", "diverged"],
-  ])("textGrowth(%j, %j) is %s", (observed, shown, out) => {
-    expect(textGrowth(observed, shown)).toBe(out);
-  });
-
-  it("joins answer items with a blank line, but not the first", () => {
-    expect(appendAnswerItem("", "one")).toBe("one");
-    expect(appendAnswerItem("one", "two")).toBe("one\n\ntwo");
-  });
-
-  const base = {
-    grew: false,
-    correlated: true,
-    observedCharacters: 5,
-    busy: false,
-    sendVisible: true,
-    stablePolls: 1,
-  };
-
-  it.each([
-    [{}, 2],
-    [{ grew: true }, 0],
-    [{ correlated: false }, 0],
-    [{ observedCharacters: 0 }, 0],
-    [{ busy: true }, 0],
-    [{ sendVisible: false }, 0],
-    [{ stablePolls: 0 }, 1],
-    [{ stablePolls: 2 }, 3],
-  ])("nextStablePolls(%j) is %i", (change, out) => {
-    expect(nextStablePolls({ ...base, ...change })).toBe(out);
-  });
-
-  const done = {
-    accepted: true,
-    correlated: true,
-    observedCharacters: 5,
-    sendVisible: true,
-    stablePolls: 3,
-  };
-
-  it("completes at exactly the required number of stable polls", () => {
-    expect(textTurnCompleted(done)).toBe(true);
-    expect(textTurnCompleted({ ...done, stablePolls: 4 })).toBe(true);
-    expect(textTurnCompleted({ ...done, stablePolls: 2 })).toBe(false);
-  });
-
-  it.each([
-    [{ accepted: false }],
-    [{ correlated: false }],
-    [{ observedCharacters: 0 }],
-    [{ sendVisible: false }],
-  ])("does not complete when %j", (change) => {
-    expect(textTurnCompleted({ ...done, ...change })).toBe(false);
   });
 });

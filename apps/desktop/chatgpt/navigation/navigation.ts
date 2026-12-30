@@ -3,7 +3,6 @@ import {
   createOrdinaryReady,
   decideRetryAfterJoin,
   decideRetryFailedOpen,
-  temporaryChatUrl,
   type OpenStepRace,
 } from "./open";
 import { raceDeadline } from "../../host/deadline";
@@ -103,32 +102,21 @@ type NewChatPorts = Readonly<{
   ) => Promise<void>;
 }>;
 
-export function openTemporaryChat(
-  live: LiveRoute,
-  ports: NewChatPorts,
-): Promise<ChatGptOpenResult> {
-  return openChat(live, ports, temporaryChatUrl(live.options.homeUrl));
-}
-
 /** A new ordinary chat: the home address, loaded anew. */
-export function openOrdinaryChat(
+export async function openOrdinaryChat(
   live: LiveRoute,
   ports: NewChatPorts,
-): Promise<ChatGptOpenResult> {
-  return openChat(live, ports, live.options.homeUrl);
-}
-
-async function openChat(
-  live: LiveRoute,
-  ports: NewChatPorts,
-  url: string,
 ): Promise<ChatGptOpenResult> {
   if (ports.taskInFlight() || (await ports.open()).status !== "opened")
     return { status: "unreachable" };
   const current = live.surface();
   if (!current || current.isDestroyed()) return { status: "unreachable" };
   try {
-    await ports.navigate(current, url, monotonicNow() + ROUTE_OPEN_DEADLINE_MS);
+    await ports.navigate(
+      current,
+      live.options.homeUrl,
+      monotonicNow() + ROUTE_OPEN_DEADLINE_MS,
+    );
     live.options.onNavigationHistoryChanged?.(navigationHistory(live));
     return { status: "opened" };
   } catch {

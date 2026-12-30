@@ -869,7 +869,7 @@ function scriptRig(
   });
   const call = (
     deadline = clock.t + 5_000,
-    allow?: boolean | "response",
+    allow?: boolean,
     contents = fake.contents,
     gate?: TaskScriptDispatchGate,
   ) => run(contents, "script()", true, deadline, 7, allow, gate);
@@ -1005,12 +1005,11 @@ describe("task script runner", () => {
 
   it("records the hand-off on the gate in the step that calls the executor", async () => {
     const world = scriptRig({ answer: async () => "v" });
-    const gate = { revoked: false, dispatched: false, onDispatched: vi.fn() };
+    const gate = { revoked: false, dispatched: false };
     await expect(
       world.call(undefined, undefined, undefined, gate),
     ).resolves.toBe("v");
     expect(gate.dispatched).toBe(true);
-    expect(gate.onDispatched).toHaveBeenCalledBefore(world.fake.frame.run);
     expect(world.fake.frame.run).toHaveBeenCalledOnce();
   });
 
@@ -1059,7 +1058,6 @@ describe("task script runner", () => {
       revoked: false,
       dispatched: false,
       notAfter: world.clock.t + 5_000,
-      onDispatched: vi.fn(),
     };
     world.clock.t += 6_000;
     const error = await world.call(deadline, undefined, undefined, gate).then(
@@ -1067,7 +1065,6 @@ describe("task script runner", () => {
       (caught: unknown) => caught,
     );
     expect(taskScriptRefusalReason(error)).toBe("deadline");
-    expect(gate.onDispatched).not.toHaveBeenCalled();
     expect(gate.dispatched).toBe(false);
     expect(world.fake.frame.run).not.toHaveBeenCalled();
     expect(world.fake.contents.direct).not.toHaveBeenCalled();
@@ -1089,11 +1086,10 @@ describe("task script runner", () => {
   it("leaves the gate undispatched when the document guard refuses", async () => {
     const world = scriptRig();
     world.state.disposing = true;
-    const gate = { revoked: false, dispatched: false, onDispatched: vi.fn() };
+    const gate = { revoked: false, dispatched: false };
     await expect(
       world.call(undefined, undefined, undefined, gate),
     ).rejects.toBeInstanceOf(TaskScriptNotDispatchedError);
-    expect(gate.onDispatched).not.toHaveBeenCalled();
     expect(gate.dispatched).toBe(false);
   });
 
@@ -1140,7 +1136,7 @@ describe("task script runner", () => {
       world.fake.contents.url = CHAT_OTHER;
       world.fake.frame.url = CHAT_OTHER;
     };
-    const run = async (allow?: boolean | "response") => {
+    const run = async (allow?: boolean) => {
       const gate = deferred<unknown>();
       const world = scriptRig({ answer: () => gate.promise });
       const pending = world.call(undefined, allow);
@@ -1153,41 +1149,9 @@ describe("task script runner", () => {
       "ChatGPT task document unavailable",
     );
     await expect(run(true)).resolves.toBe("v");
-    await expect(run("response")).resolves.toBe("v");
   });
 
-  it("keeps response polling from adopting a replaced or retired document", async () => {
-    const mutations: [string, (world: ReturnType<typeof scriptRig>) => void][] =
-      [
-        [
-          "physical generation",
-          (world) => (world.state.physicalGeneration = 4),
-        ],
-        ["retired task", (world) => (world.state.observationGeneration = 8)],
-        ["load failed", (world) => (world.state.loadFailed = true)],
-        ["pending commit", (world) => (world.state.awaitingCommit = true)],
-        ["destroyed", (world) => world.fake.destroy()],
-        [
-          "frame replaced",
-          (world) =>
-            (world.fake.contents.frame = {
-              isDestroyed: () => false,
-              url: CHAT,
-              executeJavaScript: async () => "x",
-            }),
-        ],
-      ];
-    for (const [, mutate] of mutations) {
-      const gate = deferred<unknown>();
-      const world = scriptRig({ answer: () => gate.promise });
-      const pending = world.call(undefined, "response");
-      mutate(world);
-      gate.resolve("v");
-      await expect(pending).rejects.toThrow();
-    }
-  });
-
-  it("skips the post-answer document check when the caller allows navigation, even if the window was destroyed meanwhile", async () => {
+  it("allows navigation after dispatch when explicitly requested", async () => {
     const gate = deferred<unknown>();
     const world = scriptRig({ answer: () => gate.promise });
     const pending = world.call(undefined, true);
