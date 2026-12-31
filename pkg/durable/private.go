@@ -17,6 +17,28 @@ import (
 // that is no directory, a link, or the directory of another user.
 var ErrForeign = errors.New("durable: not a directory of this user")
 
+// ErrUnsynced says that Make made what was missing, and could not prove that it
+// lasts.
+var ErrUnsynced = errors.New("durable: a new directory is not synced")
+
+// Make makes the missing levels of path with mode 0700 and makes them durable.
+// What was there before is neither changed nor judged.
+func Make(path string) error {
+	return missing(path, Directory)
+}
+
+// missing is Make with the sync of one directory's names given.
+func missing(path string, sync func(string) error) error {
+	made := absent(path)
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return err
+	}
+	if err := persist(made, sync); err != nil {
+		return errors.Join(ErrUnsynced, err)
+	}
+	return nil
+}
+
 // Private sees to it that path is a directory of this user that nobody else can
 // reach. Missing levels are made with mode 0700 and made durable. The access of
 // others is taken back from the last level only; nothing above the last level

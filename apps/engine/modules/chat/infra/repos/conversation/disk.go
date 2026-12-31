@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/pkg/descriptor"
+	"github.com/legrch/farol/pkg/durable"
 	"golang.org/x/sys/unix"
 )
 
@@ -68,34 +69,51 @@ func walk(state string) (int, error) {
 	return unix.Openat(trusted, folder, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 }
 
-// errUnsynced is a new record directory whose name in the state directory is
-// not proven durable.
+// errUnsynced is a record directory whose name in the state directory is not
+// proven durable.
 var errUnsynced = errors.New("the saved conversation directory is not synced")
 
-// create makes the state directory and the record directory below it. A record
-// directory that it made is synced into the state directory, or taken away again.
+// create makes the state directory and the record directory below it.
 func (r *Repository) create() error {
-	if err := os.MkdirAll(r.state, 0o700); err != nil {
-		return err
+	err := durable.Make(r.state)
+	if errors.Is(err, durable.ErrUnsynced) {
+		return errors.Join(errUnsynced, err)
 	}
-	fd, err := unix.Open(r.state, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
 	}
-	trusted := os.NewFile(uintptr(fd), r.state)
-	defer trusted.Close()
-	err = unix.Mkdirat(fd, folder, 0o700)
+	trusted, err := unix.Open(r.state, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(trusted)
+	err = unix.Mkdirat(trusted, folder, 0o700)
 	if errors.Is(err, unix.EEXIST) {
 		return nil
 	}
+	if err == nil {
+		r.proven.Store(false)
+	}
+	return err
+}
+
+// changing is directory for a call that answers for what it wrote. The name of
+// the record directory is synced into the state directory first. That is done
+// once in a process, because an earlier one may have ended before it.
+func (r *Repository) changing() (directory, error) {
+	records, err := r.directory()
+	if err != nil || r.proven.Load() {
+		return records, err
+	}
+	trusted, err := os.Open(r.state)
+	if err == nil {
+		err = errors.Join(r.system.sync(trusted), trusted.Close())
+	}
 	if err != nil {
-		return err
+		return directory{}, errors.Join(errUnsynced, err, records.file.Close())
 	}
-	if err := r.system.sync(trusted); err != nil {
-		// The next change must make and sync it again, not find it there.
-		return errors.Join(errUnsynced, err, r.system.unlinkat(fd, folder, unix.AT_REMOVEDIR))
-	}
-	return nil
+	r.proven.Store(true)
+	return records, nil
 }
 
 // unopened is the answer of a change whose record directory was not opened.

@@ -11,6 +11,10 @@ import (
 // Other systems have no private directory to stage in.
 var errUnsupported = errors.New("attachment staging is not supported on this system")
 
+func private(string) error {
+	return errUnsupported
+}
+
 func open(string) (*os.File, error) {
 	return nil, errUnsupported
 }

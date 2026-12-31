@@ -38,7 +38,7 @@ func (r *Repository) SetAside(ctx context.Context) repo.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repo.SavedConversationRefused
 	}
-	records, err := r.directory()
+	records, err := r.changing()
 	if err != nil {
 		return unopened(err)
 	}
@@ -88,7 +88,7 @@ func (r *Repository) Told(ctx context.Context) repo.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repo.SavedConversationRefused
 	}
-	records, err := r.directory()
+	records, err := r.changing()
 	if err != nil {
 		return unopened(err)
 	}

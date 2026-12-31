@@ -222,37 +222,70 @@ func TestAStateDirectoryThatCannotBeSynced(t *testing.T) {
 			t.Error(name, answer)
 		}
 	}
+	// A read answers for nothing that has to last.
 	r := opened(t)
 	r.system.sync = func(*os.File) error { return errInjected }
-	if _, err := r.Load(ctx); !errors.Is(err, errInjected) {
-		t.Fatal(err)
+	if saved, err := r.Load(ctx); saved != nil || err != nil {
+		t.Fatal(saved, err)
 	}
 }
 
-// A folder whose name could not be synced is taken away, so that the next save
-// makes and syncs it again instead of answering for a folder nobody proved.
-func TestAnUnsyncedRecordFolderIsMadeAgain(t *testing.T) {
+// A record folder whose name could not be synced, or that an earlier process left
+// before it did so, is synced by the next change. It is not taken for proven
+// because it is there.
+func TestARecordFolderThatIsThereIsStillProven(t *testing.T) {
 	ctx := context.Background()
 	r := opened(t)
 	record := made(t, "https://chatgpt.com/c/first000")
-	real, failed := r.system.sync, 0
-	r.system.sync = func(file *os.File) error {
-		if file.Name() == r.state {
-			failed++
-			return errInjected
+	failing := func(asked *Repository, failed *int) func(*os.File) error {
+		return func(file *os.File) error {
+			if file.Name() == asked.state {
+				*failed++
+				return errInjected
+			}
+			return file.Sync()
 		}
-		return real(file)
 	}
+	failed := 0
+	r.system.sync = failing(r, &failed)
 	for attempt := 1; attempt <= 2; attempt++ {
 		if answer := r.Save(ctx, record); answer != repo.SavedConversationUnproven || failed != attempt {
 			t.Fatal(attempt, answer, failed)
 		}
-		if _, err := os.Lstat(filepath.Join(r.state, folder)); !errors.Is(err, os.ErrNotExist) {
-			t.Fatal(attempt, err)
-		}
 	}
-	r.system.sync = real
+	next, err := New(r.state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed = 0
+	next.system.sync = failing(next, &failed)
+	if answer := next.Save(ctx, record); answer != repo.SavedConversationUnproven || failed != 1 {
+		t.Fatal("after a restart", answer, failed)
+	}
+	next.system.sync = native().sync
+	if answer := next.Save(ctx, record); answer != "written" {
+		t.Fatal(answer)
+	}
+}
+
+// A folder removed under a running engine is made and proven again.
+func TestARemovedRecordFolderIsProvenAgain(t *testing.T) {
+	ctx := context.Background()
+	r := opened(t)
+	record := made(t, "https://chatgpt.com/c/first000")
 	if answer := r.Save(ctx, record); answer != "written" {
+		t.Fatal(answer)
+	}
+	if err := os.RemoveAll(filepath.Join(r.state, folder)); err != nil {
+		t.Fatal(err)
+	}
+	r.system.sync = func(file *os.File) error {
+		if file.Name() == r.state {
+			return errInjected
+		}
+		return file.Sync()
+	}
+	if answer := r.Save(ctx, record); answer != repo.SavedConversationUnproven {
 		t.Fatal(answer)
 	}
 }

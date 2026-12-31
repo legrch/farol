@@ -47,7 +47,7 @@ func (r *Repository) Stage(ctx context.Context, id string, paths []string) (file
 	if err := task.Selection(paths); err != nil {
 		return nil, err
 	}
-	if err := r.private(); err != nil {
+	if err := private(r.root); err != nil {
 		return nil, err
 	}
 	own := filepath.Join(r.root, id)
@@ -148,14 +148,6 @@ func (r *Repository) present() (bool, error) {
 		return false, task.ErrStaging
 	}
 	return true, nil
-}
-
-// private makes the root and takes back the access of others.
-func (r *Repository) private() error {
-	if durable.Private(r.root) != nil {
-		return task.ErrStaging
-	}
-	return nil
 }
 
 // selected reads one file the owner picked: a plain file of this user with one

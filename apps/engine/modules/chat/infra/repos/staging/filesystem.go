@@ -6,7 +6,18 @@ import (
 	"io/fs"
 	"os"
 	"syscall"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
+	"github.com/legrch/farol/pkg/durable"
 )
+
+// private makes the directory and takes back the access of others.
+func private(directory string) error {
+	if durable.Private(directory) != nil {
+		return task.ErrStaging
+	}
+	return nil
+}
 
 // open follows no link and does not wait for a pipe in the file's place.
 func open(path string) (*os.File, error) {

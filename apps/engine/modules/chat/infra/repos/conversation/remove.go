@@ -18,7 +18,7 @@ func (r *Repository) Clear(ctx context.Context) repo.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repo.SavedConversationRefused
 	}
-	records, err := r.directory()
+	records, err := r.changing()
 	if err != nil {
 		return unopened(err)
 	}

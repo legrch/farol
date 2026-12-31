@@ -168,3 +168,33 @@ func TestPrivateJoinsBothFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMakeSyncsWhatItMadeAndLeavesTheRest(t *testing.T) {
+	root := t.TempDir()
+	loose := filepath.Join(root, "loose")
+	if err := os.Mkdir(loose, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var synced []string
+	record := func(path string) error {
+		synced = append(synced, filepath.Base(path))
+		return nil
+	}
+	if err := missing(filepath.Join(loose, "one", "two"), record); err != nil || !slices.Equal(synced, []string{"loose", "one"}) {
+		t.Fatal(err, synced)
+	}
+	synced = nil
+	if err := missing(loose, record); err != nil || synced != nil {
+		t.Fatal(err, synced)
+	}
+	if info, err := os.Stat(loose); err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatal(info, err)
+	}
+	refused := errors.New("refused")
+	if err := missing(filepath.Join(loose, "three"), func(string) error { return refused }); !errors.Is(err, ErrUnsynced) || !errors.Is(err, refused) {
+		t.Fatal(err)
+	}
+	if err := Make(filepath.Join(loose, "four")); err != nil {
+		t.Fatal(err)
+	}
+}
