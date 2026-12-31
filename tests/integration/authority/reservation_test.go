@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // keyed is what stands around a key change and a rename beside it.
@@ -21,7 +22,6 @@ type keyed struct {
 	capability.Admissions
 	capability.AuthorityStarts
 	capability.AuthoritySlot
-	capability.AuthorityChanges
 
 	claimed, busy, pending, unread bool
 }
@@ -50,16 +50,12 @@ func (k *keyed) Status(context.Context) (journal.StopLedger, error) {
 	return ledger, nil
 }
 
-func (*keyed) ByOwner(ctx context.Context) context.Context { return ctx }
-
-func (*keyed) Applied(authority.Change) (func(context.Context) (connector.Recorded, error), error) {
-	return func(context.Context) (connector.Recorded, error) {
-		return connector.Recorded{Status: connector.RecordDone}, nil
-	}, nil
+func (*keyed) Record(context.Context, request.Change) connector.Recorded {
+	return connector.Recorded{Status: connector.RecordDone}
 }
 
-func (*keyed) Announced(authority.Change) func(context.Context) func(bool) string {
-	return func(context.Context) func(bool) string { return func(bool) string { return "" } }
+func (*keyed) Announce(context.Context, request.Change) func(bool) string {
+	return func(bool) string { return "" }
 }
 
 func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
@@ -67,7 +63,7 @@ func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	w := &keyed{}
 	held := reservationcap.New(reservationcap.Dependencies{Desktop: w, Slot: w, Stops: w, Starts: w, Records: w})
 	changes := authoritycap.New(authoritycap.Dependencies{Records: w, Stops: w, Desktop: w, Starts: w, Slot: w,
-		Reservation: held, Changes: w, Commanded: func(context.Context, bool) {}})
+		Reservation: held, Commanded: func(context.Context, bool) {}})
 	release, reserved := held.ReserveKeyChange(ctx)
 	if reserved.Status != connector.RecordDone || release == nil || !w.claimed {
 		t.Fatal(reserved)

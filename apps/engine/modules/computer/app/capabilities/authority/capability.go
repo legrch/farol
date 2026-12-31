@@ -80,9 +80,11 @@ type Dependencies struct {
 	// connector: one with an open session, also where its client had died.
 	Ended   func(live bool)
 	Desktop capability.Admissions
-	// Changes and Folders make what an admitted command of the owner asks for.
-	Changes capability.AuthorityChanges
+	// Folders makes what an admitted command of the owner asks of the folders.
+	// What it asks of the settings is made by Records.
 	Folders capability.AuthorityFolders
+	// BuildID is the build this process is.
+	BuildID string
 	// Codex checks what a command names before that is admitted.
 	Codex capability.AuthorityCodex
 	// Slot is the connector's one task as a check holds it.

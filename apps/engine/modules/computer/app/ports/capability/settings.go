@@ -43,3 +43,8 @@ type SettingsExecution interface {
 // away is written while no stop is confirmed: the settings keep what may still
 // run, as of unknown outcome. Any value marks it.
 type NothingStopped struct{}
+
+// ByOwner is the key of a context under which what is announced and made is the
+// owner's own write: what it takes away is marked until it is saved. Any value
+// marks it.
+type ByOwner struct{}

@@ -61,7 +61,7 @@ type quiet struct {
 	capability.AuthorityStarts
 	capability.ExecutionLifecycle
 	capability.OriginalStops
-	capability.FolderRecords
+	*owner.Capability
 	slot *slots.Slot
 }
 
@@ -116,10 +116,10 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			bounds <- end
 			return bounded, end
 		}})
-	beside := quiet{FolderRecords: records, slot: slot}
+	beside := quiet{Capability: records, slot: slot}
 	route, err := invocation.Open(bind.Authority(authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
 		Starts: beside, Session: beside, Slot: slot,
-		Reservation: reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: slot, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: folders,
+		Reservation: reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: slot, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Folders: folders,
 		Commanded: func(context.Context, bool) {}}), authorityowner.New(authorityowner.Dependencies{Desktop: beside, Slot: slot}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))
 	must(t, err)
 	operations := 0

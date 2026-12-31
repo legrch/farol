@@ -107,7 +107,7 @@ func (a *authorityArea) compose() {
 		Records:  a.settings, Stops: r.computer().ingress.stopOwner,
 		Continuity: r.computer().ingress.continuity, Lifecycle: lifecycle,
 		Starts: a.starts, Reservation: a.reservation, Session: session, Ended: func(live bool) { a.resume.Ended(live) },
-		Desktop: a.facts, Changes: settingscap.Changes{Settings: a.settings}, Folders: a.folders,
+		Desktop: a.facts, Folders: a.folders, BuildID: r.buildID,
 		Codex:     settingscap.Codexes{Settings: a.settings},
 		Slot:      a.slot,
 		Commanded: r.connectionCommanded, Now: time.Now, NewID: profile.NewID,

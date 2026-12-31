@@ -26,7 +26,7 @@ func (s *Capability) RecordRoute(ctx context.Context, command RecordRouteCommand
 	asked := document.New(document.Pair{Key: "kind", Value: "host.configure-codex-tasks"},
 		document.Pair{Key: "workspaceId", Value: command.Route.WorkspaceID})
 	made, err := s.route(ctx, asked, route, func(ctx context.Context) (connector.Recorded, error) {
-		return s.deps.Changes.SaveRoute(ctx, route, command.Route.Revision, route.Text("approvedAt"))
+		return s.deps.Records.SaveRoute(ctx, route, command.Route.Revision, route.Text("approvedAt")), nil
 	})
 	if err != nil {
 		return nil, err

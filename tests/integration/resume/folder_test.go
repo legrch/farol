@@ -70,8 +70,14 @@ func (a *around) Current(ctx context.Context) *document.Object {
 	return a.owner.Current(ctx)
 }
 func (a *around) Miss(context.Context) {}
-func (a *around) Record(context.Context, request.Change) connector.Recorded {
-	panic("the authority records nothing in a check")
+func (a *around) Record(ctx context.Context, change request.Change) connector.Recorded {
+	return a.owner.Record(ctx, change)
+}
+func (a *around) Announce(ctx context.Context, change request.Change) func(bool) string {
+	return a.owner.Announce(ctx, change)
+}
+func (a *around) SaveRoute(context.Context, *document.Object, uint64, string) connector.Recorded {
+	panic("a check saves no route")
 }
 func (a *around) Stop(context.Context, capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	panic("a check stops nothing")

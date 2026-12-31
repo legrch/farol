@@ -46,7 +46,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				folders, a, _ := checking(t)
 				ctx := t.Context()
 				change := func(edit settings.Change) {
-					got := a.owner.Change(app.Changes{}.ByOwner(ctx), request.Change{Rule: edit})
+					got := a.owner.Change(context.WithValue(ctx, capability.ByOwner{}, true), request.Change{Rule: edit})
 					if got.Status != app.Done {
 						t.Error(got)
 					}
@@ -57,7 +57,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				change(exclude([]string{a.root + "/private"}))
 				authority := authoritycap.New(authoritycap.Dependencies{
 					Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
-					Folders: folders.Folders, Changes: app.Changes{Settings: a.owner},
+					Folders:   folders.Folders,
 					Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},
 				})
 				hook := &intervening{Capability: authority, kind: kind, change: func() {
@@ -124,7 +124,7 @@ func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 	ctx := t.Context()
 	authority := authoritycap.New(authoritycap.Dependencies{
 		Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
-		Folders: folders.Folders, Changes: app.Changes{Settings: a.owner},
+		Folders:   folders.Folders,
 		Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},
 	})
 	build := strings.Repeat("a", 64)

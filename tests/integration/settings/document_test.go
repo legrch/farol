@@ -55,6 +55,7 @@ import (
 	"testing"
 
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
@@ -681,7 +682,7 @@ func (d *desktop) run(ctx context.Context) (string, settingscap.Status) {
 	// A change of the authority is the owner's write. Where the recorded desktop asked nothing, the owner here
 	// would still publish an owed approval: the replay keeps to what was recorded.
 	if kind, _, _ := d.shape(); (admission.Applied(kind) || kind == routeRow) && len(d.step.E) > 0 {
-		ctx = settingscap.Changes{}.ByOwner(ctx)
+		ctx = context.WithValue(ctx, capability.ByOwner{}, true)
 		d.keeps(ctx)
 	}
 	change := d.command()

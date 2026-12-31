@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -53,13 +54,13 @@ func (s *Capability) inherit(ctx context.Context, before *document.Object, chang
 	}
 }
 
-type ownerKey struct{}
-
 // asOwner marks the context of a change the owner makes. What it takes away is
 // marked on disk until it is known as saved.
-func asOwner(ctx context.Context) context.Context { return context.WithValue(ctx, ownerKey{}, true) }
+func asOwner(ctx context.Context) context.Context {
+	return context.WithValue(ctx, capability.ByOwner{}, true)
+}
 
-func byOwner(ctx context.Context) bool { return ctx.Value(ownerKey{}) != nil }
+func byOwner(ctx context.Context) bool { return ctx.Value(capability.ByOwner{}) != nil }
 
 // confirms reports a write of the owner while an approval is unpublished: it
 // publishes also where it changes nothing served.

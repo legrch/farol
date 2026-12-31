@@ -17,7 +17,7 @@ func TestASupersedingChangeMovesTheRevision(t *testing.T) {
 	over := before.Count("revision")
 	clear := func() {
 		t.Helper()
-		got, err := (Changes{Settings: s}).ForgetRoute(t.Context())
+		got, err := (commanding{s}).ForgetRoute(t.Context())
 		if err != nil || got.Status != connector.RecordDone || got.Code != "" {
 			t.Fatal(got, err)
 		}

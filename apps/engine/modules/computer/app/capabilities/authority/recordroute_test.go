@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -19,44 +20,56 @@ type routeWriter struct {
 	unknown   bool
 }
 
-func (r *routeWriter) AnnouncedRoute(route *document.Object) func(context.Context) func(bool) string {
-	return func(ctx context.Context) func(bool) string {
-		r.note(ctx, "announce")
-		r.announced = route
-		_ = r.reached("announce")
-		return func(refused bool) string {
-			r.note(ctx, "retract")
-			r.unknown = !refused
-			if r.reached("retract") != nil {
-				return ""
-			}
-			return r.code
+func (r *routeWriter) Announce(ctx context.Context, change request.Change) func(bool) string {
+	r.note(ctx, "announce")
+	// What is announced is the route the change leaves, none for a removal.
+	held := document.New(document.Pair{Key: "revision", Value: float64(1)}, document.Pair{Key: "nativeHosts",
+		Value: document.New(document.Pair{Key: "taskRoute", Value: document.New()})})
+	left, err := change.Decided()(held)
+	if err != nil {
+		panic(err)
+	}
+	r.announced, _ = left.Get("nativeHosts.taskRoute").(*document.Object)
+	_ = r.reached("announce")
+	return func(refused bool) string {
+		r.note(ctx, "retract")
+		r.unknown = !refused
+		if r.reached("retract") != nil {
+			return ""
 		}
+		return r.code
 	}
 }
 
-func (r *routeWriter) SaveRoute(ctx context.Context, route *document.Object, revision uint64, now string) (connector.Recorded, error) {
+func (r *routeWriter) SaveRoute(ctx context.Context, route *document.Object, revision uint64, now string) connector.Recorded {
 	r.note(ctx, "save")
 	r.now = now
-	if err := r.reached("save"); err != nil {
-		return connector.Recorded{}, err
+	if r.reached("save") != nil {
+		return connector.Recorded{}
 	}
 	if revision != r.revision {
-		return connector.Recorded{Status: Refused, Code: codeInput}, nil
+		return connector.Recorded{Status: Refused, Code: codeInput}
 	}
-	return connector.Recorded{Status: Done}, nil
+	return connector.Recorded{Status: Done}
 }
 
-func (r *routeWriter) ForgetRoute(ctx context.Context) (connector.Recorded, error) {
+// Record is the removal of the route.
+func (r *routeWriter) Record(ctx context.Context, change request.Change) connector.Recorded {
+	if change.Kind != "clearCodexRoute" || !change.Supersedes {
+		panic("another change than the removal of the route")
+	}
 	r.note(ctx, "clear")
-	return connector.Recorded{Status: Done}, r.reached("clear")
+	if r.reached("clear") != nil {
+		return connector.Recorded{}
+	}
+	return connector.Recorded{Status: Done}
 }
 
 func recordsRoute(t *testing.T) (*Capability, *routeWriter) {
 	s, w := open(t)
 	w.saved = nil
 	writes := &routeWriter{world: w, revision: 1}
-	s.deps.Changes = writes
+	s.deps.Records = writes
 	return s, writes
 }
 

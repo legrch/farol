@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -28,27 +29,14 @@ type AuthorityRecords interface {
 	// Miss tells that owner of a command of the computer's owner that is
 	// refused before its change reaches the settings.
 	Miss(context.Context)
-}
-
-// AuthorityChanges is the settings document's owner as the changes that an admitted
-// command makes of it.
-type AuthorityChanges interface {
-	// Applied reads one change, which apply makes once the command is admitted. It
-	// reads only what a command of the authority applies; its error is an input
-	// that is no change, and then nothing was asked for.
-	Applied(authority.Change) (apply func(context.Context) (connector.Recorded, error), err error)
-	// Announced tells that owner of a change that Applied reads: before anything
-	// is stopped for it, and by unmade where it is then not made. An input that is
-	// no change announces nothing.
-	Announced(authority.Change) func(context.Context) (unmade func(refused bool) (code string))
-	// SaveRoute saves the Task route over the revision its owner approved, and
-	// ForgetRoute forgets it, also where there is none.
-	SaveRoute(ctx context.Context, route *document.Object, revision uint64, now string) (connector.Recorded, error)
-	ForgetRoute(context.Context) (connector.Recorded, error)
-	// AnnouncedRoute is Announced for a route, and for its removal where it is nil.
-	AnnouncedRoute(route *document.Object) func(context.Context) (unmade func(refused bool) (code string))
-	// ByOwner marks what is announced and made under it as the owner's own write.
-	ByOwner(context.Context) context.Context
+	// Announce tells that owner of a change before anything is stopped for it,
+	// and by unmade where it is then not made: refused says that the answer is a
+	// refusal, and otherwise nobody knows what became of what was asked before
+	// the change. The code unmade then returns, where there is one, says that a
+	// restart may give back what was taken away.
+	Announce(context.Context, request.Change) (unmade func(refused bool) (code string))
+	// SaveRoute saves the Task route over the revision its owner approved.
+	SaveRoute(ctx context.Context, route *document.Object, revision uint64, now string) connector.Recorded
 }
 
 // AuthorityCodex is the settings document's owner as a command has a Codex checked

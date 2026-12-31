@@ -132,8 +132,12 @@ func TestAChangeReachesTheOwnerOfTheSettingsAsAsked(t *testing.T) {
 	command, revision := renaming(), uint64(7)
 	command.Change.Revision = &revision
 	asks(t, s, command)
-	if len(w.changes) != 1 || w.changes[0].Kind != "rename" || w.changes[0].Now != "n" || *w.changes[0].Revision != 7 || string(w.changes[0].Input) != `{"name":"a"}` {
+	if len(w.changes) != 1 || w.changes[0].Kind != "rename" || *w.changes[0].Revision != 7 {
 		t.Fatalf("%+v", w.changes)
+	}
+	named, err := w.changes[0].Decided()(w.saved)
+	if err != nil || named.Text("computer.name") != "a" {
+		t.Fatal(err)
 	}
 }
 
@@ -209,7 +213,7 @@ func TestAChangeThatIsNotItsCommandAsksNobody(t *testing.T) {
 		change(`["computer.rename"]`, "rename", `{}`),
 		change(`{"kind":"computer.rename"}`, "rename", `[`),
 		change(`{"kind":"computer.rename"}`, "access", `{}`),
-		change(`{"kind":"computer.rename"}`, "rename", `{"name":"none"}`),
+		change(`{"kind":"computer.rename"}`, "rename", `{"surname":"a"}`),
 		{Command: `{"kind":"computer.rename"}`},
 		both,
 	} {

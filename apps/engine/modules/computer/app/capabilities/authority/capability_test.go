@@ -108,11 +108,6 @@ func (w *world) Current(context.Context) *document.Object {
 
 func (w *world) Miss(context.Context) { w.missed++ }
 
-// Record is no part of a change of the authority.
-func (w *world) Record(context.Context, request.Change) connector.Recorded {
-	panic("a change of the authority records no other change")
-}
-
 // Stop is the settings owner's turn: it asks whether the stop is current before
 // and after the intent, twice at the write and once after it.
 func (w *world) Stop(ctx context.Context, stopped capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
@@ -244,8 +239,7 @@ func (w *world) Facts() host.Facts {
 // wishes are the owners of the settings and of the folders, which note what they
 // were asked.
 type wishes struct {
-	capability.AuthorityChanges
-	changes   []authority.Change
+	changes   []request.Change
 	announced []string
 	facts     []rules.Facts
 	added     []authority.Addition
@@ -256,35 +250,32 @@ type wishes struct {
 	fails error
 }
 
-type markKey struct{}
-
-func (w *wishes) ByOwner(ctx context.Context) context.Context {
-	return context.WithValue(ctx, markKey{}, true)
-}
-
 func (w *wishes) note(ctx context.Context, call string) {
-	if ctx.Value(markKey{}) != nil {
+	if ctx.Value(capability.ByOwner{}) != nil {
 		w.marked = append(w.marked, call)
 	}
 }
 
-func (w *wishes) Applied(change authority.Change) (func(context.Context) (connector.Recorded, error), error) {
+// Record makes the change of a command, which these owners lose. One that fails
+// says nothing.
+func (w *wishes) Record(ctx context.Context, change request.Change) connector.Recorded {
+	w.note(ctx, "apply "+change.Kind)
 	w.changes = append(w.changes, change)
-	if strings.Contains(string(change.Input), "none") {
-		return nil, errPort
+	if w.fails != nil {
+		return connector.Recorded{}
 	}
-	return func(ctx context.Context) (connector.Recorded, error) {
-		w.note(ctx, "apply "+change.Kind)
-		return connector.Recorded{Status: connector.RecordUnknown, Code: "LOST"}, w.fails
-	}, nil
+	return connector.Recorded{Status: connector.RecordUnknown, Code: "LOST"}
 }
 
-func (w *wishes) Announced(change authority.Change) func(context.Context) func(bool) string {
-	return func(ctx context.Context) func(bool) string {
-		w.note(ctx, "announce "+change.Kind)
-		w.announced = append(w.announced, change.Kind)
-		return func(bool) string { w.announced = append(w.announced, "retracted"); return "" }
-	}
+func (w *wishes) Announce(ctx context.Context, change request.Change) func(bool) string {
+	w.note(ctx, "announce "+change.Kind)
+	w.announced = append(w.announced, change.Kind)
+	return func(bool) string { w.announced = append(w.announced, "retracted"); return "" }
+}
+
+// SaveRoute is no part of a command of the owner; see routeWriter.
+func (w *wishes) SaveRoute(context.Context, *document.Object, uint64, string) connector.Recorded {
+	panic("a command of the owner saves no route")
 }
 
 func (w *wishes) Add(ctx context.Context, facts rules.Facts, asked authority.Addition) (capability.AuthorityAdded, error) {
@@ -311,7 +302,7 @@ func open(t *testing.T) (*Capability, *world) {
 	return New(Dependencies{
 		Reservation: reservation.New(reservation.Dependencies{Desktop: w, Slot: slot, Stops: w, Starts: w, Records: w}),
 		Records:     w, Stops: w, Continuity: w, Lifecycle: w, Starts: w, Session: w, Ended: func(bool) {}, Desktop: w,
-		Changes: w, Folders: w, Codex: &program{w: w}, Slot: slot,
+		Folders: w, Codex: &program{w: w}, Slot: slot,
 		Commanded: func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
 		Now:       func() time.Time { return time.Unix(0, 0) },
 		NewID:     func() string { ids++; return fmt.Sprintf("id-%d", ids) },

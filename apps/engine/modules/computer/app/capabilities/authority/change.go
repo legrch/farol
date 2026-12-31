@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -234,7 +235,8 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 
 // byOwner has the change announced and made as the owner's write.
 func (w Writer) byOwner() Writer {
-	apply, announce, mark := w.Apply, w.Announce, w.Authority.deps.Changes.ByOwner
+	apply, announce := w.Apply, w.Announce
+	mark := func(ctx context.Context) context.Context { return context.WithValue(ctx, capability.ByOwner{}, true) }
 	w.Apply = func(ctx context.Context) (connector.Recorded, error) { return apply(mark(ctx)) }
 	if announce != nil {
 		w.Announce = func(ctx context.Context) func(bool) string { return announce(mark(ctx)) }
@@ -243,9 +245,15 @@ func (w Writer) byOwner() Writer {
 }
 
 // route changes the saved Task route. The Task brackets its own command, so it is
-// not told as one of the owner's here; what it announces and saves is his.
+// not told as one of the owner's here; what it announces and saves is his. A nil
+// route is the removal of the saved one.
 func (s *Capability) route(ctx context.Context, asked, route *document.Object, apply func(context.Context) (connector.Recorded, error)) (*ChangeResult, error) {
-	writer := Writer{Authority: s, Apply: apply, Announce: s.deps.Changes.AnnouncedRoute(route)}
+	announced := request.RouteForgotten()
+	if route != nil {
+		announced = request.Change{Edit: settings.Routed(route)}
+	}
+	announce := func(ctx context.Context) func(bool) string { return s.deps.Records.Announce(ctx, announced) }
+	writer := Writer{Authority: s, Apply: apply, Announce: announce}
 	return writer.byOwner().Change(ctx, ChangeCommand{Command: asked})
 }
 

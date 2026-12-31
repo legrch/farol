@@ -401,7 +401,7 @@ func TestAWriteToldThatNothingStoppedKeepsTheConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, _ := open(t, saved)
-	remove, err := (Changes{Settings: s}).Applied(authority.Change{Kind: "remove", Input: []byte(`{"workspaceId":"` + folderID + `"}`)})
+	remove, err := (commanding{s}).Applied(authority.Change{Kind: "remove", Input: []byte(`{"workspaceId":"` + folderID + `"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -733,7 +733,7 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 				shown := s.Snapshot(t.Context())
 				request.CommandGeneration = new(shown.Document.Count("computer.commandGeneration"))
 			}
-			apply, err := (Changes{Settings: s}).Applied(request)
+			apply, err := (commanding{s}).Applied(request)
 			if err != nil {
 				t.Fatal(err)
 			}

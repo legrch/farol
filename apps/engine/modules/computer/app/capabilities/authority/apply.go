@@ -153,14 +153,21 @@ func (s *Capability) read(ctx context.Context, asked ApplyCommand, result *Apply
 			change.ReduceOnly = admission.WithdrawsCommands(command.Text("commands"), saved.Text("computer.commands"))
 		}
 		out.reduceCommands = change.ReduceOnly
-		apply, err := s.deps.Changes.Applied(change)
+		owned, err := request.Owned(change, s.deps.BuildID)
 		if err != nil {
 			return Writer{}, ChangeCommand{}, false
 		}
-		writer.Apply = apply
-		writer.Announce = s.deps.Changes.Announced(change)
+		writer.Apply = s.recording(owned)
+		writer.Announce = func(ctx context.Context) func(bool) string { return s.deps.Records.Announce(ctx, owned) }
 	}
 	return writer, out, true
+}
+
+// recording makes one change of the settings once it is admitted.
+func (s *Capability) recording(change request.Change) func(context.Context) (connector.Recorded, error) {
+	return func(ctx context.Context) (connector.Recorded, error) {
+		return s.deps.Records.Record(ctx, change), nil
+	}
 }
 
 func (s *Capability) add(asked authority.Addition, result *ApplyResult) func(context.Context) (connector.Recorded, error) {

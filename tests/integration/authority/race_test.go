@@ -197,7 +197,7 @@ func composed(t *testing.T) *around {
 		Records: a.saved})
 	a.changes = authoritycap.New(authoritycap.Dependencies{Records: a.saved, Stops: idleJournal{}, Continuity: world, Reservation: a.reservation,
 		Lifecycle: lifecycle, Starts: &a.stops, Session: world, Slot: slot, Ended: func(bool) {},
-		Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
+		Desktop: world, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
 	a.records = a.saved
 	a.stops.Capability = start.New(start.Dependencies{Records: a.records, Reservation: a.reservation, Slot: slot,
 		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Desktop: world, Recovery: world,
@@ -322,8 +322,8 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		value, err := document.Decode([]byte(`{"kind":"computer.rename",` + text + `}`))
 		must(t, err)
 		command, _ := value.(*document.Object)
-		rename, err := owner.Changes{Settings: saved}.Applied(authority.Change{Kind: "rename",
-			Now: "2026-12-23T00:00:00.000Z", Input: []byte("{" + text + "}")})
+		rename, err := request.Owned(authority.Change{Kind: "rename",
+			Now: "2026-12-23T00:00:00.000Z", Input: []byte("{" + text + "}")}, buildID)
 		must(t, err)
 
 		var change *authoritycap.ChangeResult
@@ -344,7 +344,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 					}
 				})
 				defer world.set(func() { world.changing = false })
-				return rename(ctx)
+				return saved.Record(ctx, rename), error(nil)
 			}}).Change(ctx, authoritycap.ChangeCommand{Command: command})
 		})
 		both.Go(func() {

@@ -271,16 +271,14 @@ func compose(t *testing.T) *composed {
 	}
 	// Root-scoped files and workspace commands: a passed check gives Shell, so
 	// its record moves the approval.
-	changes := settingscap.Changes{Settings: c.owner}
 	shown := c.owner.Snapshot(ctx)
-	for _, request := range []authority.Change{
+	for _, asked := range []authority.Change{
 		{Kind: "commands", CommandGeneration: new(shown.Document.Count("computer.commandGeneration")), Input: []byte(`{"commands":"workspace"}`)},
 		{Kind: "policy", Input: []byte(`{"filePolicy":"approved-roots-v1"}`)},
 	} {
-		apply, err := changes.Applied(request)
+		owned, err := request.Owned(asked, composedBuild)
 		must(t, err)
-		set, err := apply(ctx)
-		must(t, err)
+		set := c.owner.Record(ctx, owned)
 		if set.Status != connector.RecordDone {
 			t.Fatal(set.Code)
 		}
@@ -298,7 +296,7 @@ func compose(t *testing.T) *composed {
 	reservation.Capability = reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
 	c.reservation = reservation.Capability
 	c.authority = authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: reservation.Capability,
-		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside, Changes: settingscap.Changes{Settings: c.owner},
+		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside,
 		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
 	claim := settingsrpc.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, claim))

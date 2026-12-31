@@ -18,12 +18,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	settingsrequest "github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // owners stand in for the two owners: what each was asked, and what it says.
 type owners struct {
-	capability.AuthorityChanges
 	capability.Admissions
 	capability.AuthorityRecords
 	capability.OriginalStops
@@ -79,42 +78,46 @@ func (o *owners) Snapshot(context.Context) *settings.Shown {
 	}
 	return &o.shown
 }
-func (o *owners) SaveRoute(_ context.Context, route *document.Object, revision uint64, now string) (connector.Recorded, error) {
+func (o *owners) SaveRoute(_ context.Context, route *document.Object, revision uint64, now string) connector.Recorded {
 	o.route = savedRoute{Route: route, Revision: &revision, Now: now}
-	if o.savedRevision != revision {
-		return connector.Recorded{Status: connector.RecordRefused, Code: invalid}, o.reached("route")
+	lost := o.reached("route")
+	switch {
+	case lost != nil:
+		return connector.Recorded{}
+	case o.savedRevision != revision:
+		return connector.Recorded{Status: connector.RecordRefused, Code: invalid}
 	}
-	return o.answer(), o.reached("route")
+	return o.answer()
 }
 func (o *owners) answer() connector.Recorded {
 	return connector.Recorded{Status: map[settings.Status]connector.RecordStatus{
 		settings.Done: connector.RecordDone, settings.Refused: connector.RecordRefused, settings.Unknown: connector.RecordUnknown,
 	}[o.saved.Status], Code: o.saved.Code}
 }
-func (o *owners) ForgetRoute(context.Context) (connector.Recorded, error) {
-	o.written, o.supersedes = applied(domain.ClearRoute), true
-	return o.answer(), o.reached("change")
+func (o *owners) Record(_ context.Context, change settingsrequest.Change) connector.Recorded {
+	o.written, o.supersedes = applied(change.Decided()), change.Supersedes
+	if o.reached("change") != nil {
+		return connector.Recorded{}
+	}
+	return o.answer()
 }
-func (o *owners) AnnouncedRoute(route *document.Object) func(context.Context) func(bool) string {
-	return func(context.Context) func(bool) string {
-		o.announced = route
-		_ = o.reached("announce")
-		return func(refused bool) string {
-			o.retracted = struct{ Unknown bool }{!refused}
-			if o.reached("retract") != nil {
-				return ""
-			}
-			return o.code
+func (o *owners) Announce(_ context.Context, change settingsrequest.Change) func(bool) string {
+	o.announced, _ = applied(change.Decided()).(*document.Object)
+	_ = o.reached("announce")
+	return func(refused bool) string {
+		o.retracted = struct{ Unknown bool }{!refused}
+		if o.reached("retract") != nil {
+			return ""
 		}
+		return o.code
 	}
 }
-func (o *owners) ByOwner(ctx context.Context) context.Context { return settings.Changes{}.ByOwner(ctx) }
-func (o *owners) Facts() host.Facts                           { return host.Facts{} }
-func (o *owners) State() connector.Process                    { return connector.Process{} }
-func (o *owners) Binding() (wire.Binding, bool)               { return wire.Binding{}, false }
-func (o *owners) EndChecks()                                  {}
-func (o *owners) Busy() bool                                  { return false }
-func (o *owners) Current(context.Context) *document.Object    { return nil }
+func (o *owners) Facts() host.Facts                        { return host.Facts{} }
+func (o *owners) State() connector.Process                 { return connector.Process{} }
+func (o *owners) Binding() (wire.Binding, bool)            { return wire.Binding{}, false }
+func (o *owners) EndChecks()                               {}
+func (o *owners) Busy() bool                               { return false }
+func (o *owners) Current(context.Context) *document.Object { return nil }
 func (o *owners) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
@@ -135,7 +138,7 @@ func (a admission) Admit(_ context.Context, query authority.AdmitQuery) (*author
 func (a admission) service() *authority.Capability {
 	return authority.New(authority.Dependencies{
 		Reservation: reservationcap.New(reservationcap.Dependencies{}),
-		Records:     a.owners, Changes: a.owners, Starts: a.owners, Slot: a.owners, Session: a.owners, Ended: func(bool) {}, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
+		Records:     a.owners, Starts: a.owners, Slot: a.owners, Session: a.owners, Ended: func(bool) {}, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
 	})
 }
 

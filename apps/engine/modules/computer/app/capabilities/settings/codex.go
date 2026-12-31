@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -98,6 +99,18 @@ func (c Codexes) Check(ctx context.Context, choice settings.CodexChoice) (capabi
 	return out, ctx.Err()
 }
 
+// applying makes one change of a check and answers it as its owner is told.
+func (s *Capability) applying(change request.Change, also stated) func(context.Context) (connector.Recorded, error) {
+	return func(ctx context.Context) (connector.Recorded, error) {
+		return s.change(ctx, change, also).recorded(), nil
+	}
+}
+
+// announcing announces what was decided, once it is admitted.
+func (s *Capability) announcing(change request.Change) func(context.Context) (unmade func(refused bool) (code string)) {
+	return func(ctx context.Context) func(bool) string { return s.Announce(ctx, change) }
+}
+
 // examine has the pick checked within its bound. Where that or ctx ends first the
 // check is given up, and its program with it.
 func (s *Capability) examine(ctx context.Context, pick settings.CodexPick) (settings.Checked, *settings.SchemaRefusal, error) {
@@ -167,4 +180,14 @@ func (s *Capability) chosen(ctx context.Context) (*settings.SavedCodex, bool) {
 	}
 	saved := settings.SavedCodexOf(shown.Document)
 	return &saved, true
+}
+
+// leaves reports a change that leaves the shown document as it is. Where the file
+// may hold another one nobody can say so.
+func (s *Capability) leaves(ctx context.Context, decided settings.Change) bool {
+	shown := s.Snapshot(ctx)
+	if shown.Document == nil || shown.Unread {
+		return false
+	}
+	return settings.Leaves(shown.Document, decided)
 }

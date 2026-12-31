@@ -9,8 +9,9 @@ import (
 
 // Announce raises the mark for a change that takes something away, before
 // anything is stopped for it: whatever ends Farol from there on leaves the mark
-// or the saved change. The change itself, or Retract, follows it.
-func (s *Capability) Announce(ctx context.Context, change request.Change) {
+// or the saved change. The change itself follows it, or unmade, which is
+// Retract: refused says that the answer to the change is a refusal.
+func (s *Capability) Announce(ctx context.Context, change request.Change) (unmade func(refused bool) (code string)) {
 	decided := change.Decided()
 	s.turn.lock()
 	defer s.turn.unlock()
@@ -28,6 +29,10 @@ func (s *Capability) Announce(ctx context.Context, change request.Change) {
 		if s.announced = s.lowers(decided); s.announced != nil {
 			s.record()
 		}
+	}
+	// What cannot be marked is said by the change, or by what takes it back.
+	return func(refused bool) string {
+		return s.Retract(ctx, !refused)
 	}
 }
 
