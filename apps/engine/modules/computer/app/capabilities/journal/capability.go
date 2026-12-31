@@ -10,17 +10,15 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
-
-// clock is the time that records carry.
-type clock interface{ Now() time.Time }
 
 // Dependencies are what a journal needs. All are required.
 type Dependencies struct {
 	IDs    client.IDs
 	Timers client.Timers
-	Clock  clock
+	Clock  clock.Clock
 	// WithTimeout is context.WithTimeout.
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }

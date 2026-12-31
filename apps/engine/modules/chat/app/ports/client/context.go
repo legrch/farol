@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
@@ -29,9 +28,6 @@ type ContextEngine interface {
 	Known(context.Context, session.SummaryAsk, session.Original) (session.SummaryReceipt, bool, error)
 	Conclude(context.Context, session.SummaryAsk) error
 }
-
-// ContextClock dates a checkpoint.
-type ContextClock interface{ Now() time.Time }
 
 // ContextIDs names a new checkpoint.
 type ContextIDs interface{ Checkpoint() (string, error) }
