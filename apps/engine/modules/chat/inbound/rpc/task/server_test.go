@@ -13,10 +13,9 @@ import (
 	"connectrpc.com/connect/v2"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
-	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	savedwire "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/conversation"
 	ledgerwire "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
@@ -51,17 +50,6 @@ func (silent) Observe(context.Context) (bool, <-chan struct{}, error) {
 }
 
 func (silent) Println(...any) {}
-
-// kept is the owner of the saved conversation as boot wires it to the task.
-type kept struct{ saved *saved.Service }
-
-func (k kept) Retain(ctx context.Context, id string, outcome conversation.Outcome, page conversation.Shown) (conversation.Known, error) {
-	got, err := k.saved.Retain(ctx, saved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
-	if err != nil {
-		return conversation.Known{}, err
-	}
-	return got.Known, nil
-}
 
 // later is a clock that a test moves.
 type later struct {
@@ -143,17 +131,17 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conversations, err := saved.New(saved.Dependencies{
+	conversations, err := retained.New(retained.Dependencies{
 		Previews: preview.New(&sync.Mutex{}),
 		Settings: silent{}, Gate: &sync.Mutex{}, Records: saves, Shared: journal, Clock: clock.System{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conversations.Recover(ctx, saved.RecoverCommand{}); err != nil {
+	if _, err := conversations.Recover(ctx, ""); err != nil {
 		t.Fatal(err)
 	}
 	moved := &later{}
-	prepared, err := service.New(service.Dependencies{Gate: &sync.Mutex{}, Ledger: journal, Saved: kept{conversations}, Files: copies, Clock: moved, Log: silent{}})
+	prepared, err := service.New(service.Dependencies{Gate: &sync.Mutex{}, Ledger: journal, Saved: conversations, Files: copies, Clock: moved, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}

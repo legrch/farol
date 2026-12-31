@@ -4,11 +4,9 @@ import (
 	"context"
 	"time"
 
-	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
-	saved "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	preparedtask "github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -17,22 +15,6 @@ import (
 func ConnectRead(parts *chatread.Dependencies, prepared *chattask.Service, sender *turnsvc.Service) {
 	parts.Tasks = readTasks{Prepared: prepared}
 	parts.Sender = turnSender{Sender: sender}
-}
-
-// ConnectTask gives the prepared task the saved conversation command.
-func ConnectTask(parts *chattask.Dependencies, saved *chatsaved.Service) {
-	parts.Saved = taskSaved{Saved: saved}
-}
-
-// taskSaved keeps the conversation that a finished task leaves.
-type taskSaved struct{ Saved *chatsaved.Service }
-
-func (t taskSaved) Retain(ctx context.Context, id string, outcome saved.Outcome, page saved.Shown) (saved.Known, error) {
-	got, err := t.Saved.Retain(ctx, chatsaved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
-	if err != nil {
-		return saved.Known{}, err
-	}
-	return got.Known, nil
 }
 
 // readTasks is the owner of the prepared task as the read-only operation uses it.

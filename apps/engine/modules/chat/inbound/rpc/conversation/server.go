@@ -14,6 +14,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	capability "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -61,7 +62,7 @@ func optional(text string) *string {
 // ended is the refusal of a call that ended before the owner was asked: nothing
 // was written.
 func ended[Body any](*Body) error {
-	return saved.ErrUnavailable
+	return capability.ErrUnavailable
 }
 
 // refusal is the closed answer to a change that was not done. The code is the

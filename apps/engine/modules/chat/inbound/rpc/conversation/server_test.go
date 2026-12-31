@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -93,9 +94,13 @@ func (quiet) Println(...any) {}
 
 func savedMethods(t *testing.T, records *shelf) map[string]envelope.Method {
 	t.Helper()
-	service, err := saved.New(saved.Dependencies{
+	record, err := retained.New(retained.Dependencies{
 		Previews: records,
 		Settings: records, Gate: new(sync.Mutex), Records: records, Shared: idle{}, Clock: noon{}, Log: quiet{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := saved.New(saved.Dependencies{Saved: record})
 	if err != nil {
 		t.Fatal(err)
 	}

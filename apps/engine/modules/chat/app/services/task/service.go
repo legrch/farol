@@ -36,7 +36,7 @@ type Dependencies struct {
 	Gate   domainowner.Gate
 	Ledger capability.Ledger
 	// Saved keeps the conversation a finished task leaves.
-	Saved client.Saved
+	Saved capability.Retainer
 	Files repo.Staging
 	Clock client.Clock
 	Log   client.Log

@@ -433,7 +433,9 @@ profile. `domain/conversation` (`retained.go`, `canonical.go`,
 `session.go`) holds the record and the policy over it. It checks URL hosts and
 ports with `domain/host`, which conservatively rejects web hosts that need IDNA
 processing.
-`app/services/conversation` owns the record for a run, and
+`app/capabilities/retained` owns the record for a run, behind
+`ports/capability.Saved`, with `app/services/conversation` as its door for the
+callers of the module, and
 `infra/repos/conversation` implements `SavedConversationStore`
 (`app/ports/repo/conversation.go`) over
 `<state>/chatgpt-conversation/chatgpt-conversation.json`: the names, bytes, mode
