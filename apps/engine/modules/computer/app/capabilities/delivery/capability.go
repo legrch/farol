@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
@@ -17,7 +18,7 @@ type DeliveryDependencies struct {
 	Gate        Gate
 	ServiceGate Gate
 	Store       Store
-	Outcomes    editor
+	Outcomes    capability.SettingsEdits
 	Clock       port.Clock
 	NewID       func() (string, error)
 }
@@ -132,7 +133,7 @@ func (d *Capability) offer(ctx context.Context, pending Pending) (Offer, error) 
 // without taking Gate again.
 type reservation struct{ delivery *Capability }
 
-func (r reservation) Execute(ctx context.Context, selected Selection, request EditInput) (*Outcome, error) {
+func (r reservation) Execute(ctx context.Context, selected capability.EditSelection, request capability.EditInput) (*Outcome, error) {
 	publication, ok := r.delivery.publications[selected.OperationID]
 	if !ok || publication.Generation != strconv.FormatUint(selected.ComputerGeneration, 10) || !r.owns(selected) {
 		return nil, errInvalid
@@ -142,13 +143,13 @@ func (r reservation) Execute(ctx context.Context, selected Selection, request Ed
 }
 
 // Observation needs no live publication or current generation.
-func (r reservation) Observe(ctx context.Context, selected Selection, request Observation) (*Outcome, error) {
+func (r reservation) Observe(ctx context.Context, selected capability.EditSelection, request capability.EditObservation) (*Outcome, error) {
 	if !r.owns(selected) {
 		return nil, errInvalid
 	}
 	return r.delivery.dependencies.Outcomes.Observe(ctx, selected, request)
 }
 
-func (r reservation) owns(selected Selection) bool {
+func (r reservation) owns(selected capability.EditSelection) bool {
 	return r.delivery.dependencies.Identity.Same(Identity{ProfileID: selected.ProfileID, OwnerID: selected.OwnerID, ComputerID: selected.ComputerID})
 }

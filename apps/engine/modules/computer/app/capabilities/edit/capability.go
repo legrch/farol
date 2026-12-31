@@ -1,4 +1,6 @@
-package delivery
+// Package edit owns the one attempt and observation of a Settings edit over the
+// ledger. It owns no engine: that stays behind a port.
+package edit
 
 import (
 	"context"
@@ -11,16 +13,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-var (
-	// errAttemptConsumed is every refusal to start an attempt. It is
-	// deliberately unclassified, so no adapter reads it as a refusal that may be
-	// retried.
-	errAttemptConsumed = errors.New("settings_mutation_attempt_consumed")
-	errResultCrossed   = errors.New("settings_mutation_result_crossed")
-)
+const pathBytes = 4096
 
-// EditDependencies are the edits' ports.
-type EditDependencies struct {
+var errResultCrossed = errors.New("settings_mutation_result_crossed")
+
+// Dependencies are the edits' ports.
+type Dependencies struct {
 	Ledger repo.SettingsLedger
 	// Renew refreshes the current approval.
 	Renew func(context.Context) error
@@ -35,24 +33,24 @@ type EditDependencies struct {
 	Valid func(string) bool
 }
 
-// Edits is the one owner of the Settings edits over one ledger. Production
+// Capability is the one owner of the Settings edits over one ledger. Production
 // reaches it only through the delivery, which saves the pending publication
 // first. It holds no state, and one without its ports refuses.
-type Edits struct{ d EditDependencies }
+type Capability struct{ d Dependencies }
 
-var _ editor = (*Edits)(nil)
+var _ capability.SettingsEdits = (*Capability)(nil)
 
-// NewEdits returns the owner over d.
-func NewEdits(d EditDependencies) *Edits { return &Edits{d: d} }
+// New returns the owner over d.
+func New(d Dependencies) *Capability { return &Capability{d: d} }
 
 // open reports a call that may be judged at all.
-func (e *Edits) open(ctx context.Context) bool {
+func (e *Capability) open(ctx context.Context) bool {
 	return e.d.Ledger != nil && e.d.Renew != nil && e.d.Engine != nil && e.d.Sizes != nil && e.d.Valid != nil && ctx != nil && ctx.Err() == nil
 }
 
 func invalid() error { return authority.Fail("COMPUTER_INVALID_REQUEST", "contract") }
 
-func inProgress() error { return authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store") }
+func bounded(text string, least, most int) bool { return len(text) >= least && len(text) <= most }
 
 // disclosed is the answer of the engine only when it is the exact one asked for.
 func disclosed(asked mutation.Asked, out *mutation.Outcome, err error) (*mutation.Outcome, error) {

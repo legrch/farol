@@ -1,4 +1,4 @@
-package delivery
+package edit
 
 import (
 	"context"
@@ -49,13 +49,13 @@ func editSaid(err error) string {
 
 func (p *editProbe) call(name string) { p.calls = append(p.calls, name) }
 
-func (p *editProbe) dependencies() EditDependencies {
-	return EditDependencies{Ledger: p, Renew: func(context.Context) error { p.call("renew"); return p.renew },
+func (p *editProbe) dependencies() Dependencies {
+	return Dependencies{Ledger: p, Renew: func(context.Context) error { p.call("renew"); return p.renew },
 		Engine: func() capability.SettingsEngine { return p }, Sizes: func() client.MutationDigester { return editSizes{p: p} },
 		Valid: func(id string) bool { return id != "" && !strings.Contains(id, " ") }}
 }
 
-func (p *editProbe) service() *Edits { return NewEdits(p.dependencies()) }
+func (p *editProbe) service() *Capability { return New(p.dependencies()) }
 
 func (p *editProbe) CheckEdit(context.Context) (ledger.Refusal, error) {
 	p.call("check")
@@ -143,10 +143,10 @@ func editEnded(phase, code, publication string) *mutation.Outcome {
 	return out
 }
 
-var editSelected = Selection{OperationID: "op", ComputerGeneration: 3}
+var editSelected = capability.EditSelection{OperationID: "op", ComputerGeneration: 3}
 
-func editInput() EditInput {
-	return EditInput{WorkspaceID: "work",
+func editInput() capability.EditInput {
+	return capability.EditInput{WorkspaceID: "work",
 		Operation: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
 		Authority: wire.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4", Generation: "3", ApprovalDigest: strings.Repeat("c", 64), PublishOperationID: "publish"}}
 }
@@ -154,18 +154,18 @@ func editInput() EditInput {
 // An owner without one of its ports refuses, and so does an ended call.
 func TestEditsRefuseWithoutTheirPorts(t *testing.T) {
 	p := &editProbe{}
-	for name, drop := range map[string]func(*EditDependencies){
-		"all":    func(d *EditDependencies) { *d = EditDependencies{} },
-		"ledger": func(d *EditDependencies) { d.Ledger = nil },
-		"renew":  func(d *EditDependencies) { d.Renew = nil },
-		"engine": func(d *EditDependencies) { d.Engine = nil },
-		"sizes":  func(d *EditDependencies) { d.Sizes = nil },
-		"valid":  func(d *EditDependencies) { d.Valid = nil },
+	for name, drop := range map[string]func(*Dependencies){
+		"all":    func(d *Dependencies) { *d = Dependencies{} },
+		"ledger": func(d *Dependencies) { d.Ledger = nil },
+		"renew":  func(d *Dependencies) { d.Renew = nil },
+		"engine": func(d *Dependencies) { d.Engine = nil },
+		"sizes":  func(d *Dependencies) { d.Sizes = nil },
+		"valid":  func(d *Dependencies) { d.Valid = nil },
 	} {
 		d := p.dependencies()
 		drop(&d)
-		_, edited := NewEdits(d).Execute(context.Background(), editSelected, editInput())
-		_, observed := NewEdits(d).Observe(context.Background(), editSelected, editObservation)
+		_, edited := New(d).Execute(context.Background(), editSelected, editInput())
+		_, observed := New(d).Observe(context.Background(), editSelected, editObservation)
 		if editSaid(edited) != invalidCode || editSaid(observed) != invalidCode {
 			t.Error(name, edited, observed)
 		}
@@ -186,10 +186,10 @@ func TestALostDigesterRefusesOnlyTheEdit(t *testing.T) {
 	p.record = repo.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: editRetained{p}}
 	d := p.dependencies()
 	d.Sizes = func() client.MutationDigester { return nil }
-	if out, err := NewEdits(d).Execute(context.Background(), editSelected, editInput()); out != nil || editSaid(err) != invalidCode || len(p.calls) != 0 {
+	if out, err := New(d).Execute(context.Background(), editSelected, editInput()); out != nil || editSaid(err) != invalidCode || len(p.calls) != 0 {
 		t.Fatal("edit", out, err, p.calls)
 	}
-	if out, err := NewEdits(d).Observe(context.Background(), editSelected, editObservation); err != nil || out != p.answer {
+	if out, err := New(d).Observe(context.Background(), editSelected, editObservation); err != nil || out != p.answer {
 		t.Fatal("observation", out, err)
 	}
 }

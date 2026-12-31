@@ -455,7 +455,7 @@ func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in
 	for i, v := range in.Edits {
 		edits[i] = state.TextEdit{OldText: v.OldText, NewText: v.NewText}
 	}
-	return s.owned().Edits().Execute(ctx, delivery.Selection{OperationID: operation}, delivery.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
+	return s.owned().Edits().Execute(ctx, computercapability.EditSelection{OperationID: operation}, computercapability.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
 		Operation: delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 }
 

@@ -103,7 +103,7 @@ func (clock) Now() time.Time { return time.UnixMilli(1791100800000) }
 type pended struct {
 	snapshot deliverydomain.Snapshot
 	out      *delivery.Outcome
-	sent     []delivery.EditInput
+	sent     []capability.EditInput
 	// unread fails every read of the store while it is set.
 	unread error
 	// loading, saving and executing run inside the call of that name.
@@ -134,7 +134,7 @@ func (p *pended) CompareAndSet(ctx context.Context, c deliverydomain.Change) (de
 	readback := p.snapshot
 	return delivery.SaveResult{Publication: deliverydomain.Committed, Readback: &readback}, nil
 }
-func (p *pended) Execute(ctx context.Context, s delivery.Selection, r delivery.EditInput) (*delivery.Outcome, error) {
+func (p *pended) Execute(ctx context.Context, s capability.EditSelection, r capability.EditInput) (*delivery.Outcome, error) {
 	p.sent = append(p.sent, r)
 	defer during(ctx, p.executing)
 	before := r.Operation.ExpectedSHA256
@@ -143,7 +143,7 @@ func (p *pended) Execute(ctx context.Context, s delivery.Selection, r delivery.E
 			RelativePath: r.Operation.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}
 	return p.out, nil
 }
-func (p *pended) Observe(context.Context, delivery.Selection, delivery.Observation) (*delivery.Outcome, error) {
+func (p *pended) Observe(context.Context, capability.EditSelection, capability.EditObservation) (*delivery.Outcome, error) {
 	return p.out, nil
 }
 

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -74,15 +75,15 @@ func (m *memoryStore) commit(c delivery.Change) SaveResult {
 
 type outcomePort struct {
 	executes, observes int
-	selected           Selection
-	request            EditInput
-	observation        Observation
+	selected           capability.EditSelection
+	request            capability.EditInput
+	observation        capability.EditObservation
 	out                *Outcome
 	err                error
 	executeHook        func()
 }
 
-func (o *outcomePort) Execute(_ context.Context, s Selection, r EditInput) (*Outcome, error) {
+func (o *outcomePort) Execute(_ context.Context, s capability.EditSelection, r capability.EditInput) (*Outcome, error) {
 	o.executes++
 	o.selected = s
 	o.request = r
@@ -91,7 +92,7 @@ func (o *outcomePort) Execute(_ context.Context, s Selection, r EditInput) (*Out
 	}
 	return o.out, o.err
 }
-func (o *outcomePort) Observe(_ context.Context, s Selection, r Observation) (*Outcome, error) {
+func (o *outcomePort) Observe(_ context.Context, s capability.EditSelection, r capability.EditObservation) (*Outcome, error) {
 	o.observes++
 	o.selected = s
 	o.observation = r
@@ -117,11 +118,11 @@ func setup(t *testing.T) (*owner, *memoryStore, *outcomePort) {
 	}
 	return service, store, outcomes
 }
-func request() EditInput {
-	return EditInput{WorkspaceID: fixtureID("workspace"), Operation: Edit{RelativePath: "file.txt", ExpectedSHA256: strings.Repeat("a", 64), Edits: []state.TextEdit{{OldText: "before", NewText: "after"}}}}
+func request() capability.EditInput {
+	return capability.EditInput{WorkspaceID: fixtureID("workspace"), Operation: Edit{RelativePath: "file.txt", ExpectedSHA256: strings.Repeat("a", 64), Edits: []state.TextEdit{{OldText: "before", NewText: "after"}}}}
 }
-func selected(s *owner, id string) Selection {
-	return Selection{OperationID: fixtureID(id), ProfileID: s.identity.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: s.identity.Generation}
+func selected(s *owner, id string) capability.EditSelection {
+	return capability.EditSelection{OperationID: fixtureID(id), ProfileID: s.identity.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: s.identity.Generation}
 }
 func begin(t *testing.T, s *owner, id string) *permit {
 	t.Helper()
@@ -197,7 +198,7 @@ func TestOriginalEditAndSingleConsumedAttempt(t *testing.T) {
 	binding.RelativePath = "changed.txt"
 	o.out = completed(p.Binding())
 	store.loadHook = func(context.Context) {
-		if !p.consumed || !reflect.DeepEqual(p.request, EditInput{}) {
+		if !p.consumed || !reflect.DeepEqual(p.request, capability.EditInput{}) {
 			t.Error("permit not consumed before asynchronous Load")
 		}
 	}

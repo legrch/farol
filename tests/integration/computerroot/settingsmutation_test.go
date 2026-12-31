@@ -17,6 +17,7 @@ import (
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/edit"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -46,7 +47,7 @@ type taskSelection = publicationpeer.Selection
 
 // writeOwner is the mutation owner a runtime composes, as its neighbours ask it.
 type writeOwner interface {
-	Edits() *delivery.Edits
+	Edits() *edit.Capability
 	EditWriter(mutationsvc.RootID) mutationsvc.Writer
 	CommandWriter() commandcap.Writer
 	Joined(mutationsvc.RootID) bool
@@ -80,18 +81,18 @@ func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in
 	for i, v := range in.Edits {
 		edits[i] = state.TextEdit{OldText: v.OldText, NewText: v.NewText}
 	}
-	return s.owned().Edits().Execute(ctx, delivery.Selection{OperationID: operation}, delivery.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
+	return s.owned().Edits().Execute(ctx, computercapability.EditSelection{OperationID: operation}, computercapability.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
 		Operation: delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 }
 
 // settingsReading names one original edit as its delivery reads it.
 type settingsReading struct {
-	delivery.Selection
-	delivery.Observation
+	computercapability.EditSelection
+	computercapability.EditObservation
 }
 
 func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReading) (*delivery.Outcome, error) {
-	return s.owned().Edits().Observe(ctx, in.Selection, in.Observation)
+	return s.owned().Edits().Observe(ctx, in.EditSelection, in.EditObservation)
 }
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
@@ -118,7 +119,7 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 
 func settingsRead(operation string, in wire.ComputerSettingsEditRequest) settingsReading {
 	generation, _ := strconv.ParseUint(in.Publication.Generation, 10, 64)
-	return settingsReading{delivery.Selection{OperationID: operation, ComputerGeneration: generation}, delivery.Observation{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}}
+	return settingsReading{computercapability.EditSelection{OperationID: operation, ComputerGeneration: generation}, computercapability.EditObservation{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}}
 }
 
 func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {

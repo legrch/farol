@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 )
@@ -272,24 +273,24 @@ func TestDeliveryReservationRefusesCrossedSelection(t *testing.T) {
 	f.publications[fixtureID("one")] = applyCommand("one").Publication
 	f.outcomes.executeHook = nil
 	port := reservation{f.Capability}
-	exact := Selection{OperationID: fixtureID("one"), ProfileID: f.identity.ProfileID, OwnerID: f.identity.OwnerID, ComputerID: f.identity.ComputerID, ComputerGeneration: 7}
-	for name, change := range map[string]func(*Selection){
-		"operation":  func(v *Selection) { v.OperationID = "unpublished" },
-		"generation": func(v *Selection) { v.ComputerGeneration = 4 },
-		"profile":    func(v *Selection) { v.ProfileID = "other" },
-		"owner":      func(v *Selection) { v.OwnerID = "other" },
-		"computer":   func(v *Selection) { v.ComputerID = "other" },
+	exact := capability.EditSelection{OperationID: fixtureID("one"), ProfileID: f.identity.ProfileID, OwnerID: f.identity.OwnerID, ComputerID: f.identity.ComputerID, ComputerGeneration: 7}
+	for name, change := range map[string]func(*capability.EditSelection){
+		"operation":  func(v *capability.EditSelection) { v.OperationID = "unpublished" },
+		"generation": func(v *capability.EditSelection) { v.ComputerGeneration = 4 },
+		"profile":    func(v *capability.EditSelection) { v.ProfileID = "other" },
+		"owner":      func(v *capability.EditSelection) { v.OwnerID = "other" },
+		"computer":   func(v *capability.EditSelection) { v.ComputerID = "other" },
 	} {
 		crossed := exact
 		change(&crossed)
-		if _, err := port.Execute(context.Background(), crossed, EditInput{}); !errors.Is(err, errInvalid) {
+		if _, err := port.Execute(context.Background(), crossed, capability.EditInput{}); !errors.Is(err, errInvalid) {
 			t.Fatal("execute", name, err)
 		}
 		// Observation needs no live publication or current generation.
 		if name == "operation" || name == "generation" {
 			continue
 		}
-		if _, err := port.Observe(context.Background(), crossed, Observation{}); !errors.Is(err, errInvalid) {
+		if _, err := port.Observe(context.Background(), crossed, capability.EditObservation{}); !errors.Is(err, errInvalid) {
 			t.Fatal("observe", name, err)
 		}
 	}
@@ -338,7 +339,7 @@ type cutObservation struct {
 	cancel *context.CancelFunc
 }
 
-func (o cutObservation) Observe(ctx context.Context, selected Selection, request Observation) (*Outcome, error) {
+func (o cutObservation) Observe(ctx context.Context, selected capability.EditSelection, request capability.EditObservation) (*Outcome, error) {
 	if cancel := *o.cancel; cancel != nil {
 		(*o.cancel)()
 		*o.cancel = nil

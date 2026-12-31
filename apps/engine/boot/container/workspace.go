@@ -11,6 +11,7 @@ import (
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	editcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/edit"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -77,9 +78,9 @@ func (o *writeOwner) own() *writeOwner { return assembly.Optional(o) }
 
 // Edits is the owner of the edits over this owner's ledger, approval and engine.
 // A nil owner has one that refuses.
-func (o *writeOwner) Edits() *computerdelivery.Edits {
+func (o *writeOwner) Edits() *editcap.Capability {
 	o = o.own()
-	return computerdelivery.NewEdits(computerdelivery.EditDependencies{Ledger: o.Capability, Renew: o.Renew, Valid: envelope.ValidID,
+	return editcap.New(editcap.Dependencies{Ledger: o.Capability, Renew: o.Renew, Valid: envelope.ValidID,
 		Sizes:  func() computerclient.MutationDigester { return o.Writes.Digester },
 		Engine: func() computercapability.SettingsEngine { return o.engine() }})
 }

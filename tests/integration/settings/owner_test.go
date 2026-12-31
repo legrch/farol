@@ -120,10 +120,10 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 		t.Fatal(err)
 	}
 	const invalid = "COMPUTER_INVALID_REQUEST (contract)"
-	if _, err := absent.Edits().Execute(context.Background(), delivery.Selection{}, delivery.EditInput{}); err == nil || err.Error() != invalid {
+	if _, err := absent.Edits().Execute(context.Background(), computercapability.EditSelection{}, computercapability.EditInput{}); err == nil || err.Error() != invalid {
 		t.Fatal("edit", err)
 	}
-	if _, err := absent.Edits().Observe(context.Background(), delivery.Selection{}, delivery.Observation{}); err == nil || err.Error() != invalid {
+	if _, err := absent.Edits().Observe(context.Background(), computercapability.EditSelection{}, computercapability.EditObservation{}); err == nil || err.Error() != invalid {
 		t.Fatal("observe", err)
 	}
 	// The store has nothing behind it: a load or a save would panic.
@@ -214,11 +214,11 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 		t.Fatal(err)
 	}
 	edits := owner.Edits()
-	edit := delivery.EditInput{Authority: connectorwire.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
+	edit := computercapability.EditInput{Authority: connectorwire.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
 		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}, WorkspaceID: "work",
 		Operation: state.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []state.TextEdit{{OldText: "a", NewText: "b"}}}}
 	owner.Writes.Digester = nil
-	out, err := edits.Execute(context.Background(), delivery.Selection{OperationID: "op"}, edit)
+	out, err := edits.Execute(context.Background(), computercapability.EditSelection{OperationID: "op"}, edit)
 	if out != nil || err == nil || err.Error() != "COMPUTER_INVALID_REQUEST (contract)" || renewed != 0 || claimed != 0 {
 		t.Fatal(out, err, renewed, claimed)
 	}

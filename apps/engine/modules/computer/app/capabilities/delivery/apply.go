@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
@@ -43,8 +44,8 @@ func (d *Capability) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 	// silently repaired by another payload with the same operation identity.
 	d.publications[cmd.OperationID] = cmd.Publication
 	identity := d.dependencies.Identity
-	selection := Selection{OperationID: cmd.OperationID, ProfileID: identity.ProfileID, OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, ComputerGeneration: generation}
-	permit, err := d.owner.begin(ctx, selection, EditInput{WorkspaceID: cmd.WorkspaceID, Operation: cmd.Operation})
+	selection := capability.EditSelection{OperationID: cmd.OperationID, ProfileID: identity.ProfileID, OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, ComputerGeneration: generation}
+	permit, err := d.owner.begin(ctx, selection, capability.EditInput{WorkspaceID: cmd.WorkspaceID, Operation: cmd.Operation})
 	if err != nil {
 		return nil, err
 	}

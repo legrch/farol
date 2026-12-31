@@ -1,4 +1,4 @@
-package delivery
+package edit
 
 import (
 	"context"
@@ -7,11 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
-var editObservation = Observation{WorkspaceID: "work", RelativePath: "note.md"}
+var editObservation = capability.EditObservation{WorkspaceID: "work", RelativePath: "note.md"}
 
 func TestObserveReadsTheRecordBeforeAnyObserver(t *testing.T) {
 	cause := errors.New("cause")
@@ -54,14 +55,14 @@ func TestObserveReadsTheRecordBeforeAnyObserver(t *testing.T) {
 }
 
 func TestObserveRefusesWhatHasNoForm(t *testing.T) {
-	for name, change := range map[string]func(*Selection, *Observation){
-		"operation": func(s *Selection, _ *Observation) { s.OperationID = "" },
-		"workspace": func(_ *Selection, o *Observation) { o.WorkspaceID = "" },
-		"no path":   func(_ *Selection, o *Observation) { o.RelativePath = "" },
-		"long path": func(_ *Selection, o *Observation) {
+	for name, change := range map[string]func(*capability.EditSelection, *capability.EditObservation){
+		"operation": func(s *capability.EditSelection, _ *capability.EditObservation) { s.OperationID = "" },
+		"workspace": func(_ *capability.EditSelection, o *capability.EditObservation) { o.WorkspaceID = "" },
+		"no path":   func(_ *capability.EditSelection, o *capability.EditObservation) { o.RelativePath = "" },
+		"long path": func(_ *capability.EditSelection, o *capability.EditObservation) {
 			o.RelativePath = strings.Repeat("p", 4097)
 		},
-		"generation": func(s *Selection, _ *Observation) {
+		"generation": func(s *capability.EditSelection, _ *capability.EditObservation) {
 			s.ComputerGeneration = 9007199254740992
 		},
 	} {

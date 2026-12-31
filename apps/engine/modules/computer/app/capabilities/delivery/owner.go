@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -30,7 +31,7 @@ const maxAttempts = 4096
 // values cannot mint execution. Its captured edit is never returned or persisted.
 type permit struct {
 	pending  Pending
-	request  EditInput
+	request  capability.EditInput
 	consumed bool
 }
 
@@ -104,7 +105,7 @@ type attempt struct {
 type owner struct {
 	identity                  Identity
 	store                     Store
-	outcomes                  editor
+	outcomes                  capability.SettingsEdits
 	clock                     port.Clock
 	gate                      Gate
 	attempts                  map[string]*attempt
@@ -114,7 +115,7 @@ type owner struct {
 
 // newOwner injects all identity, storage, outcome, clock and serialization sources.
 // identity.Generation is ignored; current generation comes from a typed Load.
-func newOwner(identity Identity, store Store, outcomes editor, clock port.Clock, gate Gate) (*owner, error) {
+func newOwner(identity Identity, store Store, outcomes capability.SettingsEdits, clock port.Clock, gate Gate) (*owner, error) {
 	if !identity.Valid() || store == nil || outcomes == nil || clock == nil || gate == nil {
 		return nil, errInvalid
 	}
@@ -125,7 +126,7 @@ func newOwner(identity Identity, store Store, outcomes editor, clock port.Clock,
 // generation or existing pending, and saves before issuing one live permit.
 // A failed publication never yields a permit; no subsequent Load can repair an
 // uncertain save in this owner. Operation IDs cannot be reused in a lifetime.
-func (s *owner) begin(ctx context.Context, selected Selection, request EditInput) (*permit, error) {
+func (s *owner) begin(ctx context.Context, selected capability.EditSelection, request capability.EditInput) (*permit, error) {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if err := s.writable(ctx); err != nil {
@@ -137,7 +138,7 @@ func (s *owner) begin(ctx context.Context, selected Selection, request EditInput
 	}
 	edit := request.Operation
 	edit.Edits = slices.Clone(edit.Edits)
-	request = EditInput{WorkspaceID: request.WorkspaceID, Operation: edit}
+	request = capability.EditInput{WorkspaceID: request.WorkspaceID, Operation: edit}
 	if validateRequest(request) != nil || !uuid.V4(operationID) {
 		return nil, errInvalid
 	}
@@ -171,7 +172,7 @@ func (s *owner) begin(ctx context.Context, selected Selection, request EditInput
 		a.settled = !s.publicationFence
 		return nil, err
 	}
-	a.permit = &permit{pending: pending, request: EditInput{WorkspaceID: request.WorkspaceID, Operation: edit}}
+	a.permit = &permit{pending: pending, request: capability.EditInput{WorkspaceID: request.WorkspaceID, Operation: edit}}
 	return a.permit, nil
 }
 
@@ -190,7 +191,7 @@ func (s *owner) execute(ctx context.Context, permit *permit) (*Outcome, error) {
 	}
 	permit.consumed = true
 	request := permit.request
-	permit.request = EditInput{} // Retain no edit after dispatch consumption.
+	permit.request = capability.EditInput{} // Retain no edit after dispatch consumption.
 	if err := s.writable(ctx); err != nil {
 		return nil, err
 	}
@@ -351,7 +352,7 @@ func (s *owner) freeze(ctx context.Context) error {
 func (s *owner) reread(ctx context.Context) {
 	for _, a := range s.attempts {
 		if a.uncertain {
-			_, _ = s.outcomes.Observe(ctx, s.selection(a.binding), Observation{WorkspaceID: a.binding.WorkspaceID, RelativePath: a.binding.RelativePath})
+			_, _ = s.outcomes.Observe(ctx, s.selection(a.binding), capability.EditObservation{WorkspaceID: a.binding.WorkspaceID, RelativePath: a.binding.RelativePath})
 		}
 	}
 }
@@ -422,7 +423,7 @@ func (s *owner) reconcile(ctx context.Context, pending Pending) (*attempt, error
 		s.attempts[pending.OperationID] = a
 	}
 	if a.result == nil || a.result.Phase == "prepared" {
-		out, callErr := s.outcomes.Observe(ctx, s.selection(pending), Observation{WorkspaceID: pending.WorkspaceID, RelativePath: pending.RelativePath})
+		out, callErr := s.outcomes.Observe(ctx, s.selection(pending), capability.EditObservation{WorkspaceID: pending.WorkspaceID, RelativePath: pending.RelativePath})
 		if callErr != nil || out == nil {
 			out = pending.Unknown()
 		}
@@ -487,7 +488,7 @@ func (s *owner) writable(ctx context.Context) error {
 func (s *owner) owns(p Pending) bool { return p.ProfileID == s.identity.ProfileID }
 
 // Validate text/path/hash policy through the existing domain. UUID validation preserves the current Settings storage contract.
-func validateRequest(r EditInput) error {
+func validateRequest(r capability.EditInput) error {
 	if !uuid.V4(r.WorkspaceID) {
 		return errInvalid
 	}
@@ -522,6 +523,6 @@ func (s *owner) save(ctx context.Context, expected delivery.Snapshot, next *Pend
 	}
 	return nil
 }
-func (s *owner) selection(p Pending) Selection {
-	return Selection{OperationID: p.OperationID, ProfileID: p.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: p.ComputerGeneration}
+func (s *owner) selection(p Pending) capability.EditSelection {
+	return capability.EditSelection{OperationID: p.OperationID, ProfileID: p.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: p.ComputerGeneration}
 }
