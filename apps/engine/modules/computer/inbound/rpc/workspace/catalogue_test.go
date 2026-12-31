@@ -168,6 +168,21 @@ func TestACatalogueEntryIsCheckedAgainstTheWire(t *testing.T) {
 	}
 }
 
+func TestCatalogueRefusalIsReallowlistedAtTheBoundary(t *testing.T) {
+	type shown workspacesvc.CatalogueRefusal
+	for _, tc := range []struct{ in, want shown }{
+		{shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "root", "unsafe_root"}, shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "root", "unsafe_root"}},
+		{shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "root", "/private/path"}, shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "", ""}},
+		{shown{"WORKSPACE_NOT_FOUND", "native-workspace", "root", "unsafe_root"}, shown{"WORKSPACE_NOT_FOUND", "native-workspace", "", ""}},
+		{shown{"PRIVATE_NATIVE_DETAIL", "native-workspace", "", ""}, shown{"WORKSPACE_HELPER_FAILED", "native-workspace", "", ""}},
+		{shown{"WORKSPACE_NOT_FOUND", "private-setting", "", ""}, shown{"WORKSPACE_HELPER_FAILED", "native-workspace", "", ""}},
+	} {
+		if got := publishedRefusal(workspacesvc.CatalogueRefusal(tc.in)); got != workspacesvc.CatalogueRefusal(tc.want) {
+			t.Fatalf("%+v became %+v, want %+v", tc.in, got, tc.want)
+		}
+	}
+}
+
 // discovery is one of the two calls that tell a caller where it may work.
 type discovery struct {
 	name, body, refusal string

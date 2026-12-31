@@ -41,7 +41,7 @@ func TestPathDiagnosticAllowsOnlyBoundedPairs(t *testing.T) {
 	}
 }
 
-func TestUnavailableNamesTheStoreAndNeverRetry(t *testing.T) {
+func TestStoreUnavailableNamesTheStoreAndNeverRetry(t *testing.T) {
 	var out *Failure
 	if err := Unavailable(); !errors.As(err, &out) || *out != (Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}) {
 		t.Fatalf("wrong store failure %#v", out)
