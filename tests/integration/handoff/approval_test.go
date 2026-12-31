@@ -101,7 +101,7 @@ func (m *machine) approveCommands(commands string) {
 // The version of the Codex of these cases, and the schema it generates: the one that
 // the tests of the check read.
 const (
-	codexVersion = "0.153.4"
+	codexVersion = "0.180.0"
 	codexSchema  = "../../../apps/engine/modules/task/infra/clients/probe/testdata/schema.json"
 )
 

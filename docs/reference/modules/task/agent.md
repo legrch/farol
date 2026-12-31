@@ -40,7 +40,8 @@ and time, which is no part of its ID. `Projects` attaches to that server alone:
 another one at the path is `CODEX_DAEMON_IDENTITY_MISMATCH` before a proxy
 starts.
 
-`Stored` answers what the reading of a stored agent task stands on. The binding
+`Stored` answers what the reading of a stored agent task, and a message, a
+continue or a stop of it, stand on. The binding
 has to be a Codex one of this profile and host with one folder, the longest
 approved folder that holds it has to give write access under its workspace ID,
 and the folder, measured anew, has to be the bound one by path and Git common
@@ -55,7 +56,9 @@ the identity of the server that the program was proven for, for the owner's stop
 asks no publication, approval, folder or model and never starts a server: without
 one the answer is `CODEX_DAEMON_UNAVAILABLE`. It proves the Codex that a search
 finds and then the managed program. Both have to carry the handoff and
-interrupt proofs, and none that only an unattended start needs. It
+interrupt proofs, and none that only an unattended start needs. The interrupt
+proof needs
+[codex-cli 0.180.0 or newer](handoff.md#what-the-grant-offers). It
 takes at most 12 seconds, ends with `Close`, and callers that ask at once share
 one search, never a preparation. The capability is the port
 `capability.AgentReach`, by which the owner's way of the handoff asks this.
@@ -86,7 +89,9 @@ a Codex.
 generations are those of the row, that the longest approved folder around the
 repository gives write access under the row's workspace ID, that the row is of
 this profile, host and home, and that the program proves handoff, message ID,
-interrupt and an unattended turn, and that the server proven for the row still
+interrupt (which needs
+[codex-cli 0.180.0 or newer](handoff.md#what-the-grant-offers)) and an
+unattended turn, and that the server proven for the row still
 listens at its socket. The grant is `workspace-write` with no questions. Every
 check of its authority reads the facts again and asks the same, and that the
 saved host, policy and origin are unmoved. A change refuses the grant; nothing is

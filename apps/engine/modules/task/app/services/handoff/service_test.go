@@ -645,21 +645,17 @@ func TestWithdrawalDuringACallWithholdsTheAnswer(t *testing.T) {
 	}
 }
 
-// A start always takes the write lease; any other change takes the one that the
-// saved route asks for.
-func TestAChangeTakesAWriteLeaseUnlessTheRouteOnlyReads(t *testing.T) {
-	for name, c := range map[string]struct {
-		grants granting
-		kind   string
-	}{
-		"writes":    {granting{sandbox: "workspace-write"}, "write"},
-		"reads":     {granting{sandbox: "read-only"}, "read"},
-		"not known": {granting{err: errors.New("unread")}, "write"},
+// Every change takes the write lease, whatever the saved route may do.
+func TestEveryChangeTakesAWriteLease(t *testing.T) {
+	for name, saved := range map[string]granting{
+		"writes":    {sandbox: "workspace-write"},
+		"reads":     {sandbox: "read-only"},
+		"not known": {err: errors.New("unread")},
 	} {
 		s := served(t, task.HandoffRights{See: true, Control: true})
-		s.grants.sandbox, s.grants.err = c.grants.sandbox, c.grants.err
+		s.grants.sandbox, s.grants.err = saved.sandbox, saved.err
 		_, followed := changes["message"](context.Background(), s.connector())
-		if change, read := s.create(), s.catalogue(); followed != nil || change != nil || read != nil || !slices.Equal(s.slotted.kinds, []string{c.kind, "write", "read"}) {
+		if change, read := s.create(), s.catalogue(); followed != nil || change != nil || read != nil || !slices.Equal(s.slotted.kinds, []string{"write", "write", "read"}) {
 			t.Fatal(name, followed, change, read, s.slotted.kinds)
 		}
 	}
@@ -726,22 +722,6 @@ func TestStartLaunchServesNoFurtherChanges(t *testing.T) {
 	}
 }
 
-func TestReadLeaseCannotCarryAChangedSandbox(t *testing.T) {
-	s := served(t, task.HandoffRights{See: true, Control: true})
-	s.grants.sandbox = "read-only"
-	s.ops.project = func(project capability.ProjectAccess) {
-		for _, sandbox := range []string{"read-only", "workspace-write"} {
-			ok, err := project(context.Background(), projectdomain.AgentProject{Sandbox: sandbox})
-			if ok != (sandbox == "read-only") || (err == nil) != ok {
-				t.Fatal(sandbox, ok, err)
-			}
-		}
-	}
-	if _, err := changes["message"](context.Background(), s.connector()); err != nil || !slices.Equal(s.slotted.kinds, []string{"read"}) {
-		t.Fatal(err, s.slotted.kinds)
-	}
-}
-
 // How often the caller is asked is how many places may still keep a change back
 // or withhold an answer.
 func TestEachOperationAsksItsCallerAsOftenAsBefore(t *testing.T) {
@@ -759,7 +739,7 @@ func TestEachOperationAsksItsCallerAsOftenAsBefore(t *testing.T) {
 		ask  func() error
 	}{
 		{"create", 12, func() error { _, err := call.Create(ctx, creating("op")); return err }},
-		{"status", 6, func() error { _, err := call.Status(ctx, StatusQuery{TaskID: id}); return err }},
+		{"status", 5, func() error { _, err := call.Status(ctx, StatusQuery{TaskID: id}); return err }},
 		{"message", 11, func() error { _, err := call.Message(ctx, following(id, "op", "steer")); return err }},
 		{"continue", 11, func() error {
 			e.Codex.End("op", task.Completed, "")

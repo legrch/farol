@@ -11,8 +11,14 @@ import (
 // Stop asks Codex once to interrupt the named turn, then looks whether it ended.
 // The receipt is that of the stop.
 func (c *Capability) Stop(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect) (none capability.HandoffStopped, err error) {
-	if _, err := c.change(ctx, by, effect, nil, c.stop); err != nil {
+	_, went, err := c.change(ctx, by, effect, nil, c.stop)
+	if err != nil {
 		return none, err
+	}
+	// The owner's way is read anew. A party without one looks under the grant that
+	// the change went over.
+	if !by.OwnWay {
+		by.Grants = held{went}
 	}
 	// From here on a withheld answer must not read as a refusal.
 	grant, err := c.d.Access.Enter(ctx, by)

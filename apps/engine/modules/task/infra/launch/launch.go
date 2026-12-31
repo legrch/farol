@@ -49,7 +49,7 @@ func Decode(host, temp Flag, native bool) (*Read, error) {
 	if !native || host.Count != 1 || temp.Count != 1 || !selected.Valid() {
 		return nil, errLaunchInvalid
 	}
-	selected.Handoff = task.HandoffRights{See: true, Create: true}
+	selected.Handoff = task.HandoffRights{See: true, Create: true, Control: true}
 	return &selected, nil
 }
 

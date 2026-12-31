@@ -152,3 +152,15 @@ func TestStoppableAsksForTheHandoffAndTheInterruptAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyACodexProvenToKeepToTheTurnInterrupts(t *testing.T) {
+	for version, want := range map[string]bool{
+		"0.180.0": true, "0.180.0+build.1": true, "0.180.1": true, "0.181.0-alpha.1": true, "0.1000.0": true, "1.0.0": true,
+		"0.179.9": false, "0.177.4": false, "0.18.0": false, "0.180.0-alpha.1": false, "0.180.0-rc.1+build": false,
+		"": false, "0.180": false, "0.180.0.1": false, "v0.180.0": false, "0.x.0": false, "99999999999999999999.0.0": false,
+	} {
+		if got := Interrupts(version); got != want {
+			t.Error(version, got)
+		}
+	}
+}

@@ -62,6 +62,8 @@ func TestProbeProvesTheExecutableItRan(t *testing.T) {
 	pinned, err := pin(context.Background(), i.name)
 	must(t, err)
 	want.Path, want.SHA256 = i.name, pinned.sha256
+	// The stand-in is of a version whose interrupt is unproven.
+	want.Interrupt = codex.Witness{Code: codex.InterruptLacking}
 	got, err := i.probe(context.Background())
 	if err != nil || got != want {
 		t.Errorf("%+v %v", got, err)
@@ -280,6 +282,22 @@ func TestTheNamedProbesWorkBelowTheStateDirectory(t *testing.T) {
 	for want, got := range map[string]*Client{"/state/codex-host-probe": NewCheck("/state"), "/state/codex-route": NewRoute("/state")} {
 		if got.root != want {
 			t.Fatal(got.root, want)
+		}
+	}
+}
+
+// The interrupt of the schema is a proof only for a version whose behaviour was
+// seen; every other proof of the same files stands.
+func TestProbeProvesNoInterruptOfAnUnprovenVersion(t *testing.T) {
+	for version, want := range map[string]string{"0.180.0": "", "0.181.2": "", "0.179.9": codex.InterruptLacking,
+		"0.180.0-alpha.1": codex.InterruptLacking, "0.153.4": codex.InterruptLacking} {
+		i := install(t, compatible(t), `if [ "$1" = --version ]; then echo "codex-cli `+version+`"; exit; fi`+"\n"+generates)
+		got, err := i.probe(context.Background())
+		if err != nil || got.Interrupt.Code != want || got.Interrupt.Supported() != (want == "") || !got.Handoff.Supported() || !got.Message.Supported() {
+			t.Fatal(version, got.Interrupt, got.Handoff, got.Message, err)
+		}
+		if refused := got.Stoppable(); (refused == nil) != (want == "") || refused != nil && (refused.Code != want || refused.Version != version) {
+			t.Fatal(version, "stop", refused)
 		}
 	}
 }

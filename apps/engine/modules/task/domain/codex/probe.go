@@ -1,6 +1,11 @@
 package codex
 
-import "cmp"
+import (
+	"cmp"
+	"slices"
+	"strconv"
+	"strings"
+)
 
 // Protocol is the one App Server protocol that Farol reads.
 const Protocol = "codex-app-server/v2"
@@ -11,6 +16,34 @@ const (
 	InterruptKind = "codex-interrupt-schema/v1"
 	MessageKind   = "codex-message-schema/v1"
 )
+
+// Interrupts says that a codex-cli of this version is known to keep a
+// turn/interrupt to the turn it names: 0.180.0 or newer, but no prerelease of
+// 0.180.0 itself. The schema only says that the turnId field exists. The proof is
+// of 31 December 2026, with codex-cli 0.180.0 and a local stand-in model: an
+// interrupt that names an ended or an unknown turn while another runs is refused
+// with -32600 "expected active turn id X but found Y" and the running turn goes
+// on, and one that names the running turn interrupts it. Older versions are
+// unproven, and a stop that may end another turn is no stop.
+// tests/integration/handoff/interrupt_test.go repeats the proof.
+func Interrupts(version string) bool {
+	release, _, _ := strings.Cut(version, "+")
+	release, _, early := strings.Cut(release, "-")
+	fields := strings.Split(release, ".")
+	if len(fields) != 3 {
+		return false
+	}
+	var numbers [3]uint64
+	for i, field := range fields {
+		n, err := strconv.ParseUint(field, 10, 64)
+		if err != nil {
+			return false
+		}
+		numbers[i] = n
+	}
+	order := slices.Compare(numbers[:], []uint64{0, 180, 0})
+	return order > 0 || order == 0 && !early
+}
 
 // The codes of a check of a Codex executable, as the desktop has always spelled
 // them.

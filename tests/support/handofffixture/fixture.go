@@ -108,7 +108,7 @@ func (e *Engine) Current(context.Context) (*capability.HandoffGrant, error) {
 		return nil, e.Published
 	}
 	grant := e.Grant
-	grant.Authority = Approval{e, grant.Selection}
+	grant.Authority = Approval{e, grant.Selection, true}
 	grant.RecheckJournal = grant.Authority.Recheck
 	return &grant, nil
 }
@@ -236,6 +236,8 @@ func (l Listing) Recheck(_ context.Context, binding task.Binding) error {
 type Approval struct {
 	e        *Engine
 	selected clientport.ProfileSelection
+	// routed is the saved route's, which ends with its publication.
+	routed bool
 }
 
 func (a Approval) Resolve(context.Context, task.Selection) (task.Binding, error) {
@@ -244,6 +246,9 @@ func (a Approval) Resolve(context.Context, task.Selection) (task.Binding, error)
 func (a Approval) Recheck(_ context.Context, binding task.Binding) error {
 	if a.selected != a.e.Grant.Selection || binding != a.selected.Binding() {
 		return task.ErrIdentity
+	}
+	if a.routed && a.e.Published != nil {
+		return a.e.Published
 	}
 	return a.e.Recheck
 }
@@ -348,7 +353,7 @@ func (e *Engine) Changing(looks capability.HandoffObservation, launched func()) 
 	e.T.Helper()
 	made, err := effect.New(effect.Dependencies{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: looks,
 		Revisions: e, IDs: id.Random{}, Clock: e, Budget: Deadlines(), Launched: launched,
-		Projects: e.Agency, Agents: e.Agency})
+		Projects: e.Agency})
 	if err != nil {
 		e.T.Fatal(err)
 	}

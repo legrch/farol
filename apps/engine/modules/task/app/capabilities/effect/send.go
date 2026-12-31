@@ -18,22 +18,24 @@ const maxMessage = 8192
 // of the change.
 type admission func(context.Context, *capability.HandoffGrant, *capability.HandoffEffect) (capability.HandoffScope, error)
 
-// way finds the route that a change goes over, once it is known not to be stored.
-type way func(context.Context) (capability.HandoffGrants, error)
+// way finds the route that a change goes over, once it is known not to be stored,
+// and the binding that the grant of that route has to be of.
+type way func(context.Context) (capability.HandoffGrants, task.Binding, error)
 
 // change stores and sends an effect once per operation ID. A stored one, also of
-// an earlier run, only answers. over is nil for the route of the party. The errors
-// are those of Create.
-func (c *Capability) change(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect, over way, admit admission) (none task.Receipt, err error) {
+// an earlier run, only answers. over is nil for that of the stored task, and for a
+// party with a way of its own. It answers the grant that the change went over
+// too. The errors are those of Create.
+func (c *Capability) change(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect, over way, admit admission) (none task.Receipt, granted *capability.HandoffGrant, err error) {
 	if !task.ID(effect.OperationID) || effect.Action != task.Create && !task.ID(effect.DispatchID) ||
 		effect.Action != task.Cancel && (!task.Text(effect.Message, maxMessage) || strings.TrimSpace(effect.Message) == "") {
-		return none, task.ErrInvalid
+		return none, nil, task.ErrInvalid
 	}
 	if by.Caller == nil {
-		return none, task.ErrUnavailable
+		return none, nil, task.ErrUnavailable
 	}
 	if err := by.Caller(ctx); err != nil {
-		return none, err
+		return none, nil, err
 	}
 	// Bind the project after the wait, under the same grant as dispatch.
 	// The lifetime asks again before each provider write, including the turn
@@ -55,30 +57,51 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 		return nil
 	})
 	if err != nil {
-		return none, err
+		return none, nil, err
 	}
 	defer release()
 	// Ask the journal before the grant. A stored change must never be
 	// reported as unsent, even if the grant has since been withdrawn.
 	stored, err := c.d.Journal.Lookup(ctx, effect.OperationID)
 	if err != nil {
-		return none, task.ErrUnknown // An unreadable journal is never an empty one.
+		return none, nil, task.ErrUnknown // An unreadable journal is never an empty one.
 	}
 	var receipt task.Receipt
 	var grant *capability.HandoffGrant
 	if stored != nil {
+		// A party learns nothing of a folder that is hidden from it, and no Codex
+		// is looked for or started for one.
+		if !by.OwnWay {
+			execution, cancel := c.d.Budget.Execution(ctx)
+			_, err := c.d.Access.Reading(execution, by, stored.Intent.Binding)
+			cancel()
+			if err != nil {
+				return none, nil, task.ErrUnknown
+			}
+		}
 		if grant, err = c.replaying(ctx, by, stored, effect.Action); err != nil {
-			return none, task.ErrUnknown
+			return none, nil, task.ErrUnknown
 		}
 		receipt, err = c.replay(ctx, grant, stored, effect)
+		// A conflict is an answer about the stored operation too.
+		if errors.Is(err, task.ErrConflict) && c.d.Access.Disclose(ctx, by, grant) != nil {
+			err = task.ErrUnknown
+		}
 	} else {
+		if over == nil && !by.OwnWay {
+			over = c.stored(by, effect)
+		}
+		var bound task.Binding
 		if over != nil {
-			if by.Grants, err = over(ctx); err != nil {
-				return none, err
+			if by.Grants, bound, err = over(ctx); err != nil {
+				return none, nil, err
 			}
 		}
 		receipt, grant, err = c.launch(ctx, by, effect, func(ctx context.Context, current *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
 			sending = current
+			if bound != (task.Binding{}) && !current.Selection.Binding().Same(bound) {
+				return capability.HandoffScope{}, task.ErrIdentity
+			}
 			return admit(ctx, current, effect)
 		})
 		// The turnstile is free. Even an unknown launch may have started.
@@ -87,13 +110,13 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 		}
 	}
 	if err != nil {
-		return none, err
+		return none, nil, err
 	}
 	// The intent is stored, so a withheld answer must not read as a refusal.
 	if c.d.Access.Disclose(ctx, by, grant) != nil {
-		return none, task.ErrUnknown
+		return none, nil, task.ErrUnknown
 	}
-	return receipt, nil
+	return receipt, grant, nil
 }
 
 // replay answers a stored operation over the reading client, which cannot send it
@@ -150,16 +173,16 @@ func selected(b task.Binding) task.Selection {
 	return task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
 }
 
-// replaying is the grant over which a stored operation is answered. That of a
-// create is the one of its own binding: the saved route while it covers it, and
-// else an agent's, for which a Codex may be started.
+// replaying is the grant over which a stored operation is answered: that of the
+// party's own way, and else the one of the operation's binding. A Codex may be
+// started for it, except by a stop.
 func (c *Capability) replaying(ctx context.Context, by capability.HandoffParty, stored *repo.Operation, action task.Action) (*capability.HandoffGrant, error) {
-	if action != task.Create {
+	if by.OwnWay {
 		return c.d.Access.Current(ctx, by.Grants)
 	}
 	execution, cancel := c.d.Budget.Execution(ctx)
 	defer cancel()
-	return c.d.Access.Observing(execution, by.Grants, stored.Intent.Binding, true)
+	return c.d.Access.Observing(execution, by.Grants, stored.Intent.Binding, action != task.Cancel)
 }
 
 // sameProject says that the asked ID names the project of a stored create: the

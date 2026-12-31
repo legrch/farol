@@ -15,8 +15,10 @@ import (
 // task.ErrUnknown or capability.ErrHandoffHeld says that this call stored nothing.
 func (c *Capability) Create(ctx context.Context, by capability.HandoffParty, creation capability.HandoffCreation) (taskID string, receipt task.Receipt, err error) {
 	effect := capability.HandoffEffect{Action: task.Create, OperationID: creation.OperationID, TaskID: c.taskID(creation.OperationID), Message: creation.Message, Selection: task.Selection{ProjectID: creation.ProjectID}}
-	over := func(ctx context.Context) (capability.HandoffGrants, error) { return c.over(ctx, creation.ProjectID) }
-	receipt, err = c.change(ctx, by, effect, over, func(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
+	over := func(ctx context.Context) (capability.HandoffGrants, task.Binding, error) {
+		return c.over(ctx, creation.ProjectID)
+	}
+	receipt, _, err = c.change(ctx, by, effect, over, func(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
 		return c.create(ctx, grant, effect, creation.Revision)
 	})
 	if err != nil {
@@ -63,28 +65,18 @@ func (c *Capability) create(ctx context.Context, grant *capability.HandoffGrant,
 // over finds the listed project of a create and answers the route to it. It runs
 // before the turnstile, in the execution part of the call, so finding a Codex
 // never takes the time to settle. Nothing is stored yet.
-func (c *Capability) over(ctx context.Context, projectID string) (capability.HandoffGrants, error) {
+func (c *Capability) over(ctx context.Context, projectID string) (capability.HandoffGrants, task.Binding, error) {
+	var none task.Binding
 	execution, cancel := c.d.Budget.Execution(ctx)
 	defer cancel()
 	listed, err := c.d.Projects.Projects(execution)
 	if err != nil {
-		return nil, err
+		return nil, none, err
 	}
 	for _, candidate := range listed.Candidates {
 		if candidate.ID() == projectID {
-			return chosen{c.d.Agents, candidate}, nil
+			return c.d.Access.Chosen(candidate), candidate.Binding, nil
 		}
 	}
-	return nil, task.ErrProjectChanged
-}
-
-// chosen is the route of one create: the grant of work on the project that was
-// found, made when it is read.
-type chosen struct {
-	agents  capability.AgentGrants
-	project publication.Candidate
-}
-
-func (f chosen) Current(ctx context.Context) (*capability.HandoffGrant, error) {
-	return f.agents.Execute(ctx, f.project)
+	return nil, none, task.ErrProjectChanged
 }

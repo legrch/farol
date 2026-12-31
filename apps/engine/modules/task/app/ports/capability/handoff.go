@@ -27,12 +27,14 @@ type HandoffCaller func(context.Context) error
 
 // HandoffParty is who asks for one operation, with what tells whether they still
 // may. Caller is asked before every change that is sent and before an answer is
-// given. Project answers for a folder. Grants is the route a change goes over: the
-// saved one for a connector, a way of their own for the owner.
+// given. Project answers for a folder. Grants is the saved route for a connector,
+// which a change of a stored task takes while it covers the task's binding. With
+// OwnWay it is the only way of a change: the owner's.
 type HandoffParty struct {
 	Caller  HandoffCaller
 	Project ProjectAccess
 	Grants  HandoffGrants
+	OwnWay  bool
 }
 
 // HandoffGrant is what one read of the live publication found. The owner issues

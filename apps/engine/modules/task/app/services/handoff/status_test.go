@@ -628,9 +628,9 @@ func TestOnlyAnUnsettledRowOrEvidenceAsksForACodex(t *testing.T) {
 	if _, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id, IncludeEvidence: true}); err != nil || w.Looks() != asked+1 {
 		t.Fatal(err, w.Looks())
 	}
-	// A launch that may control asks no Codex for an ended row either.
+	// A launch that may control asks once, to tell whether it can be continued.
 	e.rights.Control = true
-	if s, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id}); err != nil || !s.Observed || w.Looks() != asked+1 {
+	if s, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id}); err != nil || !s.Observed || !s.Capabilities.Continue || w.Looks() != asked+2 {
 		t.Fatal(s, err, w.Looks())
 	}
 }
@@ -663,9 +663,9 @@ func TestAStatusWithoutTheRightToControlOffersNothing(t *testing.T) {
 	}
 }
 
-// Changes go over the saved route alone, so an agent's grant offers none, and
-// what the route offers is admitted.
-func TestEveryOfferedActionIsAdmittedOverTheSavedRoute(t *testing.T) {
+// Changes go over the saved route while it covers the row, and else over an
+// agent's grant, so a status offers what that grant proves, and it is admitted.
+func TestEveryOfferedActionIsAdmittedByAChange(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	saved := e.Grant
@@ -678,8 +678,8 @@ func TestEveryOfferedActionIsAdmittedOverTheSavedRoute(t *testing.T) {
 			t.Fatal(when, s.Capabilities)
 		}
 	}
-	// Observed over the agent's grant, which proves every action.
-	offers("route absent", task.Capabilities{})
+	// The agent's grant proves every action.
+	offers("route absent", task.Capabilities{Message: true, Cancel: true})
 	if s := e.status(id); !s.Observed || w.Looks() == 0 {
 		t.Fatal(s, w.Looks())
 	}
@@ -687,7 +687,7 @@ func TestEveryOfferedActionIsAdmittedOverTheSavedRoute(t *testing.T) {
 	other := saved.Selection.(handofffixture.Selection)
 	other.Bound.ProjectID = "another"
 	e.Grant.Selection = other
-	offers("route of another project", task.Capabilities{})
+	offers("route of another project", task.Capabilities{Message: true, Cancel: true})
 	e.Grant.Selection = saved.Selection
 
 	e.Grant.Capabilities = task.Capabilities{Message: true}
@@ -921,5 +921,24 @@ func (g stagedGrants) Current(ctx context.Context) (*capability.HandoffGrant, er
 		return &grant, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	}
+}
+
+// No saved route: what a status offers is that of the task's own project.
+func TestAStatusOffersTheControlsOfTheTasksOwnProject(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	w := e.Ways()
+	if s := e.status(id); s.Capabilities != (task.Capabilities{Message: true, Cancel: true}) {
+		t.Fatal("running", s.Capabilities)
+	}
+	e.Codex.End("op", task.Completed, "done")
+	e.status(id)
+	if s := e.status(id); s.Capabilities != (task.Capabilities{Continue: true}) {
+		t.Fatal("ended", s.Capabilities)
+	}
+	w.Missing = func(task.Binding) error { return &codexdomain.Failure{Code: codexdomain.DaemonUnavailable} }
+	if s := e.status(id); s.Capabilities != (task.Capabilities{}) {
+		t.Fatal("without a Codex", s.Capabilities)
 	}
 }

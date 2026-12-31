@@ -22,9 +22,8 @@ type Dependencies struct {
 	Access capability.HandoffAccess
 	// Observation looks at a stored task.
 	Observation capability.HandoffObservation
-	// Projects finds the project of a create and Agents grants the work on it.
+	// Projects finds the project of a create.
 	Projects  capability.AgentProjects
-	Agents    capability.AgentGrants
 	Revisions clientport.Revisions
 	IDs       clientport.IDs
 	Clock     clock.Clock
@@ -36,7 +35,7 @@ type Dependencies struct {
 type Capability struct{ d Dependencies }
 
 func New(d Dependencies) (*Capability, error) {
-	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Projects == nil || d.Agents == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Budget == nil || d.Launched == nil {
+	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Projects == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Budget == nil || d.Launched == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Capability{d: d}, nil

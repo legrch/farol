@@ -387,6 +387,8 @@ type handoffRun struct {
 	journal   *heldListJournal
 	directory *handoffScratch
 	openings  atomic.Int32
+	// shared is the lifetime and scratch that the run composed over.
+	shared capability.Lifetime
 	// ending runs inside the end of the lifetime.
 	ending func()
 	// opening, when set, answers instead of the one profile.
@@ -439,6 +441,7 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 				return profile, nil
 			}, context.WithTimeout, time.Now)
 		})
+		h.shared = area.sharedLifetime()
 		if prepare != nil {
 			prepare(h)
 		}
@@ -479,9 +482,13 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 	return h
 }
 
-// message asks for a turn of a task that never was: it reads the grant of the
-// saved route and looks for no Codex. It answers the status of the refusal.
+// message asks for a turn of a task that never was: it reads no grant and looks
+// for no Codex. The scratch is opened as the grant of a change to a stored task
+// would open it. It answers the status of the refusal.
 func (h *handoffRun) message() string {
+	if _, err := h.shared.Scratch(context.Background()); err != nil {
+		return err.Error()
+	}
 	body, _ := json.Marshal(wire.TaskHandoffFollow{TaskId: "t-0123456789abcdef01234567", DispatchId: "dispatch", Message: "go on",
 		DeadlineMillis: fmt.Sprint(time.Now().Add(15 * time.Second).UnixMilli())})
 	out, err := h.endpoint.methods["task.handoff.message"].Handle(context.Background(), envelope.Request{OperationID: "message-1", Body: body})
@@ -549,18 +556,18 @@ func TestTaskHandoffCreateNeedsTheWriteCapabilityOfTheSlot(t *testing.T) {
 	}
 }
 
-func TestOrdinaryHandoffOffersReadsAndCreate(t *testing.T) {
+func TestOrdinaryHandoffOffersReadsAndChanges(t *testing.T) {
 	read, err := tasklaunch.Decode(tasklaunch.Flag{Value: "codex", Count: 1}, tasklaunch.Flag{Value: t.TempDir(), Count: 1}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := composeHandoff(t, func(h *handoffRun) { h.launch = read })
-	for _, action := range []string{"catalogue", "list", "status", "operation", "result", "create"} {
+	for _, action := range []string{"catalogue", "list", "status", "operation", "result", "create", "message", "continue", "stop"} {
 		if _, ok := h.endpoint.methods["task.handoff."+action]; !ok {
 			t.Fatal(action)
 		}
 	}
-	for _, action := range []string{"message", "continue", "stop", "release"} {
+	for _, action := range []string{"release"} {
 		if _, ok := h.endpoint.methods["task.handoff."+action]; ok {
 			t.Fatal(action)
 		}

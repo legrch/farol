@@ -117,6 +117,10 @@ func (c *Client) examine(ctx context.Context, name string, before pinned, replac
 		Handoff: witness(files.handoff(output)), Followup: witness(files.control(output, followup)),
 		Message: witness(files.control(output, message)), Interrupt: witness(files.control(output, interrupt)),
 		Unattended: witness(files.control(output, unattended))}
+	// The schema does not say what Codex does with the turn that an interrupt names.
+	if found.Interrupt.Supported() && !codex.Interrupts(found.Version) {
+		found.Interrupt = codex.Witness{Code: codex.InterruptLacking}
+	}
 	// One generated schema is read by every proof, and one file ran. Either that
 	// is another now proves nothing.
 	again, err := files.inspect(schema, output)

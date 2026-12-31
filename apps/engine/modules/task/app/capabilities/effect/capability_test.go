@@ -74,7 +74,7 @@ func stopping(taskID, dispatchID, operation string) capability.HandoffEffect {
 func TestNewNeedsEveryPort(t *testing.T) {
 	e := start(t)
 	whole := effect.Dependencies{Origin: e.Grant.Origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: e.Observation,
-		Revisions: e, IDs: id.Random{}, Clock: e, Budget: handofffixture.Deadlines(), Launched: func() {}, Projects: e.Agency, Agents: e.Agency}
+		Revisions: e, IDs: id.Random{}, Clock: e, Budget: handofffixture.Deadlines(), Launched: func() {}, Projects: e.Agency}
 	if c, err := effect.New(whole); c == nil || err != nil {
 		t.Fatal(c, err)
 	}
@@ -83,7 +83,6 @@ func TestNewNeedsEveryPort(t *testing.T) {
 			d.Origin.OwnerID, d.Origin.ProfileID, d.Origin.BackendGeneration = "", "", ""
 		},
 		"projects":    func(d *effect.Dependencies) { d.Projects = nil },
-		"agents":      func(d *effect.Dependencies) { d.Agents = nil },
 		"journal":     func(d *effect.Dependencies) { d.Journal = nil },
 		"lifetime":    func(d *effect.Dependencies) { d.Lifetime = nil },
 		"access":      func(d *effect.Dependencies) { d.Access = nil },

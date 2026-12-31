@@ -51,7 +51,7 @@ const daemonTemporaryFile = "apps/engine/modules/task/infra/clients/codex/proces
 
 var switched = []struct{ file, line, instead string }{
 	{"apps/engine/modules/task/infra/launch/launch.go", "import (\n", "import (\n\t\"os\"\n"},
-	{"apps/engine/modules/task/infra/launch/launch.go", "selected.Handoff = task.HandoffRights{See: true, Create: true}",
+	{"apps/engine/modules/task/infra/launch/launch.go", "selected.Handoff = task.HandoffRights{See: true, Create: true, Control: true}",
 		`selected.Handoff = task.HandoffRights{See: os.Getenv("` + rightsName + `") != "", Create: os.Getenv("` + rightsName + `") == "create", Control: os.Getenv("` + rightsName + `") == "control"}`},
 	// The journeys never find a Codex installed on the machine they run on: the one
 	// place is that of the server that the stand-in Codex keeps in its own home.

@@ -18,7 +18,7 @@ func TestDecodeTakesOneExactPairFromANativeBackend(t *testing.T) {
 	if err := temp.Set("/app/tmp"); err != nil {
 		t.Fatal(err)
 	}
-	if selected, err := Decode(host, temp, true); err != nil || selected == nil || *selected != (Read{HostID: "codex", TrustedTemp: "/app/tmp", Handoff: task.HandoffRights{See: true, Create: true}}) {
+	if selected, err := Decode(host, temp, true); err != nil || selected == nil || *selected != (Read{HostID: "codex", TrustedTemp: "/app/tmp", Handoff: task.HandoffRights{See: true, Create: true, Control: true}}) {
 		t.Fatal("exact pair", selected, err)
 	}
 	twice := host

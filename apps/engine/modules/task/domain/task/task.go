@@ -108,6 +108,14 @@ func (c Capabilities) Supports(a Action) bool {
 	return false
 }
 
+// Proven are the actions that the proofs of a program allow. A start and a
+// message need the proof that Codex gives back the ID it was sent with, or a lost
+// answer could not be found again; a follow-up needs its own beside that one, and
+// a stop its own.
+func Proven(message, followup, interrupt bool) Capabilities {
+	return Capabilities{Create: message, Continue: message && followup, Message: message, Cancel: interrupt}
+}
+
 // Granted are the granted actions: none without the right to control.
 func (c Capabilities) Granted(control bool) Capabilities {
 	if !control {
