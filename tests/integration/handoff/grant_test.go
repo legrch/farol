@@ -161,6 +161,7 @@ func TestAnotherProjectChangesNothingOfTheTask(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
+	m.unshare() // Only the saved route reaches a Codex from here.
 	first := m.projectID
 	switchTo := func(project string) {
 		m.disconnect()
@@ -197,6 +198,7 @@ func TestAnotherHostGenerationNeedsAnotherApproval(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
+	m.unshare() // Only the saved route reaches a Codex from here.
 	m.disconnect()
 	m.selectCodex("1.2.4")
 	m.connect()
@@ -216,6 +218,7 @@ func TestTheRightToSeeChangesNothing(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
+	m.unshare() // Only the saved route reaches a Codex from here.
 	m.rights = "see"
 	m.replace("retired")
 	if seen := m.status(made); seen.Row.Lifecycle != "running" || seen.Observed || seen.Capabilities != (wire.TaskCapabilities{}) {
@@ -270,9 +273,10 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 	m.decide("computer.update-commands", "commands", map[string]any{"commands": "none"})
 	m.connect()
 
-	projects := ok[wire.TaskHandoffCatalogue](m.chat, "task.handoff.catalogue", "TaskHandoffCatalogue", wire.Empty{}, "").Projects
-	if len(projects) != 1 || !projects[0].See || projects[0].Control || projects[0].Capabilities.Create {
-		t.Fatalf("projects %+v", projects)
+	// The publication only reads the journal: no project is listed from it.
+	listed := m.chat.call("task.handoff.catalogue", wire.Empty{}, "")
+	if listed.Status != "unavailable" || text(listed.Code) != "TASK_UNAVAILABLE" || listed.Data != nil {
+		t.Fatal("catalogue ", listed.Status, " ", text(listed.Code), " ", string(listed.Data))
 	}
 	rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows
 	if len(rows) != 2 {

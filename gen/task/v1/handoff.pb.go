@@ -60,11 +60,13 @@ func (*HandoffCatalogueRequest) Descriptor() ([]byte, []int) {
 
 type HandoffCatalogue struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// At most one: the project of the grant.
+	// At most 100, by folder and then by Codex project.
 	Projects []*HandoffProject `protobuf:"bytes,1,rep,name=projects,proto3" json:"projects,omitempty"`
 	// The code of why there is no project, present exactly where projects is
 	// empty.
-	Reason        *string `protobuf:"bytes,2,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
+	Reason *string `protobuf:"bytes,2,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
+	// More projects were left out, for the list was full.
+	Partial       *bool `protobuf:"varint,3,opt,name=partial,proto3,oneof" json:"partial,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -113,11 +115,19 @@ func (x *HandoffCatalogue) GetReason() string {
 	return ""
 }
 
+func (x *HandoffCatalogue) GetPartial() bool {
+	if x != nil && x.Partial != nil {
+		return *x.Partial
+	}
+	return false
+}
+
 type HandoffProject struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId   string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	WorkspaceId string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	Folder      string                 `protobuf:"bytes,3,opt,name=folder,proto3" json:"folder,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// An opaque ID, which a create names.
+	ProjectId   string `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	WorkspaceId string `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	Folder      string `protobuf:"bytes,3,opt,name=folder,proto3" json:"folder,omitempty"`
 	// The commit the folder is at, which a create must name. Absent where it could
 	// not be read.
 	Revision       *string `protobuf:"bytes,4,opt,name=revision,proto3,oneof" json:"revision,omitempty"`
@@ -125,11 +135,13 @@ type HandoffProject struct {
 	Model          string  `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
 	Sandbox        string  `protobuf:"bytes,7,opt,name=sandbox,proto3" json:"sandbox,omitempty"`
 	ApprovalPolicy string  `protobuf:"bytes,8,opt,name=approval_policy,json=approvalPolicy,proto3" json:"approval_policy,omitempty"`
-	// When the grant ends, in UTC.
-	ExpiresAt     string               `protobuf:"bytes,9,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	See           bool                 `protobuf:"varint,10,opt,name=see,proto3" json:"see,omitempty"`
-	Control       bool                 `protobuf:"varint,11,opt,name=control,proto3" json:"control,omitempty"`
-	Capabilities  *HandoffCapabilities `protobuf:"bytes,12,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
+	// When the approval ends, in UTC.
+	ExpiresAt    string               `protobuf:"bytes,9,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	See          bool                 `protobuf:"varint,10,opt,name=see,proto3" json:"see,omitempty"`
+	Control      bool                 `protobuf:"varint,11,opt,name=control,proto3" json:"control,omitempty"`
+	Capabilities *HandoffCapabilities `protobuf:"bytes,12,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
+	// The reasoning effort of the model. Absent where none is named.
+	Effort        *string `protobuf:"bytes,13,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -246,6 +258,13 @@ func (x *HandoffProject) GetCapabilities() *HandoffCapabilities {
 		return x.Capabilities
 	}
 	return nil
+}
+
+func (x *HandoffProject) GetEffort() string {
+	if x != nil && x.Effort != nil {
+		return *x.Effort
+	}
+	return ""
 }
 
 // What may be asked of Codex now.
@@ -1980,11 +1999,14 @@ var File_task_v1_handoff_proto protoreflect.FileDescriptor
 const file_task_v1_handoff_proto_rawDesc = "" +
 	"\n" +
 	"\x15task/v1/handoff.proto\x12\rfarol.task.v1\x1a\x14method/v1/name.proto\"\x19\n" +
-	"\x17HandoffCatalogueRequest\"u\n" +
+	"\x17HandoffCatalogueRequest\"\xa0\x01\n" +
 	"\x10HandoffCatalogue\x129\n" +
 	"\bprojects\x18\x01 \x03(\v2\x1d.farol.task.v1.HandoffProjectR\bprojects\x12\x1b\n" +
-	"\x06reason\x18\x02 \x01(\tH\x00R\x06reason\x88\x01\x01B\t\n" +
-	"\a_reason\"\xa0\x03\n" +
+	"\x06reason\x18\x02 \x01(\tH\x00R\x06reason\x88\x01\x01\x12\x1d\n" +
+	"\apartial\x18\x03 \x01(\bH\x01R\apartial\x88\x01\x01B\t\n" +
+	"\a_reasonB\n" +
+	"\n" +
+	"\b_partial\"\xc8\x03\n" +
 	"\x0eHandoffProject\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12!\n" +
@@ -2000,8 +2022,10 @@ const file_task_v1_handoff_proto_rawDesc = "" +
 	"\x03see\x18\n" +
 	" \x01(\bR\x03see\x12\x18\n" +
 	"\acontrol\x18\v \x01(\bR\acontrol\x12F\n" +
-	"\fcapabilities\x18\f \x01(\v2\".farol.task.v1.HandoffCapabilitiesR\fcapabilitiesB\v\n" +
-	"\t_revision\"\x93\x01\n" +
+	"\fcapabilities\x18\f \x01(\v2\".farol.task.v1.HandoffCapabilitiesR\fcapabilities\x12\x1b\n" +
+	"\x06effort\x18\r \x01(\tH\x01R\x06effort\x88\x01\x01B\v\n" +
+	"\t_revisionB\t\n" +
+	"\a_effort\"\x93\x01\n" +
 	"\x13HandoffCapabilities\x12\x16\n" +
 	"\x06create\x18\x01 \x01(\bR\x06create\x12\x1a\n" +
 	"\bcontinue\x18\x02 \x01(\bR\bcontinue\x12\x16\n" +

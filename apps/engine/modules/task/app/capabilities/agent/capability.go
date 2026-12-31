@@ -63,6 +63,9 @@ func New(lifetime context.Context, d Dependencies) (*Capability, error) {
 // The handoff asks the capability itself for what stored work stands on.
 var _ capability.AgentWork = (*Capability)(nil)
 
+// The handoff lists and starts over its projects.
+var _ capability.AgentProjects = (*Capability)(nil)
+
 // And for the server that a stop of a stored task is sent to.
 var _ capability.AgentReach = (*Capability)(nil)
 

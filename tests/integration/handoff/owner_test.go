@@ -106,6 +106,7 @@ func TestTheOwnersStopAfterARestartThatFindsNoCodexStoresNothing(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
+	m.unshare()
 	m.unapprove()
 	m.restart("killed")
 	m.owned(made, "create-1", "running", true)

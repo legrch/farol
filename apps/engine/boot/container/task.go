@@ -207,7 +207,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}, Budget: deadlines, Launched: launched})
 			return capability.HandoffParts{
 				Origin:  origin,
-				Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks, Effects: changes}, err
+				Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks, Projects: agent, Effects: changes}, err
 		}})
 	served := handoffsvc.Dependencies{Rights: a.read.Handoff, Run: run, Grants: grants, Budget: deadlines, Revisions: codexclient.Revisions{},
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline}

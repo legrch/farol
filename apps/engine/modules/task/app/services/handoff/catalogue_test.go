@@ -5,35 +5,132 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
-func TestCatalogueNamesTheOneGrantedProject(t *testing.T) {
+// listed is a second project beside that of the saved route, both listed.
+func (e *engine) listed() (first, second publication.Candidate) {
+	bound := e.Grant.Selection.Binding()
+	other := bound
+	other.ProjectID, other.Project = "another", task.Root{Path: "/fixture/other", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/other/.git"}
+	other.Writer = other.Project
+	first = handofffixture.Candidate(bound, e.Grant.ComputerGeneration, e.Grant.ExpiresAt)
+	second = handofffixture.Candidate(other, e.Grant.ComputerGeneration, e.Grant.ExpiresAt)
+	e.Listed = []publication.Candidate{first, second}
+	return first, second
+}
+
+func (e *engine) catalogued() (*CatalogueResult, error) {
+	return e.call(handofffixture.Allowed).Catalogue(context.Background(), CatalogueQuery{})
+}
+
+// The saved route says nothing here: the list is that of the running Codex.
+func TestCatalogueNamesTheProjectsTheCallerMayWorkIn(t *testing.T) {
 	e := start(t)
-	ask := func() *CatalogueResult {
-		t.Helper()
-		out, err := e.call(handofffixture.Allowed).Catalogue(context.Background(), CatalogueQuery{})
-		if err != nil {
-			t.Fatal(err)
+	first, second := e.listed()
+	e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+		return q.Root == "/fixture/other" && q.Sandbox == publication.AgentSandbox && q.OwnerID == "owner", nil
+	}
+	out, err := e.catalogued()
+	if err != nil || out.Reason != "" || out.Partial || len(out.Projects) != 1 {
+		t.Fatal(out, err)
+	}
+	want := Project{ProjectID: second.ID(), WorkspaceID: "workspace", Folder: "/fixture/other", Revision: handofffixture.Head, Provider: task.Codex,
+		Model: "model", Effort: "high", Sandbox: "workspace-write", ApprovalPolicy: "never", ExpiresAt: second.ExpiresAt, See: true, Control: true,
+		Capabilities: task.Capabilities{Create: true}}
+	if out.Projects[0] != want || second.ID() == first.ID() || e.Reads != 0 {
+		t.Fatal(out.Projects[0], e.Reads)
+	}
+}
+
+func TestCatalogueSaysWhyItIsEmpty(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*engine)
+		reason error
+	}{
+		"nothing listed": {func(e *engine) { e.Listed = []publication.Candidate{} }, task.ErrAgentProject},
+		"none covered": {func(e *engine) {
+			e.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, nil }
+		}, task.ErrAgentProject},
+		"a folder refused for itself": {func(e *engine) {
+			e.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, task.ErrIdentity }
+		}, task.ErrAgentProject},
+		"no full access":   {func(e *engine) { e.ListFail = task.ErrFullAccess }, task.ErrFullAccess},
+		"no fit workspace": {func(e *engine) { e.ListFail = task.ErrAgentWorkspace }, task.ErrAgentWorkspace},
+	} {
+		e := start(t)
+		c.change(e)
+		out, err := e.catalogued()
+		if err != nil || len(out.Projects) != 0 || out.Reason != c.reason.Error() {
+			t.Fatal(name, out, err)
 		}
-		if (out.Project == nil) != (out.Reason == task.ErrUnsupported.Error()) || out.Project != nil && out.Reason != "" {
-			t.Fatal("a reason goes with no project, and only with that", out.Project, out.Reason)
+	}
+}
+
+// A Codex that is still being prepared is not a Codex with no project.
+func TestCatalogueFailsUnderTheCodeOfWhatFailed(t *testing.T) {
+	preparing := &codex.Failure{Code: codex.AgentPreparing}
+	for name, change := range map[string]func(*engine){
+		"preparing": func(e *engine) { e.ListFail = preparing },
+		"a folder that cannot be asked": func(e *engine) {
+			e.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, preparing }
+		},
+	} {
+		e := start(t)
+		change(e)
+		stored := e.Bytes()
+		if out, err := e.catalogued(); out != nil || !errors.Is(err, preparing) || string(stored) != string(e.Bytes()) || e.Codex.Sent() != 0 {
+			t.Fatal(name, out, err)
 		}
-		return out
 	}
-	if out := ask(); out.Project == nil || out.Project.Folder != "/fixture/project" || out.Project.Revision != handofffixture.Head || !out.Project.Control || !out.Project.Capabilities.Create {
-		t.Fatal(out.Project)
+}
+
+func TestCatalogueSaysThatTheListWasFull(t *testing.T) {
+	e := start(t)
+	e.Cut = true
+	if out, err := e.catalogued(); err != nil || !out.Partial || len(out.Projects) != 1 {
+		t.Fatal(out, err)
 	}
-	e.Grant.Control = false
-	if out := ask(); out.Project == nil || out.Project.Control || out.Project.Capabilities != (task.Capabilities{}) {
-		t.Fatal("capabilities without control", out.Project)
+}
+
+func TestCatalogueOffersNoStartWithoutTheMessageProof(t *testing.T) {
+	e := start(t)
+	first, _ := e.listed()
+	first.Program.Message = codex.Witness{}
+	e.Listed = []publication.Candidate{first}
+	if out, err := e.catalogued(); err != nil || len(out.Projects) != 1 || out.Projects[0].Capabilities != (task.Capabilities{}) {
+		t.Fatal(out, err)
 	}
-	e.Grant.See = false
-	if out := ask(); out.Project != nil {
-		t.Fatal("a project without the right to see it", out.Project)
+}
+
+func TestALaunchThatMayNotStartAsksNoCodex(t *testing.T) {
+	e := start(t)
+	e.rights = task.HandoffRights{See: true}
+	out, err := e.catalogued()
+	if err != nil || len(out.Projects) != 0 || out.Reason != task.ErrUnsupported.Error() || e.Lists != 0 {
+		t.Fatal(out, err, e.Lists)
 	}
-	if _, err := e.call(func(context.Context) error { return task.ErrState }).Catalogue(context.Background(), CatalogueQuery{}); !errors.Is(err, task.ErrUnavailable) {
-		t.Fatal(err)
+}
+
+// The caller is asked before Codex is looked for and again before the answer.
+func TestCatalogueTellsNothingToACallerThatLeft(t *testing.T) {
+	e := start(t)
+	gone := false
+	e.Listing = func(context.Context) { gone = true }
+	caller := func(context.Context) error {
+		if gone {
+			return task.ErrState
+		}
+		return nil
+	}
+	if out, err := e.call(caller).Catalogue(context.Background(), CatalogueQuery{}); out != nil || !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal(out, err)
+	}
+	e.Lists = 0
+	if out, err := e.call(caller).Catalogue(context.Background(), CatalogueQuery{}); out != nil || !errors.Is(err, task.ErrUnavailable) || e.Lists != 0 {
+		t.Fatal(out, err, e.Lists)
 	}
 }

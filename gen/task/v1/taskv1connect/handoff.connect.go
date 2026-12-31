@@ -120,7 +120,7 @@ var (
 
 // HandoffServiceClient is a client for the farol.task.v1.HandoffService service.
 type HandoffServiceClient interface {
-	// Answers the project of the grant and what may be done in it.
+	// Answers the projects that an agent may be started in now.
 	Catalogue(context.Context, *v1.HandoffCatalogueRequest) (*v1.HandoffCatalogue, error)
 	// Answers one page of the tasks.
 	List(context.Context, *v1.HandoffListRequest) (*v1.HandoffList, error)
@@ -148,7 +148,7 @@ func NewHandoffServiceClient(client *connect.Client) HandoffServiceClient {
 
 // HandoffServiceHandler is an implementation of the farol.task.v1.HandoffService service.
 type HandoffServiceHandler interface {
-	// Answers the project of the grant and what may be done in it.
+	// Answers the projects that an agent may be started in now.
 	Catalogue(context.Context, *v1.HandoffCatalogueRequest) (*v1.HandoffCatalogue, error)
 	// Answers one page of the tasks.
 	List(context.Context, *v1.HandoffListRequest) (*v1.HandoffList, error)

@@ -124,7 +124,7 @@ func TestCreateRequiresAKnownRevision(t *testing.T) {
 	e.Revision = ""
 	call := e.call(handofffixture.Allowed)
 	out, err := call.Catalogue(context.Background(), CatalogueQuery{})
-	if err != nil || out.Project == nil || out.Project.Capabilities.Create {
+	if err != nil || len(out.Projects) != 1 || out.Projects[0].Capabilities.Create {
 		t.Fatal(out, err)
 	}
 	command := creating("op")
@@ -141,8 +141,9 @@ func TestCreateRequiresCommandsAndTheSelectedFolderAccess(t *testing.T) {
 				e := start(t)
 				e.Grant.Sandbox = sandbox
 				e.Grant.ComputerGeneration = 3
+				// A list asks about an agent's writing, a start about the saved route.
 				e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
-					if q.Generation != 3 || q.WorkspaceID != "workspace" || q.Root != "/fixture/project" || q.Sandbox != sandbox {
+					if q.Generation != 3 || q.WorkspaceID != "workspace" || q.Root != "/fixture/project" || q.Sandbox != sandbox && q.Sandbox != publication.AgentSandbox {
 						return false, task.ErrUnavailable
 					}
 					access := publication.AgentAccess{Allowed: true, Commands: commands, Read: true, Write: writable}
@@ -151,7 +152,8 @@ func TestCreateRequiresCommandsAndTheSelectedFolderAccess(t *testing.T) {
 				call := e.call(handofffixture.Allowed)
 				want := commands == "full" && (writable || sandbox == "read-only")
 				list, err := call.Catalogue(context.Background(), CatalogueQuery{})
-				if err != nil || list.Project == nil || !list.Project.See || list.Project.Capabilities.Create != want {
+				listed := commands == "full" && writable
+				if err != nil || len(list.Projects) != 0 != listed || listed && !list.Projects[0].Capabilities.Create {
 					t.Fatal(commands, writable, sandbox, list, err)
 				}
 				out, err := call.Create(context.Background(), creating("op"))

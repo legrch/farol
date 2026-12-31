@@ -608,6 +608,18 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 	return h
 }
 
+// message asks for a turn of a task that never was: it reads the grant of the
+// saved route and looks for no Codex. It answers the status of the refusal.
+func (h *handoffRun) message() string {
+	body, _ := json.Marshal(wire.TaskHandoffFollow{TaskId: "t-0123456789abcdef01234567", DispatchId: "dispatch", Message: "go on",
+		DeadlineMillis: fmt.Sprint(time.Now().Add(15 * time.Second).UnixMilli())})
+	out, err := h.endpoint.methods["task.handoff.message"].Handle(context.Background(), envelope.Request{OperationID: "message-1", Body: body})
+	if err != nil {
+		return err.Error()
+	}
+	return out.Status
+}
+
 func (h *handoffRun) list() wire.Outcome {
 	return h.call("task.handoff.list", json.RawMessage(`{}`))
 }
@@ -682,7 +694,9 @@ func TestOrdinaryHandoffOffersReadsAndCreate(t *testing.T) {
 			t.Fatal(action)
 		}
 	}
-	if out := h.call("task.handoff.catalogue", json.RawMessage(`{}`)); out.Status != "ok" || !strings.Contains(string(out.Data), "saved-project") {
+	// The catalogue is that of the running Codex. This publication says nothing
+	// of the settings an agent needs, so it is unavailable and nothing is started.
+	if out := h.call("task.handoff.catalogue", json.RawMessage(`{}`)); out.Status != "unavailable" {
 		t.Fatal(out)
 	}
 	if out := h.list(); out.Status != "ok" || h.openings.Load() != 1 {
@@ -694,10 +708,10 @@ func TestOrdinaryHandoffOffersReadsAndCreate(t *testing.T) {
 // it, and only then releases the scratch, once.
 func TestTaskHandoffEndsItsCallsBeforeItReleasesTheScratch(t *testing.T) {
 	h := composeHandoff(t, nil)
-	// The catalogue reads the grant, which opens the scratch; the list reads the
+	// A message reads the grant, which opens the scratch; the list reads the
 	// journal.
-	if named, listed := h.call("task.handoff.catalogue", json.RawMessage(`{}`)), h.list(); named.Status != "ok" || listed.Status != "ok" {
-		t.Fatal("the handoff did not open", named, listed)
+	if told, listed := h.message(), h.list(); told == "ok" || listed.Status != "ok" {
+		t.Fatal("the handoff did not open", told, listed)
 	}
 	if h.openings.Load() != 1 || h.directory.opens.Load() != 1 {
 		t.Fatal("the journal or the scratch was opened twice", h.openings.Load(), h.directory.opens.Load())
@@ -743,8 +757,8 @@ func TestTaskHandoffEndsItsCallsBeforeItReleasesTheScratch(t *testing.T) {
 // a trace.
 func TestTaskCallDuringTheEndOfTheHandoffLeavesNothing(t *testing.T) {
 	h := composeHandoff(t, nil)
-	if named, listed := h.call("task.handoff.catalogue", json.RawMessage(`{}`)), h.list(); named.Status != "ok" || listed.Status != "ok" {
-		t.Fatal(named, listed)
+	if told, listed := h.message(), h.list(); told == "ok" || listed.Status != "ok" {
+		t.Fatal(told, listed)
 	}
 	entered, release := make(chan struct{}), make(chan struct{})
 	h.ending = func() { close(entered); <-release }
@@ -837,14 +851,9 @@ func TestOrdinaryHandoffWithoutCommandsShowsOnlySavedWork(t *testing.T) {
 	if out := h.list(); out.Status != "ok" {
 		t.Fatal(out)
 	}
-	out := h.call("task.handoff.catalogue", json.RawMessage(`{}`))
-	var catalogue wire.TaskHandoffCatalogue
-	if out.Status != "ok" || json.Unmarshal(out.Data, &catalogue) != nil || len(catalogue.Projects) != 1 {
+	// The saved route no longer names a project.
+	if out := h.call("task.handoff.catalogue", json.RawMessage(`{}`)); out.Status != "unavailable" {
 		t.Fatal(out)
-	}
-	project := catalogue.Projects[0]
-	if project.ProjectId != "saved-project" || !project.See || project.Control || project.Capabilities != (wire.TaskCapabilities{}) {
-		t.Fatal(project)
 	}
 }
 

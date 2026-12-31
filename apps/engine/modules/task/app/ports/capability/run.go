@@ -25,6 +25,8 @@ type HandoffParts struct {
 	Access HandoffAccess
 	// Observation looks at a stored task.
 	Observation HandoffObservation
+	// Projects lists what an agent may be started in now.
+	Projects AgentProjects
 	// Effects admits, stores and sends a change.
 	Effects HandoffEffects
 }

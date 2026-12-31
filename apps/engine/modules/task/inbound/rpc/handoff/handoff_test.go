@@ -39,6 +39,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/id"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 type selection struct{ binding task.Binding }
@@ -172,11 +173,22 @@ func (a *approved) Journal(_ context.Context, binding task.Binding) (*capability
 	grant.ApprovalPolicy, grant.Control, grant.Capabilities = "never", false, task.Capabilities{}
 	return &grant, nil
 }
-func (a *approved) Stored(context.Context, task.Binding, bool) (publication.Candidate, error) {
-	return publication.Candidate{}, task.ErrUnavailable
+func (a *approved) Stored(_ context.Context, binding task.Binding, _ bool) (publication.Candidate, error) {
+	if !binding.Same(a.grant.Selection.Binding()) {
+		return publication.Candidate{}, task.ErrIdentity
+	}
+	return a.listed(), nil
+}
+func (a *approved) Projects(context.Context) (capability.Projects, error) {
+	return capability.Projects{Candidates: []publication.Candidate{a.listed()}}, nil
+}
+func (a *approved) listed() publication.Candidate {
+	return handofffixture.Candidate(a.grant.Selection.Binding(), a.grant.ComputerGeneration, a.grant.ExpiresAt)
 }
 func (a *approved) Execute(context.Context, publication.Candidate) (*capability.HandoffGrant, error) {
-	return nil, task.ErrUnavailable
+	grant := a.grant
+	grant.Authority, grant.RecheckJournal, grant.ApprovalPolicy = a, a.Recheck, "never"
+	return &grant, nil
 }
 func (a *approved) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return a.grant.Selection.Binding(), nil
@@ -282,7 +294,7 @@ func running(t *testing.T) *engine {
 			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime, Access: may, Observation: looks,
 				Revisions: e.publication, IDs: id.Random{}, Clock: e.publication, Budget: deadlines(), Launched: launched})
 			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime,
-				Access: may, Observation: looks, Effects: changes}, err
+				Access: may, Observation: looks, Projects: e.publication, Effects: changes}, err
 		}})
 	e.methods = methods(handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
 		Clock: e.publication, WithDeadline: context.WithDeadline,

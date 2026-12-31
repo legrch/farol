@@ -8,19 +8,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (w *world) list(t *testing.T) (agent.Projects, error) {
+func (w *world) list(t *testing.T) (capability.Projects, error) {
 	t.Helper()
 	return w.capability(t).Projects(context.Background())
 }
 
-func paths(result agent.Projects) (out []string) {
+func paths(result capability.Projects) (out []string) {
 	for _, candidate := range result.Candidates {
 		out = append(out, candidate.Binding.ProjectID+" "+candidate.Binding.Project.Path)
 	}
@@ -134,5 +134,16 @@ func TestProjectsEndWithTheirCaller(t *testing.T) {
 	got, err := w.capability(t).Projects(ctx)
 	if got.Candidates != nil || got.Partial || !errors.Is(err, context.Canceled) {
 		t.Fatal(got, err)
+	}
+}
+
+// Facts that refuse agent work are the answer of a list, and no host is touched
+// for it.
+func TestProjectsStartNothingWithoutFullAccess(t *testing.T) {
+	w := newWorld()
+	w.facts.Grant.FullShell = false
+	got, err := w.list(t)
+	if !errors.Is(err, task.ErrFullAccess) || got.Candidates != nil || len(w.calls) != 0 {
+		t.Fatal(got, err, w.calls)
 	}
 }

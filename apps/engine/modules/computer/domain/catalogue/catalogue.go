@@ -183,8 +183,8 @@ var table = []Tool{
 		Input: object(field("operationId", id), field("handle", id), field("inputOperationId", id), field("sequence", bounded(input.Count, 0, 1<<32-2)), field("text", ruled(0, "Expected at most 64 KiB of UTF-8", func(text string) bool { return utf8.ValidString(text) && len(text) <= 64<<10 })), field("close", flag)),
 	},
 	{
-		Name: "coding_project_list", Title: "Find the project for coding tasks",
-		Description: "List the coding project the owner has made available for tasks, at most one: its folder, current revision, provider, model, sandbox, approval policy, expiry, and whether this connection may see and control tasks. An empty list means none is available. capabilities says which actions are possible now; do not attempt the others. Grants nothing.",
+		Name: "coding_project_list", Title: "Find a project for coding tasks",
+		Description: "List the projects a coding task can be started in now, at most 100: choose one by its folder and copy its opaque projectId. Each has its current revision, provider, model, sandbox, approval policy and expiry. partial means the list was full. An empty list carries the reason. On CODEX_AGENT_PREPARING wait a few seconds and list again. capabilities says which actions are possible now; do not attempt the others. Grants nothing.",
 		Method:      "task.handoff.catalogue", Family: Tasks, Kind: Read,
 		Asks: "Empty", Answers: "TaskHandoffCatalogue",
 		Input: object(),
@@ -213,7 +213,7 @@ var table = []Tool{
 	},
 	{
 		Name: "coding_task_create", Title: "Start a coding task",
-		Description: "Start one agent only when coding_project_list reports capabilities.create. Commands must be on. Use the listed projectId and set expectedRevision to the listed revision. Farol checks the revision before storing the task and does not lock it. The listed sandbox applies even with full Commands. A read-only agent cannot write. Put the goal, allowed paths, checks and requested report in message (8 KiB maximum). The owner can release the folder for another agent even if the earlier agent is still running. Only a known receipt with a turn confirms a start." + unknownRule,
+		Description: "Start one agent only when coding_project_list reports capabilities.create for the project. It needs Full access to commands. Choose the project by its folder, copy its opaque projectId and set expectedRevision to its revision. On CODEX_AGENT_PREPARING nothing was sent: wait a few seconds and ask again. Farol checks the revision before storing the task and does not lock it. The listed sandbox applies even with full Commands. Put the goal, allowed paths, checks and requested report in message (8 KiB maximum). The owner can release the folder for another agent even if the earlier agent is still running. Only a known receipt with a turn confirms a start." + unknownRule,
 		Method:      "task.handoff.create", Family: Tasks, Kind: Task,
 		Asks: "TaskHandoffCreate", Answers: "TaskHandoffMutation",
 		Input: object(field("operationId", uuid), field("projectId", id), field("expectedRevision", matching("^([0-9a-f]{40}|[0-9a-f]{64})$")), field("message", message)),

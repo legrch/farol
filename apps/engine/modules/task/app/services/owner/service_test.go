@@ -27,7 +27,7 @@ type engine struct {
 func composed(run *handofffixture.Engine) *engine {
 	run.T.Helper()
 	return &engine{Engine: run,
-		parts: capability.HandoffParts{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Access: run.Access, Observation: run.Observation, Effects: run.Effects}}
+		parts: capability.HandoffParts{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Access: run.Access, Observation: run.Observation, Projects: run.Agency, Effects: run.Effects}}
 }
 
 func start(t *testing.T) *engine   { t.Helper(); return composed(handofffixture.Start(t)) }

@@ -3,6 +3,7 @@ package capability
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -19,6 +20,9 @@ type HandoffAccess interface {
 	// Covers asks the party whether it may read the folder of the grant, and says
 	// whether it may also execute in it.
 	Covers(ctx context.Context, by HandoffParty, grant *HandoffGrant) (control bool, err error)
+	// Offers asks the party whether it may work in the folder of a listed
+	// project, as Covers does for a grant.
+	Offers(ctx context.Context, by HandoffParty, candidate publication.Candidate) (bool, error)
 	// Disclose rechecks the publication, the folder and the caller after a read.
 	Disclose(ctx context.Context, by HandoffParty, grant *HandoffGrant) error
 	// Reading is the grant to read the stored work of a binding. It has no control,

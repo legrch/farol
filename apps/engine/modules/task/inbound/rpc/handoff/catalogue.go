@@ -15,7 +15,7 @@ var cataloguing = invocation.Call[wire.Empty, *taskv1.HandoffCatalogue]{
 	Request: "Empty", Response: "TaskHandoffCatalogue", Ended: ended[wire.Empty],
 }
 
-// Catalogue answers the project of the grant.
+// Catalogue answers the projects an agent may be started in.
 func (s *Server) Catalogue(ctx context.Context, _ *taskv1.HandoffCatalogueRequest) (*taskv1.HandoffCatalogue, error) {
 	found, err := s.tasks.Catalogue(budget.Ending(ctx, invocation.Ending(ctx)), handoffsvc.CatalogueQuery{})
 	if err != nil {
@@ -25,13 +25,20 @@ func (s *Server) Catalogue(ctx context.Context, _ *taskv1.HandoffCatalogueReques
 }
 
 func catalogue(r *handoffsvc.CatalogueResult) *taskv1.HandoffCatalogue {
-	p := r.Project
-	if p == nil {
-		return &taskv1.HandoffCatalogue{Reason: optional(r.Reason)}
+	out := &taskv1.HandoffCatalogue{}
+	// A reason says why there is no project, so it goes with none.
+	if len(r.Projects) == 0 {
+		out.Reason = optional(r.Reason)
 	}
-	return &taskv1.HandoffCatalogue{Projects: []*taskv1.HandoffProject{{
-		ProjectId: p.ProjectID, WorkspaceId: p.WorkspaceID, Folder: text(p.Folder), Revision: optional(p.Revision),
-		Provider: string(p.Provider), Model: text(p.Model), Sandbox: p.Sandbox, ApprovalPolicy: p.ApprovalPolicy,
-		ExpiresAt: p.ExpiresAt.UTC().Format(time.RFC3339Nano), See: p.See, Control: p.Control, Capabilities: capabilities(p.Capabilities),
-	}}}
+	if r.Partial {
+		out.Partial = &r.Partial
+	}
+	for _, p := range r.Projects {
+		out.Projects = append(out.Projects, &taskv1.HandoffProject{
+			ProjectId: p.ProjectID, WorkspaceId: p.WorkspaceID, Folder: text(p.Folder), Revision: optional(p.Revision),
+			Provider: string(p.Provider), Model: text(p.Model), Effort: optional(text(p.Effort)), Sandbox: p.Sandbox, ApprovalPolicy: p.ApprovalPolicy,
+			ExpiresAt: p.ExpiresAt.UTC().Format(time.RFC3339Nano), See: p.See, Control: p.Control, Capabilities: capabilities(p.Capabilities),
+		})
+	}
+	return out
 }

@@ -30,9 +30,9 @@ lifetime of an engine belongs to the `profile` service.
 - Every call takes a lease of its slot and asks that the slot still has a
   publication, before the operation, inside it and again before the answer. A
   change asks the publication before it reads the grant, and takes a write lease
-  unless the granted sandbox is known to be `read-only`.
-- The grant is read from the live publication on each call. An approval policy
-  other than `untrusted` or `on-request` gives no grant.
+  unless the sandbox of the saved route is known to be `read-only`.
+- The grant of the saved route is read from the live publication on each call. An
+  approval policy of it other than `untrusted` or `on-request` gives no grant.
 - A connector start needs Full command access, a live participant with
   mutation ownership, access matching the sandbox and no excluded paths in
   the approval or participant grant. Create also needs the
@@ -84,6 +84,25 @@ and answers `TASK_OUTCOME_UNKNOWN`, as does anything joined with it. Create,
 message, continue and stop prepare no agent work yet. Status, result and the
 background reader prepare it to observe a stored task and tell none of its
 refusals: the stored row answers.
+
+## Projects and starts
+
+The list stands on the projects of the running Codex, which the
+[agent capability](agent.md) reads. The saved route does not serve it.
+
+A catalogue asks the caller, lists the projects, keeps those whose folder the
+participant may work in and asks the caller again. A project whose folder is
+refused for itself is left out. A row has an opaque `projectId`, the folder, its
+revision, the model and effort, `workspace-write` and `never`. `create` is offered
+where the revision was read and the program gives back message IDs; no other
+action is offered in a row. `partial` says that there were more than 100. An
+empty list carries why: `TASK_FULL_ACCESS_REQUIRED`,
+`TASK_AGENT_WORKSPACE_UNAVAILABLE`, `TASK_AGENT_PROJECT_UNAVAILABLE` where no
+project is left, or `TASK_CAPABILITY_UNAVAILABLE` in a launch that may not
+create, which starts no server. A Codex that cannot be found or prepared fails
+the call under its own code, so `CODEX_AGENT_PREPARING` never reads as no
+project. Under a publication that only reads the journal, as with commands off,
+the catalogue fails with `TASK_UNAVAILABLE`.
 
 ## Words
 
