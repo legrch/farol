@@ -152,6 +152,9 @@ func (t tree) rename(rel string, wanted map[string]string) ([]byte, result, erro
 			name = spec.Name.Name
 		}
 		want, renamed := wanted[imported]
+		if renamed && name == "." {
+			return nil, result{skip: fmt.Sprintf("%s is imported with a dot, and its uses carry no name", imported)}, nil
+		}
 		final := name
 		if renamed {
 			final = want

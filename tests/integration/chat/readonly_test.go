@@ -529,12 +529,14 @@ func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
 	if err := os.Chmod(journal, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if lost.Status == "ok" {
-		t.Fatal("admitted without a journal")
+	if lost.Status != "unknown" {
+		t.Fatal("admitted without a journal", lost.Status, lost.Code)
 	}
-	preparation.TurnId = "another-turn"
-	if again := r.answered(r.send("chat.readonly.prepare", "after-closing", preparation)); again.Status == "ok" {
-		t.Fatal("the root stayed open")
+	// Another task, so that the closed root alone refuses it. An open one would ask
+	// Chat, whose journal is lost, and answer unknown.
+	preparation.OperationId, preparation.TurnId = "5b1c7a90-6f2e-4d38-8a57-c03e9d41b762", "another-turn"
+	if again := r.answered(r.send("chat.readonly.prepare", "after-closing", preparation)); again.Status != "refused" {
+		t.Fatal("the root stayed open", again.Status)
 	}
 	for method, body := range map[string]any{
 		"change":  wire.SettingsDocumentChange{Kind: "visitStep", Input: `{"step":"chatgpt"}`},

@@ -63,6 +63,12 @@ var (
 	_ note.Repo
 )
 `,
+		"dotted/dotted.go": `package dotted
+
+import . "example.test/x/domain/note"
+
+var _ ID
+`,
 		"twice/twice.go": `package twice
 
 import (
@@ -93,16 +99,18 @@ var (
 		"REPORT GO_IMPORT_NAME taken/taken.go: imports " + repo + " as note; its name is noterepo",
 		"REPORT GO_IMPORT_NAME sibling/import.go: imports " + repo + " as note; its name is noterepo",
 		"REPORT GO_IMPORT_NAME held/held.go: imports " + repo + " as note; its name is domainnote",
+		"REPORT GO_IMPORT_NAME dotted/dotted.go: imports " + note + " as .; its name is note",
 		"GO_IMPORT_NAME twice/twice.go: imports " + note + " with the alias domainnote; its name is note without an alias",
 	}, "\n")
 	var out strings.Builder
 	if err := run(root, list, &out); err != nil {
 		t.Fatal(err)
 	}
-	report := `SKIP held/held.go: the name domainnote is held by the import of example.test/x/domain/note
+	report := `SKIP dotted/dotted.go: example.test/x/domain/note is imported with a dot, and its uses carry no name
+SKIP held/held.go: the name domainnote is held by the import of example.test/x/domain/note
 SKIP sibling/import.go: noterepo is declared at declare.go:3
 SKIP taken/taken.go: noterepo is declared at taken.go:6
-2 files renamed, 3 skipped; alias not needed 3, suffix wrong 0, missing suffix 1
+2 files renamed, 4 skipped; alias not needed 3, suffix wrong 0, missing suffix 1
 `
 	if out.String() != report {
 		t.Errorf("report:\n%s", out.String())
@@ -144,6 +152,7 @@ var (
 		"taken/taken.go":    files["taken/taken.go"],
 		"sibling/import.go": files["sibling/import.go"],
 		"held/held.go":      files["held/held.go"],
+		"dotted/dotted.go":  files["dotted/dotted.go"],
 	}
 	for name, source := range want {
 		got, err := os.ReadFile(filepath.Join(root, name))
