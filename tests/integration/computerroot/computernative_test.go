@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -23,7 +25,6 @@ import (
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -124,8 +125,8 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	out := invoke("computer.workspace.read", read)
 	// Authorization is a separate policy-only operation: a missing file is not
 	// opened and legacy protected names remain withheld.
-	probe := workspacect.ReadRequest{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: 7, ParticipantID: binding.ParticipantID,
-		TurnID: binding.TurnID, Generation: 11, CallID: "read-note", WorkspaceID: "work", RelativePath: "missing-diagnostic-fixture.md"}
+	probe := &computerv1.ReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: 7, ParticipantId: binding.ParticipantID,
+		TurnId: binding.TurnID, Generation: 11, CallId: "read-note", WorkspaceId: "work", RelativePath: "missing-diagnostic-fixture.md"}
 	if granted := workspacerpc.RouteOf(route).Authorize(ctx, probe); len(granted) != 64 {
 		t.Fatalf("diagnostic authorization refused: %q", granted)
 	}

@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -132,9 +131,9 @@ func TestCatalogueAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	var asked workspacesvc.CatalogueQuery
 	use := &useCases{catalogue: func(query workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
 		asked = query
-		return nil, nil
+		return nil, errors.New("asked")
 	}}
-	over(Catalogue(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
+	over(Catalogue(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(identityBody)})
 	if want := (workspacesvc.CatalogueQuery{}); asked != want {
 		t.Fatalf("asked %+v", asked)
@@ -143,9 +142,9 @@ func TestCatalogueAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 
 // A refusal the module would never publish is not shown either.
 func TestACatalogueEntryIsCheckedAgainstTheWire(t *testing.T) {
-	refusal := workspacect.CatalogueRefusal{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Stage: "root", Reason: "unsafe_root"}
-	show := func(refusal workspacect.CatalogueRefusal) error {
-		entry, err := catalogueEntry(workspacect.CatalogueEntry{WorkspaceID: "refused", Refusal: &refusal})
+	refusal := workspacesvc.CatalogueRefusal{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Stage: "root", Reason: "unsafe_root"}
+	show := func(refusal workspacesvc.CatalogueRefusal) error {
+		entry, err := catalogueEntry(workspacesvc.CatalogueEntry{WorkspaceID: "refused", Refusal: refusal})
 		if err != nil {
 			return err
 		}
@@ -155,11 +154,11 @@ func TestACatalogueEntryIsCheckedAgainstTheWire(t *testing.T) {
 	if err := show(refusal); err != nil {
 		t.Fatal(err)
 	}
-	for _, change := range []func(*workspacect.CatalogueRefusal){
-		func(r *workspacect.CatalogueRefusal) { r.Reason = "/private/path" },
-		func(r *workspacect.CatalogueRefusal) { r.Stage = "elsewhere" },
-		func(r *workspacect.CatalogueRefusal) { r.Source = "a private source" },
-		func(r *workspacect.CatalogueRefusal) { r.Code = "\xff" },
+	for _, change := range []func(*workspacesvc.CatalogueRefusal){
+		func(r *workspacesvc.CatalogueRefusal) { r.Reason = "/private/path" },
+		func(r *workspacesvc.CatalogueRefusal) { r.Stage = "elsewhere" },
+		func(r *workspacesvc.CatalogueRefusal) { r.Source = "a private source" },
+		func(r *workspacesvc.CatalogueRefusal) { r.Code = "\xff" },
 	} {
 		changed := refusal
 		change(&changed)
@@ -186,7 +185,7 @@ func TestDiscoveryAdmitsNoAuthorityFromItsBody(t *testing.T) {
 	for _, found := range discoveries(t) {
 		calls := 0
 		sentinel := errors.New("factory outcome unknown")
-		method := found.serve(func(context.Context) (*workspacect.Contract, error) { calls++; return nil, sentinel }, testPeer)
+		method := found.serve(func(context.Context) (workspaces, error) { calls++; return nil, sentinel }, testPeer)
 		foreign := []string{found.body + " {}", strings.Replace(found.body, `"owner"`, `"\ud800"`, 1), strings.Replace(found.body, `"9007199254740993"`, `"01"`, 1)}
 		for _, field := range []string{"root", "approvedRoot", "grants", "home", "positiveAdmission"} {
 			foreign = append(foreign, strings.TrimSuffix(found.body, "}")+`,"`+field+`":{}}`)
@@ -246,7 +245,7 @@ func (n *discoveryWorkspace) Read(_ context.Context, r store.ReadRequest) (*stor
 		return nil, errors.New("unexpected instruction path")
 	}
 }
-func discoveryContract(t *testing.T) (*workspacect.Contract, *discoveryWorkspace) {
+func discoveryContract(t *testing.T) (workspaces, *discoveryWorkspace) {
 	t.Helper()
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "18446744073709551615", Inode: "9007199254740993"}}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -270,7 +269,7 @@ func TestDiscoveryOwningContractMapsExactCorrelationAndVariants(t *testing.T) {
 	for i, found := range discoveries(t) {
 		contract, native := discoveryContract(t)
 		calls := 0
-		method := found.serve(func(context.Context) (*workspacect.Contract, error) { calls++; return contract, nil }, testPeer)
+		method := found.serve(func(context.Context) (workspaces, error) { calls++; return contract, nil }, testPeer)
 		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(found.body)})
 		if err != nil || out == nil || out.Status != "ok" || calls != 1 {
 			t.Fatalf("%d: %v %+v selections=%d", i, err, out, calls)
@@ -307,7 +306,7 @@ func TestDiscoveryOwningContractMapsExactCorrelationAndVariants(t *testing.T) {
 func TestDiscoveryBoundsTheWholeFrame(t *testing.T) {
 	const width = 4095 // of a path after its slash
 	paths := make([]string, 64)
-	method := over(Catalogue(opened(t)))(func(context.Context) (*workspacect.Contract, error) {
+	method := over(Catalogue(opened(t)))(func(context.Context) (workspaces, error) {
 		use := &useCases{}
 		catalogues(func(out *workspacesvc.CatalogueResult) {
 			for i := range len(paths) / 2 {
@@ -315,7 +314,7 @@ func TestDiscoveryBoundsTheWholeFrame(t *testing.T) {
 					ApprovedRoot: workspacesvc.Root{Path: paths[2*i+1], Device: "1", Inode: "2"}})
 			}
 		})(use)
-		return workspacect.New(use), nil
+		return use, nil
 	}, testPeer)
 	request := "r"
 	// frame asks with so many characters that take five bytes more on the wire.
@@ -354,7 +353,7 @@ func TestDiscoveryKeepsAnUnknownOutcomeOnThePipe(t *testing.T) {
 			t.Fatal("discovery method is not a canonical read")
 		}
 		calls := 0
-		method := found.serve(func(context.Context) (*workspacect.Contract, error) {
+		method := found.serve(func(context.Context) (workspaces, error) {
 			calls++
 			return nil, errors.New("private unknown factory error")
 		}, testPeer)
@@ -416,7 +415,7 @@ func TestDiscoveryDoesNotCreateAnExecutionLease(t *testing.T) {
 	_, unleased := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{}), nil)
 	for _, found := range discoveries(t) {
 		calls := 0
-		out, err := found.serve(func(context.Context) (*workspacect.Contract, error) { calls++; return nil, RouteFailure(unleased) }, testPeer).
+		out, err := found.serve(func(context.Context) (workspaces, error) { calls++; return nil, RouteFailure(unleased) }, testPeer).
 			Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(found.body)})
 		if err != nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || calls != 1 {
 			t.Fatal("wire manufactured an execution lease")
@@ -434,12 +433,12 @@ func TestDiscoveryAsksNoContractOfAFailedSelection(t *testing.T) {
 		contract, native := discoveryContract(t)
 		sentinel := errors.New("selection outcome unknown despite nonnil result")
 		request := envelope.Request{RequestID: "r", Body: json.RawMessage(found.body)}
-		out, err := found.serve(func(context.Context) (*workspacect.Contract, error) { return contract, sentinel }, testPeer).Handle(context.Background(), request)
+		out, err := found.serve(func(context.Context) (workspaces, error) { return contract, sentinel }, testPeer).Handle(context.Background(), request)
 		if out != nil || !errors.Is(err, sentinel) || native.reads != 0 || native.lists != 0 {
 			t.Fatal("factory failure invoked Computer")
 		}
 		ctx, cancel := context.WithCancel(context.Background())
-		out, err = found.serve(func(context.Context) (*workspacect.Contract, error) { cancel(); return contract, nil }, testPeer).Handle(ctx, request)
+		out, err = found.serve(func(context.Context) (workspaces, error) { cancel(); return contract, nil }, testPeer).Handle(ctx, request)
 		if err != nil || out.Code != "WORKSPACE_REQUEST_CANCELLED" || native.reads != 0 || native.lists != 0 {
 			t.Fatal("cancelled selection invoked Computer")
 		}

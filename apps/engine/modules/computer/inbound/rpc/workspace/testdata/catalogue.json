@@ -246,11 +246,6 @@
     "code": "WORKSPACE_HELPER_FAILED",
     "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\"},\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
   },
-  "use case returns nothing": {
-    "status": "refused",
-    "code": "WORKSPACE_HELPER_FAILED",
-    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\"},\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
-  },
   "workspace without a name": {
     "status": "unknown"
   },

@@ -15,10 +15,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -70,12 +70,13 @@ func (w *lostResponse) Write(p []byte) (int, error) {
 
 func (w *lostResponse) Close() error { return w.target.Close() }
 
-// fixtureLease is the one admission this program trusts: it binds every read
-// to the identity its startup admitted, over its own in-memory owner.
-type fixtureLease struct{ *accessrepo.Repository }
+// admitted is the one task admission this program trusts: it binds every read
+// to the identity its startup admitted.
+type admitted struct{ binding authority.Binding }
 
-func (fixtureLease) Binding() authority.Binding {
-	return authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
+func (a admitted) WithCurrent(_ context.Context, inspect func(*authority.Binding) error) error {
+	binding := a.binding
+	return inspect(&binding)
 }
 
 func run() error {
@@ -112,11 +113,11 @@ func run() error {
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
 	native := observedWorkspace{Workspace: filesystem.New(root + "-home"), access: access, revoke: *revoke, race: *race}
-	reads, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: clock{at: now}}), fixtureLease{access})
+	current := admitted{authority.Binding{Identity: grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
+	route, err := execution.NewRoute(access, current, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval}, native, clock{at: now})
 	if err != nil {
 		return err
 	}
-	contract := workspacect.New(reads)
 	registry := connect.NewServer()
 	workspacerpc.New().Register(registry)
 	opened, err := rpc.Bind(registry, workspacerpc.OuterName, computerv1connect.WorkspaceServiceReadProcedure)
@@ -124,9 +125,8 @@ func run() error {
 		return err
 	}
 	read := workspacerpc.Read(opened)
-	only := func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) { return contract, nil }
 	peer := wire.Context{ProfileId: "k1-disposable", BackendGeneration: "k1-incarnation"}
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "k1-test", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: map[string]envelope.Method{"computer.workspace.read": read(only, peer)}})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "k1-test", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: map[string]envelope.Method{"computer.workspace.read": read(workspacerpc.RouteOf(route), peer)}})
 	if err != nil {
 		return err
 	}

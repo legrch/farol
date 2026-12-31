@@ -7,8 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -22,7 +22,6 @@ var (
 	errUnadmitted  = errors.New("not a request of this Computer call")
 	errEnvelope    = errors.New("invalid envelope of a Computer call")
 	errUnasked     = errors.New("Computer call without its caller")
-	errMissing     = errors.New("missing Computer result")
 	errInvalid     = errors.New("invalid Computer result")
 )
 
@@ -46,10 +45,10 @@ type operation[Body any, Out proto.Message] struct {
 	result func(Out) (any, error)
 }
 
-// call is what one call carries beside its request: the factory that takes the
+// call is what one call carries beside its request: the route that takes the
 // lease of this one operation, and its refusals. Nothing of it outlives the call.
-type call[Request any] struct {
-	resolve    workspacect.Factory[Request]
+type call struct {
+	route      Route
 	refuse     func(code, source string) *refusal
 	classified func(error) *refusal
 	// left is the refusal of a caller that left before the use case was asked.
@@ -63,7 +62,7 @@ type callKey struct{}
 // serve is the desktop method of the opened call named outer. It is nil when
 // boot did not open it, and then nothing serves the name. A method that cannot
 // hold the request ends the program.
-func serve[Request, Body any, Out proto.Message](opened map[string]rpc.Method, outer string, o operation[Body, Out]) func(workspacect.Factory[Request], wire.Context) desktopenvelope.Method {
+func serve[Body any, Out proto.Message](opened map[string]rpc.Method, outer string, o operation[Body, Out]) func(Route, wire.Context) desktopenvelope.Method {
 	method, ok := opened[outer]
 	if !ok {
 		return nil
@@ -71,9 +70,9 @@ func serve[Request, Body any, Out proto.Message](opened map[string]rpc.Method, o
 	o.typed().MustFit(method)
 	// peer must be the incarnation the server was built with. It carries
 	// correlation only; no root, grant or home is admitted on this wire.
-	return func(resolve workspacect.Factory[Request], peer wire.Context) desktopenvelope.Method {
+	return func(route Route, peer wire.Context) desktopenvelope.Method {
 		return desktopenvelope.Method{Handle: func(ctx context.Context, request desktopenvelope.Request) (*desktopenvelope.Outcome, error) {
-			data, err := ask(ctx, method, o, resolve, peer, request)
+			data, err := ask(ctx, method, o, route, peer, request)
 			if err != nil {
 				return desktopenvelope.Result(nil, err)
 			}
@@ -98,7 +97,7 @@ func (o operation[Body, Out]) left(body *Body) *refusal {
 
 // ask admits the body, calls the method once and bounds its answer. No error
 // starts a second call.
-func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.Method, o operation[Body, Out], resolve workspacect.Factory[Request], peer wire.Context, request desktopenvelope.Request) (json.RawMessage, error) {
+func ask[Body any, Out proto.Message](ctx context.Context, method rpc.Method, o operation[Body, Out], route Route, peer wire.Context, request desktopenvelope.Request) (json.RawMessage, error) {
 	body, err := o.admit(request, peer)
 	if err != nil {
 		return nil, err
@@ -106,11 +105,11 @@ func ask[Request, Body any, Out proto.Message](ctx context.Context, method rpc.M
 	if ctx.Err() != nil {
 		return nil, o.left(body)
 	}
-	if resolve == nil {
+	if route.take == nil {
 		return nil, errUnavailable
 	}
-	ctx = context.WithValue(ctx, callKey{}, call[Request]{
-		resolve:    resolve,
+	ctx = context.WithValue(ctx, callKey{}, call{
+		route:      route,
 		refuse:     func(code, source string) *refusal { return o.refuse(body, code, source) },
 		classified: func(err error) *refusal { return o.classified(body, err) },
 		left:       func() *refusal { return o.left(body) },
@@ -161,11 +160,11 @@ func unnumbered(request desktopenvelope.Request, _ wire.Context) error {
 	return nil
 }
 
-// lease asks the factory for the contract of this one operation. It never
-// caches one, takes a second lease after a failure, or admits an owner from the
-// IDs of the request, which is the factory's own copy.
-func lease[Request any](ctx context.Context, request Request) (*workspacect.Contract, call[Request], error) {
-	asked, ok := ctx.Value(callKey{}).(call[Request])
+// lease takes the lease of this one operation and gives the use cases under it,
+// with the refusals of the call. It never caches one, takes a second lease after
+// a failure, or admits an owner from the IDs of the request.
+func lease(ctx context.Context, binding authority.Binding, kind authority.Capability) (workspaces, call, error) {
+	asked, ok := ctx.Value(callKey{}).(call)
 	if !ok {
 		return nil, asked, errUnasked
 	}
@@ -173,22 +172,22 @@ func lease[Request any](ctx context.Context, request Request) (*workspacect.Cont
 	if ctx.Err() != nil {
 		return nil, asked, asked.left()
 	}
-	contract, err := asked.resolve(ctx, request)
+	leased, err := asked.route.take(ctx, binding, kind)
 	if err != nil {
 		return nil, asked, asked.failed(err)
 	}
 	if asked.staying && ctx.Err() != nil {
 		return nil, asked, asked.left()
 	}
-	if contract == nil {
+	if leased == nil {
 		return nil, asked, errUnavailable
 	}
-	return contract, asked, nil
+	return leased, asked, nil
 }
 
 // failed is the refusal the module decided, or else an unknown outcome: no other
 // error says whether anything acted.
-func (c call[Request]) failed(err error) error {
+func (c call) failed(err error) error {
 	if refused := c.classified(err); refused != nil {
 		return refused
 	}

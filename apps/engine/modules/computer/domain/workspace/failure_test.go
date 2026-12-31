@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -73,6 +74,20 @@ func TestARefusalIsReallowlisted(t *testing.T) {
 		tc.want.Retry = "never"
 		if got := DisclosedRefusal(tc.code, tc.source, tc.stage, tc.reason); *got != tc.want {
 			t.Errorf("%s from %s: %+v", tc.code, tc.source, got)
+		}
+	}
+}
+
+func TestOnlyASearchDisclosesItsTimeout(t *testing.T) {
+	timeout := authority.Fail("WORKSPACE_SEARCH_TIMEOUT", "native-workspace")
+	for name, tc := range map[string]struct{ got, want error }{
+		"search":         {DisclosedSearch(timeout), &Failure{Code: "WORKSPACE_SEARCH_TIMEOUT", Source: "native-workspace", Retry: "never"}},
+		"another source": {DisclosedSearch(authority.Fail("WORKSPACE_SEARCH_TIMEOUT", "contract")), Disclosed(authority.Fail("WORKSPACE_SEARCH_TIMEOUT", "contract"))},
+		"another call":   {Disclosed(timeout), Disclosed(errors.New("unclassified"))},
+		"contract":       {ContractInvalid(), &Failure{Code: "COMPUTER_CONTRACT_INVALID", Source: "contract", Retry: "never"}},
+	} {
+		if !reflect.DeepEqual(tc.got, tc.want) {
+			t.Error(name, tc.got)
 		}
 	}
 }

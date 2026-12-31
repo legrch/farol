@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -228,7 +227,7 @@ func (w *readWorkspace) List(context.Context, store.ListRequest) (*store.ListRes
 	panic("not used")
 }
 
-func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (*workspacect.Contract, *readWorkspace, *accessrepo.Repository, wire.ComputerReadRequest) {
+func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (workspaces, *readWorkspace, *accessrepo.Repository, wire.ComputerReadRequest) {
 	t.Helper()
 	now := time.Date(2026, 10, 2, 20, 0, 0, 0, time.UTC)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -253,14 +252,14 @@ func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (*work
 	return contract, native, access, body
 }
 
-// contracted is the contract over the module's own service under one lease.
-func contracted(t *testing.T, lease capability.ExecutionAccessRepository, native store.Workspace, now time.Time) *workspacect.Contract {
+// contracted is the module's own service under one lease.
+func contracted(t *testing.T, lease capability.ExecutionAccessRepository, native store.Workspace, now time.Time) workspaces {
 	t.Helper()
 	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: fake.Clock{At: now}}), lease)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return workspacect.New(service)
+	return service
 }
 
 func invokeRead(t *testing.T, method envelope.Method, body any) *envelope.Outcome {
@@ -281,8 +280,8 @@ type readWriter struct{ io.Writer }
 func (readWriter) Close() error { return nil }
 
 // only is the factory of a caller that has one contract.
-func only(contract *workspacect.Contract) workspacect.Factory[workspacect.ReadRequest] {
-	return func(context.Context, workspacect.ReadRequest) (*workspacect.Contract, error) { return contract, nil }
+func only(leased workspaces) taking {
+	return func(context.Context, authority.Binding, authority.Capability) (workspaces, error) { return leased, nil }
 }
 
 // seq names the n-th ordinary request on a test connection.

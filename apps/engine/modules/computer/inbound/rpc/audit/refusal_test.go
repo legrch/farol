@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -234,7 +234,7 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 			store := reading{memory: &memory{}, entered: make(chan struct{}, 1), release: make(chan struct{})}
 			log := openedWith(t, composed(store))
 			var asked atomic.Int32
-			granting := func(context.Context, workspacect.ReadRequest) string {
+			granting := func(context.Context, *computerv1.ReadRequest) string {
 				asked.Add(1)
 				return strings.Repeat("a", 64)
 			}

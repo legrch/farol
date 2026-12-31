@@ -3,9 +3,9 @@ package workspace
 import (
 	"context"
 
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -19,43 +19,38 @@ var reading = operation[wire.ComputerReadRequest, *computerv1.ReadResponse]{
 }
 
 // Read is the desktop method of the opened read.
-func Read(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.ReadRequest], wire.Context) envelope.Method {
-	return serve[workspacect.ReadRequest](opened, "computer.workspace.read", reading)
+func Read(opened map[string]rpc.Method) func(Route, wire.Context) envelope.Method {
+	return serve(opened, "computer.workspace.read", reading)
 }
 
 // Read reads one file under the lease of this operation.
 func (*Server) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv1.ReadResponse, error) {
-	// The use case gets a request of its own: what the factory changes does not
-	// reach it.
-	contract, call, err := lease(ctx, readRequest(in))
+	service, call, err := lease(ctx, bindingOf(in), authority.Read)
 	if err != nil {
 		return nil, err
 	}
-	out, err := contract.Read(ctx, readRequest(in))
+	out, err := service.Read(ctx, readQuery(in))
 	if err != nil {
-		if refused := call.classified(err); refused != nil {
+		if refused := call.classified(workspacedomain.Disclosed(err)); refused != nil {
 			return nil, refused
 		}
 		return nil, call.refuse("WORKSPACE_HELPER_FAILED", "contract")
 	}
-	if out == nil {
-		return nil, errMissing
-	}
-	return readResponse(out), nil
+	return readResponse(in, out), nil
 }
 
-func readRequest(in *computerv1.ReadRequest) workspacect.ReadRequest {
-	request := workspacect.ReadRequest{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
-		ParticipantID: in.GetParticipantId(), TurnID: in.GetTurnId(), Generation: in.GetGeneration(), CallID: in.GetCallId(), WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}
+func readQuery(in *computerv1.ReadRequest) workspacesvc.ReadQuery {
+	query := workspacesvc.ReadQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}
 	if in.GetRange() != nil {
-		request.Range = &workspacect.Range{Offset: in.GetRange().GetOffset(), Length: in.GetRange().GetLength()}
+		query.Range = &workspacesvc.Range{Offset: in.GetRange().GetOffset(), Length: in.GetRange().GetLength()}
 	}
-	return request
+	return query
 }
 
-func readResponse(out *workspacect.ReadResponse) *computerv1.ReadResponse {
-	response := &computerv1.ReadResponse{OwnerId: out.OwnerID, SessionId: out.SessionID, TaskId: out.TaskID, TaskEpoch: out.TaskEpoch,
-		ParticipantId: out.ParticipantID, TurnId: out.TurnID, Generation: out.Generation, CallId: out.CallID, WorkspaceId: out.WorkspaceID, RelativePath: out.RelativePath,
+// readResponse is what was found under the names of the request it answers.
+func readResponse(in *computerv1.ReadRequest, out *workspacesvc.ReadResult) *computerv1.ReadResponse {
+	response := &computerv1.ReadResponse{OwnerId: in.GetOwnerId(), SessionId: in.GetSessionId(), TaskId: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
+		ParticipantId: in.GetParticipantId(), TurnId: in.GetTurnId(), Generation: in.GetGeneration(), CallId: in.GetCallId(), WorkspaceId: in.GetWorkspaceId(), RelativePath: in.GetRelativePath(),
 		Text: out.Text, Bytes: out.Bytes, Sha256: out.SHA256}
 	if out.FileSHA256 != "" {
 		response.FileSha256 = &out.FileSHA256

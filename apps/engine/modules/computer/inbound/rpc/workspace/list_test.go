@@ -14,7 +14,6 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -99,9 +98,9 @@ func TestListAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	var asked workspacesvc.ListQuery
 	use := &useCases{list: func(query workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
 		asked = query
-		return nil, nil
+		return nil, errors.New("asked")
 	}}
-	over(List(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
+	over(List(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(listBody)})
 	if want := (workspacesvc.ListQuery{WorkspaceID: "workspace", RelativePath: "a <b>/🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
@@ -144,13 +143,13 @@ func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *accessrepo
 	native := &listNativeFixture{result: store.ListResponse{Entries: []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"}, Truncated: true}}
 	contract := contracted(t, discoveryAccess{Repository: access, binding: authority.Binding{Identity: participant.Grant.Identity, ParticipantID: "participant", TurnID: "turn"}}, native, now)
 	calls := new(int)
-	method := List(opened(t))(func(_ context.Context, in workspacect.ListRequest) (*workspacect.Contract, error) {
+	method := List(opened(t))(Route{take: func(_ context.Context, expected authority.Binding, _ authority.Capability) (workspaces, error) {
 		*calls++
-		if in.TaskEpoch != 9007199254740993 || in.Generation != ^uint64(0) {
+		if expected.TaskEpoch != 9007199254740993 {
 			t.Fatal("counter narrowed")
 		}
 		return contract, nil
-	}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
+	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	request := wire.ComputerListRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: "."}
 	return method, native, access, request, calls
 }
@@ -231,10 +230,10 @@ func TestListWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 	}
 	sentinel := errors.New("original admission unknown")
 	attempts := 0
-	method = List(opened(t))(func(context.Context, workspacect.ListRequest) (*workspacect.Contract, error) {
+	method = List(opened(t))(Route{take: func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
 		attempts++
 		return nil, sentinel
-	}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
+	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	out, err = method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: raw})
 	if out != nil || !errors.Is(err, sentinel) || attempts != 1 {
 		t.Fatal("factory unknown changed or retried")

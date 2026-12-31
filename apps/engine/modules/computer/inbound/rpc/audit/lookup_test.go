@@ -5,8 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -27,8 +29,8 @@ func TestALookupRunsUnderTheCurrentPathAuthority(t *testing.T) {
 		notRetained = `{"status":"not_retained"}`
 		unavailable = `{"status":"unavailable"}`
 	)
-	whole := workspacect.ReadRequest{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 9007199254740993, ParticipantID: "p", TurnID: "u",
-		Generation: 18446744073709551615, CallID: "c", WorkspaceID: "ws", RelativePath: "a"}
+	whole := &computerv1.ReadRequest{OwnerId: "o", SessionId: "s", TaskId: "t", TaskEpoch: 9007199254740993, ParticipantId: "p", TurnId: "u",
+		Generation: 18446744073709551615, CallId: "c", WorkspaceId: "ws", RelativePath: "a"}
 	for name, tc := range map[string]struct {
 		store *memory
 		// grants are the answers of the authority, one for each time it is asked.
@@ -46,8 +48,8 @@ func TestALookupRunsUnderTheCurrentPathAuthority(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			asked := 0
-			authorize := func(_ context.Context, in workspacect.ReadRequest) string {
-				if in != whole {
+			authorize := func(_ context.Context, in *computerv1.ReadRequest) string {
+				if !proto.Equal(in, whole) {
 					t.Errorf("asked for another read: %+v", in)
 				}
 				asked++
@@ -67,14 +69,14 @@ func TestALookupRunsUnderTheCurrentPathAuthority(t *testing.T) {
 
 // The authority decides over what was asked: a part of a file reaches it as one.
 func TestALookupTellsItsAuthorityOfARange(t *testing.T) {
-	var asked *workspacect.Range
-	authorize := func(_ context.Context, in workspacect.ReadRequest) string {
+	var asked *computerv1.ReadRange
+	authorize := func(_ context.Context, in *computerv1.ReadRequest) string {
 		asked = in.Range
 		return ""
 	}
 	body := strings.Replace(lookupBody, `"relativePath":"a"`, `"relativePath":"a","range":{"offset":"8","length":4}`, 1)
 	got := lookedUp(t, openedWith(t, composed(&memory{})).Socket(authorize), body)
-	if got != `{"status":"unavailable"}` || asked == nil || *asked != (workspacect.Range{Offset: 8, Length: 4}) {
+	if got != `{"status":"unavailable"}` || asked == nil || asked.GetOffset() != 8 || asked.GetLength() != 4 {
 		t.Fatal(got, asked)
 	}
 }

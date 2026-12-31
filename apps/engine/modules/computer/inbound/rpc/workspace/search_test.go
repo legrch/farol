@@ -15,7 +15,6 @@ import (
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -115,9 +114,9 @@ func TestSearchAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	var asked workspacesvc.SearchQuery
 	use := &useCases{search: func(query workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
 		asked = query
-		return nil, nil
+		return nil, errors.New("asked")
 	}}
-	over(Search(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
+	over(Search(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(searchBody)})
 	if want := (workspacesvc.SearchQuery{WorkspaceID: "workspace", RelativePath: "folder", Pattern: "<a> & 🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
@@ -173,9 +172,9 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 		t.Fatal(err)
 	}
 	calls := new(int)
-	method := Search(opened(t))(func(ctx context.Context, in workspacect.SearchRequest) (*workspacect.Contract, error) {
+	method := Search(opened(t))(Route{take: func(ctx context.Context, expected authority.Binding, kind authority.Capability) (workspaces, error) {
 		*calls++
-		if in.TaskEpoch != 9007199254740993 || in.Generation != ^uint64(0) {
+		if expected.TaskEpoch != 9007199254740993 || kind != authority.Search {
 			t.Fatal("counter narrowed")
 		}
 		admitted, err := issuer.Admit(ctx, authority.Search)
@@ -190,8 +189,8 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 		if err != nil {
 			return nil, err
 		}
-		return workspacect.New(service), nil
-	}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
+		return service, nil
+	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	request := wire.ComputerSearchRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: ".", Pattern: "match"}
 	return method, native, access, request, calls
 }
@@ -284,10 +283,10 @@ func TestSearchWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 	}
 	sentinel := errors.New("original admission unknown")
 	attempts := 0
-	method = Search(opened(t))(func(context.Context, workspacect.SearchRequest) (*workspacect.Contract, error) {
+	method = Search(opened(t))(Route{take: func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
 		attempts++
 		return nil, sentinel
-	}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
+	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	out, err = method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: raw})
 	if out != nil || !errors.Is(err, sentinel) || attempts != 1 {
 		t.Fatal("factory unknown changed or retried")

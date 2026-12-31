@@ -23,12 +23,6 @@ type workspaces interface {
 
 type Contract struct{ service workspaces }
 
-// Factory selects the trusted owner of one operation and takes one execution
-// lease for it, once its request was parsed. What the request names is
-// correlation: it proves no admission and selects no other root. A caller keeps
-// no contract for its next operation.
-type Factory[Request any] func(context.Context, Request) (*Contract, error)
-
 func New(service workspaces) *Contract { return &Contract{service: service} }
 
 // Failure is safe to cross the module boundary. No raw native error is exposed.

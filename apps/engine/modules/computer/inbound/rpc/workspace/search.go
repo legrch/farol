@@ -5,8 +5,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
@@ -22,47 +24,37 @@ var searching = operation[wire.ComputerSearchRequest, *computerv1.SearchResponse
 }
 
 // Search is the desktop method of the opened search.
-func Search(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.SearchRequest], wire.Context) desktopenvelope.Method {
-	return serve[workspacect.SearchRequest](opened, "computer.workspace.search", searching)
+func Search(opened map[string]rpc.Method) func(Route, wire.Context) desktopenvelope.Method {
+	return serve(opened, "computer.workspace.search", searching)
 }
 
 // Search searches one folder under the lease of this operation.
 func (*Server) Search(ctx context.Context, in *computerv1.SearchRequest) (*computerv1.SearchResponse, error) {
-	request := searchRequest(in)
-	contract, call, err := lease(ctx, request)
+	service, call, err := lease(ctx, bindingOf(in), authority.Search)
 	if err != nil {
 		return nil, err
 	}
-	out, err := contract.Search(ctx, request)
+	out, err := service.Search(ctx, workspacesvc.SearchQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath(), Pattern: in.GetPattern()})
 	if err != nil {
-		return nil, call.failed(err)
-	}
-	if out == nil {
-		return nil, errMissing
+		return nil, call.failed(workspacedomain.DisclosedSearch(err))
 	}
 	if len(out.Matches) > 100 {
 		return nil, errInvalid
 	}
 	matches := make([]*computerv1.SearchMatch, 0, len(out.Matches))
 	for _, match := range out.Matches {
-		if !found(match, request.RelativePath) {
+		if !found(match, in.GetRelativePath()) {
 			return nil, errInvalid
 		}
 		matches = append(matches, &computerv1.SearchMatch{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated})
 	}
-	return &computerv1.SearchResponse{OwnerId: out.OwnerID, SessionId: out.SessionID, TaskId: out.TaskID, TaskEpoch: out.TaskEpoch,
-		ParticipantId: out.ParticipantID, TurnId: out.TurnID, Generation: out.Generation, CallId: out.CallID, WorkspaceId: out.WorkspaceID, RelativePath: out.RelativePath,
-		Pattern: request.Pattern, Matches: matches, ResultLimited: out.ResultLimited, ScanLimited: out.ScanLimited, Unshown: unshown(out.Unshown)}, nil
-}
-
-func searchRequest(in *computerv1.SearchRequest) workspacect.SearchRequest {
-	return workspacect.SearchRequest{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
-		ParticipantID: in.GetParticipantId(), TurnID: in.GetTurnId(), Generation: in.GetGeneration(), CallID: in.GetCallId(), WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath(),
-		Pattern: in.GetPattern()}
+	return &computerv1.SearchResponse{OwnerId: in.GetOwnerId(), SessionId: in.GetSessionId(), TaskId: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
+		ParticipantId: in.GetParticipantId(), TurnId: in.GetTurnId(), Generation: in.GetGeneration(), CallId: in.GetCallId(), WorkspaceId: in.GetWorkspaceId(), RelativePath: in.GetRelativePath(),
+		Pattern: in.GetPattern(), Matches: matches, ResultLimited: out.ResultLimited, ScanLimited: out.ScanLimited, Unshown: unshown(out.Unshown)}, nil
 }
 
 // found reports whether match is one line of a file in the selected folder.
-func found(match workspacect.SearchMatch, selected string) bool {
+func found(match workspacesvc.SearchMatch, selected string) bool {
 	return match.Line > 0 && match.Line <= 9007199254740991 &&
 		written(match.Text) && utf8.RuneCountInString(match.Text) <= 500 &&
 		!strings.ContainsFunc(match.Text, func(r rune) bool { return r != '\t' && control(r) }) &&

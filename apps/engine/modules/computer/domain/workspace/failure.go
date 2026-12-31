@@ -73,3 +73,19 @@ func DisclosedRefusal(code, source, stage, reason string) *Failure {
 	}
 	return out
 }
+
+// DisclosedSearch is a failed search as the module publishes it.
+func DisclosedSearch(err error) error {
+	// Search adds the active helper's timeout classification without
+	// widening the shared Read/List error allowlist.
+	var classified *authority.Failure
+	if errors.As(err, &classified) && classified.Code == "WORKSPACE_SEARCH_TIMEOUT" && classified.Source == "native-workspace" {
+		return &Failure{Code: classified.Code, Source: classified.Source, Retry: "never"}
+	}
+	return Disclosed(err)
+}
+
+// ContractInvalid refuses a found value that the module does not publish.
+func ContractInvalid() error {
+	return &Failure{Code: "COMPUTER_CONTRACT_INVALID", Source: "contract", Retry: "never"}
+}

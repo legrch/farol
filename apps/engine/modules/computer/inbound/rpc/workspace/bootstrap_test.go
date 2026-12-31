@@ -3,12 +3,12 @@ package workspace
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"strings"
 	"testing"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -100,9 +100,9 @@ func TestBootstrapAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	var asked workspacesvc.BootstrapQuery
 	use := &useCases{bootstrap: func(query workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
 		asked = query
-		return nil, nil
+		return nil, errors.New("asked")
 	}}
-	over(Bootstrap(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
+	over(Bootstrap(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(bootstrapBody)})
 	if want := (workspacesvc.BootstrapQuery{WorkspaceID: "workspace", RelativeDirectory: "a <b>/🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
@@ -111,8 +111,8 @@ func TestBootstrapAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 
 // The variants are closed on both sides of the contract.
 func TestOnlyAPublishedInstructionIsShown(t *testing.T) {
-	for _, entry := range []workspacect.Instruction{nil, (*workspacect.ReadInstruction)(nil), &workspacect.MissingInstruction{RelativePath: "AGENTS.md"}, struct{ workspacect.Instruction }{},
-		workspacect.ReadInstruction{RelativePath: "AGENTS.md", Text: "\xff"}, workspacect.MissingInstruction{RelativePath: "\xff"}, workspacect.UnavailableInstruction{RelativePath: "AGENTS.md", Code: "\xff"}} {
+	for _, entry := range []workspacesvc.Instruction{nil, (*workspacesvc.ReadInstruction)(nil), &workspacesvc.MissingInstruction{RelativePath: "AGENTS.md"}, struct{ workspacesvc.Instruction }{},
+		workspacesvc.ReadInstruction{RelativePath: "AGENTS.md", Text: "\xff"}, workspacesvc.MissingInstruction{RelativePath: "\xff"}, workspacesvc.UnavailableInstruction{RelativePath: "AGENTS.md", Code: "\xff"}} {
 		if mapped, err := instruction(entry); mapped != nil || err == nil {
 			t.Errorf("%T became %v", entry, mapped)
 		}
