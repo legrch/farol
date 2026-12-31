@@ -2914,6 +2914,77 @@ describe("ADR-0002 migration rules", () => {
     ]);
   });
 
+  const extra = "GO_SERVICE_EXTRA";
+  const useCase = (name: string, rest = "") =>
+    `package turn\ntype ${name}Command struct{}\ntype ${name}Result struct{}\nfunc (s *Service) ${name}(ctx context.Context, command ${name}Command) (*${name}Result, error) { return nil, nil }\n${rest}`;
+  const helper = "package turn\nfunc digest(s string) string { return s }\n";
+  const door = (method: string) =>
+    `package turn\nfunc (r retaining) ${method}(handle string) error { return nil }\ntype retaining struct{ s *Service }\nfunc For(s *Service) retaining { return retaining{s: s} }\n`;
+
+  it.each([
+    ["a helper", "digest.go", helper],
+    [
+      "an adapter over a port",
+      "files.go",
+      "package turn\ntype files struct{ store Store }\nfunc (f files) Read(name string) ([]byte, error) { return f.store.Read(name) }\n",
+    ],
+    ["For without the method it is named after", "retain.go", door("Release")],
+    [
+      "the method without For",
+      "retain.go",
+      "package turn\ntype retaining struct{}\nfunc (r retaining) Retain() {}\n",
+    ],
+  ])("GO_SERVICE_EXTRA refuses %s as a file", (_name, file, text) => {
+    expect(reportsOf({ [`${service}/${file}`]: text }, extra)).toEqual([
+      { code: extra, file: `${service}/${file}`, detail: "No use case" },
+    ]);
+  });
+
+  it("GO_SERVICE_EXTRA names a file after its use case", () => {
+    expect(
+      reportsOf({ [`${service}/close.go`]: useCase("Open") }, extra),
+    ).toEqual([
+      {
+        code: extra,
+        file: `${service}/close.go`,
+        detail: "Use case Service.Open stands in close.go",
+      },
+    ]);
+  });
+
+  it("GO_SERVICE_EXTRA admits use cases and judges service folders only", () => {
+    const admitted = {
+      [`${service}/open.go`]: useCase("Open", helper.slice(13)),
+      [`${service}/closeall_darwin.go`]: useCase("CloseAll"),
+      [`${service}/retain.go`]: door("Retain"),
+      [`${service}/service.go`]: `package turn\ntype Service struct{}\nfunc New() *Service { return &Service{} }\n${helper.slice(13)}`,
+      [`${service}/digest_test.go`]: helper,
+      "apps/engine/modules/chat/app/capabilities/digest/digest.go": helper,
+    };
+    expect(reportsOf(admitted, extra)).toEqual([]);
+  });
+
+  it("GO_SERVICE_EXTRA lets a baseline row admit its file alone", () => {
+    const row = {
+      code: extra,
+      file: `${service}/digest.go`,
+      detail: "No use case",
+    };
+    const files = {
+      [row.file]: helper,
+      [enforcementFile]: enforcement({ baseline: [row] }),
+    };
+    const refused = (given: Record<string, string>) =>
+      check(given).report.violations.filter(
+        ({ code, detail }) => code === extra || detail.startsWith(extra),
+      );
+    expect(refused(files)).toEqual([]);
+    const added = `${service}/names.go`;
+    expect(refused({ ...files, [added]: helper })).toEqual([
+      expect.objectContaining({ file: added }),
+    ]);
+  });
+
   it("GO_BOOT_TEST rejects boot tests and test data", () => {
     expect(
       reportsOf(
