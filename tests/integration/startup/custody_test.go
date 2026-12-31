@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/tests/support/role"
 )
 

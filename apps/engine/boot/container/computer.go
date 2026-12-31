@@ -50,7 +50,7 @@ import (
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"

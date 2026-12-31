@@ -46,7 +46,7 @@ import (
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/intent"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"

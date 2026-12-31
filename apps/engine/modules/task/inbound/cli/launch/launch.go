@@ -5,7 +5,6 @@ package launch
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -30,8 +29,6 @@ func (f *Flag) Set(value string) error {
 type Read struct {
 	HostID      string
 	TrustedTemp string
-	// Handoff selects methods. Each call needs the live participant grant.
-	Handoff task.HandoffRights
 }
 
 func (r Read) Valid() bool {
@@ -49,7 +46,6 @@ func Decode(host, temp Flag, native bool) (*Read, error) {
 	if !native || host.Count != 1 || temp.Count != 1 || !selected.Valid() {
 		return nil, errLaunchInvalid
 	}
-	selected.Handoff = task.HandoffRights{See: true, Create: true, Control: true}
 	return &selected, nil
 }
 

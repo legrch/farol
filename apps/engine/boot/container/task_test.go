@@ -32,8 +32,8 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -67,7 +67,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	}
 	slotted := r.computer().ingress.handoff
 	slotted.Slot = capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return false, task.ErrUnavailable }, Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}
-	if served := handoffsvc.New(slotted); served != nil || handoffsvc.Rights(served) != (tasklaunch.Read{}).Handoff {
+	if served := handoffsvc.New(slotted); served != nil || handoffsvc.Rights(served) != (task.HandoffRights{}) {
 		t.Fatal("connector")
 	}
 	if r.computer().settings.Measured() != nil {
@@ -236,7 +236,7 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, _, endpoint, _ := handoffConnectorWith(t, func(s *computerConnector, _ *taskReadSourceFixture) {
 				tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: s.root}},
-					read: tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: c.rights}}
+					read: tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir()}, rights: c.rights}
 				_, s.root.handoff, _ = tasks.handoff(nil)
 			})
 			handoff := func(methods map[string]envelope.Method) (named []string) {
@@ -465,9 +465,11 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 		if h.rights != nil {
 			rights = *h.rights
 		}
-		read := tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: rights}
+		read := tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir()}
+		area.rights = rights
 		if h.launch != nil {
 			read = *h.launch
+			area.rights = task.SelectedRights()
 		}
 		area.compose(h.run, read)
 	})
@@ -701,7 +703,7 @@ func TestWithdrawalWhileTheJournalIsOpenWithholdsThePage(t *testing.T) {
 func TestComposingTheHandoffStartsNothing(t *testing.T) {
 	home, directory, temporary := t.TempDir(), t.TempDir(), t.TempDir()
 	tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: &ComputerIngress{}}},
-		home: home, directory: directory, read: tasklaunch.Read{HostID: "codex", TrustedTemp: temporary, Handoff: task.HandoffRights{See: true, Create: true}}}
+		home: home, directory: directory, read: tasklaunch.Read{HostID: "codex", TrustedTemp: temporary}, rights: task.HandoffRights{See: true, Create: true}}
 	if run, served, owner := tasks.handoff(nil); run == nil || served.Run == nil || owner == nil {
 		t.Fatal("no handoff")
 	}

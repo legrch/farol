@@ -309,8 +309,6 @@ const infraKinds = new Set(["clients", "peers", "repos"]);
 const infraExceptions = new Set([
   // Waits for the container packets.
   "modules/computer/infra/root",
-  // Is split: the value to domain, the flags to inbound/cli.
-  "modules/task/infra/launch",
 ]);
 const scopes = [
   "boot",

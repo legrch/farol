@@ -5091,7 +5091,6 @@ describe("GO_INFRA_SHAPE: the folders of a module's infra", () => {
     `${infra}/repos/session`,
     "apps/engine/modules/computer/infra/clients/process",
     "apps/engine/modules/computer/infra/root",
-    "apps/engine/modules/task/infra/launch",
   ])("admits %s", (directory) => {
     const result = check({
       [`${directory}/policy.go`]: source(),

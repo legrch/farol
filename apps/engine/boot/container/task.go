@@ -28,6 +28,8 @@ import (
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -37,7 +39,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/signature"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
@@ -100,7 +101,7 @@ type taskCodex struct {
 }
 
 func newTask(lifetime context.Context, owned *container) *taskArea {
-	return &taskArea{lifetime: lifetime, owned: owned}
+	return &taskArea{lifetime: lifetime, owned: owned, rights: task.SelectedRights()}
 }
 
 // taskArea wires the handoff of this backend.
@@ -112,6 +113,8 @@ type taskArea struct {
 	home, directory string
 	// read is the launch's selection; only a launch that made one asks for it.
 	read tasklaunch.Read
+	// rights are what the handoff of that launch serves.
+	rights task.HandoffRights
 
 	codex  assembly.Once[taskCodex]
 	shared assembly.Once[capability.Lifetime]
@@ -123,7 +126,7 @@ func (a *taskArea) compose(r *container, read tasklaunch.Read) {
 	r.task().handoff, r.computer().ingress.handoff, r.task().owner = a.handoff(documentpeer.Measured(r.computer().settings.Measured))
 	// Only a launch that may start tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
-	r.computer().settings.Measure(read.Handoff.Starts(), taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
+	r.computer().settings.Measure(a.rights.Starts(), taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
 }
 
 func (a *taskArea) codexOf() taskCodex {
@@ -163,7 +166,7 @@ func TaskCarrier(profileID string, source publicationpeer.Resolver) documentpeer
 // its Codex, which the owner's stop asks in every launch.
 func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capability, handoffsvc.Dependencies, *ownersvc.Service) {
 	shared, current, chats := a.sharedLifetime(), a.owned.computer().ingress, a.owned.chat().conversations
-	grants := taskPublication(current.published).Handoff(a.read, shared.Scratch, a.codexOf().verifier, a.codexOf().now)
+	grants := taskPublication(current.published).Handoff(a.read.HostID, a.rights, shared.Scratch, a.codexOf().verifier, a.codexOf().now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
 	published := publicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsnative.JSONDecoder{}, Now: time.Now}
 	work, codexHome := codexclient.WorkFolder(a.directory), codexclient.Home(a.home)
@@ -179,7 +182,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 	})
 	granting := &publicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch,
 		Verifier: a.codexOf().verifier, Now: a.codexOf().now, Retained: grants.Retained}
-	run := handoffcap.New(handoffcap.Dependencies{Rights: a.read.Handoff, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
+	run := handoffcap.New(handoffcap.Dependencies{Rights: a.rights, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		WithTimeout: context.WithTimeout,
 		Agents: func(ctx context.Context) error {
 			agent, err := agents()
@@ -215,7 +218,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 				Origin:  origin,
 				Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks, Projects: agent, Effects: changes}, err
 		}})
-	served := handoffsvc.Dependencies{Rights: a.read.Handoff, Run: run, Grants: grants, Budget: deadlines, Revisions: codexclient.Revisions{},
+	served := handoffsvc.Dependencies{Rights: a.rights, Run: run, Grants: grants, Budget: deadlines, Revisions: codexclient.Revisions{},
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline}
 	// The owner's stop reaches the same server where this run remembers no way.
 	owners := grants.Owners(measured)
