@@ -32,6 +32,7 @@ const oldDesktop = "src/apps/desktop";
 // a directory; one that a side does not have contributes nothing to that side.
 // `rewritten` marks a store whose release side was written in TypeScript: its
 // sources spell words of their own, so only the words added here are compared.
+// `apart` names the files beside a codec that write nothing to the store.
 export const stores = {
   "computer-journal": {
     release: [`${was.computer}/infra/repos/mutation`],
@@ -40,6 +41,8 @@ export const stores = {
   "computer-access": {
     release: [`${was.computer}/infra/repos/access`],
     current: [`${now.computer}/infra/repos/access`],
+    // The live root that shares the store: locks and functions, never a record.
+    apart: [`${now.computer}/infra/repos/access/root.go`],
   },
   "computer-fence": {
     rewritten: true,
@@ -113,6 +116,10 @@ export const stores = {
   "chat-lifecycle": {
     release: [`${was.chat}/infra/repos/lifecycle`],
     current: [`${now.chat}/infra/repos/lifecycle`],
+    // Frames go to the caller, and of an intent the journal holds the digest.
+    apart: ["frame", "intent"].map(
+      (name) => `${now.chat}/infra/repos/lifecycle/${name}.go`,
+    ),
   },
   "chat-handoff": {
     release: [`${was.chat}/infra/repos/handoff`],
@@ -289,6 +296,7 @@ function sources(store, side, list, read) {
   const queue = [];
   for (const file of store[side].flatMap(list)) {
     if (whole.has(file) || !source.test(file) || test.test(file)) continue;
+    if (store.apart?.includes(file)) continue;
     whole.add(file);
     const text = read(file);
     texts.push([file, text]);
