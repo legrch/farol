@@ -164,7 +164,7 @@ func TestPoliciesUnknownPolicyNeverTouchesAProducer(t *testing.T) {
 	if d.reads+d.lists+d.mutations != 0 {
 		t.Fatal("unknown policy reached a producer")
 	}
-	if _, err := NewPolicies("../invalid"); err == nil {
+	if _, err := NewPolicies("../../invalid"); err == nil {
 		t.Fatal("invalid trusted home accepted")
 	}
 }
@@ -576,7 +576,7 @@ func TestRootFilePolicyStillEnforcesExplicitScopeAndPhysicalBoundary(t *testing.
 		t.Fatal("exact-file scope widened")
 	}
 	d.ExactFilePaths = nil
-	for _, name := range []string{"../outside", "/outside", "nested/../.env"} {
+	for _, name := range []string{"../../outside", "/outside", "nested/../.env"} {
 		if _, err = w.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: name}); err == nil {
 			t.Fatalf("invalid path accepted: %s", name)
 		}
@@ -601,7 +601,7 @@ func TestRootFilePolicyRejectsUnknownSelection(t *testing.T) {
 	if _, err := NewMutableWithFilePolicy("/home/test", "full-access-typo"); err == nil {
 		t.Fatal("unknown mutable policy accepted")
 	}
-	if _, err := NewWithFilePolicy("../home", authority.RootScopedFiles); err == nil {
+	if _, err := NewWithFilePolicy("../../home", authority.RootScopedFiles); err == nil {
 		t.Fatal("invalid host accepted")
 	}
 }
@@ -707,7 +707,7 @@ func TestRootFilePolicyParsesOnlyExplicitRestrictions(t *testing.T) {
 	if len(p.denied) != 2 || !p.denies([]string{".ENV"}) || !p.denies([]string{"private", "data"}) || p.denies([]string{".npmrc"}) || !p.permitsFile(".npmrc") || p.permitsFile("ordinary") {
 		t.Fatal("explicit denial/exact scope was weakened or duplicated")
 	}
-	for _, bad := range []string{"../other", "/other", "./other"} {
+	for _, bad := range []string{"../../other", "/other", "./other"} {
 		if _, err := w.parsePolicy(storeport.Descriptor{FilePolicy: authority.RootScopedFiles, Root: "/repo", DeniedPaths: []string{bad}}); err == nil {
 			t.Fatal("bad policy path accepted")
 		}

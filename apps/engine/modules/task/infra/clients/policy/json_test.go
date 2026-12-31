@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	infra "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
+	infra "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 )
 
 var _ client.TaskModelPolicyDecoder = infra.JSONDecoder{}

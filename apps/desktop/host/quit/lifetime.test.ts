@@ -12,7 +12,7 @@ import {
 describe("drained Quit announcement", () => {
   const go = readFileSync(
     new URL(
-      "../../../engine/modules/release/infra/native/desktop/lifetime_darwin.go",
+      "../../../engine/modules/release/infra/clients/desktop/lifetime_darwin.go",
       import.meta.url,
     ),
     "utf8",

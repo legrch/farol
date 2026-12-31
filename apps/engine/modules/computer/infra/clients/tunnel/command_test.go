@@ -19,7 +19,7 @@ import (
 // of the configuration hold the engine's own MCP command.
 func golden(t *testing.T, name string, into any) {
 	t.Helper()
-	content, err := os.ReadFile("../../../../../../tests/fixtures/" + name)
+	content, err := os.ReadFile("../../../../../../../tests/fixtures/" + name)
 	must(t, err)
 	must(t, json.Unmarshal(content, into))
 }

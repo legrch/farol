@@ -33,7 +33,7 @@ import (
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	taskcapability "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"

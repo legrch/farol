@@ -64,7 +64,7 @@ var metadataSpellings = map[string]bool{"pointer spelled in another case": true,
 
 func metadataRows(t *testing.T) []metadataRow {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../../../tests/fixtures/git-metadata-cases.json")
+	raw, err := os.ReadFile("../../../../../../../tests/fixtures/git-metadata-cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestGitMetadataRefusesPipesAndForeignBytes(t *testing.T) {
 			}
 		}},
 		{"group writable pointer", admin + "/commondir", "WORKSPACE_PATH_REFUSED", func(t *testing.T, path string) {
-			if err := os.WriteFile(path, []byte("../..\n"), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte("../../..\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.Chmod(path, 0o620); err != nil {

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )

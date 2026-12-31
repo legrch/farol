@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	nativefresh "github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
+	nativefresh "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"

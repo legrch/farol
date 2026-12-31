@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
 )

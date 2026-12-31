@@ -15,7 +15,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/tests/support/files"
 	"golang.org/x/sys/unix"

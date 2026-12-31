@@ -10,7 +10,7 @@ import (
 
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	native "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
+	native "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 )
 

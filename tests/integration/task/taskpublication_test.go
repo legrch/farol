@@ -31,9 +31,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
-	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )

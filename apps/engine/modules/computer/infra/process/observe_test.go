@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
 
 // Explicit root-observation native lane only. Every filesystem path is inside

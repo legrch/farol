@@ -57,7 +57,7 @@ func TestInspectRejectsSymlinkDeniedPathAndCancellation(t *testing.T) {
 	if err := os.Symlink("child", filepath.Join(d.Root, "link")); err != nil {
 		t.Fatal(err)
 	}
-	for _, relative := range []string{"link", "../outside", "child"} {
+	for _, relative := range []string{"link", "../../outside", "child"} {
 		selected := d
 		selected.DeniedPaths = []string{"child"}
 		out, err := New(d.Root+"-home").Inspect(context.Background(), store.ListRequest{Workspace: selected, RelativePath: relative})

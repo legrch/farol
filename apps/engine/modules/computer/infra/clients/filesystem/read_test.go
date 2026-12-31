@@ -146,7 +146,7 @@ func TestReadRefusals(t *testing.T) {
 		}
 		expectCode(t, err, c.code)
 	}
-	for _, path := range []string{"../escape", "/absolute", "a/../denied.md", "a\\b"} {
+	for _, path := range []string{"../../escape", "/absolute", "a/../denied.md", "a\\b"} {
 		_, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: path})
 		expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
 	}

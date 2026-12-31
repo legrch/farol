@@ -22,11 +22,11 @@ import (
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 )
 
 func scopeFixture() journal.Scope {

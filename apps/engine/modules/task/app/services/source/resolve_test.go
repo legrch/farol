@@ -16,7 +16,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	contract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
+	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 const now int64 = 1791108000000

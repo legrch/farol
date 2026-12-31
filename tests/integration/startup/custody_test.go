@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
+	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/tests/support/role"
 )

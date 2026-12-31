@@ -14,8 +14,8 @@ import (
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	policy "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
-	native "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
+	policy "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
+	native "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 // Synthetic saved values prove CPU-only comparison, never host, catalogue,

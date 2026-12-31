@@ -25,7 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
 
 // Real disposable filesystem/state + published Computer contract. Task admission

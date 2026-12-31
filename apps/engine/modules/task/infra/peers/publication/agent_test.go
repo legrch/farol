@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/settings"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 // published settings with no route, in the closed form Computer says them in.

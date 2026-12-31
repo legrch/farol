@@ -61,7 +61,7 @@ mode and omits Full command and stream excerpts.
 ### Restricted commands
 
 The packaged desktop host conditionally registers the root-scoped Shell producer
-through `apps/engine/modules/computer/infra/shell` and `apps/engine/boot/container/settings.go`. It requires compiled
+through `apps/engine/modules/computer/infra/clients/shell` and `apps/engine/boot/container/settings.go`. It requires compiled
 support, resource/runtime qualification and mutation-capable profile storage.
 Version-1 profiles retain their readable Go route without Shell or migration;
 source Dev also retains the File route because it has no protected app bundle.
@@ -874,7 +874,7 @@ search path entry that holds a private store of HOME grants nothing, and every
 denial follows the metadata of the tool folders' parents.
 The four commands below and `task dev:test:tools` passed for v39
 on 30 December 2026 on the owner's Mac outside any sandbox. So did
-`go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/shell -run '^TestNativeWorkspace'`,
+`go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/clients/shell -run '^TestNativeWorkspace'`,
 which covers the Finder login and repeated builds through the scratch owner.
 
 **Previous qualification.** The previous record was

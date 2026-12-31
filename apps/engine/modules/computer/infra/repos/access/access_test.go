@@ -23,7 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
 
 // This bounded witness uses disposable native Store persistence and actual

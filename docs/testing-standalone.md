@@ -17,7 +17,7 @@ scripts that construct `computer-launch.json` select the legacy adapter; they do
 not prove the normal desktop `computer-go-launch.json` path. That path still
 needs measured package, normal Dev and genuine external-client evidence.
 
-The tests of `apps/engine/modules/computer/infra/connector` cover the protected
+The tests of `apps/engine/modules/computer/infra/clients/connector` cover the protected
 launch loader using real disposable files, and
 `tests/integration/go-connector-launch.test.ts` shows that the built command
 refuses the launch file of the removed first route. Neither establishes normal
@@ -104,7 +104,7 @@ Connector mutations have separate lower-layer evidence:
   those owners. It covers strict request identity and bounds, write/edit receipt
   mapping, duplicates, closed slots, current read authority and original retained
   provenance after reconnect.
-- The tests of `apps/engine/modules/computer/infra/connector`,
+- The tests of `apps/engine/modules/computer/infra/clients/connector`,
   `app/capabilities/dispatch` and `app/capabilities/registry` check required effect IDs,
   duplicate suppression, exact outcome correlation, unknown transport outcomes
   and content-free outcomes with fixtures.

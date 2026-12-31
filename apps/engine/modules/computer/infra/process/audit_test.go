@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 )
 
 func TestScalarFilterMasksSyntheticCredentialsAndRetainsDiagnostics(t *testing.T) {

@@ -18,8 +18,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 )
 

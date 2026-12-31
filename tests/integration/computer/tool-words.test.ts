@@ -147,7 +147,7 @@ it("names as refused only patterns that Go's own test refuses", async () => {
     (tool) => tool.name === "computer_workspace_search",
   )!.description!;
   const refused = fs.readFileSync(
-    "apps/engine/modules/computer/infra/filesystem/input_test.go",
+    "apps/engine/modules/computer/infra/clients/filesystem/input_test.go",
     "utf8",
   );
   for (const pattern of ["(a+)+", "(ab|cd)+", "https?|ftp", "a+b+"]) {

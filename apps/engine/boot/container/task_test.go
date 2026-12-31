@@ -39,7 +39,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/scratch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"

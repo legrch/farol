@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"

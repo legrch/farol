@@ -23,7 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	shapes "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
+	shapes "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 )
 
 // golden is what the server that this one replaces was recorded to say.

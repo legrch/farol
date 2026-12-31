@@ -18,7 +18,7 @@ func pinnedVerification() bridge.Verification {
 // Exercises both mailbox directions using the shared external snapshot bytes.
 // No pipe, browser, provider or admission is involved at this pure layer.
 func TestBrowserExchangeAccountSnapshotRoundTrip(t *testing.T) {
-	raw, err := os.ReadFile("../../../../../../tests/fixtures/desktop/browser-account-observation.json")
+	raw, err := os.ReadFile("../../../../../../../tests/fixtures/desktop/browser-account-observation.json")
 	if err != nil {
 		t.Fatal(err)
 	}

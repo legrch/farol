@@ -13,7 +13,7 @@ import (
 
 func launchFixture(t *testing.T) (json.RawMessage, Launch) {
 	t.Helper()
-	data, err := os.ReadFile("../../../../../../tests/fixtures/shell-launch.json")
+	data, err := os.ReadFile("../../../../../../../tests/fixtures/shell-launch.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestLaunchRejectsMissingBundle(t *testing.T) {
 }
 
 func TestLaunchSharedGitRuntimeProjection(t *testing.T) {
-	data, err := os.ReadFile("../../../../../../tests/fixtures/shell-launch-git-resources.json")
+	data, err := os.ReadFile("../../../../../../../tests/fixtures/shell-launch-git-resources.json")
 	if err != nil {
 		t.Fatal(err)
 	}

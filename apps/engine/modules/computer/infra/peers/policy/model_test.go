@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	contract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
+	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 )
 
 const modelPolicyFixture = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`

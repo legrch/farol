@@ -12,9 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	modelruntime "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
-	modelruntime "github.com/legrch/farol/apps/engine/modules/chat/infra/model"
 )
 
 type clock struct{ now uint64 }

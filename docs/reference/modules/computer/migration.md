@@ -13,14 +13,14 @@
 For current source ownership, follow [Go authority](../../../../apps/engine/modules/computer/domain/authority/),
 [workspace application services](../../../../apps/engine/modules/computer/app/services/workspace/),
 [published workspace contracts](../../../../apps/engine/modules/computer/inbound/peers/workspace/),
-[native filesystem guards](../../../../apps/engine/modules/computer/infra/filesystem/), the
+[native filesystem guards](../../../../apps/engine/modules/computer/infra/clients/filesystem/), the
 [durable authority owner](../../../../apps/engine/modules/computer/infra/repos/access/), and
 [trusted operation composition](../../../../apps/engine/boot/container/computer.go).
 
 Current [file-policy meanings](../../../../apps/engine/modules/computer/domain/authority/policy.go) distinguish
 trusted root-scoped `approved-roots-v1` from legacy protected-file policy.
-[Native policy](../../../../apps/engine/modules/computer/infra/filesystem/workspace.go) and
-[policy selection](../../../../apps/engine/modules/computer/infra/filesystem/policy.go) must match the approved mode.
+[Native policy](../../../../apps/engine/modules/computer/infra/clients/filesystem/workspace.go) and
+[policy selection](../../../../apps/engine/modules/computer/infra/clients/filesystem/policy.go) must match the approved mode.
 Root-scoped policy removes implicit filename bans while retaining explicit
 exclusions, exact scope, physical-root/no-follow guards, byte bounds and race
 checks. The mandatory-name description below records the historical policy.

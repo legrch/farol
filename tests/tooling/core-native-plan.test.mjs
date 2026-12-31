@@ -293,7 +293,7 @@ describe("Darwin selection of this repository", () => {
           "apps/engine/boot/container",
           "apps/engine/modules/computer/infra/process",
           "apps/engine/modules/computer/infra/repos/mutation",
-          "apps/engine/modules/release/infra/native/desktop",
+          "apps/engine/modules/release/infra/clients/desktop",
           "pkg/descriptor",
           "pkg/profile",
           "pkg/socket",

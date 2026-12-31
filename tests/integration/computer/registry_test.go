@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/netgex/command"
 )

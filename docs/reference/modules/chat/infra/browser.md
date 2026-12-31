@@ -8,7 +8,7 @@ Exchange interface in `apps/engine/modules/chat/app/ports/client`:
     Exchange(context.Context, bridge.Command) (bridge.Reply, error)
 
 Command and Reply are sealed interfaces with exactly six value variants;
-`domain/bridge` is the complete field contract. `apps/engine/modules/chat/infra/exchange`
+`domain/bridge` is the complete field contract. `apps/engine/modules/chat/infra/clients/exchange`
 implements the interface: it keeps at most eight live one-shot calls and maps fields
 explicitly to/from canonical generated DTOs behind a type switch, so what cannot be
 encoded is refused before it is queued. The typed adapter
