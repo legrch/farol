@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
@@ -167,9 +166,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 	grants := taskPublication(current.published).Handoff(a.read, shared.Scratch, a.codexOf().verifier, a.codexOf().now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
 	published := publicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsnative.JSONDecoder{}, Now: time.Now}
-	// The commands of the daemon and the checks and connections of Codex work in
-	// folders of their own: the scratch of the clients has to stay empty.
-	work, codexHome := filepath.Join(a.directory, "codex-agent"), filepath.Join(a.home, ".codex")
+	work, codexHome := codexclient.WorkFolder(a.directory), codexclient.Home(a.home)
 	daemon := codexclient.NewDaemon(a.home, work, signature.New())
 	discovery := codexDiscovery(probe.New(work))
 	// Both openings share one agent capability, which is inert until a read asks it.

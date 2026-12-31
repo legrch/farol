@@ -154,3 +154,10 @@ func TestTheProfileOfAnAccountIsBelowItsHome(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// The name is that of the folder that earlier runs left in the state directory.
+func TestTheAgentsWorkBelowTheStateDirectory(t *testing.T) {
+	if got := WorkFolder("/state"); got != "/state/codex-agent" {
+		t.Fatal(got)
+	}
+}

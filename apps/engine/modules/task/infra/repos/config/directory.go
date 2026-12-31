@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
@@ -132,7 +133,7 @@ func (f *File) openDirectory() (*os.File, error) {
 	switch {
 	case f.profile != nil:
 		fd, err = f.profile.open()
-	case filepath.Base(home) == ".codex":
+	case filepath.Base(home) == codexclient.HomeName:
 		fd, err = accountHome(home)
 	default:
 		fd, err = directory(unix.AT_FDCWD, home)
