@@ -30,13 +30,13 @@ import (
 // admissions. Physical storage qualification/exclusive old-writer handoff are
 // separate gates.
 func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, chat *ChatIngress, clients *codexclient.ProfileClients) (capability.Profile, error) {
-	journal, err := taskchild.Open(parentpeer.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID), peer.ProfileId, qualified, taskrepo.OpenSelected)
+	turns, err := turn.New(progress.NewProgress, budget.New(time.Now, context.WithDeadline))
 	if err != nil {
 		return nil, err
 	}
-	turns, err := turn.New(progress.NewProgress, budget.New(time.Now, context.WithDeadline))
+	journal, err := taskchild.Open(parentpeer.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID), peer.ProfileId, qualified, taskrepo.OpenSelected)
 	if err != nil {
-		return nil, errors.Join(err, journal.Close())
+		return nil, err
 	}
 	opened, err := profilecap.New(profilecap.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return parentpeer.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
