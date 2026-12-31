@@ -1,6 +1,6 @@
 # Agent projects
 
-`app/services/agent` says which projects an agent may work in now, whether or
+`app/capabilities/agent` says which projects an agent may work in now, whether or
 not a route is saved. It grants nothing and starts no task. A launch of the
 [handoff](handoff.md) composes it for the reading of stored tasks. It is made on
 the first use and starts nothing by itself. It works in the Codex home of the
@@ -45,8 +45,8 @@ and the folder, measured anew, has to be the bound one by path and Git common
 directory. The answer carries the folder as measured, since a reboot may
 renumber the volume. Then the Codex is prepared as `Prepare` does it, and the
 publication is read once more. Neither the models nor the projects are asked: a
-task is read even where its model or project is gone. `capability.AgentWork` is
-this use case for a neighbor: the handoff.
+task is read even where its model or project is gone. The capability is the port
+`capability.AgentWork`, by which the handoff asks this.
 
 With `Begin` unset no server is started: the daemon is only looked for, and
 without a server the answer is `CODEX_DAEMON_UNAVAILABLE`. There is still one

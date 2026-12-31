@@ -25,12 +25,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	agentapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
-	agentsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
@@ -908,27 +908,27 @@ func (p preparing) Select(ctx context.Context, _ codexdomain.Expected) (codexdom
 
 func TestRetirementClosesAPreparationUnderWayBeforeTheLifetime(t *testing.T) {
 	ports := preparing{entered: make(chan struct{})}
-	agent, err := agentsvc.New(context.Background(), agentsvc.Dependencies{Publication: ports, Hosts: ports, Daemon: ports, Connections: ports, Folders: ports,
+	agent, err := agentapp.New(context.Background(), agentapp.Dependencies{Publication: ports, Hosts: ports, Daemon: ports, Connections: ports, Folders: ports,
 		Models: modelapp.AgentModels{Policy: modelPolicy()}, ProfileID: "profile", HostID: "codex", Home: "/fixture/.codex", WithTimeout: context.WithTimeout})
 	if err != nil {
 		t.Fatal(err)
 	}
 	prepared := make(chan error, 1)
 	go func() {
-		_, err := agent.Prepare(context.Background(), agentsvc.PrepareQuery{})
+		_, err := agent.Prepare(context.Background())
 		prepared <- err
 	}()
 	<-ports.entered
 	ended := false
 	next := func(context.Context, func(context.Context) bool) error {
 		ended = true
-		if _, err := agent.Prepare(context.Background(), agentsvc.PrepareQuery{}); err != task.ErrUnavailable {
+		if _, err := agent.Prepare(context.Background()); err != task.ErrUnavailable {
 			t.Error("the lifetime ends beside an open agent service", err)
 		}
 		return nil
 	}
 	daemon := codexclient.NewDaemon("/fixture", "/fixture/work", nil)
-	retire := retireAgents(func() (*agentsvc.Service, error) { return agent, nil }, daemon, codexDiscovery(nil), next)
+	retire := retireAgents(func() (*agentapp.Capability, error) { return agent, nil }, daemon, codexDiscovery(nil), next)
 	if err := retire(context.Background(), func(context.Context) bool { return true }); err != nil || !ended {
 		t.Fatal(err, ended)
 	}
@@ -975,7 +975,7 @@ func TestRetirementBoundsTheDrainAndStillEndsTheLifetime(t *testing.T) {
 		}
 		return nil
 	}
-	refused := func() (*agentsvc.Service, error) { return nil, task.ErrUnavailable }
+	refused := func() (*agentapp.Capability, error) { return nil, task.ErrUnavailable }
 	retire := retireAgents(refused, codexclient.NewDaemon("/fixture", "/fixture/work", nil), discovery, next)
 	began := time.Now()
 	err := retire(context.Background(), func(context.Context) bool { return true })

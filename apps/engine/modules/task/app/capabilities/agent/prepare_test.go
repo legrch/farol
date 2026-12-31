@@ -6,19 +6,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type answer struct {
-	result *agent.PrepareResult
+	result agent.Prepared
 	err    error
 }
 
-// waiter closes waiting once the service waits on the caller's context.
+// waiter closes waiting once the capability waits on the caller's context.
 type waiter struct {
 	context.Context
 	waiting chan struct{}
@@ -30,12 +30,12 @@ func (w waiter) Done() <-chan struct{} {
 }
 
 // ask prepares in the background and returns once the caller waits.
-func ask(t *testing.T, ctx context.Context, service *agent.Service) <-chan answer {
+func ask(t *testing.T, ctx context.Context, agents *agent.Capability) <-chan answer {
 	t.Helper()
 	caller := waiter{ctx, make(chan struct{})}
 	answered := make(chan answer, 1)
 	go func() {
-		result, err := service.Prepare(caller, agent.PrepareQuery{})
+		result, err := agents.Prepare(caller)
 		answered <- answer{result, err}
 	}()
 	await(t, caller.waiting)
@@ -70,7 +70,7 @@ func (w *world) held() (entered chan struct{}, release chan struct{}) {
 
 func TestPrepareProvesTheAskingCodexAndThenTheManagedOne(t *testing.T) {
 	w := newWorld()
-	got, err := w.service(t).Prepare(context.Background(), agent.PrepareQuery{})
+	got, err := w.capability(t).Prepare(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestPrepareRefusesAManagedProgramThatIsNotProven(t *testing.T) {
 			}
 			return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
 		}
-		_, err := w.service(t).Projects(context.Background(), agent.ProjectsQuery{})
+		_, err := w.capability(t).Projects(context.Background())
 		var failure *codex.Failure
 		if !errors.As(err, &failure) || failure.Code != c.code || w.count("attach") != 0 {
 			t.Error(name, err)
@@ -124,7 +124,7 @@ func TestPermissionWithdrawnAfterTheFirstProofStartsNoServer(t *testing.T) {
 			w.change(change)
 			return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
 		}
-		_, err := w.service(t).Prepare(context.Background(), agent.PrepareQuery{})
+		_, err := w.capability(t).Prepare(context.Background())
 		if !errors.Is(err, task.ErrUnavailable) || w.count("ensure") != 0 {
 			t.Error(name, err, w.calls)
 		}
@@ -134,10 +134,10 @@ func TestPermissionWithdrawnAfterTheFirstProofStartsNoServer(t *testing.T) {
 func TestCallersAtOnceShareOnePreparationAndAFinishedOneIsNotKept(t *testing.T) {
 	w := newWorld()
 	entered, release := w.held()
-	service := w.service(t)
-	first := ask(t, context.Background(), service)
+	agents := w.capability(t)
+	first := ask(t, context.Background(), agents)
 	await(t, entered)
-	second := ask(t, context.Background(), service)
+	second := ask(t, context.Background(), agents)
 	close(release)
 	for _, answered := range []<-chan answer{first, second} {
 		if got := await(t, answered); got.err != nil || got.result.Program.Path != served.Path {
@@ -147,7 +147,7 @@ func TestCallersAtOnceShareOnePreparationAndAFinishedOneIsNotKept(t *testing.T) 
 	if w.count("ensure") != 1 {
 		t.Fatal(w.calls)
 	}
-	if _, err := service.Prepare(context.Background(), agent.PrepareQuery{}); err != nil || w.count("ensure") != 2 {
+	if _, err := agents.Prepare(context.Background()); err != nil || w.count("ensure") != 2 {
 		t.Fatal(err, w.calls)
 	}
 }
@@ -155,16 +155,16 @@ func TestCallersAtOnceShareOnePreparationAndAFinishedOneIsNotKept(t *testing.T) 
 func TestACallerUnderOtherFactsDoesNotTakeTheAnswer(t *testing.T) {
 	w := newWorld()
 	entered, release := w.held()
-	service := w.service(t)
-	first := ask(t, context.Background(), service)
+	agents := w.capability(t)
+	first := ask(t, context.Background(), agents)
 	await(t, entered)
 	w.change(func(f *publication.AgentFacts) { f.Grant.Generation++ })
-	second := ask(t, context.Background(), service)
+	second := ask(t, context.Background(), agents)
 	close(release)
 	if got := await(t, first); got.err != nil {
 		t.Fatal(got.err)
 	}
-	if got := await(t, second); !errors.Is(got.err, task.ErrUnavailable) || got.result != nil {
+	if got := await(t, second); !errors.Is(got.err, task.ErrUnavailable) || got.result != (agent.Prepared{}) {
 		t.Fatal(got)
 	}
 }
@@ -172,16 +172,16 @@ func TestACallerUnderOtherFactsDoesNotTakeTheAnswer(t *testing.T) {
 func TestACallerThatLeavesDoesNotEndThePreparation(t *testing.T) {
 	w := newWorld()
 	entered, release := w.held()
-	service := w.service(t)
+	agents := w.capability(t)
 	ctx, leave := context.WithCancel(context.Background())
-	first := ask(t, ctx, service)
+	first := ask(t, ctx, agents)
 	await(t, entered)
 	leave()
 	var failure *codex.Failure
 	if got := await(t, first); !errors.As(got.err, &failure) || failure.Code != "CODEX_AGENT_PREPARING" {
 		t.Fatal(got.err)
 	}
-	next := ask(t, context.Background(), service)
+	next := ask(t, context.Background(), agents)
 	close(release)
 	if got := await(t, next); got.err != nil || got.result.Server != w.server || w.count("ensure") != 1 {
 		t.Fatal(got, w.calls)
@@ -191,8 +191,8 @@ func TestACallerThatLeavesDoesNotEndThePreparation(t *testing.T) {
 func TestTheBudgetCutsAPreparation(t *testing.T) {
 	w := newWorld()
 	entered, _ := w.held()
-	service := w.service(t)
-	first := ask(t, context.Background(), service)
+	agents := w.capability(t)
+	first := ask(t, context.Background(), agents)
 	await(t, entered)
 	w.mu.Lock()
 	expire := w.expired
@@ -207,17 +207,17 @@ func TestTheEndOfTheLifetimeCutsAPreparation(t *testing.T) {
 	w := newWorld()
 	entered, _ := w.held()
 	lifetime, end := context.WithCancel(context.Background())
-	service, err := agent.New(lifetime, w.dependencies())
+	agents, err := agent.New(lifetime, w.dependencies())
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := ask(t, context.Background(), service)
+	first := ask(t, context.Background(), agents)
 	await(t, entered)
 	end()
 	if got := await(t, first); !errors.Is(got.err, task.ErrUnavailable) {
 		t.Fatal(got.err)
 	}
-	if _, err := service.Prepare(context.Background(), agent.PrepareQuery{}); !errors.Is(err, task.ErrUnavailable) || w.count("ensure") != 1 {
+	if _, err := agents.Prepare(context.Background()); !errors.Is(err, task.ErrUnavailable) || w.count("ensure") != 1 {
 		t.Fatal(err, w.calls)
 	}
 }
@@ -237,12 +237,12 @@ func (l left) Err() error {
 
 func TestACallerWhoseContextEndedBeginsAndJoinsNoPreparation(t *testing.T) {
 	w := newWorld()
-	service := w.service(t)
+	agents := w.capability(t)
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()
 	refused := func() {
 		t.Helper()
-		if _, err := service.Prepare(gone, agent.PrepareQuery{}); err != task.ErrUnavailable {
+		if _, err := agents.Prepare(gone); err != task.ErrUnavailable {
 			t.Fatal(err)
 		}
 	}
@@ -251,7 +251,7 @@ func TestACallerWhoseContextEndedBeginsAndJoinsNoPreparation(t *testing.T) {
 		t.Fatal("began a preparation", w.calls)
 	}
 	entered, release := w.held()
-	first := ask(t, context.Background(), service)
+	first := ask(t, context.Background(), agents)
 	await(t, entered)
 	refused() // It joins none either.
 	close(release)
@@ -267,14 +267,14 @@ func TestACallerWhoseContextEndedBeginsAndJoinsNoPreparation(t *testing.T) {
 		return false, nil
 	}
 	go func() {
-		_, _ = service.Stored(context.Background(), agent.StoredQuery{Binding: stored()})
+		_, _ = agents.Stored(context.Background(), stored(), false)
 	}()
 	await(t, looking)
 	caller := left{waiter{context.Background(), make(chan struct{})}, new(int)}
 	answered := make(chan error, 1)
 	ensured := w.count("ensure")
 	go func() {
-		_, err := service.Prepare(caller, agent.PrepareQuery{})
+		_, err := agents.Prepare(caller)
 		answered <- err
 	}()
 	await(t, caller.waiting)

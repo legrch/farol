@@ -8,19 +8,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (w *world) list(t *testing.T) (*agent.ProjectsResult, error) {
+func (w *world) list(t *testing.T) (agent.Projects, error) {
 	t.Helper()
-	return w.service(t).Projects(context.Background(), agent.ProjectsQuery{})
+	return w.capability(t).Projects(context.Background())
 }
 
-func paths(result *agent.ProjectsResult) (out []string) {
+func paths(result agent.Projects) (out []string) {
 	for _, candidate := range result.Candidates {
 		out = append(out, candidate.Binding.ProjectID+" "+candidate.Binding.Project.Path)
 	}
@@ -113,7 +113,7 @@ func TestProjectsAnswerNothingWhenTheGroundMoved(t *testing.T) {
 		w := newWorld()
 		c.change(w)
 		got, err := w.list(t)
-		if got != nil || !errors.Is(err, c.want) || w.count("close") != 1 {
+		if got.Candidates != nil || got.Partial || !errors.Is(err, c.want) || w.count("close") != 1 {
 			t.Error(name, got, err, w.calls)
 		}
 	}
@@ -131,8 +131,8 @@ func TestProjectsEndWithTheirCaller(t *testing.T) {
 	ctx, leave := context.WithCancel(context.Background())
 	w.unfit["/work/repo"] = true
 	w.proven = func(string) { leave() }
-	got, err := w.service(t).Projects(ctx, agent.ProjectsQuery{})
-	if got != nil || !errors.Is(err, context.Canceled) {
+	got, err := w.capability(t).Projects(ctx)
+	if got.Candidates != nil || got.Partial || !errors.Is(err, context.Canceled) {
 		t.Fatal(got, err)
 	}
 }

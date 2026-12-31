@@ -163,7 +163,7 @@ where the row is running or pending, or, for a status, where evidence is asked
 for. An ended row asks no Codex otherwise.
 
 That grant is the saved route while it covers the binding of the row and gives
-control. Otherwise the [agent service](agent.md) prepares the Codex, and the
+control. Otherwise the [agent capability](agent.md) prepares the Codex, and the
 agent grants make the grant of work on it. The preparation may start the shared
 server only in a launch that may create or control tasks; a launch that may only
 see starts none. The

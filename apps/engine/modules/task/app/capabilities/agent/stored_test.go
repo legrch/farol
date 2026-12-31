@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -23,11 +24,11 @@ func stored() task.Binding {
 }
 
 type found struct {
-	result *agent.StoredResult
+	result publication.Candidate
 	err    error
 }
 
-// joiner closes joined once the service first waits on the caller's context. A
+// joiner closes joined once the capability first waits on the caller's context. A
 // caller that asks again waits on it again.
 type joiner struct {
 	context.Context
@@ -41,12 +42,12 @@ func (j joiner) Done() <-chan struct{} {
 }
 
 // join reads a stored binding in the background and returns once the caller waits.
-func join(t *testing.T, service *agent.Service, begin bool) <-chan found {
+func join(t *testing.T, agents *agent.Capability, begin bool) <-chan found {
 	t.Helper()
 	caller := joiner{context.Background(), &sync.Once{}, make(chan struct{})}
 	answered := make(chan found, 1)
 	go func() {
-		result, err := service.Stored(caller, agent.StoredQuery{Binding: stored(), Begin: begin})
+		result, err := agents.Stored(caller, stored(), begin)
 		answered <- found{result, err}
 	}()
 	await(t, caller.joined)
@@ -74,14 +75,14 @@ func TestStoredProvesTheBindingAnewAndAsksCodexForNoList(t *testing.T) {
 		w := newWorld()
 		// The model and the project are gone from the lists.
 		w.modelErr, w.listErr, w.projects = task.ErrAgentModel, task.ErrUnavailable, nil
-		got, err := w.service(t).Stored(context.Background(), agent.StoredQuery{Binding: stored(), Begin: begin})
+		got, err := w.capability(t).Stored(context.Background(), stored(), begin)
 		if err != nil {
 			t.Fatal(err)
 		}
 		fresh := stored()
 		fresh.Project.Device, fresh.Project.Inode = "1", "2"
 		fresh.Writer = fresh.Project
-		candidate := got.Candidate
+		candidate := got
 		if candidate.Binding != fresh || candidate.Program.Path != served.Path || candidate.Program.SHA256 != served.SHA256 ||
 			candidate.Socket != w.server.Socket || candidate.Server != w.server.ServerIdentity || candidate.HostGeneration != 5 || candidate.ComputerGeneration != 3 ||
 			!candidate.ExpiresAt.Equal(time.Unix(99, 0)) {
@@ -105,8 +106,8 @@ func TestStoredRefusesAnotherBindingAndReadsNothing(t *testing.T) {
 		w := newWorld()
 		binding := stored()
 		change(&binding)
-		got, err := w.service(t).Stored(context.Background(), agent.StoredQuery{Binding: binding, Begin: true})
-		if got != nil || !errors.Is(err, task.ErrIdentity) || w.factsRead != 0 || len(w.calls) != 0 {
+		got, err := w.capability(t).Stored(context.Background(), binding, true)
+		if got != (publication.Candidate{}) || !errors.Is(err, task.ErrIdentity) || w.factsRead != 0 || len(w.calls) != 0 {
 			t.Error(name, err, w.factsRead, w.calls)
 		}
 	}
@@ -125,8 +126,8 @@ func TestStoredRefusesWhatIsNotApprovedBeforeAnyProcess(t *testing.T) {
 	} {
 		w := newWorld()
 		c.change(&w.facts)
-		got, err := w.service(t).Stored(context.Background(), agent.StoredQuery{Binding: stored(), Begin: true})
-		if got != nil || !errors.Is(err, c.want) || len(w.calls) != 0 {
+		got, err := w.capability(t).Stored(context.Background(), stored(), true)
+		if got != (publication.Candidate{}) || !errors.Is(err, c.want) || len(w.calls) != 0 {
 			t.Error(name, err, w.calls)
 		}
 	}
@@ -147,8 +148,8 @@ func TestStoredRefusesAFolderThatIsNotTheBoundOneAndStartsNothing(t *testing.T) 
 	} {
 		w := newWorld()
 		c.change(w)
-		got, err := w.service(t).Stored(context.Background(), agent.StoredQuery{Binding: stored(), Begin: true})
-		if got != nil || !errors.Is(err, c.want) || !slices.Equal(w.calls, []string{"repository"}) {
+		got, err := w.capability(t).Stored(context.Background(), stored(), true)
+		if got != (publication.Candidate{}) || !errors.Is(err, c.want) || !slices.Equal(w.calls, []string{"repository"}) {
 			t.Error(name, err, w.calls)
 		}
 	}
@@ -160,7 +161,7 @@ func TestStoredAnswersTheEndOfTheCallerWhileItsFolderIsMeasured(t *testing.T) {
 	defer leave()
 	w.unfit["/work/repo"] = true
 	w.proven = func(string) { leave() }
-	_, err := w.service(t).Stored(ctx, agent.StoredQuery{Binding: stored(), Begin: true})
+	_, err := w.capability(t).Stored(ctx, stored(), true)
 	if !errors.Is(err, context.Canceled) || !slices.Equal(w.calls, []string{"repository"}) {
 		t.Fatal(err, w.calls)
 	}
@@ -177,8 +178,8 @@ func TestStoredWithoutBeginStartsNoServer(t *testing.T) {
 	} {
 		w := newWorld()
 		w.find = func(context.Context) (bool, error) { return false, c.err }
-		got, err := w.service(t).Stored(context.Background(), agent.StoredQuery{Binding: stored()})
-		if got != nil || !c.want(err) || w.count("find") != 1 || w.count("ensure") != 0 || w.count("select "+served.Path) != 0 {
+		got, err := w.capability(t).Stored(context.Background(), stored(), false)
+		if got != (publication.Candidate{}) || !c.want(err) || w.count("find") != 1 || w.count("ensure") != 0 || w.count("select "+served.Path) != 0 {
 			t.Error(name, err, w.calls)
 		}
 	}
@@ -198,8 +199,8 @@ func TestStoredRefusesFactsThatMovedWhileItPrepared(t *testing.T) {
 			}
 			return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
 		}
-		got, err := w.service(t).Stored(context.Background(), agent.StoredQuery{Binding: stored(), Begin: true})
-		if got != nil || !errors.Is(err, task.ErrUnavailable) || w.count("select "+served.Path) != 1 {
+		got, err := w.capability(t).Stored(context.Background(), stored(), true)
+		if got != (publication.Candidate{}) || !errors.Is(err, task.ErrUnavailable) || w.count("select "+served.Path) != 1 {
 			t.Error(name, err, w.calls)
 		}
 	}
@@ -208,15 +209,15 @@ func TestStoredRefusesFactsThatMovedWhileItPrepared(t *testing.T) {
 func TestACallerThatMayNotStartSharesAStartingPreparation(t *testing.T) {
 	w := newWorld()
 	entered, release := w.held()
-	service := w.service(t)
-	first := ask(t, context.Background(), service)
+	agents := w.capability(t)
+	first := ask(t, context.Background(), agents)
 	await(t, entered)
-	second := join(t, service, false)
+	second := join(t, agents, false)
 	close(release)
 	if got := await(t, first); got.err != nil {
 		t.Fatal(got.err)
 	}
-	if got := await(t, second); got.err != nil || got.result.Candidate.Socket != w.server.Socket {
+	if got := await(t, second); got.err != nil || got.result.Socket != w.server.Socket {
 		t.Fatal(got)
 	}
 	if w.count("ensure") != 1 || w.count("find") != 0 {
@@ -227,15 +228,15 @@ func TestACallerThatMayNotStartSharesAStartingPreparation(t *testing.T) {
 func TestACallerThatMayStartDoesNotTakeNoServerFromOneThatMayNot(t *testing.T) {
 	w := newWorld()
 	entered, release := w.looking(false, nil)
-	service := w.service(t)
-	first := join(t, service, false)
+	agents := w.capability(t)
+	first := join(t, agents, false)
 	await(t, entered)
-	second := join(t, service, true)
+	second := join(t, agents, true)
 	close(release)
 	if got := await(t, first); !unavailable(got.err) {
 		t.Fatal(got.err)
 	}
-	if got := await(t, second); got.err != nil || got.result.Candidate.Socket != w.server.Socket {
+	if got := await(t, second); got.err != nil || got.result.Socket != w.server.Socket {
 		t.Fatal(got)
 	}
 	if w.count("find") != 1 || w.count("ensure") != 1 {
@@ -251,13 +252,13 @@ func TestACallerThatMayStartTakesAServerOrARefusalFromOneThatMayNot(t *testing.T
 	}{"a server": {true, nil}, "an inconclusive look": {false, broken}} {
 		w := newWorld()
 		entered, release := w.looking(c.runs, c.err)
-		service := w.service(t)
-		first := join(t, service, false)
+		agents := w.capability(t)
+		first := join(t, agents, false)
 		await(t, entered)
-		second := join(t, service, true)
+		second := join(t, agents, true)
 		close(release)
 		for _, answered := range []<-chan found{first, second} {
-			if got := await(t, answered); !errors.Is(got.err, c.err) || (got.result != nil) != c.runs {
+			if got := await(t, answered); !errors.Is(got.err, c.err) || (got.result != publication.Candidate{}) != c.runs {
 				t.Error(name, got)
 			}
 		}
@@ -269,11 +270,11 @@ func TestACallerThatMayStartTakesAServerOrARefusalFromOneThatMayNot(t *testing.T
 
 func TestAClosedServiceReadsNoStoredWork(t *testing.T) {
 	w := newWorld()
-	service := w.service(t)
-	if _, err := service.Close(context.Background(), agent.CloseCommand{}); err != nil {
+	agents := w.capability(t)
+	if err := agents.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	_, err := service.Stored(context.Background(), agent.StoredQuery{Binding: stored(), Begin: true})
+	_, err := agents.Stored(context.Background(), stored(), true)
 	if !errors.Is(err, task.ErrUnavailable) || len(w.calls) != 0 {
 		t.Fatal(err, w.calls)
 	}
@@ -281,7 +282,7 @@ func TestAClosedServiceReadsNoStoredWork(t *testing.T) {
 
 func TestAgentWorkAnswersTheStoredUseCase(t *testing.T) {
 	w := newWorld()
-	port := agent.AgentWork{Agent: w.service(t)}
+	var port capability.AgentWork = w.capability(t)
 	got, err := port.Stored(context.Background(), stored(), false)
 	if err != nil || got.Binding.ProjectID != "one" || w.count("find") != 1 || w.count("ensure") != 0 {
 		t.Fatal(got, err, w.calls)
@@ -291,8 +292,5 @@ func TestAgentWorkAnswersTheStoredUseCase(t *testing.T) {
 	}
 	if got, err := port.Stored(context.Background(), task.Binding{}, true); !errors.Is(err, task.ErrIdentity) || got != (publication.Candidate{}) {
 		t.Fatal(got, err)
-	}
-	if _, err := (agent.AgentWork{}).Stored(context.Background(), stored(), true); !errors.Is(err, task.ErrUnavailable) {
-		t.Fatal(err)
 	}
 }

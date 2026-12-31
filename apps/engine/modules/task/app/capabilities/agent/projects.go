@@ -12,11 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type ProjectsQuery struct{}
-
-// ProjectsResult lists by root path, then by project ID. Partial says that more
+// Projects lists by root path, then by project ID. Partial says that more
 // were left out only because the list is full.
-type ProjectsResult struct {
+type Projects struct {
 	Candidates []publication.Candidate
 	Partial    bool
 }
@@ -24,56 +22,58 @@ type ProjectsResult struct {
 // Projects are the projects of the running Codex that an agent may work in now.
 // A root that is not fit is left out without a word; none at all is an empty
 // answer.
-func (s *Service) Projects(ctx context.Context, _ ProjectsQuery) (*ProjectsResult, error) {
-	start, err := s.current(ctx)
+func (c *Capability) Projects(ctx context.Context) (Projects, error) {
+	var none Projects
+	start, err := c.current(ctx)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	prepared, err := s.Prepare(ctx, PrepareQuery{})
+	prepared, err := c.Prepare(ctx)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	connection, err := s.d.Connections.Attach(ctx, client.CodexHost{Executable: prepared.Program.Path, SHA256: prepared.Program.SHA256,
-		Socket: prepared.Server.Socket, Home: s.d.Home,
+	connection, err := c.d.Connections.Attach(ctx, client.CodexHost{Executable: prepared.Program.Path, SHA256: prepared.Program.SHA256,
+		Socket: prepared.Server.Socket, Home: c.d.Home,
 		Server: prepared.Server.ServerIdentity})
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	result, err := s.survey(ctx, start, prepared, connection)
+	result, err := c.survey(ctx, start, prepared, connection)
 	// A failed Close is the answer only where nothing else failed.
 	if closed := connection.Close(); closed != nil && err == nil {
-		return nil, closed
+		return none, closed
 	}
 	return result, err
 }
 
 // survey reads over one connection and leaves it open.
-func (s *Service) survey(ctx context.Context, start publication.AgentFacts, prepared *PrepareResult, connection client.CodexConnection) (*ProjectsResult, error) {
+func (c *Capability) survey(ctx context.Context, start publication.AgentFacts, prepared Prepared, connection client.CodexConnection) (Projects, error) {
+	var none Projects
 	models, err := connection.Models(ctx)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	selection, err := s.d.Models.Effective(ctx, start.Policy, models)
+	selection, err := c.d.Models.Effective(ctx, start.Policy, models)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	listed, err := connection.Projects(ctx)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	candidates, err := s.candidates(ctx, start, selection, listed)
+	candidates, err := c.candidates(ctx, start, selection, listed)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	if err := connection.Same(ctx); err != nil {
-		return nil, err
+		return none, err
 	}
-	now, err := s.d.Publication.Facts(ctx)
+	now, err := c.d.Publication.Facts(ctx)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	if !unmoved(start, now) || !slices.Equal(start.Policy, now.Policy) || now.Refusal() != "" {
-		return nil, task.ErrUnavailable
+		return none, task.ErrUnavailable
 	}
 	for i := range candidates {
 		candidates[i].Program = prepared.Program
@@ -83,13 +83,13 @@ func (s *Service) survey(ctx context.Context, start publication.AgentFacts, prep
 		return cmp.Or(cmp.Compare(a.Binding.Project.Path, b.Binding.Project.Path), cmp.Compare(a.Binding.ProjectID, b.Binding.ProjectID))
 	})
 	kept := min(len(candidates), maximumCandidates)
-	return &ProjectsResult{Candidates: candidates[:kept], Partial: kept < len(candidates)}, nil
+	return Projects{Candidates: candidates[:kept], Partial: kept < len(candidates)}, nil
 }
 
 const maximumCandidates = 100
 
 // candidates proves every root that one project alone names, once.
-func (s *Service) candidates(ctx context.Context, facts publication.AgentFacts, selection source.Selection, listed []codex.Project) ([]publication.Candidate, error) {
+func (c *Capability) candidates(ctx context.Context, facts publication.AgentFacts, selection source.Selection, listed []codex.Project) ([]publication.Candidate, error) {
 	var effort string
 	if selection.Effort != nil {
 		effort = *selection.Effort
@@ -104,14 +104,14 @@ func (s *Service) candidates(ctx context.Context, facts publication.AgentFacts, 
 			if !approved || !project.Addressable() {
 				continue
 			}
-			repository, err := s.d.Folders.Repository(ctx, root)
+			repository, err := c.d.Folders.Repository(ctx, root)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
 			if err != nil {
 				continue
 			}
-			binding := task.Binding{Provider: task.Codex, ProfileID: s.d.ProfileID, HostID: s.d.HostID,
+			binding := task.Binding{Provider: task.Codex, ProfileID: c.d.ProfileID, HostID: c.d.HostID,
 				ProjectID: project.ID, WorkspaceID: workspace.WorkspaceID, Project: repository, Writer: repository,
 				ModelAlias: selection.ModelAlias, Model: selection.Model, Effort: effort, ConfigDigest: selection.ConfigSHA256}
 			if !binding.Valid() {

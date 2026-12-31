@@ -15,6 +15,7 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
+	agentapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
@@ -22,7 +23,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	agentsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
@@ -175,9 +175,9 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 	work, codexHome := filepath.Join(a.directory, "codex-agent"), filepath.Join(a.home, ".codex")
 	daemon := codexclient.NewDaemon(a.home, work, signature.New())
 	discovery := codexDiscovery(probe.New(work))
-	// Both openings share one agent service, which is inert until a read asks it.
-	agents := sync.OnceValues(func() (*agentsvc.Service, error) {
-		return agentsvc.New(a.lifetime, agentsvc.Dependencies{Publication: published,
+	// Both openings share one agent capability, which is inert until a read asks it.
+	agents := sync.OnceValues(func() (*agentapp.Capability, error) {
+		return agentapp.New(a.lifetime, agentapp.Dependencies{Publication: published,
 			Hosts:  discovery,
 			Daemon: daemon, Connections: codexclient.NewConnections(work), Folders: codexclient.Folders{},
 			Models:    modelapp.AgentModels{Policy: modelPolicy()},
@@ -203,7 +203,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 				return none, err
 			}
 			origin := parentpeer.Origin(chats)
-			may, err := access.New(access.Dependencies{Origin: origin, Work: agentsvc.AgentWork{Agent: agent}, Agents: granting, Clock: systemclock.System{}})
+			may, err := access.New(access.Dependencies{Origin: origin, Work: agent, Agents: granting, Clock: systemclock.System{}})
 			if err != nil {
 				return none, err
 			}
@@ -229,19 +229,19 @@ const agentDrain = 2 * time.Second
 // and its clients: the preparation under way first, then the daemon's commands,
 // then the reads of the search for Codex, all within agentDrain. next runs under
 // ctx also where that end was not confirmed.
-func retireAgents(agents func() (*agentsvc.Service, error), daemon *codexclient.Daemon, discovery *discoverapp.Capability,
+func retireAgents(agents func() (*agentapp.Capability, error), daemon *codexclient.Daemon, discovery *discoverapp.Capability,
 	next func(context.Context, func(context.Context) bool) error) func(context.Context, func(context.Context) bool) error {
 	return func(ctx context.Context, join func(context.Context) bool) error {
 		bounded, cancel := context.WithTimeout(ctx, agentDrain)
 		defer cancel()
 		agent, err := agents()
 		if err != nil {
-			// An agent service that could not be made has nothing to end.
+			// An agent capability that could not be made has nothing to end.
 			stopped := daemon.Close(bounded)
 			drained := discovery.Close(bounded)
 			return errors.Join(stopped, drained, next(ctx, join))
 		}
-		_, closed := agent.Close(bounded, agentsvc.CloseCommand{})
+		closed := agent.Close(bounded)
 		stopped := daemon.Close(bounded)
 		drained := discovery.Close(bounded)
 		return errors.Join(closed, stopped, drained, next(ctx, join))

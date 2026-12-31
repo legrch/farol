@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -19,22 +18,22 @@ func TestCloseCutsThePreparationWaitsForItAndRefusesLaterCalls(t *testing.T) {
 		ended = true
 		return ctx.Err()
 	}
-	service := w.service(t)
-	first := ask(t, context.Background(), service)
+	agents := w.capability(t)
+	first := ask(t, context.Background(), agents)
 	await(t, entered)
-	if _, err := service.Close(context.Background(), agent.CloseCommand{}); err != nil || !ended {
+	if err := agents.Close(context.Background()); err != nil || !ended {
 		t.Fatal(err, ended)
 	}
 	if got := await(t, first); !errors.Is(got.err, task.ErrUnavailable) {
 		t.Fatal(got.err)
 	}
 	calls := len(w.calls)
-	_, prepared := service.Prepare(context.Background(), agent.PrepareQuery{})
-	_, listed := service.Projects(context.Background(), agent.ProjectsQuery{})
+	_, prepared := agents.Prepare(context.Background())
+	_, listed := agents.Projects(context.Background())
 	if !errors.Is(prepared, task.ErrUnavailable) || !errors.Is(listed, task.ErrUnavailable) || len(w.calls) != calls {
 		t.Fatal(prepared, listed, w.calls)
 	}
-	if _, err := service.Close(context.Background(), agent.CloseCommand{}); err != nil {
+	if err := agents.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -47,15 +46,15 @@ func TestCloseSaysUnknownOfAPreparationThatDoesNotEnd(t *testing.T) {
 		<-release
 		return nil
 	}
-	service := w.service(t)
-	first := ask(t, context.Background(), service)
+	agents := w.capability(t)
+	first := ask(t, context.Background(), agents)
 	await(t, entered)
 	ended, stop := context.WithCancel(context.Background())
 	stop()
 	closing := func() <-chan error {
 		out := make(chan error, 1)
 		go func() {
-			_, err := service.Close(ended, agent.CloseCommand{})
+			err := agents.Close(ended)
 			out <- err
 		}()
 		return out
@@ -68,7 +67,7 @@ func TestCloseSaysUnknownOfAPreparationThatDoesNotEnd(t *testing.T) {
 	}
 	close(release)
 	await(t, first)
-	if _, err := service.Close(context.Background(), agent.CloseCommand{}); err != nil {
+	if err := agents.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }

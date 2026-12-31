@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
@@ -26,7 +26,7 @@ var (
 	served = codex.Expected{Path: managed, SHA256: "managed"}
 )
 
-// world is every port of the service. No field is changed without the mutex once
+// world is every port of the capability. No field is changed without the mutex once
 // a call is under way.
 type world struct {
 	mu       sync.Mutex
@@ -200,18 +200,18 @@ func (w *world) dependencies() agent.Dependencies {
 		}}
 }
 
-func (w *world) service(t *testing.T) *agent.Service {
+func (w *world) capability(t *testing.T) *agent.Capability {
 	t.Helper()
-	service, err := agent.New(context.Background(), w.dependencies())
+	agents, err := agent.New(context.Background(), w.dependencies())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return service
+	return agents
 }
 
 func TestNewRefusesAMissingDependencyAndRunsNothing(t *testing.T) {
 	w := newWorld()
-	w.service(t)
+	w.capability(t)
 	for name, drop := range map[string]func(*agent.Dependencies){
 		"publication": func(d *agent.Dependencies) { d.Publication = nil },
 		"hosts":       func(d *agent.Dependencies) { d.Hosts = nil },
@@ -226,14 +226,39 @@ func TestNewRefusesAMissingDependencyAndRunsNothing(t *testing.T) {
 	} {
 		d := w.dependencies()
 		drop(&d)
-		if service, err := agent.New(context.Background(), d); service != nil || !errors.Is(err, task.ErrUnavailable) {
+		if agents, err := agent.New(context.Background(), d); agents != nil || !errors.Is(err, task.ErrUnavailable) {
 			t.Error(name, err)
 		}
 	}
-	if service, err := agent.New(nil, w.dependencies()); service != nil || !errors.Is(err, task.ErrUnavailable) { //nolint:staticcheck
+	if agents, err := agent.New(nil, w.dependencies()); agents != nil || !errors.Is(err, task.ErrUnavailable) { //nolint:staticcheck
 		t.Error("lifetime", err)
 	}
 	if len(w.calls) != 0 {
 		t.Fatal(w.calls)
+	}
+}
+
+func TestFactsThatRefuseTouchNoHost(t *testing.T) {
+	broken := errors.New("publication in doubt")
+	for name, c := range map[string]struct {
+		change func(*world)
+		want   error
+	}{
+		"journal only": {func(w *world) { w.facts.Grant.JournalOnly = true }, task.ErrUnavailable},
+		"commands":     {func(w *world) { w.facts.Grant.FullShell = false }, task.ErrFullAccess},
+		"exclusion":    {func(w *world) { w.facts.Grant.Excluded = []string{"work"} }, task.ErrAgentWorkspace},
+		"no folder": {func(w *world) {
+			w.facts = publication.AgentFacts{Grant: publication.Grant{FullShell: true, Generation: 1}}
+		}, task.ErrAgentWorkspace},
+		"unread": {func(w *world) { w.factsErr = broken }, broken},
+	} {
+		w := newWorld()
+		c.change(w)
+		agents := w.capability(t)
+		_, prepared := agents.Prepare(context.Background())
+		_, listed := agents.Projects(context.Background())
+		if !errors.Is(prepared, c.want) || !errors.Is(listed, c.want) || prepared.Error() != c.want.Error() || len(w.calls) != 0 {
+			t.Error(name, prepared, listed, w.calls)
+		}
 	}
 }
