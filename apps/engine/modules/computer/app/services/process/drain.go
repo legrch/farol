@@ -21,7 +21,7 @@ type DrainResult struct{}
 // failed retirement, even if later disk bytes look complete. Known supervisor
 // exit preserves its result but cannot settle unverified group cleanup.
 // Without a ledger there is nothing to drain.
-func (c *Connector) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, error) {
+func (c *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, error) {
 	if c == nil || c.d.Ledger == nil {
 		return &DrainResult{}, nil
 	}
@@ -106,7 +106,7 @@ func (c *Connector) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, er
 }
 
 // retirement is the refusal a failed drain leaves on the ledger.
-func (c *Connector) retirement() error {
+func (c *Service) retirement() error {
 	if c.d.Retirement == nil {
 		return uncertain()
 	}
@@ -116,7 +116,7 @@ func (c *Connector) retirement() error {
 // stopForDrain serializes with connector cancellation and collection. A
 // concurrent cancellation may have been refused before reaching the child.
 // Stop itself remembers any attempt, including a lost acknowledgement.
-func (c *Connector) stopForDrain(ctx context.Context, p *Attempt) {
+func (c *Service) stopForDrain(ctx context.Context, p *Attempt) {
 	for {
 		var wait <-chan struct{}
 		var service capability.Process

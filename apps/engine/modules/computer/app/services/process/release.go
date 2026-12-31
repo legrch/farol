@@ -25,7 +25,7 @@ type released struct {
 // audit details are projected from it, the retained copy goes, and with the
 // engine the child's buffers. Neither collection nor Quit waits for it, and
 // until it ran reads are served from memory.
-func (c *Connector) release(p *Attempt, operation, publication string, result processdomain.Completion) {
+func (c *Service) release(p *Attempt, operation, publication string, result processdomain.Completion) {
 	if p.auditOnce == nil || p.auditLock == nil {
 		return
 	}
@@ -64,7 +64,7 @@ func (c *Connector) release(p *Attempt, operation, publication string, result pr
 // authority. The facts are the ones held, and the store gives only the chunks
 // this window needs, which must be the published ones: a store that cannot give
 // them back is an unknown outcome, never other or empty output.
-func (c *Connector) stored(ctx context.Context, lease *readLease, p *Attempt, kept released, facts processdomain.Completion,
+func (c *Service) stored(ctx context.Context, lease *readLease, p *Attempt, kept released, facts processdomain.Completion,
 	workspace client.ObservationWorkspace, query ReadQuery) (*ReadResult, error) {
 	operation := query.OperationID
 	if workspace == nil && !facts.Intent.Seal.Full {

@@ -33,17 +33,17 @@ func TestAuditDisclosesOnlyAnAcknowledgedOriginal(t *testing.T) {
 			// Not p.execution.Result, which the release of the output replaces meanwhile.
 			scope := p.execution.Origin
 			query := AuditQuery{OperationID: "operation", BuildID: scope.Host.BuildID, RuntimeID: scope.Host.RuntimeID}
-			if out, err := h.c.Audit(query); err != nil || !out.Observed || out.Audit.OperationID != "operation" {
+			if out, err := h.c.Audit(context.Background(), query); err != nil || !out.Observed || out.Audit.OperationID != "operation" {
 				t.Fatal("acknowledged original was not audited", out, err)
 			}
-			if out, err := h.c.Details(context.Background(), query); err != nil || !out.Available {
+			if out, err := h.c.Details(context.Background(), DetailsQuery(query)); err != nil || !out.Available {
 				t.Fatal("acknowledged original had no details", out, err)
 			}
 			h.l.With(func(repo.LedgerHeld[*Attempt]) { change(h, p, &query) })
-			if out, err := h.c.Audit(query); err != nil || out.Observed {
+			if out, err := h.c.Audit(context.Background(), query); err != nil || out.Observed {
 				t.Fatal("audit disclosed", out)
 			}
-			if out, err := h.c.Details(context.Background(), query); err != nil || out.Available {
+			if out, err := h.c.Details(context.Background(), DetailsQuery(query)); err != nil || out.Available {
 				t.Fatal("details disclosed", out)
 			}
 		})

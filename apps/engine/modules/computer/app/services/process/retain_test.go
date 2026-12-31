@@ -33,7 +33,7 @@ func capturedFixture(t *testing.T) (*connectorHarness, *Attempt, *publisherDoubl
 	h.stage("operation", p, false)
 	publisher := &publisherDouble{digest: strings.Repeat("c", 64), l: h.l}
 	h.d.Journal = publisher
-	h.c = NewConnector(h.d)
+	h.c = New(h.d)
 	return h, p, publisher
 }
 

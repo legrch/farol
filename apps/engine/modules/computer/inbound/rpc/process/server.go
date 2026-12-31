@@ -34,7 +34,7 @@ type Server struct {
 
 // New returns the server of slot. connector returns the command operations over
 // the root's current state, and selected is the qualified shell producer.
-func New(connector func() *service.Connector, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) *Server {
+func New(connector func() *service.Service, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) *Server {
 	return &Server{commands: func() service.Slotted { return service.For(connector(), slot, selected) }, slot: slot, check: check}
 }
 

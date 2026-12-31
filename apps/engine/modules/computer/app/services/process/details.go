@@ -8,6 +8,9 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
+// DetailsQuery names one original operation by its build and runtime.
+type DetailsQuery struct{ OperationID, BuildID, RuntimeID string }
+
 // DetailsResult is the operation's filtered audit details, when available.
 type DetailsResult struct {
 	Details   processdomain.AuditDetails
@@ -17,11 +20,11 @@ type DetailsResult struct {
 // Details are projected once from the immutable original retained result.
 // The potentially expensive filter runs without an owner lock and is never
 // an execution or publication prerequisite.
-func (c *Connector) Details(ctx context.Context, query AuditQuery) (*DetailsResult, error) {
+func (c *Service) Details(ctx context.Context, query DetailsQuery) (*DetailsResult, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return &DetailsResult{}, nil
 	}
-	result, p, _ := c.published(query)
+	result, p, _ := c.published(AuditQuery(query))
 	if result == nil || p.auditOnce == nil || p.auditLock == nil {
 		return &DetailsResult{}, nil
 	}
@@ -52,7 +55,7 @@ func (c *Connector) Details(ctx context.Context, query AuditQuery) (*DetailsResu
 
 // project starts the one projection of p's details, or finalizes them as
 // unavailable when no audit worker is free.
-func (c *Connector) project(p *Attempt, result processdomain.Completion) {
+func (c *Service) project(p *Attempt, result processdomain.Completion) {
 	select {
 	case c.d.Slots <- struct{}{}:
 		c.projectInSlot(p, result)
@@ -63,7 +66,7 @@ func (c *Connector) project(p *Attempt, result processdomain.Completion) {
 }
 
 // projectInSlot runs the projection on the audit worker the caller took.
-func (c *Connector) projectInSlot(p *Attempt, result processdomain.Completion) {
+func (c *Service) projectInSlot(p *Attempt, result processdomain.Completion) {
 	filter := c.d.Filter
 	var size output.Size
 	if c.d.Codec != nil {

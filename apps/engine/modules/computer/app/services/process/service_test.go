@@ -17,12 +17,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// Every producer below is an in-memory boundary double. These tests do NOT
-// spawn native children or qualify a sandbox, journal, provider or supervisor.
 // Every producer below is an in-memory boundary double. These tests do NOT
 // spawn native children or qualify a sandbox, journal, provider or supervisor.
 type clock struct{ now time.Time }
@@ -265,6 +265,8 @@ func (w *observedWorkspace) ObserveWorkspace(context.Context) (*client.ObservedW
 	return &copy, nil
 }
 
+const windowBytes = processdomain.WindowBytes
+
 type ownedFixture struct {
 	s      capability.Process
 	child  *ownedCompletionDouble
@@ -388,4 +390,308 @@ type measured struct{}
 func (measured) Size(details processdomain.AuditDetails) (int, error) {
 	encoded, err := json.Marshal(details)
 	return len(encoded), err
+}
+
+// ledgerDouble is one root's operation ledger for process attempts: one
+// gate, a record per operation and the ledger state.
+type ledgerDouble struct {
+	gate    sync.Mutex
+	held    atomic.Bool
+	state   ledger.State
+	records map[string]*recordDouble
+	claims  []string
+	claim   error
+}
+
+type recordDouble struct {
+	attempt          *Attempt
+	pending, settled bool
+	failure          error
+	rested           bool
+}
+
+func newLedgerDouble() *ledgerDouble { return &ledgerDouble{records: map[string]*recordDouble{}} }
+
+func (l *ledgerDouble) Admit(_ context.Context, a repo.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
+	refusal := ledger.Admitted
+	l.With(func(held repo.LedgerHeld[*Attempt]) {
+		if refusal = a.Decide(held); refusal == ledger.Admitted {
+			l.records[a.OperationID] = &recordDouble{attempt: a.Attempt, pending: true}
+		}
+	})
+	if refusal != ledger.Admitted {
+		return refusal, nil
+	}
+	l.claims = append(l.claims, a.OperationID)
+	return ledger.Admitted, l.claim
+}
+
+func (l *ledgerDouble) With(fn func(repo.LedgerHeld[*Attempt])) {
+	l.gate.Lock()
+	l.held.Store(true)
+	defer func() { l.held.Store(false); l.gate.Unlock() }()
+	fn(ledgerHeld{l})
+}
+
+type ledgerHeld struct{ l *ledgerDouble }
+
+func (h ledgerHeld) Attempt(id string) (*Attempt, bool) {
+	r := h.l.records[id]
+	if r == nil {
+		return nil, false
+	}
+	return r.attempt, true
+}
+
+func (h ledgerHeld) Entry(id string) ledger.Entry {
+	r := h.l.records[id]
+	if r == nil {
+		return ledger.Entry{Missing: true}
+	}
+	entry := ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.rested, Rested: r.rested}
+	if r.attempt != nil {
+		p := r.attempt.Process()
+		entry.Process = &p
+	}
+	return entry
+}
+
+func (h ledgerHeld) Failure(id string) error { return h.l.records[id].failure }
+
+func (h ledgerHeld) Finish(id string, o ledger.Outcome) {
+	r := h.l.records[id]
+	r.failure, r.pending, r.settled = o.Failure, false, o.Settled
+}
+
+func (h ledgerHeld) Fail(id string, err error) { h.l.records[id].failure = err }
+
+func (h ledgerHeld) Settle(id string, settled bool) { h.l.records[id].settled = settled }
+
+func (h ledgerHeld) State() *ledger.State { return &h.l.state }
+
+func (h ledgerHeld) Len() int { return len(h.l.records) }
+
+func (h ledgerHeld) Attempts() func(func(string, *Attempt) bool) {
+	return func(yield func(string, *Attempt) bool) {
+		for id, r := range h.l.records {
+			if r.attempt != nil && !yield(id, r.attempt) {
+				return
+			}
+		}
+	}
+}
+
+func (h ledgerHeld) Entries() ledger.Entries {
+	return func(yield func(ledger.Entry) bool) {
+		for id := range h.l.records {
+			if !yield(h.Entry(id)) {
+				return
+			}
+		}
+	}
+}
+
+// slotDouble is one live slot; equal values are the same incarnation.
+type slotDouble struct {
+	connection string
+	commands   authority.Commands
+	id         int
+	host       connector.Host
+	ready      bool
+	lease      capability.Execution
+	stale      *bool
+	admitFn    func() error
+}
+
+func (s slotDouble) ConnectionID() string {
+	if s.connection != "" {
+		return s.connection
+	}
+	return "configured"
+}
+func (s slotDouble) Background(lease capability.Execution) capability.Execution { return lease }
+
+func (s slotDouble) Host() connector.Host { return s.host }
+
+func (s slotDouble) Publication() wire.Publication {
+	return wire.Publication{Generation: "4"}
+}
+
+func (s slotDouble) Execution() wire.Execution {
+	return wire.Execution{Generation: "7", ParticipantID: "participant"}
+}
+
+func (s slotDouble) Binding() wire.Binding { return wire.Binding{} }
+
+func (s slotDouble) Commands() authority.Commands { return s.commands }
+func (s slotDouble) Sealed() authority.Approval   { return authority.Approval{Commands: s.commands} }
+
+func (s slotDouble) Routed() bool { return s.ready }
+
+func (s slotDouble) Ready() bool { return s.ready }
+
+func (s slotDouble) Admit(context.Context, authority.Capability) (capability.Execution, error) {
+	if s.admitFn != nil {
+		if err := s.admitFn(); err != nil {
+			return nil, err
+		}
+	}
+	return s.lease, nil
+}
+
+func (s slotDouble) Current(_ context.Context, inspect func(bool) error) error {
+	return inspect(s.stale == nil || !*s.stale)
+}
+
+// timersDouble never fires.
+type timersDouble struct{}
+
+func (timersDouble) Timer(time.Duration) (<-chan time.Time, func() bool) {
+	return make(chan time.Time), func() bool { return true }
+}
+
+func (timersDouble) Ticker(time.Duration) (<-chan time.Time, func()) {
+	return make(chan time.Time), func() {}
+}
+
+// journalDouble is a working journal that holds nothing: it reserves only with
+// the reservation it was given, and publishes nothing.
+type journalDouble struct{ reservation repo.ProcessReservation }
+
+func (j *journalDouble) ConnectorProcessReservation(processdomain.ConnectorScope) (repo.ProcessReservation, error) {
+	if j.reservation == nil {
+		return nil, errors.New("no reservation")
+	}
+	return j.reservation, nil
+}
+
+func (j *journalDouble) PublishProcessTerminal(context.Context, processdomain.Completion) (string, error) {
+	return "", errors.New("no publication")
+}
+
+func (j *journalDouble) LoadProcessTerminal(context.Context, mutation.Identity) (*processdomain.Completion, error) {
+	return nil, nil
+}
+
+func (j *journalDouble) LoadProcessOutput(context.Context, mutation.Identity, string, []processdomain.OutputChunk) ([][]byte, error) {
+	return nil, errors.New("no such output")
+}
+
+type connectorHarness struct {
+	l     *ledgerDouble
+	c     *Service
+	d     Dependencies
+	slot  *slotDouble
+	owned ownedFixture
+}
+
+func newConnectorHarness(t *testing.T) *connectorHarness {
+	t.Helper()
+	owned := newOwnedFixture(t, nil, nil, false)
+	l := newLedgerDouble()
+	d := Dependencies{Codec: measured{}, Ledger: l, Journal: &journalDouble{}, Claim: func(id string) error { l.claims = append(l.claims, id); return l.claim },
+		OwnerID: "owner", ComputerID: "computer", ProfileID: "profile", Clock: owned.clock, Timers: timersDouble{},
+		Engine: engineDouble(nil, owned.clock), Lifetime: context.Background(), Slots: make(chan struct{}, 2), Valid: identifier}
+	return &connectorHarness{l: l, c: New(d), d: d, owned: owned,
+		slot: &slotDouble{id: 1, host: connectorScopeDouble().Host, ready: true, lease: readAuthority(owned.clock, owned.lease.execution)}}
+}
+
+// stage inserts a finished record of operation with attempt p.
+func (h *connectorHarness) stage(operation string, p *Attempt, settled bool) {
+	h.l.With(func(repo.LedgerHeld[*Attempt]) {
+		h.l.records[operation] = &recordDouble{attempt: p, settled: settled}
+	})
+}
+
+// inspect reads p under the ledger gate, as a release may be writing it.
+func (h *connectorHarness) inspect(p *Attempt) staged {
+	var out staged
+	h.l.With(func(repo.LedgerHeld[*Attempt]) { out = inspectAttempt(p) })
+	return out
+}
+
+func failureOf(t *testing.T, err error) *processdomain.Failure {
+	t.Helper()
+	var failure *processdomain.Failure
+	if !errors.As(err, &failure) {
+		t.Fatalf("not a process failure: %v", err)
+	}
+	return failure
+}
+
+func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
+	c := New(Dependencies{Valid: identifier})
+	ctx := context.Background()
+	slot := &slotDouble{ready: true, host: connectorScopeDouble().Host}
+	if _, err := For(c, slot, selection(nil, nil, nil)).ForStart(confirmed).Start(ctx, StartCommand{OperationID: "op", CallID: "call", Input: processdomain.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+		t.Fatal("start without ports")
+	}
+	if _, err := For(c, slot, nil).Read(ctx, ReadQuery{OperationID: "op"}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
+		t.Fatal("read without ports")
+	}
+	if _, err := For(c, slot, nil).Cancel(ctx, CancelCommand{CancelOperationID: "c", OperationID: "op", Handle: "h"}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+		t.Fatal("cancel without ports")
+	}
+	if out, err := c.Drain(ctx, DrainCommand{}); err != nil || out == nil {
+		t.Fatal("drain without a ledger has nothing to do")
+	}
+}
+
+// Without its journal a connector refuses as one without a ledger does, and a
+// drain still counts the attempts the ledger holds.
+func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
+	h := newConnectorHarness(t)
+	ctx := context.Background()
+	lease, err := For(h.c, h.slot, nil).lease(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
+	h.d.Journal = nil
+	c := New(h.d)
+	if c.ready() {
+		t.Fatal("ready without a journal")
+	}
+	handle := "h"
+	selected := func(context.Context, capability.Execution, processdomain.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+		return nil, nil, nil
+	}
+	p := staged{CollectionDone: make(chan struct{})}.Attempt()
+	for name, tc := range map[string]struct {
+		call func() error
+		code string
+	}{
+		"start": {func() error {
+			_, err := For(c, h.slot, selected).ForStart(confirmed).Start(ctx, named(h, "op"))
+			return err
+		}, "PROCESS_INPUT_INVALID"},
+		"read": {func() error {
+			_, err := For(c, h.slot, nil).Read(ctx, ReadQuery{OperationID: "op", Handle: handle})
+			return err
+		}, "PROCESS_UNAVAILABLE"},
+		"cold": {func() error {
+			_, err := c.cold(ctx, lease, ReadQuery{OperationID: "op", Handle: handle})
+			return err
+		}, "PROCESS_INPUT_INVALID"},
+		"cancel": {func() error {
+			_, err := For(c, h.slot, nil).Cancel(ctx, CancelCommand{CancelOperationID: "c", OperationID: "op", Handle: "h"})
+			return err
+		}, "PROCESS_INPUT_INVALID"},
+		"retain": {func() error {
+			return p.retain(ctx, c, "op")
+		}, "PROCESS_UNAVAILABLE"},
+	} {
+		if f := failureOf(t, tc.call()); f.Code != tc.code || f.Unknown {
+			t.Error(name, f)
+		}
+	}
+	if len(h.l.claims) != 0 || len(h.l.records) != 0 {
+		t.Fatal("a refused operation was recorded", h.l.claims)
+	}
+	h.stage("op", p, false)
+	bounded, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+	defer cancel()
+	if _, err := c.Drain(bounded, DrainCommand{}); err == nil {
+		t.Fatal("a running command was drained", err)
+	}
 }

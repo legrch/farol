@@ -457,10 +457,11 @@ The build tag keeps this real native operation out of ordinary pure tests.
 
 ## Trusted composition
 
-For each command the connector supplies the selected participant's execution
-lease, a prepared native launch, a durable reservation owner, a dedicated no-IO
-gate and a clock to `app/services/process.NewForConnector`. `inbound/rpc/process`
-maps the service's results and failures to the wire.
+For each command `app/services/process` supplies the selected participant's
+execution lease, a prepared native launch and a durable reservation owner to
+`Open` of the `ProcessEngine` port. `app/capabilities/process` implements it with
+a dedicated no-IO gate per command and the clock boot gives it.
+`inbound/rpc/process` maps the service's results and failures to the wire.
 
 Start/Read/Cancel requests contain only operation/handle correlation and bounded
 output offsets. The captured physical-root seal must still match current Computer

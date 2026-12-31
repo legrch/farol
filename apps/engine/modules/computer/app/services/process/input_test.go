@@ -74,7 +74,7 @@ func TestDrainWaitsForFinalInputDispositionAndKeepsOutput(t *testing.T) {
 		h, p, pipe := liveFull(t)
 		publisher := &publisherDouble{digest: strings.Repeat("c", 64), l: h.l}
 		h.d.Journal = publisher
-		h.c = NewConnector(h.d)
+		h.c = New(h.d)
 		entered, ack, stopped := make(chan struct{}), make(chan struct{}), make(chan struct{})
 		pipe.mutate = func(_ int, o *processdomain.Observation) { o.Supervisor = processdomain.SupervisorExited }
 		pipe.stdout = []byte("kept")
@@ -131,7 +131,7 @@ func TestInputLosesSlotBeforeWrite(t *testing.T) {
 	stale := false
 	h.slot.stale = &stale
 	h.d.Claim = func(string) error { stale = true; return nil }
-	on := For(NewConnector(h.d), h.slot, nil)
+	on := For(New(h.d), h.slot, nil)
 	if _, err := on.Input(t.Context(), InputCommand{OperationID: "operation", InputOperationID: "write", Handle: p.handle, Text: "one"}); err == nil || pipe.writes != 0 || p.inputDone != nil {
 		t.Fatal("withdrawn slot sent input", err)
 	}

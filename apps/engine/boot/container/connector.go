@@ -229,7 +229,7 @@ func (c *Connector) Commands() processsvc.Root {
 // root as it is when they are asked for.
 func (c *Connector) Writes() *mutationsvc.Service { return c.Edits().Connector() }
 
-func (c *Connector) Runs() *processsvc.Connector { return c.Commands().Connector() }
+func (c *Connector) Runs() *processsvc.Service { return c.Commands().Connector() }
 
 // Shutdown settles the slot within five seconds and ends the lifetime.
 func (c *Connector) Shutdown() error {

@@ -11,7 +11,6 @@ import (
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -85,7 +84,7 @@ func TestProcessAuditProjectsOriginalDetailsOnce(t *testing.T) {
 	s.mutations().dependencies.Repository = publisher
 	calls := 0
 	s.AuditFilter = func(value string) (string, error) { calls++; return value, nil }
-	command := outputdomain.ProjectCommand("git status", s.AuditFilter)
+	command := "git status"
 	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-process", "call", child.selectLaunch, command)
 	if err != nil || start == nil {
 		t.Fatal("process did not start")
@@ -121,11 +120,10 @@ func TestSlowAuditFilterDoesNotHoldExecutionOrTerminalObservation(t *testing.T) 
 		}
 	})
 	startAt := time.Now()
-	command := s.auditCommandProjection(context.Background(), "private input")
+	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "slow-audit", "call", child.selectLaunch, "private input")
 	if time.Since(startAt) > time.Second {
 		t.Fatal("slow command filter held execution")
 	}
-	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "slow-audit", "call", child.selectLaunch, command)
 	if err != nil || start == nil {
 		t.Fatal("slow filter prevented process start")
 	}
@@ -165,7 +163,7 @@ func TestProcessEndNeverCarriesRawProcessSecrets(t *testing.T) {
 		if !filterAvailable {
 			s.AuditFilter = nil
 		}
-		command := outputdomain.ProjectCommand("password=PRIVATE-COMMAND", s.AuditFilter)
+		command := "password=PRIVATE-COMMAND"
 		start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "secret-audit", "call", child.selectLaunch, command)
 		if err != nil || start == nil {
 			t.Fatal("process did not start")
@@ -186,7 +184,7 @@ func TestProductionProcessEndMasksLibraryCredential(t *testing.T) {
 	s.mutations().dependencies.Repository = publisher
 	secret := "ghp_" + strings.Repeat("A", 30)
 	child.stdoutData, child.stderrData = []byte("credential "+secret), []byte("fatal: not a git repository\n")
-	command := s.auditCommandProjection(context.Background(), "git status")
+	command := "git status"
 	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "production-audit", "call", child.selectLaunch, command)
 	if err != nil || start == nil {
 		t.Fatal("process did not start")
@@ -212,7 +210,7 @@ func TestProcessEndMasksCredentialArguments(t *testing.T) {
 		publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 		s.mutations().dependencies.Repository = publisher
 		child.stdoutData = []byte(value)
-		command := s.auditCommandProjection(context.Background(), value)
+		command := value
 		start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "credential-audit", "call", child.selectLaunch, command)
 		if err != nil || start == nil {
 			t.Fatal("process did not start")
@@ -262,7 +260,7 @@ func TestProcessEndExactBytesPerOperation(t *testing.T) {
 	s.mutations().dependencies.Repository = publisher
 	s.AuditFilter = func(value string) (string, error) { return value, nil }
 	child.stdoutData, child.stderrData = []byte("alpha-out"), []byte("alpha-err")
-	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-a", "call", child.selectLaunch, outputdomain.ProjectCommand("git status", s.AuditFilter))
+	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-a", "call", child.selectLaunch, "git status")
 	if err != nil || start == nil {
 		t.Fatal("process did not start", err)
 	}
@@ -278,7 +276,7 @@ func TestProcessEndExactBytesPerOperation(t *testing.T) {
 	child.completed, child.waiting, child.waitingOnce = make(chan struct{}), make(chan struct{}), sync.Once{}
 	child.terminal, child.terminalCode = false, &code
 	child.stdoutData, child.stderrData = []byte("beta-out"), []byte("beta-err")
-	start, err = s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-b", "call", child.selectLaunch, outputdomain.ProjectCommand("ls -la", s.AuditFilter))
+	start, err = s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-b", "call", child.selectLaunch, "ls -la")
 	if err != nil || start == nil {
 		t.Fatal("process did not start", err)
 	}

@@ -33,8 +33,8 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart
 	request := process.ShellInput{KeepStdinOpen: in.GetKeepStdinOpen(), WorkspaceID: in.GetWorkspaceId(), RelativeCwd: in.GetRelativeCwd(), Command: in.GetCommand(), Stdin: in.GetStdin(), Write: in.GetWrite()}
 	current := execution(in.GetExecution())
 	operation := invocation.Operation(ctx)
-	shell := s.commands().ForShell(func(ctx context.Context) error { return s.check(ctx, current) })
-	out, err := shell.Shell(ctx, service.ShellCommand{
+	start := s.commands().ForStart(func(ctx context.Context) error { return s.check(ctx, current) })
+	out, err := start.Start(ctx, service.StartCommand{
 		OperationID: operation, CallID: in.GetCallId(), Input: request, Full: in.GetAccess() == "full",
 	})
 	if err != nil {

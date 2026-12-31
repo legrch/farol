@@ -3,28 +3,33 @@ package process
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// StartCommand starts one selected process. Requests cannot inject a slot,
-// lease, scope, journal or replacement producer.
+// StartCommand starts one connector shell command. It is the owner-bound path
+// for connector commands: requests cannot inject a slot, lease, scope, journal
+// or replacement producer.
 type StartCommand struct {
-	KeepStdinOpen       bool
 	OperationID, CallID string
-	// Audit is the already filtered command the ledger may keep.
-	Audit output.CommandExcerpt
+	Input               processdomain.ShellInput
+	Full                bool
 }
 
 // StartResult is the started original child.
 type StartResult struct{ Handle string }
 
-// Start joins the current connector, its execution route, the shared
+// Start checks the shell input, confirms the slot, projects the audit command
+// and starts the selected launch whose seal matches the input.
+//
+// It joins the current connector, its execution route, the shared
 // operation ledger and the durable reservation before ONE selected Dispatch.
 // The ledger admits the attempt and the root's claim set claims its ID; any
 // later error keeps that attempt consumed, and an error after Dispatch was
@@ -33,7 +38,29 @@ type StartResult struct{ Handle string }
 func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
 	on := s.on
 	c := on.c
-	if !c.slot(on.slot) || ctx == nil || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) || s.choose == nil {
+	if on.slot != nil && cmd.Full != (on.slot.Commands() == authority.FullCommands) {
+		return nil, refuse("PROCESS_ACCESS_MISMATCH")
+	}
+	if ctx == nil || on.slot == nil || on.selected == nil {
+		return nil, refuse("PROCESS_INPUT_INVALID")
+	}
+	request, ok := command.New(cmd.Input, cmd.Full)
+	if !ok {
+		return nil, refuse("PROCESS_INPUT_INVALID")
+	}
+	if s.confirm == nil {
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	}
+	if err := s.confirm(ctx); err != nil {
+		return nil, err
+	}
+	in := request.Input()
+	// Full commands can print the entire login environment. Keep only the mode.
+	var audit output.CommandExcerpt
+	if !cmd.Full {
+		audit = c.filter(ctx, in.Command)
+	}
+	if !c.slot(on.slot) || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	generation, err := strconv.ParseUint(on.slot.Publication().Generation, 10, 64)
@@ -54,7 +81,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	// belongs to the backend lifetime and has a separate Stop.
 	ctx, endStart := context.WithCancel(ctx)
 	defer endStart()
-	attempt := newAttempt(on.slot, generation, execution.ParticipantID, cmd.Audit)
+	attempt := newAttempt(on.slot, generation, execution.ParticipantID, audit)
 	attempt.full = full
 	attempt.endStart = endStart
 	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
@@ -106,7 +133,12 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		finish(err, true)
 		return nil, err
 	}
-	prepared, workspace, err := s.choose(ctx, lease)
+	prepared, workspace, err := on.selected(ctx, lease, in)
+	switch {
+	case err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full:
+	case !request.Matches(prepared.Seal()):
+		err = refuse("PROCESS_PREPARATION_SCOPE_REFUSED")
+	}
 	if err != nil || prepared == nil || prepared.Seal().Full != full || workspace == nil && !full {
 		err = processdomain.Preparation(err, context.DeadlineExceeded, context.Canceled)
 		finish(err, true)
@@ -130,7 +162,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	blocked := false
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt.service, attempt.workspace = service, workspace
-		attempt.inputOpen = attempt.full && cmd.KeepStdinOpen
+		attempt.inputOpen = attempt.full && in.KeepStdinOpen
 		attempt.startedAt = c.d.Clock.Now().UnixMilli()
 		// Retirement or recovery may have begun during preparation.
 		blocked = ledger.StartBlocked(*held.State())
@@ -173,15 +205,50 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	if err != nil {
 		return nil, err
 	}
+	if !c.valid(handle) {
+		return nil, uncertain()
+	}
 	return &StartResult{Handle: handle}, nil
 }
 
-// starter binds one trusted selection to the live slot that admits it.
+// starter binds the confirmation of one execution to the live slot and its
+// shell.
 type starter struct {
-	on     Slotted
-	choose Selection
+	on      Slotted
+	confirm func(context.Context) error
 }
 
-func (on Slotted) ForStart(choose Selection) starter {
-	return starter{on: on, choose: choose}
+// ForStart binds the confirmation of one execution.
+func (on Slotted) ForStart(confirm func(context.Context) error) starter {
+	return starter{on: on, confirm: confirm}
+}
+
+// filter filters the audit command. Audit is best effort: a slow filter
+// must not hold a process start or Quit. Worker capacity is shared with
+// terminal projection and stays bounded even if a filter never returns.
+func (c *Service) filter(ctx context.Context, value string) output.CommandExcerpt {
+	filter := c.d.Filter
+	if filter == nil {
+		return output.ProjectCommand(value, nil)
+	}
+	select {
+	case c.d.Slots <- struct{}{}:
+	default:
+		return output.CommandExcerpt{}
+	}
+	done := make(chan output.CommandExcerpt, 1)
+	go func() {
+		defer func() { <-c.d.Slots }()
+		done <- output.ProjectCommand(value, filter)
+	}()
+	timer, stop := c.d.Timers.Timer(100 * time.Millisecond)
+	defer stop()
+	select {
+	case command := <-done:
+		return command
+	case <-ctx.Done():
+		return output.CommandExcerpt{}
+	case <-timer:
+		return output.CommandExcerpt{}
+	}
 }

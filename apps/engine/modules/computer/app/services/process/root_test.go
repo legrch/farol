@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -154,5 +155,22 @@ func TestAnExcerptOmitsEmptyFields(t *testing.T) {
 	got := excerptOf(processdomain.AuditExcerpt{State: "available", Text: "x"})
 	if got.State != "available" || got.Reason != nil || got.Text == nil || *got.Text != "x" {
 		t.Fatal("excerpt", got)
+	}
+}
+
+type observedFake struct {
+	client.ObservationWorkspace
+	original client.ObservedWorkspace
+}
+
+func TestObserverOpensOverTheSealsWorkspace(t *testing.T) {
+	refusal := errors.New("unobservable")
+	observe := ObserveOver(func(original client.ObservedWorkspace) (*observedFake, error) {
+		return &observedFake{original: original}, refusal
+	})
+	out, err := observe(processdomain.Seal{WorkspaceID: "work", Root: "/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}})
+	got := out.(*observedFake).original
+	if err != refusal || got.WorkspaceID != "work" || got.Root != "/work" || got.RootIdentity != (authority.RootIdentity{Device: "1", Inode: "2"}) {
+		t.Fatal(got, err)
 	}
 }

@@ -17,6 +17,7 @@ import (
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	capability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
@@ -24,7 +25,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
@@ -35,7 +35,7 @@ import (
 
 // The process family's former boot methods, rebuilt over the app operations
 // so these tests keep driving them by their old names.
-type connectorProcessSelection = processsvc.Selection
+type connectorProcessSelection = func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error)
 
 // Keep the admitted execution fixed while the fixture changes its witnesses.
 type connectorProcessObservation struct {
@@ -64,33 +64,32 @@ func connectorProcessUnknown() error {
 type startedProcess struct{ OperationID, Handle string }
 
 func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection) (*startedProcess, error) {
-	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, outputdomain.CommandExcerpt{})
+	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, "")
 }
 
-func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command outputdomain.CommandExcerpt) (*startedProcess, error) {
-	var selected processsvc.Selection
+func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command string) (*startedProcess, error) {
+	var selected computercapability.ShellSelection
 	if selectLaunch != nil {
-		selected = selectLaunch
+		selected = func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+			return selectLaunch(ctx, lease)
+		}
 	}
-	out, err := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).ForStart(selected).Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call, Audit: command})
+	start := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), selected).ForStart(func(context.Context) error { return nil })
+	out, err := start.Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call,
+		Input: process.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: command}})
 	if err != nil {
 		return nil, err
 	}
 	return &startedProcess{OperationID: operation, Handle: out.Handle}, nil
 }
 
-func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) outputdomain.CommandExcerpt {
-	out, _ := s.Commands().Connector().Project(ctx, processsvc.ProjectQuery{Command: value})
-	return out.Command
-}
-
 func (s *computerConnector) processTerminalAudit(operation, build, runtime string) (process.TerminalAudit, bool) {
-	out, _ := s.Commands().Connector().Audit(processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	out, _ := s.Commands().Connector().Audit(context.Background(), processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
 	return out.Audit, out.Observed
 }
 
 func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, operation, build, runtime string) (process.AuditDetails, bool) {
-	out, _ := s.Commands().Connector().Details(ctx, processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	out, _ := s.Commands().Connector().Details(ctx, processsvc.DetailsQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
 	return out.Details, out.Available
 }
 

@@ -3,7 +3,6 @@ package process
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -129,14 +128,4 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 		return nil, uncertain()
 	}
 	return &CancelResult{Status: out}, nil
-}
-
-// current refuses with stale unless the slot's host guard is still current.
-func current(ctx context.Context, slot capability.Slot, stale error) error {
-	return slot.Current(ctx, func(current bool) error {
-		if !current {
-			return stale
-		}
-		return nil
-	})
 }

@@ -44,9 +44,9 @@ Measured on `e08982934` with `go/ast`, recursively, without `_test.go` files.
   services: `protocol`, `execution` and `recovery`. Changing a message would
   change behavior.
 - `modules/computer/infra/process` is pinned by content in
-  `tooling/shell-platform.json`. Its files import `app/services/process` and
-  exactly three port types: `AccessSnapshot`, `Clock` and `Root`. Changing them
-  needs a new native qualification.
+  `tooling/shell-platform.json`. Its files import `app/port`, `app/ports/client`
+  and `app/ports/capability`, and no service. Changing them needs a new native
+  qualification.
 
 ## Options
 
@@ -173,10 +173,10 @@ port still needs two real consumers with identical semantics.
 
 ### 7. Pinned process files
 
-`AccessSnapshot`, `Clock` and `Root` stay in `modules/computer/app/port`, and
-the types of `app/services/process` used by the pinned files stay there, until
-the next native qualification. The baseline lists them with that removal
-condition. No pin is updated without the qualification run.
+`AccessSnapshot`, `Clock` and `Root` stay in `modules/computer/app/port` until
+the next native qualification. The pinned files import no service. The baseline
+lists them with that removal condition. No pin is updated without the
+qualification run.
 
 ## What can go wrong
 

@@ -35,7 +35,7 @@ func TestStoredReadRefusesAlteredJournalBytes(t *testing.T) {
 		h.stage("operation", p, true)
 		journal := &storedOutputDouble{stored: []byte(tc.stored)}
 		h.d.Journal = journal
-		c := NewConnector(h.d)
+		c := New(h.d)
 		result, err := f.s.Capture(context.Background())
 		if err != nil {
 			t.Fatal(err)

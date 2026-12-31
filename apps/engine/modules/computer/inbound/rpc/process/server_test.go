@@ -61,9 +61,9 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 	t.Helper()
 	r := &routed{}
 	server := connect.NewServer()
-	New(func() *service.Connector {
+	New(func() *service.Service {
 		r.built++
-		return service.NewConnector(service.ConnectorDependencies{Valid: envelope.ValidID})
+		return service.New(service.Dependencies{Valid: envelope.ValidID})
 	}, slot, func(context.Context, connectorwire.Execution) error {
 		r.checked++
 		return r.fails

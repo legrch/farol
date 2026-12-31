@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 )
@@ -286,7 +285,7 @@ func awaitProcessReleased(t *testing.T, s *computerConnector, operation string) 
 func TestConnectorProcessReleasesPublishedOutput(t *testing.T) {
 	s, store, child := connectorProcessStoreFixture(t)
 	ctx := context.Background()
-	start, err := s.startProcessWithAudit(ctx, connectorSlotHandle(t, s), "released", "call", child.selectLaunch, outputdomain.ProjectCommand("git status", s.AuditFilter))
+	start, err := s.startProcessWithAudit(ctx, connectorSlotHandle(t, s), "released", "call", child.selectLaunch, "git status")
 	if err != nil || start == nil {
 		t.Fatal("process did not start", err)
 	}

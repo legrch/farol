@@ -1,6 +1,8 @@
 package process
 
 import (
+	"context"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -18,7 +20,7 @@ type AuditResult struct {
 // Audit reads only an original, acknowledged publication owned by this
 // backend lifetime. It neither resumes work nor restores READ authority.
 // Foreign or incomplete references disclose no result.
-func (c *Connector) Audit(query AuditQuery) (*AuditResult, error) {
+func (c *Service) Audit(_ context.Context, query AuditQuery) (*AuditResult, error) {
 	result, _, kept := c.published(query)
 	if kept != nil {
 		return &AuditResult{Audit: kept.audit, Observed: kept.observed}, nil
@@ -32,7 +34,7 @@ func (c *Connector) Audit(query AuditQuery) (*AuditResult, error) {
 
 // published is the operation's acknowledged original result and attempt, and
 // what stands for its output once that was released.
-func (c *Connector) published(query AuditQuery) (*processdomain.Completion, *Attempt, *released) {
+func (c *Service) published(query AuditQuery) (*processdomain.Completion, *Attempt, *released) {
 	if c == nil || c.d.Ledger == nil || !c.valid(query.OperationID) || !c.valid(query.BuildID) || !c.valid(query.RuntimeID) {
 		return nil, nil, nil
 	}

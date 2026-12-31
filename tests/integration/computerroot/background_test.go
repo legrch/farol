@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -77,8 +78,9 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 	id := slot.ConnectionID()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	original := processsvc.For(s.Runs(), slot, nil)
-	out, err := original.ForStart(fullSelection(t, s, access, t.TempDir())).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
+	home := t.TempDir()
+	original := processsvc.For(s.Runs(), slot, fullSelection(t, s, access, home))
+	out, err := original.ForStart(confirmedStart).Start(ctx, fullStart(home))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,9 +119,18 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 	}
 }
 
-func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) processsvc.Selection {
+// fullStart is the one full command of these tests.
+func fullStart(cwd string) processsvc.StartCommand {
+	return processsvc.StartCommand{OperationID: "job", CallID: "start", Full: true,
+		Input: process.ShellInput{Command: "exec /bin/cat", RelativeCwd: cwd, KeepStdinOpen: true}}
+}
+
+// confirmedStart is an execution nothing has crossed.
+func confirmedStart(context.Context) error { return nil }
+
+func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) computercapability.ShellSelection {
 	t.Helper()
-	return func(ctx context.Context, lease capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
+	return func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		var snapshot port.AccessSnapshot
 		err := lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(v port.AccessSnapshot) error { snapshot = v; return nil })
 		if err != nil {
@@ -135,8 +146,9 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	first := s.SlotPort(connectorSlotHandle(t, s))
-	original := processsvc.For(s.Runs(), first, nil)
-	out, err := original.ForStart(fullSelection(t, s, access, t.TempDir())).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
+	home := t.TempDir()
+	original := processsvc.For(s.Runs(), first, fullSelection(t, s, access, home))
+	out, err := original.ForStart(confirmedStart).Start(ctx, fullStart(home))
 	if err != nil {
 		t.Fatal("start", err)
 	}
@@ -194,11 +206,10 @@ func TestDrainInterruptsWatchdogAfterStart(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
-	on := processsvc.For(s.Runs(), s.SlotPort(connectorSlotHandle(t, s)), nil)
-	selected := fullSelection(t, s, access, home)
+	on := processsvc.For(s.Runs(), s.SlotPort(connectorSlotHandle(t, s)), fullSelection(t, s, access, home))
 	result := make(chan error, 1)
 	go func() {
-		_, err := on.ForStart(selected).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
+		_, err := on.ForStart(confirmedStart).Start(ctx, fullStart(home))
 		result <- err
 	}()
 	await := func(marker string) {

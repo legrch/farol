@@ -4,10 +4,13 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
+
+var _ capability.ProcessReader = (*guard)(nil)
 
 // guard reconciles the append-only operation ledger INSIDE the READ lease's
 // snapshots, without nesting another host gate. Any original owner beats
@@ -15,12 +18,12 @@ import (
 // during its IO.
 type guard struct {
 	*readLease
-	c         *Connector
+	c         *Service
 	operation string
 	original  *Attempt
 }
 
-func (c *Connector) guard(lease *readLease, operation string, original *Attempt) *guard {
+func (c *Service) guard(lease *readLease, operation string, original *Attempt) *guard {
 	return &guard{readLease: lease, c: c, operation: operation, original: original}
 }
 

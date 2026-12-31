@@ -313,7 +313,7 @@ func SlotMutation(owner func() *mutationsvc.Service, slot capability.Slot, check
 }
 
 // Process is the commands of one connector slot over its selected shell.
-func Process(owner func() *processsvc.Connector, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) invocation.Group {
+func Process(owner func() *processsvc.Service, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { processrpc.New(owner, slot, check, selected).Register(server) },
 		Procedures: []string{
@@ -331,6 +331,6 @@ func Process(owner func() *processsvc.Connector, slot capability.Slot, check fun
 
 // SlotProcess opens the commands of one slot on a registry of their own, which
 // lives as long as the slot.
-func SlotProcess(owner func() *processsvc.Connector, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) (map[string]envelope.Method, error) {
+func SlotProcess(owner func() *processsvc.Service, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) (map[string]envelope.Method, error) {
 	return invocation.Open(Process(owner, slot, check, selected))
 }

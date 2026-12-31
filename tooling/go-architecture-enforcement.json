@@ -385,12 +385,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Connector.Audit"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ConnectorDependencies"
+      "detail": "No other production package uses Dependencies"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -405,17 +400,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses NewConnector"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Selection"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Slotted.ForStart"
+      "detail": "No other production package uses Service.Audit"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

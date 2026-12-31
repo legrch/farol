@@ -14,7 +14,7 @@ func TestDrainFencesUnsettledProcessesOnce(t *testing.T) {
 	retired := errors.New("retired")
 	h := newConnectorHarness(t)
 	h.d.Retirement = func() error { return retired }
-	c := NewConnector(h.d)
+	c := New(h.d)
 	done := make(chan struct{})
 	close(done)
 	h.stage("settled", staged{CollectionDone: done}.Attempt(), true)

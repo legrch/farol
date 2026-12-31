@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -63,17 +62,4 @@ type Job struct {
 	OperationID, Handle string
 	State               processdomain.State
 	StartedAt           int64
-}
-
-// fullAccess checks this slot's current authority, independent of the original
-// execution. Full covers every folder. No Workspace command uses this shortcut.
-func (on Slotted) fullAccess(ctx context.Context, inspect func() error) error {
-	lease, err := on.lease(ctx)
-	if err != nil {
-		return err
-	}
-	if on.slot.Commands() != authority.FullCommands {
-		return refuse("PROCESS_UNAVAILABLE")
-	}
-	return on.c.d.Engine.Authorize(ctx, lease, inspect)
 }

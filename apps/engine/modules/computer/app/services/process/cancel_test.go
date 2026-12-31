@@ -78,7 +78,7 @@ func TestFullCancelLosesSlotBeforeStop(t *testing.T) {
 	stale := false
 	h.slot.stale = &stale
 	h.d.Claim = func(string) error { stale = true; return nil }
-	on := For(NewConnector(h.d), h.slot, nil)
+	on := For(New(h.d), h.slot, nil)
 	_, err := on.Cancel(t.Context(), CancelCommand{OperationID: "operation", CancelOperationID: "stop", Handle: p.handle})
 	if err == nil || pipe.cancels != 0 || p.cancelling || p.cancelUnknown {
 		t.Fatal("withdrawn slot reached stop", err, pipe.cancels)

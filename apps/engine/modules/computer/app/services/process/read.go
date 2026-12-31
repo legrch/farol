@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -70,4 +71,71 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	return observed(service.Read(ctx, c.guard(lease, operation, retained), workspace, query.Handle, query.Window))
+}
+
+// cold looks up a stored result. It belongs only to an already admitted
+// qualified root lifetime whose original operation is absent. No disk result
+// can clear a retained owner, claim a new operation, renew its execution,
+// settle retirement, or reconstruct a child. The fixed original seal selects
+// the physical workspace; a request supplies no roots or callbacks.
+func (c *Service) cold(ctx context.Context, lease *readLease, query ReadQuery) (*ReadResult, error) {
+	if !c.ready() || lease == nil || ctx == nil || c.d.Observe == nil ||
+		!c.valid(query.OperationID) || !c.valid(query.Handle) || !query.Window.Valid(true) {
+		return nil, refuse("PROCESS_INPUT_INVALID")
+	}
+	operation := query.OperationID
+	current := c.guard(lease, operation, nil)
+	// Gate internal journal IO by the current authenticated READ lifetime.
+	// Full original-path and fresh physical authority checks follow the sealed
+	// load, before any output or retained metadata may leave the root.
+	if err := current.check(ctx); err != nil {
+		return nil, err
+	}
+	scope := lease.ConnectorScope()
+	identity := mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
+		OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
+	result, err := c.d.Journal.LoadProcessTerminal(ctx, identity)
+	if currentErr := current.check(ctx); currentErr != nil {
+		return nil, currentErr
+	}
+	if err != nil {
+		return nil, uncertain()
+	}
+	if result == nil {
+		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
+	}
+	if !result.Valid() || result.Intent.OperationID != operation ||
+		result.Scope.OwnerID != identity.OwnerID || result.Scope.Host.ProfileID != identity.ProfileID || result.Scope.ComputerID != identity.ComputerID {
+		return nil, uncertain()
+	}
+	if !result.Scope.BelongsTo(scope.ConnectionID) {
+		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
+	}
+	var workspace client.ObservationWorkspace
+	if !result.Intent.Seal.Full {
+		workspace, err = c.d.Observe(result.Intent.Seal)
+		if err != nil || workspace == nil {
+			return nil, refuse("PROCESS_UNAVAILABLE")
+		}
+	}
+	reader, err := c.d.Engine.Retained(*result, result.State(), current, workspace)
+	if err != nil {
+		return nil, err
+	}
+	return observed(reader.Read(ctx, query.Handle, query.Window))
+}
+
+// observed maps one engine read to its answer. Facts that do not
+// allow the state they are answered with are an unknown outcome.
+func observed(out *processdomain.Reading, err error) (*ReadResult, error) {
+	if err != nil {
+		return nil, processdomain.Refused(err)
+	}
+	if out == nil {
+		return nil, &processdomain.Failure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true}
+	}
+	if !out.Observation.Consistent(out.State) {
+		return nil, uncertain()
+	}
+	return &ReadResult{Reading: out}, nil
 }

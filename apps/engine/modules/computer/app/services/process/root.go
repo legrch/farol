@@ -92,25 +92,25 @@ func (r Root) writer() Writer {
 // Without a ledger or a journal the operations refuse, and without a ledger a
 // drain has nothing to do. A ledger of another root, or one without a journal,
 // still answers for the attempts it holds.
-func (r Root) Connector() *Connector {
+func (r Root) Connector() *Service {
 	connector, _ := r.read()
 	return connector
 }
 
 // read is the operations over one read of the ledger. Its error says that an
 // owner has a ledger nobody can read; the operations then refuse.
-func (r Root) read() (*Connector, error) {
+func (r Root) read() (*Service, error) {
 	w := r.writer()
 	view, err := w.view()
-	return NewConnector(r.dependencies(w, view)), err
+	return New(r.dependencies(w, view)), err
 }
 
-func (r Root) dependencies(w Writer, view repo.Ledger[*Attempt]) ConnectorDependencies {
+func (r Root) dependencies(w Writer, view repo.Ledger[*Attempt]) Dependencies {
 	if view == nil {
-		return ConnectorDependencies{Valid: r.Valid}
+		return Dependencies{Valid: r.Valid}
 	}
 	id := r.Identity()
-	return ConnectorDependencies{Ledger: view, Journal: w.Repository, Claim: r.Claim,
+	return Dependencies{Ledger: view, Journal: w.Repository, Claim: r.Claim,
 		OwnerID: id.OwnerID, ComputerID: id.ComputerID, ProfileID: id.ProfileID,
 		Observe: r.Observe, Clock: r.Clock(), Timers: r.Timers, Engine: r.Engine,
 		Lifetime: r.Lifetime, Filter: r.Filter, Codec: r.Codec, Slots: r.Slots, Valid: r.Valid, Retirement: r.Retirement}
@@ -136,11 +136,11 @@ func (r Root) ProcessEnd(ctx context.Context, reference audit.Reference) (audit.
 	}
 	connector := r.Connector()
 	query := AuditQuery{OperationID: reference.OperationID, BuildID: reference.BuildID, RuntimeID: reference.RuntimeID}
-	observed, _ := connector.Audit(query)
+	observed, _ := connector.Audit(ctx, query)
 	if !observed.Observed {
 		return audit.Fact{}, false
 	}
-	found, _ := connector.Details(ctx, query)
+	found, _ := connector.Details(ctx, DetailsQuery(query))
 	return factOf(observed.Audit, *found), true
 }
 
@@ -178,4 +178,12 @@ func excerptOf(value processdomain.AuditExcerpt) audit.Excerpt {
 		result.Text = &value.Text
 	}
 	return result
+}
+
+// ObserveOver observes the physical workspace of one original seal through the
+// native observer open builds over that workspace's identity.
+func ObserveOver[W client.ObservationWorkspace](open func(client.ObservedWorkspace) (W, error)) func(processdomain.Seal) (client.ObservationWorkspace, error) {
+	return func(seal processdomain.Seal) (client.ObservationWorkspace, error) {
+		return open(client.ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
+	}
 }
