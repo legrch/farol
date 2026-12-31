@@ -6,10 +6,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
 
+	profilesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/profile"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 	"github.com/legrch/farol/pkg/pipe"
-	"github.com/legrch/farol/pkg/profile"
+	nativeprofile "github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
 	"github.com/legrch/netgex/command"
 )
@@ -34,9 +35,9 @@ type Deps[F any, P Flag[F], R Read, S any] struct {
 	DecodeShell func(raw []byte, launch Launch[R, S]) (S, error)
 	// ShellLimit bounds the inherited Shell payload in bytes.
 	ShellLimit int64
-	// Computer is the Computer the saved settings document of a state directory
-	// names, or none where no document is saved. It only reads.
-	Computer func(stateDirectory string) (string, error)
+	// Profiles answers what opens the profile of a state directory. Only a
+	// launch or a check that needs one asks it.
+	Profiles func() *profilesvc.Service
 	// Identifier accepts an identifier as the desktop wire does.
 	Identifier func(string) bool
 	// Refuse answers the peer's handshake with why no profile is served.
@@ -72,7 +73,7 @@ func telling[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], dia
 func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descriptor int, args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 	defer pipe.BrokenPipeIsAnError()()
 	invalid := func() int {
-		_ = dependencies.Refuse(in, out, profile.Invalid.Error())
+		_ = dependencies.Refuse(in, out, nativeprofile.Invalid.Error())
 		return 2
 	}
 	flags := flag.NewFlagSet(Name, flag.ContinueOnError)
@@ -109,7 +110,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 		!validModel(native, build.value, account.value) {
 		return invalid()
 	}
-	if native && (state.count != 1 || *id != "" || !profile.ValidPath(state.value)) {
+	if native && (state.count != 1 || *id != "" || !nativeprofile.ValidPath(state.value)) {
 		return invalid()
 	}
 	if !native && (*id == "" || *owner != "" || *computer != "" || *home != "" || *hostLifetime != "" || *childLaunch != "" || *previousDrain || *shellFD != 0) {
@@ -117,7 +118,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 	}
 	if !native && !dependencies.Identifier(*id) {
 		fmt.Fprintln(diagnostics, "farol backend: invalid Identity")
-		_ = dependencies.Refuse(in, out, profile.Invalid.Error())
+		_ = dependencies.Refuse(in, out, nativeprofile.Invalid.Error())
 		return 1
 	}
 	if (*startupMode != "normal" && *startupMode != "fresh") || (*shellFD != 0 && *shellFD != shellDescriptor) {
@@ -143,10 +144,10 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 	// Inspect the profile and settings before crash history moves.
 	// A successful check serves the ordinary profile-free handshake.
 	if check.count != 0 {
-		if check.count != 1 || native || *id != "settings-check" || !profile.ValidPath(check.value) {
+		if check.count != 1 || native || *id != "settings-check" || !nativeprofile.ValidPath(check.value) {
 			return invalid()
 		}
-		if _, _, err := inspect(check.value, dependencies.Computer, nil); err != nil {
+		if _, err := dependencies.Profiles().Inspect(context.Background(), profilesvc.InspectQuery{StateDirectory: check.value}); err != nil {
 			return refuse(dependencies.Refuse, err, in, out, diagnostics)
 		}
 	}
@@ -159,7 +160,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 			HostLifetimeID: *hostLifetime, ChildLaunchID: *childLaunch, PreviousHostDrainConfirmed: *previousDrain,
 			CodexRead: codexRead, StateDirectory: state.value,
 		}
-		if err := open(launch, dependencies.Identifier, dependencies.Computer); err != nil {
+		if err := open(launch, dependencies.Identifier, dependencies.Profiles()); err != nil {
 			return refuse(dependencies.Refuse, err, in, out, diagnostics)
 		}
 		*id = launch.Profile.ProfileID
@@ -172,7 +173,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descr
 		}
 	}
 	if native {
-		if err := profile.Admit(launch.Profile); err != nil {
+		if err := nativeprofile.Admit(launch.Profile); err != nil {
 			return refuse(dependencies.Refuse, err, in, out, diagnostics)
 		}
 	}
@@ -195,71 +196,23 @@ func refuse(answer func(io.Reader, io.Writer, string) error, reason error, in io
 	return 1
 }
 
-// open opens the profile of the launch's state directory. What can be refused
-// without the profile is refused before anything is made there, and a newer
-// build's profile before all of it. Mutation storage is bound to one host and
-// one child of it, so a launch that names none gets no guarded mutations and no
-// Shell; the settings document is written without one.
-func open[R Read, S any](launch *Launch[R, S], valid func(string) bool, saved func(string) (string, error)) error {
-	computer, recorded, err := inspect(launch.StateDirectory, saved, func() error {
-		if err := launch.Arguments(valid); err != nil {
-			return err
-		}
-		return profile.AdmitHome(launch.Home)
+// open maps the launch onto the opening of its profile and the answer back.
+func open[R Read, S any](launch *Launch[R, S], valid func(string) bool, profiles *profilesvc.Service) error {
+	opened, err := profiles.Open(context.Background(), profilesvc.OpenCommand{
+		StateDirectory: launch.StateDirectory, ComputerID: launch.ComputerID, Home: launch.Home, HostLifetimeID: launch.HostLifetimeID,
+		Valid: launch.Arguments(valid) == nil,
 	})
 	if err != nil {
 		return err
 	}
-	launch.SavedSettings = recorded
-	if launch.ComputerID != "" && computer != "" && launch.ComputerID != computer {
-		return errComputerMismatch
-	}
-	if computer != "" {
-		launch.ComputerID = computer
-	} else if launch.ComputerID == "" {
-		launch.ComputerID = profile.NewID()
-	} else if !profile.ValidNewID(launch.ComputerID) {
-		return profile.Fail(profile.Invalid)
-	}
-	opened, err := profile.Open(launch.StateDirectory, launch.ComputerID)
-	if err != nil {
-		return err
-	}
-	launch.Profile = opened.Binding
-	launch.StoreMode = "open"
-	if opened.Create {
-		launch.StoreMode = "create"
-	}
-	launch.SettingsMutations = opened.Mutations && launch.HostLifetimeID != ""
+	launch.Profile, launch.ComputerID, launch.StoreMode = binding(opened.Binding), opened.ComputerID, opened.StoreMode
+	launch.SavedSettings, launch.SettingsMutations = opened.SavedSettings, opened.SettingsMutations
 	return nil
 }
 
-// inspect reads the recorded Computer and whether settings were saved. Only
-// a native launch has arguments to check. A newer profile takes precedence.
-func inspect(directory string, saved func(string) (string, error), validate func() error) (string, bool, error) {
-	if err := profile.RefuseNewer(directory); err != nil {
-		return "", false, err
-	}
-	if validate != nil {
-		if err := validate(); err != nil {
-			return "", false, err
-		}
-	}
-	document, err := saved(directory)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", false, profile.Fail(profile.Storage)
-	}
-	if err != nil {
-		return "", false, documentFailure(err)
-	}
-	held := profile.Recorded(directory)
-	if held == "" {
-		held = document
-	}
-	if document != "" && document != held {
-		return "", false, errComputerMismatch
-	}
-	return held, document != "", nil
+// binding is the opened profile's binding as the kit takes it.
+func binding(b profile.Binding) nativeprofile.Binding {
+	return nativeprofile.Binding{ProfileID: b.ProfileID, Root: b.Root, Device: b.Device, Inode: b.Inode}
 }
 
 // once is a flag that knows how often it was given, so that a repeated or

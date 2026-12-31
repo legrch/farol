@@ -15,7 +15,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/pkg/profile"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/profile"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
+	profilerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/profile"
+	nativeprofile "github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
 )
 
@@ -67,7 +70,10 @@ func (s *spy) dependencies() Deps[occurrences, *occurrences, *readSelection, *sh
 			return s.shell, s.shellErr
 		},
 		ShellLimit: 8,
-		Computer:   func(string) (string, error) { return s.saved, s.savedErr },
+		Profiles: func() *profilesvc.Service {
+			return profilesvc.New(profilesvc.Deps{Profiles: profilerepo.Repo{},
+				Saved: func(string) (string, error) { return s.saved, s.savedErr }})
+		},
 		Identifier: func(id string) bool { return id != "" && id[0] != '-' },
 		Refuse: func(_ io.Reader, _ io.Writer, code string) error {
 			s.refused = append(s.refused, code)
@@ -160,6 +166,13 @@ func TestServeWithoutAStateDirectoryHasNoLaunch(t *testing.T) {
 	}
 }
 
+func TestBindingKeepsEveryField(t *testing.T) {
+	got := binding(profile.Binding{ProfileID: "p", Root: "/r", Device: 1, Inode: 2})
+	if got != (nativeprofile.Binding{ProfileID: "p", Root: "/r", Device: 1, Inode: 2}) {
+		t.Fatalf("%+v", got)
+	}
+}
+
 // The launch is what the flags say over the profile the engine opened.
 func TestServeCarriesEveryFlagAndTheOpenedProfileIntoTheLaunch(t *testing.T) {
 	s := &spy{read: &readSelection{valid: true}}
@@ -173,7 +186,7 @@ func TestServeCarriesEveryFlagAndTheOpenedProfileIntoTheLaunch(t *testing.T) {
 	if code != 0 || diagnostics != "" || s.launch == nil {
 		t.Fatalf("%d %q %+v", code, diagnostics, s.launch)
 	}
-	opened, err := profile.Open(state, computer)
+	opened, err := nativeprofile.Open(state, computer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +208,7 @@ func TestServeTakesTheRecordedComputer(t *testing.T) {
 	if code, diagnostics := run(first, shellDescriptor, args...); code != 0 {
 		t.Fatal(code, diagnostics)
 	}
-	if first.launch.ComputerID == "" || first.launch.StoreMode != "create" || first.launch.SettingsMutations || profile.Recorded(state) != first.launch.ComputerID {
+	if first.launch.ComputerID == "" || first.launch.StoreMode != "create" || first.launch.SettingsMutations || nativeprofile.Recorded(state) != first.launch.ComputerID {
 		t.Fatalf("%+v", first.launch)
 	}
 	if err := os.WriteFile(filepath.Join(state, "go-core", "computer", "computer-access.json"), []byte("{}"), 0o600); err != nil {
@@ -232,26 +245,26 @@ func TestServeRefusesAProfileBeforeAnythingIsMade(t *testing.T) {
 		return marker(state, `{"schema":"farol-native-profile/2","profileId":"p","computerId":"`+computer+`"}`)
 	}
 	for name, c := range map[string]struct {
-		code    profile.Code
+		code    nativeprofile.Code
 		args    []string
 		saved   string
 		unread  bool
 		arrange func(state string) error
 	}{
-		"a state directory open to others": {code: profile.Storage, arrange: func(state string) error { return os.Chmod(state, 0o755) }},
-		"a newer profile": {code: profile.Newer, args: []string{"--owner=-bad"}, unread: true, arrange: func(state string) error {
+		"a state directory open to others": {code: nativeprofile.Storage, arrange: func(state string) error { return os.Chmod(state, 0o755) }},
+		"a newer profile": {code: nativeprofile.Newer, args: []string{"--owner=-bad"}, unread: true, arrange: func(state string) error {
 			return marker(state, `{"schema":"farol-native-profile/3"}`)
 		}},
-		"an invalid owner":                   {code: profile.Invalid, args: []string{"--owner=-bad"}},
-		"an invalid computer":                {code: profile.Invalid, args: []string{"--computer=-bad"}},
-		"a new computer that is no UUID":     {code: profile.Invalid, args: []string{"--computer=computer"}},
-		"a relative home":                    {code: profile.Invalid, args: []string{"--home=home"}},
-		"an absent home":                     {code: profile.PathRefused, args: []string{"--home=/farol-absent"}},
-		"half a host":                        {code: profile.Invalid, args: []string{"--host-lifetime=h"}},
-		"another computer than the settings": {code: profile.Code(errComputerMismatch.Error()), args: []string{"--computer=" + other}, saved: computer},
-		"another computer than the marker":   {code: profile.Code(errComputerMismatch.Error()), args: []string{"--computer=" + other}, arrange: recorded},
-		"settings and marker that differ":    {code: profile.Code(errComputerMismatch.Error()), saved: other, arrange: recorded},
-		"settings that cannot be read":       {code: profile.Code(errSettingsRead.Error()), args: []string{"--computer=" + computer}, unread: true},
+		"an invalid owner":                   {code: nativeprofile.Invalid, args: []string{"--owner=-bad"}},
+		"an invalid computer":                {code: nativeprofile.Invalid, args: []string{"--computer=-bad"}},
+		"a new computer that is no UUID":     {code: nativeprofile.Invalid, args: []string{"--computer=computer"}},
+		"a relative home":                    {code: nativeprofile.Invalid, args: []string{"--home=home"}},
+		"an absent home":                     {code: nativeprofile.PathRefused, args: []string{"--home=/farol-absent"}},
+		"half a host":                        {code: nativeprofile.Invalid, args: []string{"--host-lifetime=h"}},
+		"another computer than the settings": {code: nativeprofile.Code(profile.ComputerMismatch.Error()), args: []string{"--computer=" + other}, saved: computer},
+		"another computer than the marker":   {code: nativeprofile.Code(profile.ComputerMismatch.Error()), args: []string{"--computer=" + other}, arrange: recorded},
+		"settings and marker that differ":    {code: nativeprofile.Code(profile.ComputerMismatch.Error()), saved: other, arrange: recorded},
+		"settings that cannot be read":       {code: nativeprofile.Code(profile.SettingsUnread.Error()), args: []string{"--computer=" + computer}, unread: true},
 	} {
 		args, state := native(t, append([]string{"--shell-support-fd=3"}, c.args...)...)
 		if c.arrange != nil {
@@ -302,7 +315,7 @@ func tree(t *testing.T, root string) []string {
 func TestServeTakesTheSavedComputer(t *testing.T) {
 	s := &spy{saved: "0b0f8d5e-6c1a-4f0e-9d3b-1a2b3c4d5e6f"}
 	args, state := native(t)
-	if code, diagnostics := run(s, shellDescriptor, args...); code != 0 || s.launch.ComputerID != s.saved || profile.Recorded(state) != s.saved {
+	if code, diagnostics := run(s, shellDescriptor, args...); code != 0 || s.launch.ComputerID != s.saved || nativeprofile.Recorded(state) != s.saved {
 		t.Fatal(code, diagnostics)
 	}
 }
@@ -333,7 +346,7 @@ func TestFlagErrorsDoNotWaitForAHandshake(t *testing.T) {
 }
 
 func TestCheckSettingsRefusesBeforeOpening(t *testing.T) {
-	for schema, want := range map[string]string{"2": "SETTINGS_COMPUTER_MISMATCH", "3": string(profile.Newer)} {
+	for schema, want := range map[string]string{"2": "SETTINGS_COMPUTER_MISMATCH", "3": string(nativeprofile.Newer)} {
 		state := private(t)
 		root := filepath.Join(state, "go-core")
 		if err := os.Mkdir(root, 0700); err != nil {
@@ -403,7 +416,7 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 		descriptor := filled(t, "payload")
 		code, diagnostics := run(s, descriptor, c.args...)
 		// The flag package appends its usage to a parse refusal.
-		want := []string{string(profile.Invalid)}
+		want := []string{string(nativeprofile.Invalid)}
 		if c.parseError {
 			want = nil
 		}
