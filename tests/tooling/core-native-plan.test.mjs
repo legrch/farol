@@ -291,9 +291,9 @@ describe("Darwin selection of this repository", () => {
       expect(names).toEqual(
         expect.arrayContaining([
           "apps/engine/boot/container",
-          "apps/engine/modules/computer/infra/process",
+          "apps/engine/modules/computer/infra/clients/process",
           "apps/engine/modules/computer/infra/repos/mutation",
-          "apps/engine/modules/release/infra/native/desktop",
+          "apps/engine/modules/release/infra/clients/desktop",
           "pkg/descriptor",
           "pkg/profile",
           "pkg/socket",

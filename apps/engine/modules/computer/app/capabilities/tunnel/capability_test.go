@@ -12,7 +12,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	infra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
+	infra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 )
 
 // owner is a scripted tunnel owner.

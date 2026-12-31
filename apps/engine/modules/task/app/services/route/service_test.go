@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
+	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 const (

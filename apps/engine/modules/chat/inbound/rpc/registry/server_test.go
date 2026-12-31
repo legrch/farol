@@ -16,7 +16,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"

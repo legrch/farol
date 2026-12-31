@@ -29,7 +29,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	registry "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"

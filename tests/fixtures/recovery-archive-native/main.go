@@ -19,7 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 )
 
 type stored struct {

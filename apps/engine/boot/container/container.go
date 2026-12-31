@@ -1,9 +1,9 @@
 package container
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/pkg/assembly"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"

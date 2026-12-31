@@ -6,7 +6,7 @@
 //
 // Testable qualification logic lives here so boot stays thin (owner decision of
 // 2026-11-29). Its consumers are boot, and Chat's command adapters
-// and infra/native/recovery.
+// and infra/repos/recovery.
 package profile
 
 import (

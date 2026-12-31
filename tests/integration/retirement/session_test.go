@@ -8,7 +8,7 @@ import (
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )

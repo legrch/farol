@@ -18,7 +18,7 @@ import (
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"

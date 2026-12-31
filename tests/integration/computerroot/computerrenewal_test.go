@@ -17,7 +17,7 @@ import (
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"

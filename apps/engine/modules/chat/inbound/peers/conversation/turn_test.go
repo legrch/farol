@@ -12,10 +12,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )

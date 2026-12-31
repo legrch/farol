@@ -43,7 +43,7 @@ Measured on `e08982934` with `go/ast`, recursively, without `_test.go` files.
 - Release steers control flow by comparing `err.Error()` with literals in three
   services: `protocol`, `execution` and `recovery`. Changing a message would
   change behavior.
-- `modules/computer/infra/process` is pinned by content in
+- `modules/computer/infra/clients/process` is pinned by content in
   `tooling/shell-platform.json`. Its files import `app/port`, `app/ports/client`
   and `app/ports/capability`, and no service. Changing them needs a new native
   qualification.

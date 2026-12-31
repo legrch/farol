@@ -25,7 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
-	nativefresh "github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
+	nativefresh "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )

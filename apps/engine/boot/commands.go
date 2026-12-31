@@ -10,14 +10,14 @@ import (
 	hostcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/host"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
-	fenceinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
-	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/pkg/envelope"
+	fenceinfra "github.com/legrch/farol/pkg/fence"
 	"github.com/legrch/netgex/command"
 )
 

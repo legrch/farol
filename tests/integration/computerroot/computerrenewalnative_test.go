@@ -22,8 +22,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"

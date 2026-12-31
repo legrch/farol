@@ -1244,7 +1244,7 @@ and installed journeys remain distinct qualification gates.
 
 ## Tunnel-client process
 
-`apps/engine/modules/computer/infra/tunnel` implements the consumer-owned `client.Tunnel` port
+`apps/engine/modules/computer/infra/clients/tunnel` implements the consumer-owned `client.Tunnel` port
 for the tunnel-client: executable check and probe, `init` and `doctor`, the running
 tunnel, readiness, stop, the passive health and poll reads and the content-free
 lifecycle reports. It is the only code that runs the client. `boot` builds one per

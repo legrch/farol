@@ -1,5 +1,5 @@
 // The Go command on the launch file of the removed first route. What it refuses
-// of its own launch file is in apps/engine/modules/computer/infra/connector.
+// of its own launch file is in apps/engine/modules/computer/infra/clients/connector.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";

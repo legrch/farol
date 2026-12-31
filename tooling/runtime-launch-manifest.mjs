@@ -43,7 +43,7 @@ function freeze(value) {
 }
 export const RUNTIME_LAUNCH_MANIFEST = freeze({
   schema: "farol-runtime-launches/1",
-  roots: ["apps/desktop", "apps/engine", "cmd"],
+  roots: ["apps/desktop", "apps/engine", "cmd", "pkg"],
   launches: [
     launch(
       "desktop.run-marker",
@@ -63,7 +63,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "release.desktop-lifetime-runtime",
-      "apps/engine/modules/release/infra/native/desktop/lifetime_darwin.go",
+      "apps/engine/modules/release/infra/clients/desktop/lifetime_darwin.go",
       "Run",
       "go.Command",
       "runtime",
@@ -140,7 +140,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-command",
-      "apps/engine/modules/computer/infra/process/spawn_darwin.go",
+      "apps/engine/modules/computer/infra/clients/process/spawn_darwin.go",
       "nativeBoundary.Start",
       "go.Command",
       "launch.command.Executable",
@@ -148,7 +148,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-watchdog",
-      "apps/engine/modules/computer/infra/process/spawn.go",
+      "apps/engine/modules/computer/infra/clients/process/spawn.go",
       "startWithInput",
       "go.Command",
       "path",
@@ -159,7 +159,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // the engine prepared, confined unless the owner chose full access.
     launch(
       "computer.go-watchdog-command",
-      "apps/engine/modules/computer/infra/process/anchor.go",
+      "apps/engine/modules/computer/infra/clients/process/anchor.go",
       "watchdogAnchor.start",
       "go.Command",
       "a.order.executable",
@@ -169,7 +169,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // which one it is.
     launch(
       "computer.go-login-account-darwin",
-      "apps/engine/modules/computer/infra/shell/account.go",
+      "apps/engine/modules/computer/infra/clients/shell/account.go",
       "loginAccount",
       "go.CommandContext",
       '"/usr/bin/dscacheutil"',
@@ -177,7 +177,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-login-account-linux",
-      "apps/engine/modules/computer/infra/shell/account.go",
+      "apps/engine/modules/computer/infra/clients/shell/account.go",
       "loginAccount",
       "go.CommandContext",
       '"/usr/bin/getent"',
@@ -187,7 +187,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // its engine.
     launch(
       "computer.go-host-engine",
-      "apps/engine/modules/computer/infra/child/child.go",
+      "apps/engine/modules/computer/infra/clients/child/child.go",
       "Entry.Start",
       "go.Command",
       "executable",
@@ -198,7 +198,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // anchor, and the tunnel-client it runs.
     launch(
       "computer.go-tunnel-anchor",
-      "apps/engine/modules/computer/infra/tunnel/spawn.go",
+      "apps/engine/modules/computer/infra/clients/tunnel/spawn.go",
       "spawn",
       "go.Command",
       "anchor[0]",
@@ -207,7 +207,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-tunnel-command",
-      "apps/engine/modules/computer/infra/tunnel/execute.go",
+      "apps/engine/modules/computer/infra/clients/tunnel/execute.go",
       "runCommand",
       "go.CommandContext",
       "run.path",
@@ -216,7 +216,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-tunnel-client",
-      "apps/engine/modules/computer/infra/tunnel/anchor.go",
+      "apps/engine/modules/computer/infra/clients/tunnel/anchor.go",
       "Anchor",
       "go.Command",
       "arguments[0]",
@@ -228,7 +228,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // own, and that stage becomes the user's command by descriptor.
     launch(
       "computer.go-fence-supervisor",
-      "apps/engine/modules/computer/infra/fence/launch_linux.go",
+      "pkg/fence/launch_linux.go",
       "Process.spawn",
       "go.Command",
       '"/proc/self/exe"',
@@ -240,7 +240,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // before the real exec by descriptor, which this inventory cannot see.
     launch(
       "computer.go-fence-command",
-      "apps/engine/modules/computer/infra/fence/stage_linux.go",
+      "pkg/fence/stage_linux.go",
       "become",
       "go.syscall.Exec",
       '""',

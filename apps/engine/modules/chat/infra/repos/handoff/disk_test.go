@@ -24,7 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"

@@ -40,10 +40,10 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
+	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/route"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
-	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 )
 
 var (

@@ -7,7 +7,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
+	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"

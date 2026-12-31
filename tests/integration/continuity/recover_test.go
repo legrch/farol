@@ -27,7 +27,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"

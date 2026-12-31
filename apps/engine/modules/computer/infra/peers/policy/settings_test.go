@@ -10,8 +10,8 @@ import (
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	contract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
-	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
+	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
+	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 // compose builds the real decoder, model-policy service and comparison service

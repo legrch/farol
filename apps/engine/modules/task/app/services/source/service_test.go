@@ -7,8 +7,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
-	policy "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
-	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
+	policy "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
+	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 type resolver struct{ owner *modelapp.Service }

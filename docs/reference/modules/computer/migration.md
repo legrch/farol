@@ -13,14 +13,14 @@
 For current source ownership, follow [Go authority](../../../../apps/engine/modules/computer/domain/authority/),
 [workspace application services](../../../../apps/engine/modules/computer/app/services/workspace/),
 [published workspace contracts](../../../../apps/engine/modules/computer/inbound/peers/workspace/),
-[native filesystem guards](../../../../apps/engine/modules/computer/infra/filesystem/), the
+[native filesystem guards](../../../../apps/engine/modules/computer/infra/clients/filesystem/), the
 [durable authority owner](../../../../apps/engine/modules/computer/infra/repos/access/), and
 [trusted operation composition](../../../../apps/engine/boot/container/computer.go).
 
 Current [file-policy meanings](../../../../apps/engine/modules/computer/domain/authority/policy.go) distinguish
 trusted root-scoped `approved-roots-v1` from legacy protected-file policy.
-[Native policy](../../../../apps/engine/modules/computer/infra/filesystem/workspace.go) and
-[policy selection](../../../../apps/engine/modules/computer/infra/filesystem/policy.go) must match the approved mode.
+[Native policy](../../../../apps/engine/modules/computer/infra/clients/filesystem/workspace.go) and
+[policy selection](../../../../apps/engine/modules/computer/infra/clients/filesystem/policy.go) must match the approved mode.
 Root-scoped policy removes implicit filename bans while retaining explicit
 exclusions, exact scope, physical-root/no-follow guards, byte bounds and race
 checks. The mandatory-name description below records the historical policy.
@@ -40,14 +40,14 @@ Core. Production integration belongs to the program integrator.
 The TypeScript authority, reader, writer and Git files that this table names have
 since been removed. It is kept for the contracts they held.
 
-| Family           | Implementation at base                                                           | Retained contract and deletion exit                                                                                                                                                                                                                                              |
-| ---------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authority        | `src/modules/computer/domain/authority.ts`, read/mutable app services            | Owner/session/task/epoch and Computer generation; subtree/exact narrowing, exclusion provenance, capabilities, command/network scope, expiry, mutation ownership; recheck before read disclosure. Remove only after trusted approval/participant repositories have one Go owner. |
-| Read/list/search | `native/readonly.ts`, `resources/native/safe_open.py`                            | Descriptor-relative no-follow walk, approved ancestor device/inode, owned non-writable root, single-link regular files, denial aliases, bounded UTF-8 windows and raw-byte digest. Replace each verb only after real routed parity.                                              |
-| Write/edit       | `safe_open.py`, mutable app service and mutation repository                      | Hash/size-bound edit, create-only collision, durable operation binding before effects, publication-before-response ambiguity. A lost response is unknown, never replay or Python fallback.                                                                                       |
-| Shell/process    | Go `app/{services/process,capabilities/{command,process}}` and `infra/process`   | Durable exclusive intent, exact request fingerprint, process-group lifetime, paged raw output, timeout/cancel, sticky signal denial, explicit unverified detached descendants. Terminal root exit does not prove cleanup.                                                        |
-| Fixed Git        | `native/snapshot.ts`, `native/verification.ts`, snapshot verbs in `safe_open.py` | Independent APFS clone, bounded metadata/tracked snapshot and source identities, literal filtered paths, declared tracked-only coverage and exact linked-worktree metadata approval. No copy/hardlink fallback.                                                                  |
-| MCP              | `desktop/bridge`, `mcp/entry.ts`, fence, lifecycle                               | Caller authority is admitted from trusted state. A tool declaration alone does not prove the serving runtime. Fence `retry:later` is an admission refusal before effects; effect failures retain `retry:never`.                                                                  |
+| Family           | Implementation at base                                                                 | Retained contract and deletion exit                                                                                                                                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authority        | `src/modules/computer/domain/authority.ts`, read/mutable app services                  | Owner/session/task/epoch and Computer generation; subtree/exact narrowing, exclusion provenance, capabilities, command/network scope, expiry, mutation ownership; recheck before read disclosure. Remove only after trusted approval/participant repositories have one Go owner. |
+| Read/list/search | `native/readonly.ts`, `resources/native/safe_open.py`                                  | Descriptor-relative no-follow walk, approved ancestor device/inode, owned non-writable root, single-link regular files, denial aliases, bounded UTF-8 windows and raw-byte digest. Replace each verb only after real routed parity.                                              |
+| Write/edit       | `safe_open.py`, mutable app service and mutation repository                            | Hash/size-bound edit, create-only collision, durable operation binding before effects, publication-before-response ambiguity. A lost response is unknown, never replay or Python fallback.                                                                                       |
+| Shell/process    | Go `app/{services/process,capabilities/{command,process}}` and `infra/clients/process` | Durable exclusive intent, exact request fingerprint, process-group lifetime, paged raw output, timeout/cancel, sticky signal denial, explicit unverified detached descendants. Terminal root exit does not prove cleanup.                                                        |
+| Fixed Git        | `native/snapshot.ts`, `native/verification.ts`, snapshot verbs in `safe_open.py`       | Independent APFS clone, bounded metadata/tracked snapshot and source identities, literal filtered paths, declared tracked-only coverage and exact linked-worktree metadata approval. No copy/hardlink fallback.                                                                  |
+| MCP              | `desktop/bridge`, `mcp/entry.ts`, fence, lifecycle                                     | Caller authority is admitted from trusted state. A tool declaration alone does not prove the serving runtime. Fence `retry:later` is an admission refusal before effects; effect failures retain `retry:never`.                                                                  |
 
 Shell start/read/cancel and fixed Git status/head are present in the current MCP
 source. Ordinary Git uses approved shell command authority and separate Git

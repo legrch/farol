@@ -35,7 +35,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	repo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	systemclock "github.com/legrch/farol/pkg/clock"

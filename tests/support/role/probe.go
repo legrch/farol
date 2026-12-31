@@ -35,11 +35,11 @@ type Probe struct {
 // steps names each step's trace entry and its function, by package and name,
 // which a move of the composition keeps.
 var steps = map[string]string{
-	"fresh claim":      "apps/engine/modules/chat/infra/native/fresh.Start",
+	"fresh claim":      "apps/engine/modules/chat/infra/repos/fresh.Start",
 	"handoff store":    "apps/engine/modules/chat/infra/repos/handoff.New",
 	"handoff open":     "apps/engine/modules/chat/app/capabilities/handoff.(*Capability).Open",
 	"journal":          "apps/engine/modules/chat/infra/repos/lifecycle.New",
-	"results":          "apps/engine/modules/chat/infra/result.NewNative",
+	"results":          "apps/engine/modules/chat/infra/repos/result.NewNative",
 	"chat lifecycle":   "apps/engine/modules/chat/app/capabilities/lifecycle.New",
 	"mutation store":   "apps/engine/modules/computer/infra/repos/mutation.New",
 	"mutation history": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).FreshHistory",

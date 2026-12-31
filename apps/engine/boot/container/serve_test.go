@@ -32,11 +32,11 @@ import (
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	taskcapability "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -112,11 +112,11 @@ type startProbe struct {
 
 // startSteps names each constructor's trace entry and function.
 var startSteps = map[string]string{
-	"fresh claim":      "apps/engine/modules/chat/infra/native/fresh.Start",
+	"fresh claim":      "apps/engine/modules/chat/infra/repos/fresh.Start",
 	"handoff store":    "apps/engine/modules/chat/infra/repos/handoff.New",
 	"handoff open":     "apps/engine/modules/chat/app/capabilities/handoff.(*Capability).Open",
 	"journal":          "apps/engine/modules/chat/infra/repos/lifecycle.New",
-	"results":          "apps/engine/modules/chat/infra/result.NewNative",
+	"results":          "apps/engine/modules/chat/infra/repos/result.NewNative",
 	"chat lifecycle":   "apps/engine/modules/chat/app/capabilities/lifecycle.New",
 	"mutation store":   "apps/engine/modules/computer/infra/repos/mutation.New",
 	"mutation history": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).FreshHistory",

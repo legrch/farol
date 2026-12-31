@@ -29,7 +29,7 @@ import (
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	stored "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	repository "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"

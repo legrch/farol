@@ -23,7 +23,7 @@ import (
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )

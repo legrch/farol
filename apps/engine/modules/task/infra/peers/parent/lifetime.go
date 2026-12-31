@@ -3,7 +3,7 @@ package parent
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
+	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 

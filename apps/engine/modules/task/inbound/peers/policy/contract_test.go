@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	contract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
-	native "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
+	native "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 )
 
 const catalogueConfig = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"z","models":{"z":{"model":"present","defaultEffort":"high"},"a":{"model":"missing"},"b":{"model":"present"}}}}}`

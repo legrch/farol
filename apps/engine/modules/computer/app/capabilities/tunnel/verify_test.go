@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	infra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
+	infra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 )
 
 func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {

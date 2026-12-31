@@ -16,8 +16,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	policycontract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	sourcecontract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	policynative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/settings"
+	policynative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 // This consumer-owned fixture adapter maps published policy DTOs, with explicit

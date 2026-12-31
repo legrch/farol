@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )

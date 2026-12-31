@@ -172,7 +172,7 @@ durable, `ErrRegistryUnsaved` that the old state is still there, and
 `ErrRegistryUnknown` that neither is proven. A state that can be read and not
 synced is unknown: a crash may still lose it.
 
-`app/ports/client.Lease` is implemented by `infra/lease` in the `admission` role
+`app/ports/client.Lease` is implemented by `infra/clients/lease` in the `admission` role
 over `pkg/lease`: `<state directory>/promotion.lease`, the file, record and
 kernel lock of `host/startup/lease.ts`. Another holder, in this process or another, is
 the value `busy` after 21 attempts 5 ms apart. `Verify` compares the named file
@@ -540,7 +540,7 @@ shared `<state>/chatgpt-task-journal/chatgpt-task-journal.json` of the chat
 window's preview or attachment. It alone writes that file. The
 `<state>/deep-test-<id>.json` files that earlier builds wrote are left unread and
 are never deleted. The rules are in
-`domain/operation`, the files in `infra/repos/operation`, and `infra/lease`
+`domain/operation`, the files in `infra/repos/operation`, and `infra/clients/lease`
 publishes `pkg/lease` as `app/ports/client.Lease`.
 `tests/fixtures/chatgpt-task-journal.json` states the steps, the refusals and the
 bytes that earlier builds wrote; the Go tests read all of it.
