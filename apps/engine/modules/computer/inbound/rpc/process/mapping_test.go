@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -18,10 +19,10 @@ func TestOffsetIsCanonicalAndBounded(t *testing.T) {
 	}
 }
 
-func window() (*computerv1.ConnectorProcessRead, *processct.ReadResponse) {
+func window() (*computerv1.ConnectorProcessRead, *service.OutputResult) {
 	return &computerv1.ConnectorProcessRead{CallId: "call", OperationId: "operation", Handle: "h", StdoutOffset: "0", StderrOffset: "0"},
-		&processct.ReadResponse{Handle: "h", State: processct.Running, RootState: processct.RootRunning, Supervisor: processct.SupervisorRunning,
-			GroupCleanup: processct.CleanupPending, DescendantCleanup: processct.CleanupPending, StdoutBase64: "b3V0", StdoutNext: 3, StdoutBytes: 3}
+		&service.OutputResult{State: domain.Running, Observation: domain.Observation{Handle: "h", Root: domain.RootRunning, Supervisor: domain.SupervisorRunning,
+			GroupCleanup: domain.CleanupPending, DescendantCleanup: domain.CleanupPending, Stdout: []byte("out"), StdoutNext: 3, StdoutBytes: 3}}
 }
 
 // Each case starts from a running window that ProcessResult accepts and
@@ -33,18 +34,18 @@ func TestProcessResultRefusesAMismatchedWindow(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		request func(*computerv1.ConnectorProcessRead)
-		out     func(*processct.ReadResponse) *processct.ReadResponse
+		out     func(*service.OutputResult) *service.OutputResult
 	}{
-		"empty":         {out: func(*processct.ReadResponse) *processct.ReadResponse { return nil }},
-		"handle":        {out: func(o *processct.ReadResponse) *processct.ReadResponse { o.Handle = "other"; return o }},
+		"empty":         {out: func(*service.OutputResult) *service.OutputResult { return nil }},
+		"handle":        {out: func(o *service.OutputResult) *service.OutputResult { o.Observation.Handle = "other"; return o }},
 		"stdout-offset": {request: func(in *computerv1.ConnectorProcessRead) { in.StdoutOffset = "1" }},
 		"stderr-offset": {request: func(in *computerv1.ConnectorProcessRead) { in.StderrOffset = "1" }},
-		"exit-code": {out: func(o *processct.ReadResponse) *processct.ReadResponse {
+		"exit-code": {out: func(o *service.OutputResult) *service.OutputResult {
 			code := 256
-			o.ExitCode = &code
+			o.Observation.ExitCode = &code
 			return o
 		}},
-		"exit-signal": {out: func(o *processct.ReadResponse) *processct.ReadResponse { o.ExitSignal = 129; return o }},
+		"exit-signal": {out: func(o *service.OutputResult) *service.OutputResult { o.Observation.ExitSignal = 129; return o }},
 	} {
 		in, out := window()
 		if tc.request != nil {
@@ -92,8 +93,8 @@ func TestEveryAnswerKeepsItsSpelling(t *testing.T) {
 		t.Fatal(got)
 	}
 	code := 0
-	out.State, out.RootState, out.Supervisor, out.RootWaited, out.ExitCode = processct.Terminal, processct.RootExited, processct.SupervisorExited, true, &code
-	out.GroupCleanup, out.DescendantCleanup, out.OutputDrained, out.EndedLeftRunning = processct.CleanupConfirmed, processct.CleanupConfirmed, true, true
+	out.State, out.Observation.Root, out.Observation.Supervisor, out.Observation.Waited, out.Observation.ExitCode = domain.Terminal, domain.RootExited, domain.SupervisorExited, true, &code
+	out.Observation.GroupCleanup, out.Observation.DescendantCleanup, out.Observation.OutputDrained, out.Observation.EndedLeftRunning = domain.CleanupConfirmed, domain.CleanupConfirmed, true, true
 	ended, err := ProcessResult(slotStub{}.Execution(), in, out)
 	if err != nil {
 		t.Fatal(err)

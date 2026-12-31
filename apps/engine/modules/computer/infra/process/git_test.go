@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processcontract "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 // All Git witnesses here are deterministic compiler/handle doubles. No Git,
@@ -367,11 +367,7 @@ func newGitReadWatchdogFixture(t *testing.T) *watchdogFixture {
 	args, _ := GitReadArguments(*s.GitRead, GitReadStatus)
 	invocation := sampleInvocation()
 	invocation.Arguments, invocation.Input = args, nil
-	out, err := f.route.Prepare(context.Background(), processcontract.PrepareRequest{OperationID: "operation", Invocation: invocation})
-	if err != nil || out == nil {
-		t.Fatal("Git view not prepared through existing service", out, err)
-	}
-	f.preparer.selected.schedule = f.timers.schedule
+	f.prepareWith(t, invocation)
 	return f
 }
 
@@ -392,14 +388,14 @@ func TestGitReadExistingOwnerRetainsBinaryResultWithoutReplayOrTerminalClaim(t *
 	f.emit(t, map[string]any{"type": "close", "id": id, "code": 0, "signal": nil})
 	f.settle(t)
 	for i := 0; i < 2; i++ {
-		out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: start.Handle})
-		if err != nil || out.StdoutBase64 != "TQBwYXRoAA==" || out.ExitCode == nil || *out.ExitCode != 0 ||
-			out.State != processcontract.Unknown || !out.RootWaited || !out.OutputDrained ||
-			out.GroupCleanup != processcontract.CleanupUnverified || out.DescendantCleanup != processcontract.CleanupUnverified {
+		out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: start.Handle})
+		if err != nil || string(out.Observation.Stdout) != "M\x00path\x00" || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 0 ||
+			out.State != processdomain.Unknown || !out.Observation.Waited || !out.Observation.OutputDrained ||
+			out.Observation.GroupCleanup != processdomain.CleanupUnverified || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
 			t.Fatal("retained facts lost or promoted to qualified terminal", out, err)
 		}
 	}
-	_, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	_, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 	if err == nil || f.preparer.RetainedHandle() != start.Handle || f.host.calls.Load() != 1 || f.host.starts.Load() != 1 || f.reservation.calls != 1 {
 		t.Fatal("unknown Git read replayed or handle lost", err)
 	}
@@ -408,7 +404,7 @@ func TestGitReadExistingOwnerRetainsBinaryResultWithoutReplayOrTerminalClaim(t *
 func TestGitReadCurrentMetadataDriftRefusesBeforeReservation(t *testing.T) {
 	f := newGitReadWatchdogFixture(t)
 	f.lease.snapshot.Approval.Workspaces[0].GitMetadata.GitDirectory += "/other"
-	_, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	_, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 	if err == nil || f.reservation.calls != 0 || f.host.calls.Load() != 0 || f.evidence.calls != 0 {
 		t.Fatal("current Git metadata drift reached reservation/native boundary", err)
 	}

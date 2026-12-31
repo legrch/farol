@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -46,7 +47,7 @@ func TestPreparationKeepsOnlyClosedFactsOnce(t *testing.T) {
 }
 
 func selection(prepared client.Prepared, workspace client.ObservationWorkspace, err error) Selection {
-	return func(context.Context, Execution) (client.Prepared, client.ObservationWorkspace, error) {
+	return func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		return prepared, workspace, err
 	}
 }
@@ -105,7 +106,7 @@ func TestStartAdmissionOrder(t *testing.T) {
 func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
-	frozen := func(context.Context, Execution) (client.Prepared, client.ObservationWorkspace, error) {
+	frozen := func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		h.l.With(func(held repo.LedgerHeld[*Attempt]) { held.State().Reserved = true })
 		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
 	}
@@ -150,7 +151,7 @@ func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
 	defer cancel()
 	entered := make(chan struct{})
 	done := make(chan error, ledger.MaximumCommandsPerParticipant)
-	prepare := func(ctx context.Context, _ Execution) (client.Prepared, client.ObservationWorkspace, error) {
+	prepare := func(ctx context.Context, _ capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		entered <- struct{}{}
 		<-ctx.Done()
 		return nil, nil, ctx.Err()

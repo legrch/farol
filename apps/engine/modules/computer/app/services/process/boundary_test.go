@@ -11,11 +11,11 @@ import (
 func TestBoundaryKeepsOnlyClosedFailures(t *testing.T) {
 	denied := authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	local := &process.Failure{Code: "PROCESS_HANDLE_MISMATCH"}
-	if Boundary(local) != error(local) || Boundary(denied) != error(denied) {
+	if classify(local) != error(local) || classify(denied) != error(denied) {
 		t.Fatal("closed failure was replaced")
 	}
 	for _, err := range []error{errors.New("raw /private"), authority.Fail("lower_case", "x"), nil} {
-		if f := failureOf(t, Boundary(err)); f.Code != "PROCESS_UNAVAILABLE" || !f.Unknown {
+		if f := failureOf(t, classify(err)); f.Code != "PROCESS_UNAVAILABLE" || !f.Unknown {
 			t.Fatal("open error became a closed failure", err)
 		}
 	}

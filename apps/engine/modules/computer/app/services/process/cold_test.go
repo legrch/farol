@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestColdReadClassifiesTheStoredResult(t *testing.T) {
@@ -19,7 +20,7 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 	if _, err := h.c.cold(context.Background(), lease, query); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cold read without an observer")
 	}
-	h.d.Observe = func(Seal) (client.ObservationWorkspace, error) { return nil, errors.New("replaced") }
+	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("replaced") }
 	stored := &storedDouble{}
 	h.d.Journal = stored
 	if _, err := NewConnector(h.d).cold(context.Background(), lease, query); failureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
@@ -43,7 +44,7 @@ func TestColdLegacyResultIsPrivateToChatGPT(t *testing.T) {
 	h := newConnectorHarness(t)
 	result, _, _, _, _ := retainedFixture(nil, nil)
 	h.d.Journal = &storedDouble{result: &result}
-	h.d.Observe = func(Seal) (client.ObservationWorkspace, error) {
+	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) {
 		t.Fatal("opened a foreign workspace")
 		return nil, nil
 	}

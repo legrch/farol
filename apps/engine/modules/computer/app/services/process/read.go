@@ -34,7 +34,7 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	var service *Service
 	var workspace client.ObservationWorkspace
 	var kept *released
-	var facts TerminalResult
+	var facts processdomain.Completion
 	stored := false
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		attempt, exists := original(held, operation)
@@ -68,17 +68,9 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	if service == nil || workspace == nil && !service.intent.Seal.Full {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	observer, err := NewConnectorObserver(service, c.guard(lease, operation, retained), workspace)
+	observer, err := service.newConnectorObserver(c.guard(lease, operation, retained), workspace)
 	if err != nil {
 		return nil, engine(err)
 	}
 	return observed(observer.Read(ctx, query.Request))
-}
-
-// Window is the read output window; an absent result has none.
-func (r *ReadResult) Window() *OutputResult {
-	if r == nil {
-		return nil
-	}
-	return r.Response
 }

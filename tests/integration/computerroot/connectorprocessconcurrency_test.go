@@ -8,8 +8,7 @@ import (
 	"testing"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing.T) {
@@ -48,8 +47,8 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 			})
 			awaitHeld(t, entered, finished)
 			out, err := s.cancelProcess(context.Background(), slot, "cancel-busy", start.OperationId, start.Handle)
-			var failure *processct.Failure
-			if out != nil || !errors.As(err, &failure) || failure.Outcome != "refused" || child.cancels != signals {
+			var failure *processdomain.Failure
+			if out != nil || !errors.As(err, &failure) || failure.Unknown || child.cancels != signals {
 				t.Error("unadmitted control became unknown or reached the child", out, err)
 			}
 			if operationClaimed(s.root, "cancel-busy") {
@@ -95,8 +94,8 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 				}
 			}
 			out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-original", start.OperationId, start.Handle)
-			var failure *processct.Failure
-			if out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || failure.Retry != "never" || child.cancels != 1 {
+			var failure *processdomain.Failure
+			if out != nil || !errors.As(err, &failure) || !failure.Unknown || child.cancels != 1 {
 				t.Fatal("late owner change disclosed original ACK", out, err)
 			}
 			// Restore the fixture's root fences. The original control attempt
@@ -108,7 +107,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			s.root.rootState().SetUnknown(false)
 			s.root.mu.Unlock()
 			child.cancelIO = nil
-			if out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-after-repair", start.OperationId, start.Handle); out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || child.cancels != 1 {
+			if out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-after-repair", start.OperationId, start.Handle); out != nil || !errors.As(err, &failure) || !failure.Unknown || child.cancels != 1 {
 				t.Fatal("authority repair replayed or repaired lost ACK", out, err)
 			}
 			if change != "reconnect" {
@@ -123,7 +122,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			if out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-reconnected", start.OperationId, start.Handle); out != nil || err == nil || err.Error() != "PROCESS_CONTROL_LIFETIME_MISMATCH" || child.cancels != 1 {
 				t.Fatal("reconnected slot adopted uncertain control", out, err)
 			}
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationId, processct.ReadRequest{Handle: start.Handle}); out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || child.reads != 0 {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationId, processsvc.OutputCommand{Handle: start.Handle}); out != nil || !errors.As(err, &failure) || !failure.Unknown || child.reads != 0 {
 				t.Fatal("fresh admitted READ cleared lost cancellation ACK", out, err)
 			}
 			child.terminal = true

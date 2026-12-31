@@ -18,7 +18,7 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -165,8 +165,8 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 		t.Fatal(opened.err)
 	}
 	connectorEndpointOf(t, s).keep(t, s, in, opened.out)
-	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processct.ReadRequest{Handle: started.Handle})
-	if err != nil || out == nil || out.State != processct.Terminal || out.StdoutBase64 != "c2F2ZWQ=" ||
+	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processsvc.OutputCommand{Handle: started.Handle})
+	if err != nil || out == nil || out.State != processdomain.Terminal || string(out.Observation.Stdout) != "saved" ||
 		s.mutations().fixture().Records()[started.OperationId] != record || record.Process != original || publisher.publishes != 1 || journal.reserves != 1 || child.spawns != 1 || child.cancels != 0 {
 		t.Fatal("recovery changed original process result/control", out, err)
 	}
@@ -447,8 +447,8 @@ func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 			}
 			in.RecoveryFrom = nil
 			connectorOpen(t, s, "manual", in)
-			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processct.ReadRequest{Handle: started.Handle})
-			if unknownCancel && (out != nil || err == nil) || !unknownCancel && (err != nil || out == nil || out.State != processct.Running) {
+			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processsvc.OutputCommand{Handle: started.Handle})
+			if unknownCancel && (out != nil || err == nil) || !unknownCancel && (err != nil || out == nil || out.State != processdomain.Running) {
 				t.Fatal("manual rejoin lost original observation classification", out, err)
 			}
 		})

@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type publisherDouble struct {
@@ -17,7 +19,7 @@ type publisherDouble struct {
 	l         *ledgerDouble
 }
 
-func (p *publisherDouble) PublishProcessTerminal(context.Context, TerminalResult) (string, error) {
+func (p *publisherDouble) PublishProcessTerminal(context.Context, processdomain.Completion) (string, error) {
 	p.publishes++
 	p.underGate = p.underGate || p.l.held.Load()
 	return p.digest, p.err

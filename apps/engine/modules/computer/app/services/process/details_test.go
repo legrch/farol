@@ -12,7 +12,7 @@ import (
 func TestDetailsAreUnavailableWithoutAWorker(t *testing.T) {
 	h := newConnectorHarness(t)
 	scope := connectorScopeDouble()
-	result := TerminalResult{Scope: scope, Intent: processdomain.Intent{OperationID: "operation"}}
+	result := processdomain.Completion{Scope: scope, Intent: processdomain.Intent{OperationID: "operation"}}
 	p := staged{Origin: scope, Result: &result, Publication: "digest"}.Attempt()
 	h.stage("operation", p, true)
 	h.d.Slots = make(chan struct{})

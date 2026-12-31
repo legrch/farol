@@ -86,7 +86,7 @@ func (p *Attempt) CollectionErr() error { return p.collectionErr }
 func (p *Attempt) Publication() string { return p.execution.Publication }
 
 // Result is the retained original terminal result, if captured.
-func (p *Attempt) Result() *TerminalResult { return p.execution.Result }
+func (p *Attempt) Result() *process.Completion { return p.execution.Result }
 
 // hasService reports that the attempt's engine was constructed.
 func (p *Attempt) hasService() bool { return p.service != nil || p.released != nil }

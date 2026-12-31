@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -17,7 +16,6 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processcontract "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 // These tests inspect policy values, sealed launch construction and a labelled
@@ -1012,14 +1010,6 @@ func TestProtectedBundleUsesExistingWatchdogReservationAndRelease(t *testing.T) 
 				return retainLaunchFiles(ctx, command, launch, fs)
 			}
 			f.preparer = preparer
-			service, err := processsvc.NewForInvocation("operation", f.lease, preparer, f.reservation, &sync.Mutex{}, f.clock)
-			if err != nil {
-				t.Fatal(err)
-			}
-			f.route, err = processcontract.New(service)
-			if err != nil {
-				t.Fatal(err)
-			}
 			f.prepare(t)
 			if phase != "current" {
 				f.host.beforePrepared = func() {
@@ -1034,7 +1024,7 @@ func TestProtectedBundleUsesExistingWatchdogReservationAndRelease(t *testing.T) 
 					}
 				}
 			}
-			started, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+			started, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 			if f.reservation.calls != 1 || f.measurements.Load() != 1 || f.host.calls.Load() != 1 {
 				t.Fatal("existing owners duplicated")
 			}
@@ -1044,7 +1034,7 @@ func TestProtectedBundleUsesExistingWatchdogReservationAndRelease(t *testing.T) 
 					t.Fatal("drift released command")
 				}
 				f.settle(t)
-				_, err = f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+				_, err = f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 				if err == nil || f.host.calls.Load() != 1 || f.reservation.calls != 1 {
 					t.Fatal("refusal replayed")
 				}
@@ -1059,7 +1049,7 @@ func TestProtectedBundleUsesExistingWatchdogReservationAndRelease(t *testing.T) 
 			}
 			f.emit(t, map[string]any{"type": "close", "id": prepare["id"], "code": 0, "signal": nil})
 			f.settle(t)
-			again, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+			again, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 			if err != nil || again.Handle != started.Handle || f.host.starts.Load() != 1 {
 				t.Fatal("retained outcome redispatched", err)
 			}

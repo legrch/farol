@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -27,7 +28,7 @@ func (s *Service) withCurrent(ctx context.Context, disclose func() error) error 
 	return s.check(ctx, s.lease, disclose)
 }
 
-func (s *Service) check(ctx context.Context, lease Execution, disclose func() error) error {
+func (s *Service) check(ctx context.Context, lease capability.Execution, disclose func() error) error {
 	if ctx == nil || ctx.Err() != nil {
 		return fail("PROCESS_CANCELLED", false)
 	}
@@ -53,10 +54,6 @@ func (s *Service) check(ctx context.Context, lease Execution, disclose func() er
 			inspected = authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 			return inspected
 		}
-		if s.invocation != nil && p.Grant.AuthorityID != s.invocation.AdmissionID {
-			inspected = authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
-			return inspected
-		}
 		full := s.intent.Seal.Full
 		if full != (p.Grant.Commands == authority.FullCommands) || full && (s.connector == nil || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork) {
 			inspected = fail("PROCESS_UNAVAILABLE", false)
@@ -77,10 +74,9 @@ func (s *Service) check(ctx context.Context, lease Execution, disclose func() er
 			}
 		}
 		s.gate.Lock()
-		prepared, preparer := s.prepared, s.preparer
+		prepared := s.prepared
 		s.gate.Unlock()
-		// Either is absent before its step; one that is here is always asked.
-		if prepared != nil && !prepared.MatchesPolicy(snapshot) || preparer != nil && !preparer.MatchesPolicy(snapshot) {
+		if prepared != nil && !prepared.MatchesPolicy(snapshot) {
 			inspected = authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
 			return inspected
 		}

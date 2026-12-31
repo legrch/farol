@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -125,7 +124,7 @@ type slotDouble struct {
 	id         int
 	host       connector.Host
 	ready      bool
-	lease      Execution
+	lease      capability.Execution
 	stale      *bool
 	admitFn    func() error
 }
@@ -136,7 +135,7 @@ func (s slotDouble) ConnectionID() string {
 	}
 	return "configured"
 }
-func (s slotDouble) Background(lease Execution) Execution { return lease }
+func (s slotDouble) Background(lease capability.Execution) capability.Execution { return lease }
 
 func (s slotDouble) Host() connector.Host { return s.host }
 
@@ -157,7 +156,7 @@ func (s slotDouble) Routed() bool { return s.ready }
 
 func (s slotDouble) Ready() bool { return s.ready }
 
-func (s slotDouble) Admit(context.Context, authority.Capability) (Execution, error) {
+func (s slotDouble) Admit(context.Context, authority.Capability) (capability.Execution, error) {
 	if s.admitFn != nil {
 		if err := s.admitFn(); err != nil {
 			return nil, err
@@ -183,20 +182,20 @@ func (timersDouble) Ticker(time.Duration) (<-chan time.Time, func()) {
 
 // journalDouble is a working journal that holds nothing: it reserves only with
 // the reservation it was given, and publishes nothing.
-type journalDouble struct{ reservation Reservation }
+type journalDouble struct{ reservation repo.ProcessReservation }
 
-func (j *journalDouble) ConnectorProcessReservation(process.ConnectorScope) (Reservation, error) {
+func (j *journalDouble) ConnectorProcessReservation(process.ConnectorScope) (repo.ProcessReservation, error) {
 	if j.reservation == nil {
 		return nil, errors.New("no reservation")
 	}
 	return j.reservation, nil
 }
 
-func (j *journalDouble) PublishProcessTerminal(context.Context, TerminalResult) (string, error) {
+func (j *journalDouble) PublishProcessTerminal(context.Context, process.Completion) (string, error) {
 	return "", errors.New("no publication")
 }
 
-func (j *journalDouble) LoadProcessTerminal(context.Context, mutation.Identity) (*TerminalResult, error) {
+func (j *journalDouble) LoadProcessTerminal(context.Context, mutation.Identity) (*process.Completion, error) {
 	return nil, nil
 }
 
@@ -261,26 +260,5 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	}
 	if out, err := c.Drain(ctx, DrainCommand{}); err != nil || out == nil {
 		t.Fatal("drain without a ledger has nothing to do")
-	}
-}
-
-func TestSelectShellAnswersInProcessTerms(t *testing.T) {
-	foreign := errors.New("foreign")
-	terms := func(err error) error {
-		if err != foreign {
-			t.Fatal("refusal", err)
-		}
-		return &process.Failure{Code: "SHELL_LAUNCH_METADATA_INVALID"}
-	}
-	if SelectShell(nil, terms) != nil {
-		t.Fatal("no producer selected a shell")
-	}
-	selected := SelectShell(func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
-		return nil, nil, foreign
-	}, terms)
-	_, _, err := selected(context.Background(), nil, process.ShellInput{})
-	var failure *process.Failure
-	if !errors.As(err, &failure) || failure.Code != "SHELL_LAUNCH_METADATA_INVALID" {
-		t.Fatal("producer refusal", err)
 	}
 }

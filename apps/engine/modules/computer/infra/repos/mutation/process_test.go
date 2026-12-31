@@ -27,10 +27,10 @@ import (
 func processFixture() (*Repository, *memory, processdomain.ConnectorScope, processdomain.Intent) {
 	r, m, _ := fixture()
 	s := processdomain.ConnectorScope{Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2}, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 7, Generation: 4}
-	i := processdomain.Intent{OperationID: "op", Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"}, Seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/workspace/code", Cwd: "/workspace/code/sub", RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 123456789)}
+	i := processdomain.Intent{OperationID: "op", Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"}, Seal: processdomain.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/workspace/code", Cwd: "/workspace/code/sub", RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 123456789)}
 	return r, m, s, i
 }
-func processAdapter(t *testing.T, r *Repository, s processdomain.ConnectorScope) processsvc.Reservation {
+func processAdapter(t *testing.T, r *Repository, s processdomain.ConnectorScope) repo.ProcessReservation {
 	t.Helper()
 	a, err := r.ConnectorProcessReservation(s)
 	if err != nil || a == nil {
@@ -38,7 +38,7 @@ func processAdapter(t *testing.T, r *Repository, s processdomain.ConnectorScope)
 	}
 	return a
 }
-func processReceipt(t *testing.T, a processsvc.Reservation, i processdomain.Intent, status repo.ReservationStatus) {
+func processReceipt(t *testing.T, a repo.ProcessReservation, i processdomain.Intent, status repo.ReservationStatus) {
 	t.Helper()
 	out, err := a.Reserve(context.Background(), i)
 	if err != nil || out == nil || out.Status != status || out.Intent.OperationID != i.OperationID || out.Intent.Binding != i.Binding || out.Intent.Seal != i.Seal || !out.Intent.Deadline.Equal(i.Deadline) {
@@ -385,7 +385,7 @@ func (e *processTestLease) WithSnapshot(_ context.Context, _ string, inspect fun
 }
 
 type processTestSelected struct {
-	seal     processsvc.Seal
+	seal     processdomain.Seal
 	calls    int
 	err      error
 	child    *processTestChild
@@ -394,9 +394,9 @@ type processTestSelected struct {
 
 var _ client.Selected = (*processTestSelected)(nil)
 
-func (p *processTestSelected) Seal() processsvc.Seal { return p.seal }
-func (p *processTestSelected) Invocation() processsvc.Invocation {
-	return processsvc.Invocation{RuntimeID: "runtime", SessionID: "selected-session", ModelID: "selected-model", AdmissionID: "authority"}
+func (p *processTestSelected) Seal() processdomain.Seal { return p.seal }
+func (p *processTestSelected) Invocation() processdomain.Invocation {
+	return processdomain.Invocation{RuntimeID: "runtime", SessionID: "selected-session", ModelID: "selected-model", AdmissionID: "authority"}
 }
 func (p *processTestSelected) Spawn(ctx context.Context, req client.Spawn) (client.Child, error) {
 	p.calls++
@@ -413,11 +413,11 @@ func (p *processTestSelected) Spawn(ctx context.Context, req client.Spawn) (clie
 type processTestChild struct{ reads int }
 
 func (c *processTestChild) Handle() string { return "selected-child" }
-func (c *processTestChild) Read(context.Context, client.Window) (*processsvc.Observation, error) {
+func (c *processTestChild) Read(context.Context, client.Window) (*processdomain.Observation, error) {
 	c.reads++
 	// Root wait without cohort proof is deliberately insufficient for terminal.
 	exitCode := 0
-	return &processsvc.Observation{Handle: c.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &exitCode, OutputDrained: true, GroupCleanup: processdomain.CleanupUnverified, DescendantCleanup: processdomain.CleanupUnverified}, nil
+	return &processdomain.Observation{Handle: c.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &exitCode, OutputDrained: true, GroupCleanup: processdomain.CleanupUnverified, DescendantCleanup: processdomain.CleanupUnverified}, nil
 }
 func (c *processTestChild) Cancel(context.Context) (*client.CancelReceipt, error) {
 	return &client.CancelReceipt{Handle: c.Handle(), Status: processdomain.CancelStatusRequested}, nil
@@ -747,7 +747,7 @@ func TestLegacyTerminalEncodingDoesNotGainSupervisorMeaning(t *testing.T) {
 		t.Fatal("old representation changed", err)
 	}
 	got, envelope, err := decodeProcessTerminal(raw)
-	if err != nil || envelope.Version != 5 || got.State() != processsvc.Terminal {
+	if err != nil || envelope.Version != 5 || got.State() != processdomain.Terminal {
 		t.Fatal("old complete result is not compatible", err)
 	}
 	envelope.Version = 6
@@ -765,7 +765,7 @@ func (*processTestSelected) MatchesPolicy(port.AccessSnapshot) bool { return tru
 
 func TestFullReservationSurvivesRestart(t *testing.T) {
 	r, m, s, i := processFixture()
-	i.Seal = processsvc.Seal{Digest: i.Seal.Digest, Full: true, Write: true, Cwd: "/"}
+	i.Seal = processdomain.Seal{Digest: i.Seal.Digest, Full: true, Write: true, Cwd: "/"}
 	processReceipt(t, processAdapter(t, r, s), i, repo.Reserved)
 	if err := r.Close(); err != nil {
 		t.Fatal(err)

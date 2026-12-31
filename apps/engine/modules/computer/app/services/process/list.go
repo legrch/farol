@@ -61,7 +61,7 @@ func (on Slotted) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 
 type Job struct {
 	OperationID, Handle string
-	State               State
+	State               processdomain.State
 	StartedAt           int64
 }
 
@@ -78,5 +78,5 @@ func (on Slotted) fullAccess(ctx context.Context, inspect func() error) error {
 		return refuse("PROCESS_UNAVAILABLE")
 	}
 	guard := observationGuard{current: lease, binding: binding, deadline: lease.Deadline(), connector: &scope, clock: on.c.d.Clock}
-	return guard.withAuthority(ctx, Seal{Full: true, Write: true}, nil, inspect)
+	return guard.withAuthority(ctx, processdomain.Seal{Full: true, Write: true}, inspect)
 }

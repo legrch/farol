@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Read returns only the existing bounded windows and completion metadata, after
@@ -31,8 +32,8 @@ func (o *retainedObserver) Read(ctx context.Context, request OutputCommand) (*Ou
 // no Service or Child and cannot probe an old process, execute, admit, renew,
 // settle, publish, acknowledge, cancel or retry anything.
 type retainedObserver struct {
-	result    TerminalResult
-	state     State
+	result    processdomain.Completion
+	state     processdomain.State
 	current   observationGuard
 	workspace client.ObservationWorkspace
 }
@@ -45,7 +46,7 @@ type retainedObserver struct {
 // Original owner/profile/computer and workspace/root/physical identity/cwd stay
 // fixed. Current session/task/epoch/participant/turn and host/build/generations
 // may differ only under the existing current READ owner's coherent authority.
-func newRetainedObserver(result TerminalResult, current ConnectorObservationAuthority, workspace client.ObservationWorkspace, clock port.Clock) (*retainedObserver, error) {
+func newRetainedObserver(result processdomain.Completion, current connectorObservationAuthority, workspace client.ObservationWorkspace, clock port.Clock) (*retainedObserver, error) {
 	if current == nil || workspace == nil && !result.Intent.Seal.Full || clock == nil || !result.Valid() {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -60,7 +61,7 @@ func newRetainedObserver(result TerminalResult, current ConnectorObservationAuth
 
 // newRetained holds a result its caller has proven, with or without its output, to
 // the current READ authority.
-func newRetained(result TerminalResult, state State, current ConnectorObservationAuthority, workspace client.ObservationWorkspace, clock port.Clock) (*retainedObserver, error) {
+func newRetained(result processdomain.Completion, state processdomain.State, current connectorObservationAuthority, workspace client.ObservationWorkspace, clock port.Clock) (*retainedObserver, error) {
 	if current == nil || workspace == nil && !result.Intent.Seal.Full || clock == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -131,5 +132,5 @@ func (o *retainedObserver) answer(ctx context.Context, request OutputCommand, st
 }
 
 func (o *retainedObserver) withAuthority(ctx context.Context, disclose func() error) error {
-	return o.current.withAuthority(ctx, o.result.Intent.Seal, nil, disclose)
+	return o.current.withAuthority(ctx, o.result.Intent.Seal, disclose)
 }

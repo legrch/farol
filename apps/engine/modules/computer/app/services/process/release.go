@@ -16,7 +16,7 @@ import (
 type released struct {
 	publication    string
 	stdout, stderr [][32]byte
-	state          State
+	state          processdomain.State
 	audit          processdomain.TerminalAudit
 	observed       bool
 }
@@ -25,7 +25,7 @@ type released struct {
 // audit details are projected from it, the retained copy goes, and with the
 // engine the child's buffers. Neither collection nor Quit waits for it, and
 // until it ran reads are served from memory.
-func (c *Connector) release(p *Attempt, operation, publication string, result TerminalResult) {
+func (c *Connector) release(p *Attempt, operation, publication string, result processdomain.Completion) {
 	if p.auditOnce == nil || p.auditLock == nil {
 		return
 	}
@@ -64,7 +64,7 @@ func (c *Connector) release(p *Attempt, operation, publication string, result Te
 // authority. The facts are the ones held, and the store gives only the chunks
 // this window needs, which must be the published ones: a store that cannot give
 // them back is an unknown outcome, never other or empty output.
-func (c *Connector) stored(ctx context.Context, lease *readLease, operation string, p *Attempt, kept released, facts TerminalResult,
+func (c *Connector) stored(ctx context.Context, lease *readLease, operation string, p *Attempt, kept released, facts processdomain.Completion,
 	workspace client.ObservationWorkspace, request OutputCommand) (*ReadResult, error) {
 	if workspace == nil && !facts.Intent.Seal.Full {
 		return nil, refuse("PROCESS_UNAVAILABLE")

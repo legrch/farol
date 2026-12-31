@@ -12,14 +12,14 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-func (o *Observer) Read(ctx context.Context, request OutputCommand) (*OutputResult, error) {
+func (o *liveObserver) Read(ctx context.Context, request OutputCommand) (*OutputResult, error) {
 	if o == nil || o.service == nil || o.current == nil || o.workspace == nil && !o.service.intent.Seal.Full || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	return o.service.read(ctx, request, o.withCurrent)
 }
 
-// ObservationAuthority is an ordinary READ lifetime selected by trusted
+// observationAuthority is an ordinary READ lifetime selected by trusted
 // composition, not a request. WithSnapshot must serialize current Computer and
 // admission owners (including withdrawal), call inspect exactly once with
 // independent values, refuse any change to the selected full binding, and
@@ -29,67 +29,42 @@ func (o *Observer) Read(ctx context.Context, request OutputCommand) (*OutputResu
 // renewal or retry.
 // An existing issuer's Admit(Read) lease can implement this port; it must never
 // replace the process's original execution lease.
-type ObservationAuthority interface {
+type observationAuthority interface {
 	repo.AccessRepository
 	Binding() authority.Binding
 	Deadline() time.Time
 }
 
-// Observer retains one admitted service and its owning child. It exposes only
+// liveObserver retains one admitted service and its owning child. It exposes only
 // Read, shares irreversible unknown/cancel/cleanup fences, and cannot select a
 // replacement process, cold restore an operation, or start another attempt.
-type Observer struct {
+type liveObserver struct {
 	service   *Service
-	current   ObservationAuthority
+	current   observationAuthority
 	workspace client.ObservationWorkspace
 	binding   authority.Binding
 	deadline  time.Time
 	connector *ConnectorReadScope
 }
 
-// newObserver binds an independent READ lifetime to s's original operation. The
-// entire binding must match: owner/session/task/epoch/participant/turn. Connector
-// bindings are opaque lifetime correlation, not Task/Chat membership; a new
-// connector lifetime does not inherit this process. No body IDs map authority.
-// The original operation, seal, handle, invocation and execution deadline remain
-// unchanged. Construction performs no admission, owner IO or process effects.
-func (s *Service) newObserver(current ObservationAuthority, workspace client.ObservationWorkspace) (*Observer, error) {
-	if s == nil || current == nil || workspace == nil {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
-	}
-	binding, deadline := current.Binding(), current.Deadline()
-	if binding.OwnerID != s.intent.Binding.OwnerID {
-		return nil, authority.Fail("AUTHORITY_OWNER_MISMATCH", "task-grant")
-	}
-	if binding != s.intent.Binding {
-		return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
-	}
-	now := s.clock.Now()
-	if now.UnixMilli() <= 0 || now.UnixMilli() > 9007199254740991 || deadline.UnixMilli() <= 0 || deadline.UnixMilli() > 9007199254740991 ||
-		!now.Before(deadline) || deadline.After(now.Add(authority.OrdinaryExecutionLifetime)) {
-		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
-	}
-	return &Observer{service: s, current: current, workspace: workspace, binding: binding, deadline: deadline}, nil
-}
-
 // observationGuard shares current READ policy between live and retained readers.
 // It has no execution lease, service, child, admission issuer or mutable owner.
 type observationGuard struct {
-	current   ObservationAuthority
+	current   observationAuthority
 	binding   authority.Binding
 	deadline  time.Time
 	connector *ConnectorReadScope
 	clock     port.Clock
 }
 
-func (o *Observer) withCurrent(ctx context.Context, disclose func() error) error {
+func (o *liveObserver) withCurrent(ctx context.Context, disclose func() error) error {
 	o.service.gate.Lock()
 	seal := o.service.intent.Seal
 	o.service.gate.Unlock()
 	return withObservedWorkspace(ctx, o.workspace, seal, o.withAuthority, disclose)
 }
 
-func withObservedWorkspace(ctx context.Context, workspace client.ObservationWorkspace, seal Seal, current func(context.Context, func() error) error, disclose func() error) error {
+func withObservedWorkspace(ctx context.Context, workspace client.ObservationWorkspace, seal processdomain.Seal, current func(context.Context, func() error) error, disclose func() error) error {
 	if seal.Full {
 		return current(ctx, disclose)
 	}
@@ -110,21 +85,13 @@ func withObservedWorkspace(ctx context.Context, workspace client.ObservationWork
 	return current(ctx, disclose)
 }
 
-func (o *Observer) withAuthority(ctx context.Context, disclose func() error) error {
+func (o *liveObserver) withAuthority(ctx context.Context, disclose func() error) error {
 	s := o.service
 	s.gate.Lock()
 	seal := s.intent.Seal
 	s.gate.Unlock()
 	guard := observationGuard{o.current, o.binding, o.deadline, o.connector, s.clock}
-	return guard.withAuthority(ctx, seal, func(p authority.Participant) error {
-		s.gate.Lock()
-		wrongAdmission := o.connector == nil && s.invocation != nil && p.Grant.AuthorityID != s.invocation.AdmissionID
-		s.gate.Unlock()
-		if wrongAdmission {
-			return authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
-		}
-		return nil
-	}, disclose)
+	return guard.withAuthority(ctx, seal, disclose)
 }
 
 func (g observationGuard) selected(now time.Time) error {
@@ -136,7 +103,7 @@ func (g observationGuard) selected(now time.Time) error {
 		return fail("PROCESS_ADMISSION_UNAVAILABLE", false)
 	}
 	if g.connector != nil {
-		current, ok := g.current.(ConnectorObservationAuthority)
+		current, ok := g.current.(connectorObservationAuthority)
 		if !ok || current.ConnectorScope() != *g.connector {
 			return fail("PROCESS_ADMISSION_UNAVAILABLE", false)
 		}
@@ -144,7 +111,7 @@ func (g observationGuard) selected(now time.Time) error {
 	return nil
 }
 
-func (g observationGuard) withAuthority(ctx context.Context, seal Seal, originalAdmission func(authority.Participant) error, disclose func() error) error {
+func (g observationGuard) withAuthority(ctx context.Context, seal processdomain.Seal, disclose func() error) error {
 	if ctx.Err() != nil {
 		return fail("PROCESS_CANCELLED", false)
 	}
@@ -173,11 +140,6 @@ func (g observationGuard) withAuthority(ctx context.Context, seal Seal, original
 			if p.Grant.ComputerID != g.connector.ComputerID || a.ComputerID != g.connector.ComputerID ||
 				p.Grant.ComputerGeneration != g.connector.ComputerGeneration || a.Generation != g.connector.ComputerGeneration {
 				return reject(authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy"))
-			}
-		}
-		if originalAdmission != nil {
-			if err := originalAdmission(p); err != nil {
-				return reject(err)
 			}
 		}
 		action := authority.Action{Identity: g.binding.Identity, Operation: authority.Operation{Kind: authority.Read, WorkspaceID: seal.WorkspaceID, Path: seal.Cwd}}

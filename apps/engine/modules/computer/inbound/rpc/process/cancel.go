@@ -4,7 +4,6 @@ import (
 	"context"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -24,10 +23,10 @@ func (s *Server) Cancel(ctx context.Context, in *computerv1.ConnectorProcessCanc
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := processct.ConnectorCancel(s.commands().Cancel(ctx, service.CancelCommand{CancelOperationID: operation, OperationID: in.GetOperationId(), Handle: in.GetHandle()}))
+	out, err := s.commands().Cancel(ctx, service.CancelCommand{CancelOperationID: operation, OperationID: in.GetOperationId(), Handle: in.GetHandle()})
 	if err != nil {
 		return nil, err
 	}
 	return &computerv1.ConnectorProcessCancelled{Execution: executionMessage(s.slot.Execution()), CallId: in.GetCallId(), OperationId: in.GetOperationId(), Handle: in.GetHandle(),
-		CancelOperationId: operation, Status: string(out.Status)}, nil
+		CancelOperationId: operation, Status: string(out.Response.Status)}, nil
 }

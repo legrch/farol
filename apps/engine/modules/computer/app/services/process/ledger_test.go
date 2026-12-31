@@ -33,7 +33,7 @@ func TestAttemptProcessIsQualifiedRetainedState(t *testing.T) {
 // The facts an attempt reports are its retained state, read as is.
 func TestAttemptProcessRetainedFacts(t *testing.T) {
 	done := make(chan struct{})
-	result := &TerminalResult{Intent: processdomain.Intent{Seal: Seal{Write: true}}, Observation: Observation{GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified}}
+	result := &processdomain.Completion{Intent: processdomain.Intent{Seal: processdomain.Seal{Write: true}}, Observation: processdomain.Observation{GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified}}
 	got := staged{Result: result, Publication: "durable", CollectionDone: done, CancelUnknown: true, CollectionErr: errors.New("lost")}.Attempt().Process()
 	if !got.Result || got.Service || !got.Published || !got.Unknown {
 		t.Fatal("facts misread", got)

@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -59,7 +58,7 @@ func TestConnectorSupervisedResultUnknownCannotRetire(t *testing.T) {
 			awaitProcessCollectionDone(t, collectionDone)
 			published := publisher.publishes
 			child.supervisor, child.completionErr, publisher.err = processdomain.SupervisorExited, nil, nil
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("fresh read erased an unknown original result")
 			}
 			if s.Commands().DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
@@ -74,8 +73,8 @@ func TestConnectorSupervisedResultColdReadPreservesCleanupAndCurrentAuthority(t 
 	store.value.Observation.Supervisor = processdomain.SupervisorExited
 	store.value.Observation.GroupCleanup, store.value.Observation.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
 	out, err := readStoredFixture(s, current, physical, request)
-	if err != nil || out == nil || out.State != processct.Exited || out.Supervisor != processct.SupervisorExited ||
-		out.GroupCleanup != processct.CleanupUnverified || out.DescendantCleanup != processct.CleanupUnverified || out.StdoutBase64 != "c2F2ZWQ=" || *out.ExitCode != 7 {
+	if err != nil || out == nil || out.State != processdomain.Exited || out.Observation.Supervisor != processdomain.SupervisorExited ||
+		out.Observation.GroupCleanup != processdomain.CleanupUnverified || out.Observation.DescendantCleanup != processdomain.CleanupUnverified || string(out.Observation.Stdout) != "saved" || *out.Observation.ExitCode != 7 {
 		t.Fatal("retained result lost its independent cleanup facts", out, err)
 	}
 	connectorSlotHandle(t, s).Attachment().Guard.Close()
@@ -89,10 +88,8 @@ func TestConnectorSupervisedResultColdReadPreservesCleanupAndCurrentAuthority(t 
 
 // factsAllowState puts one answer to the rule that the service applies before it
 // answers. The wire adapter only translates, so it no longer judges the facts.
-func factsAllowState(r processct.ReadResponse) bool {
-	return processsvc.Observation{Supervisor: processdomain.SupervisorState(r.Supervisor), Root: processdomain.RootState(r.RootState), Waited: r.RootWaited,
-		ExitCode: r.ExitCode, ExitSignal: r.ExitSignal, OutputDrained: r.OutputDrained,
-		GroupCleanup: processdomain.Cleanup(r.GroupCleanup), DescendantCleanup: processdomain.Cleanup(r.DescendantCleanup)}.Consistent(processsvc.State(r.State))
+func factsAllowState(r processsvc.OutputResult) bool {
+	return r.Observation.Consistent(r.State)
 }
 
 func TestConnectorSupervisedResultWireKeepsIndependentStates(t *testing.T) {
@@ -105,21 +102,21 @@ func TestConnectorSupervisedResultWireKeepsIndependentStates(t *testing.T) {
 		value.State != "exited" || value.SupervisorState == nil || *value.SupervisorState != "exited" || value.GroupCleanup != "unverified" || value.DescendantCleanup != "unverified" {
 		t.Fatal("supervisor result crossed wire as confirmed cleanup", out)
 	}
-	read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "wire-process", processct.ReadRequest{Handle: child.Handle()})
+	read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "wire-process", processsvc.OutputCommand{Handle: child.Handle()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !factsAllowState(*read) {
 		t.Fatal("the unchanged read is refused", read)
 	}
-	for _, change := range []func(*processct.ReadResponse){
-		func(r *processct.ReadResponse) { r.Supervisor = "" },
-		func(r *processct.ReadResponse) { r.Supervisor = processct.SupervisorUnknown },
-		func(r *processct.ReadResponse) { r.Supervisor = processct.SupervisorRunning },
-		func(r *processct.ReadResponse) { r.OutputDrained = false },
-		func(r *processct.ReadResponse) { r.State = processct.Terminal },
-		func(r *processct.ReadResponse) {
-			r.GroupCleanup, r.DescendantCleanup = processct.CleanupConfirmed, processct.CleanupConfirmed
+	for _, change := range []func(*processsvc.OutputResult){
+		func(r *processsvc.OutputResult) { r.Observation.Supervisor = "" },
+		func(r *processsvc.OutputResult) { r.Observation.Supervisor = processdomain.SupervisorUnknown },
+		func(r *processsvc.OutputResult) { r.Observation.Supervisor = processdomain.SupervisorRunning },
+		func(r *processsvc.OutputResult) { r.Observation.OutputDrained = false },
+		func(r *processsvc.OutputResult) { r.State = processdomain.Terminal },
+		func(r *processsvc.OutputResult) {
+			r.Observation.GroupCleanup, r.Observation.DescendantCleanup = processdomain.CleanupConfirmed, processdomain.CleanupConfirmed
 		},
 	} {
 		bad := *read
@@ -145,26 +142,26 @@ func TestConnectorSupervisedProgressStillRejectsContradictions(t *testing.T) {
 	s, _, child, _ := processWireFixture(t)
 	processWireStarted(t, s)
 	child.terminal, child.supervisor = true, processdomain.SupervisorRunning
-	read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "wire-process", processct.ReadRequest{Handle: child.Handle()})
+	read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "wire-process", processsvc.OutputCommand{Handle: child.Handle()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !factsAllowState(*read) {
 		t.Fatal("the unchanged read is refused", read)
 	}
-	for _, change := range []func(*processct.ReadResponse){
-		func(r *processct.ReadResponse) { r.Supervisor = "" },
-		func(r *processct.ReadResponse) { r.Supervisor = processct.SupervisorUnknown },
-		func(r *processct.ReadResponse) { r.Supervisor = processct.SupervisorExited },
-		func(r *processct.ReadResponse) { r.RootWaited = false },
-		func(r *processct.ReadResponse) { r.ExitCode = nil },
-		func(r *processct.ReadResponse) { r.ExitSignal = 9 },
-		func(r *processct.ReadResponse) { r.GroupCleanup = processct.CleanupPending },
-		func(r *processct.ReadResponse) { r.DescendantCleanup = processct.CleanupPending },
-		func(r *processct.ReadResponse) {
-			r.RootState = processct.RootRunning
-			r.RootWaited = false
-			r.ExitCode = nil
+	for _, change := range []func(*processsvc.OutputResult){
+		func(r *processsvc.OutputResult) { r.Observation.Supervisor = "" },
+		func(r *processsvc.OutputResult) { r.Observation.Supervisor = processdomain.SupervisorUnknown },
+		func(r *processsvc.OutputResult) { r.Observation.Supervisor = processdomain.SupervisorExited },
+		func(r *processsvc.OutputResult) { r.Observation.Waited = false },
+		func(r *processsvc.OutputResult) { r.Observation.ExitCode = nil },
+		func(r *processsvc.OutputResult) { r.Observation.ExitSignal = 9 },
+		func(r *processsvc.OutputResult) { r.Observation.GroupCleanup = processdomain.CleanupPending },
+		func(r *processsvc.OutputResult) { r.Observation.DescendantCleanup = processdomain.CleanupPending },
+		func(r *processsvc.OutputResult) {
+			r.Observation.Root = processdomain.RootRunning
+			r.Observation.Waited = false
+			r.Observation.ExitCode = nil
 		},
 	} {
 		bad := *read
@@ -175,7 +172,7 @@ func TestConnectorSupervisedProgressStillRejectsContradictions(t *testing.T) {
 	}
 	for _, drained := range []bool{false, true} {
 		progress := *read
-		progress.OutputDrained = drained
+		progress.Observation.OutputDrained = drained
 		out, err := processReadWire(connectorSlotHandle(t, s), processWireRead(t, s), &progress)
 		if err != nil || out == nil || out.State != "running" || out.OutputDrained != drained {
 			t.Fatal("drain progress did not survive the original supervisor wait", out, err)
@@ -201,14 +198,14 @@ func TestConnectorSupervisedConfirmedGroupAllowsCurrentDrain(t *testing.T) {
 }
 
 // contradictoryFacts are ends that no process has. Each is made of a sound one.
-var contradictoryFacts = map[string]func(*processsvc.Observation){
-	"exited root nobody waited for": func(o *processsvc.Observation) { o.Waited = false },
-	"exited supervisor, open output": func(o *processsvc.Observation) {
+var contradictoryFacts = map[string]func(*processdomain.Observation){
+	"exited root nobody waited for": func(o *processdomain.Observation) { o.Waited = false },
+	"exited supervisor, open output": func(o *processdomain.Observation) {
 		o.Supervisor, o.OutputDrained = processdomain.SupervisorExited, false
 	},
-	"code and signal":            func(o *processsvc.Observation) { o.ExitSignal = 1 },
-	"exited root, cleanup to do": func(o *processsvc.Observation) { o.GroupCleanup = processdomain.CleanupPending },
-	"running root with an end":   func(o *processsvc.Observation) { o.Root = processdomain.RootRunning },
+	"code and signal":            func(o *processdomain.Observation) { o.ExitSignal = 1 },
+	"exited root, cleanup to do": func(o *processdomain.Observation) { o.GroupCleanup = processdomain.CleanupPending },
+	"running root with an end":   func(o *processdomain.Observation) { o.Root = processdomain.RootRunning },
 }
 
 func TestConnectorProcessReadAnswersContradictoryFactsAsUnknown(t *testing.T) {
@@ -222,7 +219,7 @@ func TestConnectorProcessReadAnswersContradictoryFactsAsUnknown(t *testing.T) {
 				t.Fatal(err)
 			}
 			change(sound)
-			child.paged = func(client.Window) (*processsvc.Observation, error) { return sound, nil }
+			child.paged = func(client.Window) (*processdomain.Observation, error) { return sound, nil }
 			out := connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s))
 			if out.Status != "unknown" || len(out.Data) != 0 && string(out.Data) != "null" {
 				t.Fatal(out.Status, string(out.Data))
@@ -232,8 +229,8 @@ func TestConnectorProcessReadAnswersContradictoryFactsAsUnknown(t *testing.T) {
 			s, store, physical, current, request := storedProcessFixture(t)
 			change(&store.value.Observation)
 			out, err := readStoredFixture(s, current, physical, request)
-			var refused *processct.Failure
-			if out != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_OUTCOME_UNKNOWN" || refused.Outcome != "outcome_unknown" {
+			var refused *processdomain.Failure
+			if out != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_OUTCOME_UNKNOWN" || !refused.Unknown {
 				t.Fatal(out, err)
 			}
 		})

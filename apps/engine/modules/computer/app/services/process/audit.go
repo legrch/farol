@@ -32,11 +32,11 @@ func (c *Connector) Audit(query AuditQuery) (*AuditResult, error) {
 
 // published is the operation's acknowledged original result and attempt, and
 // what stands for its output once that was released.
-func (c *Connector) published(query AuditQuery) (*TerminalResult, *Attempt, *released) {
+func (c *Connector) published(query AuditQuery) (*processdomain.Completion, *Attempt, *released) {
 	if c == nil || c.d.Ledger == nil || !c.valid(query.OperationID) || !c.valid(query.BuildID) || !c.valid(query.RuntimeID) {
 		return nil, nil, nil
 	}
-	var result *TerminalResult
+	var result *processdomain.Completion
 	var p *Attempt
 	var kept *released
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {

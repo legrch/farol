@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Without its journal a connector refuses as one without a ledger does, and a
@@ -18,14 +20,14 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.d.Observe = func(Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
+	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
 	h.d.Journal = nil
 	c := NewConnector(h.d)
 	if c.ready() {
 		t.Fatal("ready without a journal")
 	}
 	request := OutputCommand{Handle: "h"}
-	selected := func(context.Context, Execution) (client.Prepared, client.ObservationWorkspace, error) {
+	selected := func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	}
 	p := staged{CollectionDone: make(chan struct{})}.Attempt()

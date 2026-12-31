@@ -38,7 +38,7 @@ func (on Slotted) lease(ctx context.Context) (*readLease, error) {
 // guard through the lease's existing owner; a second nested host guard would
 // deadlock.
 type readLease struct {
-	Execution
+	capability.Execution
 	scope ConnectorReadScope
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -117,7 +118,9 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		return nil, err
 	}
 	if full {
-		owner, ok := on.slot.(interface{ Background(Execution) Execution })
+		owner, ok := on.slot.(interface {
+			Background(capability.Execution) capability.Execution
+		})
 		if ok {
 			service.background = owner.Background(lease)
 		}
@@ -184,14 +187,6 @@ type starter struct {
 
 func (on Slotted) ForStart(choose Selection) starter {
 	return starter{on: on, choose: choose}
-}
-
-// Dispatched is the start's acknowledgement; an absent result has none.
-func (r *StartResult) Dispatched() *DispatchResult {
-	if r == nil {
-		return nil
-	}
-	return r.Response
 }
 
 // Preparation classifies a refused preparation. It never discloses an

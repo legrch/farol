@@ -30,15 +30,6 @@ func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*Dispa
 		s.gate.Unlock()
 		return nil, fail("PROCESS_NOT_PREPARED", false)
 	}
-	if s.preparer != nil {
-		selected, ok := s.prepared.(client.Selected)
-		if !ok || s.invocation == nil || selected.Seal() != s.intent.Seal || !scopeMatchesSeal(s.scope, selected.Seal()) || !s.invocation.Same(selected.Invocation()) {
-			s.refusal = fail("PROCESS_PREPARATION_UNKNOWN", true)
-			err := s.refusal
-			s.gate.Unlock()
-			return nil, err
-		}
-	}
 	if s.started {
 		child, handle, uncertain := s.child, s.handle, s.uncertain
 		s.gate.Unlock()

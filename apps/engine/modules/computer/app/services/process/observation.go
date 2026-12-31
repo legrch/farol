@@ -4,9 +4,9 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-var _ ConnectorObservationAuthority = (*readLease)(nil)
+var _ connectorObservationAuthority = (*readLease)(nil)
 
-// observed maps one engine read as the process contract does. Facts that do not
+// observed maps one engine read to its answer. Facts that do not
 // allow the state they are answered with are an unknown outcome.
 func observed(out *OutputResult, err error) (*ReadResult, error) {
 	if err != nil {

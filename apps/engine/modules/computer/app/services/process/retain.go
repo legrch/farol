@@ -122,7 +122,7 @@ func (c *Connector) collect(p *Attempt, service *Service, operation string) {
 }
 
 // capture returns the original child's complete result only on success.
-func (s *Service) capture(ctx context.Context) (*TerminalResult, error) {
+func (s *Service) capture(ctx context.Context) (*processdomain.Completion, error) {
 	out, err := s.captureOwnedTerminal(ctx, captureOwnedTerminalCommand{})
 	if err != nil {
 		return nil, err

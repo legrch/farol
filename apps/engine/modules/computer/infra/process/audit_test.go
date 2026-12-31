@@ -87,7 +87,7 @@ func TestProductionAuditFilterSyntheticCorpus(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := []byte(test.value)
-			result := processsvc.ProjectAudit(processsvc.AuditInput{Stdout: data, OutputDrained: true, StdoutNext: uint64(len(data)), StdoutBytes: uint64(len(data))}, filter, connectorinfra.AuditCodec{}).Stdout
+			result := processsvc.ProjectAuditWithCommand(processsvc.AuditInput{Stdout: data, OutputDrained: true, StdoutNext: uint64(len(data)), StdoutBytes: uint64(len(data))}, processsvc.ProjectAuditCommand("", filter), filter, connectorinfra.AuditCodec{}).Stdout
 			if result.State != test.state || result.Text != test.want {
 				t.Fatalf("unexpected projection: %#v", result)
 			}

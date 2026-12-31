@@ -7,14 +7,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Selection is a trusted, already qualified producer for one Start. It
 // consumes the SAME admitted lease, may inspect native inputs and must not
 // reserve, spawn or signal. It returns a fixed physical workspace observer,
 // never a body-selected lookup.
-type Selection func(context.Context, Execution) (client.Prepared, client.ObservationWorkspace, error)
+type Selection func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error)
 
 // ConnectorDependencies are the ports of the connector process operations.
 // Without the Ledger, the Journal, Claim, Clock, Timers, Gate or Valid every
@@ -32,7 +32,7 @@ type ConnectorDependencies struct {
 	Journal repo.ProcessJournal
 	// Observe selects the fixed physical workspace observer of an original
 	// seal, for a cold read.
-	Observe func(Seal) (client.ObservationWorkspace, error)
+	Observe func(processdomain.Seal) (client.ObservationWorkspace, error)
 	Clock   port.Clock
 	Timers  client.Timers
 	// Gate returns a new, unshared Gate for one engine.
@@ -85,15 +85,3 @@ func (c *Connector) slot(slot capability.Slot) bool {
 }
 
 func (c *Connector) valid(id string) bool { return c != nil && c.d.Valid != nil && c.d.Valid(id) }
-
-// SelectShell answers a producer's refusals in the terms of this service, which
-// refusal gives. Without a producer there is none.
-func SelectShell(selectLaunch capability.ShellSelection, refusal func(error) error) capability.ShellSelection {
-	if selectLaunch == nil {
-		return nil
-	}
-	return func(ctx context.Context, lease capability.Execution, in process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
-		prepared, workspace, err := selectLaunch(ctx, lease, in)
-		return prepared, workspace, refusal(err)
-	}
-}

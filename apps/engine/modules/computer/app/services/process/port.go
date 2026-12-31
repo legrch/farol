@@ -8,29 +8,7 @@
 // so the engine's verbs differ from the Connector's.
 package process
 
-import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-)
-
-// The launch types live in the launch ports and the domain; these names stay for
-// the process owners and the content-pinned producers that use them.
-type (
-	Execution    = capability.Execution
-	Seal         = processdomain.Seal
-	Observation  = processdomain.Observation
-	CancelStatus = processdomain.CancelStatus
-	Invocation   = processdomain.Invocation
-	policyBound  = client.PolicyBound
-)
-
 type Gate interface {
 	Lock()
 	Unlock()
 }
-
-// The reservation of a launch belongs to the journal port, which the repository
-// that publishes it shares.
-type Reservation = repo.ProcessReservation

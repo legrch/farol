@@ -26,7 +26,6 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -1236,7 +1235,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		t.Fatal(err)
 	}
 	var selections atomic.Int32
-	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 		selections.Add(1)
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
@@ -1584,7 +1583,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	host := []string{
@@ -2012,7 +2011,7 @@ func TestComputerConnectorRouteRefusalsKeepTheirCodes(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	got := routeRefusals("host", s.Methods())
@@ -2068,7 +2067,7 @@ func TestConnectorVerificationWithoutFoldersUnderFullCommands(t *testing.T) {
 				t.Fatal(err)
 			}
 			if shell {
-				s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+				s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 					t.Fatal("discovery requested a shell")
 					return nil, nil, errors.New("unexpected shell")
 				}

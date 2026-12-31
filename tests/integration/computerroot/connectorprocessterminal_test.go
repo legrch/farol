@@ -20,7 +20,6 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 )
 
@@ -29,7 +28,7 @@ import (
 type connectorProcessPublisherDouble struct {
 	*connectorProcessJournalDouble
 	s         *computerConnector
-	result    *processsvc.TerminalResult
+	result    *processdomain.Completion
 	publishes int
 	after     func()
 	err       error
@@ -42,7 +41,7 @@ type processState struct {
 	Service, Released bool
 	Publication       string
 	CollectionErr     error
-	Result            *processsvc.TerminalResult
+	Result            *processdomain.Completion
 }
 
 // completeProcess signals the original child and waits for its single collector.
@@ -69,7 +68,7 @@ func processSnapshot(s *computerConnector, operation string) (*settingsMutationO
 	return record, processState{Service: facts.Service, Released: facts.Released, Publication: p.Publication(), CollectionErr: p.CollectionErr(), Result: p.Result()}
 }
 
-func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Context, result processsvc.TerminalResult) (string, error) {
+func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Context, result processdomain.Completion) (string, error) {
 	if !ledgerGateFree(p.s) {
 		return "", errors.New("publication under ledger gate")
 	}
@@ -90,7 +89,7 @@ func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Conte
 
 // LoadProcessTerminal reads back what was published, the lost acknowledgement
 // of it included, for the identity it was published under alone.
-func (p *connectorProcessPublisherDouble) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*processsvc.TerminalResult, error) {
+func (p *connectorProcessPublisherDouble) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*processdomain.Completion, error) {
 	if p.result == nil || id != publishedIdentity(p.result) {
 		return nil, nil
 	}
@@ -98,7 +97,7 @@ func (p *connectorProcessPublisherDouble) LoadProcessTerminal(_ context.Context,
 	return &copy, nil
 }
 
-func publishedIdentity(result *processsvc.TerminalResult) mutation.Identity {
+func publishedIdentity(result *processdomain.Completion) mutation.Identity {
 	return mutation.Identity{Scope: mutation.ScopeConnector, OperationID: result.Intent.OperationID,
 		OwnerID: result.Scope.OwnerID, ProfileID: result.Scope.Host.ProfileID, ComputerID: result.Scope.ComputerID}
 }
@@ -109,7 +108,7 @@ func (p *connectorProcessPublisherDouble) LoadProcessOutput(ctx context.Context,
 }
 
 // output cuts the chunks out of a loaded result published with this digest.
-func (p *connectorProcessPublisherDouble) output(result *processsvc.TerminalResult, err error, publication string, chunks []processdomain.OutputChunk) ([][]byte, error) {
+func (p *connectorProcessPublisherDouble) output(result *processdomain.Completion, err error, publication string, chunks []processdomain.OutputChunk) ([][]byte, error) {
 	if err != nil || result == nil || publication != p.digest {
 		return nil, errors.Join(err, errors.New("no such output"))
 	}
@@ -199,7 +198,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 				if snapshot.Publication != publisher.digest || publisher.publishes != 1 || native.reads != 1 {
 					t.Fatal("connector withdrawal interrupted owned retention")
 				}
-				if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil || native.reads != 1 {
+				if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil || native.reads != 1 {
 					t.Fatal("withdrawn read disclosed retained output", err)
 				}
 				return
@@ -208,7 +207,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 				t.Fatal("lost publication settled or original memory result lost", snapshot.CollectionErr)
 			}
 			publisher.err, publisher.after, publisher.digest = nil, nil, strings.Repeat("a", 64)
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil || publisher.publishes != 1 {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil || publisher.publishes != 1 {
 				t.Fatal("later valid-looking bytes retried publication", err)
 			}
 			if s.mutations().freezeForRetirement() == nil {
@@ -224,11 +223,11 @@ type connectorProcessStoreDouble struct {
 	*connectorProcessPublisherDouble
 	fault  error
 	gone   bool
-	change func(*processsvc.TerminalResult)
+	change func(*processdomain.Completion)
 	loads  int
 }
 
-func (d *connectorProcessStoreDouble) LoadProcessTerminal(ctx context.Context, id mutation.Identity) (*processsvc.TerminalResult, error) {
+func (d *connectorProcessStoreDouble) LoadProcessTerminal(ctx context.Context, id mutation.Identity) (*processdomain.Completion, error) {
 	d.loads++
 	if d.fault != nil || d.gone {
 		return nil, d.fault
@@ -290,8 +289,8 @@ func TestConnectorProcessReleasesPublishedOutput(t *testing.T) {
 	if err != nil || start == nil {
 		t.Fatal("process did not start", err)
 	}
-	read := func() (*processct.ReadResponse, error) {
-		return s.observeProcess(ctx, connectorSlotHandle(t, s), "released", processct.ReadRequest{Handle: start.Handle})
+	read := func() (*processsvc.OutputResult, error) {
+		return s.observeProcess(ctx, connectorSlotHandle(t, s), "released", processsvc.OutputCommand{Handle: start.Handle})
 	}
 	child.terminal = true
 	before, err := read()
@@ -314,12 +313,12 @@ func TestConnectorProcessReleasesPublishedOutput(t *testing.T) {
 	if end := string(processEndBytes(t, s, "released", build, runtime)); !strings.Contains(end, `"text":"alpha-out"`) || !strings.Contains(end, `"text":"alpha-err"`) || !strings.Contains(end, `"text":"git status"`) || !strings.Contains(end, `"exitCode":7`) {
 		t.Fatal("audit details lost", end)
 	}
-	var refused *processct.Failure
+	var refused *processdomain.Failure
 	if out, err := s.cancelProcess(ctx, connectorSlotHandle(t, s), "released-cancel", "released", start.Handle); out != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_ALREADY_EXITED" {
 		t.Fatal("cancel of an exited command", out, err)
 	}
 	loads := store.loads
-	for name, request := range map[string]processct.ReadRequest{
+	for name, request := range map[string]processsvc.OutputCommand{
 		"PROCESS_HANDLE_MISMATCH": {Handle: "another-child"},
 		"PROCESS_INPUT_INVALID":   {Handle: start.Handle, StdoutOffset: 100},
 	} {
@@ -331,10 +330,10 @@ func TestConnectorProcessReleasesPublishedOutput(t *testing.T) {
 		"unreadable": func() { store.fault = errors.New("controlled unreadable store") },
 		"missing":    func() { store.gone = true },
 		"other output": func() {
-			store.change = func(r *processsvc.TerminalResult) { r.Observation.Stdout[0] = 'A' }
+			store.change = func(r *processdomain.Completion) { r.Observation.Stdout[0] = 'A' }
 		},
 		"no output": func() {
-			store.change = func(r *processsvc.TerminalResult) {
+			store.change = func(r *processdomain.Completion) {
 				r.Observation.Stdout, r.Observation.StdoutBytes, r.Observation.StdoutNext = nil, 0, 0
 			}
 		},
@@ -374,14 +373,14 @@ type connectorProcessRealStore struct {
 	journal *connectorProcessJournalDouble
 }
 
-func (s connectorProcessRealStore) ConnectorProcessReservation(scope processdomain.ConnectorScope) (processsvc.Reservation, error) {
+func (s connectorProcessRealStore) ConnectorProcessReservation(scope processdomain.ConnectorScope) (repo.ProcessReservation, error) {
 	inner, err := s.Repository.ConnectorProcessReservation(scope)
 	s.journal.scope = scope
 	return connectorProcessRealReservation{inner, s.journal}, err
 }
 
 type connectorProcessRealReservation struct {
-	inner   processsvc.Reservation
+	inner   repo.ProcessReservation
 	journal *connectorProcessJournalDouble
 }
 
@@ -459,14 +458,14 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 	// filter sees the smaller one.
 	stdout, stderr := numbered("alpha", 150_000), numbered("omega", 60_000)
 	child.terminal = true
-	child.paged = func(window client.Window) (*processsvc.Observation, error) {
+	child.paged = func(window client.Window) (*processdomain.Observation, error) {
 		page := func(data []byte, from uint64) ([]byte, uint64) {
 			from = min(from, uint64(len(data)))
 			to := min(from+processdomain.WindowBytes, uint64(len(data)))
 			return bytes.Clone(data[from:to]), to
 		}
 		code := 7
-		out := &processsvc.Observation{Handle: child.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &code,
+		out := &processdomain.Observation{Handle: child.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &code,
 			GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
 			StdoutOffset: window.StdoutOffset, StderrOffset: window.StderrOffset, StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr))}
 		out.Stdout, out.StdoutNext = page(stdout, window.StdoutOffset)
@@ -482,11 +481,17 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
 	slot := connectorSlotHandle(t, s)
-	read := func(out, errs uint64) (*processct.ReadResponse, error) {
-		return s.observeProcess(ctx, slot, "journaled", processct.ReadRequest{Handle: start.Handle, StdoutOffset: out, StderrOffset: errs})
+	read := func(out, errs uint64) (*processsvc.OutputResult, error) {
+		window, err := s.observeProcess(ctx, slot, "journaled", processsvc.OutputCommand{Handle: start.Handle, StdoutOffset: out, StderrOffset: errs})
+		if window != nil {
+			// The wire spells an empty stream and an absent one alike.
+			window.Observation.Stdout = append([]byte(nil), window.Observation.Stdout...)
+			window.Observation.Stderr = append([]byte(nil), window.Observation.Stderr...)
+		}
+		return window, err
 	}
 	offsets := [][2]uint64{{0, 0}, {1, 1}, {32_767, 32_767}, {32_768, 32_768}, {65_535, 59_999}, {65_536, 32_767}, {100_000, 60_000}, {149_999, 0}, {150_000, 60_000}}
-	before := make([]*processct.ReadResponse, len(offsets))
+	before := make([]*processsvc.OutputResult, len(offsets))
 	for i, at := range offsets {
 		if before[i], err = read(at[0], at[1]); err != nil {
 			t.Fatal("read before release", at, err)
@@ -551,7 +556,7 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 	for _, at := range offsets {
 		after, err := read(at[0], at[1])
 		needed := at[0] < 150_000 && at[0]+processdomain.WindowBytes > 131_072
-		var refused *processct.Failure
+		var refused *processdomain.Failure
 		if needed && (after != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_OUTCOME_UNKNOWN") {
 			t.Fatal("a damaged chunk answered", at, err)
 		}

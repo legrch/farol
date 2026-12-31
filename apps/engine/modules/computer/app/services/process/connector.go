@@ -6,7 +6,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -22,7 +24,7 @@ type ConnectorReadScope struct {
 	ComputerGeneration  uint64
 }
 
-// ConnectorObservationAuthority must bind this immutable scope to its existing
+// connectorObservationAuthority must bind this immutable scope to its existing
 // READ lease and current connector owner. WithSnapshot serializes the existing
 // Computer/admission/connector owners and refuses stale host/settings generations,
 // withdrawn or uncertain shared state, including a denial after inspect. Root
@@ -32,8 +34,8 @@ type ConnectorReadScope struct {
 // ConnectorScope, Binding and Deadline are immutable, synchronous, no-IO value
 // observations. In particular, profile/host liveness is enforced by the existing
 // connector owner INSIDE WithSnapshot, not inferred from ConnectorScope equality.
-type ConnectorObservationAuthority interface {
-	ObservationAuthority
+type connectorObservationAuthority interface {
+	observationAuthority
 	ConnectorScope() ConnectorReadScope
 }
 
@@ -45,7 +47,7 @@ func validConnectorReadScope(s ConnectorReadScope) bool {
 		digest.Valid(h.LaunchDigest) && h.ConnectorGeneration > 0 && s.ComputerGeneration <= 9007199254740991
 }
 
-func connectorLease(selected processdomain.ConnectorScope, lease Execution) (*connectorExecution, error) {
+func connectorLease(selected processdomain.ConnectorScope, lease capability.Execution) (*connectorExecution, error) {
 	if lease == nil || !validConnectorReadScope(ConnectorReadScope{ConnectionID: selected.ConnectionID, Host: selected.Host, OwnerID: selected.OwnerID, ComputerID: selected.ComputerID, ComputerGeneration: selected.ComputerGeneration}) ||
 		!identifier(selected.CallID) || len(selected.CallID) > 120 {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
@@ -60,7 +62,7 @@ func connectorLease(selected processdomain.ConnectorScope, lease Execution) (*co
 // NewForConnector captures original provenance before Dispatch. Trusted root must
 // supply the SAME scope to the existing reservation adapter and this constructor.
 // There is no setter, restore path, new journal or retrospective identity binding.
-func NewForConnector(operationID string, selected processdomain.ConnectorScope, lease Execution, prepared client.Prepared, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
+func NewForConnector(operationID string, selected processdomain.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, gate Gate, clock port.Clock) (*Service, error) {
 	bound, err := connectorLease(selected, lease)
 	if err != nil {
 		return nil, err
@@ -76,7 +78,7 @@ func NewForConnector(operationID string, selected processdomain.ConnectorScope, 
 // Bind the original Computer selection to all original execution snapshots.
 // This wrapper never admits, renews or changes the captured execution deadline.
 type connectorExecution struct {
-	Execution
+	capability.Execution
 	selected processdomain.ConnectorScope
 	binding  authority.Binding
 	deadline time.Time
@@ -108,10 +110,9 @@ func (l *connectorExecution) WithSnapshot(ctx context.Context, participant strin
 }
 
 // newConnectorObserver maps a later current READ lifetime onto only s's retained
-// connector child. It accepts no original identity; services built by the ordinary
-// constructors lack provenance and cannot acquire it here. Task/Chat Observer
-// continues to require the complete original binding and invocation admission.
-func (s *Service) newConnectorObserver(current ConnectorObservationAuthority, workspace client.ObservationWorkspace) (*Observer, error) {
+// connector child. It accepts no original identity; a service built by the ordinary
+// constructor lacks provenance and cannot acquire it here.
+func (s *Service) newConnectorObserver(current connectorObservationAuthority, workspace client.ObservationWorkspace) (*liveObserver, error) {
 	if s == nil || s.connector == nil || s.clock == nil || current == nil || workspace == nil && !s.intent.Seal.Full {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -138,13 +139,13 @@ func (s *Service) newConnectorObserver(current ConnectorObservationAuthority, wo
 		!now.Before(deadline) || deadline.After(now.Add(authority.OrdinaryExecutionLifetime)) {
 		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	}
-	return &Observer{service: s, current: current, workspace: workspace, binding: binding, deadline: deadline, connector: &selected}, nil
+	return &liveObserver{service: s, current: current, workspace: workspace, binding: binding, deadline: deadline, connector: &selected}, nil
 }
 
 // ObserveOver observes the physical workspace of one original seal through the
 // native observer open builds over that workspace's identity.
-func ObserveOver[W client.ObservationWorkspace](open func(client.ObservedWorkspace) (W, error)) func(Seal) (client.ObservationWorkspace, error) {
-	return func(seal Seal) (client.ObservationWorkspace, error) {
+func ObserveOver[W client.ObservationWorkspace](open func(client.ObservedWorkspace) (W, error)) func(processdomain.Seal) (client.ObservationWorkspace, error) {
+	return func(seal processdomain.Seal) (client.ObservationWorkspace, error) {
 		return open(client.ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
 	}
 }

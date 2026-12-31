@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -89,7 +90,7 @@ func (r *reservation) Reserve(_ context.Context, intent processdomain.Intent) (*
 
 type prepared struct {
 	e        *execution
-	seal     Seal
+	seal     processdomain.Seal
 	child    *child
 	calls    int
 	err      error
@@ -100,7 +101,7 @@ type prepared struct {
 // MatchesPolicy finds the policy of every snapshot unchanged.
 func (*prepared) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
-func (p *prepared) Seal() Seal { return p.seal }
+func (p *prepared) Seal() processdomain.Seal { return p.seal }
 
 func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
 	if p.e.inCallback {
@@ -123,11 +124,11 @@ func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, err
 type child struct {
 	handle                 string
 	e                      *execution
-	observation            Observation
+	observation            processdomain.Observation
 	reads, cancels         int
 	afterRead              func()
 	readError, cancelError error
-	cancelStatus           CancelStatus
+	cancelStatus           processdomain.CancelStatus
 }
 
 func (c *child) Handle() string {
@@ -137,7 +138,7 @@ func (c *child) Handle() string {
 	return "owned-child"
 }
 
-func (c *child) Read(_ context.Context, w client.Window) (*Observation, error) {
+func (c *child) Read(_ context.Context, w client.Window) (*processdomain.Observation, error) {
 	if c.e.inCallback {
 		panic("native read under authority gate")
 	}
@@ -173,8 +174,8 @@ func setup(t *testing.T) (*Service, *clock, *execution, *reservation, *prepared)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
 	e := &execution{binding: binding, deadline: now.Add(15 * time.Second), p: participant, a: approval}
 	r := &reservation{e: e, status: repo.Reserved}
-	p := &prepared{e: e, seal: Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}}
-	p.child = &child{e: e, cancelStatus: processdomain.CancelStatusRequested, observation: Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}}
+	p := &prepared{e: e, seal: processdomain.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}}
+	p.child = &child{e: e, cancelStatus: processdomain.CancelStatusRequested, observation: processdomain.Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}}
 	service, err := New("operation", e, p, r, &sync.Mutex{}, c)
 	if err != nil {
 		t.Fatal(err)
@@ -223,4 +224,16 @@ func (p *policyPrepared) MatchesPolicy(snapshot port.AccessSnapshot) bool {
 	}
 	p.checks++
 	return p.matches
+}
+
+type storedDouble struct {
+	journalDouble
+	result *processdomain.Completion
+	err    error
+	loads  []mutation.Identity
+}
+
+func (s *storedDouble) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*processdomain.Completion, error) {
+	s.loads = append(s.loads, id)
+	return s.result, s.err
 }

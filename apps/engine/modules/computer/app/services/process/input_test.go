@@ -32,7 +32,7 @@ func liveFull(t *testing.T) (*connectorHarness, *Attempt, *pipeDouble) {
 	h := newConnectorHarness(t)
 	f := h.owned
 	fullGrant(f.lease.execution)
-	f.launch.seal = Seal{Digest: f.launch.seal.Digest, Full: true, Write: true, Cwd: "/outside"}
+	f.launch.seal = processdomain.Seal{Digest: f.launch.seal.Digest, Full: true, Write: true, Cwd: "/outside"}
 	f.s.intent.Seal = f.launch.seal
 	pipe := &pipeDouble{ownedCompletionDouble: f.child}
 	f.launch.child = pipe
@@ -76,7 +76,7 @@ func TestDrainWaitsForFinalInputDispositionAndKeepsOutput(t *testing.T) {
 		h.d.Journal = publisher
 		h.c = NewConnector(h.d)
 		entered, ack, stopped := make(chan struct{}), make(chan struct{}), make(chan struct{})
-		pipe.mutate = func(_ int, o *Observation) { o.Supervisor = processdomain.SupervisorExited }
+		pipe.mutate = func(_ int, o *processdomain.Observation) { o.Supervisor = processdomain.SupervisorExited }
 		pipe.stdout = []byte("kept")
 		p.auditOnce = nil
 		pipe.delay = func() { close(entered); <-ack }

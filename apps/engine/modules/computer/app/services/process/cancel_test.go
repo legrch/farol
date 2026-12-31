@@ -55,7 +55,7 @@ func TestCancelRefusalsConsumeNoControl(t *testing.T) {
 
 func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
 	h, p, cmd := cancelFixture(t)
-	result := TerminalResult{Scope: connectorScopeDouble(), Intent: processdomain.Intent{OperationID: "operation"}}
+	result := processdomain.Completion{Scope: connectorScopeDouble(), Intent: processdomain.Intent{OperationID: "operation"}}
 	editAttempt(p, func(f *staged) { f.Result, f.Publication = &result, "digest" })
 	if f := failureOf(t, func() error { _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.claims) != 0 {
 		t.Fatal("an invalid retained result was controlled", f)

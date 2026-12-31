@@ -9,16 +9,16 @@ import (
 // Facts that do not allow the state keep the refusal the caller always had.
 func TestObservedRefusesFactsThatContradictTheState(t *testing.T) {
 	code := 0
-	running := Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}
+	running := processdomain.Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}
 	waited := running
 	waited.Waited = true
-	ended := Observation{Supervisor: processdomain.SupervisorExited, Root: processdomain.RootExited, Waited: true, ExitCode: &code, OutputDrained: true,
+	ended := processdomain.Observation{Supervisor: processdomain.SupervisorExited, Root: processdomain.RootExited, Waited: true, ExitCode: &code, OutputDrained: true,
 		GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified}
 	for name, out := range map[string]OutputResult{
 		"waited while running":         {State: processdomain.Running, Observation: waited},
-		"terminal while running":       {State: Terminal, Observation: running},
+		"terminal while running":       {State: processdomain.Terminal, Observation: running},
 		"running after the end":        {State: processdomain.Running, Observation: ended},
-		"terminal without the proof":   {State: Terminal, Observation: ended},
+		"terminal without the proof":   {State: processdomain.Terminal, Observation: ended},
 		"unknown over a contradiction": {State: processdomain.Unknown, Observation: waited},
 	} {
 		result, err := observed(&out, nil)

@@ -131,14 +131,6 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	return &CancelResult{Response: out}, nil
 }
 
-// Stopped is the child's cancel acknowledgement; an absent result has none.
-func (r *CancelResult) Stopped() *StopResult {
-	if r == nil {
-		return nil
-	}
-	return r.Response
-}
-
 // current refuses with stale unless the slot's host guard is still current.
 func current(ctx context.Context, slot capability.Slot, stale error) error {
 	return slot.Current(ctx, func(current bool) error {

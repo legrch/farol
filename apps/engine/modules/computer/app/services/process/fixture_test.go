@@ -19,7 +19,7 @@ type staged struct {
 	Workspace                                   client.ObservationWorkspace
 	Capturing, PublishAttempted                 bool
 	Cancelling, CancelUnknown                   bool
-	Result                                      *TerminalResult
+	Result                                      *processdomain.Completion
 	Publication                                 string
 	PublicationDone, CancelDone, CollectionDone chan struct{}
 	CollectionErr                               error
@@ -85,7 +85,7 @@ func (f staged) write(p *Attempt) {
 
 func TestFixtureRoundTripsAttemptState(t *testing.T) {
 	done := make(chan struct{})
-	result := &TerminalResult{}
+	result := &processdomain.Completion{}
 	p := Fixture{Publication: "digest", Result: result, CollectionDone: done, CollectionErr: errors.New("x"), Cancelling: true}.Attempt()
 	if p.Publication() != "digest" || p.Result() != result || p.CollectionDone() != done || !p.cancelling || p.CollectionErr() == nil {
 		t.Fatal("fixture state lost", inspectAttempt(p))

@@ -7,7 +7,6 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -35,14 +34,14 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart
 	current := execution(in.GetExecution())
 	operation := invocation.Operation(ctx)
 	shell := s.commands().ForShell(func(ctx context.Context) error { return s.check(ctx, current) })
-	out, err := processct.ConnectorShell(shell.Shell(ctx, service.ShellCommand{
+	out, err := shell.Shell(ctx, service.ShellCommand{
 		OperationID: operation, CallID: in.GetCallId(), Input: request, Full: in.GetAccess() == "full",
-	}))
+	})
 	if err != nil {
 		return nil, err
 	}
-	if out == nil || out.OperationID != operation || !envelope.ValidID(out.Handle) {
+	if out == nil || out.Response == nil || out.Response.OperationID != operation || !envelope.ValidID(out.Response.Handle) {
 		return nil, unknown()
 	}
-	return &computerv1.ConnectorProcessStarted{Execution: executionMessage(s.slot.Execution()), CallId: in.GetCallId(), OperationId: operation, Handle: out.Handle}, nil
+	return &computerv1.ConnectorProcessStarted{Execution: executionMessage(s.slot.Execution()), CallId: in.GetCallId(), OperationId: operation, Handle: out.Response.Handle}, nil
 }

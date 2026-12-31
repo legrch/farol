@@ -2,7 +2,9 @@ package process
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -14,19 +16,12 @@ func fail(code string, unknown bool) error {
 	return &processdomain.Failure{Code: code, Unknown: unknown}
 }
 
-type State = processdomain.State
-
-const Terminal = processdomain.Terminal
-
 type Service struct {
-	lease                                                  Execution
-	background                                             Execution
+	lease                                                  capability.Execution
+	background                                             capability.Execution
 	prepared                                               client.Prepared
-	preparer                                               client.InvocationPreparer
-	scope                                                  client.Scope
 	connector                                              *processdomain.ConnectorScope
-	invocation                                             *Invocation
-	reservations                                           Reservation
+	reservations                                           repo.ProcessReservation
 	gate                                                   Gate
 	clock                                                  port.Clock
 	intent                                                 processdomain.Intent
@@ -48,7 +43,7 @@ type Service struct {
 
 // New captures one already selected operation. Callers cannot replace its
 // lease, prepared launch, deadline, task/turn or participant on reconnect.
-func New(operationID string, lease Execution, prepared client.Prepared, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
+func New(operationID string, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, gate Gate, clock port.Clock) (*Service, error) {
 	if !identifier(operationID) || lease == nil || prepared == nil || reservations == nil || gate == nil || clock == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}

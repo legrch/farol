@@ -26,8 +26,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processcontract "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
 )
 
@@ -820,7 +820,7 @@ func (c *fencedChannel) Write(raw []byte) (int, error) {
 }
 
 // startFenced takes one command from its admission to its start.
-func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, *processcontract.StartResponse, string) {
+func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, *processsvc.DispatchResult, string) {
 	t.Helper()
 	if !fence.Supported || os.Geteuid() == 0 {
 		t.Skip("NOT RUN: needs the fence of Linux, which refuses root")
@@ -851,10 +851,8 @@ func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, *
 
 	invocation := sampleInvocation()
 	invocation.Arguments, invocation.Input = []string{"--noprofile", "--norc", "-c", script, "bash", outside}, input
-	_, err = f.route.Prepare(context.Background(), processcontract.PrepareRequest{OperationID: "operation", Invocation: invocation})
-	must(t, err)
-	f.preparer.selected.schedule = f.timers.schedule
-	started, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	f.prepareWith(t, invocation)
+	started, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 	must(t, err)
 	if host.engine.Path != image || f.reservation.calls != 1 {
 		t.Fatal("not one reserved start of the engine's image", host.engine, f.reservation.calls)
@@ -868,9 +866,9 @@ func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, *
 	return f, started, root
 }
 
-func readFenced(t *testing.T, f *watchdogFixture, handle string) *processcontract.ReadResponse {
+func readFenced(t *testing.T, f *watchdogFixture, handle string) *processsvc.OutputResult {
 	t.Helper()
-	out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: handle})
+	out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: handle})
 	must(t, err)
 	return out
 }
@@ -893,14 +891,14 @@ if echo changed 2>/dev/null > "$1"; then exit 93; fi
 printf out; printf err >&2; exit 7`, input)
 	settleFenced(t, f)
 	out := readFenced(t, f, started.Handle)
-	if out.State != processcontract.Exited || out.ExitCode == nil || *out.ExitCode != 7 || out.StdoutBase64 != "b3V0" || out.StderrBase64 != "ZXJy" ||
-		!out.RootWaited || !out.OutputDrained || out.GroupCleanup != processcontract.CleanupConfirmed || out.DescendantCleanup != processcontract.CleanupUnverified {
+	if out.State != processdomain.Exited || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 || string(out.Observation.Stdout) != "out" || string(out.Observation.Stderr) != "err" ||
+		!out.Observation.Waited || !out.Observation.OutputDrained || out.Observation.GroupCleanup != processdomain.CleanupConfirmed || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
 		t.Fatalf("%+v", out)
 	}
 	if made, err := os.ReadFile(filepath.Join(root, "made")); err != nil || !bytes.Equal(made, input) {
 		t.Fatalf("%d of %d bytes: %v", len(made), len(input), err)
 	}
-	again, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	again, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 	if err != nil || again.Handle != started.Handle || f.reservation.calls != 1 {
 		t.Fatal("a second start", again, err)
 	}
@@ -917,13 +915,13 @@ func TestWatchdogCancelsAFencedCommandForTheEngine(t *testing.T) {
 	}) {
 		t.Fatal("the command did not start")
 	}
-	if _, err := f.route.Cancel(context.Background(), processcontract.CancelRequest{Handle: started.Handle}); err != nil {
+	if _, err := f.route.Stop(context.Background(), processsvc.StopCommand{Handle: started.Handle}); err != nil {
 		t.Fatal(err)
 	}
 	settleFenced(t, f)
 	out := readFenced(t, f, started.Handle)
-	if out.ExitCode != nil || out.ExitSignal != int(syscall.SIGKILL) || !out.RootWaited || !out.OutputDrained ||
-		out.GroupCleanup != processcontract.CleanupConfirmed || out.DescendantCleanup != processcontract.CleanupUnverified {
+	if out.Observation.ExitCode != nil || out.Observation.ExitSignal != int(syscall.SIGKILL) || !out.Observation.Waited || !out.Observation.OutputDrained ||
+		out.Observation.GroupCleanup != processdomain.CleanupConfirmed || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
 		t.Fatalf("%+v", out)
 	}
 	// The command is no member of the watchdog's group on Linux: the fence's

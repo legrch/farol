@@ -47,7 +47,7 @@ func TestStoredReadRefusesAlteredJournalBytes(t *testing.T) {
 		}
 		out, err := For(c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Request: OutputCommand{Handle: "owned-child"}})
 		if !tc.altered {
-			if err != nil || string(out.Window().Observation.Stdout) != "out" || journal.loads != 1 {
+			if err != nil || string(out.Response.Observation.Stdout) != "out" || journal.loads != 1 {
 				t.Fatal(name, out, err, journal.loads)
 			}
 			continue

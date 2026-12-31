@@ -22,7 +22,6 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	repository "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -33,9 +32,9 @@ import (
 // terminal observations below are values, never observations of a real child.
 // Known Close/reopen is not app, authority, execution, external-effect, recovery
 // or power-loss proof. No engine, ordinary Dev, HOME or installed profile is used.
-func nativeTerminalValue(scope processdomain.ConnectorScope, intent processdomain.Intent, stdout, stderr []byte) processsvc.TerminalResult {
+func nativeTerminalValue(scope processdomain.ConnectorScope, intent processdomain.Intent, stdout, stderr []byte) processdomain.Completion {
 	code := 7
-	return processsvc.TerminalResult{Scope: scope, Intent: intent, Observation: processsvc.Observation{
+	return processdomain.Completion{Scope: scope, Intent: intent, Observation: processdomain.Observation{
 		Handle: "terminal-fixture", Root: processdomain.RootExited, Waited: true, ExitCode: &code,
 		GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
 		Stdout: stdout, Stderr: stderr, StdoutNext: uint64(len(stdout)), StderrNext: uint64(len(stderr)),
@@ -43,7 +42,7 @@ func nativeTerminalValue(scope processdomain.ConnectorScope, intent processdomai
 	}}
 }
 
-func nativeTerminalIdentity(v processsvc.TerminalResult) domain.Identity {
+func nativeTerminalIdentity(v processdomain.Completion) domain.Identity {
 	return domain.Identity{Scope: domain.ScopeConnector, OperationID: v.Intent.OperationID,
 		OwnerID: v.Scope.OwnerID, ProfileID: v.Scope.Host.ProfileID, ComputerID: v.Scope.ComputerID}
 }
@@ -53,7 +52,7 @@ func nativeTerminalHash(raw []byte) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func requireNativeTerminal(t *testing.T, r *repository.Repository, want processsvc.TerminalResult) {
+func requireNativeTerminal(t *testing.T, r *repository.Repository, want processdomain.Completion) {
 	t.Helper()
 	got, err := r.LoadProcessTerminal(context.Background(), nativeTerminalIdentity(want))
 	if err != nil || got == nil {
@@ -134,7 +133,7 @@ type nativeTerminalChunkDigest struct {
 
 // Independently inspect published layout and keys, without importing the private
 // codec or using it to manufacture expected output. Every record is accounted for.
-func inspectNativeTerminalRecords(t *testing.T, root repository.Root, parent string, reserved []byte, want processsvc.TerminalResult, wantChunks int) []string {
+func inspectNativeTerminalRecords(t *testing.T, root repository.Root, parent string, reserved []byte, want processdomain.Completion, wantChunks int) []string {
 	t.Helper()
 	dir := filepath.Join(root.Path, "mutations")
 	entries, err := os.ReadDir(dir)
@@ -364,7 +363,7 @@ func nativeProcessFixture(t *testing.T) (repository.Root, processdomain.Connecto
 	workspace := filepath.Join(root, "workspace")
 	intent := processdomain.Intent{OperationID: "operation",
 		Binding:  authority.Binding{Identity: authority.Identity{OwnerID: scope.OwnerID, SessionID: "session", TaskID: "execution-scope", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
-		Seal:     processsvc.Seal{Digest: strings.Repeat("b", 64), WorkspaceID: "workspace", Root: workspace, Cwd: workspace, RootIdentity: physical(workspace)},
+		Seal:     processdomain.Seal{Digest: strings.Repeat("b", 64), WorkspaceID: "workspace", Root: workspace, Cwd: workspace, RootIdentity: physical(workspace)},
 		Deadline: time.Unix(1700000000, 123456789),
 	}
 	return binding, scope, intent

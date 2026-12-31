@@ -11,7 +11,7 @@ import (
 type captureOwnedTerminalCommand struct{}
 
 // captureOwnedTerminalResult is the complete bounded result.
-type captureOwnedTerminalResult struct{ Terminal TerminalResult }
+type captureOwnedTerminalResult struct{ Terminal processdomain.Completion }
 
 // captureOwnedTerminal is INTERNAL retention of an already-owned connector
 // result, never a public read/disclosure API. Completion notification is required
@@ -34,7 +34,7 @@ func (s *Service) captureOwnedTerminal(ctx context.Context, _ captureOwnedTermin
 	if err != nil {
 		return nil, err
 	}
-	var captured *Observation
+	var captured *processdomain.Observation
 	var stdout, stderr []byte
 	w := client.Window{}
 	for page := 0; page < maximumTerminalPages; page++ {
@@ -76,7 +76,7 @@ func (s *Service) captureOwnedTerminal(ctx context.Context, _ captureOwnedTermin
 			captured.Stdout, captured.Stderr = stdout, stderr
 			captured.StdoutOffset, captured.StderrOffset = 0, 0
 			captured.StdoutNext, captured.StderrNext = uint64(len(stdout)), uint64(len(stderr))
-			result := TerminalResult{Scope: *selected.connector, Intent: selected.intent, Observation: *captured}
+			result := processdomain.Completion{Scope: *selected.connector, Intent: selected.intent, Observation: *captured}
 			if !result.Valid() {
 				return nil, s.terminalCaptureUnknown()
 			}
@@ -133,7 +133,7 @@ func (s *Service) terminalCaptureUnknown() error {
 	return fail("PROCESS_OBSERVATION_UNKNOWN", true)
 }
 
-func sameTerminalFacts(a, b Observation) bool {
+func sameTerminalFacts(a, b processdomain.Observation) bool {
 	sameCode := a.ExitCode == nil && b.ExitCode == nil || a.ExitCode != nil && b.ExitCode != nil && *a.ExitCode == *b.ExitCode
 	return a.Supervisor == b.Supervisor && a.Handle == b.Handle && a.Root == b.Root && a.Waited == b.Waited && sameCode && a.ExitSignal == b.ExitSignal &&
 		a.GroupCleanup == b.GroupCleanup && a.DescendantCleanup == b.DescendantCleanup && a.OutputDrained == b.OutputDrained &&

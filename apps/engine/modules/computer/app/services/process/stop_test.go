@@ -59,9 +59,9 @@ func TestAlreadyTerminalCancelAllowsIndependentTerminalRead(t *testing.T) {
 		t.Fatal("cancel alone supplied terminal publication", ack, err)
 	}
 	code := 0
-	p.child.observation = Observation{Handle: "owned-child", Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true}
+	p.child.observation = processdomain.Observation{Handle: "owned-child", Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true}
 	out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
-	if err != nil || out.State != Terminal || !s.terminal || s.uncertain {
+	if err != nil || out.State != processdomain.Terminal || !s.terminal || s.uncertain {
 		t.Fatal("independent terminal observation was poisoned by no-effect cancel", out, err)
 	}
 	if ack, err = s.Stop(context.Background(), StopCommand{"owned-child"}); err != nil || ack.Status != processdomain.CancelStatusAlreadyTerminal || p.child.cancels != 1 {

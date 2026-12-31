@@ -19,7 +19,7 @@ import (
 
 // Results, owners, clocks and physical roots are explicit in-memory doubles.
 // There is no Service, Child, admission, repository, native IO or process here.
-func retainedFixture(stdout, stderr []byte) (TerminalResult, *connectorReadDouble, *execution, *observedWorkspace, *clock) {
+func retainedFixture(stdout, stderr []byte) (processdomain.Completion, *connectorReadDouble, *execution, *observedWorkspace, *clock) {
 	c := &clock{now: time.UnixMilli(1900000060000)}
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	root := authority.RootIdentity{Device: "1", Inode: "2"}
@@ -29,9 +29,9 @@ func retainedFixture(stdout, stderr []byte) (TerminalResult, *connectorReadDoubl
 		a: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", RootIdentity: root, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read}, Commands: authority.NoCommands, Network: authority.NoNetwork, ExpiresAt: policy.ExpiresAt}}
 	current, read := connectorReadSelectionDouble(c, original)
 	code := 4
-	result := TerminalResult{Scope: connectorScopeDouble(),
-		Intent: processdomain.Intent{OperationID: "original-operation", Binding: binding, Deadline: c.now.Add(-time.Minute), Seal: Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code/subdir", RootIdentity: root}},
-		Observation: Observation{Handle: "retained-handle", Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
+	result := processdomain.Completion{Scope: connectorScopeDouble(),
+		Intent: processdomain.Intent{OperationID: "original-operation", Binding: binding, Deadline: c.now.Add(-time.Minute), Seal: processdomain.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code/subdir", RootIdentity: root}},
+		Observation: processdomain.Observation{Handle: "retained-handle", Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
 			Stdout: stdout, Stderr: stderr, StdoutNext: uint64(len(stdout)), StderrNext: uint64(len(stderr)), StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr)),
 			OutputLimitReached: true, CancelRequested: true, TimedOut: true, AuthorityLost: true}}
 	workspace := &observedWorkspace{value: &client.ObservedWorkspace{WorkspaceID: "code", Root: "/workspace/code", RootIdentity: root}, e: read}
@@ -58,7 +58,7 @@ func TestRetainedObserverCopiedBoundedWindows(t *testing.T) {
 				var gotOut, gotErr []byte
 				for {
 					out, err := o.Read(context.Background(), request)
-					if err != nil || out == nil || out.State != Terminal || !validObservation(&out.Observation, request.Handle, client.Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}) || !sameTerminalFacts(before.Observation, out.Observation) {
+					if err != nil || out == nil || out.State != processdomain.Terminal || !validObservation(&out.Observation, request.Handle, client.Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}) || !sameTerminalFacts(before.Observation, out.Observation) {
 						t.Fatal("invalid retained window", out, err)
 					}
 					gotOut, gotErr = append(gotOut, out.Observation.Stdout...), append(gotErr, out.Observation.Stderr...)
@@ -107,14 +107,14 @@ func TestRetainedObserverFreshLifetimeAndImmutableCopies(t *testing.T) {
 }
 
 type retainedConcurrentAuthority struct {
-	ConnectorObservationAuthority
+	connectorObservationAuthority
 	gate sync.Mutex
 }
 
 func (a *retainedConcurrentAuthority) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	a.gate.Lock()
 	defer a.gate.Unlock()
-	return a.ConnectorObservationAuthority.WithSnapshot(ctx, id, inspect)
+	return a.connectorObservationAuthority.WithSnapshot(ctx, id, inspect)
 }
 
 type retainedPhysicalValue client.ObservedWorkspace
@@ -128,7 +128,7 @@ func TestRetainedObserverConcurrentReadsNeverShareOutput(t *testing.T) {
 	result, current, _, workspace, c := retainedFixture([]byte("out"), []byte("err"))
 	// The current owner serializes its snapshots; physical observation is a
 	// separate immutable double, outside that owner gate and with no child.
-	o, err := newRetainedObserver(result, &retainedConcurrentAuthority{ConnectorObservationAuthority: current}, retainedPhysicalValue(*workspace.value), c)
+	o, err := newRetainedObserver(result, &retainedConcurrentAuthority{connectorObservationAuthority: current}, retainedPhysicalValue(*workspace.value), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestRetainedObserverRejectsInvalidConstructorWithoutObservation(t *testing.
 	for _, fault := range []string{"owner", "binding-owner", "profile", "computer", "invalid-host", "invalid-binding", "epoch", "expired", "extended", "zero-time", "zero-deadline", "nil-authority", "nil-workspace", "nil-clock", "partial", "cleanup", "missing-handle", "oversized-data", "oversized-combined", "offset", "count", "missing-exit", "root", "cwd", "physical-identity", "old-result"} {
 		t.Run(fault, func(t *testing.T) {
 			result, selected, read, workspace, c := retainedFixture([]byte("out"), []byte("err"))
-			var current ConnectorObservationAuthority = selected
+			var current connectorObservationAuthority = selected
 			var physical client.ObservationWorkspace = workspace
 			var timing port.Clock = c
 			switch fault {
@@ -304,7 +304,7 @@ func TestRetainedObserverCurrentDenialsBeforeAndDuringPhysical(t *testing.T) {
 						read.count = 2
 					case "swallowed-denial":
 						read.revoked = true
-						current.ObservationAuthority = swallowedObservation{read}
+						current.observationAuthority = swallowedObservation{read}
 					}
 				}
 				wantPhysical := 0
@@ -409,7 +409,7 @@ func TestRetainedObserverLateSnapshotNeverDiscloses(t *testing.T) {
 				if fault == "grant-expiry" {
 					read.p.Grant.ExpiresAt = c.now.Add(time.Millisecond)
 				}
-				current.ObservationAuthority = late
+				current.observationAuthority = late
 				o, err := newRetainedObserver(result, current, workspace, c)
 				if err != nil {
 					t.Fatal(err)
@@ -447,7 +447,7 @@ func TestRetainedConnectionAcrossRenewal(t *testing.T) {
 
 func TestFullRetainedTailAndAbsolutePositions(t *testing.T) {
 	result, current, e, _, clock := retainedFixture(append([]byte("abc"), bytes.Repeat([]byte("x"), windowBytes)...), nil)
-	result.Intent.Seal = Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
+	result.Intent.Seal = processdomain.Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
 	fullGrant(e)
 	result.Observation.Supervisor = processdomain.SupervisorExited
 	result.Observation.StdoutDropped = MaximumOutput + 1

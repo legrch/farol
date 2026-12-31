@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
@@ -32,11 +31,11 @@ type processWireNative struct {
 	cancels      int
 	cancelIO     func()
 	cancelErr    error
-	cancelStatus processsvc.CancelStatus
+	cancelStatus processdomain.CancelStatus
 	selection    computercapability.ShellSelection
 }
 
-func (n *processWireNative) selectShell(ctx context.Context, lease processsvc.Execution, request connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
+func (n *processWireNative) selectShell(ctx context.Context, lease computercapability.Execution, request connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 	n.requests = append(n.requests, request)
 	if n.selection != nil {
 		return n.selection(ctx, lease, request)
@@ -363,13 +362,13 @@ func TestConnectorProcessWireRepeatedHostMetadataCannotRestoreControl(t *testing
 }
 
 func TestConnectorProcessWireRejectsCrossedReadData(t *testing.T) {
-	for _, change := range []func(*processct.ReadResponse){
-		func(v *processct.ReadResponse) { v.Handle = "other" }, func(v *processct.ReadResponse) { v.StdoutNext++ }, func(v *processct.ReadResponse) { v.StdoutBase64 = "!!!!" }, func(v *processct.ReadResponse) { v.StdoutBase64 = "c2F2ZWQ=\n" }, func(v *processct.ReadResponse) { v.StdoutBytes = processsvc.MaximumOutput }, func(v *processct.ReadResponse) { v.ExitSignal = 129 },
+	for _, change := range []func(*processsvc.OutputResult){
+		func(v *processsvc.OutputResult) { v.Observation.Handle = "other" }, func(v *processsvc.OutputResult) { v.Observation.StdoutNext++ }, func(v *processsvc.OutputResult) { v.Observation.Stdout = nil }, func(v *processsvc.OutputResult) { v.Observation.Stdout = append(v.Observation.Stdout, '\n') }, func(v *processsvc.OutputResult) { v.Observation.StdoutBytes = processsvc.MaximumOutput }, func(v *processsvc.OutputResult) { v.Observation.ExitSignal = 129 },
 	} {
 		s, _, n, _ := processWireFixture(t)
 		processWireStarted(t, s)
 		in := processWireRead(t, s)
-		out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), in.OperationId, processct.ReadRequest{Handle: n.Handle()})
+		out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), in.OperationId, processsvc.OutputCommand{Handle: n.Handle()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -380,12 +379,12 @@ func TestConnectorProcessWireRejectsCrossedReadData(t *testing.T) {
 	}
 	s, _, n, _ := processWireFixture(t)
 	processWireStarted(t, s)
-	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), processWireRead(t, s).OperationId, processct.ReadRequest{Handle: n.Handle()})
+	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), processWireRead(t, s).OperationId, processsvc.OutputCommand{Handle: n.Handle()})
 	if err != nil || !factsAllowState(*out) {
 		t.Fatal(out, err)
 	}
-	for _, change := range []func(*processct.ReadResponse){
-		func(v *processct.ReadResponse) { v.State = processct.Terminal }, func(v *processct.ReadResponse) { v.ExitSignal = 1 },
+	for _, change := range []func(*processsvc.OutputResult){
+		func(v *processsvc.OutputResult) { v.State = processdomain.Terminal }, func(v *processsvc.OutputResult) { v.Observation.ExitSignal = 1 },
 	} {
 		bad := *out
 		change(&bad)
@@ -425,7 +424,7 @@ func TestConnectorProcessWirePreservesPreparationAcrossAllWrappers(t *testing.T)
 				return shellinfra.Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
 			}
 			preparations := 0
-			f.factory.seam.Prepare = func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, processsvc.Invocation) (client.Selected, error) {
+			f.factory.seam.Prepare = func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, processdomain.Invocation) (client.Selected, error) {
 				preparations++
 				return nil, tc.err
 			}
@@ -541,7 +540,6 @@ func TestConnectorNativeRefusalWirePreservesOnlyClosedReason(t *testing.T) {
 			want = "unclassified"
 		}
 		for _, err := range []error{
-			&processct.Failure{Code: "PROCESS_NATIVE_REFUSED", Outcome: "refused", Retry: "never", NativeRefusalReason: reason},
 			&processdomain.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: processdomain.NativeRefusalReason(reason)},
 		} {
 			out := processrpc.ProcessOutcome(err)
@@ -814,7 +812,7 @@ func processWireBytes(t *testing.T, operation string, out *envelope.Outcome) str
 // processWireLease is an admitted READ lease with one fault the live access
 // owner never shows: a snapshot that never inspects, or a malformed binding.
 type processWireLease struct {
-	processsvc.Execution
+	computercapability.Execution
 	skip    bool
 	session string
 }

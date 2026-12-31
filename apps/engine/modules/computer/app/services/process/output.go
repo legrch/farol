@@ -14,8 +14,8 @@ type OutputCommand struct {
 }
 
 type OutputResult struct {
-	State       State
-	Observation Observation
+	State       process.State
+	Observation process.Observation
 }
 
 func (s *Service) Output(ctx context.Context, request OutputCommand) (*OutputResult, error) {
@@ -35,11 +35,11 @@ func (r OutputCommand) valid(full bool) bool {
 	return max(r.StdoutOffset, r.StderrOffset) <= MaximumOutput
 }
 
-func (r OutputCommand) relative(o Observation) OutputCommand {
+func (r OutputCommand) relative(o process.Observation) OutputCommand {
 	return OutputCommand{Handle: r.Handle, StdoutOffset: process.Position(r.StdoutOffset, o.StdoutDropped, o.StdoutBytes, r.Tail), StderrOffset: process.Position(r.StderrOffset, o.StderrDropped, o.StderrBytes, r.Tail)}
 }
 
-func validObservation(o *Observation, handle string, w client.Window) bool {
+func validObservation(o *process.Observation, handle string, w client.Window) bool {
 	if o == nil || o.Handle != handle || o.StdoutDropped > process.MaximumPosition-MaximumOutput || o.StderrDropped > process.MaximumPosition-MaximumOutput ||
 		o.StdoutOffset != process.Position(w.StdoutOffset, o.StdoutDropped, o.StdoutBytes, w.Tail) ||
 		o.StderrOffset != process.Position(w.StderrOffset, o.StderrDropped, o.StderrBytes, w.Tail) ||
@@ -133,7 +133,7 @@ func (s *Service) read(ctx context.Context, request OutputCommand, current func(
 		return nil, err
 	}
 	s.gate.Lock()
-	if (response.State == Terminal || response.State == process.Exited) && !s.uncertain {
+	if (response.State == process.Terminal || response.State == process.Exited) && !s.uncertain {
 		s.terminal = true
 	}
 	s.gate.Unlock()

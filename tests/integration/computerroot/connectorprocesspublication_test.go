@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 // Reuse the actual collector, connector admission and observation owners. The
@@ -35,10 +35,10 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	}
 	// The successor reads the published output back from the journal.
 	awaitProcessReleased(t, s, start.OperationID)
-	request := processct.ReadRequest{Handle: start.Handle}
+	request := processsvc.OutputCommand{Handle: start.Handle}
 	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, request)
-	if err != nil || out == nil || out.State != processct.Exited || out.StdoutBase64 != "c2F2ZWQ=" || out.StderrBase64 != "ZXJy" ||
-		out.ExitCode == nil || *out.ExitCode != 7 || out.GroupCleanup != processct.CleanupUnverified || out.DescendantCleanup != processct.CleanupUnverified {
+	if err != nil || out == nil || out.State != processdomain.Exited || string(out.Observation.Stdout) != "saved" || string(out.Observation.Stderr) != "err" ||
+		out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 || out.Observation.GroupCleanup != processdomain.CleanupUnverified || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
 		t.Fatal("admitted successor lost retained output or promoted cleanup", out, err)
 	}
 	if out, err := s.observeProcess(context.Background(), originalSlot, start.OperationID, request); out != nil || err == nil {
@@ -56,9 +56,9 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	value := publisher.result.Clone()
 	store.value = &value
 	coldOut, err := readStoredFixture(cold, current, physical, coldRequest)
-	if err != nil || coldOut == nil || coldOut.StdoutBase64 != out.StdoutBase64 || coldOut.StderrBase64 != out.StderrBase64 ||
-		coldOut.State != out.State || coldOut.Supervisor != out.Supervisor || coldOut.GroupCleanup != out.GroupCleanup ||
-		coldOut.DescendantCleanup != out.DescendantCleanup || coldOut.ExitCode == nil || *coldOut.ExitCode != *out.ExitCode {
+	if err != nil || coldOut == nil || string(coldOut.Observation.Stdout) != string(out.Observation.Stdout) || string(coldOut.Observation.Stderr) != string(out.Observation.Stderr) ||
+		coldOut.State != out.State || coldOut.Observation.Supervisor != out.Observation.Supervisor || coldOut.Observation.GroupCleanup != out.Observation.GroupCleanup ||
+		coldOut.Observation.DescendantCleanup != out.Observation.DescendantCleanup || coldOut.Observation.ExitCode == nil || *coldOut.Observation.ExitCode != *out.Observation.ExitCode {
 		t.Fatal("cold root changed the published original result", coldOut, err)
 	}
 	if out, err := cold.cancelProcess(context.Background(), connectorSlotHandle(t, cold), "cold-cancel", start.OperationID, start.Handle); out != nil || err == nil || err.Error() != "PROCESS_UNAVAILABLE" {
@@ -101,7 +101,7 @@ func TestConnectorProcessPublicationAuthorityChangesDoNotLosePrivateResult(t *te
 				string(publisher.result.Observation.Stdout) != "saved" || s.mutations().fixture().Records()[start.OperationID].Settled {
 				t.Fatal("late READ fence discarded private original output")
 			}
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("private retention bypassed current authority or physical root", out, err)
 			}
 			if publisher.publishes != 1 || child.reads != 1 || child.spawns != 1 || journal.reserves != 1 ||

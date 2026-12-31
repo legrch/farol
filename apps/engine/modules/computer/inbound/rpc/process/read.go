@@ -5,7 +5,6 @@ import (
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -26,10 +25,10 @@ func (s *Server) Read(ctx context.Context, in *computerv1.ConnectorProcessRead) 
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := processct.ConnectorRead(s.commands().Read(ctx, service.ReadQuery{OperationID: in.GetOperationId(),
-		Request: service.OutputCommand{Tail: in.GetTail(), Handle: in.GetHandle(), StdoutOffset: stdout, StderrOffset: stderr}}))
+	out, err := s.commands().Read(ctx, service.ReadQuery{OperationID: in.GetOperationId(),
+		Request: service.OutputCommand{Tail: in.GetTail(), Handle: in.GetHandle(), StdoutOffset: stdout, StderrOffset: stderr}})
 	if err != nil {
 		return nil, err
 	}
-	return ProcessResult(s.slot.Execution(), in, out)
+	return ProcessResult(s.slot.Execution(), in, out.Response)
 }

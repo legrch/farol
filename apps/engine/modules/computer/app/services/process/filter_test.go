@@ -36,8 +36,21 @@ func (s *sizes) Size(processdomain.AuditDetails) (int, error) {
 type unmeasured struct{}
 
 func (unmeasured) Size(processdomain.AuditDetails) (int, error) { return 0, errors.New("unmeasured") }
-func complete(command, stdout, stderr string) AuditInput {
-	return AuditInput{Command: command, Stdout: []byte(stdout), Stderr: []byte(stderr), OutputDrained: true, StdoutNext: uint64(len(stdout)), StdoutBytes: uint64(len(stdout)), StderrNext: uint64(len(stderr)), StderrBytes: uint64(len(stderr))}
+
+// captured is a command and the complete streams of its end.
+type captured struct {
+	AuditInput
+	command string
+}
+
+// projectAudit filters the command and then projects it with the streams, as a
+// start and then an end do.
+func projectAudit(in captured, filter AuditScalarFilter, codec client.AuditCodec) processdomain.AuditDetails {
+	return ProjectAuditWithCommand(in.AuditInput, ProjectAuditCommand(in.command, filter), filter, codec)
+}
+
+func complete(command, stdout, stderr string) captured {
+	return captured{command: command, AuditInput: AuditInput{Stdout: []byte(stdout), Stderr: []byte(stderr), OutputDrained: true, StdoutNext: uint64(len(stdout)), StdoutBytes: uint64(len(stdout)), StderrNext: uint64(len(stderr)), StderrBytes: uint64(len(stderr))}}
 }
 
 func TestProjectionSyntheticCorpus(t *testing.T) {
@@ -76,7 +89,7 @@ func TestProjectionSyntheticCorpus(t *testing.T) {
 		{"too-large", strings.Repeat("x", 64*1024+1), "withheld", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got := ProjectAudit(complete("git status", test.value, ""), identity, measured{}).Stdout
+			got := projectAudit(complete("git status", test.value, ""), identity, measured{}).Stdout
 			if got.State != test.state || got.Text != test.want || strings.Contains(got.Text, "FAKE_SECRET") {
 				t.Fatalf("unexpected filtered projection: %#v", got)
 			}
@@ -87,25 +100,25 @@ func TestProjectionSyntheticCorpus(t *testing.T) {
 func TestProjectionNeverExposesIncompleteOrInlineInputs(t *testing.T) {
 	in := complete("cat <<EOF\nFAKE_SECRET\nEOF", "partial", "error")
 	in.OutputLimited = true
-	got := ProjectAudit(in, identity, measured{})
+	got := projectAudit(in, identity, measured{})
 	if got.Command.State != "withheld" || got.Command.Text != "" || got.Stdout.State != "unavailable" || got.Stdout.Text != "" || got.Stderr.Text != "" {
 		t.Fatal("incomplete input escaped")
 	}
 	in = complete("pwd", "text", "")
 	in.StdoutNext--
-	if out := ProjectAudit(in, identity, measured{}).Stdout; out.State != "unavailable" || out.Text != "" {
+	if out := projectAudit(in, identity, measured{}).Stdout; out.State != "unavailable" || out.Text != "" {
 		t.Fatal("invalid offsets escaped")
 	}
 }
 
 func TestProjectionFiltersBeforeValidUTF8Truncation(t *testing.T) {
 	in := complete("git status", strings.Repeat("a", 2*1024-1)+"é"+"\npassword=FAKE_SECRET", "")
-	got := ProjectAudit(in, identity, measured{}).Stdout
+	got := projectAudit(in, identity, measured{}).Stdout
 	if got.Text != "[REDACTED]" || strings.Contains(got.Text, "FAKE_SECRET") {
 		t.Fatal("secret beyond excerpt boundary escaped filtering")
 	}
 	in = complete("git status", strings.Repeat("a", 2*1024-1)+"é", "")
-	got = ProjectAudit(in, identity, measured{}).Stdout
+	got = projectAudit(in, identity, measured{}).Stdout
 	if got.State != "filtered-truncated" || !utf8.ValidString(got.Text) || len(got.Text) > 2*1024 {
 		t.Fatal("invalid truncated text")
 	}
@@ -114,7 +127,7 @@ func TestProjectionFiltersBeforeValidUTF8Truncation(t *testing.T) {
 func TestProjectionFilterFailureNeverReturnsInput(t *testing.T) {
 	in := complete("git status", "example", "")
 	for _, filter := range []AuditScalarFilter{nil, func(string) (string, error) { return "private error", errors.New("private error") }, func(string) (string, error) { panic("private panic") }} {
-		got := ProjectAudit(in, filter, measured{})
+		got := projectAudit(in, filter, measured{})
 		encoded, err := json.Marshal(got)
 		if err != nil || got.Stdout.State != "unavailable" || strings.Contains(string(encoded), "example") || strings.Contains(string(encoded), "private") {
 			t.Fatal("failure exposed data")
@@ -141,7 +154,7 @@ func TestProjectionBoundsTheMeasuredEntry(t *testing.T) {
 		"unmeasurable":    {unmeasured{}, processdomain.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
 		"without a codec": {nil, processdomain.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
 	} {
-		if got := ProjectAudit(in, identity, test.codec); got != test.want {
+		if got := projectAudit(in, identity, test.codec); got != test.want {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}
@@ -150,12 +163,12 @@ func TestProjectionBoundsTheMeasuredEntry(t *testing.T) {
 func TestCommandIsFilteredBeforeRetainedAndRawInputIsIgnored(t *testing.T) {
 	command := ProjectAuditCommand("git --password=FAKE_SECRET", identity)
 	in := complete("raw FAKE_SECRET", "ordinary output", "")
-	got := ProjectAuditWithCommand(in, command, identity, measured{})
+	got := ProjectAuditWithCommand(in.AuditInput, command, identity, measured{})
 	encoded, err := json.Marshal(got)
 	if err != nil || strings.Contains(string(encoded), "FAKE_SECRET") || got.Command.Text != "[REDACTED]" || got.Stdout.Text != "ordinary output" {
 		t.Fatal("command was not filtered before retention")
 	}
-	got = ProjectAuditWithCommand(in, AuditCommand{}, identity, measured{})
+	got = ProjectAuditWithCommand(in.AuditInput, AuditCommand{}, identity, measured{})
 	if got.Command.State != "unavailable" || got.Command.Text != "" {
 		t.Fatal("zero command exposed unfiltered input")
 	}

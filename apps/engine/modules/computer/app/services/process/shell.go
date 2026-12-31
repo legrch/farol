@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder/command"
@@ -48,7 +49,7 @@ func (r ShellRunner) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult,
 	if !cmd.Full {
 		audit = c.filter(ctx, in.Command)
 	}
-	choose := func(ctx context.Context, lease Execution) (client.Prepared, client.ObservationWorkspace, error) {
+	choose := func(ctx context.Context, lease capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		prepared, workspace, err := on.selected(ctx, lease, in)
 		if err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full {
 			return nil, nil, Preparation(err)
@@ -78,14 +79,6 @@ type ShellRunner struct {
 
 func (on Slotted) ForShell(confirm func(context.Context) error) ShellRunner {
 	return ShellRunner{on: on, confirm: confirm}
-}
-
-// Dispatched is the shell start's acknowledgement; an absent result has none.
-func (r *ShellResult) Dispatched() *DispatchResult {
-	if r == nil {
-		return nil
-	}
-	return r.Response
 }
 
 // filter filters the audit command. Audit is best effort: a slow filter

@@ -8,7 +8,7 @@ import (
 
 type StopCommand struct{ Handle string }
 
-type StopResult struct{ Status CancelStatus }
+type StopResult struct{ Status processdomain.CancelStatus }
 
 // Stop controls only the retained selected child. It does not renew expired
 // admission, expose output, infer completion, or select a PID after reconnect.

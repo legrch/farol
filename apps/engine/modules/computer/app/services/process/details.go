@@ -52,7 +52,7 @@ func (c *Connector) Details(ctx context.Context, query AuditQuery) (*DetailsResu
 
 // project starts the one projection of p's details, or finalizes them as
 // unavailable when no audit worker is free.
-func (c *Connector) project(p *Attempt, result TerminalResult) {
+func (c *Connector) project(p *Attempt, result processdomain.Completion) {
 	select {
 	case c.d.Slots <- struct{}{}:
 		c.projectInSlot(p, result)
@@ -63,7 +63,7 @@ func (c *Connector) project(p *Attempt, result TerminalResult) {
 }
 
 // projectInSlot runs the projection on the audit worker the caller took.
-func (c *Connector) projectInSlot(p *Attempt, result TerminalResult) {
+func (c *Connector) projectInSlot(p *Attempt, result processdomain.Completion) {
 	filter, codec := c.d.Filter, c.d.Codec
 	go func() {
 		defer func() { <-c.d.Slots; close(p.auditDone) }()
@@ -89,7 +89,7 @@ func (p *Attempt) audit(change func(*Attempt)) (processdomain.AuditDetails, bool
 // projectTerminalDetails accepts only the original validated terminal result.
 // The caller supplies a command filtered before it entered any audit queue or store.
 // A missing filter is deliberately unavailable, never an unfiltered fallback.
-func projectTerminalDetails(result TerminalResult, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) (processdomain.AuditDetails, bool) {
+func projectTerminalDetails(result processdomain.Completion, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) (processdomain.AuditDetails, bool) {
 	if !result.Valid() {
 		return processdomain.AuditDetails{}, false
 	}

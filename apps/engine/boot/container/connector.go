@@ -22,6 +22,7 @@ import (
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
@@ -71,7 +72,7 @@ type Connector struct {
 	// text unavailable.
 	AuditFilter processsvc.AuditScalarFilter
 	// Observe selects the physical workspace observer of one original seal.
-	Observe func(processsvc.Seal) (computerclient.ObservationWorkspace, error)
+	Observe func(processdomain.Seal) (computerclient.ObservationWorkspace, error)
 	// Log is the root's operations log: on the host pipe, and to the process
 	// attached to a slot under that slot's path authority.
 	Log auditrpc.Pipes
@@ -293,7 +294,7 @@ func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*Connecto
 		Selected: func() connectorrpc.MethodGroup {
 			selected := shellinfra.ForGrant(ceiling.Participant.Grant.Commands, c.shell, c.Lifetime, c.Clock)
 			return connectorrpc.ShellGroup(selected, func() (map[string]envelope.Method, error) {
-				return bind.SlotProcess(c.Runs, c.SlotPort(slot), c.Confirm(slot), processsvc.SelectShell(selected, processct.ServiceFailure))
+				return bind.SlotProcess(c.Runs, c.SlotPort(slot), c.Confirm(slot), selected)
 			})
 		},
 		Log: func() (map[string]envelope.Method, error) { return c.Log.Socket(authorize), nil },

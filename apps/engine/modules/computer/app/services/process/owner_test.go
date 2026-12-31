@@ -27,7 +27,7 @@ type ownedCompletionDouble struct {
 	beforeCancel func()
 	readError    error
 	nilRead      bool
-	cancelStatus CancelStatus
+	cancelStatus processdomain.CancelStatus
 	gate         *sync.Mutex
 }
 
@@ -49,7 +49,7 @@ func (c *ownedCompletionDouble) WaitForCompletion(ctx context.Context) error {
 	return nil
 }
 
-func (c *ownedCompletionDouble) Read(ctx context.Context, w client.Window) (*Observation, error) {
+func (c *ownedCompletionDouble) Read(ctx context.Context, w client.Window) (*processdomain.Observation, error) {
 	c.outsideGate()
 	if c.beforeRead != nil {
 		c.beforeRead()
@@ -71,7 +71,7 @@ func (c *ownedCompletionDouble) Cancel(context.Context) (*client.CancelReceipt, 
 }
 
 type ownedLaunchDouble struct {
-	seal  Seal
+	seal  processdomain.Seal
 	child client.Child
 	calls int
 	after func()
@@ -80,7 +80,7 @@ type ownedLaunchDouble struct {
 // MatchesPolicy finds the policy of every snapshot unchanged.
 func (*ownedLaunchDouble) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
-func (p *ownedLaunchDouble) Seal() Seal { return p.seal }
+func (p *ownedLaunchDouble) Seal() processdomain.Seal { return p.seal }
 
 func (p *ownedLaunchDouble) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
 	if err := r.Check(ctx); err != nil {
@@ -307,7 +307,7 @@ func TestOwnedCompletionWithoutKnownStartedChildRefuses(t *testing.T) {
 
 func TestOwnedCompletionAllowsPendingCancelButCaptureWaitsForACK(t *testing.T) {
 	f := newOwnedFixture(t, []byte("cancelled bytes"), nil, true)
-	f.child.mutate = func(_ int, out *Observation) { out.CancelRequested = true }
+	f.child.mutate = func(_ int, out *processdomain.Observation) { out.CancelRequested = true }
 	f.child.beforeCancel = func() {
 		completeOwned(t, f)
 		if err := refuseOwned(t, f.s); err.Error() != "PROCESS_CANCEL_PENDING" || f.child.reads != 0 || f.s.uncertain {
@@ -333,7 +333,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				intent, scope := f.s.intent, *f.s.connector
 				f.clock.now = f.lease.deadline
 				f.lease.closed = mode == "closed"
-				f.child.mutate = func(_ int, out *Observation) { out.TimedOut, out.AuthorityLost = true, true }
+				f.child.mutate = func(_ int, out *processdomain.Observation) { out.TimedOut, out.AuthorityLost = true, true }
 				accesses := f.lease.accesses
 				completeOwned(t, f)
 				out, err := f.s.capture(context.Background())
@@ -359,22 +359,13 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				}
 				current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
 				workspace := workspaceFixture(f.s, read)
-				observer, err := NewConnectorObserver(f.s, current, workspace)
+				observer, err := f.s.newConnectorObserver(current, workspace)
 				if err != nil {
 					t.Fatal(err)
 				}
 				read.revoked = true
 				if out, err := observer.Read(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil || workspace.calls != 0 || f.child.reads != wantReads {
 					t.Fatal("retention bypassed the current connector READ guard", err)
-				}
-				ordinary := readAuthority(f.clock, f.lease.execution)
-				ordinary.revoked = true
-				originalObserver, err := NewObserver(f.s, ordinary, workspaceFixture(f.s, ordinary))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if out, err := originalObserver.Read(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
-					t.Fatal("internal capture granted Task/Chat observation", err)
 				}
 			})
 		}
@@ -400,7 +391,7 @@ func TestOwnedTerminalFactDriftAndMalformedPagesStayUnknown(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			f := newOwnedFixture(t, bytes.Repeat([]byte("x"), windowBytes+3), nil, true)
 			sharedCode := 4
-			f.child.mutate = func(page int, out *Observation) {
+			f.child.mutate = func(page int, out *processdomain.Observation) {
 				if fault == "aliased-exit" {
 					out.ExitCode = &sharedCode
 				}
@@ -499,7 +490,7 @@ func TestOwnedTerminalOwnerDriftDuringWaitOrReadStaysUnknown(t *testing.T) {
 					}
 				} else {
 					completeOwned(t, f)
-					f.child.mutate = func(page int, _ *Observation) {
+					f.child.mutate = func(page int, _ *processdomain.Observation) {
 						if phase == "first-page" && page == 1 || phase == "last-page" && page == 2 {
 							mutate()
 						}
@@ -525,7 +516,7 @@ func TestOwnedTerminalBoundsTinyWindows(t *testing.T) {
 
 func TestOwnedTerminalPreservesSignalAndCopiesExitFacts(t *testing.T) {
 	f := newOwnedFixture(t, []byte("signal bytes"), nil, true)
-	f.child.mutate = func(_ int, out *Observation) { out.ExitCode, out.ExitSignal = nil, 9 }
+	f.child.mutate = func(_ int, out *processdomain.Observation) { out.ExitCode, out.ExitSignal = nil, 9 }
 	completeOwned(t, f)
 	out, err := f.s.capture(context.Background())
 	if err != nil || out == nil || out.Observation.ExitCode != nil || out.Observation.ExitSignal != 9 || !out.Valid() {
@@ -579,11 +570,11 @@ func TestOwnedTerminalMissingOrRefusedObservationNeverProducesResult(t *testing.
 			case "raw-error":
 				f.child.readError = errors.New("unknown read")
 			case "undrained":
-				f.child.mutate = func(_ int, out *Observation) { out.OutputDrained = false }
+				f.child.mutate = func(_ int, out *processdomain.Observation) { out.OutputDrained = false }
 			case "unknown-group":
-				f.child.mutate = func(_ int, out *Observation) { out.GroupCleanup = processdomain.CleanupUnverified }
+				f.child.mutate = func(_ int, out *processdomain.Observation) { out.GroupCleanup = processdomain.CleanupUnverified }
 			case "unknown-descendants":
-				f.child.mutate = func(_ int, out *Observation) { out.DescendantCleanup = processdomain.CleanupUnverified }
+				f.child.mutate = func(_ int, out *processdomain.Observation) { out.DescendantCleanup = processdomain.CleanupUnverified }
 			}
 			err := refuseOwned(t, f.s)
 			if fault == "refused" {
@@ -617,7 +608,7 @@ func TestOwnedTerminalMaximumSingleStreamAndImmutableExitCode(t *testing.T) {
 			}
 			f := newOwnedFixture(t, stdout, stderr, true)
 			code := 4
-			f.child.mutate = func(_ int, out *Observation) { out.ExitCode = &code }
+			f.child.mutate = func(_ int, out *processdomain.Observation) { out.ExitCode = &code }
 			f.s.clock = forbiddenOwnedClock{}
 			accesses := f.lease.accesses
 			completeOwned(t, f)
@@ -641,7 +632,7 @@ type terminalChildDouble struct {
 	reads, cancels int
 	pageBytes      int
 	running        bool
-	mutate         func(int, *Observation)
+	mutate         func(int, *processdomain.Observation)
 }
 
 func (*terminalChildDouble) Handle() string { return "owned-child" }
@@ -651,7 +642,7 @@ func (c *terminalChildDouble) Cancel(context.Context) (*client.CancelReceipt, er
 	return nil, &processdomain.NativeFailure{Unknown: true}
 }
 
-func (c *terminalChildDouble) Read(_ context.Context, w client.Window) (*Observation, error) {
+func (c *terminalChildDouble) Read(_ context.Context, w client.Window) (*processdomain.Observation, error) {
 	c.reads++
 	limit := c.pageBytes
 	if limit == 0 {
@@ -665,7 +656,7 @@ func (c *terminalChildDouble) Read(_ context.Context, w client.Window) (*Observa
 		return data[offset:end]
 	}
 	code := 4
-	out := &Observation{Handle: c.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &code,
+	out := &processdomain.Observation{Handle: c.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &code,
 		GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
 		Stdout: window(c.stdout, w.StdoutOffset), Stderr: window(c.stderr, w.StderrOffset),
 		StdoutOffset: w.StdoutOffset, StderrOffset: w.StderrOffset, StdoutBytes: uint64(len(c.stdout)), StderrBytes: uint64(len(c.stderr))}
@@ -684,7 +675,7 @@ func TestRootWaitIsNotCohortTerminal(t *testing.T) {
 	s, _, _, _, p := setup(t)
 	start(t, s)
 	code := 0
-	p.child.observation = Observation{Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified, OutputDrained: true}
+	p.child.observation = processdomain.Observation{Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified, OutputDrained: true}
 	out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
 	if err != nil || out.State != processdomain.Unknown || !out.Observation.Waited {
 		t.Fatalf("false terminal: %v %v", out, err)
@@ -700,9 +691,9 @@ func TestQualifiedBoundaryDoubleCanSupplyTerminalFacts(t *testing.T) {
 	s, _, _, _, p := setup(t)
 	start(t, s)
 	code := 0
-	p.child.observation = Observation{Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true}
+	p.child.observation = processdomain.Observation{Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true}
 	out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
-	if err != nil || out.State != Terminal {
+	if err != nil || out.State != processdomain.Terminal {
 		t.Fatal(out, err)
 	}
 	// A parser positive only. The real direct producer never supplies cohort proof.
@@ -712,7 +703,7 @@ func TestRootExitWithIncompleteOutputCannotBeTerminal(t *testing.T) {
 	s, _, _, _, p := setup(t)
 	start(t, s)
 	code := 0
-	p.child.observation = Observation{Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed}
+	p.child.observation = processdomain.Observation{Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed}
 	out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
 	if err != nil || out.State != processdomain.Unknown {
 		t.Fatal("unqualified output drain became terminal")

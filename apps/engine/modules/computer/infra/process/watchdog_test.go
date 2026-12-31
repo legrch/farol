@@ -21,7 +21,6 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processcontract "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 // CPU only: injected image/physical measurement, evidence, socket and owning
@@ -151,7 +150,7 @@ func (h *watchdogTestHost) start(engine ExecutablePin, cwd string) (watchdogProc
 
 type watchdogFixture struct {
 	preparer     *SupervisedPreparer
-	route        *processcontract.Contract
+	route        *processsvc.Service
 	lease        *watchdogLease
 	reservation  *watchdogReservation
 	clock        *watchdogClock
@@ -203,14 +202,6 @@ func newWatchdogFixtureFor(t *testing.T, selection SeatbeltSelection, command Co
 		f.measurements.Add(1)
 		return &watchdogMeasurementDouble{}, nil
 	}
-	service, err := processsvc.NewForInvocation("operation", lease, preparer, reservation, &sync.Mutex{}, clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.route, err = processcontract.New(service)
-	if err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() {
 		if host.peer != nil {
 			host.peer.Close()
@@ -220,15 +211,28 @@ func newWatchdogFixtureFor(t *testing.T, selection SeatbeltSelection, command Co
 }
 func (f *watchdogFixture) prepare(t *testing.T) {
 	t.Helper()
-	out, err := f.route.Prepare(context.Background(), processcontract.PrepareRequest{OperationID: "operation", Invocation: sampleInvocation()})
-	if err != nil || out == nil {
-		t.Fatal(out, err)
+	f.prepareWith(t, sampleInvocation())
+}
+
+// prepareWith prepares invocation and, the first time, builds the one command over
+// the prepared launch.
+func (f *watchdogFixture) prepareWith(t *testing.T, invocation processdomain.Invocation) {
+	t.Helper()
+	prepared, err := f.preparer.Prepare(context.Background(), invocation)
+	if err != nil || prepared == nil {
+		t.Fatal(prepared, err)
+	}
+	if f.route == nil {
+		f.route, err = processsvc.New("operation", f.lease, prepared, f.reservation, &sync.Mutex{}, f.clock)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	f.preparer.selected.schedule = f.timers.schedule
 }
-func (f *watchdogFixture) start(t *testing.T) *processcontract.StartResponse {
+func (f *watchdogFixture) start(t *testing.T) *processsvc.DispatchResult {
 	t.Helper()
-	out, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	out, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 	if err != nil || out == nil {
 		t.Fatal(out, err)
 	}
@@ -281,14 +285,14 @@ func TestWatchdogServiceRetainsUsefulForkingRootFactsWithoutTerminal(t *testing.
 	f.emit(t, map[string]any{"type": "stderr", "id": id, "data": "RQ=="})
 	f.emit(t, map[string]any{"type": "close", "id": id, "code": 7, "signal": nil})
 	f.settle(t)
-	out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: start.Handle})
-	if err != nil || out.State != processcontract.Unknown || out.RootState != processcontract.RootExited || !out.RootWaited || !out.OutputDrained || out.ExitCode == nil || *out.ExitCode != 7 || out.StdoutBase64 != "QQ==" || out.StderrBase64 != "RQ==" || out.GroupCleanup != processcontract.CleanupUnverified || out.DescendantCleanup != processcontract.CleanupUnverified {
+	out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: start.Handle})
+	if err != nil || out.State != processdomain.Unknown || out.Observation.Root != processdomain.RootExited || !out.Observation.Waited || !out.Observation.OutputDrained || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 || string(out.Observation.Stdout) != "A" || string(out.Observation.Stderr) != "E" || out.Observation.GroupCleanup != processdomain.CleanupUnverified || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
 		t.Fatal(out, err)
 	}
 	if f.preparer.RetainedHandle() != start.Handle {
 		t.Fatal("retained handle lost")
 	}
-	_, err = f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	_, err = f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 	if err == nil || f.host.calls.Load() != 1 || f.host.starts.Load() != 1 || f.reservation.calls != 1 {
 		t.Fatal("unknown reissued")
 	}
@@ -315,7 +319,7 @@ func TestWatchdogRefusesCurrentLossBeforeHelperAndBeforeRelease(t *testing.T) {
 			if phase == "expired" {
 				f.host.beforePrepared = func() { f.clock.advance(15 * time.Second) }
 			}
-			_, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+			_, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 			if err == nil || f.host.starts.Load() != 0 {
 				t.Fatal("dispatch under stale authority", err)
 			}
@@ -349,14 +353,14 @@ func TestWatchdogRefusesOwnerLossDuringHelperPreflight(t *testing.T) {
 					cancel()
 				}
 			}
-			_, err := f.route.Start(response, processcontract.StartRequest{OperationID: "operation"})
+			_, err := f.route.Dispatch(response, processsvc.DispatchCommand{OperationID: "operation"})
 			if f.host.calls.Load() != 0 {
 				f.settle(t)
 			}
 			if err == nil || f.host.preflights.Load() != 1 || f.host.calls.Load() != 0 || f.host.starts.Load() != 0 || f.preparer.RetainedHandle() != "" {
 				t.Fatal("helper launched after owner loss during preflight", err, f.host.calls.Load())
 			}
-			_, err = f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+			_, err = f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 			if err == nil || f.host.preflights.Load() != 1 || f.reservation.calls != 1 {
 				t.Fatal("refused helper attempt repeated", err)
 			}
@@ -422,21 +426,21 @@ func TestWatchdogFencePublishesUnknownBeforeHelperWait(t *testing.T) {
 				t.Fatal("IPC fence settled the unresolved helper Wait")
 			default:
 			}
-			out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: start.Handle})
-			if err != nil || out.State != processcontract.Unknown || out.GroupCleanup != processcontract.CleanupUnverified || out.DescendantCleanup != processcontract.CleanupUnverified {
+			out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: start.Handle})
+			if err != nil || out.State != processdomain.Unknown || out.Observation.GroupCleanup != processdomain.CleanupUnverified || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
 				t.Fatal("IPC uncertainty hidden behind helper Wait", out, err)
 			}
-			if out.StdoutBase64 != "QQ==" || out.StderrBase64 != "RQ==" || out.StdoutBytes != 1 || out.StderrBytes != 1 || out.OutputLimitReached != (scenario.fault == "output-limit") || out.OutputDrained != (scenario.root == "close") {
+			if string(out.Observation.Stdout) != "A" || string(out.Observation.Stderr) != "E" || out.Observation.StdoutBytes != 1 || out.Observation.StderrBytes != 1 || out.Observation.OutputLimitReached != (scenario.fault == "output-limit") || out.Observation.OutputDrained != (scenario.root == "close") {
 				t.Fatal("fence changed known output facts", out)
 			}
 			if scenario.root == "" {
-				if out.RootState != processcontract.RootRunning || out.RootWaited || out.ExitCode != nil || out.ExitSignal != 0 {
+				if out.Observation.Root != processdomain.RootRunning || out.Observation.Waited || out.Observation.ExitCode != nil || out.Observation.ExitSignal != 0 {
 					t.Fatal("fence fabricated root exit", out)
 				}
-			} else if out.RootState != processcontract.RootExited || !out.RootWaited || out.ExitCode == nil || *out.ExitCode != 7 || out.ExitSignal != 0 {
+			} else if out.Observation.Root != processdomain.RootExited || !out.Observation.Waited || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 || out.Observation.ExitSignal != 0 {
 				t.Fatal("fence erased known root exit", out)
 			}
-			if _, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"}); err == nil {
+			if _, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"}); err == nil {
 				t.Fatal("fenced operation accepted Start")
 			}
 			for i := 0; i < 2; i++ {
@@ -453,7 +457,7 @@ func TestWatchdogFencePublishesUnknownBeforeHelperWait(t *testing.T) {
 					if !errors.As(result.err, &failure) || !failure.Unknown {
 						t.Fatal("unresolved helper fabricated a cancellation ACK", result)
 					}
-				} else if _, err := f.route.Cancel(context.Background(), processcontract.CancelRequest{Handle: start.Handle}); err != nil {
+				} else if _, err := f.route.Stop(context.Background(), processsvc.StopCommand{Handle: start.Handle}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -470,12 +474,12 @@ func TestWatchdogLostOrMalformedStartNeverResends(t *testing.T) {
 			f := newWatchdogFixture(t)
 			f.host.reply = reply
 			f.prepare(t)
-			_, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+			_, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 			if err == nil {
 				t.Fatal("unknown accepted")
 			}
 			f.settle(t)
-			_, err = f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+			_, err = f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 			expected := int32(1)
 			if reply == "lost-prepared" || reply == "start-error" {
 				expected = 0
@@ -495,11 +499,11 @@ func TestWatchdogLostOrRefusedStopFreezesWithoutReplacement(t *testing.T) {
 			f.prepare(t)
 			start := f.start(t)
 			for i := 0; i < 2; i++ {
-				_, _ = f.route.Cancel(context.Background(), processcontract.CancelRequest{Handle: start.Handle})
+				_, _ = f.route.Stop(context.Background(), processsvc.StopCommand{Handle: start.Handle})
 			}
 			f.settle(t)
-			out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: start.Handle})
-			if err != nil || out.State != processcontract.Unknown || out.GroupCleanup != processcontract.CleanupUnverified || out.DescendantCleanup != processcontract.CleanupUnverified || f.host.stops.Load() != 1 || f.host.calls.Load() != 1 {
+			out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: start.Handle})
+			if err != nil || out.State != processdomain.Unknown || out.Observation.GroupCleanup != processdomain.CleanupUnverified || out.Observation.DescendantCleanup != processdomain.CleanupUnverified || f.host.stops.Load() != 1 || f.host.calls.Load() != 1 {
 				t.Fatal("control uncertainty escaped", out, err)
 			}
 		})
@@ -514,8 +518,8 @@ func TestWatchdogRootExitSurvivesOpenPipesAndLostChannel(t *testing.T) {
 	id := prepare["id"]
 	f.emit(t, map[string]any{"type": "exit", "id": id, "code": 0, "signal": nil})
 	f.emit(t, map[string]any{"type": "stdout", "id": id, "data": "QQ=="})
-	live, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: start.Handle})
-	if err != nil || live.State != processcontract.Unknown || live.RootState != processcontract.RootExited || !live.RootWaited || live.OutputDrained {
+	live, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: start.Handle})
+	if err != nil || live.State != processdomain.Unknown || live.Observation.Root != processdomain.RootExited || !live.Observation.Waited || live.Observation.OutputDrained {
 		t.Fatal("root hidden behind helper/descendant Wait", live, err)
 	}
 	select {
@@ -531,8 +535,8 @@ func TestWatchdogRootExitSurvivesOpenPipesAndLostChannel(t *testing.T) {
 	if result.err != nil || result.receipt.Status != processdomain.CancelStatusAlreadyTerminal || f.host.stops.Load() != 0 {
 		t.Fatal("exited root caused a new cleanup control", result)
 	}
-	out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: start.Handle})
-	if err != nil || out.State != processcontract.Unknown || out.RootState != processcontract.RootExited || !out.RootWaited || out.OutputDrained || out.ExitCode == nil || *out.ExitCode != 0 || out.StdoutBase64 != "QQ==" {
+	out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: start.Handle})
+	if err != nil || out.State != processdomain.Unknown || out.Observation.Root != processdomain.RootExited || !out.Observation.Waited || out.Observation.OutputDrained || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 0 || string(out.Observation.Stdout) != "A" {
 		t.Fatal("root fact erased or false drain", out, err)
 	}
 }
@@ -541,7 +545,7 @@ func TestWatchdogOriginalResponseDoesNotOwnExecutionLifetime(t *testing.T) {
 	f := newWatchdogFixture(t)
 	f.prepare(t)
 	response, cancel := context.WithCancel(context.Background())
-	start, err := f.route.Start(response, processcontract.StartRequest{OperationID: "operation"})
+	start, err := f.route.Dispatch(response, processsvc.DispatchCommand{OperationID: "operation"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -552,8 +556,8 @@ func TestWatchdogOriginalResponseDoesNotOwnExecutionLifetime(t *testing.T) {
 	f.emit(t, map[string]any{"type": "exit", "id": id, "code": 0, "signal": nil})
 	f.emit(t, map[string]any{"type": "close", "id": id, "code": 0, "signal": nil})
 	f.settle(t)
-	out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: start.Handle})
-	if err != nil || !out.RootWaited || out.StdoutBase64 != "QQ==" || f.host.stops.Load() != 0 {
+	out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: start.Handle})
+	if err != nil || !out.Observation.Waited || string(out.Observation.Stdout) != "A" || f.host.stops.Load() != 0 {
 		t.Fatal("outer response owned helper", out, err)
 	}
 }
@@ -566,8 +570,8 @@ func TestWatchdogOutputLimitRetainsTruthWithoutInventedBytes(t *testing.T) {
 	f.emit(t, map[string]any{"type": "stdout", "id": prepare["id"], "data": "QQ=="})
 	f.emit(t, map[string]any{"type": "output-limit", "id": prepare["id"]})
 	f.settle(t)
-	out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: start.Handle})
-	if err != nil || out.State != processcontract.Unknown || !out.OutputLimitReached || out.OutputDrained || out.StdoutBase64 != "QQ==" || out.StdoutBytes != 1 {
+	out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: start.Handle})
+	if err != nil || out.State != processdomain.Unknown || !out.Observation.OutputLimitReached || out.Observation.OutputDrained || string(out.Observation.Stdout) != "A" || out.Observation.StdoutBytes != 1 {
 		t.Fatal("output limit erased or synthetic bytes", out, err)
 	}
 }
@@ -619,7 +623,7 @@ func TestWatchdogQualificationAndMeasurementRemainMandatory(t *testing.T) {
 			} else {
 				f.evidence.err = errors.New("synthetic refusal")
 			}
-			_, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+			_, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 			if err == nil || f.host.calls.Load() != 0 {
 				t.Fatal("qualification bypass")
 			}
@@ -663,7 +667,7 @@ func TestWatchdogCancelConsumesSingleRetainedControl(t *testing.T) {
 	f.prepare(t)
 	start := f.start(t)
 	for i := 0; i < 2; i++ {
-		if _, err := f.route.Cancel(context.Background(), processcontract.CancelRequest{Handle: start.Handle}); err != nil {
+		if _, err := f.route.Stop(context.Background(), processsvc.StopCommand{Handle: start.Handle}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -671,8 +675,8 @@ func TestWatchdogCancelConsumesSingleRetainedControl(t *testing.T) {
 		t.Fatal("repeat stop")
 	}
 	f.settle(t)
-	out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: start.Handle})
-	if err != nil || out.State != processcontract.Unknown || out.RootWaited {
+	out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: start.Handle})
+	if err != nil || out.State != processdomain.Unknown || out.Observation.Waited {
 		t.Fatal("stop ACK promoted", out, err)
 	}
 }
@@ -800,8 +804,8 @@ func (r *watchdogReservation) Reserve(_ context.Context, i processdomain.Intent)
 	r.intent = i
 	return &repo.ProcessReceipt{Status: repo.Reserved, Intent: i}, nil
 }
-func sampleInvocation() processcontract.Invocation {
-	return processcontract.Invocation{RuntimeID: "cli", SessionID: "session", ModelID: "model", AdmissionID: "authority", Arguments: []string{"arg"}, Input: []byte("input")}
+func sampleInvocation() processdomain.Invocation {
+	return processdomain.Invocation{RuntimeID: "cli", SessionID: "session", ModelID: "model", AdmissionID: "authority", Arguments: []string{"arg"}, Input: []byte("input")}
 }
 
 func TestRootScopedSupervisedEnvironmentComesFromFrozenPolicy(t *testing.T) {
@@ -886,14 +890,6 @@ func newPlatformWatchdogFixture(t *testing.T) (*watchdogFixture, platformFixture
 	preparer.boundary.host = f.host
 	preparer.boundary.measure = f.preparer.boundary.measure
 	f.preparer = preparer
-	service, err := processsvc.NewForInvocation("operation", f.lease, preparer, f.reservation, &sync.Mutex{}, f.clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.route, err = processcontract.New(service)
-	if err != nil {
-		t.Fatal(err)
-	}
 	return f, pf
 }
 
@@ -920,12 +916,12 @@ func TestRootScopedPlatformWatchdogUsesOriginalReservationAndOneRelease(t *testi
 	f.emit(t, map[string]any{"type": "stdout", "id": prepare["id"], "data": "T0s="})
 	f.emit(t, map[string]any{"type": "close", "id": prepare["id"], "code": 0, "signal": nil})
 	f.settle(t)
-	result, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: start.Handle})
-	if err != nil || result.State != processcontract.Exited || result.StdoutBase64 != "T0s=" || !result.RootWaited || !result.OutputDrained ||
-		result.DescendantCleanup != processcontract.CleanupUnverified {
+	result, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: start.Handle})
+	if err != nil || result.State != processdomain.Exited || string(result.Observation.Stdout) != "OK" || !result.Observation.Waited || !result.Observation.OutputDrained ||
+		result.Observation.DescendantCleanup != processdomain.CleanupUnverified {
 		t.Fatal(result, err)
 	}
-	again, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	again, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 	if err != nil || again == nil || again.Handle != start.Handle || f.host.starts.Load() != 1 || f.reservation.calls != 1 {
 		t.Fatal("original result was not retained without another dispatch", again, err)
 	}
@@ -946,7 +942,7 @@ func TestRootScopedPlatformWatchdogRejectsDriftBeforeHelperAndRelease(t *testing
 			} else {
 				f.host.beforePrepared = drift
 			}
-			_, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+			_, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 			if err == nil || f.host.starts.Load() != 0 {
 				t.Fatal("unqualified command released")
 			}
@@ -958,7 +954,7 @@ func TestRootScopedPlatformWatchdogRejectsDriftBeforeHelperAndRelease(t *testing
 			if f.host.calls.Load() != expectedHelpers {
 				t.Fatal("unexpected helper lifecycle")
 			}
-			_, err = f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+			_, err = f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 			if err == nil || f.host.calls.Load() != expectedHelpers || f.reservation.calls != 1 {
 				t.Fatal("refused operation replayed")
 			}
@@ -989,12 +985,12 @@ func TestRootScopedPlatformWatchdogPreservesUnknownRelease(t *testing.T) {
 	f, _ := newPlatformWatchdogFixture(t)
 	f.host.reply = "lost"
 	f.prepare(t)
-	_, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	_, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 	if err == nil || f.host.starts.Load() != 1 || f.preparer.RetainedHandle() == "" {
 		t.Fatal("missing release response lost original attempt")
 	}
 	f.settle(t)
-	_, err = f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	_, err = f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 	if err == nil || f.host.starts.Load() != 1 || f.host.calls.Load() != 1 || f.reservation.calls != 1 {
 		t.Fatal("unknown operation was dispatched again")
 	}
@@ -1086,20 +1082,20 @@ func finishSupervisorWatchdog(t *testing.T, f *watchdogFixture, helperErr error)
 	}
 }
 
-func readSupervisorWatchdog(t *testing.T, f *watchdogFixture, handle string) *processcontract.ReadResponse {
+func readSupervisorWatchdog(t *testing.T, f *watchdogFixture, handle string) *processsvc.OutputResult {
 	t.Helper()
-	out, err := f.route.Read(context.Background(), processcontract.ReadRequest{Handle: handle})
+	out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: handle})
 	if err != nil || out == nil {
 		t.Fatal(out, err)
 	}
 	return out
 }
 
-func requireSupervisorRootFacts(t *testing.T, out *processcontract.ReadResponse, drained bool) {
+func requireSupervisorRootFacts(t *testing.T, out *processsvc.OutputResult, drained bool) {
 	t.Helper()
-	if out.RootState != processcontract.RootExited || !out.RootWaited || out.ExitCode == nil || *out.ExitCode != 7 ||
-		out.ExitSignal != 0 || out.OutputDrained != drained || out.StdoutBase64 != "AP8=" ||
-		out.GroupCleanup != processcontract.CleanupUnverified || out.DescendantCleanup != processcontract.CleanupUnverified {
+	if out.Observation.Root != processdomain.RootExited || !out.Observation.Waited || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 ||
+		out.Observation.ExitSignal != 0 || out.Observation.OutputDrained != drained || string(out.Observation.Stdout) != "\x00\xff" ||
+		out.Observation.GroupCleanup != processdomain.CleanupUnverified || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
 		t.Fatalf("root/output facts lost or cleanup promoted: %+v", out)
 	}
 }
@@ -1113,14 +1109,14 @@ func TestWatchdogSupervisorKnownExitRequiresRootScopedSelectionAndHelperWait(t *
 		t.Run(name, func(t *testing.T) {
 			f := newSupervisorWatchdogFixture(t, rootScoped)
 			start := f.start(t)
-			pending := processcontract.SupervisorState("")
-			pendingState := processcontract.Unknown
+			pending := processdomain.SupervisorState("")
+			pendingState := processdomain.Unknown
 			if rootScoped {
-				pending = processcontract.SupervisorRunning
-				pendingState = processcontract.Running
+				pending = processdomain.SupervisorRunning
+				pendingState = processdomain.Running
 			}
 			initial := readSupervisorWatchdog(t, f, start.Handle)
-			if initial.Supervisor != pending || initial.State != processcontract.Running {
+			if initial.Observation.Supervisor != pending || initial.State != processdomain.Running {
 				t.Fatal("supervisor selected outside approved roots or start changed", initial)
 			}
 			supervisorWatchdogEvent(t, f, "stdout")
@@ -1128,7 +1124,7 @@ func TestWatchdogSupervisorKnownExitRequiresRootScopedSelectionAndHelperWait(t *
 				supervisorWatchdogEvent(t, f, kind)
 				out := readSupervisorWatchdog(t, f, start.Handle)
 				requireSupervisorRootFacts(t, out, kind == "close")
-				if out.Supervisor != pending || out.State != pendingState {
+				if out.Observation.Supervisor != pending || out.State != pendingState {
 					t.Fatal("root facts alone supplied helper completion", out)
 				}
 				select {
@@ -1141,11 +1137,11 @@ func TestWatchdogSupervisorKnownExitRequiresRootScopedSelectionAndHelperWait(t *
 			for range 2 {
 				out := readSupervisorWatchdog(t, f, start.Handle)
 				requireSupervisorRootFacts(t, out, true)
-				state, supervisor := processcontract.Unknown, processcontract.SupervisorState("")
+				state, supervisor := processdomain.Unknown, processdomain.SupervisorState("")
 				if rootScoped {
-					state, supervisor = processcontract.Exited, processcontract.SupervisorExited
+					state, supervisor = processdomain.Exited, processdomain.SupervisorExited
 				}
-				if out.State != state || out.Supervisor != supervisor || out.CancelRequested || f.preparer.RetainedHandle() != start.Handle {
+				if out.State != state || out.Observation.Supervisor != supervisor || out.Observation.CancelRequested || f.preparer.RetainedHandle() != start.Handle {
 					t.Fatal("known supervisor result lost or legacy uncertainty cleared", out)
 				}
 			}
@@ -1175,7 +1171,7 @@ func TestWatchdogSupervisorHelperFailureAndIPCFenceRemainUnknown(t *testing.T) {
 				}
 				out := readSupervisorWatchdog(t, f, start.Handle)
 				requireSupervisorRootFacts(t, out, true)
-				if out.Supervisor != processcontract.SupervisorUnknown || out.State != processcontract.Unknown {
+				if out.Observation.Supervisor != processdomain.SupervisorUnknown || out.State != processdomain.Unknown {
 					t.Fatal("IPC uncertainty hidden behind outstanding helper Wait", out)
 				}
 				helperErr = nil // A later successful helper Wait cannot clear this fence.
@@ -1184,7 +1180,7 @@ func TestWatchdogSupervisorHelperFailureAndIPCFenceRemainUnknown(t *testing.T) {
 			for range 2 {
 				out := readSupervisorWatchdog(t, f, start.Handle)
 				requireSupervisorRootFacts(t, out, !fence)
-				if out.Supervisor != processcontract.SupervisorUnknown || out.State != processcontract.Unknown {
+				if out.Observation.Supervisor != processdomain.SupervisorUnknown || out.State != processdomain.Unknown {
 					t.Fatal("uncertain helper/IPC upgraded to Exited", out)
 				}
 			}
@@ -1204,16 +1200,16 @@ func TestWatchdogSupervisorCancellationRequiresAcknowledgedStopAndObservedExit(t
 			start := f.start(t)
 			supervisorWatchdogEvent(t, f, "stdout")
 			out := readSupervisorWatchdog(t, f, start.Handle)
-			if out.State != processcontract.Running || out.Supervisor != processcontract.SupervisorRunning {
+			if out.State != processdomain.Running || out.Observation.Supervisor != processdomain.SupervisorRunning {
 				t.Fatal("held helper prematurely settled", out)
 			}
 			// Publish the root only after the original live stop is dispatched,
 			// before its ACK/refusal. Already-reaped cancellation is separate.
 			f.host.beforeStop = func() { supervisorWatchdogEvent(t, f, "close") }
-			cancel, err := f.route.Cancel(context.Background(), processcontract.CancelRequest{Handle: start.Handle})
-			status := processcontract.CancelRequested
+			cancel, err := f.route.Stop(context.Background(), processsvc.StopCommand{Handle: start.Handle})
+			status := processdomain.CancelStatusRequested
 			if reply != "" {
-				status = processcontract.CancelUnknown
+				status = processdomain.CancelStatusUnknown
 			}
 			if err != nil || cancel == nil || cancel.Status != status || f.host.stops.Load() != 1 {
 				t.Fatal("stop evidence changed or control replayed", cancel, err)
@@ -1221,11 +1217,11 @@ func TestWatchdogSupervisorCancellationRequiresAcknowledgedStopAndObservedExit(t
 			finishSupervisorWatchdog(t, f, nil)
 			out = readSupervisorWatchdog(t, f, start.Handle)
 			requireSupervisorRootFacts(t, out, reply == "")
-			state, supervisor := processcontract.Unknown, processcontract.SupervisorUnknown
+			state, supervisor := processdomain.Unknown, processdomain.SupervisorUnknown
 			if reply == "" {
-				state, supervisor = processcontract.Exited, processcontract.SupervisorExited
+				state, supervisor = processdomain.Exited, processdomain.SupervisorExited
 			}
-			if out.State != state || out.Supervisor != supervisor || !out.CancelRequested {
+			if out.State != state || out.Observation.Supervisor != supervisor || !out.Observation.CancelRequested {
 				t.Fatal("stop settlement or observed exit evidence lost", out)
 			}
 		})
@@ -1235,13 +1231,13 @@ func TestWatchdogSupervisorCancellationRequiresAcknowledgedStopAndObservedExit(t
 func TestWatchdogSupervisorAcknowledgedCancellationKeepsRunningReadUntilWait(t *testing.T) {
 	f := newSupervisorWatchdogFixture(t, true)
 	start := f.start(t)
-	receipt, err := f.route.Cancel(context.Background(), processcontract.CancelRequest{Handle: start.Handle})
-	if err != nil || receipt == nil || receipt.Status != processcontract.CancelRequested || f.host.stops.Load() != 1 {
+	receipt, err := f.route.Stop(context.Background(), processsvc.StopCommand{Handle: start.Handle})
+	if err != nil || receipt == nil || receipt.Status != processdomain.CancelStatusRequested || f.host.stops.Load() != 1 {
 		t.Fatal("original stop was not acknowledged", receipt, err)
 	}
 	out := readSupervisorWatchdog(t, f, start.Handle)
-	if out.State != processcontract.Running || out.Supervisor != processcontract.SupervisorRunning || out.RootState != processcontract.RootRunning ||
-		out.RootWaited || out.OutputDrained || !out.CancelRequested || out.GroupCleanup != processcontract.CleanupPending || out.DescendantCleanup != processcontract.CleanupPending {
+	if out.State != processdomain.Running || out.Observation.Supervisor != processdomain.SupervisorRunning || out.Observation.Root != processdomain.RootRunning ||
+		out.Observation.Waited || out.Observation.OutputDrained || !out.Observation.CancelRequested || out.Observation.GroupCleanup != processdomain.CleanupPending || out.Observation.DescendantCleanup != processdomain.CleanupPending {
 		t.Fatal("acknowledged stop poisoned running progress or supplied completion", out)
 	}
 	select {
@@ -1254,7 +1250,7 @@ func TestWatchdogSupervisorAcknowledgedCancellationKeepsRunningReadUntilWait(t *
 	finishSupervisorWatchdog(t, f, nil)
 	out = readSupervisorWatchdog(t, f, start.Handle)
 	requireSupervisorRootFacts(t, out, true)
-	if out.State != processcontract.Exited || out.Supervisor != processcontract.SupervisorExited || !out.CancelRequested || f.host.stops.Load() != 1 {
+	if out.State != processdomain.Exited || out.Observation.Supervisor != processdomain.SupervisorExited || !out.Observation.CancelRequested || f.host.stops.Load() != 1 {
 		t.Fatal("acknowledged stop and original Wait did not settle observed exit", out)
 	}
 }
@@ -1434,7 +1430,7 @@ func TestWatchdogRechecksRetainedInputsBeforeRelease(t *testing.T) {
 				return measurement, err
 			}
 			f.host.beforePrepared = func() { prepared.Store(true) }
-			_, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+			_, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 			if measurement.closes != 1 {
 				t.Fatal("original measurement not closed exactly once")
 			}
@@ -1454,7 +1450,7 @@ func TestWatchdogRechecksRetainedInputsBeforeRelease(t *testing.T) {
 			} else if checks != 1 || f.host.calls.Load() != 1 {
 				t.Fatal("original measurement/helper count changed")
 			}
-			_, err = f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+			_, err = f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
 			if err == nil || f.host.starts.Load() != 0 || measurement.closes != 1 {
 				t.Fatal("failed attempt reopened or released")
 			}
@@ -1472,7 +1468,7 @@ func TestWatchdogPendingStartCancellationUntilHandoff(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		go func() {
-			_, err := f.route.Start(ctx, processcontract.StartRequest{OperationID: "operation"})
+			_, err := f.route.Dispatch(ctx, processsvc.DispatchCommand{OperationID: "operation"})
 			done <- err
 		}()
 		<-f.host.frames

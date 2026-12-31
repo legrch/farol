@@ -10,17 +10,19 @@ import (
 
 func TestSupervisorObservationValidation(t *testing.T) {
 	code := 0
-	base := Observation{Handle: "child", Supervisor: processdomain.SupervisorExited, Root: processdomain.RootExited, Waited: true,
+	base := processdomain.Observation{Handle: "child", Supervisor: processdomain.SupervisorExited, Root: processdomain.RootExited, Waited: true,
 		ExitCode: &code, OutputDrained: true, GroupCleanup: processdomain.CleanupUnverified, DescendantCleanup: processdomain.CleanupUnverified}
 	if !validObservation(&base, "child", client.Window{}) || base.Completed() != processdomain.Exited {
 		t.Fatal("valid supervised result rejected")
 	}
-	for _, change := range []func(*Observation){
-		func(o *Observation) { o.Supervisor = "other" },
-		func(o *Observation) { o.Root, o.Waited, o.ExitCode = processdomain.RootRunning, false, nil },
-		func(o *Observation) { o.OutputDrained = false },
-		func(o *Observation) { o.Waited = false },
-		func(o *Observation) { o.ExitSignal = 9 },
+	for _, change := range []func(*processdomain.Observation){
+		func(o *processdomain.Observation) { o.Supervisor = "other" },
+		func(o *processdomain.Observation) {
+			o.Root, o.Waited, o.ExitCode = processdomain.RootRunning, false, nil
+		},
+		func(o *processdomain.Observation) { o.OutputDrained = false },
+		func(o *processdomain.Observation) { o.Waited = false },
+		func(o *processdomain.Observation) { o.ExitSignal = 9 },
 	} {
 		bad := base
 		change(&bad)
@@ -34,7 +36,7 @@ func TestSupervisorObservationValidation(t *testing.T) {
 // proven, but it is not pending either.
 func TestAnEndedCommandUnderItsSupervisor(t *testing.T) {
 	code := 0
-	out := Observation{Handle: "child", Supervisor: processdomain.SupervisorRunning, Root: processdomain.RootExited, Waited: true,
+	out := processdomain.Observation{Handle: "child", Supervisor: processdomain.SupervisorRunning, Root: processdomain.RootExited, Waited: true,
 		ExitCode: &code, OutputDrained: true, GroupCleanup: processdomain.CleanupUnverified, DescendantCleanup: processdomain.CleanupUnverified}
 	if !validObservation(&out, "child", client.Window{}) {
 		t.Fatal("a known end rejected")

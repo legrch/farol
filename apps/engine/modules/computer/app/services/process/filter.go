@@ -13,8 +13,9 @@ import (
 type AuditCommand struct{ excerpt processdomain.AuditExcerpt }
 
 // ProjectAuditWithCommand combines a pre-filtered command with complete terminal
-// streams. It deliberately ignores AuditInput.Command so raw input need not survive
-// until the process exits.
+// streams, so that raw input need not survive until the process exits. It must
+// receive reassembled original streams, not independent read pages. Unknown or
+// incomplete capture never exposes a prefix or fallback error text.
 func ProjectAuditWithCommand(in AuditInput, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) processdomain.AuditDetails {
 	commandExcerpt := command.excerpt
 	if commandExcerpt.State == "" {
@@ -45,7 +46,6 @@ func ProjectAuditWithCommand(in AuditInput, command AuditCommand, filter AuditSc
 type AuditScalarFilter func(string) (string, error)
 
 type AuditInput struct {
-	Command                                                                      string
 	Stdout, Stderr                                                               []byte
 	OutputDrained, OutputLimited                                                 bool
 	StdoutOffset, StderrOffset, StdoutNext, StderrNext, StdoutBytes, StderrBytes uint64
@@ -83,12 +83,6 @@ func applyFilter(prepare func() output.Source, filter AuditScalarFilter) (out pr
 
 func cleanBytes(value []byte, filter AuditScalarFilter) processdomain.AuditExcerpt {
 	return applyFilter(func() output.Source { return output.Stream(value) }, filter)
-}
-
-// ProjectAudit must receive reassembled original streams, not independent read pages.
-// Unknown or incomplete capture never exposes a prefix or fallback error text.
-func ProjectAudit(in AuditInput, filter AuditScalarFilter, codec client.AuditCodec) processdomain.AuditDetails {
-	return ProjectAuditWithCommand(in, ProjectAuditCommand(in.Command, filter), filter, codec)
 }
 
 // An entry nobody can measure is over the limit.
