@@ -57,7 +57,7 @@ func (s *Service) Stop(ctx context.Context, c StopCommand) (*StopResult, error) 
 	out, err := stop(ctx, parts, c, way{s.d.Ways.Owner, found.Task.Binding})
 	if unproven(err) && ctx.Err() == nil {
 		// The journal is asked first again, so what was stored is only told.
-		again, failed := stop(ctx, parts, c, way{s.d.Ways.Stopping, found.Task.Binding})
+		again, failed := stop(ctx, parts, c, way{s.reaching(ctx, found.Task.Binding), found.Task.Binding})
 		if failed == nil || errors.Is(failed, capability.ErrHandoffHeld) {
 			// Held: between the two ways another call took this very stop, and may send it.
 			out, err = again, failed
@@ -98,6 +98,19 @@ func unproven(err error) bool {
 func stored(ctx context.Context, parts *capability.HandoffParts, c StopCommand) bool {
 	op, err := parts.Journal.Lookup(context.WithoutCancel(ctx), c.OperationID)
 	return err != nil || op != nil && op.Intent.Action == task.Cancel && op.Intent.TaskID == c.TaskID
+}
+
+// reaching asks for the way that only stops once before the stop, for that ask
+// may look for Codex and the stop asks again behind the turnstile. There it is
+// answered from what was remembered, or with the failure of this ask, so Codex is
+// looked for at most once per press.
+func (s *Service) reaching(ctx context.Context, binding task.Binding) func(context.Context, task.Binding) (*capability.HandoffGrant, error) {
+	if _, err := s.d.Ways.Stopping(ctx, binding); err != nil {
+		return func(context.Context, task.Binding) (*capability.HandoffGrant, error) {
+			return nil, err
+		}
+	}
+	return s.d.Ways.Stopping
 }
 
 // way is the grant the service's stop asks for, read for one binding.

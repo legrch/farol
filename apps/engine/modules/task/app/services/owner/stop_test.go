@@ -158,3 +158,109 @@ func TestAnOwnersStopKeepsTheProofsOfTheService(t *testing.T) {
 		t.Fatal("a stop without the proof of an interrupt", out, err)
 	}
 }
+
+// reachedAfterRestart is an owner of a run that remembers no way, and finds one
+// once it looks.
+func reachedAfterRestart(t *testing.T) (*engine, string, *handofffixture.OwnerWay) {
+	t.Helper()
+	e := start(t)
+	id := e.created("op")
+	e = e.restart()
+	way := (&handofffixture.OwnerWay{E: e.Engine, Reachable: true}).StopsOnly()
+	way.Gone = true
+	e.switchedOff()
+	return e, id, way
+}
+
+func TestAnOwnersStopAfterARestartSendsOneInterruptToTheStoredTurn(t *testing.T) {
+	e, id, way := reachedAfterRestart(t)
+	out, err := e.owner(way).Stop(context.Background(), pressing(id, "press"))
+	if err != nil || !out.Requested || out.Receipt.State != task.Known || !out.Receipt.CancelRequested || e.Codex.Sent() != 2 {
+		t.Fatal(out, err)
+	}
+	sent := e.Codex.Dispatched[1]
+	if sent.Action != task.Cancel || sent.OperationID != "press" || sent.Expected.ThreadID != "thread-"+id || sent.Expected.TurnID != "turn-op" {
+		t.Fatal(sent)
+	}
+}
+
+func TestAnOwnersReachedStopWithALostAnswerIsUnknownAndNeverSentAgain(t *testing.T) {
+	e, id, way := reachedAfterRestart(t)
+	o := e.owner(way)
+	e.Codex.Lost = "turn"
+	out, err := o.Stop(context.Background(), pressing(id, "press"))
+	if err != nil || out.Receipt.State != task.Uncertain || e.Codex.Sent() != 2 {
+		t.Fatal(out, err)
+	}
+	e.Codex.Lost = ""
+	if out, err := o.Stop(context.Background(), pressing(id, "press")); err != nil || out.Receipt.State != task.Uncertain || e.Codex.Sent() != 2 {
+		t.Fatal("asked twice", out, err)
+	}
+}
+
+func TestAnOwnersStopAfterARestartOfATurnThatEndedSendsNothing(t *testing.T) {
+	e, id, way := reachedAfterRestart(t)
+	e.Codex.End("op", task.Completed, "")
+	out, err := e.owner(way).Stop(context.Background(), pressing(id, "press"))
+	if err != nil || out.Receipt.State != task.Rejected || out.Receipt.CancelRequested || e.Codex.Sent() != 1 {
+		t.Fatal(out, err)
+	}
+}
+
+// Without a Codex nothing is stored, the press looks once, and the next one may
+// try again.
+func TestAnOwnersStopThatFindsNoCodexStoresNothingAndMayBePressedAgain(t *testing.T) {
+	e, id, way := reachedAfterRestart(t)
+	o := e.owner(way)
+	only := way.Only
+	way.Only = nil
+	stored := e.Bytes()
+	out, err := o.Stop(context.Background(), pressing(id, "press"))
+	if out != nil || !errors.Is(err, task.ErrUnavailable) || errors.Is(err, task.ErrUnknown) || way.Sought != 1 || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+		t.Fatal(out, err, way.Sought)
+	}
+	way.Only = only
+	if out, err := o.Stop(context.Background(), pressing(id, "press")); err != nil || !out.Receipt.CancelRequested || e.Codex.Sent() != 2 {
+		t.Fatal(out, err)
+	}
+}
+
+// The ask that may look for Codex is made before the stop takes its turn at the
+// turnstile.
+func TestAnOwnersStopLooksForCodexOutsideTheTurnstile(t *testing.T) {
+	e, id, way := reachedAfterRestart(t)
+	lifetime := &counted{Profile: e.Served.Profile}
+	e.Served.Profile = lifetime
+	held := []int{}
+	o := e.owner(&watched{OwnerWay: way, ask: func() { held = append(held, lifetime.inside) }})
+	if _, err := o.Stop(context.Background(), pressing(id, "press")); err != nil || len(held) == 0 || held[0] != 0 || lifetime.taken == 0 {
+		t.Fatal(held, err, lifetime.taken)
+	}
+}
+
+// counted is a lifetime that says whether a call is inside its turnstile.
+type counted struct {
+	capability.Profile
+	inside, taken int
+}
+
+func (c *counted) Hold(ctx context.Context) (func(), error) {
+	release, err := c.Profile.Hold(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c.inside++
+	c.taken++
+	return func() { c.inside--; release() }, nil
+}
+
+// watched calls ask before each look for Codex.
+type watched struct {
+	*handofffixture.OwnerWay
+	ask func()
+}
+
+func (w *watched) Stopping(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+	w.ask()
+	return w.OwnerWay.Stopping(ctx, binding)
+}

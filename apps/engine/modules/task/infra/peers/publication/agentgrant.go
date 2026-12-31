@@ -75,7 +75,7 @@ func (g *AgentGrants) Execute(ctx context.Context, candidate publication.Candida
 	if err != nil {
 		return nil, task.ErrUnavailable
 	}
-	g.Retained.retain(snapshot, g.Now())
+	g.Retained.retain(snapshot, agent, g.Now())
 	selected := snapshot.Selection
 	return &capability.HandoffGrant{
 		ComputerGeneration: snapshot.ComputerGeneration, Origin: origin, Selection: snapshot.Profile(), Authority: authority, RecheckJournal: authority.RecheckJournal,

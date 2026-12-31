@@ -57,6 +57,35 @@ func TestATurnCodexReportedAsEndedIsNotOfferedAStop(t *testing.T) {
 	}
 }
 
+// After a restart nothing is remembered. The list says that Farol will try where
+// Codex can be looked for, and looks for none.
+func TestTheListOffersStopAfterARestartWithoutLookingForCodex(t *testing.T) {
+	e := start(t)
+	e.created("op")
+	e = e.restart()
+	way := &handofffixture.OwnerWay{E: e.Engine, Gone: true, Reachable: true}
+	o := e.switchedOff().owner(way)
+	rows, err := rowsOf(context.Background(), o)
+	if err != nil || len(rows) != 1 || !rows[0].CanStop || way.Sought != 0 {
+		t.Fatal(rows, err, way.Sought)
+	}
+	way.Reachable = false
+	if rows, err := rowsOf(context.Background(), o); err != nil || rows[0].CanStop {
+		t.Fatal(rows, err)
+	}
+	// A turn whose end was reported takes no stop, wherever Codex could be found.
+	e = start(t)
+	e.created("op")
+	if err := e.Codex.Report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
+		t.Fatal(err)
+	}
+	e = e.restart()
+	rows, err = rowsOf(context.Background(), e.switchedOff().owner(&handofffixture.OwnerWay{E: e.Engine, Gone: true, Reachable: true}))
+	if err != nil || len(rows) != 1 || rows[0].CanStop {
+		t.Fatal(rows, err)
+	}
+}
+
 type listed struct {
 	repo.ProfileJournal
 	rows []repo.ProfileTask

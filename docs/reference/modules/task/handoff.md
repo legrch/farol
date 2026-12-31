@@ -436,7 +436,8 @@ stop:
   project that Codex lists no more hold no stop back;
 - the file is measured again at every use, and the interrupt proof is the one of
   that read, or the one the desktop measured last of the same file, in a launch
-  with or without the rights. A proof measured of another file leaves no way;
+  with or without the rights. A proof measured of another file leaves no way over
+  that read;
 - it checks the turn and requests an interrupt for its exact ID. It sends no call that starts or
   steers a turn and reads no item of one. The connector's grants never come from
   it, and it has no expiry of the route.
@@ -449,14 +450,31 @@ its client refuses them, its connection sends none of their calls, and its grant
 offers a cancel alone.
 
 A task stored under other device or inode numbers than the route was read with,
-as after a volume was renumbered, has no way once the route is gone, and
-`canStop` is false: Codex is written to only under the binding the task was
-started with.
+as after a volume was renumbered, takes nothing from that read: Codex is written
+to only under the binding the task was started with, which the search below keeps.
 
 It takes no answer, so a turn that completed by itself stays `running` in the
-journal until a current route reads it. Nothing of it is saved. Without a grant
-read in this run, as after a restart of the engine with the route already gone,
-there is no way: `canStop` is false and a stop answers `TASK_UNAVAILABLE`.
+journal until a current route reads it. Nothing of it is saved.
+
+Where nothing read in this run gives that selection, as after a restart of the
+engine with the route already gone, or where the read held is refused, a press of
+Stop looks for the shared server ([Reach](agent.md)) and never starts one:
+
+- the binding is the one stored with the task, with no device or inode measured
+  anew and no folder needed, and the private folder is this run's own;
+- it asks no publication, approval, model or project, and gives a cancel alone;
+- the file is the managed program of the server, so the proof the desktop
+  measured of the Codex of the settings is not asked of it, nor of a read an agent
+  was granted under;
+- what was found is held like any other read, and only a stop reads it. Codex is
+  looked for once per press, before the stop takes its turn;
+- a held read is checked before it is taken, so one whose program was replaced
+  since, as by an update, is looked for anew.
+
+So `canStop` is true for a running turn that is known and takes a stop: it says
+that Farol will try. A press that finds no Codex answers `TASK_UNAVAILABLE`,
+stores and sends nothing, and the next one may try again. The list itself looks
+for nothing.
 
 ## Restarts
 
@@ -514,8 +532,8 @@ nothing. A check of the owner's recorded meanwhile stands. The first schema proo
   settled the lost operation before it as never known, though the turn runs on.
   The turn can still be stopped, and takes no message, as after every lost
   answer.
-- A way to Codex for the owner's stop after a restart of the engine with the
-  route gone: nothing saved names the socket of the task.
+- A journey of a stop that reaches Codex after a restart: the stand-in Codex has
+  no `daemon` commands and no signed server program.
 - A stored time of a task, so that the list is in the order of creation.
 - A proof on a real Codex that `turn/interrupt` honours its `turnId`, so that a stop
   that comes just after its turn ended never ends the next turn of the thread. It

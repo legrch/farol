@@ -20,13 +20,20 @@ const (
 // which the owner of the tasks needs no switch for, and where no current route
 // gives a grant that can stop, a selection that can only stop. That is so when
 // none names the binding, or the one that does ran out, is refused or proves no
-// interrupt.
+// interrupt. Only Stopping looks for Codex.
 type Owners struct {
 	Grants Grants
 	// Measured is what the desktop proved of the Codex it runs now: the digest
 	// of the file and the witness of its interrupt. Without one, nil or false,
-	// the proof of the remembered read stands.
+	// the proof of the remembered read stands. It speaks of the Codex of the
+	// settings, so it is asked of a read of the saved route alone.
 	Measured func() (executableSHA256 string, interrupt codexclient.InterruptSchemaWitness, held bool)
+	// Reach gives what finds the shared server for a task of which nothing that
+	// can stop it is remembered. It may be made on its first use. Nil looks for
+	// none.
+	Reach func() (capability.AgentReach, error)
+	// Home is the home of the Codex that Reach finds.
+	Home string
 }
 
 var _ capability.HandoffOwners = Owners{}
@@ -48,12 +55,26 @@ func (o Owners) Owner(ctx context.Context, binding task.Binding) (*capability.Ha
 }
 
 // Stopping is the selection that only stops, also beside a current route: that
-// one may not pass its verification while the turn runs on.
+// one may not pass its verification while the turn runs on. Where the remembered
+// read gives none, or one that is refused, the shared server is looked for, and
+// what was found is remembered for the next ask.
 func (o Owners) Stopping(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
-	if stop := o.stopOnly(ctx, binding); stop != nil {
+	// A remembered program may have been replaced since, as by an update: where
+	// Codex can be looked for, what is remembered is checked before it is taken.
+	if stop := o.stopOnly(ctx, binding); stop != nil && (o.Reach == nil || stop.Authority.Recheck(ctx, binding) == nil) {
 		return stop, nil
 	}
+	if o.reach(ctx, binding) {
+		if stop := o.stopOnly(ctx, binding); stop != nil {
+			return stop, nil
+		}
+	}
 	return nil, task.ErrUnavailable
+}
+
+// Reaches says that Stopping can look for Codex.
+func (o Owners) Reaches() bool {
+	return o.Reach != nil
 }
 
 // live is nil unless a current route names the binding.
@@ -73,8 +94,8 @@ func (o Owners) live(ctx context.Context, binding task.Binding) *capability.Hand
 }
 
 // stopOnly is nil without a remembered read of the binding and the proof of an
-// interrupt for its file and schema. It asks no publication and opens no scratch:
-// it works in the one of that read.
+// interrupt for its file and schema. It asks no publication, looks for no Codex
+// and opens no scratch: it works in the one of that read.
 func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capability.HandoffGrant {
 	if ctx == nil || ctx.Err() != nil || o.Grants.Verifier == nil || o.Grants.Now == nil {
 		return nil
@@ -110,12 +131,12 @@ func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capability.
 // measures the file at every use.
 func (o Owners) cut(binding task.Binding, from time.Time) (codexclient.AuthoritySnapshot, error) {
 	var none codexclient.AuthoritySnapshot
-	read, ok := o.Grants.Retained.of(binding)
+	read, made, ok := o.Grants.Retained.of(binding)
 	if !ok || read.Selection.Binding != binding {
 		return none, task.ErrUnavailable
 	}
 	proof := read.Interrupt.Witness
-	if o.Measured != nil {
+	if o.Measured != nil && made == saved {
 		if file, measured, held := o.Measured(); held {
 			if file != read.Selection.ExecutableSHA256 {
 				return none, task.ErrUnavailable

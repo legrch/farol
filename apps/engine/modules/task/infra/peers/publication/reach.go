@@ -1,0 +1,53 @@
+package publication
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+)
+
+// reach looks for the shared server and remembers a read of the stored binding,
+// from which cut takes a stop and nothing else. The binding is not measured: its
+// folder need not exist, since nothing works in it. The approval and the
+// generations are those a snapshot has to carry to be whole: no publication gave
+// them, and a selection that only stops starts nothing under them.
+func (o Owners) reach(ctx context.Context, binding task.Binding) bool {
+	if o.Reach == nil || o.Grants.Retained == nil || o.Grants.Scratch == nil || o.Grants.Now == nil || ctx == nil || ctx.Err() != nil {
+		return false
+	}
+	agents, err := o.Reach()
+	if err != nil {
+		return false
+	}
+	found, err := agents.Reach(ctx, binding)
+	if err != nil {
+		return false
+	}
+	scratch, err := o.Grants.Scratch(ctx)
+	if err != nil {
+		return false
+	}
+	now, program := o.Grants.Now(), found.Program
+	read := codexclient.Published(&publication.Publication{
+		Binding:        binding,
+		ExecutablePath: program.Path, ExecutableSHA256: program.SHA256,
+		SocketPath: found.Socket, ExpectedCodexHome: o.Home,
+		Protocol: program.Protocol, SchemaSHA256: program.Handoff.SchemaSHA256,
+		Sandbox: publication.AgentSandbox, ApprovalPolicy: publication.AgentApproval,
+		GrantedAt: now, ExpiresAt: now.Add(stopWindow),
+		HostGeneration: 1, ComputerGeneration: 1, GrantHostGeneration: 1, GrantComputerGeneration: 1,
+		VerifiedComputerGeneration: 1, VerifiedWorkspaceID: binding.WorkspaceID,
+		Access: string(codexclient.WorkspaceWrite),
+	})
+	read.Selection.ScratchRoot, read.Selection.ScratchDevice, read.Selection.ScratchInode = scratch.Path, scratch.Device, scratch.Inode
+	read.Selection.StopOnly = true
+	read.Interrupt = codexclient.InterruptQualification{Selection: read.Selection, Witness: codexclient.InterruptSchemaWitness{
+		Kind: codex.InterruptKind, Protocol: program.Protocol,
+		BaseSchemaSHA256: program.Interrupt.BaseSchemaSHA256, SchemaSHA256: program.Interrupt.SchemaSHA256,
+	}}
+	o.Grants.Retained.retain(*read, reached, now)
+	return true
+}
