@@ -3,6 +3,7 @@ package mutation
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -23,8 +24,8 @@ var _ capability.SettingsExecution = (*ownerService)(nil)
 
 // newOwnerExecution captures one current owner approval and a fixed ordinary
 // lease. No Task/participant, durable admission or native effect is synthesized.
-func newOwnerExecution(ctx context.Context, selected state.SettingsSelection, current capability.CurrentOwnerApproval, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*ownerService, error) {
-	if !selected.Valid() || current == nil || repository == nil || native == nil || digester == nil || gate == nil || clock == nil {
+func newOwnerExecution(ctx context.Context, selected state.SettingsSelection, current capability.CurrentOwnerApproval, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*ownerService, error) {
+	if !selected.Valid() || current == nil || repository == nil || native == nil || digester == nil || lock == nil || clock == nil {
 		return nil, invalid()
 	}
 	now := clock.Now()
@@ -53,7 +54,7 @@ func newOwnerExecution(ctx context.Context, selected state.SettingsSelection, cu
 		return nil, err
 	}
 	return &ownerService{selected: selected, engine: &engine{owner: owner,
-		repository: repository, native: native, digester: digester, gate: gate, clock: clock, deadline: owner.deadline}}, nil
+		repository: repository, native: native, digester: digester, gate: lock, clock: clock, deadline: owner.deadline}}, nil
 }
 
 // Execute implements capability.SettingsExecution.

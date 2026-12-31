@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
@@ -18,12 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
-
-// Gate serializes. Production supplies a mutex.
-type Gate interface {
-	Lock()
-	Unlock()
-}
 
 // Dependencies are a Service's ports.
 type Dependencies struct {
@@ -33,10 +28,11 @@ type Dependencies struct {
 	Now        func() time.Time
 	NewID      func() (string, error)
 	Log        client.Log
+	// Gate serializes. Production supplies a mutex.
 	// Gate is held by one change from its check to its commit, its lease and its
 	// save included, so that changes do not overlap and Drain waits for the
 	// running one. The lease does not wait long for another holder.
-	Gate Gate
+	Gate gate.Gate
 	// Contexts is what is kept of the tasks' conversations. Without it none is
 	// recovered or removed.
 	Contexts capability.Contexts

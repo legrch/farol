@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -172,8 +173,8 @@ const (
 )
 
 // opened is one command of an engine over the given gate and clock.
-func opened(operation string, scope processdomain.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, gate Gate, clock port.Clock) (*live, error) {
-	made, err := New(Dependencies{Gate: func() Gate { return gate }, Clock: func() port.Clock { return clock }}).Open(capability.ProcessStart{
+func opened(operation string, scope processdomain.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, lock gate.Gate, clock port.Clock) (*live, error) {
+	made, err := New(Dependencies{Gate: func() gate.Gate { return lock }, Clock: func() port.Clock { return clock }}).Open(capability.ProcessStart{
 		OperationID: operation, Scope: scope, Lease: lease, Prepared: prepared, Reservations: reservations})
 	if err != nil {
 		return nil, err

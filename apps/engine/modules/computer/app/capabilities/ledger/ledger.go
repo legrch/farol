@@ -3,6 +3,7 @@ package ledger
 import (
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -28,7 +29,7 @@ type recorded[P any] interface {
 // question to the journal. The rules that walk every record skip rested ones,
 // which are settled and owe nothing.
 type book[P recorded[P]] struct {
-	gate    Gate
+	gate    gate.Gate
 	claims  *claim.Capability
 	ready   func() bool
 	records map[string]P

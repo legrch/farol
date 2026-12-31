@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -150,13 +151,13 @@ type records struct {
 }
 
 // over is the capability over one fixture's owners.
-func over(journal repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) *Capability {
+func over(journal repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) *Capability {
 	return New(Dependencies{Writes: capability.MutationOwners{Repository: records{MutationRepository: journal}, Native: native, Digester: digester},
-		Gate: func() Gate { return gate }, Clock: func() port.Clock { return clock }})
+		Gate: func() gate.Gate { return lock }, Clock: func() port.Clock { return clock }})
 }
 
-func newForConnectorExecution(selected state.Selection, lease capability.Execution, journal repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*connectorService, error) {
-	out, err := over(journal, native, digester, gate, clock).Attempt(selected, lease)
+func newForConnectorExecution(selected state.Selection, lease capability.Execution, journal repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*connectorService, error) {
+	out, err := over(journal, native, digester, lock, clock).Attempt(selected, lease)
 	service, _ := out.(*connectorService)
 	return service, err
 }
@@ -195,7 +196,7 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 	refused := errors.New("refused")
 	gates := 0
 	c := New(Dependencies{Writes: capability.MutationOwners{Repository: records{MutationRepository: f.store}, Native: f.native, Digester: ownerDigest{}},
-		Gate: func() Gate { gates++; return &sync.Mutex{} },
+		Gate: func() gate.Gate { gates++; return &sync.Mutex{} },
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
 		},
@@ -238,7 +239,7 @@ func completeRoot() Dependencies {
 		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, errors.New("authority")
 		},
-		Clock: func() port.Clock { return nil }, Fallback: &testClock{time.Unix(1, 0)}, Gate: func() Gate { return nil },
+		Clock: func() port.Clock { return nil }, Fallback: &testClock{time.Unix(1, 0)}, Gate: func() gate.Gate { return nil },
 		Writes: capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ storeport.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}}
 }
 

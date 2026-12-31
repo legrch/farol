@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -27,7 +28,9 @@ const (
 )
 
 type Capability struct {
-	gate                 client.ConnectorGate
+	// gate serializes one connector owner. Trusted root supplies a distinct one with
+	// synchronous, no-IO Lock/Unlock; never share it with Store or guard.
+	gate                 gate.Gate
 	journal              repo.ConnectorJournal
 	guard                capability.CurrentConnectorGuard
 	launch               repo.ConnectorLaunch
@@ -49,10 +52,10 @@ var (
 // New is for trusted root, never a wire handler. It performs no persistence and
 // starts pending even when the journal already contains this participant. Root
 // must supply freshly minted lifetime correlations and a qualified host guard.
-func New(gate client.ConnectorGate, journal repo.ConnectorJournal, guard capability.CurrentConnectorGuard, clock port.Clock, launch repo.ConnectorLaunch) (*Capability, error) {
+func New(ownerGate gate.Gate, journal repo.ConnectorJournal, guard capability.CurrentConnectorGuard, clock port.Clock, launch repo.ConnectorLaunch) (*Capability, error) {
 	h := launch.Host
 	i := launch.Admission
-	if gate == nil || journal == nil || guard == nil || clock == nil || h.ProfileID == "" || h.BackendGeneration == "" || h.BuildID == "" || h.RuntimeID == "" || h.LaunchDigest == "" || h.ConnectorGeneration == 0 || i.OwnerID == "" || i.SessionID == "" || i.TaskID == "" || i.TaskEpoch == 0 || i.AuthorityID == "" || launch.Participant.ParticipantID == "" || launch.TurnCorrelation == "" {
+	if ownerGate == nil || journal == nil || guard == nil || clock == nil || h.ProfileID == "" || h.BackendGeneration == "" || h.BuildID == "" || h.RuntimeID == "" || h.LaunchDigest == "" || h.ConnectorGeneration == 0 || i.OwnerID == "" || i.SessionID == "" || i.TaskID == "" || i.TaskEpoch == 0 || i.AuthorityID == "" || launch.Participant.ParticipantID == "" || launch.TurnCorrelation == "" {
 		return nil, failure()
 	}
 	launch = cloneLaunch(launch)
@@ -64,7 +67,7 @@ func New(gate client.ConnectorGate, journal repo.ConnectorJournal, guard capabil
 	if err != nil {
 		return nil, err
 	}
-	c := &Capability{gate: gate, journal: journal, guard: guard, launch: launch, clock: clock,
+	c := &Capability{gate: ownerGate, journal: journal, guard: guard, launch: launch, clock: clock,
 		ceiling: connectordomain.ExecutionCeiling{Participant: p.Clone(), Approval: launch.Approval.Clone()},
 		binding: authority.Binding{Identity: i.Identity, ParticipantID: p.ParticipantID, TurnID: launch.TurnCorrelation}}
 	return c, nil

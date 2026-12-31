@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -21,7 +22,8 @@ import (
 // the Capability and with it the owner of the attempts built over it.
 type DeliveryDependencies struct {
 	Identity delivery.Identity // Generation is ignored; it comes from the first Load.
-	Gate     Gate
+	// Gate serializes one owner. Ports execute under it and must not reenter.
+	Gate     gate.Gate
 	Store    repo.DeliveryStore
 	Outcomes capability.SettingsEdits
 	// Publication is the approval an edit is dispatched under: the one published
@@ -29,12 +31,6 @@ type DeliveryDependencies struct {
 	Publication capability.FolderPublication
 	Clock       port.Clock
 	NewID       func() (string, error)
-}
-
-// Gate serializes one owner. Ports execute under it and must not reenter.
-type Gate interface {
-	Lock()
-	Unlock()
 }
 
 // Capability correlates one lifetime of the transport with one owner of the

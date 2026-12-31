@@ -6,25 +6,21 @@ package document
 import (
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// Gate is the lock of the served publication, under which nothing is called.
-type Gate interface {
-	Lock()
-	Unlock()
-}
-
 // Dependencies are what the publications of the settings document need beside
 // their root. Gate is a lock of their own. Tasks derives what a publication
 // carries for the owner of the tasks, and Published, where it is given, is told
 // of each acknowledged one.
 type Dependencies struct {
-	Root      capability.DocumentPublication
-	Gate      Gate
+	Root capability.DocumentPublication
+	// Gate is the lock of the served publication, under which nothing is called.
+	Gate      gate.Gate
 	Tasks     peer.DocumentCarrier
 	Published func()
 	NewID     func() (string, error)

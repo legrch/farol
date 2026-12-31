@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
@@ -35,7 +36,7 @@ func TestARecoverySealedAtTheGateWritesNothing(t *testing.T) {
 
 // passing is a gate at which something happens before it is taken.
 type passing struct {
-	Gate
+	gate.Gate
 	before func()
 }
 

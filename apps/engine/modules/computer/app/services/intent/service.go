@@ -14,6 +14,7 @@ package intent
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -28,12 +29,6 @@ var (
 	errNotOwned    = errors.New("read_intent_not_owned")
 )
 
-// gate is one non-recursive lock.
-type gate interface {
-	Lock()
-	Unlock()
-}
-
 // Dependencies are the Service's ports. Effects and State are the root's own
 // gates, Root its publication state and Claim its one claim set. Identity is
 // read when used. Clock times the derived grant; Approvals gives the clock of an
@@ -41,7 +36,8 @@ type gate interface {
 // Send. Route selects the route of one admission; it is called once, before the
 // admission commits.
 type Dependencies struct {
-	Effects, State gate
+	// Effects and State are each one non-recursive lock.
+	Effects, State gate.Gate
 	Root           capability.IntentRoot
 	Claim          func(string) error
 	ClaimAdmission func(string) (bool, error)

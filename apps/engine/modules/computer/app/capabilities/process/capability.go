@@ -6,22 +6,18 @@ package process
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// Gate is the lock of one command.
-type Gate interface {
-	Lock()
-	Unlock()
-}
-
 // Dependencies are what the engine of one command is made of. A function is
 // read at the call.
 type Dependencies struct {
 	// Gate gives each command a lock of its own.
-	Gate func() Gate
+	// Gate is the lock of one command.
+	Gate func() gate.Gate
 	// Clock is the root's.
 	Clock func() port.Clock
 }

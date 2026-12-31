@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -19,7 +20,7 @@ type live struct {
 	prepared                                               client.Prepared
 	connector                                              processdomain.ConnectorScope
 	reservations                                           repo.ProcessReservation
-	gate                                                   Gate
+	gate                                                   gate.Gate
 	clock                                                  port.Clock
 	intent                                                 processdomain.Intent
 	pending, started, uncertain, terminal, cancelAttempted bool

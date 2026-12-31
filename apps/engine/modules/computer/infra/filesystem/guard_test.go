@@ -3,6 +3,7 @@ package filesystem
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -155,7 +156,7 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 			repo.MutationRepository
 			repo.ProcessJournal
 		}{MutationRepository: j}, Native: m, Digester: Digester{}},
-		Gate:  func() mutationcap.Gate { return &sync.Mutex{} },
+		Gate:  func() gate.Gate { return &sync.Mutex{} },
 		Clock: func() port.Clock { return o },
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}

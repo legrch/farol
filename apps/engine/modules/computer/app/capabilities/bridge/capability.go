@@ -10,6 +10,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -69,7 +70,9 @@ type Dependencies struct {
 
 	// Closes makes a second close wait for the one under way. State guards what
 	// follows; it is never held over a call of the session.
-	Closes, State client.ConnectorGate
+	// Closes and State are gates of one connector owner. Trusted root supplies distinct
+	// ones with synchronous, no-IO Lock/Unlock; never share one with Store or guard.
+	Closes, State gate.Gate
 }
 
 // Capability is one bridge over the session of this backend.

@@ -7,20 +7,15 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// gate is one mutual exclusion lock of a connection's own.
-type gate interface {
-	Lock()
-	Unlock()
-}
-
 // Dependencies are what one connection is admitted with.
 type Dependencies struct {
 	// gate guards the membership. No other connection has it.
-	Gate gate
+	Gate gate.Gate
 	// Root is nil where the launch has no root to admit to: every join is
 	// refused, and with it every call.
 	Root   capability.LaunchRoot

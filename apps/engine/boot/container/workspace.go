@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
@@ -54,7 +55,7 @@ type writeOwner struct {
 
 // WriteOwner joins the root to one ledger after checking the required engines.
 func WriteOwner(root mutationcap.Dependencies, claim func(string) error, claims *claimcap.Capability) (*writeOwner, error) {
-	root.Gate = func() mutationcap.Gate { return &sync.Mutex{} }
+	root.Gate = func() gate.Gate { return &sync.Mutex{} }
 	if err := root.Complete(envelope.ValidID); err != nil {
 		return nil, connectorrpc.CompositionFailure(err)
 	}

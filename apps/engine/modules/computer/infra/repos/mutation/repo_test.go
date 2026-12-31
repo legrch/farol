@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -473,7 +474,7 @@ func appFixture(t *testing.T) (func() (*domain.ConnectorOutcome, error), func() 
 		repo.MutationRepository
 		repo.ProcessJournal
 	}{MutationRepository: r}, Native: native, Digester: filesystem.Digester{}},
-		Gate: func() mutationcap.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return clock }})
+		Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return clock }})
 	edit, err := folder.NewEdit("work", domain.Write{RelativePath: "note.md", Content: "new"})
 	if err != nil {
 		t.Fatal(err)

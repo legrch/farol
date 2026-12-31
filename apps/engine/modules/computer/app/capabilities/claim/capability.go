@@ -12,21 +12,15 @@ package claim
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 )
-
-// Gate is one non-recursive lock. Lock blocks until it is held; Unlock
-// releases exactly one held Lock.
-type Gate interface {
-	Lock()
-	Unlock()
-}
 
 // Dependencies are the claim set's ports. Gate is the root lock; Revoked
 // reports the root's permanent uncertainty and is called only with Gate held;
 // Valid accepts an operation ID; Unavailable builds the one claim refusal.
 type Dependencies struct {
-	Gate        Gate
+	Gate        gate.Gate
 	Revoked     func() bool
 	Valid       func(string) bool
 	Unavailable func() error
@@ -36,7 +30,7 @@ type Dependencies struct {
 // count refuses a claim: an ID stays claimed until the process exits, so a
 // late or lost reply can never mint replacement work. A restart empties it.
 type Capability struct {
-	gate        Gate
+	gate        gate.Gate
 	revoked     func() bool
 	valid       func(string) bool
 	unavailable func() error

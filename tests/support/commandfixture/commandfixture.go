@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -286,10 +287,10 @@ type Owned struct {
 }
 
 // engineDouble is the engine of one command over the given gate and clock.
-func Engine(gate *sync.Mutex, timing *Clock) capability.ProcessEngine {
-	return processcap.New(processcap.Dependencies{Gate: func() processcap.Gate {
-		if gate != nil {
-			return gate
+func Engine(lock *sync.Mutex, timing *Clock) capability.ProcessEngine {
+	return processcap.New(processcap.Dependencies{Gate: func() gate.Gate {
+		if lock != nil {
+			return lock
 		}
 		return &sync.Mutex{}
 	}, Clock: func() port.Clock { return timing }})

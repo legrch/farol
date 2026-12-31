@@ -17,15 +17,9 @@ package ledger
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 )
-
-// Gate is one non-recursive lock. Lock blocks until it is held; Unlock
-// releases exactly one held Lock.
-type Gate interface {
-	Lock()
-	Unlock()
-}
 
 // errDependencies reports an owner constructed without a required port.
 var errDependencies = errors.New("operation: missing dependency")
@@ -34,7 +28,8 @@ var errDependencies = errors.New("operation: missing dependency")
 // its root and whether it has its repository, workspace and digester. Ready is
 // called only with the Gate held and must not call the ledger.
 type Dependencies struct {
-	Gate   Gate
+	// Gate is one non-recursive lock. Lock blocks until it is held; Unlock releases exactly one held Lock.
+	Gate   gate.Gate
 	Claims *claim.Capability
 	Ready  func() bool
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -18,7 +19,7 @@ import (
 type engine struct {
 	lease      capability.Execution
 	owner      *ownerAuthority
-	gate       Gate
+	gate       gate.Gate
 	clock      port.Clock
 	repository repo.MutationRepository
 	native     store.MutableWorkspace
@@ -32,8 +33,8 @@ type engine struct {
 
 // New captures a trusted, already selected ordinary lease. It does
 // not mint authority, select an owner by request ID, or renew an existing lease.
-func newEngine(lease capability.Execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*engine, error) {
-	if lease == nil || repository == nil || native == nil || digester == nil || gate == nil || clock == nil {
+func newEngine(lease capability.Execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*engine, error) {
+	if lease == nil || repository == nil || native == nil || digester == nil || lock == nil || clock == nil {
 		return nil, invalid()
 	}
 	b := lease.Binding()
@@ -45,7 +46,7 @@ func newEngine(lease capability.Execution, repository repo.MutationRepository, n
 	if now.UnixMilli() <= 0 || uint64(now.UnixMilli()) > state.MaxSafeInteger || !now.Before(deadline) || deadline.UnixMilli() <= 0 || uint64(deadline.UnixMilli()) > state.MaxSafeInteger || deadline.After(now.Add(authority.OrdinaryExecutionLifetime)) {
 		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	}
-	return &engine{lease: lease, selected: b, deadline: deadline, repository: repository, native: native, digester: digester, gate: gate, clock: clock}, nil
+	return &engine{lease: lease, selected: b, deadline: deadline, repository: repository, native: native, digester: digester, gate: lock, clock: clock}, nil
 }
 
 func (s *engine) bind(edit folder.Edit, id state.Identity, generation uint64, origin state.ConnectorOrigin) (state.Binding, error) {

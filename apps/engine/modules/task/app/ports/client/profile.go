@@ -33,12 +33,6 @@ type ProfileClients interface {
 	Open(ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (ProfileClient, error)
 }
 
-// ProfileGate serializes retained state. Production supplies a mutex.
-type ProfileGate interface {
-	Lock()
-	Unlock()
-}
-
 // ProfileFlag is an atomic boolean that never waits for the profile gate.
 type ProfileFlag interface {
 	Load() bool

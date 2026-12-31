@@ -1,6 +1,7 @@
 package execution
 
 import (
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -10,23 +11,18 @@ import (
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// Gate is the state gate of the root a route is held for.
-type Gate interface {
-	Lock()
-	Unlock()
-}
-
 // Holder keeps the one route an admission of a root installed, under that
 // root's state gate. A wire ID selects none of it.
 type Holder struct {
-	state   Gate
+	// state is the state gate of the root a route is held for.
+	state   gate.Gate
 	unknown func() bool
 	route   *Capability // guarded by state
 }
 
 // NewHolder holds no route yet. state is the root's state gate and unknown reads
 // the root's uncertainty with that gate held.
-func NewHolder(state Gate, unknown func() bool) *Holder {
+func NewHolder(state gate.Gate, unknown func() bool) *Holder {
 	return &Holder{state: state, unknown: unknown}
 }
 

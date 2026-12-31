@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -490,7 +491,7 @@ func observe(ctx context.Context, s *ownerService, workspace, path string) (*sta
 
 // settingsEngine is a capability of a root without a journal or a clock.
 func settingsEngine() *Capability {
-	return New(Dependencies{Gate: func() Gate { return &sync.Mutex{} }, Fallback: &testClock{time.Unix(1, 0)},
+	return New(Dependencies{Gate: func() gate.Gate { return &sync.Mutex{} }, Fallback: &testClock{time.Unix(1, 0)},
 		Clock: func() port.Clock { return nil },
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
