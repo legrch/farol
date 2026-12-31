@@ -205,6 +205,7 @@ describe("quit assembly", () => {
     await ended(f.log);
     expect(f.log.at(-1)).toBe("exit:0");
     expect(f.log).not.toContain("drained-exit");
+    expect(f.log).not.toContain("announce-unconfirmed");
     expect(f.quit()).toBe(true);
   });
 
@@ -224,7 +225,7 @@ describe("quit assembly", () => {
     expect(await f.marked()).toBe(true);
     expect(f.drained.get()).toBe(false);
     expect(f.log).not.toContain("announce");
-    expect(f.log.at(-1)).toBe("exit:0");
+    expect(f.log.slice(-2)).toEqual(["announce-unconfirmed", "exit:0"]);
   });
 
   it("collects only after the startup step in flight settled", async () => {
