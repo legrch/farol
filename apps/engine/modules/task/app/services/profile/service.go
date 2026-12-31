@@ -42,7 +42,6 @@ type Service struct {
 	tasks     map[string]*owned
 	clients   map[clientport.ProfileClient]registration
 	routes    []repo.SelectedJournal
-	read      *slot
 	closeDone chan struct{}
 	closeErr  error
 	// unclosed keeps the failed closes of clients that were never registered,

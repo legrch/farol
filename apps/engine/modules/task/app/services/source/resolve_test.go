@@ -95,7 +95,7 @@ func published(t *testing.T, f map[string]any) []byte {
 
 func absent(t *testing.T, o *app.ResolveResult) {
 	t.Helper()
-	if o.Status != app.Absent || o.Source != nil || o.Read != nil {
+	if o.Status != app.Absent || o.Source != nil {
 		t.Fatalf("want absent: %+v", o)
 	}
 }
@@ -117,7 +117,7 @@ func TestEntireSourceShapeAndIndependentContract(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	want := &app.ResolveResult{Status: app.Available, Read: &source.ReadReference{ThreadID: threadID, TurnID: "turn-exact"}, Source: &source.CodexSource{
+	want := &app.ResolveResult{Status: app.Available, Source: &source.CodexSource{
 		ProjectID: projectID, WorkspaceID: workspaceID, Project: source.Root{Path: "/fixture/project", Device: "1", Inode: "100", GitCommonDirectory: "/fixture/project/.git"},
 		Writer:     source.Root{Path: "/fixture/writer", Device: "18446744073709551615", Inode: "9007199254740993", GitCommonDirectory: "/fixture/project/.git"},
 		ModelAlias: "preferred", Model: "fixture-model-v4", Effort: model.Selection.Effort, ConfigDigest: model.Selection.ConfigSHA256,
@@ -215,37 +215,34 @@ func TestOriginalRefusalVectors(t *testing.T) {
 	}
 }
 
-func TestOptionalFieldsAndExactReadConditions(t *testing.T) {
+// A saved route of an earlier version may name a thread and a turn: it is still
+// read, and they are no part of the source.
+func TestOptionalFieldsAndSavedThreadReferences(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		edit func(map[string]any)
-		read bool
 	}{
-		{"absent", func(f map[string]any) {}, false},
-		{"thread only", func(f map[string]any) { set(f, "nativeHosts.route.observeThreadId", threadID) }, false},
+		{"absent", func(f map[string]any) {}},
+		{"thread only", func(f map[string]any) { set(f, "nativeHosts.route.observeThreadId", threadID) }},
 		{"exact", func(f map[string]any) {
 			set(f, "nativeHosts.route.observeThreadId", threadID)
 			set(f, "nativeHosts.route.observeTurnId", "turn-exact")
-		}, true},
+		}},
 		{"unreachable", func(f map[string]any) {
 			set(f, "nativeHosts.route.observeThreadId", threadID)
 			set(f, "nativeHosts.route.observeTurnId", "turn-exact")
 			set(f, "setup.reachable", "unreachable")
-		}, false},
+		}},
 		{"unknown outcome", func(f map[string]any) {
 			set(f, "nativeHosts.route.observeThreadId", threadID)
 			set(f, "nativeHosts.route.observeTurnId", "turn-exact")
 			set(f, "setup.outcomeUnknown", true)
-		}, false},
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := fixture(t)
 			tc.edit(f)
-			o := resolve(t, f, now)
-			positive(t, o)
-			if (o.Read != nil) != tc.read {
-				t.Fatal(o.Read)
-			}
+			positive(t, resolve(t, f, now))
 		})
 	}
 	f := fixture(t)
@@ -560,8 +557,8 @@ func TestSharedPositiveChangesPreserveSavedSourceSemantics(t *testing.T) {
 	first := resolve(t, f, now)
 	set(f, "nativeHosts.route.observeTurnId", "second-turn")
 	second := resolve(t, f, now)
-	if first.Read.TurnID != "first-turn" || second.Read.TurnID != "second-turn" || !reflect.DeepEqual(first.Source, second.Source) {
-		t.Fatal("exact turn selection alias or baseline mismatch")
+	if !reflect.DeepEqual(first.Source, second.Source) {
+		t.Fatal("a saved turn reference changed the source")
 	}
 }
 
@@ -662,9 +659,6 @@ func TestPinnedSettingsUUIDSpecialCases(t *testing.T) {
 				return
 			}
 			positive(t, out)
-			if out.Read == nil || out.Read.ThreadID != tc.thread || out.Read.TurnID != "turn-exact" {
-				t.Fatalf("changed exact read: %+v", out.Read)
-			}
 		})
 	}
 }
@@ -887,7 +881,7 @@ func TestWithdrawnCommandsKeepOnlyThePreviousFolderSelection(t *testing.T) {
 	absent(t, resolve(t, withdrawn(), now))
 	out := journal(withdrawn())
 	positive(t, out)
-	if out.Read != nil || out.Source.ComputerGeneration != "12" || out.Source.GrantComputerGeneration != "11" ||
+	if out.Source.ComputerGeneration != "12" || out.Source.GrantComputerGeneration != "11" ||
 		out.Source.VerifiedWorkspaceID != "" || out.Source.VerifiedComputerGeneration != "0" {
 		t.Fatal(out)
 	}

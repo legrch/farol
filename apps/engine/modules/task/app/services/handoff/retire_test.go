@@ -130,13 +130,13 @@ func TestRetireThatCannotJoinAReadTellsWhatItsEndSaidAndStillEndsTheLifetime(t *
 }
 
 // working is a scratch that shows how it was released.
-type working struct{ closed []store.SelectedJoins }
+type working struct{ closed []store.ScratchJoins }
 
-func (w *working) Open(context.Context) (store.SelectedScratch, error) {
-	return store.SelectedScratch{}, nil
+func (w *working) Open(context.Context) (store.Scratch, error) {
+	return store.Scratch{}, nil
 }
 
-func (w *working) Close(_ context.Context, joins store.SelectedJoins) error {
+func (w *working) Close(_ context.Context, joins store.ScratchJoins) error {
 	w.closed = append(w.closed, joins)
 	return nil
 }
@@ -152,7 +152,13 @@ func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	directory, lifetime := &working{}, &shutting{shut: make(chan struct{})}
 	shared := profile.NewShared(directory, func() (*shutting, error) { return lifetime, nil }, context.WithTimeout)
 	s := served(Rights{See: true}, nil)
-	s.tasks = func() (tasks, error) { _, err := shared.Open(); return s.scripted.For, err }
+	s.tasks = func() (tasks, error) {
+		if _, err := shared.Open(); err != nil {
+			return s.scripted.For, err
+		}
+		_, err := shared.Scratch(context.Background())
+		return s.scripted.For, err
+	}
 	s.retire, s.total = shared.Retire, 50*time.Millisecond
 	held(t, s, s.catalogue)
 	ended, cancel := context.WithCancel(context.Background())
@@ -165,8 +171,7 @@ func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the lifetime did not end under it")
 	}
-	_ = shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true})
-	if directory.closed[0].ReadHandlersDrained {
+	if len(directory.closed) != 1 || directory.closed[0].CallsReturned {
 		t.Fatal("the scratch of a call still under way was called joined", directory.closed)
 	}
 }

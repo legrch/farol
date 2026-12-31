@@ -16,12 +16,11 @@ var granted = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 type joining struct {
 	ProfileID string
 	Source    *Source
-	Read      *Read
 	Grant     Grant
 }
 
-func (q joining) join() (*Publication, *Read, error) {
-	return Join(q.ProfileID, q.Source, q.Read, q.Grant)
+func (q joining) join() (*Publication, error) {
+	return Join(q.ProfileID, q.Source, q.Grant)
 }
 
 func query() joining {
@@ -39,7 +38,6 @@ func query() joining {
 			VerifiedWorkspaceID: "workspace", VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true,
 			Followup: &Followup{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
 		},
-		Read: &Read{ThreadID: "thread", TurnID: "turn"},
 		Grant: Grant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []GrantWorkspace{
 			{WorkspaceID: "workspace", Root: "/writer", Access: "write", GitCommonDirectory: "/project/.git", HistoryApproved: true},
 		}},
@@ -48,7 +46,7 @@ func query() joining {
 
 func TestJoinReturnsOwnedExactValues(t *testing.T) {
 	in := query()
-	selection, read, err := in.join()
+	selection, err := in.join()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,19 +60,19 @@ func TestJoinReturnsOwnedExactValues(t *testing.T) {
 		VerifiedComputerGeneration: 7, VerifiedWorkspaceID: "workspace", Access: "write",
 		Followup: &Followup{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
 	}
-	if !reflect.DeepEqual(selection, want) || *read != (Read{ThreadID: "thread", TurnID: "turn"}) {
-		t.Fatalf("joined %+v %+v", selection, read)
+	if !reflect.DeepEqual(selection, want) {
+		t.Fatalf("joined %+v", selection)
 	}
-	in.Source.Followup.SchemaSHA256, in.Read.TurnID = "changed", "changed"
-	if selection.Followup.SchemaSHA256 != "followup" || read.TurnID != "turn" {
+	in.Source.Followup.SchemaSHA256 = "changed"
+	if selection.Followup.SchemaSHA256 != "followup" {
 		t.Fatal("result aliases the query")
 	}
 }
 
 func TestJoinWithoutTaskMetadataIsEmpty(t *testing.T) {
-	selection, read, err := joining{}.join()
-	if err != nil || selection != nil || read != nil {
-		t.Fatal(selection, read, err)
+	selection, err := joining{}.join()
+	if err != nil || selection != nil {
+		t.Fatal(selection, err)
 	}
 }
 
@@ -129,20 +127,13 @@ func TestJoinRefusesEachBrokenFact(t *testing.T) {
 		"followup base":       func(q *joining) { q.Source.Followup.BaseSchemaSHA256 = "other" },
 		"followup is handoff": func(q *joining) { q.Source.Followup.SchemaSHA256 = "handoff" },
 		"followup is base":    func(q *joining) { q.Source.Followup.SchemaSHA256 = "base" },
-		"read without source": func(q *joining) { q.Source = nil },
-		"empty thread":        func(q *joining) { q.Read.ThreadID = "" },
-		"empty turn":          func(q *joining) { q.Read.TurnID = "" },
-		"long thread":         func(q *joining) { q.Read.ThreadID = strings.Repeat("a", 121) },
-		"spaced turn":         func(q *joining) { q.Read.TurnID = "turn " },
-		"separated thread":    func(q *joining) { q.Read.ThreadID = "thread/other" },
-		"wide thread":         func(q *joining) { q.Read.ThreadID = "é" },
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
 			q := query()
 			change(&q)
-			if selection, read, err := q.join(); !errors.Is(err, task.ErrUnavailable) || selection != nil || read != nil {
-				t.Fatal("broken fact joined", selection, read, err)
+			if selection, err := q.join(); !errors.Is(err, task.ErrUnavailable) || selection != nil {
+				t.Fatal("broken fact joined", selection, err)
 			}
 		})
 	}
@@ -159,10 +150,9 @@ func TestJoinAcceptsItsBoundaries(t *testing.T) {
 	q.Source.Followup = nil
 	q.Grant.Workspaces = append(q.Grant.Workspaces, GrantWorkspace{WorkspaceID: "other"})
 	q.Grant.Excluded = []string{"other"}
-	q.Read = &Read{ThreadID: strings.Repeat("A", 120), TurnID: "AZaz09_-"}
-	selection, read, err := q.join()
-	if err != nil || selection.Followup != nil || selection.GrantedAt != granted || selection.Access != "read" || *read != *q.Read {
-		t.Fatal("boundary query refused", selection, read, err)
+	selection, err := q.join()
+	if err != nil || selection.Followup != nil || selection.GrantedAt != granted || selection.Access != "read" {
+		t.Fatal("boundary query refused", selection, err)
 	}
 }
 
@@ -171,8 +161,8 @@ func TestJoinKeepsReadsWithoutGrantingBroadCommands(t *testing.T) {
 		for _, excluded := range [][]string{nil, {"other"}} {
 			q := query()
 			q.Grant.FullShell, q.Grant.Excluded = full, excluded
-			selection, read, err := q.join()
-			if err != nil || read == nil || selection.FullShell != (full && len(excluded) == 0) {
+			selection, err := q.join()
+			if err != nil || selection.FullShell != (full && len(excluded) == 0) {
 				t.Fatal(full, excluded, selection, err)
 			}
 		}

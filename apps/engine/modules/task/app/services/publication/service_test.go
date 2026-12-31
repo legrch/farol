@@ -14,7 +14,6 @@ var granted = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 // saved is one publication that joins.
 type saved struct {
 	Source *publication.Source
-	Read   *publication.Read
 	Grant  publication.Grant
 }
 
@@ -33,7 +32,6 @@ func query() saved {
 			VerifiedWorkspaceID: "workspace", VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true,
 			Followup: &publication.Followup{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
 		},
-		Read: &publication.Read{ThreadID: "thread", TurnID: "turn"},
 		Grant: publication.Grant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []publication.GrantWorkspace{
 			{WorkspaceID: "workspace", Root: "/writer", Access: "write", GitCommonDirectory: "/project/.git", HistoryApproved: true},
 		}},
@@ -41,16 +39,16 @@ func query() saved {
 }
 
 // sourcesFunc answers as the owner of the saved source.
-type sourcesFunc func(context.Context, []byte, int64) (*publication.Source, *publication.Read, error)
+type sourcesFunc func(context.Context, []byte, int64) (*publication.Source, error)
 
-func (f sourcesFunc) Source(ctx context.Context, snapshot []byte, now int64, _ bool) (*publication.Source, *publication.Read, error) {
+func (f sourcesFunc) Source(ctx context.Context, snapshot []byte, now int64, _ bool) (*publication.Source, error) {
 	return f(ctx, snapshot, now)
 }
 
-// answering is an owner that always gives this source and read.
-func answering(source *publication.Source, read *publication.Read) sourcesFunc {
-	return func(context.Context, []byte, int64) (*publication.Source, *publication.Read, error) {
-		return source, read, nil
+// answering is an owner that always gives this source.
+func answering(source *publication.Source) sourcesFunc {
+	return func(context.Context, []byte, int64) (*publication.Source, error) {
+		return source, nil
 	}
 }
 
@@ -58,23 +56,22 @@ func TestDeriveAsksWithTheFactsAndJoinsTheAnswer(t *testing.T) {
 	in := formed()
 	var asked string
 	var at int64
-	owner := sourcesFunc(func(_ context.Context, snapshot []byte, now int64) (*publication.Source, *publication.Read, error) {
+	owner := sourcesFunc(func(_ context.Context, snapshot []byte, now int64) (*publication.Source, error) {
 		asked, at = string(snapshot), now
-		return in.Source, in.Read, nil
+		return in.Source, nil
 	})
 	for _, now := range []int64{9007199254740991, -9007199254740991, 0} {
-		got, read, err := derive(t.Context(), owner, &publication.Facts{Snapshot: []byte("snapshot"), NowMillis: now}, in.Grant)
+		got, err := derive(t.Context(), owner, &publication.Facts{Snapshot: []byte("snapshot"), NowMillis: now}, in.Grant)
 		if err != nil || asked != "snapshot" || at != now {
 			t.Fatal(asked, at, err)
 		}
-		if got.Binding.ProfileID != "profile" || got.Binding.ProjectID != "project" || got.Binding.Effort != "high" || *got.Followup != *in.Source.Followup ||
-			*read != (publication.Read{ThreadID: "thread", TurnID: "turn"}) {
-			t.Fatalf("%+v %+v", got, read)
+		if got.Binding.ProfileID != "profile" || got.Binding.ProjectID != "project" || got.Binding.Effort != "high" || *got.Followup != *in.Source.Followup {
+			t.Fatalf("%+v", got)
 		}
 	}
 	crossed := in.Grant
 	crossed.Generation = 8
-	if got, read, err := derive(t.Context(), owner, &publication.Facts{}, crossed); err != task.ErrUnavailable || got != nil || read != nil {
-		t.Fatal("crossed grant joined", got, read, err)
+	if got, err := derive(t.Context(), owner, &publication.Facts{}, crossed); err != task.ErrUnavailable || got != nil {
+		t.Fatal("crossed grant joined", got, err)
 	}
 }

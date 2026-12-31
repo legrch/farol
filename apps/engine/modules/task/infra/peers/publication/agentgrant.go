@@ -23,7 +23,7 @@ type AgentGrants struct {
 	HostID string
 	// Home is the home of the Codex that works for an agent.
 	Home    string
-	Scratch store.SelectedDirectory
+	Scratch func(context.Context) (store.Scratch, error)
 	// Verifier makes the check of one sealed authority.
 	Verifier func() codexclient.SelectionVerifier
 	Now      func() time.Time
@@ -43,7 +43,7 @@ func (g *AgentGrants) Execute(ctx context.Context, candidate publication.Candida
 	if g.Scratch == nil || g.Verifier == nil || g.Now == nil {
 		return nil, task.ErrUnavailable
 	}
-	root, err := g.Scratch.Open(ctx)
+	root, err := g.Scratch(ctx)
 	if err != nil {
 		return nil, task.ErrUnavailable
 	}
@@ -64,7 +64,7 @@ func (g *AgentGrants) Execute(ctx context.Context, candidate publication.Candida
 		}
 		// A scratch that was replaced makes another selection, which the
 		// authority refuses.
-		scratch, err := g.Scratch.Open(ctx)
+		scratch, err := g.Scratch(ctx)
 		if err != nil {
 			return none, task.ErrUnavailable
 		}
@@ -121,7 +121,7 @@ func (g *AgentGrants) fit(ctx context.Context, origin codex.ProfileOrigin, candi
 
 // composed is the snapshot of the candidate over the window, with the server
 // that was proven for it.
-func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, scratch store.SelectedScratch) codexclient.AuthoritySnapshot {
+func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, scratch store.Scratch) codexclient.AuthoritySnapshot {
 	program := candidate.Program.Joined()
 	control := func(kind string, witness codex.Witness) *publication.Control {
 		return &publication.Control{Kind: kind, Protocol: program.Protocol, BaseSchemaSHA256: witness.BaseSchemaSHA256, SchemaSHA256: witness.SchemaSHA256}

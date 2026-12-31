@@ -15,7 +15,7 @@ import (
 func returned(context.Context) bool { return true }
 
 // joinedAll retires with every call back.
-func joinedAll[L Lifetime](shared *Shared[L]) func(context.Context) error {
+func joinedAll[L closer](shared *Shared[L]) func(context.Context) error {
 	return func(ctx context.Context) error { return shared.Retire(ctx, returned) }
 }
 
@@ -71,6 +71,9 @@ func TestRetireDoesNotWaitForAStalledOpeningAndTheOpenerEndsWhatArrives(t *testi
 	directory, lifetime := &working{}, &stalled{}
 	entered, release := make(chan struct{}), make(chan struct{})
 	shared := NewShared(directory, func() (*stalled, error) { close(entered); <-release; return lifetime, nil }, context.WithTimeout)
+	if _, err := shared.Scratch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	opened := make(chan error, 2)
 	go func() { _, err := shared.Open(); opened <- err }()
 	<-entered
@@ -78,8 +81,7 @@ func TestRetireDoesNotWaitForAStalledOpeningAndTheOpenerEndsWhatArrives(t *testi
 	if err := retiredWithin(t, joinedAll(shared)); err != task.ErrUnknown {
 		t.Fatal("a stalled opening was not told as unknown", err)
 	}
-	_ = shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true})
-	if directory.closed[0].OriginalClientExit {
+	if directory.closed[0].ClientsExited {
 		t.Fatal("the scratch of an opening still under way was called joined", directory.closed)
 	}
 	close(release)
@@ -107,10 +109,17 @@ func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
 	held := &holding{entered: make(chan struct{}), release: make(chan struct{})}
 	defer close(held.release)
 	stuck := NewShared(held, func() (*stalled, error) { return nil, nil }, context.WithTimeout)
-	go func() { _, _ = stuck.Scratch().Open(context.Background()) }()
+	go func() { _, _ = stuck.Scratch(context.Background()) }()
 	<-held.entered
-	if err := retiredWithin(t, joinedAll(stuck)); err != nil {
-		t.Fatal("the end waited for the scratch", err)
+	// The release has a budget of its own, which the caller's does not shorten.
+	began := time.Now()
+	for range 2 {
+		if err := stuck.Retire(context.Background(), returned); !errors.Is(err, task.ErrUnknown) {
+			t.Fatal("an opening of the scratch that outlasts the release was not told", err)
+		}
+	}
+	if took := time.Since(began); took < releaseBudget || took > 2*releaseBudget {
+		t.Fatal("the release did not keep to its budget", took)
 	}
 }
 
@@ -120,10 +129,10 @@ type holding struct {
 	entered, release chan struct{}
 }
 
-func (h *holding) Open(context.Context) (store.SelectedScratch, error) {
+func (h *holding) Open(context.Context) (store.Scratch, error) {
 	close(h.entered)
 	<-h.release
-	return store.SelectedScratch{}, nil
+	return store.Scratch{}, nil
 }
 
 // What an opening left in doubt reaches the end of the run; a plain refusal of
@@ -144,12 +153,14 @@ func TestRetireTellsAnOpeningItCannotCallRefused(t *testing.T) {
 		if _, err := shared.Open(); err != c.err {
 			t.Fatal(name, err)
 		}
+		if _, err := shared.Scratch(context.Background()); err != nil {
+			t.Fatal(name, err)
+		}
 		err := shared.Retire(context.Background(), returned)
 		if errors.Is(err, task.ErrUnknown) != c.unknown || !c.unknown && err != nil {
 			t.Fatal(name, "told", err)
 		}
-		_ = shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true})
-		if directory.closed[0].OriginalClientExit == c.unknown {
+		if directory.closed[0].ClientsExited == c.unknown {
 			t.Fatal(name, "the scratch was told", directory.closed)
 		}
 	}
@@ -164,17 +175,21 @@ func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 		if got, err := shared.Open(); got != nil || err != error(refused) {
 			t.Fatal(got, err)
 		}
-		if _, err := shared.Scratch().Open(context.Background()); err != task.ErrState {
+		if _, err := shared.Scratch(context.Background()); err != task.ErrState {
 			t.Fatal(err)
 		}
 	}
 	if opens != 1 || directory.opens != 1 {
 		t.Fatal("a failed opening was tried again", opens, directory.opens)
 	}
-	untouched := NewShared(&working{}, func() (*ending, error) { t.Fatal("opened to retire"); return nil, nil }, context.WithTimeout)
+	unopened := &working{}
+	untouched := NewShared(unopened, func() (*ending, error) { t.Fatal("opened to retire"); return nil, nil }, context.WithTimeout)
 	for _, s := range []*Shared[*ending]{shared, untouched} {
 		if err := s.Retire(context.Background(), returned); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if unopened.opens != 0 || len(unopened.closed) != 0 {
+		t.Fatal("a scratch nobody asked for was opened or released", unopened.opens, unopened.closed)
 	}
 }

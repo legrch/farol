@@ -740,8 +740,7 @@ Existing profile update/recovery must be qualified separately before deployment.
 The existing Settings publication carries raw parsed settings facts and the
 sampled clock as facts of the source. The Go Task
 [current-source owner](reference/modules/task/inbound/peers/currentsource.md) derives
-the saved host/model source and optional exact-read reference inside that same
-publication. The former positive `taskCodex`/`taskCodexRead` ingress and active
+the saved host/model source inside that same publication. The former positive `taskCodex`/`taskCodexRead` ingress and active
 TypeScript eligibility projection are retired. Original grant dates and policy
 digest remain exact; missing/stale provenance stays absent and derivation errors
 refuse publication. Settings changes use the Go Task comparison and existing

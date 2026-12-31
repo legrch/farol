@@ -15,9 +15,9 @@ import (
 // serves them.
 
 const (
-	// retireBudget is all that the end of the handoff takes. The run has two
-	// seconds before it to shut the selected read and two after it to close the
-	// read, and the desktop gives the whole of a retirement 16 s.
+	// retireBudget is all that the end of the handoff takes. The release of the
+	// scratch after it has two seconds of its own, and the desktop gives the
+	// whole of a retirement 16 s.
 	retireBudget = 9 * time.Second
 	// changeBudget is how long of that a change under way is waited for.
 	changeBudget = 5 * time.Second

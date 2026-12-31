@@ -94,8 +94,8 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	var state once
 	flags.Var(&state, "state-directory", "private state directory, whose native profile this engine opens and makes")
 	var codexReadHost, codexReadTemp F
-	flags.Var(P(&codexReadHost), "codex-read-host", "optional trusted selected Codex host slot; requires codex-read-temp")
-	flags.Var(P(&codexReadTemp), "codex-read-temp", "exact canonical trusted temp parent for the optional Codex read selection")
+	flags.Var(P(&codexReadHost), "codex-read-host", "optional trusted Codex host slot of the coding tasks; requires codex-read-temp")
+	flags.Var(P(&codexReadTemp), "codex-read-temp", "exact canonical trusted temp parent for the Codex host slot of the coding tasks")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}

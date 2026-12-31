@@ -18,8 +18,6 @@ type RetainedResult struct {
 	// tests, composition's included, are the only readers.
 	Tasks, Routes int
 	Clients       []string
-	// Read is nil while no selected read has been claimed.
-	Read *RetainedRead
 }
 
 // Retained is observation only: it admits nothing and answers after Close and
@@ -37,10 +35,5 @@ func (s *Service) Retained(_ context.Context, q RetainedQuery) (*RetainedResult,
 			out.Clients = append(out.Clients, entry.purpose)
 		}
 	}
-	if s.read != nil {
-		out.Read = &RetainedRead{Ready: s.read.reader != nil}
-	}
 	return out, nil
 }
-
-type RetainedRead struct{ Ready bool }

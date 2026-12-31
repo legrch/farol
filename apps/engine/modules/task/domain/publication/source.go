@@ -48,9 +48,6 @@ type Followup struct {
 	Kind, Protocol, BaseSchemaSHA256, SchemaSHA256 string
 }
 
-// Read is the exact saved thread and turn a source may carry.
-type Read struct{ ThreadID, TurnID string }
-
 // With is the source with what was measured of its own executable. A measurement
 // of another one says nothing of this.
 func (source Source) With(controls *Controls) *Source {

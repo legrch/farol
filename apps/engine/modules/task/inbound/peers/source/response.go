@@ -43,12 +43,7 @@ type CodexSource struct {
 	Access                     string    `json:"access"`
 	ProjectBoundCreateStatus   bool      `json:"projectBoundCreateStatus"`
 }
-type ReadReference struct {
-	ThreadID string `json:"threadId"`
-	TurnID   string `json:"turnId"`
-}
 type Response struct {
-	Status string         `json:"status"`
-	Source *CodexSource   `json:"source,omitempty"`
-	Read   *ReadReference `json:"read,omitempty"`
+	Status string       `json:"status"`
+	Source *CodexSource `json:"source,omitempty"`
 }

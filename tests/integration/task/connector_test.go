@@ -65,6 +65,18 @@ type connectorEndpointFixture struct {
 	value wire.ComputerConnectorEndpoint
 }
 
+// taskReadSourceFixture is a publication a connector is opened over.
+type taskReadSourceFixture struct{ publication *taskPublicationFixture }
+
+func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
+	t.Helper()
+	p := newTaskPublicationFixture(t)
+	if err := publishTaskReadMetadata(t, p, &p.metadata); err != nil {
+		t.Fatal(err)
+	}
+	return &taskReadSourceFixture{publication: p}
+}
+
 func readConnector(t *testing.T, f *taskReadSourceFixture, endpoint *connectorEndpointFixture) *computerConnector {
 	t.Helper()
 	p := f.publication

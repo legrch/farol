@@ -24,13 +24,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
-	"github.com/legrch/farol/tests/support/taskfixture"
 	"golang.org/x/sys/unix"
 )
 
@@ -241,22 +239,30 @@ func (f *taskProfileNativeFixture) cleanup(t *testing.T) {
 
 func requireTaskProfileNativeRefusal(t *testing.T, err error, code string) {
 	t.Helper()
-	var failure *taskfixture.TaskRuntimeFailure
-	if !errors.As(err, &failure) || failure == nil || failure.Code != code || errors.Is(err, task.ErrUnknown) {
+	// A composition refusal answers Refused and has its code as its text.
+	var refusal interface {
+		error
+		Refused() bool
+	}
+	if !errors.As(err, &refusal) || refusal.Error() != code || errors.Is(err, task.ErrUnknown) {
 		t.Fatalf("expected classified %s; got %v; retain root", code, err)
 	}
 }
 
-// taskProfileOpen reports that the profile's lifetime is open: only an open one
-// with no claimed read says that a refused read attempted no client.
-func taskProfileOpen(t *testing.T, p *container.TaskProfile) bool {
+// taskProfileOpen reports that a profile of this root still holds its journal:
+// an open one keeps the lock of the journal and a closed one has let it go.
+func taskProfileOpen(t *testing.T, root string) bool {
 	t.Helper()
-	lifetime, _, err := container.NewTaskReads(nil, codexclient.ProfileRead{}, func() (*container.TaskProfile, error) { return p, nil }).Open()
+	lock, err := os.Open(filepath.Join(root, "task", ".task-journal.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := lifetime.Unattempted(context.Background(), profilesvc.UnattemptedQuery{Failure: task.ErrUnavailable})
-	return err == nil && out.Unattempted
+	defer lock.Close()
+	err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+	if err != nil && !errors.Is(err, unix.EWOULDBLOCK) {
+		t.Fatal(err)
+	}
+	return err != nil
 }
 
 func TestNativeTaskProfileStorageQualification(t *testing.T) {
@@ -272,8 +278,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		if err != nil || owned == nil {
 			t.Fatal("actual OpenTaskProfile failed; retain root", err)
 		}
-		p := owned.profile
-		if !taskProfileOpen(t, p) {
+		if !taskProfileOpen(t, f.root) {
 			t.Fatal("opened profile is not available")
 		}
 		f.known = taskProfileNativeObserve(t, f.root, "task")
@@ -289,7 +294,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		if t.Failed() {
 			return
 		}
-		if taskProfileOpen(t, p) {
+		if taskProfileOpen(t, f.root) {
 			t.Fatal("Close retained profile authority")
 		}
 		if current, err := f.qualified.TaskRoot(); err != nil || current != root {
@@ -368,7 +373,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		} else {
 			requireTaskProfileNativeRefusal(t, err, "TASK_RUNTIME_UNAVAILABLE")
 		}
-		if !taskProfileOpen(t, first.profile) {
+		if !taskProfileOpen(t, f.root) {
 			t.Fatal("refused writer closed the original profile")
 		}
 		first.close(t)

@@ -38,7 +38,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -93,7 +93,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingssvc.Service))
 	area.compose()
 	owned.computer().mutations = keptOnce(t, "mutations", settings.mutations)
-	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })
+	keptOnce(t, "task lifetime", func() (*profilesvc.Shared[*TaskProfile], error) { return tasks.sharedLifetime(), nil })
 }
 
 // startProbe is a start context that sees which module constructor consults
@@ -274,7 +274,7 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 			if err := state.start(probe, launch, "generation-1"); err == nil || err.Error() != row.want {
 				t.Errorf("failure %v", err)
 			}
-			got := recorded{delivery: state.computer().settingsDelivery != nil, connected: state.computer().ingress.mutations != nil, history: state.chat().history != nil, read: state.task().codexRead != nil}
+			got := recorded{delivery: state.computer().settingsDelivery != nil, connected: state.computer().ingress.mutations != nil, history: state.chat().history != nil, read: state.task().handoff != nil}
 			if got != row.recorded || (state.chat().historyAuthority != nil) != got.history || (state.chat().retiredArchive != nil) != got.history {
 				t.Errorf("recorded %+v", got)
 			}

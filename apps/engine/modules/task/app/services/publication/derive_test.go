@@ -19,26 +19,26 @@ func formed() saved {
 	return q
 }
 
-func derive(ctx context.Context, sources sourcesFunc, facts *publication.Facts, grant publication.Grant) (*publication.Publication, *publication.Read, error) {
+func derive(ctx context.Context, sources sourcesFunc, facts *publication.Facts, grant publication.Grant) (*publication.Publication, error) {
 	return Profile{Publication: New(sources), ProfileID: "profile"}.Joined(ctx, facts, grant)
 }
 
 func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 	facts := &publication.Facts{Snapshot: []byte("{}")}
 	calls := 0
-	absent := sourcesFunc(func(context.Context, []byte, int64) (*publication.Source, *publication.Read, error) {
+	absent := sourcesFunc(func(context.Context, []byte, int64) (*publication.Source, error) {
 		calls++
-		return nil, nil, nil
+		return nil, nil
 	})
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 	for _, now := range []int64{9007199254740992, -9007199254740992} {
-		if _, _, err := derive(t.Context(), absent, &publication.Facts{NowMillis: now}, publication.Grant{}); !errors.Is(err, task.ErrUnavailable) {
+		if _, err := derive(t.Context(), absent, &publication.Facts{NowMillis: now}, publication.Grant{}); !errors.Is(err, task.ErrUnavailable) {
 			t.Fatal(now, err)
 		}
 	}
 	for name, ctx := range map[string]context.Context{"nil": nil, "canceled": canceled} {
-		if _, _, err := derive(ctx, absent, facts, publication.Grant{}); !errors.Is(err, task.ErrUnavailable) {
+		if _, err := derive(ctx, absent, facts, publication.Grant{}); !errors.Is(err, task.ErrUnavailable) {
 			t.Fatal(name, err)
 		}
 	}
@@ -49,24 +49,21 @@ func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 	if out, err := New(nil).derive(canceled, DeriveQuery{}); err != nil || *out != (DeriveResult{}) {
 		t.Fatal("omitted facts needed an owner", out, err)
 	}
-	if got, read, err := derive(t.Context(), absent, facts, publication.Grant{}); got != nil || read != nil || err != nil {
-		t.Fatal("absence was not empty", got, read, err)
+	if got, err := derive(t.Context(), absent, facts, publication.Grant{}); got != nil || err != nil {
+		t.Fatal("absence was not empty", got, err)
 	}
 	in := formed()
-	if got, read, err := derive(t.Context(), answering(nil, in.Read), facts, in.Grant); !errors.Is(err, task.ErrUnavailable) || got != nil || read != nil {
-		t.Fatal("a read without a source", got, read, err)
-	}
 	for name, answer := range map[string]func(context.CancelFunc) error{
 		"owner error":     func(context.CancelFunc) error { return errors.New("owner") },
 		"canceled during": func(stop context.CancelFunc) error { stop(); return nil },
 	} {
 		ctx, stop := context.WithCancel(t.Context())
 		asked := 0
-		owner := sourcesFunc(func(context.Context, []byte, int64) (*publication.Source, *publication.Read, error) {
+		owner := sourcesFunc(func(context.Context, []byte, int64) (*publication.Source, error) {
 			asked++
-			return in.Source, in.Read, answer(stop)
+			return in.Source, answer(stop)
 		})
-		if got, read, err := derive(ctx, owner, facts, in.Grant); err != task.ErrUnavailable || got != nil || read != nil || asked != 1 {
+		if got, err := derive(ctx, owner, facts, in.Grant); err != task.ErrUnavailable || got != nil || asked != 1 {
 			t.Fatal(name, asked, err)
 		}
 		stop()
@@ -103,7 +100,7 @@ func TestDeriveKeepsOnlyControlsMeasuredOverThePublishedSchema(t *testing.T) {
 		in := formed()
 		controls := &publication.Controls{ExecutableSHA256: in.Source.ExecutableSHA256, Message: proof(message), Interrupt: proof(interrupt)}
 		tc.change(controls)
-		got, _, err := derive(t.Context(), answering(in.Source, nil), &publication.Facts{Controls: controls}, in.Grant)
+		got, err := derive(t.Context(), answering(in.Source), &publication.Facts{Controls: controls}, in.Grant)
 		if err != nil || got == nil || got.Followup == nil || (got.Message != nil) != tc.message || (got.Interrupt != nil) != tc.interrupt {
 			t.Fatal(name, got, err)
 		}
@@ -146,14 +143,14 @@ func TestDeriveRefusesEachMalformedSourceValue(t *testing.T) {
 		"short followup":      func(s *publication.Source) { s.Followup.SchemaSHA256 = short },
 	} {
 		in := formed()
-		if _, _, err := derive(t.Context(), answering(in.Source, in.Read), &publication.Facts{}, in.Grant); err != nil {
+		if _, err := derive(t.Context(), answering(in.Source), &publication.Facts{}, in.Grant); err != nil {
 			t.Fatal("unedited source refused", err)
 		}
 		change(in.Source)
 		// The grant follows the source: only the form is at fault.
 		in.Grant.Workspaces[0].WorkspaceID, in.Grant.Workspaces[0].Access = in.Source.WorkspaceID, in.Source.Access
-		if got, read, err := derive(t.Context(), answering(in.Source, in.Read), &publication.Facts{}, in.Grant); err != task.ErrUnavailable || got != nil || read != nil {
-			t.Error(name, got, read, err)
+		if got, err := derive(t.Context(), answering(in.Source), &publication.Facts{}, in.Grant); err != task.ErrUnavailable || got != nil {
+			t.Error(name, got, err)
 		}
 	}
 }
@@ -173,14 +170,14 @@ func TestDeriveRefusesAMalformedMeasurement(t *testing.T) {
 		message, interrupt := proof, proof
 		controls := &publication.Controls{ExecutableSHA256: strings.Repeat("0", 64), Message: &message, Interrupt: &interrupt}
 		facts := &publication.Facts{Controls: controls}
-		if _, _, err := derive(t.Context(), answering(in.Source, nil), facts, in.Grant); err != nil {
+		if _, err := derive(t.Context(), answering(in.Source), facts, in.Grant); err != nil {
 			t.Fatal("unedited measurement refused", err)
 		}
 		change(controls)
-		if got, _, err := derive(t.Context(), answering(in.Source, nil), facts, in.Grant); err != task.ErrUnavailable || got != nil {
+		if got, err := derive(t.Context(), answering(in.Source), facts, in.Grant); err != task.ErrUnavailable || got != nil {
 			t.Error(name, got, err)
 		}
-		if got, _, err := derive(t.Context(), answering(nil, nil), facts, in.Grant); err != nil || got != nil {
+		if got, err := derive(t.Context(), answering(nil), facts, in.Grant); err != nil || got != nil {
 			t.Error(name, "beside an absent source", got, err)
 		}
 	}

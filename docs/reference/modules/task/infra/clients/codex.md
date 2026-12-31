@@ -62,12 +62,12 @@ turn pages to establish a unique exact turn, and accepts a completed result only
 with one explicit final-answer item from that turn, at most 64 KiB to match the
 Go Task result contract. It asks for 100 items a page and to the reach of 3200;
 of a selection with the message proof, which only a handed off task has, it asks
-10 a page as `Evidence` does, so that items with large output stay within a page
-(a selected read asks 100 whatever it has). A completed turn that gives no one
+10 a page as `Evidence` does, so that items with large output stay within a page.
+A completed turn that gives no one
 such answer within those bounds (none, two, a longer one, more items, the time of
 the look, or a page over the transport's 8 MiB) is told as completed with `Unreadable` and no result: reading again gives
-the same, and a handed off task would keep its folder for good. A selected read
-and a delegation's status keep that turn unknown, as before. Requests retain the
+the same, and a handed off task would keep its folder for good. A delegation's
+status keeps that turn unknown, as before. Requests retain the
 existing 8 KiB message limit. Duplicate identities, malformed data, cursor
 cycles, failed reads and changed grant/connection epoch are unknown. Observation
 never settles a pending mutation or issues admission.
@@ -164,35 +164,21 @@ nothing proves that history keeps everything). `exit_codes` means some command
 has none; `other_items` means an item that is no command, file change or message
 may have done work; `truncated` means a bound was reached.
 
-Task's profile lifetime claims this same lazy client for one read over the exact
-thread and turn of the existing Computer authority publication, which Root names
-to it. It
-retains one reader/client for the profile lifetime, without selecting a Chat
-parent, admitting a Task, or writing either journal. Fresh current-source and
-exact-reference checks surround physical verification and later disclosure.
-Changed or withdrawn authority, a failed claim, and a lost connection cannot
-retarget or replace that lifetime. Its dispatch hook always refuses effects.
-Completed result text is opt-in provider-history evidence, not a retained Task
-journal result.
+The optional trusted `NativeLaunch.CodexRead` input names the existing `codex`
+host slot and the canonical temp parent supplied by the native launcher, and
+composes the handoff over them in `NativeRuntime`. Construction is inert; the
+first call retains one profile and one qualified empty scratch, where the
+clients of that lifetime work. A nil selection preserves ordinary startup.
 
-The optional trusted `NativeLaunch.CodexRead` input now composes that reader in
-`NativeRuntime`. It names the existing `codex` host slot and the canonical temp
-parent supplied by the native launcher. Construction is inert; the first read
-retains one profile, one qualified empty scratch, one reader and its original
-client. A nil selection preserves ordinary startup. `ReadSelectedCodex` accepts
-only the result opt-in; it cannot choose another thread or turn.
-
-Quit and retirement join the original client and read handlers before publishing
-an ACK, using one fixed cleanup budget. Invalid or mismatched ACKs refuse before
-closing this reader. A proved metadata refusal before any client claim remains
-sticky for reads but does not itself prevent known resource cleanup. Opening,
-claimed-client, physical release and late-exit uncertainty still block cleanup.
-Scratch closure releases only original descriptors and retains every directory.
-The scratch owner's qualified device and inode travel with its path, and the
-native boundary compares them on every verification, including the first one and
-the one before launch, before it looks at the executable and again after. The
-client still starts by path, so a swap by the same user between the last check
-and the start itself is not detected.
+Quit and retirement join the clients and calls of the lifetime before publishing
+an ACK. Invalid or mismatched ACKs refuse before closing it. Opening, client,
+physical release and late-exit uncertainty block cleanup. Scratch closure
+releases only original descriptors and retains every directory. The scratch
+owner's qualified device and inode travel with its path, and the native boundary
+compares them on every verification, including the first one and the one before
+launch, before it looks at the executable and again after. The client still
+starts by path, so a swap by the same user between the last check and the start
+itself is not detected.
 
 A changed executable can act only by being started: bytes swapped in between
 their measurement and the start would run as the proxy and carry every later

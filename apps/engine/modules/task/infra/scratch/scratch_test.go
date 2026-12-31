@@ -167,7 +167,7 @@ func requireCode(t *testing.T, err error, code Code) {
 }
 
 func bothJoined() Joined {
-	return Joined{OriginalClientExit: true, ReadHandlersDrained: true}
+	return Joined{ClientsExited: true, CallsReturned: true}
 }
 
 func requireCloses(t *testing.T, d *double) {

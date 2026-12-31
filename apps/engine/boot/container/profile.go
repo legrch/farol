@@ -8,7 +8,6 @@ import (
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -73,20 +72,4 @@ func (p *TaskProfile) Close(ctx context.Context) error {
 // none.
 func taskPublication(published *publicationct.Contract) publicationpeer.Publication {
 	return publicationpeer.New(published, envelope.ValidID)
-}
-
-// claimRead names the publication the lifetime's one read is claimed over.
-func (p *TaskProfile) claimRead(current *publicationct.Contract, read codexclient.ProfileRead) profilesvc.Read {
-	origin, source := taskPublication(current).Claim(read)
-	return profilesvc.Read{Lifetime: p.service(), Origin: origin, Source: source}
-}
-
-// NewTaskReads joins the selected read to the lifetime open returns and to this
-// publication, over the scratch of each selection.
-func NewTaskReads(current *publicationct.Contract, read codexclient.ProfileRead, open func() (*TaskProfile, error)) *profilesvc.Reads {
-	return &profilesvc.Reads{Published: current != nil, Port: codexclient.ClaimedPort,
-		Open: func() (*profilesvc.Service, func(store.SelectedScratch) profilesvc.Read, error) {
-			p, err := open()
-			return p.service(), func(root store.SelectedScratch) profilesvc.Read { return p.claimRead(current, read.Over(root)) }, err
-		}}
 }

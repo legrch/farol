@@ -1,5 +1,5 @@
-// Package scratch owns the one empty private directory a selected Codex read is
-// given as its scratch root. It allocates at most once below the trusted temp
+// Package scratch owns the one empty private directory the Codex clients of one
+// lifetime work in. It allocates at most once below the trusted temp
 // parent, holds every original descriptor, and never deletes what it created.
 package scratch
 
@@ -21,11 +21,11 @@ type Root struct {
 }
 
 // The trusted caller supplies these separately, after joining the ORIGINAL
-// client exit and every ORIGINAL read handler. Neither is inferred from context
+// client exit and every ORIGINAL call. Neither is inferred from context
 // cancellation, a close request, metadata, a PID, or this resource's observation.
 type Joined struct {
-	OriginalClientExit  bool
-	ReadHandlersDrained bool
+	ClientsExited bool
+	CallsReturned bool
 }
 
 // Retention records the ORIGINAL observed identities, even when the namespace
@@ -40,7 +40,7 @@ type Retention struct {
 	Observation                             Code
 }
 
-// Resource is one selected read's scratch lifetime, held for trusted
+// Resource is one scratch lifetime, held for trusted
 // NativeRuntime wiring. Construction is inert. trustedTemp must be the explicit
 // trusted app.getPath("temp") value in canonical physical spelling, never
 // request/body, HOME, cwd or a discovered fallback. Copies share one serialized

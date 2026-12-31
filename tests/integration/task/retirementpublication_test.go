@@ -23,7 +23,7 @@ func TestRetirementPublicationCannotReopenThroughFreshWithdrawal(t *testing.T) {
 	if err != nil {
 		t.Fatal("negative pump withdrawal refused", err)
 	}
-	result, err := p.ingress.Publish(context.Background(), "late-settings-publication", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata, nil)})
+	result, err := p.ingress.Publish(context.Background(), "late-settings-publication", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata)})
 	if result != nil || err == nil || p.store.updates != before || p.store.revision != revision || p.ingress.rootState().Active() {
 		t.Fatal("retired owner accepted publication or changed persisted approval", result, err)
 	}

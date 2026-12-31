@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/tests/support/role"
 )
@@ -33,8 +32,6 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := r.ReadSelectedCodex(context.Background(), thread.Request{})
-	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}

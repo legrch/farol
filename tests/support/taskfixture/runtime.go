@@ -12,12 +12,8 @@ import (
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
-
-// TaskRuntimeFailure is the name the composition tests read a refusal by.
-type TaskRuntimeFailure = profilesvc.Failure
 
 // Private one-task in-memory backing port, not a shipping persistence engine.
 type TaskRuntimeTestMemory struct {

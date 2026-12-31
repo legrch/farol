@@ -10,8 +10,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// lateBudget is what the end of a lifetime gets that arrived after Retire.
-const lateBudget = 9 * time.Second
+// lateBudget is what the end of a lifetime gets that arrived after Retire, and
+// releaseBudget what the release of the scratch gets, whatever Retire was asked
+// under.
+const (
+	lateBudget    = 9 * time.Second
+	releaseBudget = 2 * time.Second
+)
 
 // gate is a lock held by filling it.
 type gate chan struct{}
@@ -19,18 +24,18 @@ type gate chan struct{}
 func (g gate) lock()   { g <- struct{}{} }
 func (g gate) unlock() { <-g }
 
-// Lifetime is what the shared owner ends.
-type Lifetime interface {
+// closer is the lifetime the shared owner ends.
+type closer interface {
 	comparable
 	Close(context.Context) error
 }
 
 // Shared is the one Task lifetime of an engine run and the scratch it works in.
-// The selected read and the handoff open each on first use and answer the same
-// one to both, so the journal is opened once. The run ends it once, after the
-// last handoff call.
-type Shared[L Lifetime] struct {
-	directory store.SelectedDirectory
+// The handoff opens each on first use and every later call is answered the same
+// one, so the journal is opened once. The run ends it once, after the last
+// handoff call.
+type Shared[L closer] struct {
+	directory store.ScratchDirectory
 	open      func() (L, error)
 	timeout   func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 
@@ -50,15 +55,17 @@ type Shared[L Lifetime] struct {
 	// undrained is set when a call did not return: it may still use the scratch.
 	left, undrained bool
 
-	// scratching is closed once scratch and missing are answered.
+	// scratching is closed once scratch and missing are answered. The release
+	// takes it, and unreleased keeps what that release came to.
 	scratching chan struct{}
-	scratch    store.SelectedScratch
+	scratch    store.Scratch
 	missing    error
+	unreleased error
 }
 
 // NewShared opens nothing. timeout is context.WithTimeout, injected because this
 // layer may not reach it.
-func NewShared[L Lifetime](directory store.SelectedDirectory, open func() (L, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)) *Shared[L] {
+func NewShared[L closer](directory store.ScratchDirectory, open func() (L, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)) *Shared[L] {
 	return &Shared[L]{directory: directory, open: open, timeout: timeout, mu: make(gate, 1)}
 }
 
@@ -106,10 +113,10 @@ func (s *Shared[L]) original(opening chan struct{}) {
 	}
 }
 
-// Retire ends the lifetime that was opened, if one was, and then asks join
-// whether every call that used it has returned. An opening that was not plainly
-// refused, and an opening, an end or a join that outlasts ctx, leave the outcome
-// unknown.
+// Retire ends the lifetime that was opened, if one was, then asks join whether
+// every call that used it has returned, and last releases the scratch that was
+// opened. An opening that was not plainly refused, and an opening, an end or a
+// join that outlasts ctx, leave the outcome unknown, and the scratch in place.
 func (s *Shared[L]) Retire(ctx context.Context, join func(context.Context) bool) error {
 	err := s.end(ctx)
 	if !join(ctx) {
@@ -118,6 +125,44 @@ func (s *Shared[L]) Retire(ctx context.Context, join func(context.Context) bool)
 		s.mu.unlock()
 		err = errors.Join(task.ErrUnknown, err)
 	}
+	if released := s.release(); released != nil {
+		err = errors.Join(err, released)
+	}
+	return err
+}
+
+// release closes the scratch that was opened, once, with what is known of its
+// users: where a client may run on or a call did not return, the directory stays
+// as it is. Nothing opens after the end, so an opening under way is the last
+// one, and it is closed also when it outlasts the budget. Every later release
+// tells what the first did.
+func (s *Shared[L]) release() error {
+	s.mu.lock()
+	scratching, told := s.scratching, s.unreleased
+	s.scratching = nil
+	s.mu.unlock()
+	if scratching == nil {
+		return told
+	}
+	ctx, cancel := s.timeout(context.Background(), releaseBudget)
+	defer cancel()
+	result := make(chan error, 1)
+	done := make(chan struct{})
+	go func() {
+		<-scratching
+		s.mu.lock()
+		joins := store.ScratchJoins{ClientsExited: !s.left, CallsReturned: !s.undrained}
+		s.mu.unlock()
+		result <- s.directory.Close(ctx, joins)
+		close(done)
+	}()
+	err := task.ErrUnknown
+	if await(ctx, done) {
+		err = <-result
+	}
+	s.mu.lock()
+	s.unreleased = err
+	s.mu.unlock()
 	return err
 }
 

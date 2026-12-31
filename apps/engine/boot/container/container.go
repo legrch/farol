@@ -49,7 +49,6 @@ func (r *container) required(launch launchcommand.Launch[*tasklaunch.Read, *shel
 		assembly.Part{Name: "a conversation store", Present: r.chat().savedChat != nil, Optional: stateless},
 		assembly.Part{Name: "a prepared task owner", Present: r.chat().prepared != nil, Optional: stateless},
 		assembly.Part{Name: "a read-only task owner", Present: r.chat().reads != nil, Optional: stateless},
-		assembly.Part{Name: "a selected read", Present: r.task().codexRead != nil, Optional: launch.CodexRead == nil},
 		assembly.Part{Name: "a task handoff", Present: r.task().handoff != nil, Optional: launch.CodexRead == nil},
 	)
 }

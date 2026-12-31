@@ -49,18 +49,19 @@ lifetime of an engine belongs to the `profile` service.
   call for Codex, and a change's wait behind another call. A read answers nothing
   then; see "Lost answers" for a change. A start that Codex answered before is
   recorded and stays known. The owner's own stop of a task goes on.
-- The selected read and the handoff share one Task lifetime and one scratch
-  directory, so the journal is opened once. It opens on the first call of either.
-- At the end of a run and before retirement the selected read takes no more
-  reads, then the handoff takes no more calls. A change under way sends nothing
-  further, except a stop. It waits up to five seconds for a change under way, ends the lifetime, which cuts the reads, and joins every
-  call, all within nine seconds. Then the selected read ends and lets go of the
-  scratch.
+- The handoff has one Task lifetime, so the journal is opened once, and one
+  scratch directory, where the clients of the lifetime work. The lifetime opens
+  on the first call.
+- At the end of a run and before retirement the handoff takes no more calls. A
+  change under way sends nothing further, except a stop. It waits up to five
+  seconds for a change under way, ends the lifetime, which cuts the reads, and
+  joins every call, all within nine seconds. Then the lifetime closes the
+  scratch directory, with two seconds of its own.
 - At the end of a run the handoff goes first: it takes no more calls and waits
   for the change under way, whose outcome is recorded under the publication. The
-  publication is withdrawn next, before anything waits for the selected read, and
-  the connector is shut down last. A retirement withdraws nothing before the read
-  has ended.
+  publication is withdrawn next, before anything waits for the handoff to end,
+  and the connector is shut down last. A retirement withdraws nothing before the
+  handoff has ended.
 - What did not end or return in time leaves the end unknown, and so does an
   opening that was not plainly refused. The scratch is then not released. A call
   that meets such an opening answers `TASK_OUTCOME_UNKNOWN`.
@@ -498,9 +499,8 @@ of its own.
 
 What was found is taken in the turn of the settings' changes and writes nothing to
 the settings and withdraws nothing: the publication that serves them is told the
-proofs in place, so a connector that runs keeps running. A call under way and a
-selected read that was opened before go on: a proof that joins is no change to
-them, while one that is gone or different is. A publication that could not be told is
+proofs in place, so a connector that runs keeps running. A call under way goes on: a
+proof that joins is no change to it, while one that is gone or different is. A publication that could not be told is
 told after the next saved change of the settings. That change is saved and
 answered the same when the telling fails again, and withdraws nothing for it:
 only the owner's own check, which states the proofs, publishes anew for them. A file

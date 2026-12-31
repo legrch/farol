@@ -22,14 +22,12 @@ import (
 
 type scratchAt struct{ inode uint64 }
 
-func (s *scratchAt) Open(context.Context) (store.SelectedScratch, error) {
+func (s *scratchAt) Open(context.Context) (store.Scratch, error) {
 	if s.inode == 0 {
-		return store.SelectedScratch{}, task.ErrUnavailable
+		return store.Scratch{}, task.ErrUnavailable
 	}
-	return store.SelectedScratch{Path: "/private/scratch", Device: 3, Inode: s.inode}, nil
+	return store.Scratch{Path: "/private/scratch", Device: 3, Inode: s.inode}, nil
 }
-
-func (*scratchAt) Close(context.Context, store.SelectedJoins) error { return nil }
 
 // agentCase is a publication an owner approved for agents, with one project of
 // it and the socket its Codex listens on.
@@ -61,7 +59,7 @@ func agentGrants(t *testing.T) *agentCase {
 	c.publish()
 	reader := agents(c.source)
 	reader.Now = func() time.Time { return c.now }
-	c.grants = &AgentGrants{Agents: reader, HostID: "host", Home: home, Scratch: c.scratch,
+	c.grants = &AgentGrants{Agents: reader, HostID: "host", Home: home, Scratch: c.scratch.Open,
 		Verifier: func() codexclient.SelectionVerifier { c.made++; return c.verifier }, Now: func() time.Time { return c.now }}
 	c.candidate = publication.Candidate{
 		Binding: task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "work",
@@ -77,8 +75,8 @@ func agentGrants(t *testing.T) *agentCase {
 // publish makes the publication of the settings and the approval as they are.
 func (c *agentCase) publish() {
 	c.t.Helper()
-	carrier := Carrier{Join: joinFunc(func(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, *publication.Read, error) {
-		return nil, nil, nil
+	carrier := Carrier{Join: joinFunc(func(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, error) {
+		return nil, nil
 	})}
 	carried, err := carrier.Carry(context.Background(), &sourcect.Facts{Settings: c.settings}, c.approval)
 	if err != nil {

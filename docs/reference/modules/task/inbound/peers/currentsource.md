@@ -1,8 +1,7 @@
 # Saved current Task source
 
 The normal Go-aware desktop publication selects `app/services/source`
-through `inbound/peers/source`. It derives the saved Codex source and optional
-exact thread/turn read reference. It does not launch a provider, issue admission,
+through `inbound/peers/source`. It derives the saved Codex source. It does not launch a provider, issue admission,
 activate Task lifecycle or register Task tools.
 
 The call graph is the settings writer's publication of the saved document
@@ -25,8 +24,8 @@ desktop's wire.
 
 The same peer reads that selection back through
 `computer/inbound/peers/publication`. One visit under the root's fence and state
-gates copies the snapshot and the read pair after `domain/task` accepts the
-visit, and only then binds the host, private scratch and nested follow-up
+gates copies the snapshot after `domain/task` accepts the visit, and only then
+binds the host, private scratch and nested follow-up
 selection. Whether the publication belongs to a Task backend and owner is
 compared from both identities on each selection, never stored.
 
@@ -35,7 +34,8 @@ of its settings and the one sampled millisecond clock that the approval is mappe
 with. The desktop sends the command that changes the document and the controls it
 measured, never the snapshot or the clock. Go owns workspace selection,
 provenance and schema joins, model/config identity, generation matching, excluded
-path and Git restrictions, grant eligibility, and optional exact-read selection.
+path and Git restrictions, and grant eligibility. A saved thread and turn
+reference of an earlier version is accepted and selects nothing.
 The former production TypeScript eligibility functions are retained only as a
 test oracle. A Go failure cannot select that oracle or another saved route.
 
@@ -43,10 +43,9 @@ The facts of a publication are the bounded snapshot, the moment in milliseconds
 as a safe integer and the controls measured since, all in the engine's own
 values: no wire definition names them. The settings writer always supplies them.
 Computer-only Go consumers may omit them to publish no Task metadata; omission
-clears the old source/read pair and grants no fallback.
+clears the old source and grants no fallback.
 
-The pure owner returns `available` with source and optional read, or `absent`
-without either. Invalid facts, dependency failure or cancellation refuse the
+The pure owner returns `available` with source, or `absent` without one. Invalid facts, dependency failure or cancellation refuse the
 publication before its effect claim or approval write. A known ineligible source
 or explicit settings-invalid boundary sentinel yields absence. The Go
 publication join still binds the derived metadata to this same approved
@@ -57,12 +56,11 @@ fences remain authoritative. Saved metadata is never physical qualification.
 Portable tests compare the real composed Go owner with the preserved TypeScript
 oracle, and exercise real Go derivation through the root's own publication with
 controlled persistence. They cover provenance/time/UUID refusal, complete
-model identity, clearing an old pair, cancellation and withdrawal during
+model identity, clearing an old source, cancellation and withdrawal during
 derivation, and crossed approval.
 Native, packaged, installed and live-provider acceptance remains NOT RUN.
 
-This capability's source cutover retires the active TypeScript source/read
-projection. Task catalogue/setup policy, normal selected-reader activation,
-provider lifecycle and durable host qualification have separate owners and
+This capability's source cutover retires the active TypeScript source
+projection. Task catalogue/setup policy, provider lifecycle and durable host qualification have separate owners and
 acceptance gates. Full settings-schema ownership is also a later capability;
 this cutover does not make a reduced facts DTO a complete settings validator.

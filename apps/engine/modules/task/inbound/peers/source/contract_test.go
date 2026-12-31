@@ -45,7 +45,7 @@ func TestBoundaryErrorsAndAbsentShape(t *testing.T) {
 	})
 	c := New(sentinelService(d))
 	out, err := c.Resolve(ctx, req)
-	if err != nil || out == nil || out.Status != app.Absent || out.Source != nil || out.Read != nil {
+	if err != nil || out == nil || out.Status != app.Absent || out.Source != nil {
 		t.Fatalf("%+v %v", out, err)
 	}
 	if req.Settings[0] != '{' {
@@ -131,7 +131,7 @@ func answered(t *testing.T, value app.ResolveResult) *Response {
 }
 
 // The saved-source answer: every name and order, the omitted effort and
-// follow-up, and the omitted source and read of an absent answer.
+// follow-up, and the omitted source of an absent answer.
 func TestResponseGoldenBytes(t *testing.T) {
 	effort := "high"
 	root := source.Root{Path: "/fixture/a<b>&c\u2028ж", Device: "1", Inode: "18446744073709551615", GitCommonDirectory: "/fixture/git"}
@@ -143,7 +143,7 @@ func TestResponseGoldenBytes(t *testing.T) {
 		value app.ResolveResult
 		want  string
 	}{
-		{"SourceFull", app.ResolveResult{Status: app.Available, Source: &full, Read: &source.ReadReference{ThreadID: "thread", TurnID: "turn"}}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","effort":"high","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","followup":{"kind":"kind","protocol":"follow","baseSchemaSha256":"follow-base","schemaSha256":"schema"},"socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":true},"read":{"threadId":"thread","turnId":"turn"}}`},
+		{"SourceFull", app.ResolveResult{Status: app.Available, Source: &full}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","effort":"high","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","followup":{"kind":"kind","protocol":"follow","baseSchemaSha256":"follow-base","schemaSha256":"schema"},"socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":true}}`},
 		{"SourceShort", app.ResolveResult{Status: app.Available, Source: &short}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":false}}`},
 		{"SourceAbsent", app.ResolveResult{Status: app.Absent}, `{"status":"absent"}`},
 	} {

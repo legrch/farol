@@ -4,7 +4,6 @@
 
 - [Task handoff](handoff.md)
 - [Agent projects](agent.md)
-- [Selected thread contract](inbound/peers/selectedthread.md)
 - [Configured model policy](inbound/peers/modelpolicy.md)
 - [Current Task settings comparison](inbound/peers/currentsettings.md)
 - [Saved current Task source](inbound/peers/currentsource.md)
@@ -15,8 +14,8 @@ The desktop supplies `codexRead: { hostId: "codex", trustedTemp }` through
 `--codex-read-host` and `--codex-read-temp`. Go validates the pair together.
 The ordinary native launch enables [handoff](handoff.md) reads and starts
 for authorized connector participants. Starts require Full command access,
-no exclusions, a qualified live project and the message proof. Separate
-provider history and connector controls remain off. Saved work remains
+no exclusions, a qualified live project and the message proof. Connector
+controls remain off. Saved work remains
 readable after command withdrawal while the folder and binding still qualify.
 
 Home lists agents and offers Stop and Release folder over the owner pipe.
@@ -44,7 +43,7 @@ turn of an agent's task: how one change (create, continue, message or cancel) is
 stored, sent once and settled, and how Codex is asked about it. The handoff
 composes it for each client through `Build`, and runs a change with `Apply`.
 Consumer-owned ports are in `app/ports` by kind: `repo` (the journal and its
-owners), `store` (read scratch), `peer` (Computer and Chat), `client`
+owners), `store` (the scratch of a lifetime), `peer` (Computer and Chat), `client`
 (providers, codecs, digesters) and `capability` (mechanisms of Task itself).
 `infra/clients/provider` owns one
 serialization gate per dispatch; `infra/intent` supplies the unchanged SHA-256
@@ -58,7 +57,7 @@ introduced.
 
 `app/services/profile` owns one backend's Task lifetime: the one journal, one
 owner per Task ID, the original lazy clients, the recheck before a dispatch
-writes, the slot of the one selected read, the turns of the handoff and close.
+writes, the scratch of its clients, the turns of the handoff and close.
 It reaches the journal and the client
 through passive `app/ports` values; composition only constructs it. A
 selection that opens a client and then does not register it closes that client

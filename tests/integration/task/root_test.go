@@ -30,9 +30,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
@@ -250,17 +248,4 @@ func (p *TaskProfile) product() *container.TaskProfile {
 		return nil
 	}
 	return p.TaskProfile
-}
-
-// codexReads is the selected Codex read as one backend holds it.
-type codexReads struct{ read *selection.Service }
-
-// ReadSelectedCodex asks the selected read.
-func (r *codexReads) ReadSelectedCodex(ctx context.Context, request thread.Request) (*thread.Response, error) {
-	return thread.New(r.read).Read(ctx, request)
-}
-
-func (r *codexReads) closeCodexRead() error {
-	_, err := r.read.Close(context.Background(), selection.CloseCommand{})
-	return err
 }

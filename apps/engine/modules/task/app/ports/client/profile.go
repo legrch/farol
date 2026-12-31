@@ -44,20 +44,3 @@ type ProfileFlag interface {
 	Load() bool
 	Store(bool)
 }
-
-// ProfileSeal is one observation of the publication a selected read is claimed
-// from. Source, Snapshot and Selected are comparable and together seal the slot.
-type ProfileSeal struct {
-	Selection                  ProfileSelection
-	Source, Snapshot, Selected any
-	// Authority builds the fresh check over the sealed snapshot. The fence
-	// refuses a withdrawn lifetime around every current read.
-	Authority func(fence func(context.Context) error) (func(context.Context, task.Binding) error, error)
-	// Reader composes the one sealed reader over the retained original client.
-	Reader func(ProfileClient, func(context.Context, task.Binding) error) (any, error)
-}
-
-// ProfileSource reads an existing publication once per call.
-type ProfileSource interface {
-	Seal(context.Context) (ProfileSeal, error)
-}

@@ -150,8 +150,8 @@ func (r *container) start(ctx context.Context, launch launchcommand.Launch[*task
 		if err != nil {
 			return err
 		}
-		// wire and connect: the selected Codex read and its offer to the connector,
-		// when the launch selected one.
+		// wire and connect: the coding tasks and their offer to the connector, when
+		// the launch selected a Codex host slot.
 		launch.CodexRead.Compose(func(read tasklaunch.Read) {
 			tasks.home, tasks.directory = launch.Home, launch.StateDirectory
 			tasks.compose(r, read)

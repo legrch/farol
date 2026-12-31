@@ -24,8 +24,8 @@ func (f *Flag) Set(value string) error {
 	return nil
 }
 
-// Read is the launcher's optional selected Codex read: the host slot and
-// the exact trusted temp parent.
+// Read is the launcher's optional selection of Codex: the host slot of the
+// coding tasks and the exact trusted temp parent.
 type Read struct {
 	HostID      string
 	TrustedTemp string
@@ -56,7 +56,7 @@ func Decode(host, temp Flag, native bool) (*Read, error) {
 	return &selected, nil
 }
 
-// Compose composes the launcher's selected read. A launch that selected none
+// Compose composes what the launcher selected. A launch that selected none
 // composes nothing.
 func (r *Read) Compose(compose func(Read)) {
 	if r != nil {

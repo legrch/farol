@@ -45,8 +45,7 @@ import (
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
@@ -164,7 +163,7 @@ func (s *nativeReadHandoffStore) Prepare(context.Context, [32]byte, handoff.Reco
 	return nil, handoff.Refused
 }
 
-func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*nativeReadRetirementJournal, *nativeReadHandoffStore) {
+func nativeReadEmptyRetirement(t *testing.T, f *handoffRun) (*nativeReadRetirementJournal, *nativeReadHandoffStore) {
 	t.Helper()
 	ctx := context.Background()
 	peer := f.source.publication.ingress.peer
@@ -193,21 +192,21 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 		t.Fatal(err)
 	}
 	f.run.computer().ingress = f.source.publication.ingress
-	f.run.chat().retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeCodexRead, handoffs: service, binding: nativeReadBinding(f)}).retirement()
+	f.run.chat().retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeHandoff, handoffs: service, binding: nativeReadBinding(f)}).retirement()
 	return journal, store
 }
 
 // nativeReadBinding is the binding of the CPU handoff of f's backend.
-func nativeReadBinding(f *nativeCodexReadFixture) handoff.Binding {
+func nativeReadBinding(f *handoffRun) handoff.Binding {
 	peer := f.source.publication.ingress.peer
 	return handoff.Binding{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration, BuildID: "cpu-build", HostLifetimeID: "cpu-host", ChildLaunchID: "cpu-child", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: journal.Root{Device: 1, Inode: 3, OwnerUID: 501}}
 }
 
 // nativeReadPublished is a backend that has published its retirement over a
-// reader of its own, with what it published.
-func nativeReadPublished(t *testing.T) (*nativeCodexReadFixture, *nativeReadHandoffStore, wire.CoreRetirementPrepared) {
+// handoff of its own, with what it published.
+func nativeReadPublished(t *testing.T) (*handoffRun, *nativeReadHandoffStore, wire.CoreRetirementPrepared) {
 	t.Helper()
-	f := newNativeCodexReadFixture(t)
+	f := composeHandoff(t, nil)
 	_, store := nativeReadEmptyRetirement(t, f)
 	prepared := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-exact"})
 	var publication wire.CoreRetirementPrepared
@@ -400,7 +399,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 	type owners struct {
 		launch  NativeLaunch
 		runtime *container
-		reader  *nativeCodexReadFixture
+		handoff *handoffRun
 		store   *deliveryStoreFixture
 	}
 	for name, row := range map[string]struct {
@@ -408,13 +407,11 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 		fault  func(*testing.T, *owners)
 	}{
 		"none": {failed: none},
-		"task-reads": {failed: 1, fault: func(t *testing.T, o *owners) {
-			o.reader.profiles.open = func() (*TaskProfile, error) {
-				o.reader.opens.Add(1)
-				return o.reader.source.publication.f.profile, task.ErrUnknown
+		"task-handoff": {failed: 1, fault: func(t *testing.T, o *owners) {
+			o.handoff.opening = profilesvc.Refuse("TASK_RUNTIME_OUTCOME_UNKNOWN")
+			if listed := o.handoff.list(); listed.Status != "unknown" {
+				t.Fatal("an unknown opening was told as known", listed)
 			}
-			out, err := o.runtime.ReadSelectedCodex(context.Background(), thread.Request{})
-			nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
 		}},
 		"computer-ingress": {failed: 2, fault: func(_ *testing.T, o *owners) {
 			o.runtime.computer().ingress.held.Fence.Lock()
@@ -439,9 +436,9 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			})
 		}},
 		"chat-admissions": {failed: 7, fault: func(t *testing.T, o *owners) {
-			reader := newNativeCodexReadFixture(t)
-			lost, _ := nativeReadEmptyRetirement(t, reader)
-			peer := reader.source.publication.ingress.peer
+			other := composeHandoff(t, nil)
+			lost, _ := nativeReadEmptyRetirement(t, other)
+			peer := other.source.publication.ingress.peer
 			scope := journal.Scope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}
 			physical, err := browser.New(context.Background(), browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, &chatComputerPhysical{}, chatComputerClock{})
 			if err != nil {
@@ -507,14 +504,13 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = runtime.Close() })
-			o := &owners{launch: launch, runtime: runtime, reader: newNativeCodexReadFixture(t), store: currentDeliveryStore(launch)}
-			runtime.task().codexRead = o.reader.run.task().codexRead
+			o := &owners{launch: launch, runtime: runtime, handoff: composeHandoff(t, nil), store: currentDeliveryStore(launch)}
+			runtime.task().handoff = o.handoff.run.task().handoff
 			withDeliveryStore(t, runtime, o.store)
 			journal := chatJournalBytes(t, launch)
 			if row.fault != nil {
 				row.fault(t, o)
 			}
-			opened := o.reader.opens.Load()
 			out := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
 			status, code := "unknown", "NATIVE_RETIREMENT_UNKNOWN"
 			if row.failed == none {
@@ -542,8 +538,9 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			// The last step, the end of the document's waits, has no way to fail.
 			ran[10] = documentQuiesced(t, runtime)
 			if row.failed != 1 {
-				_, _ = runtime.ReadSelectedCodex(context.Background(), thread.Request{})
-				ran[1] = o.reader.opens.Load() == opened
+				// An ended handoff opens nothing for a call.
+				_ = o.handoff.list()
+				ran[1] = o.handoff.openings.Load() == 0
 			}
 			for step, got := range ran {
 				if step != row.failed && got != (step < row.failed) {
@@ -718,15 +715,10 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	connector.root.rootState().SetRevision(math.MaxUint64)
 	connector.root.held.Fence.Unlock()
 
-	reader := newNativeCodexReadFixture(t)
-	reader.profiles.open = func() (*TaskProfile, error) {
-		return reader.source.publication.f.profile, task.ErrUnknown
-	}
-	out, err := reader.run.ReadSelectedCodex(context.Background(), thread.Request{})
-	nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
+	unended := unendedHandoff(t)
 
 	// A lost journal retirement leaves the Chat lifecycle unsettled.
-	chat := newNativeCodexReadFixture(t)
+	chat := composeHandoff(t, nil)
 	journal, _ := nativeReadEmptyRetirement(t, chat)
 	scope := domainjournal.Scope{ProfileID: chat.source.publication.ingress.peer.ProfileId, BackendGeneration: chat.source.publication.ingress.peer.BackendGeneration}
 	physical, err := browser.New(context.Background(), browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, &chatComputerPhysical{}, chatComputerClock{})
@@ -745,13 +737,13 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 		t.Fatal("retirement settled")
 	}
 
-	rt := &container{chats: chatOwners{lifecycle: unsettled, journal: &chatrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}, computers: computerOwners{mutations: ledger.writeOwner, ingress: connector.root, connector: connector.Connector, mutationStore: &mutationrepo.Repository{}}, tasks: taskOwners{codexRead: reader.run.task().codexRead}}
+	rt := &container{chats: chatOwners{lifecycle: unsettled, journal: &chatrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}, computers: computerOwners{mutations: ledger.writeOwner, ingress: connector.root, connector: connector.Connector, mutationStore: &mutationrepo.Repository{}}, tasks: taskOwners{handoff: unended.run.task().handoff}}
 	closed := rt.Close()
 	want := strings.Join([]string{
-		// The run withdraws its publication before it ends the read, so a read that
-		// ends slowly is never waited for under a live one.
+		// The run withdraws its publication before it ends the handoff, so a
+		// handoff that ends slowly is never waited for under a live one.
 		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)",
-		"TASK_OUTCOME_UNKNOWN",
+		"TASK_OUTCOME_UNKNOWN: opening: TASK_RUNTIME_OUTCOME_UNKNOWN",
 		"unsettled endpoint",
 		"CHAT_LIFECYCLE_UNSETTLED",
 		"CHAT_JOURNAL_INVALID",
@@ -839,14 +831,14 @@ func (j refusingRetirementJournal) Retire(context.Context, domainjournal.Retirem
 // A publication whose reply is lost is unknown, fenced and never published
 // again: the one prepare stays claimed and nothing can be acknowledged.
 func TestRetirementLostPublicationStaysUnknownAndIsNeverRetried(t *testing.T) {
-	f := newNativeCodexReadFixture(t)
+	f := composeHandoff(t, nil)
 	journal, store := nativeReadEmptyRetirement(t, f)
 	lost := &lostHandoffStore{nativeReadHandoffStore: store}
 	service, err := handoffowner.New(lost)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run.chat().retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeCodexRead, handoffs: service, binding: nativeReadBinding(f)}).retirement()
+	f.run.chat().retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeHandoff, handoffs: service, binding: nativeReadBinding(f)}).retirement()
 	out := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "lost-handoff"})
 	if out.Status != "unknown" || out.Code != "CHAT_HANDOFF_UNKNOWN" || out.Data != nil {
 		t.Fatal("lost publication", out)
@@ -868,22 +860,16 @@ func TestRetirementLostPublicationStaysUnknownAndIsNeverRetried(t *testing.T) {
 	}
 }
 
-// An unknown close of the original reader ends the sequence before the next
-// owner is touched, although every later step would succeed.
-func TestRetirementUnknownReaderCloseFreezesNothingElse(t *testing.T) {
-	f := newNativeCodexReadFixture(t)
-	f.profiles.open = func() (*TaskProfile, error) {
-		f.opens.Add(1)
-		return f.source.publication.f.profile, task.ErrUnknown
-	}
-	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
-	nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
+// An unknown end of the handoff ends the sequence before the next owner is
+// touched, although every later step would succeed.
+func TestRetirementUnknownHandoffEndFreezesNothingElse(t *testing.T) {
+	f := unendedHandoff(t)
 	journal, store := nativeReadEmptyRetirement(t, f)
-	prepared := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "unknown-reader"})
+	prepared := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "unknown-handoff"})
 	if prepared.Status != "unknown" || prepared.Code != "NATIVE_RETIREMENT_UNKNOWN" {
-		t.Fatal("unknown reader close", prepared)
+		t.Fatal("unknown end of the handoff", prepared)
 	}
 	if f.run.computer().ingress.rootState().Retiring() || f.run.chat().browser.State().Quiesced || journal.retireCalls != 0 || store.publishes != 0 {
-		t.Fatal("a later owner was frozen after an unknown close", journal.retireCalls, store.publishes)
+		t.Fatal("a later owner was frozen after an unknown end", journal.retireCalls, store.publishes)
 	}
 }

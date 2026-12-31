@@ -22,7 +22,7 @@ func (q *Resource) Close(ctx context.Context, joined Joined) (Retention, error) 
 		return s.retained, s.closeErr
 	}
 	s.closing = true
-	if !joined.OriginalClientExit || !joined.ReadHandlersDrained {
+	if !joined.ClientsExited || !joined.CallsReturned {
 		s.retained.Observation = JoinMissing
 		s.closeErr = fail(JoinMissing)
 		return s.retained, s.closeErr

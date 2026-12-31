@@ -15,11 +15,10 @@ type DeriveQuery struct {
 	Grant     publication.Grant
 }
 
-// DeriveResult is what the publication carries for Task. Neither value is an
+// DeriveResult is what the publication carries for Task. No selection is an
 // absent source, which clears an earlier one.
 type DeriveResult struct {
 	Selection *publication.Publication
-	Read      *publication.Read
 }
 
 // derive asks the source's owner for the source of the facts, adds what was
@@ -33,7 +32,7 @@ func (s *Service) derive(ctx context.Context, query DeriveQuery) (*DeriveResult,
 	if s.sources == nil || ctx == nil || ctx.Err() != nil || facts.NowMillis < -int64(publication.MaxGeneration) || facts.NowMillis > int64(publication.MaxGeneration) {
 		return nil, task.ErrUnavailable
 	}
-	source, read, err := s.sources.Source(ctx, facts.Snapshot, facts.NowMillis, query.Grant.JournalOnly)
+	source, err := s.sources.Source(ctx, facts.Snapshot, facts.NowMillis, query.Grant.JournalOnly)
 	if ctx.Err() != nil || err != nil {
 		return nil, task.ErrUnavailable
 	}
@@ -44,9 +43,9 @@ func (s *Service) derive(ctx context.Context, query DeriveQuery) (*DeriveResult,
 		}
 		source = source.With(facts.Controls)
 	}
-	selection, exact, err := publication.Join(query.ProfileID, source, read, query.Grant)
+	selection, err := publication.Join(query.ProfileID, source, query.Grant)
 	if err != nil {
 		return nil, err
 	}
-	return &DeriveResult{Selection: selection, Read: exact}, nil
+	return &DeriveResult{Selection: selection}, nil
 }

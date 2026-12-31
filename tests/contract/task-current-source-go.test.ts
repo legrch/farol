@@ -6,10 +6,7 @@ import {
   currentTaskSettingsFixture as fixture,
   taskSettingsChanges,
 } from "../fixtures/task-settings-cases.ts";
-import {
-  codexTaskCurrentSource,
-  codexTaskReadCurrentSource,
-} from "../fixtures/task-current-source-oracle.ts";
+import { codexTaskCurrentSource } from "../fixtures/task-current-source-oracle.ts";
 import { startTaskSourceFixture } from "../fixtures/task-source/process.ts";
 import { taskSettingsFacts } from "../fixtures/task-settings-projection.ts";
 import {
@@ -57,8 +54,7 @@ afterAll(async () => {
 });
 async function parity(s: ProductSettings, clock = now, available?: boolean) {
   const original = structuredClone(s);
-  const source = codexTaskCurrentSource(s, clock),
-    read = codexTaskReadCurrentSource(s, clock);
+  const source = codexTaskCurrentSource(s, clock);
   if (available !== undefined) expect(source !== undefined).toBe(available);
   const reply = await processFixture.resolve(
     JSON.stringify(taskSettingsFacts(s)),
@@ -67,11 +63,7 @@ async function parity(s: ProductSettings, clock = now, available?: boolean) {
   expect(reply).toEqual(
     source === undefined
       ? { status: "absent" }
-      : {
-          status: "available",
-          source,
-          ...(read === undefined ? {} : { read: read.reference }),
-        },
+      : { status: "available", source },
   );
   expect(s).toEqual(original);
   return source;
@@ -102,7 +94,7 @@ it("preserves the exact baseline producer with only its relative imports and the
     "536d9ff6ef93c7e3cb03fc0c37c6b94c440746bb4d91a6f7b5390eb87d882bac",
   );
 });
-it("compares every positive DTO field and exact read reference, with large identity strings", async () => {
+it("compares every positive DTO field, with large identity strings", async () => {
   const source = await parity(selected(), now, true);
   expect(source).toMatchObject({
     modelAlias: "preferred",
@@ -357,15 +349,14 @@ it.each([
   await parity(s, now, valid);
 });
 it.each(["unknown", "unreachable"] as const)(
-  "keeps source while withholding exact read for %s",
+  "keeps source beside a saved thread reference for %s",
   async (reachable) => {
     const s = selected();
     s.setup.computer.reachable = reachable;
     await parity(s, now, true);
-    expect(codexTaskReadCurrentSource(s, now)).toBeUndefined();
   },
 );
-it("withholds exact read for unknown outcome, absent selection and thread-only selection", async () => {
+it("keeps source for unknown outcome, absent reference and thread-only reference", async () => {
   for (const edit of [
     (s: ProductSettings) => (s.setup.computer.outcomeUnknown = true),
     (s: ProductSettings) => {
@@ -377,7 +368,6 @@ it("withholds exact read for unknown outcome, absent selection and thread-only s
     const s = selected();
     edit(s);
     await parity(s, now, true);
-    expect(codexTaskReadCurrentSource(s, now)).toBeUndefined();
   }
 });
 it.each([
@@ -387,7 +377,7 @@ it.each([
   { observeThreadId: thread, observeTurnId: "latest turn" },
   { observeThreadId: thread, observeTurnId: "foreign/path" },
   { observeThreadId: thread, observeTurnId: null },
-])("rejects malformed exact read %j", async (reference) => {
+])("rejects a malformed saved thread reference %j", async (reference) => {
   const s = selected();
   Object.assign(route(s), reference);
   await parity(s, now, false);
@@ -536,7 +526,7 @@ it("supports both approval policies and never infers a default effort from the c
   await parity(s, now, true);
 });
 
-it("normalizes policy object insertion order while binding changed exact read references", async () => {
+it("normalizes policy object insertion order and ignores changed saved thread references", async () => {
   const s = selected(),
     before = await parity(s, now, true);
   const p = s.tasks as {

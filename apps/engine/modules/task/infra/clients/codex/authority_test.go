@@ -465,6 +465,29 @@ func TestSelectionAuthorityMessageBindsFullOriginalSelection(t *testing.T) {
 	}
 }
 
+// An authority is sealed to everything but the proofs: it holds when they join
+// and not when the publication is another one.
+func TestSelectionAuthorityHoldsWhenProofsJoin(t *testing.T) {
+	ctx := context.Background()
+	plain := authoritySnapshot()
+	current := plain
+	a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: plain, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return current, nil },
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: func() time.Time { return plain.Selection.GrantedAt.Add(time.Minute) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current.Message, current.Interrupt, current.Measured = messageQualification(plain.Selection), authorityInterrupt(plain.Selection), true
+	if err := a.Recheck(ctx, plain.Selection.Binding); err != nil {
+		t.Fatal("a joined proof took the grant away", err)
+	}
+	current = plain
+	current.ComputerGeneration++
+	current.GrantComputerGeneration, current.VerifiedComputerGeneration = current.ComputerGeneration, current.ComputerGeneration
+	if err := a.Recheck(ctx, plain.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("another publication kept the authority", err)
+	}
+}
+
 func TestSelectionAuthorityExpiryAndCancellationAcrossEveryAwait(t *testing.T) {
 	for _, stage := range []string{"before", "first-read", "verify", "second-read"} {
 		for _, reason := range []string{"expiry", "cancel"} {

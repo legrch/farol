@@ -128,14 +128,6 @@ func (s AuthoritySnapshot) rebound(change func(*Selection)) AuthoritySnapshot {
 	return s
 }
 
-// sealed is the snapshot without the proofs of the controls of a turn. They
-// arrive while an engine runs and say nothing of what a read may see, so a sealed
-// read is held to everything else.
-func (s AuthoritySnapshot) sealed() AuthoritySnapshot {
-	s.Message, s.Interrupt, s.Measured = MessageQualification{}, InterruptQualification{}, false
-	return s
-}
-
 // admits says current is this snapshot, or it with a proof where it had none.
 // What was sealed without a proof keeps the rights it was sealed with; a proof
 // that is gone or another one is refused, as any other difference is.

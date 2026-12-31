@@ -157,7 +157,7 @@ func TestStartupChecksOnlyTheOwnersRequiredForThisLaunch(t *testing.T) {
 	for name, launch := range map[string]NativeLaunch{
 		"settings writer": {StateDirectory: "/state"},
 		"fresh session":   {StartupMode: "fresh"},
-		"selected read":   {CodexRead: new(tasklaunch.Read)},
+		"task handoff":    {CodexRead: new(tasklaunch.Read)},
 		"mutation owner":  {SettingsMutations: true},
 	} {
 		if err := run.required(launch); err == nil || !strings.Contains(err.Error(), name) {

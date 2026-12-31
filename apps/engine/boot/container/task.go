@@ -17,10 +17,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	agentsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
@@ -28,13 +26,11 @@ import (
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
@@ -58,7 +54,6 @@ import (
 
 // taskOwners are the owners of Task.
 type taskOwners struct {
-	codexRead     *selection.Service
 	handoff       *handoffsvc.Run
 	modelRollback *modelsvc.Service
 	codexRoute    *routesvc.Service
@@ -95,17 +90,19 @@ func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
 	return documentpeer.Tasks{Settings: current}, documentpeer.Models{Policy: modelct.New(policy)}
 }
 
-// taskCodex is the one Codex of a run: the read and what its grant covers.
+// taskCodex is the one Codex of a run: the check behind its grants, the clients
+// those grants cover and the clock of both.
 type taskCodex struct {
-	read   codexclient.ProfileRead
-	native *codexclient.Native
+	verifier func() codexclient.SelectionVerifier
+	native   *codexclient.Native
+	now      func() time.Time
 }
 
 func newTask(lifetime context.Context, owned *container) *taskArea {
 	return &taskArea{lifetime: lifetime, owned: owned}
 }
 
-// taskArea wires the selected Codex read of this backend and the handoff.
+// taskArea wires the handoff of this backend.
 type taskArea struct {
 	lifetime context.Context
 	owned    *container
@@ -117,21 +114,11 @@ type taskArea struct {
 
 	codex  assembly.Once[taskCodex]
 	shared assembly.Once[*profilesvc.Shared[*TaskProfile]]
-	reads  assembly.Once[*selection.Service]
 }
 
-// SelectedCodex is what a backend takes from the Codex of one host: the read,
-// with the check behind its grant, and the clients that grant covers.
-func SelectedCodex(hostID string) (codexclient.ProfileRead, *codexclient.Native) {
-	native := codexclient.NewNative()
-	return codexclient.ProfileRead{HostID: hostID, Verifier: native.Verifier, Now: time.Now}, native
-}
-
-// compose wires the selected read of a launch and, where it turned it on, the
-// handoff beside it, over one lifetime.
+// compose wires the handoff of a launch over its one lifetime.
 func (a *taskArea) compose(r *container, read tasklaunch.Read) {
 	a.read = read
-	r.task().codexRead = a.codexRead()
 	r.task().handoff = a.handoff(documentpeer.Measured(settingssvc.Measurements{Settings: r.computer().settings}.Last))
 	r.computer().ingress.handoff = r.task().handoff
 	// Only a launch that may start tasks publishes the proofs that offer it.
@@ -141,8 +128,8 @@ func (a *taskArea) compose(r *container, read tasklaunch.Read) {
 
 func (a *taskArea) codexOf() taskCodex {
 	return a.codex.Get(func() taskCodex {
-		read, native := SelectedCodex(a.read.HostID)
-		return taskCodex{read, native}
+		native := codexclient.NewNative()
+		return taskCodex{native.Verifier, native, time.Now}
 	})
 }
 
@@ -154,29 +141,6 @@ func (a *taskArea) sharedLifetime() *profilesvc.Shared[*TaskProfile] {
 			return OpenTaskProfile(qualified, chats.Peer(), chats.Owner(), chats, clients)
 		}, context.WithTimeout)
 	})
-}
-
-// codexRead is the launcher's selected read. Native startup must separately
-// qualify this source and the profile before exposing reads.
-func (a *taskArea) codexRead() *selection.Service {
-	return a.reads.Get(func() *selection.Service {
-		shared := a.sharedLifetime()
-		return NewCodexRead(a.lifetime, shared.Scratch(), NewTaskReads(a.owned.computer().ingress.published, a.codexOf().read, shared.Open))
-	})
-}
-
-// NewCodexRead is the one selected read of a backend over the scratch of each
-// selection and the profiles that serve it.
-func NewCodexRead(ctx context.Context, directory store.SelectedDirectory, profiles capability.SelectedProfiles) *selection.Service {
-	return selection.New(ctx, selection.Dependencies{Scratch: directory, Profiles: profiles, Gate: &sync.Mutex{}, AfterFunc: context.AfterFunc, WithTimeout: context.WithTimeout, Now: time.Now})
-}
-
-// ReadSelectedCodex exposes only IncludeResult. Selection remains sealed by the
-// original TaskProfile reader, which rechecks exact current authority around IO.
-// Only the explicitly selected, admitted connector registers the read method.
-// The ordinary host-pipe registry and real launcher do not activate this source.
-func (r *container) ReadSelectedCodex(ctx context.Context, request thread.Request) (*thread.Response, error) {
-	return thread.New(selection.Current(r, func(r *container) (bool, *selection.Service) { return r.lifetime.Closed(), r.task().codexRead })).Read(ctx, request)
 }
 
 // TaskCurrentSource derives what a publication carries for Task from the saved
@@ -199,12 +163,12 @@ func TaskCarrier(profileID string, source publicationpeer.Resolver) documentpeer
 // its Codex, which the owner's stop asks in every launch.
 func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 	shared, current, chats := a.sharedLifetime(), a.owned.computer().ingress, a.owned.chat().conversations
-	grants := taskPublication(current.published).Handoff(a.read, shared.Scratch(), a.codexOf().native.Verifier, a.codexOf().read.Now)
+	grants := taskPublication(current.published).Handoff(a.read, shared.Scratch, a.codexOf().verifier, a.codexOf().now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
 	turns, unbuilt := turn.New(intent.Fingerprint, progress.NewProgress, deadlines)
 	published := publicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsnative.JSONDecoder{}, Now: time.Now}
 	// The commands of the daemon and the checks and connections of Codex work in
-	// folders of their own: the scratch of the reads has to stay empty.
+	// folders of their own: the scratch of the clients has to stay empty.
 	work, codexHome := filepath.Join(a.directory, "codex-agent"), filepath.Join(a.home, ".codex")
 	daemon := codexclient.NewDaemon(a.home, work, signature.New())
 	discovery := codexDiscovery(probe.New(work))
@@ -216,8 +180,8 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 			Models:    modelapp.AgentModels{Policy: modelPolicy()},
 			ProfileID: parentpeer.Origin(chats).ProfileID, HostID: a.read.HostID, Home: codexHome, WithTimeout: context.WithTimeout})
 	})
-	granting := &publicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch(),
-		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, Retained: grants.Retained}
+	granting := &publicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch,
+		Verifier: a.codexOf().verifier, Now: a.codexOf().now, Retained: grants.Retained}
 	return handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: retireAgents(agents, daemon, discovery, shared.Retire),
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		Ways: grants.Owners(measured),

@@ -6,10 +6,7 @@ import (
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/child"
 )
 
@@ -75,12 +72,6 @@ func (c *ProfileClients) Open(selection clientport.ProfileSelection, grant func(
 	return client, err
 }
 
-// ProfileClient returns the concrete original behind a retained handle.
-func ProfileClient(client clientport.ProfileClient) *Client {
-	original, _ := client.(*Client)
-	return original
-}
-
 // ProfileAuthority defers the construction of an immutable selection authority
 // until the lifetime has accepted the selection.
 func ProfileAuthority(o SelectionAuthorityOptions) func() (peer.Authority, error) {
@@ -102,122 +93,6 @@ func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, f
 // Profile seals the selection and proofs of this snapshot.
 func (s AuthoritySnapshot) Profile() ProfileSelection {
 	return ProfileSelection{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Measured: s.Measured}
-}
-
-// PublishedTurn follows one live publication over a fixed host and private
-// scratch. Current reads it afresh on every call.
-type PublishedTurn struct {
-	HostID, ScratchRoot string
-	Current             func(ctx context.Context, hostID, scratch string) (AuthoritySnapshot, error)
-	Verifier            SelectionVerifier
-	Now                 func() time.Time
-}
-
-// Follow reads the publication once for the selection and hands the same read to
-// the authority. Actual native qualification and exclusive journal handoff are
-// still required.
-func (p PublishedTurn) Follow(ctx context.Context, available func(context.Context) error) (clientport.ProfileSelection, func() (peer.Authority, error), error) {
-	read := func(ctx context.Context) (AuthoritySnapshot, error) {
-		if err := available(ctx); err != nil {
-			return AuthoritySnapshot{}, err
-		}
-		return p.Current(ctx, p.HostID, p.ScratchRoot)
-	}
-	selected, err := read(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	selection, authority := ProfileCurrent(SelectionAuthorityOptions{Selected: selected, ReadCurrent: read, Verifier: p.Verifier, Now: p.Now})
-	return selection, authority, nil
-}
-
-// ProfileRead is one selected read over a live publication. Source identifies
-// that publication and Current reads it afresh on every call.
-type ProfileRead struct {
-	Source              any
-	HostID, ScratchRoot string
-	// The identity the scratch owner qualified for ScratchRoot.
-	ScratchDevice, ScratchInode uint64
-	Current                     func(ctx context.Context, hostID, scratch string) (AuthoritySnapshot, controlct.Reference, error)
-	// Verifier makes the check of one sealed authority.
-	Verifier func() SelectionVerifier
-	Now      func() time.Time
-}
-
-// Over binds the read to the qualified scratch it was given, identity included.
-func (r ProfileRead) Over(root store.SelectedScratch) ProfileRead {
-	r.ScratchRoot, r.ScratchDevice, r.ScratchInode = root.Path, root.Device, root.Inode
-	return r
-}
-
-// Seal captures the publication once. A selected read always has a qualified
-// scratch: without its identity there is no read.
-func (r ProfileRead) Seal(ctx context.Context) (clientport.ProfileSeal, error) {
-	if r.ScratchDevice == 0 || r.ScratchInode == 0 {
-		return clientport.ProfileSeal{}, task.ErrIdentity
-	}
-	snapshot, ref, err := r.Current(ctx, r.HostID, r.ScratchRoot)
-	if err != nil {
-		return clientport.ProfileSeal{}, err
-	}
-	selected := readSelection(snapshot.Selection.Binding, ref)
-	snapshot = snapshot.WithScratchIdentity(r.ScratchDevice, r.ScratchInode)
-	held := snapshot.sealed()
-	return clientport.ProfileSeal{
-		Selection: ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup, Interrupt: snapshot.Interrupt},
-		Source:    r.Source, Snapshot: held, Selected: selected,
-		Authority: func(fence func(context.Context) error) (func(context.Context, task.Binding) error, error) {
-			read := func(ctx context.Context) (AuthoritySnapshot, error) {
-				if err := fence(ctx); err != nil {
-					return AuthoritySnapshot{}, err
-				}
-				current, exact, err := r.Current(ctx, r.HostID, r.ScratchRoot)
-				if denied := fence(ctx); denied != nil {
-					return AuthoritySnapshot{}, denied
-				}
-				if err != nil {
-					return AuthoritySnapshot{}, err
-				}
-				if exact != ref {
-					return AuthoritySnapshot{}, task.ErrIdentity
-				}
-				return current.WithScratchIdentity(r.ScratchDevice, r.ScratchInode).sealed(), nil
-			}
-			var verifier SelectionVerifier
-			if r.Verifier != nil {
-				verifier = r.Verifier()
-			}
-			authority, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: held, ReadCurrent: read, Verifier: verifier, Now: r.Now})
-			if err != nil {
-				return nil, err
-			}
-			return authority.Recheck, nil
-		},
-		Reader: func(client clientport.ProfileClient, grant func(context.Context, task.Binding) error) (any, error) {
-			reader, err := NewSelectedThreadReader(ProfileClient(client), selected, func(ctx context.Context, got thread.Selection) error {
-				if got != selected {
-					return task.ErrIdentity
-				}
-				return grant(ctx, snapshot.Selection.Binding)
-			})
-			if err != nil {
-				return nil, err
-			}
-			return reader, nil
-		},
-	}, nil
-}
-
-// readSelection is the published form of one bound thread reference.
-func readSelection(b task.Binding, ref controlct.Reference) thread.Selection {
-	root := func(r task.Root) controlct.Root {
-		return controlct.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
-	}
-	return thread.Selection{Binding: controlct.Binding{
-		Provider: controlct.Provider(b.Provider), ProfileID: b.ProfileID, HostID: b.HostID,
-		ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Project: root(b.Project), Writer: root(b.Writer),
-		ModelAlias: b.ModelAlias, Model: b.Model, Effort: b.Effort, ConfigDigest: b.ConfigDigest,
-	}, Reference: ref}
 }
 
 // ForChat is the provider of a Chat turn's task in a profile lifetime. The

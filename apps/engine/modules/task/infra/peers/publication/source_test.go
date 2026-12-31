@@ -31,7 +31,7 @@ func derivedResponse() *sourcect.Response {
 		GrantedAt: "granted", ExpiresAt: "expires", HostGeneration: "5", ComputerGeneration: "6",
 		GrantHostGeneration: "7", GrantComputerGeneration: "8", VerifiedWorkspaceID: "verified", VerifiedComputerGeneration: "9",
 		Access: "access", ProjectBoundCreateStatus: true,
-	}, Read: &sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}}
+	}}
 }
 
 func TestSourceMapsEveryFieldOfTheOwnersAnswer(t *testing.T) {
@@ -41,7 +41,7 @@ func TestSourceMapsEveryFieldOfTheOwnersAnswer(t *testing.T) {
 		asked = in
 		return response, nil
 	})}
-	source, read, err := sources.Source(t.Context(), []byte("snapshot"), -9007199254740991, false)
+	source, err := sources.Source(t.Context(), []byte("snapshot"), -9007199254740991, false)
 	if err != nil || string(asked.Settings) != "snapshot" || asked.NowMillis != -9007199254740991 {
 		t.Fatal("owner was not asked with the given facts", asked, err)
 	}
@@ -58,17 +58,17 @@ func TestSourceMapsEveryFieldOfTheOwnersAnswer(t *testing.T) {
 		GrantHostGeneration: "7", GrantComputerGeneration: "8", VerifiedWorkspaceID: "verified", VerifiedComputerGeneration: "9",
 		Access: "access", ProjectBoundCreateStatus: true,
 	}
-	if !reflect.DeepEqual(source, want) || read == nil || *read != (publication.Read{ThreadID: "thread", TurnID: "turn"}) {
-		t.Fatalf("source = %+v read = %+v", source, read)
+	if !reflect.DeepEqual(source, want) {
+		t.Fatalf("source = %+v", source)
 	}
-	*response.Source.Effort, response.Source.Followup.Kind, response.Read.ThreadID = "changed", "changed", "changed"
-	if source.Effort != "effort" || source.Followup.Kind != "kind" || read.ThreadID != "thread" {
+	*response.Source.Effort, response.Source.Followup.Kind = "changed", "changed"
+	if source.Effort != "effort" || source.Followup.Kind != "kind" {
 		t.Fatal("the source aliases the owner's response")
 	}
-	response.Source.Effort, response.Source.Followup, response.Read = nil, nil, nil
-	source, read, err = sources.Source(t.Context(), nil, 0, false)
-	if err != nil || source.Effort != "" || source.Followup != nil || read != nil {
-		t.Fatal("absent optional values were invented", source, read, err)
+	response.Source.Effort, response.Source.Followup = nil, nil
+	source, err = sources.Source(t.Context(), nil, 0, false)
+	if err != nil || source.Effort != "" || source.Followup != nil {
+		t.Fatal("absent optional values were invented", source, err)
 	}
 }
 
@@ -81,19 +81,18 @@ func TestSourceRefusesAnIncoherentOwnerAnswer(t *testing.T) {
 		"no owner":       nil,
 		"nil response":   answer(nil),
 		"absent source":  answer(&sourcect.Response{Status: "absent", Source: available.Source}),
-		"absent read":    answer(&sourcect.Response{Status: "absent", Read: available.Read}),
 		"available bare": answer(&sourcect.Response{Status: "available"}),
 		"unknown status": answer(&sourcect.Response{Status: "other", Source: available.Source}),
 		"owner error": resolverFunc(func(context.Context, sourcect.Request) (*sourcect.Response, error) {
 			return derivedResponse(), errors.New("owner")
 		}),
 	} {
-		source, read, err := Sources{Owner: owner}.Source(t.Context(), nil, 0, false)
-		if !errors.Is(err, task.ErrUnavailable) || source != nil || read != nil {
-			t.Fatal(name, "incoherent answer derived metadata", source, read, err)
+		source, err := Sources{Owner: owner}.Source(t.Context(), nil, 0, false)
+		if !errors.Is(err, task.ErrUnavailable) || source != nil {
+			t.Fatal(name, "incoherent answer derived metadata", source, err)
 		}
 	}
-	if source, read, err := (Sources{Owner: answer(&sourcect.Response{Status: "absent"})}).Source(t.Context(), nil, 0, false); err != nil || source != nil || read != nil {
-		t.Fatal("absence was not empty", source, read, err)
+	if source, err := (Sources{Owner: answer(&sourcect.Response{Status: "absent"})}).Source(t.Context(), nil, 0, false); err != nil || source != nil {
+		t.Fatal("absence was not empty", source, err)
 	}
 }

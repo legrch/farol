@@ -16,31 +16,16 @@ const (
 	writableSandbox = "workspace-write"
 )
 
-// Join joins the Task values of one publication; source and read are absent for
-// a publication without Task metadata. Nothing of the answer aliases them.
+// Join joins the Task values of one publication; source is absent for a
+// publication without Task metadata. Nothing of the answer aliases it.
 // Join issues no Task admission or physical qualification. The selected metadata
 // is tied to this SAME Computer publication; restricted native scopes which the
 // existing Codex Selection cannot enforce stay unavailable instead of widening.
-// An exact read needs a joined source and exact ASCII IDs; there is no
-// normalization or inferred latest turn.
-func Join(profileID string, source *Source, read *Read, grant Grant) (*Publication, *Read, error) {
-	var selection *Publication
-	if source != nil {
-		joined, err := join(profileID, *source, grant)
-		if err != nil {
-			return nil, nil, err
-		}
-		selection = joined
+func Join(profileID string, source *Source, grant Grant) (*Publication, error) {
+	if source == nil {
+		return nil, nil
 	}
-	var exact *Read
-	if read != nil {
-		if selection == nil || selection.JournalOnly || !readID(read.ThreadID) || !readID(read.TurnID) {
-			return nil, nil, task.ErrUnavailable
-		}
-		copied := *read
-		exact = &copied
-	}
-	return selection, exact, nil
+	return join(profileID, *source, grant)
 }
 
 func join(profile string, in Source, grant Grant) (*Publication, error) {
@@ -141,19 +126,6 @@ func canonical(p string) bool {
 	}
 	for _, segment := range strings.Split(p[1:], "/") {
 		if segment == "" || segment == "." || segment == ".." {
-			return false
-		}
-	}
-	return true
-}
-
-func readID(id string) bool {
-	if len(id) < 1 || len(id) > 120 {
-		return false
-	}
-	for i := 0; i < len(id); i++ {
-		c := id[i]
-		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
 			return false
 		}
 	}

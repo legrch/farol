@@ -8,7 +8,7 @@ import (
 )
 
 func TestTaskReadScratchCPUCloseUnknownAndMissingJoin(t *testing.T) {
-	for _, joins := range []Joined{{}, {OriginalClientExit: true}, {ReadHandlersDrained: true}} {
+	for _, joins := range []Joined{{}, {ClientsExited: true}, {CallsReturned: true}} {
 		d := newDouble()
 		q := NewWith("/app/tmp", d)
 		_, err := q.Open(context.Background())

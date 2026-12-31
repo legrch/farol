@@ -31,6 +31,12 @@ type journalDouble struct {
 
 func (c *journalDouble) Close() error { c.closes++; return c.err }
 
+// refused is a composition refusal: its text is its code.
+type refused interface {
+	error
+	Refused() bool
+}
+
 func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
 	root := profile.Root{Path: "/fixture/task", ProfileID: "profile", Device: 1, Inode: 2, OwnerUID: 3}
 	moved := root
@@ -66,15 +72,15 @@ func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
 				}
 				return journal, nil
 			}, refusals)
-			var failure *profilesvc.Failure
-			if got != nil || !errors.As(err, &failure) || failure.Code != c.code {
+			var refusal refused
+			if got != nil || !errors.As(err, &refusal) || refusal.Error() != c.code {
 				t.Fatal(got, err)
 			}
 			if child.reads != c.reads || journal.closes != c.closes || errors.Is(err, broken) != (c.joined != nil) {
 				t.Fatal("changed child kept its journal or lost an error", child.reads, journal.closes, err)
 			}
 			// Only the plain failure answers whether it refused.
-			if _, plain := err.(*profilesvc.Failure); plain == (c.joined != nil) {
+			if _, plain := err.(refused); plain == (c.joined != nil) {
 				t.Fatalf("%T %v", err, err)
 			}
 		})

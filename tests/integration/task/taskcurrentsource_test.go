@@ -88,13 +88,13 @@ func TestTaskCurrentSourceRealOwnerInItsPublication(t *testing.T) {
 	if receipt.Fence != request.Fence || receipt.SettingsRevision != request.SettingsRevision || receipt.PublishOperationId != "source-publish" || p.store.updates != 1 {
 		t.Fatal("original publication correlation lost", receipt)
 	}
-	selected, read, err := p.ingress.currentCodexPublication(context.Background(), p.input.HostID, p.input.ScratchRoot)
-	if err != nil || read == nil || read.ThreadID != "10000000-0000-4000-8000-000000000004" || read.TurnID != "turn-exact" ||
+	selected, err := p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
+	if err != nil ||
 		selected.Selection.Binding.ModelAlias != "preferred" || selected.Selection.Binding.Model != "fixture-model-v4" || selected.Selection.Binding.Effort != "high" ||
 		selected.Selection.Binding.Project.Path != "/fixture/project" || selected.Selection.Binding.Writer.Path != "/fixture/writer" ||
 		selected.Selection.Binding.Writer.Device != "18446744073709551615" || selected.Selection.Binding.Writer.Inode != "9007199254740993" ||
 		selected.HostGeneration != 7 || selected.ComputerGeneration != 11 || selected.Selection.Binding.ConfigDigest == "" || selected.Followup.Witness.SchemaSHA256 != strings.Repeat("d", 64) {
-		t.Fatal("real Task derivation was not joined intact", selected, read, err)
+		t.Fatal("real Task derivation was not joined intact", selected, err)
 	}
 	assertTaskReadMetadataHasNoEffects(t, p)
 }
@@ -179,10 +179,10 @@ func TestTaskCurrentSourceAbsenceClearsPreviousPair(t *testing.T) {
 			if _, err := p.ingress.Publish(context.Background(), "absent-source-publish", request); err != nil {
 				t.Fatal(err)
 			}
-			if p.ingress.task().Codex != nil || p.ingress.task().Read != nil || p.store.updates != 2 {
-				t.Fatal("absence retained an old source or exact read")
+			if p.ingress.task().Codex != nil || p.store.updates != 2 {
+				t.Fatal("absence retained an old source")
 			}
-			if _, _, err := p.ingress.currentCodexPublication(context.Background(), p.input.HostID, p.input.ScratchRoot); !errors.Is(err, task.ErrUnavailable) {
+			if _, err := p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot); !errors.Is(err, task.ErrUnavailable) {
 				t.Fatal("absence invented Task authority", err)
 			}
 			assertTaskReadMetadataHasNoEffects(t, p)

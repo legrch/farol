@@ -19,7 +19,6 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -42,7 +41,7 @@ func (r *container) release() error {
 		desktoplifetime.Owned(computers.connection, closeConnection),
 		desktoplifetime.Owned(computers.folderAdmissions.Guide, closeGuide),
 		desktoplifetime.Owned(computers.settings, settingssvc.RetireSettings),
-		r.withdrawAndCloseRead,
+		r.withdrawAndCloseHandoff,
 		desktoplifetime.Owned(computers.connector, (*Connector).Shutdown),
 		desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Service) error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
@@ -71,8 +70,8 @@ func (r *container) release() error {
 // runtime lifetime. The first failed step ends it.
 func (r *container) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
 	chats, computers := r.chat(), r.computer()
-	// Task's original selected read/client and every read handler must be
-	// joined before Chat retirement can snapshot or publish any receipt.
+	// Task's clients and every handoff call must be joined before Chat
+	// retirement can snapshot or publish any receipt.
 	if err := r.closeOwnWork(); err != nil {
 		return nil, err
 	}
@@ -116,25 +115,25 @@ func (r *container) freezeForRetirement(ctx context.Context) (repo.CleanRetireme
 	return retired, nil
 }
 
-// withdrawAndCloseRead ends the access of a closing run before it waits for the
-// selected Codex read. The changes of the handoff end first, for what they came
-// to is recorded under the publication.
-func (r *container) withdrawAndCloseRead() error {
+// withdrawAndCloseHandoff ends the access of a closing run before it waits for
+// the end of the handoff. The changes of the handoff end first, for what they
+// came to is recorded under the publication.
+func (r *container) withdrawAndCloseHandoff() error {
 	computers, tasks := r.computer(), r.task()
 	tasks.handoff.Settle(context.Background())
 	withdrawn := desktoplifetime.Owned(computers.ingress, func(s *ComputerIngress) error {
 		_, err := s.root.Withdraw()
 		return err
 	})()
-	return errors.Join(withdrawn, r.closeCodexRead())
+	return errors.Join(withdrawn, r.closeHandoff())
 }
 
-// closeOwnWork ends the selected Codex read and then what Farol does by itself
-// with the connection and with the settings, before anything a start or a
-// publication would write to is frozen.
+// closeOwnWork ends the handoff and then what Farol does by itself with the
+// connection and with the settings, before anything a start or a publication
+// would write to is frozen.
 func (r *container) closeOwnWork() error {
 	computers := r.computer()
-	if err := r.closeCodexRead(); err != nil {
+	if err := r.closeHandoff(); err != nil {
 		return err
 	}
 	err := errors.Join(
@@ -148,16 +147,10 @@ func (r *container) closeOwnWork() error {
 	return desktoplifetime.Owned(computers.settings, settingssvc.StopOwnWork)()
 }
 
-// closeCodexRead shuts the read before the handoff ends the lifetime they share,
-// ends the handoff, which joins its calls, and then ends the read, which lets go
-// of the scratch. Each is asked whatever the one before it said, and what every
-// one of them left is told.
-func (r *container) closeCodexRead() error {
-	tasks := r.task()
-	_, shut := tasks.codexRead.Shut(context.Background(), selection.ShutCommand{})
-	retired := tasks.handoff.Retire(context.Background())
-	_, err := tasks.codexRead.Close(context.Background(), selection.CloseCommand{})
-	return errors.Join(shut, retired, err)
+// closeHandoff ends the handoff, which joins its calls, ends the lifetime and
+// lets go of the scratch. Every asker is told what the first came to.
+func (r *container) closeHandoff() error {
+	return r.task().handoff.Retire(context.Background())
 }
 
 // releaseStore ends the tunnel client of this run and only then lets go of the

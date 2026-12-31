@@ -13,18 +13,18 @@ import (
 type working struct {
 	opens  int
 	err    error
-	closed []store.SelectedJoins
+	closed []store.ScratchJoins
 }
 
-func (w *working) Open(ctx context.Context) (store.SelectedScratch, error) {
+func (w *working) Open(ctx context.Context) (store.Scratch, error) {
 	w.opens++
 	if ctx.Err() != nil {
-		return store.SelectedScratch{}, ctx.Err()
+		return store.Scratch{}, ctx.Err()
 	}
-	return store.SelectedScratch{Path: "/private/scratch", Device: 1, Inode: 2}, w.err
+	return store.Scratch{Path: "/private/scratch", Device: 1, Inode: 2}, w.err
 }
 
-func (w *working) Close(_ context.Context, joins store.SelectedJoins) error {
+func (w *working) Close(_ context.Context, joins store.ScratchJoins) error {
 	w.closed = append(w.closed, joins)
 	return nil
 }
@@ -47,23 +47,25 @@ func TestOneLifetimeAndOneScratchServeBothUsers(t *testing.T) {
 	// The call that happened to open the scratch may end; the directory stays.
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	first, err := shared.Scratch().Open(ended)
-	second, again := shared.Scratch().Open(context.Background())
+	first, err := shared.Scratch(ended)
+	second, again := shared.Scratch(context.Background())
 	if opens != 1 || directory.opens != 1 || err != nil || again != nil || first != second || first.Path == "" {
 		t.Fatal(opens, directory.opens, err, again)
 	}
 	if err := shared.Retire(context.Background(), returned); err != nil || lifetime.closes != 1 {
 		t.Fatal(err, lifetime.closes)
 	}
+	if err := shared.Retire(context.Background(), returned); err != nil {
+		t.Fatal("asked again", err)
+	}
+	if clean := (store.ScratchJoins{ClientsExited: true, CallsReturned: true}); len(directory.closed) != 1 || directory.closed[0] != clean {
+		t.Fatal("a clean end releases the scratch once", directory.closed)
+	}
 	if got, err := shared.Open(); got != nil || err != task.ErrUnavailable {
 		t.Fatal("reopened", got, err)
 	}
-	if _, err := shared.Scratch().Open(context.Background()); err != task.ErrUnavailable {
+	if _, err := shared.Scratch(context.Background()); err != task.ErrUnavailable {
 		t.Fatal("the scratch opened after the run", err)
-	}
-	if err := shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true}); err != nil ||
-		directory.closed[0] != (store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true}) {
-		t.Fatal(err, directory.closed)
 	}
 }
 
@@ -74,11 +76,13 @@ func TestAClientThatMayRunOnIsNotCalledJoined(t *testing.T) {
 	if got, err := shared.Open(); got != lifetime || err != task.ErrState {
 		t.Fatal(got, err)
 	}
+	if _, err := shared.Scratch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	if err := shared.Retire(context.Background(), returned); !errors.Is(err, task.ErrUnknown) || lifetime.closes != 1 {
 		t.Fatal(err, lifetime.closes)
 	}
-	_ = shared.Scratch().Close(context.Background(), store.SelectedJoins{OriginalClientExit: true, ReadHandlersDrained: true})
-	if directory.closed[0] != (store.SelectedJoins{ReadHandlersDrained: true}) {
+	if len(directory.closed) != 1 || directory.closed[0] != (store.ScratchJoins{CallsReturned: true}) {
 		t.Fatal(directory.closed)
 	}
 }

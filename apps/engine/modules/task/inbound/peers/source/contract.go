@@ -48,15 +48,12 @@ func (c *Contract) Resolve(ctx context.Context, in Request) (*Response, error) {
 		}
 		return nil, &Failure{Code: app.Unavailable}
 	}
-	if out == nil || (out.Status != app.Available && out.Status != app.Absent) || (out.Status == app.Available) != (out.Source != nil) || (out.Status == app.Absent && out.Read != nil) {
+	if out == nil || (out.Status != app.Available && out.Status != app.Absent) || (out.Status == app.Available) != (out.Source != nil) {
 		return nil, &Failure{Code: app.Unavailable}
 	}
 	response := &Response{Status: out.Status}
 	if out.Source != nil {
 		response.Source = mapSource(out.Source)
-	}
-	if out.Read != nil {
-		response.Read = &ReadReference{ThreadID: out.Read.ThreadID, TurnID: out.Read.TurnID}
 	}
 	if ctx.Err() != nil {
 		return nil, &Failure{Code: app.Unavailable}

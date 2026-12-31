@@ -133,19 +133,17 @@ func TestSourceOnlyLifecycleReadsNoItem(t *testing.T) {
 	}
 }
 
-// What reads a selected or a delegated turn asks for its items as ever. Only a
+// What reads a delegated turn asks for its items as ever. Only a
 // handed off task, which alone has the message proof, asks few at a time. Both
 // read to the same number of items.
 func TestSourceOnlyAsksFewItemsOnlyForAHandedOffTurn(t *testing.T) {
 	const items = maxPages * pageSize
 	for name, tc := range map[string]struct {
-		proven, selected bool
-		limit, calls     int
+		proven       bool
+		limit, calls int
 	}{
-		"a delegated turn":             {limit: pageSize, calls: maxPages},
-		"a selected turn":              {selected: true, limit: pageSize, calls: maxPages},
-		"a selected turn with a proof": {proven: true, selected: true, limit: pageSize, calls: maxPages},
-		"a handed off turn":            {proven: true, limit: evidencePageLimit, calls: evidencePageCount},
+		"a delegated turn":  {limit: pageSize, calls: maxPages},
+		"a handed off turn": {proven: true, limit: evidencePageLimit, calls: evidencePageCount},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, f := newFixture(t)
@@ -175,12 +173,8 @@ func TestSourceOnlyAsksFewItemsOnlyForAHandedOffTurn(t *testing.T) {
 				}
 				return map[string]any{"data": rows, "nextCursor": next}, false
 			}
-			var recheck func(context.Context) error
-			if tc.selected {
-				recheck = func(context.Context) error { return nil }
-			}
 			started := time.Now()
-			seen, err := c.observe(context.Background(), c.selection.Binding, completeRef(), recheck, true)
+			seen, err := c.observe(context.Background(), c.selection.Binding, completeRef(), true)
 			read := len(f.seen("thread/items/list"))
 			t.Logf("%d items in %d calls of %d, %s", items, read, tc.limit, time.Since(started))
 			if err != nil || seen.Result != "done" || seen.Unreadable || read != tc.calls {

@@ -9,8 +9,8 @@ import (
 
 func wantFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	var failure *Failure
-	if !errors.As(err, &failure) || failure.Code != code || err.Error() != code {
+	var classified *failure
+	if !errors.As(err, &classified) || classified.Code != code || err.Error() != code {
 		t.Fatalf("failure %v, want %s", err, code)
 	}
 }

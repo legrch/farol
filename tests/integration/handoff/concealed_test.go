@@ -198,8 +198,8 @@ func (*answering) NewTurn(context.Context, task.Binding, task.Reference, string)
 
 type unjoined struct{}
 
-func (unjoined) Joined(context.Context, *taskpublication.Facts, taskpublication.Grant) (*taskpublication.Publication, *taskpublication.Read, error) {
-	return nil, nil, nil
+func (unjoined) Joined(context.Context, *taskpublication.Facts, taskpublication.Grant) (*taskpublication.Publication, error) {
+	return nil, nil
 }
 
 type wrapped struct {
