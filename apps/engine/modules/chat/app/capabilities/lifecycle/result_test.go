@@ -20,7 +20,7 @@ func TestConversationRetentionUsesStagedTerminalState(t *testing.T) {
 	retained.hook = func(r repo.RetainRequest) {
 		// The previous live projection is deliberately incomplete until the
 		// terminal journal publication succeeds. Retention must use its candidate.
-		if c.handle.output.Complete {
+		if c.handle.output.Complete() {
 			t.Fatal("terminal state exposed before retention")
 		}
 		captured = r

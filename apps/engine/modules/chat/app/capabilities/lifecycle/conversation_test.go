@@ -560,7 +560,7 @@ func conversationByteOverflow(t *testing.T, s *Capability, c *liveConversation, 
 	// already committed candidate to exclude hidden terminal/truncated publication.
 	after, err := s.queue.Snapshot(c.handle.fixed.Identity())
 	stored, frameErr := c.handle.frames.After(stream.ScopeOf(c.handle.fixed), 0)
-	if err != nil || frameErr != nil || before != after || !reflect.DeepEqual(stored, early) || c.handle.frames.Snapshot().Terminal || c.handle.output.Text() != prefix || c.handle.output.Complete || c.handle.sourceSequence != 2 || c.handle.releasedRevision != 0 || !s.unknown {
+	if err != nil || frameErr != nil || before != after || !reflect.DeepEqual(stored, early) || c.handle.frames.Snapshot().Terminal || c.handle.output.Text() != prefix || c.handle.output.Complete() || c.handle.sourceSequence != 2 || c.handle.releasedRevision != 0 || !s.unknown {
 		t.Fatalf("overflow changed committed state: snapshot=%v frames=%v", err, frameErr)
 	}
 	if records.count() != writes || retained.calls != 0 || len(retained.payload) != 0 || len(tab.prepares) != 1 || len(tab.verifies) != 1 || len(tab.sent) != 1 || *observed != 3 {

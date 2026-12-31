@@ -96,8 +96,8 @@ func retainedConversation(h *handle, state output.State) conversation.Retained {
 	}
 	return conversation.Retained{
 		ProviderConversationID: h.conversation.providerID,
-		ProviderUserTurnID:     state.UserID, ProviderReplyID: state.ReplyID,
+		ProviderUserTurnID:     state.UserID(), ProviderReplyID: state.ReplyID(),
 		Requested: h.target.Selection, Observed: h.verification.Observed.Projection(),
-		Evidence: h.verification.Evidence(h.target.Selection, h.target.Resolution), Complete: state.Complete,
+		Evidence: h.verification.Evidence(h.target.Selection, h.target.Resolution), Complete: state.Complete(),
 	}
 }

@@ -46,7 +46,7 @@ func (s *Capability) follow(ctx context.Context, previous *liveConversation, inp
 		s.deps.Gate.Unlock()
 		return nil, domain.ErrLifecycleMismatch
 	}
-	target := input.After(previous.providerID, h.output.UserID, h.output.ReplyID)
+	target := input.After(previous.providerID, h.output.UserID(), h.output.ReplyID())
 	s.deps.Gate.Unlock()
 	// Follow keeps the original disclosure guard for each newly admitted turn.
 	return s.createConversationFrom(ctx, input, target, previous, previous.sendAuthorization)

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -429,12 +430,26 @@ func TestFollowStateUnknownReleaseIsUnavailable(t *testing.T) {
 	}
 }
 
+// unfinished holds the turn, reply and text of done, with no completion.
+func unfinished(t *testing.T, done output.State) output.State {
+	t.Helper()
+	accepted, _, err := output.New(len(done.Text()), "", "").Accept(done.UserID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, _, err := accepted.Block(done.UserID(), done.ReplyID(), "segment", done.Text())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return held
+}
+
 func TestFollowStateRequiresActualOutputCompletion(t *testing.T) {
 	s, c, _, _, _ := followCompleted(t)
 	// A domain result and all lifecycle receipts cannot substitute for the
 	// actual semantic output completion owned by this same handle.
 	s.deps.Gate.Lock()
-	c.handle.output.Complete = false
+	c.handle.output = unfinished(t, c.handle.output)
 	s.deps.Gate.Unlock()
 	observeOK(t, c)
 	if err := c.acknowledge(context.Background(), c.handle.fixed.OperationID); err != nil {

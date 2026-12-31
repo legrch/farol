@@ -59,7 +59,7 @@ func (c *liveConversation) followable() bool {
 // exact known successor replay; only a new admission requires a followable
 // handle.
 func followSettled(h *handle, view turn.Snapshot) bool {
-	return !h.observing && view.Followable() && h.output.Complete && h.releasedRevision != 0
+	return !h.observing && view.Followable() && h.output.Complete() && h.releasedRevision != 0
 }
 
 type observationKey struct{}
