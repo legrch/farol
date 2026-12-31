@@ -5,6 +5,8 @@ import (
 	"errors"
 	"slices"
 
+	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -50,7 +52,7 @@ func lower(err error) error {
 // unread is a failure of the reading: its code where it may be disclosed, and an
 // exclusion named as one.
 func unread(err error) error {
-	code, _, excluded := Disclosed(err)
+	code, _, excluded := browsing.Disclosed(err)
 	if excluded {
 		return &rules.Failure{Code: rules.CodePathExcluded}
 	}

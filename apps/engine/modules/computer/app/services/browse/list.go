@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -44,12 +46,12 @@ func (s *Service) inspect(ctx context.Context, workspaceID, relativePath string)
 
 func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bool) (*ListResult, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
-		return nil, unavailable()
+		return nil, browsing.Unavailable()
 	}
 	if err := active(ctx, s.clock.Now()); err != nil {
 		return nil, err
 	}
-	if !identifier(query.WorkspaceID) || !relative(query.RelativePath) {
+	if !authority.OwnerIdentifier(query.WorkspaceID, 120) || !browsing.Relative(query.RelativePath) {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
@@ -66,7 +68,7 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 		if !found {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 		}
-		target = join(w.Root, query.RelativePath)
+		target = browsing.Join(w.Root, query.RelativePath)
 		if err := authority.AuthorizeOwnerList(a, query.WorkspaceID, target, now); err != nil {
 			return err
 		}
@@ -131,7 +133,7 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 	seen := map[string]bool{}
 	for _, entry := range entries {
 		name := strings.TrimSuffix(entry, "/")
-		if len(entry) > 1024 || !relative(name) || name == "." || strings.Contains(name, "/") || seen[name] {
+		if len(entry) > 1024 || !browsing.Relative(name) || name == "." || strings.Contains(name, "/") || seen[name] {
 			return nil, malformed()
 		}
 		seen[name] = true

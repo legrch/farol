@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -28,12 +30,12 @@ type content struct {
 // raw-byte digest; response validation is not independent native proof.
 func (s *Service) snapshot(ctx context.Context, workspaceID, relativePath string) (*content, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
-		return nil, unavailable()
+		return nil, browsing.Unavailable()
 	}
 	if err := active(ctx, s.clock.Now()); err != nil {
 		return nil, err
 	}
-	if !identifier(workspaceID) || !relative(relativePath) || relativePath == "." {
+	if !authority.OwnerIdentifier(workspaceID, 120) || !browsing.Relative(relativePath) || relativePath == "." {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
@@ -49,7 +51,7 @@ func (s *Service) snapshot(ctx context.Context, workspaceID, relativePath string
 		if !found {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 		}
-		target = join(w.Root, relativePath)
+		target = browsing.Join(w.Root, relativePath)
 		if err := authority.AuthorizeOwnerRead(a, workspaceID, target, now); err != nil {
 			return err
 		}

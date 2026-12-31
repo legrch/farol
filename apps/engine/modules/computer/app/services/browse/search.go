@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -34,12 +36,12 @@ type hits struct {
 // interpreter or alternate producer fallback.
 func (s *Service) search(ctx context.Context, workspaceID, relativePath, pattern string) (*hits, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
-		return nil, unavailable()
+		return nil, browsing.Unavailable()
 	}
 	if err := active(ctx, s.clock.Now()); err != nil {
 		return nil, err
 	}
-	if !identifier(workspaceID) || !relative(relativePath) {
+	if !authority.OwnerIdentifier(workspaceID, 120) || !browsing.Relative(relativePath) {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	if !workspace.ValidPattern(pattern, workspace.Bytes) {
@@ -58,7 +60,7 @@ func (s *Service) search(ctx context.Context, workspaceID, relativePath, pattern
 		if !found {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 		}
-		target = join(w.Root, relativePath)
+		target = browsing.Join(w.Root, relativePath)
 		if err := authority.AuthorizeOwnerSearch(a, workspaceID, target, now); err != nil {
 			return err
 		}
@@ -103,10 +105,10 @@ func (s *Service) search(ctx context.Context, workspaceID, relativePath, pattern
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 	}
 	for _, match := range matches {
-		if !relative(match.Path) || !workspace.ValidMatch(relativePath, match.Path, match.Line, match.Text) {
+		if !browsing.Relative(match.Path) || !workspace.ValidMatch(relativePath, match.Path, match.Line, match.Text) {
 			return nil, malformed()
 		}
-		if err := authority.AuthorizeOwnerSearch(initial, workspaceID, join(descriptor.Root, match.Path), s.clock.Now()); err != nil {
+		if err := authority.AuthorizeOwnerSearch(initial, workspaceID, browsing.Join(descriptor.Root, match.Path), s.clock.Now()); err != nil {
 			return nil, err
 		}
 	}

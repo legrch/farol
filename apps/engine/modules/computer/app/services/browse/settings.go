@@ -3,6 +3,8 @@ package browse
 import (
 	"context"
 
+	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -23,7 +25,7 @@ type SettingsListQuery struct {
 func (s *Settings) List(ctx context.Context, q SettingsListQuery) (*ListResult, error) {
 	native := s.d.Native()
 	if native == nil {
-		return nil, &Unread{Cause: unavailable()}
+		return nil, &Unread{Cause: browsing.Unavailable()}
 	}
 	if err := s.d.Renew(ctx); err != nil {
 		return nil, err
