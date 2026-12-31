@@ -7,7 +7,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
@@ -128,7 +127,6 @@ func (r *container) start(ctx context.Context, launch launchcommand.Launch[*task
 		if err != nil {
 			return err
 		}
-		computers.confirmations = settingscap.Confirmations{Settings: func() *settingscap.Capability { return r.computer().settings }, Hold: func(ctx context.Context) (func(), bool) { return r.computer().reserving.HoldChange(ctx) }, Now: time.Now}
 		r.computer().connector, err = computers.connector()
 		if err != nil {
 			return err

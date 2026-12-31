@@ -25,16 +25,10 @@ const (
 // codeUnconfigured answers a check of the saved Codex where none is saved.
 const codeUnconfigured = "CODEX_HOST_NOT_CONFIGURED"
 
-// Codexes is the check of a Codex as the owner of the authority has it made, and
-// what the settings then make of it.
-type Codexes struct{ Settings *Capability }
-
-var _ capability.AuthorityCodex = Codexes{}
-
-// Check runs the program without a turn, a lock or the authority: whatever changes
-// meanwhile is seen as its result is saved.
-func (c Codexes) Check(ctx context.Context, choice settings.CodexChoice) (capability.CodexChecked, error) {
-	s := c.Settings
+// Check is the check of a Codex as the owner of the authority has it made, and
+// what the settings then make of it. It runs the program without a turn, a lock or
+// the authority: whatever changes meanwhile is seen as its result is saved.
+func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (capability.CodexChecked, error) {
 	pick := settings.CodexPick{Path: choice.Path, Expected: choice.Expected}
 	saved, read := s.chosen(ctx)
 	if !read {

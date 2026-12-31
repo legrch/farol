@@ -183,7 +183,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	if served := handoffsvc.New(slotted); served != nil || handoffsvc.Rights(served) != (tasklaunch.Read{}).Handoff {
 		t.Fatal("connector")
 	}
-	if (settingscap.Measurements{Settings: r.computer().settings}).Last() != nil {
+	if r.computer().settings.Measured() != nil {
 		t.Fatal("a measurement was invented")
 	}
 	if err := r.closeHandoff(); err != nil {

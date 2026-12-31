@@ -92,7 +92,7 @@ func change(ctx context.Context, root string, in asked) (answer, error) {
 	}
 	owner := settingscap.New(settingscap.Dependencies{Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
 		NewID: func() string { return "" }, WithTimeout: context.WithTimeout})
-	settingscap.Attach(owner, alone{})
+	owner.Attach(alone{})
 	owner.Initialize(ctx, false)
 	outcome, err := made(ctx, owner)
 	if err != nil {

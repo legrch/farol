@@ -37,7 +37,7 @@ func recordHost(t *testing.T, s *Capability, controls *settings.Controls) Outcom
 
 func provenOf(t *testing.T, s *Capability) *settings.Controls {
 	t.Helper()
-	return s.Held(t.Context())
+	return s.Measured()
 }
 
 // What a recorded host says of the further controls travels with the publications of

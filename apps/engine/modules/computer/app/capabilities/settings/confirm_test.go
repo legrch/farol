@@ -13,22 +13,16 @@ import (
 
 func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
 	ctx := context.Background()
-	records, file := credentialRecords(t)
-	records.Record(ctx, request.Tunnel("tunnel_fixture"))
-	generation := strconv.FormatUint(file.saved.Count("connectors.secureMcp.generation"), 10)
 	free, holds, released := false, 0, 0
-	confirmations := app.Confirmations{
-		Settings: func() *app.Capability { return records },
-		Hold: func(context.Context) (func(), bool) {
-			holds++
-			return func() { released++ }, free
-		},
-		Now: func() time.Time { return time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC) },
-	}
+	records, file := confirming(t, func(context.Context) (func(), bool) {
+		holds++
+		return func() { released++ }, free
+	}, func() time.Time { return time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC) })
+	generation := strconv.FormatUint(file.saved.Count("connectors.secureMcp.generation"), 10)
 	unchanged := func(label string) {
 		t.Helper()
 		before := file.saved
-		if confirm := confirmations.Prepare(ctx, generation); confirm != nil {
+		if confirm := records.Prepare(ctx, generation); confirm != nil {
 			confirm()
 		}
 		if file.saved != before {
@@ -41,11 +35,11 @@ func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
 	file.refuses = true
 	unchanged("a failed write")
 	file.refuses = false
-	if confirmations.Prepare(ctx, "999") != nil || file.saved.At("connectors.secureMcp.confirmed") != nil {
+	if records.Prepare(ctx, "999") != nil || file.saved.At("connectors.secureMcp.confirmed") != nil {
 		t.Fatal("a call of another generation was saved")
 	}
 	before := file.saved.Count("revision")
-	if confirm := confirmations.Prepare(ctx, generation); confirm != nil {
+	if confirm := records.Prepare(ctx, generation); confirm != nil {
 		confirm()
 	}
 	saved := file.saved.At("connectors.secureMcp.confirmed")
@@ -62,14 +56,17 @@ func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
 }
 
 func TestConfirmationsWithoutAWriterRecordNothing(t *testing.T) {
-	app.Confirmations{}.Prepare(context.Background(), "1")
-	app.Confirmations{Settings: func() *app.Capability { return nil }}.Prepare(context.Background(), "1")
+	(*app.Capability)(nil).Prepare(context.Background(), "1")
+	records, file := confirming(t, nil, time.Now)
+	generation := strconv.FormatUint(file.saved.Count("connectors.secureMcp.generation"), 10)
+	if records.Prepare(context.Background(), generation) != nil {
+		t.Fatal("a call was recorded with nothing to take the authority with")
+	}
 }
 
 func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
 	ctx := context.Background()
-	records, file := credentialRecords(t)
-	records.Record(ctx, request.Tunnel("tunnel_fixture"))
+	records, file := confirming(t, func(context.Context) (func(), bool) { return func() {}, true }, time.Now)
 	generation := file.saved.Count("connectors.secureMcp.generation")
 	choose := func(name string) {
 		t.Helper()
@@ -80,14 +77,7 @@ func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
 	}
 	choose("Farol")
 
-	confirmations := app.Confirmations{
-		Settings: func() *app.Capability { return records },
-		Hold: func(context.Context) (func(), bool) {
-			return func() {}, true
-		},
-		Now: time.Now,
-	}
-	call := func() func() { return confirmations.Prepare(ctx, strconv.FormatUint(generation, 10)) }
+	call := func() func() { return records.Prepare(ctx, strconv.FormatUint(generation, 10)) }
 	confirm := call()
 	choose("Other")
 	confirm()
@@ -101,4 +91,15 @@ func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
 	if file.saved.At("connectors.secureMcp.confirmed") == nil {
 		t.Fatal("returning to the same name lost the call")
 	}
+}
+
+// confirming is an owner over a saved tunnel that may record a call of ChatGPT.
+func confirming(t *testing.T, hold func(context.Context) (func(), bool), now func() time.Time) (*app.Capability, *memory) {
+	t.Helper()
+	file := &memory{}
+	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" },
+		HoldConfirmation: hold, Now: now})
+	owner.Initialize(t.Context(), false)
+	owner.Record(t.Context(), request.Tunnel("tunnel_fixture"))
+	return owner, file
 }

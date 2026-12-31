@@ -7,13 +7,10 @@ import (
 
 var errConversation = errors.New("ChatGPT outcome unavailable")
 
-// Conversations observes the published ChatGPT outcome for a conversation reset.
-type Conversations struct{ Settings *Capability }
-
-// Observe takes the fact and its invalidation together. A caller waiting for
+// Observe observes the published ChatGPT outcome for a conversation reset. It
+// takes the fact and its invalidation together. A caller waiting for
 // its own gate can check freshness without calling back into Computer.
-func (c Conversations) Observe(ctx context.Context) (unknown bool, changed <-chan struct{}, err error) {
-	s := c.Settings
+func (s *Capability) Observe(ctx context.Context) (unknown bool, changed <-chan struct{}, err error) {
 	if s == nil {
 		return false, nil, errConversation
 	}

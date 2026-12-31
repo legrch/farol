@@ -14,7 +14,6 @@ import (
 	editcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/edit"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -165,6 +164,6 @@ func TypedCalls() (workspacerpc.Typed, error) {
 func (o *computerOwners) supportOver(log computercapability.RetainedLog) func() *evidencerpc.Server {
 	return func() *evidencerpc.Server {
 		return evidencerpc.New(evidencesvc.New(evidencesvc.Dependencies{Log: log,
-			Settings: settingscap.Evidence{Settings: o.settings}, Files: evidencerepo.File{}, Timers: systemclock.System{}}))
+			Settings: o.settings, Files: evidencerepo.File{}, Timers: systemclock.System{}}))
 	}
 }

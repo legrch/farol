@@ -60,7 +60,7 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 			Gate: gate.New(), Records: records,
 			Clock: turnclock.System{}, Log: log.Default(),
 			Previews: previews,
-			Settings: conversationpeer.New(conversationct.New(settingscap.Conversations{Settings: r.computer().settings})),
+			Settings: conversationpeer.New(conversationct.New(r.computer().settings)),
 		}
 		operationrpc.ConnectConversation(&deps, r.chat().operations)
 		owned, err = chatsaved.New(deps)

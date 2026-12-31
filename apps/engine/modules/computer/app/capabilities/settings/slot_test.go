@@ -61,7 +61,7 @@ func recordedDocument(t *testing.T, name string) *document.Object {
 }
 
 // slots is the delivery store over a real settings owner of one document.
-func slots(t *testing.T, name string) (Deliveries, *disk, *Capability) {
+func slots(t *testing.T, name string) (deliveries, *disk, *Capability) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -80,7 +80,7 @@ func slots(t *testing.T, name string) (Deliveries, *disk, *Capability) {
 	documents := &disk{Documents: file}
 	owner := New(Dependencies{Documents: documents, NewID: func() string { return "00000000-0000-4000-8000-000000000999" }})
 	owner.Initialize(context.Background(), false)
-	return Deliveries{Settings: owner, Scope: rules.Scope{ProfileID: "00000000-0000-4000-8000-0000000000dd", OwnerID: "owner-desktop"}}, documents, owner
+	return deliveries{Settings: owner, Scope: rules.Scope{ProfileID: "00000000-0000-4000-8000-0000000000dd", OwnerID: "owner-desktop"}}, documents, owner
 }
 
 func begun(before delivery.Snapshot) delivery.Change {
@@ -178,9 +178,20 @@ func TestARecordThatCannotBeReadIsNeverEmpty(t *testing.T) {
 	historical, _, _ := slots(t, "legacy")
 	lost, _, owner := slots(t, "ready")
 	owner.Cut(ctx)
-	for name, s := range map[string]Deliveries{"the historical journal": historical, "a lost writer": lost, "no owner": {}} {
+	for name, s := range map[string]deliveries{"the historical journal": historical, "a lost writer": lost, "no owner": {}} {
 		if found, err := s.Load(ctx); !errors.Is(err, errRecord) {
 			t.Error(name, found, err)
 		}
+	}
+}
+
+// The store of an absent owner holds nothing that could be read or written.
+func TestTheStoreOfAnAbsentOwnerDoesNothing(t *testing.T) {
+	store := (*Capability)(nil).Slot(rules.Scope{})
+	if _, err := store.Load(t.Context()); !errors.Is(err, errRecord) {
+		t.Fatal(err)
+	}
+	if saved, err := store.CompareAndSet(t.Context(), delivery.Change{}); err != nil || saved.Publication != delivery.NotWritten {
+		t.Fatal(saved, err)
 	}
 }

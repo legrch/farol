@@ -272,7 +272,7 @@ Decided differences:
 `startFolders` (`apps/engine/boot/container/settings.go`) composes the commands for a launch
 that serves a settings document: `Records` over the settings writer;
 the publication of the root for the reads and the edit; the delivery of the
-mutation owner over `settings.Deliveries`, which the Settings step composed just
+mutation owner over `Slot` of the settings owner, which the Settings step composed just
 before and which stores the pending edit through the same writer; `Journal` of
 `infra/repos/folder` over the state directory's `workspace-mutations`; and the
 roots of this machine. A mutation owner composes one delivery, so this is the

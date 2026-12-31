@@ -87,7 +87,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	saved := owner.New(owner.Dependencies{Documents: file, NewID: func() string { return liveEdit }})
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
-	slots := owner.Deliveries{Settings: saved, Scope: settings.Scope{ProfileID: liveProfile, OwnerID: "owner-desktop"}}
+	slots := saved.Slot(settings.Scope{ProfileID: liveProfile, OwnerID: "owner-desktop"})
 	before, err := slots.Load(ctx)
 	must(t, err)
 	computer, generation := before.Current.ComputerID, before.Current.Generation

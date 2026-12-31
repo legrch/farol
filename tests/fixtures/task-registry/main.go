@@ -114,7 +114,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 	}
 	writer := settingscap.New(settingscap.Dependencies{Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
 		NewID: func() string { return computer }, WithTimeout: context.WithTimeout})
-	settingscap.Attach(writer, alone{})
+	writer.Attach(alone{})
 	writer.Initialize(ctx, false)
 	return invocation.Open(bind.Settings(writer, settingsrpc.Claims()))
 }

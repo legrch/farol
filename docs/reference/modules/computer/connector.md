@@ -273,7 +273,7 @@ belongs to the current session and that its binding matches. It observes access
 under a catalogue lease. Only a successful observation on the connector's own
 socket counts. Observations over the desktop pipe leave the record alone.
 
-After a successful observation, `session.ObserveVerification` asks `settings.Confirmations`
+After a successful observation, `session.ObserveVerification` asks the settings owner (`Prepare`)
 to record the first successful call for the current connector generation.
 The writer checks the generation again before saving. If it cannot take the
 authority or save now, the status answer still stands and a later call can

@@ -56,6 +56,11 @@ type (
 	}
 )
 
+// lateConfirmations is the settings owner as the connector tells it of a call of
+// ChatGPT: that one is composed after the connector. Until it is there, a nil one
+// records nothing.
+type lateConfirmations struct{ *settingscap.Capability }
+
 // Connector implements the ports of the one connector session of a backend
 // lifetime over one root. The session capability is the only writer of the slot.
 type Connector struct {
@@ -64,7 +69,7 @@ type Connector struct {
 	// Service is the session of the one slot.
 	Service *sessioncap.Capability[*ConnectorParts]
 	// confirmations records that ChatGPT called over a slot's socket.
-	confirmations settingscap.Confirmations
+	confirmations lateConfirmations
 	// Lifetime is the backend lifetime and Cancel ends it.
 	Lifetime context.Context
 	Cancel   context.CancelFunc

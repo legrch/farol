@@ -39,7 +39,7 @@ func (r *container) release() error {
 		desktoplifetime.Owned(computers.folderAdmissions.Guide, sealGuide),
 		desktoplifetime.Owned(computers.connection, closeConnection),
 		desktoplifetime.Owned(computers.folderAdmissions.Guide, closeGuide),
-		desktoplifetime.Owned(computers.settings, settingscap.RetireSettings),
+		desktoplifetime.Owned(computers.settings, (*settingscap.Capability).Retire),
 		r.withdrawAndCloseHandoff,
 		desktoplifetime.Owned(computers.connector, (*Connector).Shutdown),
 		desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Capability) error {
@@ -106,7 +106,7 @@ func (r *container) freezeForRetirement(ctx context.Context) (repo.CleanRetireme
 	if err := chats.browser.QuiescePolling(); err != nil {
 		return nil, err
 	}
-	retireDocument := desktoplifetime.Owned(computers.settings, settingscap.RetireSettings)
+	retireDocument := desktoplifetime.Owned(computers.settings, (*settingscap.Capability).Retire)
 	if err := retireDocument(); err != nil {
 		return nil, err
 	}
@@ -142,7 +142,9 @@ func (r *container) closeOwnWork() error {
 	if err != nil {
 		return err
 	}
-	return desktoplifetime.Owned(computers.settings, settingscap.StopOwnWork)()
+	return desktoplifetime.Owned(computers.settings, func(s *settingscap.Capability) error {
+		return s.StopOwnWork(context.Background())
+	})()
 }
 
 // closeHandoff ends the handoff, which joins its calls, ends the lifetime and

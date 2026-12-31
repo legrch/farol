@@ -118,7 +118,12 @@ type Dependencies struct {
 	// Hold takes the authority where no change or stop holds it, without waiting
 	// for it, for an owed publication. Without it none is made again.
 	Hold func(context.Context) (release func(), ok bool)
-	// Now paces the asking of a volume that had no room.
+	// HoldConfirmation takes the authority where no change or stop holds it,
+	// without waiting, to record that ChatGPT called Farol. It claims nothing of
+	// the connector's slot: a check of the connection holds that one while
+	// ChatGPT calls. Without it no call is recorded.
+	HoldConfirmation func(context.Context) (release func(), ok bool)
+	// Now paces the asking of a volume that had no room, and dates a recorded call.
 	Now func() time.Time
 	// Publication takes the authority for a publication the desktop asks for, or
 	// answers the code of what refuses it. What a write publishes is made under the
@@ -222,19 +227,4 @@ func New(deps Dependencies) *Capability {
 	return &Capability{deps: deps, turn: make(gate, 1), mu: make(gate, 1), fault: codeReadFailed,
 		sequence: 1, changed: make(chan struct{}), served: settings.Served{Kind: settings.ServedNone},
 		leases: map[string]peer.DocumentLease{}}
-}
-
-// Attach binds the serving authority, once, before any change is admitted. It is
-// false where there is one already, or none to bind.
-func Attach(s *Capability, authority peer.DocumentAuthority) bool {
-	s.turn.lock()
-	defer s.turn.unlock()
-	if s.authority != nil || authority == nil {
-		return false
-	}
-	// mark reads it, also outside a turn.
-	s.mu.lock()
-	s.authority = authority
-	s.mu.unlock()
-	return true
 }

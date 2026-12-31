@@ -65,7 +65,7 @@ func choosing(t *testing.T, saved *document.Object) (*Capability, *world, *progr
 
 func pick(t *testing.T, s *Capability, path string) capability.CodexChecked {
 	t.Helper()
-	checked, err := Codexes{Settings: s}.Check(t.Context(), settings.CodexChoice{Path: path})
+	checked, err := s.Check(t.Context(), settings.CodexChoice{Path: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestAPickedCodexIsSavedWithWhatItProves(t *testing.T) {
 		t.Fatal("looked", at.asked)
 	}
 	expected := &settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: chosenDigest}
-	if _, err := (Codexes{Settings: s}).Check(t.Context(), settings.CodexChoice{Path: "/x/codex", Expected: expected}); err != nil || p.asked.Expected != expected {
+	if _, err := s.Check(t.Context(), settings.CodexChoice{Path: "/x/codex", Expected: expected}); err != nil || p.asked.Expected != expected {
 		t.Fatal("the offered file was not named", err)
 	}
 }
@@ -174,7 +174,7 @@ func TestACheckEndsWithItsCaller(t *testing.T) {
 		ctx, leave := context.WithCancel(t.Context())
 		over := make(chan error)
 		go func() {
-			checked, err := Codexes{Settings: s}.Check(ctx, settings.CodexChoice{Path: "/x/codex"})
+			checked, err := s.Check(ctx, settings.CodexChoice{Path: "/x/codex"})
 			if checked.Apply != nil || checked.Report != nil {
 				err = errPort
 			}

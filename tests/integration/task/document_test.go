@@ -150,7 +150,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource, nil)
-	if !settingscap.Attach(writer, served) {
+	if !writer.Attach(served) {
 		t.Fatal("not bound")
 	}
 	methods := settingsMethods(t, writer, settingsrpc.Claims())
@@ -268,7 +268,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource, nil)
-	if !settingscap.Attach(writer, served) {
+	if !writer.Attach(served) {
 		t.Fatal("not bound")
 	}
 	methods := settingsMethods(t, writer, settingsrpc.Claims())

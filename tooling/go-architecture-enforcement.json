@@ -405,22 +405,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/settings",
-      "detail": "No other production package uses Capability.Initialize"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/settings",
       "detail": "No other production package uses Capability.Retract"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/settings",
       "detail": "No other production package uses Capability.StartRestore"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/settings",
-      "detail": "No other production package uses Capability.StopOwnWork"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

@@ -259,7 +259,7 @@ func compose(t *testing.T) *composed {
 		Publication: func(ctx context.Context) (func(), string) { return reservation.HoldPublication(ctx) },
 		Now:         func() time.Time { return time.Now().Add(c.later) }})
 	c.owner.Initialize(ctx, false)
-	settingscap.Attach(c.owner, documentcap.New(documentcap.Dependencies{Root: c.root,
+	c.owner.Attach(documentcap.New(documentcap.Dependencies{Root: c.root,
 		Gate: &sync.Mutex{}, Tasks: noTasks{c.file}, NewID: envelope.NewID, Now: time.Now}))
 
 	records := c.owner

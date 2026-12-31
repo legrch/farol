@@ -75,7 +75,7 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 	w.on = map[string]func(){"saved": func() { w.file, w.loads = old, 1 }}
 	w.submit = errPort
 	s, _ := initialize(t, w)
-	if !Attach(s, w) {
+	if !s.Attach(w) {
 		t.Fatal("not bound")
 	}
 	w.submit = nil
@@ -91,7 +91,7 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 	s = New(Dependencies{Documents: w, History: w, Tasks: w, Models: w, Leases: w, Delivery: true,
 		NewID: func() string { return computerID }, WithTimeout: context.WithTimeout})
 	s.Initialize(ctx, false)
-	if !Attach(s, w) {
+	if !s.Attach(w) {
 		t.Fatal("not bound")
 	}
 	w.save, w.submit = nil, errPort

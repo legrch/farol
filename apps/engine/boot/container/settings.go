@@ -124,20 +124,20 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
 		Hold: func(ctx context.Context) (func(), bool) { return r.computer().reserving.HoldSettled(ctx) }, Now: time.Now,
-		Codex: probepeer.Codex{Task: probect.New(codexCheck(directory))}, CodexFiles: filesystem.Codex{}, Refusals: r.computer().log,
+		HoldConfirmation: func(ctx context.Context) (func(), bool) { return r.computer().reserving.HoldChange(ctx) },
+		Codex:            probepeer.Codex{Task: probect.New(codexCheck(directory))}, CodexFiles: filesystem.Codex{}, Refusals: r.computer().log,
 		BuildID:     r.buildID,
 		Publication: func(ctx context.Context) (func(), string) { return r.computer().reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.
 		Changing: func() bool { return r.computer().reserving.Changing() }})
 	// start: the reading, with what an older file needs.
 	fresh := area.launch.Fresh()
-	if err := settingscap.Initialize(ctx, area.writer, fresh); err != nil {
-		return err
-	}
+	area.writer.Initialize(ctx, fresh)
 	// connect: the authority of the approval the writer publishes.
 	served := SettingsDocuments(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.taskCurrentSource,
 		func() { r.task().handoff.Wake() })
-	settingscap.Attach(area.writer, served)
+	area.writer.Attach(served)
+	r.computer().connector.confirmations.Capability = area.writer
 	r.computer().settings, r.computer().settingsClaim = area.writer, settingsrpc.Claims()
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
@@ -219,8 +219,8 @@ func (r *container) startSettings(ctx context.Context, settings *settingsArea) (
 // folder commands and for retirement to freeze. A launch without that owner or
 // without a state directory keeps the nil delivery, which takes no edit.
 func (r *container) startDelivery(area *settingsArea) (err error) {
-	r.computer().settingsDelivery, err = r.computer().mutations.Delivery(settingscap.Deliveries{Settings: area.writer,
-		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, r.computer().ingress.root)
+	r.computer().settingsDelivery, err = r.computer().mutations.Delivery(area.writer.Slot(
+		settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}), r.computer().ingress.root)
 	return err
 }
 
@@ -250,7 +250,7 @@ func (r *container) openSettings(ctx context.Context, area *settingsArea) error 
 // reads. The delivery the Settings step composed takes their edit; without one an
 // edit is refused before anything is saved.
 func (r *container) startFolders(area *settingsArea, directory string) error {
-	settingscap.BindShell(area.writer, r.computer().connector.shellRefusal)
+	area.writer.BindShell(r.computer().connector.shellRefusal)
 	owners := newAuthority(r, directory, area.launch.Home, area.writer)
 	records, browser := area.writer, r.computer().ingress.browsing
 	owners.folders = foldercap.New(foldercap.Dependencies{

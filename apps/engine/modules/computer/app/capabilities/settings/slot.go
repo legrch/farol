@@ -16,19 +16,29 @@ type slotRecord interface {
 	Replace(context.Context, Replacing) *Replaced
 }
 
-// Deliveries is that record of one composition as the store of a delivery.
-type Deliveries struct {
+// Slot is that record of one composition as the store of a delivery. That of an
+// absent owner reads nothing and writes nothing.
+func (s *Capability) Slot(scope settings.Scope) repo.DeliveryStore {
+	out := deliveries{Scope: scope}
+	if s != nil {
+		out.Settings = s
+	}
+	return out
+}
+
+// deliveries is the store Slot answers.
+type deliveries struct {
 	Settings slotRecord
 	Scope    settings.Scope
 }
 
-var _ repo.DeliveryStore = Deliveries{}
+var _ repo.DeliveryStore = deliveries{}
 
 var errRecord = errors.New("settings_delivery_unavailable")
 
 // Load reads the record. Anything but a record read from what is current is an
 // error, never an empty record.
-func (s Deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
+func (s deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
 	if s.Settings == nil {
 		return delivery.Snapshot{}, errRecord
 	}
@@ -48,7 +58,7 @@ func (s Deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
 
 // CompareAndSet replaces the record over exactly the expected one. Only the
 // owner's own word that nothing was written is NotWritten.
-func (s Deliveries) CompareAndSet(ctx context.Context, change delivery.Change) (delivery.Saved, error) {
+func (s deliveries) CompareAndSet(ctx context.Context, change delivery.Change) (delivery.Saved, error) {
 	refused := delivery.Saved{Publication: delivery.NotWritten}
 	unknown := delivery.Saved{Publication: delivery.Unknown}
 	next, ours := journalSlot.Stored(change.Next)

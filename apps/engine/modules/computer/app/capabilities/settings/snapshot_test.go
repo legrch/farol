@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 func (stopRefusal) Error() string { return "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" }
@@ -113,7 +112,7 @@ func started(t *testing.T, w *world) (*Capability, *world) {
 	s := New(Dependencies{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
 		WithTimeout: context.WithTimeout, Hold: (&holds{}).Hold, Now: func() time.Time { return w.now }})
 	s.Initialize(context.Background(), false)
-	if !Attach(s, w) {
+	if !s.Attach(w) {
 		t.Fatal("not bound")
 	}
 	w.asked = nil
@@ -136,21 +135,6 @@ func change(t *testing.T, s *Capability, command request.Change, also ...stated)
 	return result
 }
 
-func TestAttachOnceAndShowWhyNothingIsShown(t *testing.T) {
-	s := New(Dependencies{Documents: &world{}, History: &world{}})
-	shown := s.Snapshot(context.Background())
-	if shown.Document != nil || shown.Error != "SETTINGS_READ_FAILED" {
-		t.Fatal(shown)
-	}
-	s, w := open(t, verified(t))
-	if Attach(s, w) || Attach(New(Dependencies{Documents: &world{}, History: &world{}}), nil) {
-		t.Fatal("a second authority, or none, was bound")
-	}
-	if shown = s.Snapshot(context.Background()); shown.Document.Text("computer.computerId") != computerID {
-		t.Fatal(shown)
-	}
-}
-
 // What is served is captured with the document and its sequence, at each mark.
 // A waiter that was not there for a withdrawal and the publication after it
 // therefore reads another publication than the one it held.
@@ -161,7 +145,7 @@ func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
 	if held := s.Snapshot(ctx); held.Served.Kind != settings.ServedNone {
 		t.Fatalf("served before an authority: %+v", held.Served)
 	}
-	if !Attach(s, w) {
+	if !s.Attach(w) {
 		t.Fatal("not bound")
 	}
 	s.deps.BuildID = strings.Repeat("c", 64)
@@ -180,36 +164,6 @@ func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
 	late := s.Watch(ctx, first.Sequence)
 	if late.Steps != first.Steps || first.Folders.Identified != 1 || !reflect.DeepEqual(late.Folders, first.Folders) || late.Served.Kind != settings.ServedGranted || late.Served.Publication.Fence != "2" || late.Sequence <= first.Sequence {
 		t.Fatalf("after the withdrawal and the publication: %+v", late)
-	}
-}
-
-func TestOnlyAnEnabledWithheldShellIsExplained(t *testing.T) {
-	on := verified(t)
-	off := on.With("computer.commands", "none")
-	full := on.With("computer.commands", "full")
-	for _, first := range []*document.Object{on, off} {
-		s, _ := open(t, first)
-		BindShell(s, "executable_integrity")
-		for _, doc := range []*document.Object{first, on, off, full, on} {
-			s.adopt(doc)
-			snapshot := s.Snapshot(t.Context())
-			want := ""
-			if doc == on {
-				want = "executable_integrity"
-			}
-			if snapshot.Folders.ShellRefusal != want || snapshot.Folders.CommandsReady != access.Describe(doc).CommandsReady {
-				t.Fatal(snapshot.Folders)
-			}
-		}
-	}
-	s, _ := open(t, on)
-	BindShell(s, "")
-	if got := s.shown().Folders.ShellRefusal; got != "" {
-		t.Fatal("available shell reported", got)
-	}
-	BindShell(s, "/private/path")
-	if got := s.shown().Folders.ShellRefusal; got != "unclassified" {
-		t.Fatal("native text escaped", got)
 	}
 }
 

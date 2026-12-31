@@ -282,7 +282,7 @@ func (d *desktop) start(ctx context.Context) settingscap.Status {
 		NewID: func() string { return d.newID },
 	})
 	loaded := d.service.Initialize(ctx, false).Status
-	settingscap.Attach(d.service, d)
+	d.service.Attach(d)
 	return loaded
 }
 

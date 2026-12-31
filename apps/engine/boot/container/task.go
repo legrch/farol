@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
@@ -121,10 +120,10 @@ type taskArea struct {
 // compose wires the handoff of a launch over its one lifetime.
 func (a *taskArea) compose(r *container, read tasklaunch.Read) {
 	a.read = read
-	r.task().handoff, r.computer().ingress.handoff, r.task().owner = a.handoff(documentpeer.Measured(settingscap.Measurements{Settings: r.computer().settings}.Last))
+	r.task().handoff, r.computer().ingress.handoff, r.task().owner = a.handoff(documentpeer.Measured(r.computer().settings.Measured))
 	// Only a launch that may start tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
-	settingscap.Measures(r.computer().settings, read.Handoff.Starts(), taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
+	r.computer().settings.Measure(read.Handoff.Starts(), taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
 }
 
 func (a *taskArea) codexOf() taskCodex {

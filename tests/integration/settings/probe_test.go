@@ -104,7 +104,7 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 		Delivery: true, WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer }, Now: time.Now,
 		Codex: probepeer.Codex{Task: probect.New(probesvc.New(probesvc.Dependencies{Probe: client}))}})
 	next.Initialize(t.Context(), false)
-	settingscap.Attach(next, documentcap.New(documentcap.Dependencies{Root: c.root,
+	next.Attach(documentcap.New(documentcap.Dependencies{Root: c.root,
 		Gate: &sync.Mutex{}, Tasks: tasks, NewID: envelope.NewID, Now: time.Now}))
 	next.Enable(t.Context(), true)
 	published := next.Publish(t.Context(), settingscap.Left{})

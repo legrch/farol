@@ -171,8 +171,6 @@ type computerArea struct {
 	owned    *container
 	// files is set by the step that reads the file policies.
 	files *filesystem.Policies
-	// confirmations is what the connector tells of a call of ChatGPT.
-	confirmations settingscap.Confirmations
 
 	ingresses  assembly.Lazy[*ComputerIngress]
 	journals   assembly.Lazy[*accessrepo.ConnectorJournal]
@@ -215,7 +213,6 @@ func (a *computerArea) connector() (*Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		connector.confirmations = a.confirmations
 		a.owned.computer().log = a.stores.operationsLog(a.lifetime, connector.Commands())
 		a.owned.computer().support = a.owned.computer().supportOver(a.owned.computer().log.Log)
 		connector.Log, err = bind.OperationsLog(a.owned.computer().log)

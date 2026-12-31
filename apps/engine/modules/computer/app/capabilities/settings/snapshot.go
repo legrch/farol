@@ -5,7 +5,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -33,17 +32,6 @@ func (s *Capability) Snapshot(context.Context) *Shown {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.shown()
-}
-
-// BindShell supplies this launch's diagnostic before the first desktop read.
-// It changes neither the saved consent nor the permissions of any slot.
-func BindShell(s *Capability, reason process.NativeRefusalReason) {
-	if reason == "" {
-		return
-	}
-	s.mu.lock()
-	defer s.mu.unlock()
-	s.shellRefusal = process.ParseNativeRefusalReason(string(reason))
 }
 
 // shown is the current document under the floor, or why there is none, with

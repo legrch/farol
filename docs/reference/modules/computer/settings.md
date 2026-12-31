@@ -92,7 +92,7 @@ app. Every other kind is refused with
 `SETTINGS_INPUT_INVALID` and reaches the rule through its owner in Go: a change
 of the authority through `computer.authority.change`, the key through [custody](connector.md),
 the runtime through the connection service and the confirmation through
-`app/capabilities/settings.Confirmations` after a successful status call on the
+`Prepare` of `app/capabilities/settings` after a successful status call on the
 connector socket. A new kind is refused until this list admits it.
 
 The Task route has no kind on the wire. Its one writer is `inbound/peers/route`,
@@ -201,7 +201,7 @@ digest its search read, and `host.verify-codex` nothing: the engine takes the
 saved path, and answers `CODEX_HOST_NOT_CONFIGURED` where none is saved. Any other
 combination is refused before anything runs.
 
-`app/capabilities/authority` keeps the order and `Codexes` of `app/capabilities/settings`
+`app/capabilities/authority` keeps the order and `Check` of `app/capabilities/settings`
 makes the check, over the check that Task publishes:
 
 1. A desktop that quits refuses, and so does a running connector,

@@ -9,8 +9,7 @@ func TestConversationObservesTheOutcomeAndItsLifetime(t *testing.T) {
 	ctx := context.Background()
 	for _, unknown := range []bool{false, true} {
 		s, _ := open(t, verified(t).With("setup.chatgpt.outcomeUnknown", unknown))
-		c := Conversations{Settings: s}
-		got, changed, err := c.Observe(ctx)
+		got, changed, err := s.Observe(ctx)
 		if err != nil || got != unknown || changed == nil {
 			t.Fatal(got, changed, err)
 		}
@@ -27,16 +26,16 @@ func TestConversationObservesTheOutcomeAndItsLifetime(t *testing.T) {
 		default:
 			t.Fatal("stale observation")
 		}
-		if next, _, err := c.Observe(ctx); err != nil || next == unknown {
+		if next, _, err := s.Observe(ctx); err != nil || next == unknown {
 			t.Fatal(next, err)
 		}
 		s.unread = true
-		if _, _, err := c.Observe(ctx); err == nil {
+		if _, _, err := s.Observe(ctx); err == nil {
 			t.Fatal("unread settings")
 		}
 	}
 	for _, s := range []*Capability{nil, New(Dependencies{})} {
-		if _, _, err := (Conversations{Settings: s}).Observe(ctx); err == nil {
+		if _, _, err := s.Observe(ctx); err == nil {
 			t.Fatal("missing document")
 		}
 	}
@@ -53,8 +52,7 @@ func TestConversationEndsWithItsOwner(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _ := open(t, verified(t).With("setup.chatgpt.outcomeUnknown", false))
-			c := Conversations{Settings: s}
-			_, changed, err := c.Observe(ctx)
+			_, changed, err := s.Observe(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -65,7 +63,7 @@ func TestConversationEndsWithItsOwner(t *testing.T) {
 				t.Fatal("the earlier observation still counts")
 			}
 			for range 2 {
-				if _, signal, err := c.Observe(ctx); err == nil || signal != nil {
+				if _, signal, err := s.Observe(ctx); err == nil || signal != nil {
 					t.Fatal("an ended owner answered", signal, err)
 				}
 			}
