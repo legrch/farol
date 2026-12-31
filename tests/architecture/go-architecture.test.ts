@@ -3251,7 +3251,8 @@ describe("ADR-0002 migration rules", () => {
       {
         code: "GO_BOOT_TEST",
         file: "apps/engine/boot/boot_test.go",
-        detail: "Boot has no tests here; whole-graph tests live under tests/",
+        detail:
+          "Boot only configures and assembles, so it has no tests: a rule belongs to its module, whole-graph tests live under tests/",
       },
       {
         code: "GO_BOOT_TEST",
@@ -3368,47 +3369,24 @@ describe("ADR-0002 migration rules", () => {
     );
   });
 
-  it("GO_BOOT_TEST admits a container test only beside its file", () => {
-    const test = "package container\n";
-    const accepted = {
-      "apps/engine/boot/container/commands.go": test,
-      "apps/engine/boot/container/commands_test.go": test,
-      "apps/engine/boot/container/serve_darwin.go": test,
-      "apps/engine/boot/container/serve_darwin_test.go": test,
-      "apps/engine/boot/container/container_test.go": test,
+  it("GO_BOOT_TEST refuses a test of the container and of the bindings", () => {
+    const code = "package container\n";
+    const found = {
+      "apps/engine/boot/container/commands.go": code,
+      "apps/engine/boot/container/commands_test.go": code,
+      "apps/engine/boot/container/container_test.go": code,
+      "apps/engine/boot/bind/chat.go": "package bind\n",
+      "apps/engine/boot/bind/chat_test.go": "package bind\n",
+      "apps/engine/boot/container/testdata/source.json": "{}\n",
     };
-    expect(reportsOf(accepted, "GO_BOOT_TEST")).toEqual([]);
-    expect(reportsOf(accepted, "GO_TEST_MISSING")).toEqual([]);
-    const beside = (stem: string) =>
-      `No ${stem}.go beside this test; what several files share belongs in container_test.go, engine behavior under tests/`;
-    const outside =
-      "Boot has no tests here; whole-graph tests live under tests/";
-    expect(
-      reportsOf(
-        {
-          ...accepted,
-          "apps/engine/boot/container/close_test.go": test,
-          "apps/engine/boot/container/commands_linux_test.go": test,
-          "apps/engine/boot/container/testdata/source.json": "{}\n",
-          "apps/engine/boot/app.go": "package boot\n",
-          "apps/engine/boot/app_test.go": "package boot\n",
-          "apps/engine/boot/bind/chat.go": "package bind\n",
-          "apps/engine/boot/bind/chat_test.go": "package bind\n",
-        },
-        "GO_BOOT_TEST",
-      ).map(({ file, detail }) => [file, detail]),
-    ).toEqual([
-      ["apps/engine/boot/app_test.go", outside],
-      ["apps/engine/boot/bind/chat_test.go", outside],
-      ["apps/engine/boot/container/close_test.go", beside("close")],
-      [
-        "apps/engine/boot/container/commands_linux_test.go",
-        beside("commands_linux"),
-      ],
-      ["apps/engine/boot/container/testdata", "Boot has no test data"],
+    expect(reportsOf(found, "GO_BOOT_TEST").map(({ file }) => file)).toEqual([
+      "apps/engine/boot/bind/chat_test.go",
+      "apps/engine/boot/container/commands_test.go",
+      "apps/engine/boot/container/container_test.go",
+      "apps/engine/boot/container/testdata",
     ]);
+    expect(reportsOf(found, "GO_TEST_MISSING")).toEqual([]);
   });
-
   it("GO_BOOT_LOGIC gives a container the boot limits with unexported areas", () => {
     const found = (files: Record<string, string>) =>
       reportsOf(files, "GO_BOOT_LOGIC").map(

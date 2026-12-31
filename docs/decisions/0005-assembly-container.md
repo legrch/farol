@@ -16,7 +16,6 @@ uses, and shutdown keeps its present guarantees?
 The owner asked for a container on 2026-12-22. Success is measured by: one place
 of construction per component, a role test that names what each command opens,
 the same start and stop order as before, and no test file in `boot`.
-(Amended 2026-12-31, section 7: `boot/container` tests its own protocols.)
 
 ## Facts
 
@@ -188,13 +187,11 @@ cover a crossed owner, a replaced publication and a withdrawal during a read.
 
 ### 7. Tests
 
-Amended 2026-12-31: `boot/container` holds tests of its own protocols: start,
-close, freeze, the order of owners and private wiring. These tests catch faults
-of private wiring that no public operation shows, and opening the composition
-for tests would be worse. `x_test.go` stands beside `x.go`, and
-`container_test.go` holds what several of them share. `boot`, `boot/bind` and
-every `testdata` below `boot` hold none. The rules below apply to every other
-test, of the engine's public behavior in particular.
+Nothing below `boot` holds a test. The container only configures and assembles:
+what a test there would assert is a rule of a module, or wiring that shows from
+outside, over the public commands and pipes. The owner decided so on
+2026-12-31 and withdrew an exception for the container's own protocols made
+earlier that day.
 
 - Tests that use only the exported surface, or nothing of `boot`, move to
   `tests/integration/<area>` first.

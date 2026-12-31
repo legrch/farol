@@ -2735,20 +2735,12 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
   for (const [directory, entry] of directories) {
     const zone = classify(directory);
     if (zone.kind === "boot") {
-      const container = inEngine(directory) === "boot/container";
-      for (const { file, key } of entry.tests)
-        if (!container)
-          report(
-            "GO_BOOT_TEST",
-            file,
-            "Boot has no tests here; whole-graph tests live under tests/",
-          );
-        else if (key !== "container" && !entry.sources.has(key))
-          report(
-            "GO_BOOT_TEST",
-            file,
-            `No ${key}.go beside this test; what several files share belongs in container_test.go, engine behavior under tests/`,
-          );
+      for (const { file } of entry.tests)
+        report(
+          "GO_BOOT_TEST",
+          file,
+          "Boot only configures and assembles, so it has no tests: a rule belongs to its module, whole-graph tests live under tests/",
+        );
       const [stems, owner] = {
         boot: [bootFiles, "Boot"],
         "boot/container": [containerFiles, "A container"],
