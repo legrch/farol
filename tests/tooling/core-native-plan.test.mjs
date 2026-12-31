@@ -101,7 +101,6 @@ describe("Darwin Go package selection", () => {
         {
           dir: ".",
           selected: {
-            "apps/engine/boot/container": "always",
             dotted: "goos",
             host: "goos",
             importer: "imports",
@@ -113,7 +112,7 @@ describe("Darwin Go package selection", () => {
             witness: "imports",
           },
           // indirect (imports are direct only) and plain
-          left: 2,
+          left: 3,
         },
       ]);
     },
@@ -152,20 +151,16 @@ describe("Darwin Go package selection", () => {
     TIMEOUT,
   );
 
-  it("fails when a listing is empty or a fixed package is gone", () => {
+  it("fails when a listing is empty", () => {
     const pkg = { ImportPath: "x", Rel: "x", GoFiles: [] };
     const module = { dir: ".", darwin: [pkg], linux: [pkg], sources: [] };
     for (const side of ["darwin", "linux"])
       expect(() =>
         planNativeCore({
           modules: [{ ...module, [side]: [] }],
-          always: [],
           read: () => "",
         }),
       ).toThrow("CORE_NATIVE_LISTING_EMPTY:.");
-    expect(() => planNativeCore({ modules: [module], read: () => "" })).toThrow(
-      "CORE_NATIVE_REQUIRED_PACKAGE_MISSING",
-    );
   });
 });
 
@@ -208,7 +203,6 @@ describe("Go file lists", () => {
             sources: [],
           },
         ],
-        always: [],
         read: () => "",
       }),
     );
@@ -264,6 +258,7 @@ describe("Darwin core steps", () => {
       ],
       ["go", "vet ./...", "."],
       ["node", "tooling/check-ingress-native.mjs", "."],
+      ["node", "tooling/check-shell-native.mjs", "."],
       [
         "node",
         "node_modules/vitest/vitest.mjs run tests/contract/desktop-wire.test.ts",

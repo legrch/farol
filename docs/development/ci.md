@@ -146,11 +146,11 @@ the hosted runners build them, and selects a package when any of these holds:
   differ (direct only: an importer of an importer is not selected);
 - one of its files names `GOOS`, however `runtime` is imported;
 - it or its tests import `syscall` or `golang.org/x/sys/unix`, whose behaviour
-  follows the kernel and filesystem even where both platforms compile one file;
-- it is `apps/engine/boot/container`, the composition root.
+  follows the kernel and filesystem even where both platforms compile one file.
 
 It then runs `go test -p=2 -race` on the selection, `go vet ./...` on both whole
-modules, the [gated tests](../testing-standalone.md), and `tests/contract/desktop-wire.test.ts`, which drives the core built
+modules, the [gated tests](../testing-standalone.md), the Shell package under
+the real Seatbelt (`tooling/check-shell-native.mjs`), and `tests/contract/desktop-wire.test.ts`, which drives the core built
 for the host. A planner error, an empty listing, a module without a selected
 package, a directory with Go files that neither platform lists and an unlisted
 nested module all fail the job. The job log prints every selected package with

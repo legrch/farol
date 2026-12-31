@@ -130,8 +130,11 @@ that has one, listed there, as a whole with
 part and `task ci`) and of `task test:core:native` (the Mac core lane), and these run it
 after their race run. The cloud shards schedule it as a step of its own, not tied
 to the race run of these packages. It drops test selection flags from `GOFLAGS`
-and fails when a package passed no test or a test skipped for want of the flag. Tests behind the
-`farol_native_process` tag and the
+and fails when a package passed no test or a test skipped for want of the flag. Three tests behind
+the `farol_native_process` and `farol_native_root_scoped` tags run in the Mac core
+lane too (`node tooling/check-shell-native.mjs`); each has to pass there, a skip
+fails the step. The other tagged tests, which read the owner's installed tools or
+credentials, and the
 measurements (`-soak`, `-journal`, `-cold`, `-idle`, `-fresh-scale`, `-record`)
 still run only when selected by hand.
 

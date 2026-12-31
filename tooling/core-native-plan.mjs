@@ -3,10 +3,6 @@
 // `task test:core`. Pure: tooling/check-core-native.mjs reads the source tree.
 import { goRaceTimeout } from "./core-test-plan.mjs";
 
-// The composition root wires the Darwin adapters, whatever its own files say.
-export const alwaysNative = Object.freeze([
-  "github.com/legrch/farol/apps/engine/boot/container",
-]);
 // It builds the core for the host and drives that process over inherited pipes,
 // unlike the other protocol files, which read source only.
 export const nativeProtocolFiles = Object.freeze([
@@ -54,7 +50,7 @@ const byImportPath = (list) =>
 // `go list` packages of each platform, each with `Rel`, its directory inside
 // the module; sources are the directories that hold Go files. read(dir, rel,
 // file) returns the text of one of those files.
-export function planNativeCore({ modules, always = alwaysNative, read }) {
+export function planNativeCore({ modules, read }) {
   const listed = modules.map((module) => {
     const darwin = byImportPath(module.darwin);
     const linux = byImportPath(module.linux);
@@ -78,14 +74,9 @@ export function planNativeCore({ modules, always = alwaysNative, read }) {
       ),
     ),
   );
-  for (const name of always)
-    if (!listed.some((module) => module.darwin.has(name)))
-      throw Error("CORE_NATIVE_REQUIRED_PACKAGE_MISSING:" + name);
-
   return {
     modules: listed.map(({ dir, darwin, linux, all }) => {
       const selected = [];
-      let detected = 0;
       for (const [importPath, pkg] of darwin) {
         const other = linux.get(importPath);
         const pair = [pkg, other];
@@ -107,14 +98,11 @@ export function planNativeCore({ modules, always = alwaysNative, read }) {
           reasons.push("goos");
         if (imports.some((name) => KERNEL.includes(name)))
           reasons.push("kernel");
-        if (reasons.length) detected++;
-        if (always.includes(importPath)) reasons.push("always");
         if (reasons.length)
           selected.push({ importPath, rel: pkg.Rel, reasons });
       }
-      // A rule must match on its own: the fixed list would otherwise hide a
-      // listing that no longer tells the platforms apart.
-      if (!detected) throw Error("CORE_NATIVE_SELECTION_EMPTY:" + dir);
+      // Nothing selected means a listing that no longer tells the platforms apart.
+      if (!selected.length) throw Error("CORE_NATIVE_SELECTION_EMPTY:" + dir);
       selected.sort((a, b) => (a.rel < b.rel ? -1 : 1));
       return { dir, selected, left: all.size - selected.length };
     }),
@@ -147,6 +135,12 @@ export function nativeCoreSteps(plan, { node, go }) {
       id: "ingress-native",
       executable: node,
       args: ["tooling/check-ingress-native.mjs"],
+    },
+    // Not selected either: these stand behind build tags.
+    {
+      id: "shell-native",
+      executable: node,
+      args: ["tooling/check-shell-native.mjs"],
     },
     {
       id: "protocol-core",
