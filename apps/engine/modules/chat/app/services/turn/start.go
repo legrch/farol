@@ -11,14 +11,15 @@ import (
 
 // StartCommand is one owner-confirmed account observation and configured
 // request. The trusted host calls it only after that explicit confirmation; the
-// caller has checked that the confirmed principal is the observed one, and
-// validated the operation ID.
+// caller has validated the operation ID.
 type StartCommand struct {
 	OperationID, SessionID, Prompt string
-	Policy                         selection.TaskPolicy
-	Request                        selection.ModelRequest
-	Profiles                       []selection.BrowserProfile
-	Observation                    approval.AccountObservation
+	// ConfirmedPrincipalKey is the principal the owner confirmed.
+	ConfirmedPrincipalKey string
+	Policy                selection.TaskPolicy
+	Request               selection.ModelRequest
+	Profiles              []selection.BrowserProfile
+	Observation           approval.AccountObservation
 }
 
 // StartResult names the admitted turn and the capture it was built from.
@@ -31,6 +32,9 @@ type StartResult struct {
 // Start admits the turn of an owner-confirmed account. A *turn.Refusal is known to
 // have admitted nothing; every other error leaves that unknown.
 func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
+	if cmd.ConfirmedPrincipalKey != cmd.Observation.PrincipalKey {
+		return nil, &turn.Refusal{Code: "chat_start_invalid"}
+	}
 	started, err := s.parts.Turns.Start(ctx, capability.TurnStart{OperationID: cmd.OperationID, SessionID: cmd.SessionID, Prompt: cmd.Prompt, Policy: cmd.Policy, Request: cmd.Request, Profiles: cmd.Profiles, Observation: cmd.Observation})
 	if err != nil {
 		return nil, err
