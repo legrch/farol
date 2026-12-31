@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -152,7 +153,7 @@ func TestObservedProducerRefMismatchAndUnknownPublicationNeverReplay(t *testing.
 			if op.Settled || len(op.Events.Events) != expected {
 				t.Fatal("uncertain became success", op)
 			}
-			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, task.ErrUnknown) {
+			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal("provider fence missing", err)
 			}
 		})
@@ -233,7 +234,7 @@ func TestObservedFollowupRetiresOldRouteBeforeQualification(t *testing.T) {
 	c, f, _, d, fresh := observedFollowupSetup(t)
 	c.eventMu.Lock()
 	c.events.record = func(context.Context, task.ExecutionEvent) error {
-		return task.ErrIdentity // The prior owner is no longer this dispatch's sink.
+		return domain.ErrIdentity // The prior owner is no longer this dispatch's sink.
 	}
 	c.eventMu.Unlock()
 	f.beforeReply = func(q fixtureRequest, conn net.Conn, _ *bufio.Reader) error {
@@ -261,7 +262,7 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 			var denied atomic.Bool
 			c.recheck = func(context.Context, task.Binding) error {
 				if denied.Load() {
-					return task.ErrIdentity
+					return domain.ErrIdentity
 				}
 				return nil
 			}
@@ -303,13 +304,13 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 			calls := 0
 			r, err := c.DispatchObserved(context.Background(), d, func(ref task.Reference) error {
 				if mode == "lineage" {
-					return task.ErrUnknown
+					return domain.ErrUnknown
 				}
 				if err := fresh.Progress(context.Background(), d.Intent.OperationID, ref); err != nil {
 					return err
 				}
 				if mode == "lineage-after-persist" {
-					return task.ErrUnknown
+					return domain.ErrUnknown
 				}
 				return nil
 			}, func(ctx context.Context, e task.ExecutionEvent) error {
@@ -318,7 +319,7 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 					return err
 				}
 				if mode == "event-after-persist" {
-					return task.ErrUnknown
+					return domain.ErrUnknown
 				}
 				return nil
 			})
@@ -348,7 +349,7 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 					t.Fatal("uncertainty allowed another effect", again, err)
 				}
 			}
-			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, task.ErrUnknown) {
+			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal("unknown capability fence missing", err)
 			}
 			after, _ := old.Lookup(context.Background(), "event-dispatch")

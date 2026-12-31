@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -29,10 +30,10 @@ type way func(context.Context) (capability.HandoffGrants, task.Binding, error)
 func (c *Capability) change(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect, over way, admit admission) (none task.Receipt, granted *capability.HandoffGrant, err error) {
 	if !task.ID(effect.OperationID) || effect.Action != task.Create && !task.ID(effect.DispatchID) ||
 		effect.Action != task.Cancel && (!task.Text(effect.Message, maxMessage) || strings.TrimSpace(effect.Message) == "") {
-		return none, nil, task.ErrInvalid
+		return none, nil, domain.ErrInvalid
 	}
 	if by.Caller == nil {
-		return none, nil, task.ErrUnavailable
+		return none, nil, domain.ErrUnavailable
 	}
 	if err := by.Caller(ctx); err != nil {
 		return none, nil, err
@@ -43,16 +44,16 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 	var sending *capability.HandoffGrant
 	release, err := c.d.Lifetime.Claim(effect.OperationID, func(ctx context.Context) error {
 		if sending == nil {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		if allowed, err := c.d.Access.Covers(ctx, by, sending); err != nil || !allowed {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		if err := by.Caller(ctx); err != nil {
 			return err
 		}
 		if !c.d.Clock.Now().Before(sending.ExpiresAt) {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		return nil
 	})
@@ -64,7 +65,7 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 	// reported as unsent, even if the grant has since been withdrawn.
 	stored, err := c.d.Journal.Lookup(ctx, effect.OperationID)
 	if err != nil {
-		return none, nil, task.ErrUnknown // An unreadable journal is never an empty one.
+		return none, nil, domain.ErrUnknown // An unreadable journal is never an empty one.
 	}
 	var receipt task.Receipt
 	var grant *capability.HandoffGrant
@@ -76,16 +77,16 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 			_, err := c.d.Access.Reading(execution, by, stored.Intent.Binding)
 			cancel()
 			if err != nil {
-				return none, nil, task.ErrUnknown
+				return none, nil, domain.ErrUnknown
 			}
 		}
 		if grant, err = c.replaying(ctx, by, stored, effect.Action); err != nil {
-			return none, nil, task.ErrUnknown
+			return none, nil, domain.ErrUnknown
 		}
 		receipt, err = c.replay(ctx, grant, stored, effect)
 		// A conflict is an answer about the stored operation too.
-		if errors.Is(err, task.ErrConflict) && c.d.Access.Disclose(ctx, by, grant) != nil {
-			err = task.ErrUnknown
+		if errors.Is(err, domain.ErrConflict) && c.d.Access.Disclose(ctx, by, grant) != nil {
+			err = domain.ErrUnknown
 		}
 	} else {
 		if over == nil && !by.OwnWay {
@@ -100,7 +101,7 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 		receipt, grant, err = c.launch(ctx, by, effect, func(ctx context.Context, current *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
 			sending = current
 			if bound != (task.Binding{}) && !current.Selection.Binding().Same(bound) {
-				return capability.HandoffScope{}, task.ErrIdentity
+				return capability.HandoffScope{}, domain.ErrIdentity
 			}
 			return admit(ctx, current, effect)
 		})
@@ -114,7 +115,7 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 	}
 	// The intent is stored, so a withheld answer must not read as a refusal.
 	if c.d.Access.Disclose(ctx, by, grant) != nil {
-		return none, nil, task.ErrUnknown
+		return none, nil, domain.ErrUnknown
 	}
 	return receipt, grant, nil
 }
@@ -124,19 +125,19 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 func (c *Capability) replay(ctx context.Context, grant *capability.HandoffGrant, stored *repo.Operation, effect capability.HandoffEffect) (receipt task.Receipt, err error) {
 	i := stored.Intent
 	if !grant.Control || !c.visible(grant, i.Binding, i.Parent, i.Admission) {
-		return task.Receipt{}, task.ErrUnknown
+		return task.Receipt{}, domain.ErrUnknown
 	}
 	if i.Action != effect.Action || i.TaskID != effect.TaskID || i.Action == task.Create && !sameProject(i.Binding, effect.Selection.ProjectID) {
-		return task.Receipt{}, task.ErrConflict
+		return task.Receipt{}, domain.ErrConflict
 	}
 	effect.Selection, effect.Expected = selected(i.Binding), i.Expected
 	err = c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: i.Admission.Current()}, func(ctx context.Context, turn capability.HandoffTurn, _ capability.SelectedJournal) error {
 		receipt, err = turn.Apply(context.WithoutCancel(ctx), effect)
 		return err
 	})
-	if err != nil && !errors.Is(err, task.ErrConflict) {
+	if err != nil && !errors.Is(err, domain.ErrConflict) {
 		// It is stored and may run. Why it cannot be told now is no refusal of it.
-		return task.Receipt{}, task.ErrUnknown
+		return task.Receipt{}, domain.ErrUnknown
 	}
 	return receipt, err
 }
@@ -159,7 +160,7 @@ func (c *Capability) launch(ctx context.Context, by capability.HandoffParty, eff
 		return none, nil, err
 	}
 	if !grant.Control {
-		return none, nil, task.ErrUnsupported
+		return none, nil, domain.ErrUnsupported
 	}
 	turn, err := admit(ctx, grant, &effect)
 	if err != nil {

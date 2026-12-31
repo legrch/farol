@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -43,13 +44,13 @@ func TestOfTwoPreparationsOneIsHeld(t *testing.T) {
 		})
 	}
 	both.Wait()
-	if (answers[0] == nil) == (answers[1] == nil) || !errors.Is(errors.Join(answers...), task.ErrAttachmentPending) {
+	if (answers[0] == nil) == (answers[1] == nil) || !errors.Is(errors.Join(answers...), domain.ErrAttachmentPending) {
 		t.Fatal(answers)
 	}
 	did(t, e, "stage", "prepare")
 	next := readonly(other)
 	next.Shown = s.held.ID()
-	if _, err := prepare(ctx, s, next); err != task.ErrReadPending {
+	if _, err := prepare(ctx, s, next); err != domain.ErrReadPending {
 		t.Fatal(err)
 	}
 }
@@ -83,13 +84,13 @@ func TestAShownOrSentPreviewIsNotReplaced(t *testing.T) {
 	s, _ := held(t)
 	next := attach(other)
 	next.Shown = one
-	if _, err := prepare(ctx, s, next); err != task.ErrAttachmentPending {
+	if _, err := prepare(ctx, s, next); err != domain.ErrAttachmentPending {
 		t.Fatal(err)
 	}
 	if _, err := submit(s); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := prepare(ctx, s, attach(other)); err != task.ErrAttachmentPending {
+	if _, err := prepare(ctx, s, attach(other)); err != domain.ErrAttachmentPending {
 		t.Fatal(err)
 	}
 }
@@ -106,12 +107,12 @@ func TestNothingIsCopiedForARefusedPreparation(t *testing.T) {
 	s, e := started(t)
 	cmd := attach(one)
 	cmd.Facts.Settings.ReviewRequired = true
-	if _, err := prepare(ctx, s, cmd); err != task.ErrReview {
+	if _, err := prepare(ctx, s, cmd); err != domain.ErrTaskReview {
 		t.Fatal(err)
 	}
 	cmd = attach(one)
 	cmd.Paths = nil
-	if _, err := prepare(ctx, s, cmd); err != task.ErrSelection {
+	if _, err := prepare(ctx, s, cmd); err != domain.ErrAttachmentSelection {
 		t.Fatal(err)
 	}
 	cmd = attach("not-an-operation")
@@ -138,8 +139,8 @@ func TestACopyIsNotKeptWithoutItsRecord(t *testing.T) {
 // files.
 func TestACopyThatCouldNotBeTakenBackStopsFurtherFiles(t *testing.T) {
 	for name, steps := range map[string]map[string]error{
-		"a failed copy":   {"stage": task.ErrLeftover},
-		"a failed record": {"prepare": refusedStep, "remove": task.ErrStaging},
+		"a failed copy":   {"stage": domain.ErrAttachmentLeftover},
+		"a failed record": {"prepare": refusedStep, "remove": domain.ErrAttachmentStaging},
 	} {
 		s, e := started(t)
 		e.fail = steps
@@ -147,7 +148,7 @@ func TestACopyThatCouldNotBeTakenBackStopsFurtherFiles(t *testing.T) {
 			t.Fatal(name)
 		}
 		e.fail, e.done = map[string]error{}, nil
-		if _, err := prepare(ctx, s, attach(other)); err != task.ErrStaging {
+		if _, err := prepare(ctx, s, attach(other)); err != domain.ErrAttachmentStaging {
 			t.Fatal(name, err)
 		}
 		did(t, e)
@@ -158,10 +159,10 @@ func TestACopyThatCouldNotBeTakenBackStopsFurtherFiles(t *testing.T) {
 
 func TestALateCopyThatCouldNotBeTakenBackStopsFurtherFiles(t *testing.T) {
 	s, held := stalled(t)
-	held.fail["stage"] = task.ErrLeftover
+	held.fail["stage"] = domain.ErrAttachmentLeftover
 	ended := begun(t, ctx, s, held)
 	held.ring()
-	if err := within(t, ended); err != task.ErrStaging {
+	if err := within(t, ended); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
 	close(held.release)
@@ -182,7 +183,7 @@ func TestALateCopyThatCouldNotBeTakenBackStopsFurtherFiles(t *testing.T) {
 			t.Fatal("the read was not taken back")
 		}
 	}
-	if got := refusal(t, s, operation.Attachment); got != task.ErrStaging.Code() {
+	if got := refusal(t, s, operation.Attachment); got != domain.ErrAttachmentStaging.Code() {
 		t.Fatal(got)
 	}
 }
@@ -296,15 +297,15 @@ func refusal(t *testing.T, s *Capability, kind operation.Kind) (got string) {
 func TestASlowCopyHoldsNoOtherCommand(t *testing.T) {
 	s, held := stalled(t)
 	ended := begun(t, ctx, s, held)
-	if got := refusal(t, s, operation.Attachment); got != task.ErrAttachmentPending.Code() {
+	if got := refusal(t, s, operation.Attachment); got != domain.ErrAttachmentPending.Code() {
 		t.Fatal(got)
 	}
-	if got := refusal(t, s, operation.Readonly); got != task.ErrReadPending.Code() {
+	if got := refusal(t, s, operation.Readonly); got != domain.ErrReadPending.Code() {
 		t.Fatal(got)
 	}
 	for cmd, want := range map[*preview]error{
-		{ID: other, Kind: operation.Attachment, Facts: facts(), Paths: []string{"/picked/b.txt"}}: task.ErrAttachmentPending,
-		{ID: other, Kind: operation.Readonly, Workspace: "w", Facts: facts()}:                     task.ErrReadPending,
+		{ID: other, Kind: operation.Attachment, Facts: facts(), Paths: []string{"/picked/b.txt"}}: domain.ErrAttachmentPending,
+		{ID: other, Kind: operation.Readonly, Workspace: "w", Facts: facts()}:                     domain.ErrReadPending,
 	} {
 		if err := promptly(t, func() error { _, err := prepare(ctx, s, *cmd); return err }); err != want {
 			t.Fatal(err, want)
@@ -329,7 +330,7 @@ func TestACancelDuringTheCopyLeavesNothing(t *testing.T) {
 	}
 	did(t, held.effects)
 	close(held.release)
-	if err := within(t, ended); err != task.ErrAttachmentAbsent {
+	if err := within(t, ended); err != domain.ErrAttachmentAbsent {
 		t.Fatal(err)
 	}
 	did(t, held.effects, "stage", "remove")
@@ -339,14 +340,14 @@ func TestACopyThatTakesTooLongIsRefusedAndItsFilesRemoved(t *testing.T) {
 	s, held := stalled(t)
 	ended := begun(t, ctx, s, held)
 	held.ring()
-	if err := within(t, ended); err != task.ErrStaging {
+	if err := within(t, ended); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
 	// No further file is taken in while that read is out.
-	if _, err := prepare(ctx, s, attach(other)); err != task.ErrStaging {
+	if _, err := prepare(ctx, s, attach(other)); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
-	if got := refusal(t, s, operation.Attachment); got != task.ErrStaging.Code() {
+	if got := refusal(t, s, operation.Attachment); got != domain.ErrAttachmentStaging.Code() {
 		t.Fatal(got)
 	}
 	if got := refusal(t, s, operation.Readonly); got != "" {

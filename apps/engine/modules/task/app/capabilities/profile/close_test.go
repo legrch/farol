@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -41,7 +42,7 @@ func TestCloseFencesRoutesThenClientsThenJournalAndKeepsOneOutcome(t *testing.T)
 	<-entered
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if err := f.profile.Close(cancelled); err != task.ErrUnknown {
+	if err := f.profile.Close(cancelled); err != domain.ErrUnknown {
 		t.Fatal("unfinished cleanup was not unknown", err)
 	}
 	close(release)
@@ -75,7 +76,7 @@ func TestCloseAnswersSuccessOnceAndRefusesAbsentLifetimes(t *testing.T) {
 		"context": func() error { return f.profile.Close(nil) },
 		"unbuilt": func() error { return (&Capability{}).Close(ctx) },
 	} {
-		if err := refused(); err != task.ErrUnavailable {
+		if err := refused(); err != domain.ErrUnavailable {
 			t.Fatal(name, err)
 		}
 	}
@@ -103,7 +104,7 @@ func TestCloseWithPendingEffectDoesNotRepeatCleanupOrDispatch(t *testing.T) {
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
 		close(entered)
 		<-resume
-		return task.Receipt{}, task.ErrUnknown
+		return task.Receipt{}, domain.ErrUnknown
 	}
 	defer f.claim(t, "operation")()
 	done := make(chan error, 1)
@@ -136,7 +137,7 @@ func TestCloseRetiresTheClientsOfAHandoff(t *testing.T) {
 	if len(f.opened) != 2 || f.opened[0].closes != 1 || f.opened[1].closes != 1 || f.routes[0].fenced.Load() != 1 {
 		t.Fatal("close missed a client or a route")
 	}
-	if _, err := f.profile.Hold(context.Background()); err != task.ErrUnavailable {
+	if _, err := f.profile.Hold(context.Background()); err != domain.ErrUnavailable {
 		t.Fatal("a closed lifetime lets a change in", err)
 	}
 }

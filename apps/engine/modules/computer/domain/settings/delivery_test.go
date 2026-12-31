@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -71,7 +72,7 @@ func TestTheHistoricalJournalIsNeverAnEmptySlot(t *testing.T) {
 		d     *document.Object
 		scope Scope
 	}{{d.With("computer.pendingEdit", pending), docScope}, {d, Scope{ProfileID: "x"}}} {
-		if _, err := Project(row.d, row.scope); !errors.Is(err, Unsupported) {
+		if _, err := Project(row.d, row.scope); !errors.Is(err, domain.ErrSettingsUnsupported) {
 			t.Fatal(err)
 		}
 	}
@@ -122,7 +123,7 @@ func TestTheSlotKeepsTheWireLimits(t *testing.T) {
 	}
 	owner := docScope
 	owner.OwnerID = "not an id"
-	if _, err := Project(d, owner); !errors.Is(err, Unsupported) {
+	if _, err := Project(d, owner); !errors.Is(err, domain.ErrSettingsUnsupported) {
 		t.Fatal("an owner the wire cannot carry", err)
 	}
 }

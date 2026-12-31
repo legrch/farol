@@ -7,8 +7,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Grant maps the published approval value for value, order and duplicates
@@ -36,11 +36,11 @@ func Project(c approval.Server) capability.ProjectAccess {
 		unnamed := d.GitCommonDirectory == ""
 		switch {
 		case err != nil || q.Generation == 0 || q.Generation != d.Generation || q.GitCommonDirectory == "":
-			return false, task.ErrUnavailable
+			return false, domain.ErrUnavailable
 		case !unnamed && d.GitCommonDirectory != q.GitCommonDirectory:
-			return false, task.ErrIdentity
+			return false, domain.ErrIdentity
 		case q.Stored && !access.Stored, !q.Stored && !access.CanRead():
-			return false, task.ErrAgentWorkspace
+			return false, domain.ErrAgentWorkspace
 		case q.Stored:
 			return false, nil
 		}

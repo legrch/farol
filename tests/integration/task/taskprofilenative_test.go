@@ -27,6 +27,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
@@ -137,7 +138,7 @@ func (f *taskProfileNativeFixture) open(peer wire.Context, chat *container.ChatI
 	clients := codex.NewNative().Clients
 	clients.New = func(codex.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*codex.Client, error) {
 		f.built = true
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	p, err := container.OpenProfile(f.qualified, peer, "owner", chat, clients)
 	if p == nil {
@@ -255,7 +256,7 @@ func requireTaskProfileNativeRefusal(t *testing.T, err error, code string) {
 		error
 		Refused() bool
 	}
-	if !errors.As(err, &refusal) || refusal.Error() != code || errors.Is(err, task.ErrUnknown) {
+	if !errors.As(err, &refusal) || refusal.Error() != code || errors.Is(err, domain.ErrUnknown) {
 		t.Fatalf("expected classified %s; got %v; retain root", code, err)
 	}
 }
@@ -321,16 +322,16 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		}
 		// The closed journal refuses reads, and mutations before any claim.
 		ctx := context.Background()
-		if _, err := held.Read(ctx, "unclaimed-task"); !errors.Is(err, task.ErrUnavailable) {
+		if _, err := held.Read(ctx, "unclaimed-task"); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original journal remained readable after Close", err)
 		}
-		if _, err := held.Lookup(ctx, "unclaimed-operation"); !errors.Is(err, task.ErrUnavailable) {
+		if _, err := held.Lookup(ctx, "unclaimed-operation"); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original journal remained available after Close", err)
 		}
-		if admitted, err := held.Admit(ctx, task.Intent{}, 0, task.Task{}); admitted != nil || !errors.Is(err, task.ErrUnavailable) {
+		if admitted, err := held.Admit(ctx, task.Intent{}, 0, task.Task{}); admitted != nil || !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original closed journal accepted admission", err)
 		}
-		if err := held.Invalidate(ctx, repo.Snapshot{}); !errors.Is(err, task.ErrUnavailable) {
+		if err := held.Invalidate(ctx, repo.Snapshot{}); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original closed journal accepted invalidation", err)
 		}
 		if current, err := f.qualified.TaskRoot(); err != nil || current != root {

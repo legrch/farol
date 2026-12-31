@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -23,7 +24,7 @@ func TestTheChangeOfACommandOfTheAuthority(t *testing.T) {
 	} {
 		owned, err := Owned(row.change, "")
 		if row.refused {
-			if !errors.Is(err, ErrInput) || owned.Formed() {
+			if !errors.Is(err, domain.ErrPolicyInput) || owned.Formed() {
 				t.Error(name, err)
 			}
 			continue

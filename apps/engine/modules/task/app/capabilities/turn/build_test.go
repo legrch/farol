@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -19,11 +20,11 @@ func TestBuildNeedsTheOriginalClientAndResumesNothing(t *testing.T) {
 		"no authority": func() (capability.HandoffTurn, error) { return shared().Build(route, original, nil, false) },
 		"no route":     func() (capability.HandoffTurn, error) { return shared().Build(nil, original, authority, true) },
 	} {
-		if built, err := build(); built != nil || !errors.Is(err, task.ErrUnavailable) {
+		if built, err := build(); built != nil || !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal(name, built, err)
 		}
 	}
-	if receipt, err := (&turn{}).Apply(context.Background(), capability.HandoffEffect{Action: task.Resume}); err != task.ErrUnsupported || receipt != (task.Receipt{}) {
+	if receipt, err := (&turn{}).Apply(context.Background(), capability.HandoffEffect{Action: task.Resume}); err != domain.ErrUnsupported || receipt != (task.Receipt{}) {
 		t.Fatal(receipt, err)
 	}
 }
@@ -38,7 +39,7 @@ func TestAnObservingTurnOnlyAnswersWhatIsStored(t *testing.T) {
 		{Action: task.Message, OperationID: "steer", TaskID: "task-1", Message: "steer", DispatchID: "create-1"},
 		{Action: task.Cancel, OperationID: "stop", TaskID: "task-1", DispatchID: "create-1", Expected: reference(task.Codex, "turn-1")},
 	} {
-		if receipt, err := s.Apply(ctx, e); err != task.ErrUnsupported || receipt != (task.Receipt{}) {
+		if receipt, err := s.Apply(ctx, e); err != domain.ErrUnsupported || receipt != (task.Receipt{}) {
 			t.Fatal(e.Action, receipt, err)
 		}
 	}
@@ -57,7 +58,7 @@ func TestAnObservingTurnOnlyAnswersWhatIsStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.denied = true
-	if _, err := reader.Create(ctx, request(task.Codex)); !errors.Is(err, task.ErrState) {
+	if _, err := reader.Create(ctx, request(task.Codex)); !errors.Is(err, domain.ErrState) {
 		t.Fatal(err)
 	}
 	requireActive(t, route)

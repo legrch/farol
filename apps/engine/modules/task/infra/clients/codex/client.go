@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -51,7 +52,7 @@ type Client struct {
 func New(o Options) (*Client, error) {
 	if !o.Selection.valid() || o.Boundary == nil || o.Now == nil || o.Recheck == nil || (o.Followup != (FollowupQualification{}) && !o.Followup.valid(o.Selection)) || (o.Interrupt != (InterruptQualification{}) && !o.Interrupt.valid(o.Selection)) || (o.Message != (MessageQualification{}) && !o.Message.valid(o.Selection)) ||
 		(o.Selection.StopOnly && (o.Followup != (FollowupQualification{}) || o.Message != (MessageQualification{}))) {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Client{selection: o.Selection, followup: o.Followup, interrupt: o.Interrupt, message: o.Message, measured: o.Measured, boundary: o.Boundary, now: o.Now, recheck: o.Recheck, dispatchRecheck: o.RecheckDispatch, gate: make(chan struct{}, 1), used: make(map[string][32]byte), closeDone: make(chan struct{}), lifetime: ctx, cancel: cancel}, nil
@@ -60,7 +61,7 @@ func New(o Options) (*Client, error) {
 func (c *Client) enter(parent context.Context) (context.Context, func(), error) {
 	duration := min(callBudget, c.selection.ExpiresAt.Sub(c.now()))
 	if duration <= 0 {
-		return nil, nil, task.ErrUnavailable
+		return nil, nil, domain.ErrUnavailable
 	}
 	ctx, cancel := context.WithTimeout(parent, duration)
 	stop := context.AfterFunc(c.lifetime, cancel)
@@ -70,24 +71,24 @@ func (c *Client) enter(parent context.Context) (context.Context, func(), error) 
 		if ctx.Err() != nil || c.closed.Load() {
 			<-c.gate
 			finish()
-			return nil, nil, task.ErrUnavailable
+			return nil, nil, domain.ErrUnavailable
 		}
 		return ctx, func() { <-c.gate; finish() }, nil
 	case <-ctx.Done():
 		finish()
-		return nil, nil, task.ErrUnavailable
+		return nil, nil, domain.ErrUnavailable
 	}
 }
 func (c *Client) guard(ctx context.Context) error {
 	now := c.now()
 	if ctx.Err() != nil || c.closed.Load() || now.Before(c.selection.GrantedAt) || !now.Before(c.selection.ExpiresAt) {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	if err := c.recheck(ctx, c.selection.Binding); err != nil {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if ctx.Err() != nil || c.closed.Load() || !c.now().Before(c.selection.ExpiresAt) {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return nil
 }
@@ -96,7 +97,7 @@ func (c *Client) verify(ctx context.Context) error {
 		return err
 	}
 	if err := c.boundary.Verify(ctx, c.selection); err != nil {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return c.guard(ctx)
 }
@@ -104,18 +105,18 @@ func (c *Client) ensure(ctx context.Context) error {
 	c.mu.Lock()
 	if c.closed.Load() || ctx.Err() != nil {
 		c.mu.Unlock()
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	if conn := c.connection; conn != nil {
 		c.mu.Unlock()
 		if conn.lost.Load() {
-			return task.ErrUnknown
+			return domain.ErrUnknown
 		}
 		return nil
 	}
 	if c.attempted {
 		c.mu.Unlock()
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	c.attempted = true
 	c.launching = true
@@ -132,7 +133,7 @@ func (c *Client) ensure(ctx context.Context) error {
 	if err != nil || p == nil {
 		// A failed launch supplies no complete child/exit proof. Keep the
 		// original attempt terminal, including a child returned with an error.
-		c.launchErr = task.ErrUnknown
+		c.launchErr = domain.ErrUnknown
 	}
 	closed := c.closed.Load()
 	c.mu.Unlock()
@@ -140,17 +141,17 @@ func (c *Client) ensure(ctx context.Context) error {
 		// Close may already have returned unknown after its bounded wait. The
 		// late original still belongs to this lifetime and is cleaned once.
 		c.scheduleCleanup()
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	if err != nil || conn == nil || ctx.Err() != nil || c.closed.Load() {
 		if conn != nil {
 			conn.fail()
 		}
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	if err := conn.connect(ctx, c.selection.ExpectedCodexHome); err != nil {
 		conn.fail()
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return c.guard(ctx)
 }
@@ -195,7 +196,7 @@ func (s Selection) turnParams(thread string, d client.Dispatch) map[string]any {
 func publish(callback func(task.Reference) error, ref task.Reference) (err error) {
 	defer func() {
 		if recover() != nil {
-			err = task.ErrUnknown
+			err = domain.ErrUnknown
 		}
 	}()
 	return callback(ref)

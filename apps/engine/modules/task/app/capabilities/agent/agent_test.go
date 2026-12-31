@@ -6,19 +6,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // refusing ends a flight at its first step.
 type refusing struct{}
 
 func (refusing) Select(context.Context, codex.Expected) (codex.Probed, error) {
-	return codex.Probed{}, task.ErrUnavailable
+	return codex.Probed{}, domain.ErrUnavailable
 }
 
 func (refusing) Stopping(context.Context, codex.Expected) (codex.Probed, error) {
-	return codex.Probed{}, task.ErrUnavailable
+	return codex.Probed{}, domain.ErrUnavailable
 }
 
 // Close waits only for the flight it finds in a slot, so one that has left its

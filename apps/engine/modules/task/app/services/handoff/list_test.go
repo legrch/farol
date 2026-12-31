@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -38,7 +39,7 @@ func TestListPagesInOrder(t *testing.T) {
 		t.Fatal(seen)
 	}
 	for _, limit := range []int{-1, 51} {
-		if _, err := e.call(handofffixture.Allowed).List(context.Background(), ListQuery{Limit: limit}); !errors.Is(err, task.ErrInvalid) {
+		if _, err := e.call(handofffixture.Allowed).List(context.Background(), ListQuery{Limit: limit}); !errors.Is(err, domain.ErrInvalid) {
 			t.Fatal(limit, err)
 		}
 	}
@@ -77,13 +78,13 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 				_, next := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(asked, "op", "next")))
 				_, stop := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(asked, "op", "stop"))
 				for _, err := range []error{status, result, message, next, stop} {
-					if err != task.ErrNotFound {
+					if err != domain.ErrNotFound {
 						t.Fatal(asked, "told apart", err)
 					}
 				}
 			}
 			for _, asked := range []string{"op", "never"} {
-				if _, err := e.call(handofffixture.Allowed).Operation(context.Background(), OperationQuery{OperationID: asked}); err != task.ErrNotFound {
+				if _, err := e.call(handofffixture.Allowed).Operation(context.Background(), OperationQuery{OperationID: asked}); err != domain.ErrNotFound {
 					t.Fatal(asked, err)
 				}
 			}
@@ -96,7 +97,7 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 	e := start(t)
 	e.created("op")
 	e.Grant.Origin.ProfileID = "other"
-	if _, err := e.call(handofffixture.Allowed).List(context.Background(), ListQuery{}); err != task.ErrUnavailable {
+	if _, err := e.call(handofffixture.Allowed).List(context.Background(), ListQuery{}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -114,13 +115,13 @@ func TestARenumberedVolumeKeepsItsTasks(t *testing.T) {
 	if again := e.created("op"); again != id || e.Codex.Sent() != 1 {
 		t.Fatal("a repeat did not answer")
 	}
-	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); err != task.ErrBusy || e.Codex.Sent() != 1 {
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); err != domain.ErrBusy || e.Codex.Sent() != 1 {
 		t.Fatal("the reboot freed the folder of a running task", err)
 	}
 	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) {
 		t.Fatal(s)
 	}
-	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != task.ErrState || e.Codex.Sent() != 1 {
+	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != domain.ErrState || e.Codex.Sent() != 1 {
 		t.Fatal("changed under another binding than it was started with", err)
 	}
 	e.Codex.End("op", task.Completed, "done")
@@ -222,7 +223,7 @@ func TestEachRowIsReadUnderItsOwnBinding(t *testing.T) {
 	if ids := listedIDs(t, e); len(ids) != 2 || w.Journals != 2 {
 		t.Fatal(ids, w.Journals)
 	}
-	for _, refusal := range []error{task.ErrAgentWorkspace, task.ErrIdentity} {
+	for _, refusal := range []error{domain.ErrAgentWorkspace, domain.ErrIdentity} {
 		w.Refused["/fixture/project"] = refusal
 		if ids := listedIDs(t, e); len(ids) != 1 || ids[0] != second {
 			t.Fatal(ids)
@@ -230,7 +231,7 @@ func TestEachRowIsReadUnderItsOwnBinding(t *testing.T) {
 		_, status := call.Status(ctx, StatusQuery{TaskID: first})
 		_, result := call.Result(ctx, ResultQuery{TaskID: first, DispatchID: "op"})
 		_, operation := call.Operation(ctx, OperationQuery{OperationID: "op"})
-		if status != task.ErrNotFound || result != task.ErrNotFound || operation != task.ErrNotFound {
+		if status != domain.ErrNotFound || result != domain.ErrNotFound || operation != domain.ErrNotFound {
 			t.Fatal(status, result, operation)
 		}
 		if out, err := call.Result(ctx, ResultQuery{TaskID: second, DispatchID: "second"}); err != nil || out.Text != "done" {
@@ -238,11 +239,11 @@ func TestEachRowIsReadUnderItsOwnBinding(t *testing.T) {
 		}
 	}
 	// A publication that cannot be asked is no refusal of one row.
-	w.Refused["/fixture/project"] = task.ErrFullAccess
-	if _, err := call.List(ctx, ListQuery{}); err != task.ErrUnavailable {
+	w.Refused["/fixture/project"] = domain.ErrFullAccess
+	if _, err := call.List(ctx, ListQuery{}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
-	if _, err := call.Status(ctx, StatusQuery{TaskID: first}); err != task.ErrUnavailable {
+	if _, err := call.Status(ctx, StatusQuery{TaskID: first}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -259,7 +260,7 @@ func TestAListAsksOnceForEachBindingAndKeepsTheRowsBesideAGoneFolder(t *testing.
 	}
 	e, _, second := elsewhere(t, true)
 	w = e.Ways()
-	w.Gone["/fixture/project"] = task.ErrIdentity
+	w.Gone["/fixture/project"] = domain.ErrIdentity
 	if ids := listedIDs(t, e); len(ids) != 1 || ids[0] != second {
 		t.Fatal(ids)
 	}
@@ -293,7 +294,7 @@ func TestARowThatIsNotOursIsNeverAskedAbout(t *testing.T) {
 		change(&row.Task)
 		e.Records.ProfileJournal = stubbed{e.Records.ProfileJournal, *row}
 		_, status := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: id})
-		if rows := e.rows(); len(rows) != 0 || status != task.ErrNotFound || w.Journals != 0 || w.Looks() != 0 {
+		if rows := e.rows(); len(rows) != 0 || status != domain.ErrNotFound || w.Journals != 0 || w.Looks() != 0 {
 			t.Fatal(name, rows, status, w.Journals)
 		}
 	}
@@ -304,7 +305,7 @@ func TestAFolderWithdrawnDuringAReadWithholdsTheAnswer(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	w := e.Ways()
-	e.Codex.Seen = func() { w.Gone["/fixture/project"] = task.ErrIdentity }
+	e.Codex.Seen = func() { w.Gone["/fixture/project"] = domain.ErrIdentity }
 	if out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: id}); out != nil || err == nil {
 		t.Fatal(out, err)
 	}
@@ -318,14 +319,14 @@ func (fencedJournal) Fenced() bool { return true }
 func (j fencedJournal) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
 	found, err := j.ProfileJournal.Read(ctx, id)
 	if found == nil && err == nil {
-		err = task.ErrUnknown
+		err = domain.ErrUnknown
 	}
 	return found, err
 }
 func (j fencedJournal) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
 	found, err := j.ProfileJournal.Lookup(ctx, id)
 	if found == nil && err == nil {
-		err = task.ErrUnknown
+		err = domain.ErrUnknown
 	}
 	return found, err
 }
@@ -361,10 +362,10 @@ func TestARowRefusedForItselfAnswersAsOneThatNeverWas(t *testing.T) {
 		w := e.Ways()
 		journal := e.Records.ProfileJournal
 		for _, fenced := range []bool{false, true} {
-			want := task.ErrNotFound
+			want := domain.ErrNotFound
 			e.Records.ProfileJournal = journal
 			if fenced {
-				want, e.Records.ProfileJournal = task.ErrUnknown, fencedJournal{journal}
+				want, e.Records.ProfileJournal = domain.ErrUnknown, fencedJournal{journal}
 			}
 			told := func(when, taskID, operationID string) {
 				t.Helper()
@@ -376,7 +377,7 @@ func TestARowRefusedForItselfAnswersAsOneThatNeverWas(t *testing.T) {
 			}
 			e.Project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }
 			told("never was", never, "never")
-			for _, refusal := range []error{task.ErrIdentity, task.ErrAgentProject, task.ErrAgentWorkspace} {
+			for _, refusal := range []error{domain.ErrIdentity, domain.ErrAgentProject, domain.ErrAgentWorkspace} {
 				w.Gone["/fixture/project"] = refusal
 				told("folder check "+refusal.Error(), out.TaskID, "op")
 				delete(w.Gone, "/fixture/project")
@@ -416,8 +417,8 @@ func TestARowRefusedForItselfAnswersAsOneThatNeverWas(t *testing.T) {
 				t.Error(state, fenced, "authorised", err)
 			}
 			// A publication that cannot be asked is not an ID that never was.
-			w.Refused["/fixture/project"] = task.ErrUnavailable
-			if _, err := e.call(handofffixture.Allowed).Status(t.Context(), StatusQuery{TaskID: out.TaskID}); err != task.ErrUnavailable {
+			w.Refused["/fixture/project"] = domain.ErrUnavailable
+			if _, err := e.call(handofffixture.Allowed).Status(t.Context(), StatusQuery{TaskID: out.TaskID}); err != domain.ErrUnavailable {
 				t.Error(state, fenced, "unavailable", err)
 			}
 			delete(w.Refused, "/fixture/project")
@@ -428,7 +429,7 @@ func TestARowRefusedForItselfAnswersAsOneThatNeverWas(t *testing.T) {
 // Every grant whose rows a list speaks of is asked again at its end, also that of
 // the row which only says that there is a next page.
 func TestAListAsksAgainForTheRowThatSetsNext(t *testing.T) {
-	for _, refusal := range []error{task.ErrIdentity, task.ErrAgentWorkspace} {
+	for _, refusal := range []error{domain.ErrIdentity, domain.ErrAgentWorkspace} {
 		e, first, second := elsewhere(t, true)
 		e.Ways()
 		next := map[string]string{first: "/fixture/project", second: "/fixture/other"}[max(first, second)]
@@ -441,7 +442,7 @@ func TestAListAsksAgainForTheRowThatSetsNext(t *testing.T) {
 			}
 			return true, nil
 		}
-		if out, err := e.call(handofffixture.Allowed).List(t.Context(), ListQuery{Limit: 1}); out != nil || err != task.ErrUnavailable {
+		if out, err := e.call(handofffixture.Allowed).List(t.Context(), ListQuery{Limit: 1}); out != nil || err != domain.ErrUnavailable {
 			t.Fatal(refusal, out, err)
 		}
 	}
@@ -453,7 +454,7 @@ func TestAReadingGrantOfAnotherLifetimeTellsNothing(t *testing.T) {
 	id := e.created("op")
 	e.Ways()
 	e.Grant.Origin = codex.ProfileOrigin{ProfileID: "other", BackendGeneration: "generation", OwnerID: "owner"}
-	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: id}); err != task.ErrUnavailable {
+	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: id}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -465,14 +466,14 @@ func TestAFolderTheParticipantMayNotReadHidesItsRowsAlone(t *testing.T) {
 	e.Ways()
 	e.Project = func(_ context.Context, project publication.AgentProject) (bool, error) {
 		if project.Root == "/fixture/other" {
-			return false, task.ErrAgentWorkspace
+			return false, domain.ErrAgentWorkspace
 		}
 		return true, nil
 	}
 	if ids := listedIDs(t, e); len(ids) != 1 || ids[0] != first {
 		t.Fatal(ids)
 	}
-	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: second}); err != task.ErrNotFound {
+	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: second}); err != domain.ErrNotFound {
 		t.Fatal(err)
 	}
 }

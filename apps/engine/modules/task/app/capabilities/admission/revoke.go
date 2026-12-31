@@ -3,6 +3,7 @@ package admission
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -18,10 +19,10 @@ func (r *Route) Revoke(ctx context.Context) error {
 		return err
 	}
 	if before == nil {
-		return task.ErrNotFound
+		return domain.ErrNotFound
 	}
 	if before.Task.Admission.Binding != r.binding {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if before.Task.Admission.State == task.AdmissionRevoked {
 		version, err := r.begin(false, true, false)

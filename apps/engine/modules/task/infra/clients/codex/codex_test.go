@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -56,26 +57,26 @@ func (p *pipeProcess) Close() error {
 }
 func (p *pipeProcess) Wait(ctx context.Context) error {
 	if p.fixture.waitUnknown {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	select {
 	case <-p.done:
 		return nil
 	case <-ctx.Done():
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 }
 func (f *pipeFixture) Verify(ctx context.Context, s Selection) error {
 	f.checks.Add(1)
 	if !f.valid.Load() || s != f.selection || ctx.Err() != nil {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }
 func (f *pipeFixture) Launch(ctx context.Context, s Selection) (Process, error) {
 	f.launches.Add(1)
 	if f.launchError {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	c, server := net.Pipe()
 	p := &pipeProcess{Conn: c, fixture: f, done: make(chan struct{})}

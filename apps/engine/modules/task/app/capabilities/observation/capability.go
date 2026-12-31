@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -27,7 +28,7 @@ type Capability struct{ d Deps }
 
 func New(d Deps) (*Capability, error) {
 	if d.Origin == (codex.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Grants == nil || d.Clock == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return &Capability{d: d}, nil
 }
@@ -43,7 +44,7 @@ func (c *Capability) visible(grant *capability.HandoffGrant, binding task.Bindin
 func look(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, at task.Reference) (client.Observation, error) {
 	seen, err := turn.Observe(ctx, binding, at)
 	if err == nil && (seen.Reference != at || seen.Lifecycle != task.Running && !seen.Lifecycle.Terminal()) {
-		err = task.ErrIdentity
+		err = domain.ErrIdentity
 	}
 	return seen, err
 }

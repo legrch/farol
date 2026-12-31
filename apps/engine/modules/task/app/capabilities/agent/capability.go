@@ -9,9 +9,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Deps are a Capability's ports and names. WithTimeout is the context
@@ -54,7 +54,7 @@ func (g gate) unlock() {
 func New(lifetime context.Context, d Deps) (*Capability, error) {
 	if lifetime == nil || d.Publication == nil || d.Hosts == nil || d.Daemon == nil || d.Connections == nil || d.Folders == nil ||
 		d.Models == nil || d.ProfileID == "" || d.HostID == "" || d.Home == "" || d.WithTimeout == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	life, end := context.WithCancel(lifetime)
 	return &Capability{d: d, life: life, end: end, mu: make(gate, 1)}, nil
@@ -74,7 +74,7 @@ var _ capability.AgentReach = (*Capability)(nil)
 func (c *Capability) current(ctx context.Context) (publication.AgentFacts, error) {
 	var none publication.AgentFacts
 	if c.life.Err() != nil {
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	facts, err := c.d.Publication.Facts(ctx)
 	if err != nil {
@@ -83,12 +83,12 @@ func (c *Capability) current(ctx context.Context) (publication.AgentFacts, error
 	switch facts.Refusal() {
 	case "":
 		return facts, nil
-	case task.ErrFullAccess.Error():
-		return none, task.ErrFullAccess
-	case task.ErrAgentWorkspace.Error():
-		return none, task.ErrAgentWorkspace
+	case domain.ErrFullAccess.Error():
+		return none, domain.ErrFullAccess
+	case domain.ErrAgentWorkspace.Error():
+		return none, domain.ErrAgentWorkspace
 	}
-	return none, task.ErrUnavailable
+	return none, domain.ErrUnavailable
 }
 
 // unmoved reports facts of the same host under the same approval.
@@ -108,12 +108,12 @@ func (c *Capability) prepare(ctx context.Context, starts bool) (*Prepared, error
 	for shared == nil || shared.absent && starts {
 		// A caller that has left begins and joins nothing.
 		if ctx.Err() != nil {
-			return nil, task.ErrUnavailable
+			return nil, domain.ErrUnavailable
 		}
 		c.mu.lock()
 		if c.life.Err() != nil {
 			c.mu.unlock()
-			return nil, task.ErrUnavailable
+			return nil, domain.ErrUnavailable
 		}
 		shared = c.flight
 		if shared == nil {
@@ -133,7 +133,7 @@ func (c *Capability) prepare(ctx context.Context, starts bool) (*Prepared, error
 		}
 	}
 	if !unmoved(shared.facts, facts) {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	if shared.err != nil {
 		return nil, shared.err

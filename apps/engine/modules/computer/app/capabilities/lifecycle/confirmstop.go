@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
@@ -13,7 +14,7 @@ import (
 // unconfirmed.
 func (s *Capability) ConfirmStop(ctx context.Context, seen connector.StartRevision) error {
 	var confirming lifecycle.Confirmed
-	err := error(lifecycle.ErrStop)
+	err := error(domain.ErrLifecycleStop)
 	if seen.Lifetime == s.id {
 		s.with(func(state *lifecycle.State) { confirming, err = state.Confirming(seen.Stop) })
 	}
@@ -23,7 +24,7 @@ func (s *Capability) ConfirmStop(ctx context.Context, seen connector.StartRevisi
 	current := func() (changed error) {
 		s.with(func(state *lifecycle.State) {
 			if state.Observed() != confirming {
-				changed = lifecycle.ErrStop
+				changed = domain.ErrLifecycleStop
 			}
 		})
 		return changed

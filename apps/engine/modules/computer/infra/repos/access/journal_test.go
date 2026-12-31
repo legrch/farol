@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"golang.org/x/sys/unix"
@@ -181,7 +182,7 @@ func TestStoredJournalKeepsItsRestrictionThroughAStart(t *testing.T) {
 					if err := s.WithOwnerApproval(ctx, func(Status, *authority.Approval) error { t.Fatal("exposed"); return nil }); err == nil {
 						t.Fatal("protected read under a restriction")
 					}
-					if _, first, err := s.BeginStop(ctx, stopStoreRequest(f, 1)); !errors.Is(err, journal.ErrStopPending) || first {
+					if _, first, err := s.BeginStop(ctx, stopStoreRequest(f, 1)); !errors.Is(err, domain.ErrStopPending) || first {
 						t.Fatal("Stop admitted under a restriction", err)
 					}
 				}

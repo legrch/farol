@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -163,20 +164,20 @@ func (c *Capability) admit(kind operation.Kind, workspace, shown string, facts t
 	// While files are being copied no other preview is made.
 	if c.preparing() {
 		if attachment {
-			return task.ErrAttachmentPending
+			return domain.ErrAttachmentPending
 		}
-		return task.ErrReadPending
+		return domain.ErrReadPending
 	}
 	// A copy that is still out after its preparation was answered takes in no
 	// other one.
 	if attachment && (c.broken || c.pending != nil) {
-		return task.ErrStaging
+		return domain.ErrAttachmentStaging
 	}
 	if held := c.standing(shown); held != nil && held.Kind != kind {
 		if attachment {
-			return task.ErrAttachmentPending
+			return domain.ErrAttachmentPending
 		}
-		return task.ErrReadPending
+		return domain.ErrReadPending
 	}
 	return task.Admit(kind, workspace, facts)
 }
@@ -185,20 +186,20 @@ func (c *Capability) admit(kind operation.Kind, workspace, shown string, facts t
 // gate is held.
 func (c *Capability) verdict(ctx context.Context, kind operation.Kind, id string, facts task.Facts) task.Verdict {
 	if kind == operation.Attachment && c.preparing() && c.pending.id == id {
-		return task.Refused(task.ErrAttachmentPending, false)
+		return task.Refused(domain.ErrAttachmentPending, false)
 	}
 	if c.held == nil || c.held.ID() != id || c.held.Kind != kind {
 		if kind == operation.Attachment {
-			return task.Refused(task.ErrAttachmentAbsent, true)
+			return task.Refused(domain.ErrAttachmentAbsent, true)
 		}
-		return task.Refused(task.ErrReadAbsent, true)
+		return task.Refused(domain.ErrReadAbsent, true)
 	}
 	verdict := c.held.Current(facts, c.parts.Clock.Now())
 	if verdict.Code != "" || kind != operation.Attachment {
 		return verdict
 	}
 	if err := c.parts.Files.Verify(ctx, c.held.Files()); err != nil {
-		why := task.ErrStaging
+		why := domain.ErrAttachmentStaging
 		var own *failure.Error
 		if errors.As(err, &own) {
 			why = own

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
@@ -54,7 +55,7 @@ func TestFilesystemNativeRetainedRoundtripAndExclusiveLease(t *testing.T) {
 	j := filesystemNativeOpen(t, root)
 	filesystemLaunch(t, j, task.Codex)
 	final := filesystemComplete(t, j)
-	if other, err := OpenFilesystem(root); other != nil || !errors.Is(err, task.ErrUnavailable) {
+	if other, err := OpenFilesystem(root); other != nil || !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatalf("second lease: %+v %v", other, err)
 	}
 	if err := j.Close(); err != nil {
@@ -100,11 +101,11 @@ func TestFilesystemNativePartialArtifactsFenceWritesKeepCanonicalResult(t *testi
 			if err != nil || op.Receipt.Result != "retained first result" {
 				t.Fatalf("retained result: %+v %v", op, err)
 			}
-			if _, err := readonly.Lookup(filesystemCtx, "missing"); !errors.Is(err, task.ErrUnknown) {
+			if _, err := readonly.Lookup(filesystemCtx, "missing"); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			before, _ := readonly.Read(filesystemCtx, "task")
-			if err := readonly.Invalidate(filesystemCtx, *before); !errors.Is(err, task.ErrUnknown) {
+			if err := readonly.Invalidate(filesystemCtx, *before); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			if data, err := os.ReadFile(path); err != nil || string(data) != "partial fixture" {
@@ -124,7 +125,7 @@ func TestFilesystemNativeMissingCanonicalCannotReset(t *testing.T) {
 	if err := os.Remove(image); err != nil {
 		t.Fatal(err)
 	}
-	if other, err := OpenFilesystem(root); other != nil || !errors.Is(err, task.ErrUnknown) {
+	if other, err := OpenFilesystem(root); other != nil || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatalf("missing canonical reset: %+v %v", other, err)
 	}
 	if _, err := os.Lstat(image); !errors.Is(err, os.ErrNotExist) {

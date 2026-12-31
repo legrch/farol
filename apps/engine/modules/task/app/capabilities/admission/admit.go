@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -23,14 +24,14 @@ func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, 
 	o.write.lock()
 	defer o.write.unlock()
 	if intent.TaskID != o.taskID || intent.Admission != r.binding || prepared.ID != o.taskID || prepared.Admission.Binding != r.binding {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	if op, err := r.operation(ctx, intent.OperationID); err != nil {
 		return nil, err
 	} else if op != nil {
 		// An existing intent is a read receipt, never an activation/retry.
 		if op.Intent != intent {
-			return nil, task.ErrConflict
+			return nil, domain.ErrConflict
 		}
 		snap, err := r.Read(ctx, o.taskID)
 		if err != nil {
@@ -38,7 +39,7 @@ func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, 
 		}
 		if snap == nil {
 			r.Fence()
-			return nil, task.ErrUnknown
+			return nil, domain.ErrUnknown
 		}
 		return &repo.Admission{Operation: *op, Snapshot: *snap}, nil
 	}
@@ -49,30 +50,30 @@ func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, 
 	launch := intent.Action == task.Create || intent.Action == task.Continue || intent.Action == task.Resume
 	if launch {
 		if prepared.Admission.State != task.AdmissionActive {
-			return nil, task.ErrState
+			return nil, domain.ErrState
 		}
 		if intent.Action == task.Create {
 			if before != nil {
-				return nil, task.ErrConflict
+				return nil, domain.ErrConflict
 			}
 		} else if before == nil || !before.Task.CanAdvance(r.binding, before.Pending) {
-			return nil, task.ErrState
+			return nil, domain.ErrState
 		}
 	} else if before == nil || before.Task.Admission.Binding != r.binding {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	version, err := r.begin(launch, intent.Action == task.Cancel, intent.Action == task.Message)
 	if err != nil {
 		return nil, err
 	}
 	admitted, err := store(ctx, intent, revision, prepared)
-	if intent.Action == task.Message && errors.Is(err, task.ErrFull) {
+	if intent.Action == task.Message && errors.Is(err, domain.ErrFull) {
 		// Refused before the write, so the turn is as it was. The gate opens again
 		// only where begin found it open, and not once anything else closed it.
 		r.published(version, task.AdmissionActive, false)
 		return nil, err
 	}
-	if launch && errors.Is(err, task.ErrBusy) {
+	if launch && errors.Is(err, domain.ErrBusy) {
 		// Refused before the write too: the turn never began, and may once the folder
 		// is free.
 		was := task.AdmissionBinding{}
@@ -91,7 +92,7 @@ func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, 
 		(admitted.Snapshot.Task != prepared || admitted.Snapshot.Pending != intent.OperationID ||
 			admitted.Snapshot.Revision <= revision || admitted.Operation.Settled)) {
 		r.Fence()
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	// A cancellation is claimed even when its route was fenced or revoked during
 	// this write, as Sendable sends it over such a route: withheld here, it would
@@ -99,7 +100,7 @@ func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, 
 	// claimed too: Sendable refuses it over this route, and its service then settles it
 	// as not sent, where the pending intent of a Chat keeps its fence.
 	if admitted.Claimed && !r.published(version, prepared.Admission.State, launch) && intent.Action != task.Cancel && intent.Parent != (task.Parent{}) {
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	return admitted, nil
 }

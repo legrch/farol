@@ -1,6 +1,10 @@
 package fence
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+)
 
 // Entry is what one record file turned out to be.
 type Entry uint8
@@ -19,7 +23,7 @@ const (
 // Otherwise the first record that is still there answers.
 func Admit(entries []string, read func(string) Entry) error {
 	if slices.ContainsFunc(entries, Marked) {
-		return ErrUnread
+		return domain.ErrFenceUnread
 	}
 	for _, name := range entries {
 		if !Recorded(name) {
@@ -28,9 +32,9 @@ func Admit(entries []string, read func(string) Entry) error {
 		switch read(name) {
 		case Gone:
 		case Raised:
-			return ErrActive
+			return domain.ErrFenceActive
 		default:
-			return ErrUnread
+			return domain.ErrFenceUnread
 		}
 	}
 	return nil
@@ -53,7 +57,7 @@ func Archive(name string) (move, interrupted bool, err error) {
 	case Preserved(name):
 		return false, true, nil
 	case len(name) >= 6 && name[:6] == "shell-", len(name) >= 17 && name[:17] == "unresolved-shell-":
-		return false, false, ErrShell
+		return false, false, domain.ErrFenceShell
 	}
 	return false, false, nil
 }

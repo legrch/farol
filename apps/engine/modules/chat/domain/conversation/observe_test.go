@@ -1,6 +1,10 @@
 package conversation
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+)
 
 // at is one task brought to a lifecycle.
 func atLifecycle(t *testing.T, lifecycle Lifecycle) Registry {
@@ -31,8 +35,8 @@ func TestObserveMapsPageActivityToTheLifecycle(t *testing.T) {
 		}
 	}
 	r := atLifecycle(t, Idle)
-	refused(t, r, ErrMissing)(r.Observe("missing", ActivityRunning))
-	refused(t, r, ErrValue)(r.Observe("task-1", "failed"))
+	refused(t, r, domain.ErrConversationMissing)(r.Observe("missing", ActivityRunning))
+	refused(t, r, domain.ErrConversationValue)(r.Observe("task-1", "failed"))
 }
 
 func TestWindowRecordsAFailedLoadWithoutResolvingAnything(t *testing.T) {
@@ -48,7 +52,7 @@ func TestWindowRecordsAFailedLoadWithoutResolvingAnything(t *testing.T) {
 		}
 	}
 	r := atLifecycle(t, Idle)
-	refused(t, r, ErrMissing)(r.Window("missing", true))
+	refused(t, r, domain.ErrConversationMissing)(r.Window("missing", true))
 }
 
 func TestAClearedSummaryIsNotAnAbsentOne(t *testing.T) {
@@ -72,7 +76,7 @@ func TestAClearedSummaryIsNotAnAbsentOne(t *testing.T) {
 func TestContextSummaryIsStoredOnItsTask(t *testing.T) {
 	r := admit(t, Registry{}, 1)
 	context := ContextSummary{Presence: Reported, Epoch: 2, Phase: ContextRequested, Source: SourceHistory}
-	refused(t, r, ErrMissing)(r.SetContext("missing", context))
+	refused(t, r, domain.ErrConversationMissing)(r.SetContext("missing", context))
 	r = ok(t)(r.SetContext("task-1", context))
 	want := owned(1)
 	want.Context = context
@@ -82,9 +86,9 @@ func TestContextSummaryIsStoredOnItsTask(t *testing.T) {
 	if again := ok(t)(r.SetContext("task-1", context)); again.Revision() != 2 {
 		t.Fatal(again.Revision())
 	}
-	refused(t, r, ErrValue)(r.SetContext("task-1", ContextSummary{}))
+	refused(t, r, domain.ErrConversationValue)(r.SetContext("task-1", ContextSummary{}))
 	context.Epoch = 0
-	refused(t, r, ErrValue)(r.SetContext("task-1", context))
+	refused(t, r, domain.ErrConversationValue)(r.SetContext("task-1", context))
 }
 
 func TestConversationURLIsStoredWithoutARevisionStep(t *testing.T) {
@@ -100,6 +104,6 @@ func TestConversationURLIsStoredWithoutARevisionStep(t *testing.T) {
 	if cleared.Stored().Tasks[0].ConversationURL != "" || cleared.Revision() != 1 {
 		t.Fatalf("%+v", cleared.Stored().Tasks[0])
 	}
-	refused(t, r, ErrValue)(r.SetConversation("task-1", "/c/a"))
-	refused(t, r, ErrMissing)(r.SetConversation("missing", "https://chatgpt.com/c/a"))
+	refused(t, r, domain.ErrConversationValue)(r.SetConversation("task-1", "/c/a"))
+	refused(t, r, domain.ErrConversationMissing)(r.SetConversation("missing", "https://chatgpt.com/c/a"))
 }

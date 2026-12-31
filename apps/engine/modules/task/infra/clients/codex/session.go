@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"syscall"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/process"
 )
 
@@ -68,7 +68,7 @@ func (c *connection) Close() error {
 	c.closing.Do(func() {
 		_ = c.stream.Close()
 		if !c.ends() {
-			c.closeErr = task.ErrUnknown
+			c.closeErr = domain.ErrUnknown
 		}
 		_ = os.RemoveAll(c.folder)
 	})

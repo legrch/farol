@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 )
 
@@ -61,7 +61,7 @@ func TestModelsRefusesWithoutALiveOwner(t *testing.T) {
 			return policy.Models{}.ResolveTaskSourceModel(context.Background(), nil)
 		},
 	} {
-		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {
+		if got, err := call(); !errors.Is(err, domain.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {
 			t.Fatal(name, got, err)
 		}
 	}
@@ -96,7 +96,7 @@ func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
 			return policy.Models{}.ResolveTaskSourceModel(context.Background(), config)
 		},
 	} {
-		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {
+		if got, err := call(); !errors.Is(err, domain.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {
 			t.Fatal(name, got, err)
 		}
 	}
@@ -143,10 +143,10 @@ func TestAgentModelsAnswerAsEffectiveDoes(t *testing.T) {
 	if err != nil || got.Model != "marked-model" || got.ModelAlias != "default" {
 		t.Fatal(got, err)
 	}
-	if _, err := models.Effective(context.Background(), []byte("{"), runtimeModels()); !errors.Is(err, task.ErrAgentModel) {
+	if _, err := models.Effective(context.Background(), []byte("{"), runtimeModels()); !errors.Is(err, domain.ErrAgentModel) {
 		t.Fatal(err)
 	}
-	if _, err := (policy.AgentModels{}).Effective(context.Background(), nil, runtimeModels()); !errors.Is(err, task.ErrUnavailable) {
+	if _, err := (policy.AgentModels{}).Effective(context.Background(), nil, runtimeModels()); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal(err)
 	}
 }

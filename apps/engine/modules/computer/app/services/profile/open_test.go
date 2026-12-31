@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func command(claimed, host string, valid bool) OpenCommand {
@@ -51,13 +51,13 @@ func TestOpenRefusesInOrder(t *testing.T) {
 	}{
 		"a newer profile":        {fake: fake{newer: refused}, want: refused, calls: []string{"newer"}},
 		"newer before arguments": {fake: fake{newer: refused}, invalid: true, want: refused, calls: []string{"newer"}},
-		"the arguments":          {invalid: true, want: profile.Invalid, calls: []string{"newer"}},
+		"the arguments":          {invalid: true, want: domain.ErrProfileBinding, calls: []string{"newer"}},
 		"the home":               {fake: fake{home: refused}, want: refused, calls: []string{"newer", "home"}},
-		"no state directory":     {fake: fake{unread: profile.Storage}, want: profile.Storage, calls: []string{"newer", "home", "saved"}},
-		"unread settings":        {fake: fake{unread: refused}, want: profile.SettingsUnread, calls: []string{"newer", "home", "saved"}},
-		"unsafe settings":        {fake: fake{unread: settings.Unsafe}, want: settings.Unsafe, calls: []string{"newer", "home", "saved"}},
-		"another computer":       {fake: fake{recorded: "r"}, claimed: "c", want: profile.ComputerMismatch, calls: []string{"newer", "home", "saved", "recorded"}},
-		"an invalid new computer": {fake: fake{invalidNew: true}, claimed: "c", want: profile.Invalid,
+		"no state directory":     {fake: fake{unread: domain.ErrProfileStorage}, want: domain.ErrProfileStorage, calls: []string{"newer", "home", "saved"}},
+		"unread settings":        {fake: fake{unread: refused}, want: domain.ErrProfileSettings, calls: []string{"newer", "home", "saved"}},
+		"unsafe settings":        {fake: fake{unread: domain.ErrSettingsUnsafe}, want: domain.ErrSettingsUnsafe, calls: []string{"newer", "home", "saved"}},
+		"another computer":       {fake: fake{recorded: "r"}, claimed: "c", want: domain.ErrProfileComputer, calls: []string{"newer", "home", "saved", "recorded"}},
+		"an invalid new computer": {fake: fake{invalidNew: true}, claimed: "c", want: domain.ErrProfileBinding,
 			calls: []string{"newer", "home", "saved", "recorded", "valid"}},
 		"the opening": {fake: fake{recorded: "r", unopenable: refused}, want: refused, calls: []string{"newer", "home", "saved", "recorded", "open r"}},
 	} {

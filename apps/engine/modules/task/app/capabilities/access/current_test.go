@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
@@ -15,11 +15,11 @@ func TestOnlyAWholeLiveGrantOfThisLifetimeIsCurrent(t *testing.T) {
 		want   error
 	}{
 		"live":       {func(*handofffixture.Engine) {}, nil},
-		"withdrawn":  {func(e *handofffixture.Engine) { e.Published = task.ErrState }, task.ErrUnavailable},
-		"unselected": {func(e *handofffixture.Engine) { e.Grant.Selection = nil }, task.ErrUnavailable},
-		"no sight":   {func(e *handofffixture.Engine) { e.Grant.See = false }, task.ErrUnavailable},
-		"expired":    {func(e *handofffixture.Engine) { e.Grant.ExpiresAt = e.Now() }, task.ErrUnavailable},
-		"lifetime":   {func(e *handofffixture.Engine) { e.Grant.Origin.BackendGeneration = "other" }, task.ErrUnavailable},
+		"withdrawn":  {func(e *handofffixture.Engine) { e.Published = domain.ErrState }, domain.ErrUnavailable},
+		"unselected": {func(e *handofffixture.Engine) { e.Grant.Selection = nil }, domain.ErrUnavailable},
+		"no sight":   {func(e *handofffixture.Engine) { e.Grant.See = false }, domain.ErrUnavailable},
+		"expired":    {func(e *handofffixture.Engine) { e.Grant.ExpiresAt = e.Now() }, domain.ErrUnavailable},
+		"lifetime":   {func(e *handofffixture.Engine) { e.Grant.Origin.BackendGeneration = "other" }, domain.ErrUnavailable},
 	} {
 		e := handofffixture.Start(t)
 		c.change(e)

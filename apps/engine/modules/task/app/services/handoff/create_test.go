@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -43,7 +44,7 @@ func TestCreateWithALostAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 		if s := e.status(out.TaskID); s.Row.Pending != task.Create || s.Row.Lifecycle != task.Unknown || s.Capabilities != (task.Capabilities{}) {
 			t.Fatal("an unknown outcome was settled", s)
 		}
-		if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 1 {
+		if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 1 {
 			t.Fatal("a second worker beside an unknown one", err)
 		}
 		e = e.restart()
@@ -71,7 +72,7 @@ func TestAStartThatFarolKeptBackIsRefused(t *testing.T) {
 				}
 				if asked++; asked > at && !asking {
 					asking = true
-					return task.ErrUnavailable
+					return domain.ErrUnavailable
 				}
 				return nil
 			}
@@ -129,7 +130,7 @@ func TestCreateRequiresAKnownRevision(t *testing.T) {
 	}
 	command := creating("op")
 	command.ExpectedRevision = ""
-	if result, err := call.Create(context.Background(), command); !errors.Is(err, task.ErrUnavailable) || result != nil || e.Codex.Sent() != 0 {
+	if result, err := call.Create(context.Background(), command); !errors.Is(err, domain.ErrUnavailable) || result != nil || e.Codex.Sent() != 0 {
 		t.Fatal(result, err)
 	}
 }
@@ -144,7 +145,7 @@ func TestCreateRequiresCommandsAndTheSelectedFolderAccess(t *testing.T) {
 				// An agent writes, whatever sandbox the saved route has.
 				e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
 					if q.Generation != 3 || q.WorkspaceID != "workspace" || q.Root != "/fixture/project" || q.Sandbox != publication.AgentSandbox {
-						return false, task.ErrUnavailable
+						return false, domain.ErrUnavailable
 					}
 					access := publication.AgentAccess{Allowed: true, Commands: commands, Read: true, Write: writable}
 					return access.Covers(q.Sandbox), nil
@@ -161,7 +162,7 @@ func TestCreateRequiresCommandsAndTheSelectedFolderAccess(t *testing.T) {
 					if err != nil || out == nil || out.Receipt.State != task.Known || len(e.Codex.Order) != 1 {
 						t.Fatal(commands, writable, sandbox, out, err)
 					}
-				} else if err != task.ErrUnsupported || out != nil || e.Codex.Sent() != 0 {
+				} else if err != domain.ErrUnsupported || out != nil || e.Codex.Sent() != 0 {
 					t.Fatal(commands, writable, sandbox, out, err)
 				}
 			}
@@ -194,13 +195,13 @@ func TestUnstartedCreateAfterGrantChange(t *testing.T) {
 			}
 			busy := creating("busy")
 			busy.ProjectID = handofffixture.ProjectID(e.Grant.Selection.Binding())
-			if _, err := e.call(handofffixture.Allowed).Create(ctx, busy); !errors.Is(err, task.ErrBusy) {
+			if _, err := e.call(handofffixture.Allowed).Create(ctx, busy); !errors.Is(err, domain.ErrBusy) {
 				t.Fatal("settled a claimed operation", err)
 			}
 			release()
 			switch path {
 			case "collect":
-				e.Published = task.ErrUnavailable
+				e.Published = domain.ErrUnavailable
 				if unfinished(t, e) {
 					t.Fatal("kept polling an unstarted create")
 				}
@@ -237,7 +238,7 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 	e.Grant.Selection = chosen
 	second := creating("second")
 	second.ProjectID = handofffixture.ProjectID(chosen.Bound)
-	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), second); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 1 || len(e.rows()) != 0 {
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), second); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 1 || len(e.rows()) != 0 {
 		t.Fatal(err)
 	}
 }
@@ -294,7 +295,7 @@ func TestCollectAfterCallerLeaves(t *testing.T) {
 			}
 			cmd := creating("op")
 			cmd.DeadlineMillis = deadline()
-			if out, err := c.Create(ctx, cmd); out != nil || !errors.Is(err, task.ErrUnknown) {
+			if out, err := c.Create(ctx, cmd); out != nil || !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(out, err)
 			}
 			e.Codex.End("op", task.Completed, "saved")

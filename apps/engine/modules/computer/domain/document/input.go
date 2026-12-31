@@ -3,6 +3,7 @@ package document
 import (
 	"math"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -17,13 +18,13 @@ func Input(kind string, value any) (*Object, error) {
 	if !listed {
 		object, ok := value.(*Object)
 		if !ok {
-			return nil, ErrShape
+			return nil, domain.ErrDocumentShape
 		}
 		return object, nil
 	}
 	out, _, ok := shape(value, true)
 	if !ok {
-		return nil, ErrShape
+		return nil, domain.ErrDocumentShape
 	}
 	return out.(*Object), nil
 }
@@ -86,11 +87,11 @@ var checkedHost = strict(hostSource, field{"executablePath", absolute}, field{"e
 func Host(value any) (*Object, error) {
 	out, _, ok := checkedHost(value, true)
 	if !ok {
-		return nil, ErrShape
+		return nil, domain.ErrDocumentShape
 	}
 	read := out.(*Object)
 	if Halved(Compact(read)) {
-		return nil, ErrShape
+		return nil, domain.ErrDocumentShape
 	}
 	return read, nil
 }

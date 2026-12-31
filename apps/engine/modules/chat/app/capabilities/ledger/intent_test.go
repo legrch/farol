@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -47,7 +48,7 @@ func TestAStoredIntentIsGrantedOnce(t *testing.T) {
 		// A restart finds no intent to grant: it is retained as unknown.
 		restarted, _ := d.process()
 		recovered(t, restarted)
-		if record, granted, err := restarted.Intent(background, one); record != (operation.Record{}) || granted || !errors.Is(err, operation.ErrTransition) {
+		if record, granted, err := restarted.Intent(background, one); record != (operation.Record{}) || granted || !errors.Is(err, domain.ErrOperationTransition) {
 			t.Fatal(record, granted, err)
 		}
 	}

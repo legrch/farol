@@ -3,6 +3,7 @@ package task
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -21,12 +22,12 @@ func TestAPreviewIsAdmittedInTheOrderTheOwnerIsTold(t *testing.T) {
 		attach error
 	}{
 		{"ready", func(*Facts) {}, nil, nil},
-		{"settings", func(f *Facts) { f.Settings = nil }, ErrSettings, ErrSettings},
-		{"review before account", func(f *Facts) { f.Settings.ReviewRequired, f.Settings.Account = true, "" }, ErrReview, ErrReview},
-		{"account before workspace", func(f *Facts) { f.Settings.Account, f.Settings.Verified = "", "" }, ErrAccount, ErrAccount},
-		{"unverified workspace", func(f *Facts) { f.Settings.VerifiedGeneration = "2" }, ErrWorkspace, nil},
-		{"removed workspace", func(f *Facts) { f.Settings.Workspaces = nil }, ErrWorkspace, nil},
-		{"unidentified workspace", func(f *Facts) { f.Settings.Workspaces[0].Identified = false }, ErrUnidentified, nil},
+		{"settings", func(f *Facts) { f.Settings = nil }, domain.ErrSettings, domain.ErrSettings},
+		{"review before account", func(f *Facts) { f.Settings.ReviewRequired, f.Settings.Account = true, "" }, domain.ErrTaskReview, domain.ErrTaskReview},
+		{"account before workspace", func(f *Facts) { f.Settings.Account, f.Settings.Verified = "", "" }, domain.ErrAccountUnverified, domain.ErrAccountUnverified},
+		{"unverified workspace", func(f *Facts) { f.Settings.VerifiedGeneration = "2" }, domain.ErrWorkspaceMissing, nil},
+		{"removed workspace", func(f *Facts) { f.Settings.Workspaces = nil }, domain.ErrWorkspaceMissing, nil},
+		{"unidentified workspace", func(f *Facts) { f.Settings.Workspaces[0].Identified = false }, domain.ErrWorkspaceUnidentified, nil},
 	} {
 		facts := ready()
 		row.change(&facts)

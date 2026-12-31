@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -57,7 +58,7 @@ func (s *Service) answered(ctx context.Context, one call, reader *capability.Han
 		return nil, task.Absent(one.Journal.Fenced())
 	}
 	if !op.Settled {
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	out := &ResultResult{TaskID: q.TaskID, DispatchID: q.DispatchID}
 	if op.Receipt.State == task.Rejected {
@@ -65,7 +66,7 @@ func (s *Service) answered(ctx context.Context, one call, reader *capability.Han
 	} else {
 		run, err := op.Intent.Launch(op.Receipt)
 		if err != nil {
-			return nil, task.ErrUnknown
+			return nil, domain.ErrUnknown
 		}
 		out.Lifecycle, out.Text = run.Lifecycle, run.Result
 		out.Observed = observed || run.Lifecycle.Terminal()

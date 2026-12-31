@@ -2,8 +2,7 @@
 package request
 
 import (
-	"errors"
-
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -16,29 +15,26 @@ func (asked Asked) Command(buildID string) (Change, error) {
 	option, isRule := ruled[asked.Kind]
 	edit := edits[asked.Kind]
 	if !isRule && edit == nil {
-		return Change{}, ErrInput
+		return Change{}, domain.ErrPolicyInput
 	}
 	input, err := asked.input()
 	if err != nil {
-		return Change{}, ErrInput
+		return Change{}, domain.ErrPolicyInput
 	}
 	var command Change
 	if isRule {
 		if command.Rule, err = policy.Change(asked.Kind, asked.Now, input); err != nil {
-			return Change{}, ErrInput
+			return Change{}, domain.ErrPolicyInput
 		}
 		if option != nil {
 			option(&command)
 		}
 	} else if command, err = edit(input, asked, buildID); err != nil {
-		return Change{}, ErrInput
+		return Change{}, domain.ErrPolicyInput
 	}
 	command.Kind, command.Revision = asked.Kind, asked.Revision
 	return command, nil
 }
-
-// ErrInput is an input that is no change. Nothing was asked for it.
-var ErrInput = errors.New("SETTINGS_POLICY_REQUEST_INVALID")
 
 // Asked carries the measured values, caller's time and optional revision.
 // Command checks the closed input shape before reading a document.
@@ -128,7 +124,7 @@ func (asked Asked) input() (*document.Object, error) {
 	}
 	input, err := document.Input(asked.Kind, value)
 	if err != nil || document.Halved(document.Compact(input)) {
-		return nil, ErrInput
+		return nil, domain.ErrPolicyInput
 	}
 	return input, nil
 }

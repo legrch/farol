@@ -9,6 +9,7 @@ import (
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -82,7 +83,7 @@ func TestNativeOriginalStopWithdrawalCancelledAfterCommitIsUnknown(t *testing.T)
 	err := owner.WithdrawOriginalStop(ctx, original.OperationID)
 	requireUnknownAtTheDesktop(t, err)
 	var first *authority.Failure
-	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || !errors.Is(err, journal.ErrStopUnknown) {
+	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || !errors.Is(err, domain.ErrStopUnknown) {
 		t.Fatal("missing publication code or Stop cause", err)
 	}
 	if !f.store.current.Participants[f.participant.ParticipantID].Revoked || !f.store.poisoned {

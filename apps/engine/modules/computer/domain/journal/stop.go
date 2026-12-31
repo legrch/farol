@@ -1,7 +1,6 @@
 package journal
 
 import (
-	"errors"
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
@@ -27,14 +26,6 @@ const (
 	StopRefusedBeforeDispatch   StopPhase = "refused_before_stop"
 	StopUnresolved              StopPhase = "unresolved"
 )
-
-var ErrStopRefused = errors.New("COMPUTER_STOP_PREREQUISITE_REFUSED")
-
-var ErrStopPending = errors.New("COMPUTER_STOP_PREREQUISITE_PENDING")
-
-var ErrStopCapacity = errors.New("COMPUTER_STOP_PREREQUISITE_CAPACITY")
-
-var ErrStopUnknown = errors.New("COMPUTER_STOP_PREREQUISITE_UNKNOWN")
 
 type StopEntry struct {
 	Request        StopRequest          `json:"request"`

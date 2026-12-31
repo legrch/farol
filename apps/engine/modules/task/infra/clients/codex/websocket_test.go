@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -196,10 +197,10 @@ func TestSourceOnlyWebSocketPostEffectReadFailureNeverResends(t *testing.T) {
 					t.Fatalf("read failure enabled dispatch: %+v %v", again, err)
 				}
 			}
-			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, task.ErrUnknown) {
+			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal("connection failure did not fence capability", err)
 			}
-			if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); !errors.Is(err, task.ErrUnknown) {
+			if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal("connection failure produced observation", err)
 			}
 			if f.launches.Load() != 1 || len(f.seen("thread/start")) != 1 || len(f.seen("turn/start")) != 1 || len(f.seen("thread/read")) != 0 {

@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -98,7 +99,7 @@ func apply(t *testing.T, document any, kind string, input any) (any, error) {
 
 func TestEveryChoiceRefusesAnotherShape(t *testing.T) {
 	for kind := range choices {
-		if _, err := run(facts{}, change{Kind: kind, Input: []byte(`{"more":1}`)}); !errors.Is(err, errInput) {
+		if _, err := run(facts{}, change{Kind: kind, Input: []byte(`{"more":1}`)}); !errors.Is(err, domain.ErrPolicyInput) {
 			t.Error(kind, err)
 		}
 	}

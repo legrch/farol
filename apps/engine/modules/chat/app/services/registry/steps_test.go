@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -14,9 +15,9 @@ func TestStepsJudgesOverTheCommittedTasksAndWritesNothing(t *testing.T) {
 
 	// Before an open no task is held, and the command's own facts still refuse.
 	_, err := w.s.Steps(background, query)
-	refused(t, err, conversation.ErrMissing)
+	refused(t, err, domain.ErrConversationMissing)
 	_, err = w.s.Steps(background, StepsQuery{conversation.Command{Verb: conversation.CloseTask, Task: "a", Closed: true}})
-	refused(t, err, conversation.ErrPending)
+	refused(t, err, domain.ErrOperationPending)
 	if w.disk.loads != 0 {
 		t.Fatal("a judgement touched the disk")
 	}

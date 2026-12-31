@@ -3,7 +3,7 @@ package read
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // DiscardCommand gives one preview up before its Send.
@@ -23,7 +23,7 @@ func (s *Service) Discard(ctx context.Context, cmd DiscardCommand) (*DiscardResu
 	defer func() { s.parts.Previews.Release(held) }()
 	if held != nil && held.ID == cmd.ID {
 		if held.Given {
-			return nil, read.ErrRefused
+			return nil, domain.ErrConversationRefused
 		}
 		if err := s.discard(ctx, held); err != nil {
 			return nil, err

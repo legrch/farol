@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -18,16 +19,16 @@ import (
 func (c *Capability) Reach(ctx context.Context, binding task.Binding) (publication.Candidate, error) {
 	var none publication.Candidate
 	if !binding.Valid() || binding.Provider != task.Codex || binding.ProfileID != c.d.ProfileID || binding.HostID != c.d.HostID {
-		return none, task.ErrIdentity
+		return none, domain.ErrIdentity
 	}
 	// A caller that has left begins and joins nothing.
 	if ctx.Err() != nil {
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	c.mu.lock()
 	if c.life.Err() != nil {
 		c.mu.unlock()
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	shared := c.reaching
 	if shared == nil {
@@ -39,7 +40,7 @@ func (c *Capability) Reach(ctx context.Context, binding task.Binding) (publicati
 	select {
 	case <-shared.done:
 	case <-ctx.Done():
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	if shared.err != nil {
 		return none, shared.err

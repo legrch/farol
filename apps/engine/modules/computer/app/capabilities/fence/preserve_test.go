@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
@@ -34,10 +35,10 @@ func TestAFreshStartReclaimsAnEmptyMutationDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	leave()
-	if err := raise(s, "1", "t"); !errors.Is(err, fence.ErrHeld) {
+	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrFenceHeld) {
 		t.Fatal(err)
 	}
-	if err := archive(); !errors.Is(err, fence.ErrBusy) {
+	if err := archive(); !errors.Is(err, domain.ErrFenceBusy) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(left); err != nil {
@@ -65,7 +66,7 @@ func TestAFreshStartReclaimsAnEmptyMutationDirectory(t *testing.T) {
 	if err := archive(); err != nil {
 		t.Fatal(err)
 	}
-	if err := raise(s, "2", "t"); !errors.Is(err, fence.ErrHeld) {
+	if err := raise(s, "2", "t"); !errors.Is(err, domain.ErrFenceHeld) {
 		t.Fatal(err)
 	}
 }
@@ -85,7 +86,7 @@ func TestTheBorrowedHistoryIsTheArchive(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(directory, "shell-old"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if interrupted, err := s.Preserve(ctx); interrupted || !errors.Is(err, fence.ErrShell) {
+	if interrupted, err := s.Preserve(ctx); interrupted || !errors.Is(err, domain.ErrFenceShell) {
 		t.Fatal(interrupted, err)
 	}
 }

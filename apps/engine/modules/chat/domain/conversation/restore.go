@@ -1,6 +1,9 @@
 package conversation
 
-import "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+import (
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+)
 
 // Restore takes the stored state into an empty registry, or refuses all of it.
 // A running turn without a matching cancellation has an unknown outcome, and
@@ -8,21 +11,21 @@ import "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 // revision step. The order is the file's.
 func (r Registry) Restore(stored Stored, results ...turn.Cancellation) (Registry, error) {
 	if r.revision != 0 || len(r.entries) != 0 {
-		return r, errOccupied
+		return r, domain.ErrOccupied
 	}
 	if stored.Revision > maxInteger {
-		return r, ErrRevision
+		return r, domain.ErrRevision
 	}
 	if len(stored.Tasks) > Capacity {
-		return r, ErrCapacity
+		return r, domain.ErrCapacity
 	}
 	pending := make(map[string]turn.Cancellation)
 	for _, result := range results {
 		if !result.Valid() {
-			return r, ErrValue
+			return r, domain.ErrConversationValue
 		}
 		if _, duplicate := pending[result.TaskID]; duplicate {
-			return r, ErrDuplicate
+			return r, domain.ErrDuplicate
 		}
 		pending[result.TaskID] = result
 	}
@@ -34,7 +37,7 @@ func (r Registry) Restore(stored Stored, results ...turn.Cancellation) (Registry
 			return r, err
 		}
 		if taken(next.entries, task) {
-			return r, ErrDuplicate
+			return r, domain.ErrDuplicate
 		}
 		// Settle only this admission, before a running turn becomes unknown.
 		// A stored unknown or cancelled outcome is already final.

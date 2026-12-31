@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -13,7 +14,7 @@ import (
 func (c *Client) NewTurn(parent context.Context, b task.Binding, known task.Reference, messageID string) (string, bool, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
-		return "", false, task.ErrUnknown
+		return "", false, domain.ErrUnknown
 	}
 	defer leave()
 	// No message witness is asked for: it is held in memory, and only a start that
@@ -23,14 +24,14 @@ func (c *Client) NewTurn(parent context.Context, b task.Binding, known task.Refe
 	// newest-first order that finds what came after it.
 	if !task.ID(messageID) || b != c.selection.Binding || known.SessionID != "" || known.InvocationID != "" || !codex.Identifier(known.ThreadID) ||
 		(known.TurnID != "" && (!codex.Identifier(known.TurnID) || !c.followup.valid(c.selection))) {
-		return "", false, task.ErrUnknown
+		return "", false, domain.ErrUnknown
 	}
 	if c.verify(ctx) != nil || c.ensure(ctx) != nil {
-		return "", false, task.ErrUnknown
+		return "", false, domain.ErrUnknown
 	}
 	epoch := c.connection.epoch.Load()
 	if readThread(ctx, c.rpc, b, known.ThreadID) != nil {
-		return "", false, task.ErrUnknown
+		return "", false, domain.ErrUnknown
 	}
 	id, err := c.onlyTurnAfter(ctx, known)
 	if err == nil && id != "" {
@@ -41,7 +42,7 @@ func (c *Client) NewTurn(parent context.Context, b task.Binding, known task.Refe
 	}
 	// The pages are not atomic with the membership checked before them.
 	if err != nil || readThread(ctx, c.rpc, b, known.ThreadID) != nil || c.current(ctx, epoch) != nil {
-		return "", false, task.ErrUnknown
+		return "", false, domain.ErrUnknown
 	}
 	return id, id != "", nil
 }
@@ -52,23 +53,23 @@ func (c *Client) NewTurn(parent context.Context, b task.Binding, known task.Refe
 func (c *Client) onlyTurnAfter(ctx context.Context, known task.Reference) (string, error) {
 	m, err := c.rpc(ctx, "thread/turns/list", map[string]any{"threadId": known.ThreadID, "cursor": nil, "limit": 2, "sortDirection": "desc", "itemsView": "notLoaded"})
 	if err != nil {
-		return "", task.ErrUnknown
+		return "", domain.ErrUnknown
 	}
 	rows, ok := array(m, "data", 2)
 	_, last, paged := next(m)
 	if !ok || !paged {
-		return "", task.ErrUnknown
+		return "", domain.ErrUnknown
 	}
 	ids, states := make([]string, len(rows)), make([]task.Lifecycle, len(rows))
 	for n, raw := range rows {
 		row, err := parse(raw)
 		if err != nil {
-			return "", task.ErrUnknown
+			return "", domain.ErrUnknown
 		}
 		id, named := str(row, "id")
 		state, recognized := turnLifecycle(row)
 		if !named || !codex.Identifier(id) || !recognized || slices.Contains(ids[:n], id) {
-			return "", task.ErrUnknown
+			return "", domain.ErrUnknown
 		}
 		ids[n], states[n] = id, state
 	}
@@ -76,7 +77,7 @@ func (c *Client) onlyTurnAfter(ctx context.Context, known task.Reference) (strin
 	if known.TurnID == "" {
 		// A page with a cursor and no turn has not read the history.
 		if len(ids) == 0 && !last {
-			return "", task.ErrUnknown
+			return "", domain.ErrUnknown
 		}
 		if len(ids) == 1 && last {
 			return ids[0], nil
@@ -86,14 +87,14 @@ func (c *Client) onlyTurnAfter(ctx context.Context, known task.Reference) (strin
 	// The known turn bounds what is newer. A thread that ends without it, or a
 	// page that had room for it and holds no such turn, was not read.
 	if !slices.Contains(ids, known.TurnID) && (last || len(ids) < 2) {
-		return "", task.ErrUnknown
+		return "", domain.ErrUnknown
 	}
 	if len(ids) != 2 || ids[1] != known.TurnID {
 		return "", nil
 	}
 	// Nothing follows a turn that still runs.
 	if !states[1].Terminal() {
-		return "", task.ErrUnknown
+		return "", domain.ErrUnknown
 	}
 	return ids[0], nil
 }
@@ -109,7 +110,7 @@ func (c *Client) opensWith(ctx context.Context, threadID, turnID, messageID stri
 	})
 	// The first user message may be beyond what was read.
 	if err != nil || !opened && !ended {
-		return false, task.ErrUnknown
+		return false, domain.ErrUnknown
 	}
 	return sent, nil
 }

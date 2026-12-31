@@ -3,13 +3,10 @@
 package config
 
 import (
-	"errors"
 	"strings"
-)
 
-var ErrMalformed = errors.New("MODEL_CONFIG_MALFORMED")
-var ErrChanged = errors.New("config changed since read")
-var ErrLink = errors.New("MODEL_CONFIG_SYMLINK")
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
 
 type Edit struct {
 	Text             string
@@ -47,7 +44,7 @@ func Rollback(text string) (Edit, error) {
 	if edit.Block && !nested {
 		outer, err = block.find(text)
 		if err != nil || outer == nil {
-			return Edit{}, ErrMalformed
+			return Edit{}, domain.ErrConfigMalformed
 		}
 		text = outer.cut(text, "")
 	}
@@ -66,7 +63,7 @@ func regions(text string) (*region, *region, error) {
 	}
 	if inner != nil && outer != nil && inner.start < outer.end && outer.start < inner.end &&
 		(inner.start <= outer.start || inner.end > outer.end) {
-		return nil, nil, ErrMalformed
+		return nil, nil, domain.ErrConfigMalformed
 	}
 	return inner, outer, nil
 }
@@ -85,7 +82,7 @@ func (m markers) find(text string) (*region, error) {
 			continue
 		}
 		if t.kind != '#' || !lineStart(text, t.start) || lineBreak(text[t.end:]) < 0 {
-			return nil, ErrMalformed
+			return nil, domain.ErrConfigMalformed
 		}
 		switch {
 		case raw == m.begin && found == nil:
@@ -94,11 +91,11 @@ func (m markers) find(text string) (*region, error) {
 			found.closing = t.start
 			found.end = t.end + lineBreak(text[t.end:])
 		default:
-			return nil, ErrMalformed
+			return nil, domain.ErrConfigMalformed
 		}
 	}
 	if found != nil && found.end == 0 {
-		return nil, ErrMalformed
+		return nil, domain.ErrConfigMalformed
 	}
 	return found, nil
 }

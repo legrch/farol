@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -132,7 +133,7 @@ func TestJoinRefusesEachBrokenFact(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			q := query()
 			change(&q)
-			if selection, err := q.join(); !errors.Is(err, task.ErrUnavailable) || selection != nil {
+			if selection, err := q.join(); !errors.Is(err, domain.ErrUnavailable) || selection != nil {
 				t.Fatal("broken fact joined", selection, err)
 			}
 		})

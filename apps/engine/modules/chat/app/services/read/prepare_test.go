@@ -6,8 +6,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
 func TestAPreviewIsAdmittedReadAndHeldInThatOrder(t *testing.T) {
@@ -19,7 +19,7 @@ func TestAPreviewIsAdmittedReadAndHeldInThatOrder(t *testing.T) {
 	w.heard("admit", "read", "hold")
 	// A second preview does not take the place of one that is shown.
 	w.shown = id
-	if _, err := w.prepare(); err != read.ErrPending {
+	if _, err := w.prepare(); err != domain.ErrPreviewPending {
 		t.Fatal(err)
 	}
 	w.heard()
@@ -33,7 +33,7 @@ func TestAPreviewThatNobodyShowsIsTakenBackBeforeTheNext(t *testing.T) {
 	w.heard("withdraw", "forget", "admit", "read", "hold")
 	// One that was taken back is not held again when the next is refused.
 	w.fail["admit"] = no
-	if _, err := w.prepare(); err != read.ErrNotAdmitted {
+	if _, err := w.prepare(); err != domain.ErrNotAdmitted {
 		t.Fatal(err)
 	}
 	w.heard("withdraw", "forget", "admit")
@@ -47,7 +47,7 @@ func TestAnAdmissionThatFailedIsNotRepeated(t *testing.T) {
 	for _, row := range []struct {
 		why  error
 		want error
-	}{{no, read.ErrNotAdmitted}, {errLost, read.ErrReview}} {
+	}{{no, domain.ErrNotAdmitted}, {errLost, domain.ErrReadReview}} {
 		w := newWorld(t)
 		w.fail["admit"] = row.why
 		if out, err := w.prepare(); out != nil || err != row.want {
@@ -72,7 +72,7 @@ func TestAPreviewThatStopsTakesItsIntentBack(t *testing.T) {
 		"unnamed hold":       {func(w *world) { w.fail["hold"] = errLost }, unheld, []string{"admit", "read", "hold", "withdraw"}},
 		"lost read":          {func(w *world) { w.fail["read"] = failure.New(failure.Unknown, "WORKSPACE_LOST") }, "WORKSPACE_LOST", []string{"admit", "read", "withdraw"}},
 		"too large":          {func(w *world) { w.file = peer.ReadFile{Text: strings.Repeat("a", read.PromptLimit)} }, "CHATGPT_PROMPT_TOO_LARGE", []string{"admit", "read", "withdraw"}},
-		"task not held":      {func(w *world) { w.fail["hold"] = task.ErrReadPending }, "CHATGPT_TASK_PREVIEW_PENDING", []string{"admit", "read", "hold", "withdraw"}},
+		"task not held":      {func(w *world) { w.fail["hold"] = domain.ErrReadPending }, "CHATGPT_TASK_PREVIEW_PENDING", []string{"admit", "read", "hold", "withdraw"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -95,11 +95,11 @@ func TestNothingIsAdmittedBesideAnIntentThatWasNotTakenBack(t *testing.T) {
 	for _, failing := range []string{"withdraw", "id"} {
 		w := newWorld(t)
 		w.fail["read"], w.fail[failing] = errLost, errLost
-		if out, err := w.prepare(); out != nil || err != read.ErrReview {
+		if out, err := w.prepare(); out != nil || err != domain.ErrReadReview {
 			t.Fatal(out, err)
 		}
 		w.said, w.fail = nil, map[string]error{"withdraw": errLost}
-		if _, err := w.prepare(); err != read.ErrReview {
+		if _, err := w.prepare(); err != domain.ErrReadReview {
 			t.Fatal(err)
 		}
 		w.heard("withdraw")

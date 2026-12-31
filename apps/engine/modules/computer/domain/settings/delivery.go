@@ -1,18 +1,14 @@
 package settings
 
 import (
-	"errors"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
-
-// Unsupported is a document the edit delivery slot cannot be read from: the
-// historical journal is never shown as an empty slot.
-var Unsupported = errors.New("settings document has no delivery slot")
 
 const goOwner = "go-owner-v2"
 
@@ -75,11 +71,11 @@ func Project(d *document.Object, scope Scope) (Slot, error) {
 		slot.Checked = d.Text("setup.computer.verified.workspaceId")
 	}
 	if !uuid.V4(scope.ProfileID) || !wireID.MatchString(scope.OwnerID) {
-		return Slot{}, Unsupported
+		return Slot{}, domain.ErrSettingsUnsupported
 	}
 	if held := d.At("computer.pendingEdit"); held != nil {
 		if held.Text("backend") != goOwner || held.Text("profileId") != scope.ProfileID {
-			return Slot{}, Unsupported
+			return Slot{}, domain.ErrSettingsUnsupported
 		}
 		slot.Pending = &Pending{
 			OperationID: held.Text("operationId"), ProfileID: held.Text("profileId"), WorkspaceID: held.Text("workspaceId"),
@@ -87,7 +83,7 @@ func Project(d *document.Object, scope Scope) (Slot, error) {
 			BeforeSHA256: held.Text("beforeSha256"), SubmittedAt: held.Text("submittedAt"),
 		}
 		if !slot.Pending.carried() {
-			return Slot{}, Unsupported
+			return Slot{}, domain.ErrSettingsUnsupported
 		}
 	}
 	return slot, nil

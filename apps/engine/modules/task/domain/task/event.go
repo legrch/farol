@@ -1,5 +1,9 @@
 package task
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
+
 // Execution metadata belongs to an existing dispatch, never a model transcript.
 const EventCapacity = 64
 const EventPageLimit = 32
@@ -103,10 +107,10 @@ func (l EventLog) Reported() (ended Lifecycle) {
 }
 func (l EventLog) Append(e ExecutionEvent, provider Provider) (EventLog, error) {
 	if e.Sequence != 0 || !e.Valid(provider) {
-		return l, ErrInvalid
+		return l, domain.ErrInvalid
 	}
 	if !l.Valid(e.RunID, e.DispatchID, provider, e.Reference) {
-		return l, ErrIdentity
+		return l, domain.ErrIdentity
 	}
 	for _, old := range l.Events {
 		if old.StreamID == e.StreamID && old.Generation == e.Generation && old.EventID == e.EventID {
@@ -115,7 +119,7 @@ func (l EventLog) Append(e ExecutionEvent, provider Provider) (EventLog, error) 
 			equal.TimestampMillis = e.TimestampMillis
 			equal.SourceSequence = e.SourceSequence
 			if equal != e {
-				return l, ErrConflict
+				return l, domain.ErrConflict
 			}
 			if e.SourceSequence > l.LastSource && e.Generation == l.Generation {
 				out := l
@@ -129,10 +133,10 @@ func (l EventLog) Append(e ExecutionEvent, provider Provider) (EventLog, error) 
 		}
 	}
 	if l.LastSequence >= 9007199254740991 {
-		return l, ErrUnavailable
+		return l, domain.ErrUnavailable
 	}
 	if l.Generation != 0 && (e.StreamID != l.StreamID || e.Generation < l.Generation || e.Generation == l.Generation && e.SourceSequence <= l.LastSource) {
-		return l, ErrState
+		return l, domain.ErrState
 	}
 	out := l
 	out.Events = append([]ExecutionEvent(nil), l.Events...)
@@ -166,7 +170,7 @@ type EventPage struct {
 
 func (l EventLog) Page(cursor EventCursor, limit int) (EventPage, error) {
 	if limit < 1 || limit > EventPageLimit {
-		return EventPage{}, ErrInvalid
+		return EventPage{}, domain.ErrInvalid
 	}
 	page := EventPage{Next: EventCursor{l.StreamID, l.Generation, cursor.Sequence}}
 	if cursor.StreamID != "" && (cursor.StreamID != l.StreamID || cursor.Generation != l.Generation) {
@@ -175,7 +179,7 @@ func (l EventLog) Page(cursor EventCursor, limit int) (EventPage, error) {
 		return page, nil
 	}
 	if cursor.Sequence > l.LastSequence || cursor.StreamID == "" && (cursor.Generation != 0 || cursor.Sequence != 0) {
-		return EventPage{}, ErrInvalid
+		return EventPage{}, domain.ErrInvalid
 	}
 	if len(l.Events) > 0 && cursor.Sequence < l.Events[0].Sequence-1 {
 		page.Gap = true

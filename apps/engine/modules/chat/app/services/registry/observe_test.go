@@ -3,6 +3,7 @@ package registry
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -44,7 +45,7 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 	turn := w.turnOf(id)
 	for _, cmd := range []ObserveCommand{{ID: id, TurnID: turn}, {ID: id, TurnID: turn, Opened: &loaded, Activity: &idle}, {ID: id, TurnID: turn, Conversation: &relative}} {
 		_, err := w.s.Observe(background, cmd)
-		refused(t, err, conversation.ErrValue)
+		refused(t, err, domain.ErrConversationValue)
 	}
 }
 

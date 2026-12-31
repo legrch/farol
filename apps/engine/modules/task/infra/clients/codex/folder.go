@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -21,7 +22,7 @@ var _ client.CodexFolders = Folders{}
 func (Folders) Measure(path string) (task.Root, error) {
 	st, n, err := metadata(path)
 	if err != nil || !st.IsDir() {
-		return task.Root{}, task.ErrIdentity
+		return task.Root{}, domain.ErrIdentity
 	}
 	return task.Root{Path: path, Device: strconv.FormatUint(uint64(n.Dev), 10), Inode: strconv.FormatUint(n.Ino, 10)}, nil
 }
@@ -34,14 +35,14 @@ func (f Folders) Shares(ctx context.Context, root task.Root) error {
 	}
 	now, err := f.Measure(root.Path)
 	if err != nil || now.Device != root.Device || now.Inode != root.Inode {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if _, err := f.Measure(root.GitCommonDirectory); err != nil {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	common, err := gitCommon(ctx, root)
 	if err != nil || common != root.GitCommonDirectory {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }
@@ -54,17 +55,17 @@ func (f Folders) Shares(ctx context.Context, root task.Root) error {
 func (f Folders) Repository(ctx context.Context, path string) (task.Root, error) {
 	root, history, err := f.ordinary(path)
 	if err != nil {
-		return task.Root{}, task.ErrAgentProject
+		return task.Root{}, domain.ErrAgentProject
 	}
 	// The reading names no commit unless the common directory is that .git.
 	if _, err := gitHead(ctx, root); err != nil {
 		if ended := ctx.Err(); ended != nil {
 			return task.Root{}, ended
 		}
-		return task.Root{}, task.ErrAgentProject
+		return task.Root{}, domain.ErrAgentProject
 	}
 	if after, kept, err := f.ordinary(path); err != nil || after != root || kept != history {
-		return task.Root{}, task.ErrAgentProject
+		return task.Root{}, domain.ErrAgentProject
 	}
 	return root, nil
 }

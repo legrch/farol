@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Close first withdraws facade authority and fences all retained Task routes,
@@ -14,7 +14,7 @@ import (
 // provider task, retries unknown cleanup or closes the outer profile owner.
 func (c *Capability) Close(ctx context.Context) error {
 	if c == nil || ctx == nil || c.closeDone == nil {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	c.d.Gate.Lock()
 	if c.d.Closed.Load() {
@@ -29,7 +29,7 @@ func (c *Capability) Close(ctx context.Context) error {
 		case <-c.closeDone:
 			return c.closed()
 		case <-ctx.Done():
-			return task.ErrUnknown
+			return domain.ErrUnknown
 		}
 	}
 	c.d.Closed.Store(true)

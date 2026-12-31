@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -24,7 +25,7 @@ func (c *Capability) Retire(ctx context.Context, join func(context.Context) bool
 		c.mu.lock()
 		c.undrained = true
 		c.mu.unlock()
-		err = errors.Join(task.ErrUnknown, err)
+		err = errors.Join(domain.ErrUnknown, err)
 	}
 	if released := c.release(); released != nil {
 		err = errors.Join(err, released)
@@ -48,7 +49,7 @@ func (c *Capability) end(ctx context.Context) error {
 		if !closed(opening) {
 			c.abandoned, c.left = true, true
 			c.mu.unlock()
-			return task.ErrUnknown
+			return domain.ErrUnknown
 		}
 		c.mu.unlock()
 	}
@@ -57,7 +58,7 @@ func (c *Capability) end(ctx context.Context) error {
 	c.mu.unlock()
 	var lost error
 	if task.Unproved(failed) {
-		lost = fmt.Errorf("%w: opening: %w", task.ErrUnknown, failed)
+		lost = fmt.Errorf("%w: opening: %w", domain.ErrUnknown, failed)
 		c.mu.lock()
 		c.left = true // What it left open was never closed.
 		c.mu.unlock()
@@ -72,7 +73,7 @@ func (c *Capability) end(ctx context.Context) error {
 		result <- lifetime.Close(ctx)
 		close(done)
 	}()
-	err := task.ErrUnknown
+	err := domain.ErrUnknown
 	if await(ctx, done) {
 		err = <-result
 	}
@@ -113,12 +114,12 @@ func (c *Capability) release() error {
 		// The clock decides too: a late finish must not pass while the
 		// deadline's notification is still on its way.
 		if deadline, bounded := ctx.Deadline(); ctx.Err() != nil || bounded && !c.now().Before(deadline) {
-			err = errors.Join(task.ErrUnknown, err)
+			err = errors.Join(domain.ErrUnknown, err)
 		}
 		result <- err
 		close(done)
 	}()
-	err := task.ErrUnknown
+	err := domain.ErrUnknown
 	if await(ctx, done) {
 		err = <-result
 	}

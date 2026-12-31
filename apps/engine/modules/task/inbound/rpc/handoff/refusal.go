@@ -5,8 +5,8 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -18,21 +18,21 @@ var failures = []struct {
 }{
 	// Another call is running the operation: never a refusal.
 	{capability.ErrHandoffHeld, "unknown"},
-	{task.ErrRevision, "refused"},
-	{task.ErrDispatch, "refused"},
-	{task.ErrInvalid, "refused"},
-	{task.ErrIdentity, "refused"},
-	{task.ErrNotFound, "refused"},
-	{task.ErrConflict, "refused"},
-	{task.ErrState, "refused"},
-	{task.ErrBusy, "refused"},
-	{task.ErrFullAccess, "refused"},
-	{task.ErrAgentWorkspace, "refused"},
-	{task.ErrProjectChanged, "refused"},
-	{task.ErrAgentProject, "unavailable"},
-	{task.ErrAgentModel, "unavailable"},
-	{task.ErrUnsupported, "unavailable"},
-	{task.ErrUnavailable, "unavailable"},
+	{domain.ErrRevision, "refused"},
+	{domain.ErrDispatch, "refused"},
+	{domain.ErrInvalid, "refused"},
+	{domain.ErrIdentity, "refused"},
+	{domain.ErrNotFound, "refused"},
+	{domain.ErrConflict, "refused"},
+	{domain.ErrState, "refused"},
+	{domain.ErrBusy, "refused"},
+	{domain.ErrFullAccess, "refused"},
+	{domain.ErrAgentWorkspace, "refused"},
+	{domain.ErrProjectChanged, "refused"},
+	{domain.ErrAgentProject, "unavailable"},
+	{domain.ErrAgentModel, "unavailable"},
+	{domain.ErrUnsupported, "unavailable"},
+	{domain.ErrUnavailable, "unavailable"},
 }
 
 // preflight are the codes of a *codex.Failure that preparing agent work gives
@@ -51,15 +51,15 @@ var preflight = []string{
 func refusal(err error) (*envelope.Outcome, error) {
 	code := func(err error) string {
 		// The wire has one name for a request that does not read.
-		if errors.Is(err, task.ErrInvalid) {
+		if errors.Is(err, domain.ErrInvalid) {
 			return "TASK_INPUT_INVALID"
 		}
 		return err.Error()
 	}
 	// Uncertainty wins over any refusal joined to it.
-	if !errors.Is(err, task.ErrUnknown) {
+	if !errors.Is(err, domain.ErrUnknown) {
 		// Only the code of a failure is told, also where it is wrapped with
-		// task.ErrUnavailable.
+		// domain.ErrUnavailable.
 		var failed *codex.Failure
 		if errors.As(err, &failed) && failed != nil && slices.Contains(preflight, failed.Code) {
 			return &envelope.Outcome{Status: "unavailable", Code: failed.Code}, nil
@@ -70,5 +70,5 @@ func refusal(err error) (*envelope.Outcome, error) {
 			}
 		}
 	}
-	return &envelope.Outcome{Status: "unknown", Code: task.ErrUnknown.Error()}, nil
+	return &envelope.Outcome{Status: "unknown", Code: domain.ErrUnknown.Error()}, nil
 }

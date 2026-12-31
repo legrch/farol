@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -21,7 +22,7 @@ func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
 		if restarted {
 			e = e.restart()
 		}
-		if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "stale", "stop")); !errors.Is(err, task.ErrDispatch) || e.Codex.Sent() != 1 {
+		if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "stale", "stop")); !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 1 {
 			t.Fatal("stale dispatch", err)
 		}
 		for range 2 {
@@ -62,7 +63,7 @@ func TestStopNeedsOnlyTheStopCapability(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.Grant.Capabilities = task.Capabilities{Create: true}
-	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrUnsupported) || e.Codex.Sent() != 1 {
+	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, domain.ErrUnsupported) || e.Codex.Sent() != 1 {
 		t.Fatal(err)
 	}
 	e.Grant.Capabilities = task.Capabilities{Cancel: true}
@@ -111,7 +112,7 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 			// be needed.
 			stored := e.Bytes()
 			e.Codex.Down = true
-			if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrUnavailable) || !bytes.Equal(stored, e.Bytes()) {
+			if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, domain.ErrUnavailable) || !bytes.Equal(stored, e.Bytes()) {
 				t.Fatal(err)
 			}
 			// The next try succeeds although the reading client lost its connection.
@@ -151,7 +152,7 @@ func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
 		command := stopping(id, "op", "stop")
 		caller := func(context.Context) error {
 			if asked++; asked > at {
-				return task.ErrUnavailable
+				return domain.ErrUnavailable
 			}
 			return nil
 		}
@@ -163,7 +164,7 @@ func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
 		if stored = op != nil; stored {
 			continue
 		}
-		if refusals++; err == nil || errors.Is(err, task.ErrUnknown) || !bytes.Equal(before, e.Bytes()) {
+		if refusals++; err == nil || errors.Is(err, domain.ErrUnknown) || !bytes.Equal(before, e.Bytes()) {
 			t.Fatal(at, "a refused stop changed the journal", err)
 		}
 		e.Codex.Unread = false
@@ -186,7 +187,7 @@ func TestAStopOfATurnThatHasEndedSaysSo(t *testing.T) {
 	if err != nil || !out.Requested || !out.Ended || out.Receipt.State != task.Rejected || e.Codex.Sent() != 1 {
 		t.Fatal(out, err)
 	}
-	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "again")); !errors.Is(err, task.ErrState) {
+	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "again")); !errors.Is(err, domain.ErrState) {
 		t.Fatal(err)
 	}
 }
@@ -210,10 +211,10 @@ func TestATurnReportedAsEndedIsNotStoppedWhateverCodexLists(t *testing.T) {
 			t.Fatal("a stop is offered", s)
 		}
 		stored := e.Bytes()
-		if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+		if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, domain.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 			t.Fatal(out, err)
 		}
-		if out, err := e.owner(&handofffixture.OwnerWay{E: e.Engine}).Stop(context.Background(), pressing(id, "press")); !errors.Is(err, task.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+		if out, err := e.owner(&handofffixture.OwnerWay{E: e.Engine}).Stop(context.Background(), pressing(id, "press")); !errors.Is(err, domain.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 			t.Fatal(out, err)
 		}
 	}

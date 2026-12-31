@@ -10,9 +10,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
 
 const (
@@ -132,7 +132,7 @@ type lane struct {
 
 func (l *lane) Take() (*capability.Preview, error) {
 	if l.busy {
-		return nil, read.ErrBusy
+		return nil, domain.ErrPreviewBusy
 	}
 	return l.held, nil
 }

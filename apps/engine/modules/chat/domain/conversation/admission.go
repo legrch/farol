@@ -3,6 +3,8 @@ package conversation
 import (
 	"slices"
 	"strconv"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // accountDefault is what a new task asks for until a page says otherwise.
@@ -30,10 +32,10 @@ func (r Registry) admit(task Tab) (Registry, error) {
 		return r, err
 	}
 	if len(r.entries) >= Capacity {
-		return r, ErrCapacity
+		return r, domain.ErrCapacity
 	}
 	if taken(r.entries, task) {
-		return r, ErrDuplicate
+		return r, domain.ErrDuplicate
 	}
 	next := Registry{revision: r.revision + 1, entries: append(slices.Clone(r.entries), entry{task: task})}
 	return r.advance(next)

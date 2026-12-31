@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func TestSourceOnlySteeredReadsTheWholeTurn(t *testing.T) {
@@ -73,7 +73,7 @@ func TestSourceOnlySteeredThatDidNotReadTheTurnIsAnError(t *testing.T) {
 				return f.response(q)
 			}
 			found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
-			if found || !errors.Is(err, task.ErrUnknown) || len(f.seen(tc.method)) == 0 {
+			if found || !errors.Is(err, domain.ErrUnknown) || len(f.seen(tc.method)) == 0 {
 				t.Fatal(found, err)
 			}
 		})
@@ -104,7 +104,7 @@ func TestSourceOnlySteeredThatDidNotReadTheTurnIsAnError(t *testing.T) {
 // Without the message witness nothing is read. A Codex that was measured and
 // lacks it keeps no IDs; of one that was not measured that is not known.
 func TestSourceOnlySteeredNeedsTheMessageWitness(t *testing.T) {
-	for measured, want := range map[bool]error{true: task.ErrUnsupported, false: task.ErrUnknown} {
+	for measured, want := range map[bool]error{true: domain.ErrUnsupported, false: domain.ErrUnknown} {
 		c, f := newFollowupFixture(t)
 		c.measured = measured
 		found, err := c.Steered(context.Background(), c.selection.Binding, completeRef(), "op-steer")
@@ -136,7 +136,7 @@ func TestSourceOnlySteeredStopsPagingBeforeItsTimeIsOver(t *testing.T) {
 		want   error
 	}{
 		"a fair window": {window: 6 * time.Second},
-		"a short one":   {window: 2 * time.Second, want: task.ErrUnknown},
+		"a short one":   {window: 2 * time.Second, want: domain.ErrUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, f := newLookupFixture(t)

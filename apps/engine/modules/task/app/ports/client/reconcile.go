@@ -16,15 +16,15 @@ import (
 // lost start made it, and turnID names it only then. Not found is a complete,
 // valid read without exactly one such turn. It never says that there will be
 // none: a server that accepted a start may run it at any later time. A read that
-// failed or could not be made is an error that wraps task.ErrUnknown.
+// failed or could not be made is an error that wraps domain.ErrUnknown.
 //
 // Steered looks in one turn for a message that steered it. found says that a
 // user message of the turn has the ID. Not found is a read of the whole turn,
 // or of as much of a longer one as the client ever reads, without it, which does
 // not say that Codex never had the message. A read that
 // failed, was cut short or could not be made is an error that wraps
-// task.ErrUnknown, and so is the look of a selection that was never measured. A
-// selection measured as unable to name a message is task.ErrUnsupported.
+// domain.ErrUnknown, and so is the look of a selection that was never measured. A
+// selection measured as unable to name a message is domain.ErrUnsupported.
 //
 // Lifecycle reads where one exact turn stands and none of its items. A look for
 // a message of a turn follows it over the same connection, which a turn whose

@@ -9,6 +9,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -81,7 +82,7 @@ func (p Client) Current(ctx context.Context, hostID, scratch string) (codexclien
 	var snapshot, none codexclient.AuthoritySnapshot
 	// An ended caller or a route that names no read visits nothing.
 	if p.published == nil || p.valid == nil || ctx == nil || ctx.Err() != nil || !task.ReadRoute(p.valid, hostID, scratch) {
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	err := p.published.WithCurrent(ctx, func(held publication.Current) error {
 		carried := Selected(held.Carried)
@@ -96,7 +97,7 @@ func (p Client) Current(ctx context.Context, hostID, scratch string) (codexclien
 		return nil
 	})
 	if errors.Is(err, publication.ErrUnavailable) {
-		err = task.ErrUnavailable
+		err = domain.ErrUnavailable
 	}
 	if err != nil {
 		return none, err

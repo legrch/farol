@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -41,7 +42,7 @@ func (j *Filesystem) Lookup(ctx context.Context, id string) (*repo.Operation, er
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if !task.ID(id) {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	image, err := j.load(ctx)
 	if err != nil {
@@ -50,7 +51,7 @@ func (j *Filesystem) Lookup(ctx context.Context, id string) (*repo.Operation, er
 	op, found := image.Operations[id]
 	if !found {
 		if j.fenced.Load() {
-			return nil, task.ErrUnknown
+			return nil, domain.ErrUnknown
 		}
 		return nil, nil
 	}
@@ -61,7 +62,7 @@ func (j *Filesystem) Read(ctx context.Context, id string) (*repo.Snapshot, error
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if !task.ID(id) {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	image, err := j.load(ctx)
 	if err != nil {
@@ -70,7 +71,7 @@ func (j *Filesystem) Read(ctx context.Context, id string) (*repo.Snapshot, error
 	snapshot, found := image.Tasks[id]
 	if !found {
 		if j.fenced.Load() {
-			return nil, task.ErrUnknown
+			return nil, domain.ErrUnknown
 		}
 		return nil, nil
 	}

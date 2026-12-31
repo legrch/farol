@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -41,7 +42,7 @@ func TestSelectionAuthorityRequestIdentityHasNoDefaultResolution(t *testing.T) {
 			req := authorityRequest(s)
 			change(&req)
 			b, err := a.Resolve(context.Background(), req)
-			if !errors.Is(err, task.ErrIdentity) || b != (task.Binding{}) {
+			if !errors.Is(err, domain.ErrIdentity) || b != (task.Binding{}) {
 				t.Fatalf("resolved mismatch: %#v %v", b, err)
 			}
 			if reads, verifies := f.counts(); reads != 0 || verifies != 0 {
@@ -96,7 +97,7 @@ func TestSelectionAuthorityCurrentSnapshotBeforeAndAfterVerify(t *testing.T) {
 
 func TestSelectionAuthorityBoundaryErrorsAreClassifiedWithoutRetry(t *testing.T) {
 	for _, stage := range []string{"first-read", "verify", "second-read"} {
-		for _, raw := range []error{errors.New("private diagnostic"), fmt.Errorf("private: %w", task.ErrUnknown), fmt.Errorf("private: %w", task.ErrIdentity), fmt.Errorf("private: %w", task.ErrState)} {
+		for _, raw := range []error{errors.New("private diagnostic"), fmt.Errorf("private: %w", domain.ErrUnknown), fmt.Errorf("private: %w", domain.ErrIdentity), fmt.Errorf("private: %w", domain.ErrState)} {
 			t.Run(stage+"/"+raw.Error(), func(t *testing.T) {
 				s := authoritySnapshot()
 				a, f := authorityFixture(t, s)
@@ -115,7 +116,7 @@ func TestSelectionAuthorityBoundaryErrorsAreClassifiedWithoutRetry(t *testing.T)
 				if err == nil || b != (task.Binding{}) || strings.Contains(err.Error(), "private") {
 					t.Fatalf("raw/unclassified result: %v", err)
 				}
-				if errors.Is(raw, task.ErrUnknown) && !errors.Is(err, task.ErrUnknown) {
+				if errors.Is(raw, domain.ErrUnknown) && !errors.Is(err, domain.ErrUnknown) {
 					t.Fatal("unknown reinterpreted")
 				}
 				reads, verifies := f.counts()

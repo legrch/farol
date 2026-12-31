@@ -10,6 +10,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
@@ -44,7 +46,7 @@ func put(t *testing.T, path, text string, mode fs.FileMode) {
 
 func TestNewTakesAnAbsoluteRootAndTouchesNothing(t *testing.T) {
 	for _, root := range []string{"", "relative", "/a\x00b"} {
-		if _, err := New(root); !errors.Is(err, fence.ErrRoot) {
+		if _, err := New(root); !errors.Is(err, domain.ErrFenceRoot) {
 			t.Errorf("%q: %v", root, err)
 		}
 	}
@@ -83,7 +85,7 @@ func TestEntriesAreReachedThroughTheDirectoryItself(t *testing.T) {
 	if err != nil || !present || !slices.Equal(names, []string{"a", "b"}) {
 		t.Fatal(names, present, err)
 	}
-	if err := repo.Private("a"); !errors.Is(err, fence.ErrLock) {
+	if err := repo.Private("a"); !errors.Is(err, domain.ErrFenceLock) {
 		t.Fatal(err)
 	}
 	if err := repo.Private("b"); err != nil {

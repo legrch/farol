@@ -14,12 +14,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 func TestJoinRefusesBeforeItMarks(t *testing.T) {
 	s, repo, _ := fixture(t)
-	for digest, want := range map[string]error{"x": lifecycle.ErrDigest, a: lifecycle.ErrPrepared} {
+	for digest, want := range map[string]error{"x": domain.ErrLifecycleDigest, a: domain.ErrLifecyclePrepared} {
 		if _, err := s.Join(ctx, digest); !errors.Is(err, want) || failure.Of(err) != failure.Refused {
 			t.Fatal(digest, err)
 		}
@@ -128,7 +129,7 @@ func TestAPreparationAndAJoinOnAFullDiskPublishNothing(t *testing.T) {
 	if left := markersOf(t, repo); !slices.Equal(left, []string{lifecycle.Prepared(a), lifecycle.Revoked(a)}) {
 		t.Fatal("left of a preparation that failed", left)
 	}
-	if _, err := s.Join(ctx, a); !errors.Is(err, lifecycle.ErrRevoked) {
+	if _, err := s.Join(ctx, a); !errors.Is(err, domain.ErrLifecycleRevoked) {
 		t.Fatal("a cut revocation admitted", err)
 	}
 	next, _, _ = at(t, root)
@@ -154,7 +155,7 @@ func TestACutPreparationAnEarlierVersionLeftIsRevoked(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := s.Join(ctx, a); !errors.Is(err, lifecycle.ErrMarker) {
+		if _, err := s.Join(ctx, a); !errors.Is(err, domain.ErrLifecycleMarker) {
 			t.Fatalf("%q admitted: %v", content, err)
 		}
 		next, _, _ := at(t, root)
@@ -164,7 +165,7 @@ func TestACutPreparationAnEarlierVersionLeftIsRevoked(t *testing.T) {
 		if !slices.Contains(markersOf(t, repo), lifecycle.Revoked(a)) {
 			t.Fatal(content, "is not revoked", markersOf(t, repo))
 		}
-		if _, err := next.Join(ctx, a); !errors.Is(err, lifecycle.ErrMarker) {
+		if _, err := next.Join(ctx, a); !errors.Is(err, domain.ErrLifecycleMarker) {
 			t.Fatalf("%q admitted: %v", content, err)
 		}
 		if err := prepare(next, strings.Repeat("c", 64)); err != nil {
@@ -179,7 +180,7 @@ func TestACutPreparationAnEarlierVersionLeftIsRevoked(t *testing.T) {
 			t.Fatal(err)
 		}
 		last, _, _ := at(t, root)
-		if err := freshStart(last); !errors.Is(err, lifecycle.ErrMarker) {
+		if err := freshStart(last); !errors.Is(err, domain.ErrLifecycleMarker) {
 			t.Fatal("a foreign preparation was taken", err)
 		}
 	}

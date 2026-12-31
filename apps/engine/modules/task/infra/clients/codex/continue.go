@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -23,7 +24,7 @@ func (c *Client) Continue(parent context.Context, d client.Dispatch, progress fu
 // never publishes a partial new lineage or makes a second provider call.
 func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progress func(task.Reference) error, prepare func(uint64)) (task.Receipt, error) {
 	if !c.selection.FullShell || !c.followup.valid(c.selection) {
-		return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
+		return refused("TASK_CONTROL_NOT_QUALIFIED"), domain.ErrUnsupported
 	}
 	ctx, leave, err := c.enter(parent)
 	if err != nil {

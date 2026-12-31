@@ -3,6 +3,8 @@ package conversation
 import (
 	"slices"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestCloseRemovesOneTaskAndFreesItsPlace(t *testing.T) {
@@ -14,7 +16,7 @@ func TestCloseRemovesOneTaskAndFreesItsPlace(t *testing.T) {
 	if _, found := r.Tab("task-2"); found {
 		t.Fatal("the closed task is still there")
 	}
-	refused(t, r, ErrMissing)(r.Close("task-2"))
+	refused(t, r, domain.ErrConversationMissing)(r.Close("task-2"))
 	admit(t, r, 6)
 }
 

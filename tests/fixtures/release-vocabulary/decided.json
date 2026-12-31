@@ -364,6 +364,10 @@
     {
       "why": "When ChatGPT first called over the saved tunnel and key. It replaces the one-time check. A release before this one does not read such a file; there is no update that could go back to one.",
       "added": ["confirmed", "confirmedAt"]
+    },
+    {
+      "why": "A refusal that is answered to the caller, and not written into the store. The errors of the domain stand in one group of domain/errors.go, so reading one of them reads the group.",
+      "added": ["SETTINGS_POLICY_REQUEST_INVALID"]
     }
   ],
   "operations-log": [
@@ -1406,10 +1410,6 @@
       "added": ["Reported", "Seen", "Started"]
     },
     {
-      "why": "An error answered to the caller, and not written into the store.",
-      "gone": ["TASK_CAPABILITY_UNAVAILABLE"]
-    },
-    {
       "why": "A refusal or an error that is answered to the caller, and not written into the store.",
       "added": ["TASK_PROJECT_BUSY"]
     },
@@ -1443,6 +1443,18 @@
         "Workflows",
         "json",
         "text"
+      ]
+    },
+    {
+      "why": "A refusal that is answered to the caller, and not written into the store. The errors of the domain stand in one group of domain/errors.go, so reading one of them reads the group.",
+      "added": [
+        "TASK_AGENT_MODEL_UNAVAILABLE",
+        "TASK_AGENT_PROJECT_CHANGED",
+        "TASK_AGENT_PROJECT_UNAVAILABLE",
+        "TASK_AGENT_WORKSPACE_UNAVAILABLE",
+        "TASK_DISPATCH_CHANGED",
+        "TASK_FULL_ACCESS_REQUIRED",
+        "TASK_REVISION_CHANGED"
       ]
     }
   ],

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -38,10 +39,10 @@ func TestRestoresAStoredStateOnce(t *testing.T) {
 	if r.Revision() != 9 || !slices.Equal(r.Stored().Tasks, stored.Tasks) {
 		t.Fatalf("%d %+v", r.Revision(), r.Stored().Tasks)
 	}
-	refused(t, r, errOccupied)(r.Restore(Stored{Revision: 10, Tasks: []Tab{owned(3)}}))
+	refused(t, r, domain.ErrOccupied)(r.Restore(Stored{Revision: 10, Tasks: []Tab{owned(3)}}))
 	// A registry that was used and emptied is not a new one.
 	emptied := ok(t)(admit(t, Registry{}, 1).Close("task-1"))
-	refused(t, emptied, errOccupied)(emptied.Restore(Stored{}))
+	refused(t, emptied, domain.ErrOccupied)(emptied.Restore(Stored{}))
 }
 
 func TestRestoresAThreadsTaskWhoseIdentitiesAreEqual(t *testing.T) {
@@ -124,7 +125,7 @@ func TestRunningTurnsAndOwingAgentsAreOneStep(t *testing.T) {
 	if r.Revision() != 5 {
 		t.Fatal(r.Revision())
 	}
-	refused(t, Registry{}, ErrRevision)(Registry{}.Restore(Stored{Revision: maxInteger, Tasks: []Tab{owing}}))
+	refused(t, Registry{}, domain.ErrRevision)(Registry{}.Restore(Stored{Revision: maxInteger, Tasks: []Tab{owing}}))
 }
 
 func TestRestoreRefusesAllOfABadState(t *testing.T) {
@@ -139,11 +140,11 @@ func TestRestoreRefusesAllOfABadState(t *testing.T) {
 		stored Stored
 		want   error
 	}{
-		{Stored{Tasks: []Tab{owned(1), bad}}, ErrValue},
-		{Stored{Tasks: []Tab{owned(1), twin}}, ErrDuplicate},
-		{Stored{Tasks: []Tab{owned(1), owned(2), owned(3), owned(4), owned(5), owned(6)}}, ErrCapacity},
-		{Stored{Revision: maxInteger + 1}, ErrRevision},
-		{Stored{Revision: maxInteger, Tasks: []Tab{busy}}, ErrRevision},
+		{Stored{Tasks: []Tab{owned(1), bad}}, domain.ErrConversationValue},
+		{Stored{Tasks: []Tab{owned(1), twin}}, domain.ErrDuplicate},
+		{Stored{Tasks: []Tab{owned(1), owned(2), owned(3), owned(4), owned(5), owned(6)}}, domain.ErrCapacity},
+		{Stored{Revision: maxInteger + 1}, domain.ErrRevision},
+		{Stored{Revision: maxInteger, Tasks: []Tab{busy}}, domain.ErrRevision},
 	} {
 		refused(t, r, c.want)(r.Restore(c.stored))
 	}
@@ -155,9 +156,9 @@ func TestRestoreRefusesAllOfABadState(t *testing.T) {
 // to the codec.
 func valueCases() map[string]error {
 	cases := map[string]error{
-		"6 tasks": ErrCapacity, "running task at the largest revision": ErrRevision, "revision 2^53": ErrRevision,
-		"duplicate taskId across tasks": ErrDuplicate, "duplicate sessionId across tasks": ErrDuplicate,
-		"duplicate turnId across tasks": ErrDuplicate,
+		"6 tasks": domain.ErrCapacity, "running task at the largest revision": domain.ErrRevision, "revision 2^53": domain.ErrRevision,
+		"duplicate taskId across tasks": domain.ErrDuplicate, "duplicate sessionId across tasks": domain.ErrDuplicate,
+		"duplicate turnId across tasks": domain.ErrDuplicate,
 	}
 	for _, name := range []string{
 		"golden-empty", "golden-full", "golden-optional", "golden-longest", "5 tasks", "no tasks",
@@ -201,7 +202,7 @@ func valueCases() map[string]error {
 		"requestedMode 120 code points and one", "observedMode 120 code points and one",
 		"agent workspaceId empty", "agent workspaceId 120 code points and one", "context code 160 code points and one",
 	} {
-		cases[name] = ErrValue
+		cases[name] = domain.ErrConversationValue
 	}
 	return cases
 }

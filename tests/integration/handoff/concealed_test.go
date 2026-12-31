@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+
 	"connectrpc.com/connect/v2"
 	"golang.org/x/sys/unix"
 
@@ -161,7 +163,7 @@ func (h *host) Recheck(context.Context, task.Binding) error                   { 
 func (h *host) Head(context.Context, task.Root) (string, error)               { return revision, nil }
 func (h *host) Now() time.Time                                                { return time.Now() }
 func (h *host) Stored(context.Context, task.Binding, bool) (publication.Candidate, error) {
-	return publication.Candidate{}, task.ErrUnavailable
+	return publication.Candidate{}, domain.ErrUnavailable
 }
 func (h *host) Projects(context.Context) (capability.Projects, error) {
 	var listed []publication.Candidate
@@ -244,14 +246,14 @@ func (w wrapped) Fenced() bool { return w.on.Load() }
 func (w wrapped) Read(ctx context.Context, taskID string) (*repo.Snapshot, error) {
 	found, err := w.ProfileJournal.Read(ctx, taskID)
 	if found == nil && err == nil && w.on.Load() {
-		err = task.ErrUnknown
+		err = domain.ErrUnknown
 	}
 	return found, err
 }
 func (w wrapped) Lookup(ctx context.Context, operationID string) (*repo.Operation, error) {
 	found, err := w.ProfileJournal.Lookup(ctx, operationID)
 	if found == nil && err == nil && w.on.Load() {
-		err = task.ErrUnknown
+		err = domain.ErrUnknown
 	}
 	return found, err
 }

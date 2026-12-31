@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Settle is the first part of the end: it takes no more, waits for the change and
@@ -26,7 +26,7 @@ func TestSettleWaitsForAChangeAndEndsNoLifetime(t *testing.T) {
 	if s.retired.Load() != 0 {
 		t.Fatal("the lifetime was ended", s.retired.Load())
 	}
-	if _, err := s.Enter(false); err != task.ErrUnavailable {
+	if _, err := s.Enter(false); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 	if err := s.Retire(context.Background()); err != nil || s.retired.Load() != 1 {
@@ -39,7 +39,7 @@ func TestSettleWaitsForAChangeAndEndsNoLifetime(t *testing.T) {
 	release = held(t, s.Capability, true)
 	s.Settle(context.Background())
 	release()
-	if err := s.Retire(context.Background()); !errors.Is(err, task.ErrUnknown) || s.retired.Load() != 1 {
+	if err := s.Retire(context.Background()); !errors.Is(err, domain.ErrUnknown) || s.retired.Load() != 1 {
 		t.Fatal("a change that outlasted the wait", err, s.retired.Load())
 	}
 }
@@ -54,7 +54,7 @@ func TestAChangeUnderWayIsUnknownToAnEndedContext(t *testing.T) {
 	s.Settle(ended)
 	release()
 	for range 2 {
-		if err := s.Retire(ended); !errors.Is(err, task.ErrUnknown) || s.retired.Load() != 1 {
+		if err := s.Retire(ended); !errors.Is(err, domain.ErrUnknown) || s.retired.Load() != 1 {
 			t.Fatal(err, s.retired.Load())
 		}
 	}

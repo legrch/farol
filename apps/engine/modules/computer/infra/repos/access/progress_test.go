@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"golang.org/x/sys/unix"
 )
@@ -68,10 +69,10 @@ func TestStopReopenedOriginalCannotAdvanceOrRefuseWithIdenticalApprovalBytes(t *
 	}
 	original := observed.Clone()
 	original.Phase = journal.StopEffectIntent
-	if err := reopened.AdvanceStop(ctx, r.OperationID, original); !errors.Is(err, journal.ErrStopRefused) {
+	if err := reopened.AdvanceStop(ctx, r.OperationID, original); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("reopened owner advanced original Stop", err)
 	}
-	if err := refuseStop(ctx, reopened, r.OperationID); !errors.Is(err, journal.ErrStopRefused) {
+	if err := refuseStop(ctx, reopened, r.OperationID); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("reopened owner fabricated no-dispatch proof", err)
 	}
 	if reopened.digest != originalDigest || reopened.current.Revision != originalRevision {
@@ -82,7 +83,7 @@ func TestStopReopenedOriginalCannotAdvanceOrRefuseWithIdenticalApprovalBytes(t *
 		state.Ledger.Entries[0].Phase != journal.StopAdmissionIntent {
 		t.Fatal("restored admission was lost after refused advancement", err)
 	}
-	if _, nextFirst, err := reopened.BeginStop(ctx, stopStoreRequest(f, 2)); !errors.Is(err, journal.ErrStopPending) || nextFirst {
+	if _, nextFirst, err := reopened.BeginStop(ctx, stopStoreRequest(f, 2)); !errors.Is(err, domain.ErrStopPending) || nextFirst {
 		t.Fatal("new original admitted despite retained pending custody", err)
 	}
 }
@@ -107,7 +108,7 @@ func TestStopCancelledAdvanceBeforePublicationRevokesOriginalRuntimeRight(t *tes
 		reopened.activeStopID != "" {
 		t.Fatal("cancellation became replayable after restart", err)
 	}
-	if err := reopened.AdvanceStop(context.Background(), r.OperationID, entry); !errors.Is(err, journal.ErrStopRefused) {
+	if err := reopened.AdvanceStop(context.Background(), r.OperationID, entry); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("reopened cancelled parent advanced its old intent", err)
 	}
 }
@@ -126,7 +127,7 @@ func TestStopLateCancellationAfterPhasePublicationRevokesRightAndPreservesOrigin
 	}
 	entry, _ := f.store.stops.Find(r.OperationID)
 	entry.Phase = journal.StopEffectIntent
-	if err := f.store.AdvanceStop(ctx, r.OperationID, entry); !errors.Is(err, journal.ErrStopUnknown) {
+	if err := f.store.AdvanceStop(ctx, r.OperationID, entry); !errors.Is(err, domain.ErrStopUnknown) {
 		t.Fatal("late cancellation after original publication did not return unknown", err)
 	}
 	if f.store.activeStopID != "" || !f.store.poisoned {
@@ -139,7 +140,7 @@ func TestStopLateCancellationAfterPhasePublicationRevokesRightAndPreservesOrigin
 		reopened.activeStopID != "" {
 		t.Fatal("restart failed to retain the original effect intent", err)
 	}
-	if err := reopened.AdvanceStop(context.Background(), r.OperationID, entry); !errors.Is(err, journal.ErrStopRefused) {
+	if err := reopened.AdvanceStop(context.Background(), r.OperationID, entry); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("late-cancelled original was dispatched twice after reopen", err)
 	}
 	if _, first, err := reopened.BeginStop(context.Background(), r); err != nil || first {
@@ -169,7 +170,7 @@ func TestStopUnknownPublicationRevokesRightWithoutReplayingAfterReopen(t *testin
 		reopened.activeStopID != "" {
 		t.Fatal("reopen lost unknown original phase", err)
 	}
-	if err := refuseStop(context.Background(), reopened, r.OperationID); !errors.Is(err, journal.ErrStopRefused) {
+	if err := refuseStop(context.Background(), reopened, r.OperationID); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("recovered uncertain Stop invented pre-dispatch refusal", err)
 	}
 }

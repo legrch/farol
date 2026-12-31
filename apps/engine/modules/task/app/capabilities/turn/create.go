@@ -5,32 +5,33 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func (t *turn) create(ctx context.Context, req capability.HandoffEffect) (none task.Receipt, err error) {
 	if !validRequest(req) {
-		return none, task.ErrInvalid
+		return none, domain.ErrInvalid
 	}
 	// Replay uses the retained selection, never newly interpreted settings.
 	if op, err := t.route.Lookup(ctx, req.OperationID); err != nil {
-		return none, task.ErrUnknown
+		return none, domain.ErrUnknown
 	} else if op != nil {
 		if !op.Intent.Binding.Matches(req.Selection) {
-			return none, task.ErrConflict
+			return none, domain.ErrConflict
 		}
 		replay, _, err := t.replay(ctx, req, "", nil)
 		return replay, err
 	}
 	if !t.effects {
-		return none, task.ErrUnsupported
+		return none, domain.ErrUnsupported
 	}
 	resolved, err := t.resolve(ctx, req.Selection)
 	if err != nil {
 		return none, err
 	}
 	if !resolved.Capabilities.Create {
-		return none, task.ErrUnsupported
+		return none, domain.ErrUnsupported
 	}
 	initial, err := task.New(req.TaskID, resolved.Binding, task.Parent{})
 	if err != nil {
@@ -54,10 +55,10 @@ func (t *turn) resolve(ctx context.Context, selection task.Selection) (*resoluti
 		return nil, err
 	}
 	if !binding.Valid() || !binding.Matches(selection) {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	if binding.Provider != task.Codex {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	caps, err := t.provider.Supports(ctx, binding)
 	if err != nil {

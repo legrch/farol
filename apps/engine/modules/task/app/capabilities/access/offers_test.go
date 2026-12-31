@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
@@ -26,7 +26,7 @@ func TestOffersAsksTheParticipantAboutTheFolderOfTheCandidate(t *testing.T) {
 		t.Fatal(asked)
 	}
 	by.Project = nil
-	if _, err := e.Access.Offers(context.Background(), by, candidate); err != task.ErrUnavailable {
+	if _, err := e.Access.Offers(context.Background(), by, candidate); err != domain.ErrUnavailable {
 		t.Fatal("offered without a participant", err)
 	}
 }

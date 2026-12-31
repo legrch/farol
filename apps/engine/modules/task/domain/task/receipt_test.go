@@ -1,6 +1,10 @@
 package task
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
 
 func TestTurnOwnsThePreparedRecord(t *testing.T) {
 	root := Root{"/project", "device", "inode", "/project/.git"}
@@ -17,17 +21,17 @@ func TestTurnOwnsThePreparedRecord(t *testing.T) {
 	record, copyIntent := turn.Prepared()
 	record.CancelRequested = true
 	copyIntent.OperationID = "foreign"
-	if _, err = record.Prepare(intent, AdmissionBinding{}); err != ErrInvalid {
+	if _, err = record.Prepare(intent, AdmissionBinding{}); err != domain.ErrInvalid {
 		t.Fatal("accepted cancellation before dispatch", err)
 	}
 	receipt := Receipt{State: Known, Lifecycle: Running, Reference: Reference{SessionID: "session", InvocationID: copyIntent.OperationID}}
-	if next, err := turn.Apply(receipt); err != ErrIdentity || next != initial {
+	if next, err := turn.Apply(receipt); err != domain.ErrIdentity || next != initial {
 		t.Fatal("accepted another invocation", next, err)
 	}
-	if err := turn.CheckReceipt(Reference{SessionID: "other"}, receipt); err != ErrIdentity {
+	if err := turn.CheckReceipt(Reference{SessionID: "other"}, receipt); err != domain.ErrIdentity {
 		t.Fatal("crossed progress", err)
 	}
-	if err := turn.CheckReceipt(receipt.Reference, Receipt{State: Rejected}); err != ErrIdentity {
+	if err := turn.CheckReceipt(receipt.Reference, Receipt{State: Rejected}); err != domain.ErrIdentity {
 		t.Fatal("refusal erased progress", err)
 	}
 	receipt.Reference.InvocationID = "launch"

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
@@ -16,7 +17,7 @@ var releasing = invocation.Call[wire.TaskHandoffRelease, *taskv1.HandoffReleased
 
 func (o *Owner) Release(ctx context.Context, in *taskv1.HandoffRelease) (*taskv1.HandoffReleased, error) {
 	if in.GetOperationId() != invocation.Operation(ctx) {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	done, err := o.owned.Release(ctx, owner.ReleaseCommand{Target: task.Release{
 		TaskID: in.GetTaskId(), OperationID: in.GetOperationId(), Binding: in.GetBinding(), Revision: in.GetRevision(),

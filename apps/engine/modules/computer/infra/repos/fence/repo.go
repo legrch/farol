@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -32,7 +33,7 @@ var _ repo.Fence = (*Repo)(nil)
 // New takes the launch root.
 func New(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) || strings.ContainsRune(root, 0) {
-		return nil, fence.ErrRoot
+		return nil, domain.ErrFenceRoot
 	}
 	root = filepath.Clean(root)
 	return &Repo{
@@ -107,7 +108,7 @@ func (r *Repo) Private(name string) error {
 			return err
 		}
 		if !descriptor.Plain(info) {
-			return fence.ErrLock
+			return domain.ErrFenceLock
 		}
 		return nil
 	})

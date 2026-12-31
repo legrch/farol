@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -315,7 +316,7 @@ func (b *nativeProxyRegistration) Launch(ctx context.Context, s Selection) (Proc
 	if b.launches.Add(1) != 1 {
 		b.fixture.retain.Store(true)
 		b.fixture.record("unexpected second Launch blocked by counting instrumentation")
-		return nil, task.ErrUnknown // Fail the count assertion; never start another child.
+		return nil, domain.ErrUnknown // Fail the count assertion; never start another child.
 	}
 	p, err := b.fixture.launch(ctx, s)
 	if native, ok := p.(*nativeProcess); ok {
@@ -377,7 +378,7 @@ func nativeProxyLateRegistration(t *testing.T, ctx context.Context, expired bool
 		case <-ctx.Done():
 			t.Fatal("original Close did not reach its bound")
 		}
-		if !errors.Is(closeErr, task.ErrUnknown) || time.Since(started) < 1800*time.Millisecond || time.Since(started) > 3*time.Second {
+		if !errors.Is(closeErr, domain.ErrUnknown) || time.Since(started) < 1800*time.Millisecond || time.Since(started) > 3*time.Second {
 			t.Fatal("original unregistered cleanup lost its two-second bound", closeErr)
 		}
 	} else {
@@ -413,7 +414,7 @@ func nativeProxyLateRegistration(t *testing.T, ctx context.Context, expired bool
 	f.observeExit(t, b.process.nativeProcess)
 	for i := 0; i < 2; i++ {
 		err := c.Close(context.Background())
-		if (!expired && err != nil) || (expired && !errors.Is(err, task.ErrUnknown)) {
+		if (!expired && err != nil) || (expired && !errors.Is(err, domain.ErrUnknown)) {
 			t.Fatal("retained original Close result changed", err)
 		}
 		if _, err := c.Observe(ctx, f.selection.Binding, task.Reference{ThreadID: "synthetic-thread", TurnID: "synthetic-turn"}); err == nil {
@@ -491,7 +492,7 @@ func TestNativeOriginalProxyLifetimeQualification(t *testing.T) {
 			}
 			err = f.boundary.Verify(ctx, s)
 			f.record("changed %s Verify=%v; Launch not invoked", changed, err)
-			if !errors.Is(err, task.ErrIdentity) {
+			if !errors.Is(err, domain.ErrIdentity) {
 				t.Fatal("changed physical selection accepted", err)
 			}
 			if _, err := os.Lstat(filepath.Join(s.ScratchRoot, "child.pid")); !errors.Is(err, os.ErrNotExist) {
@@ -580,7 +581,7 @@ func TestNativeProcessWaitNeedsAnObservedExit(t *testing.T) {
 	for _, exited := range []bool{true, false} {
 		p := &nativeProcess{done: make(chan struct{}), exited: exited}
 		close(p.done)
-		if err := p.Wait(context.Background()); errors.Is(err, task.ErrUnknown) == exited {
+		if err := p.Wait(context.Background()); errors.Is(err, domain.ErrUnknown) == exited {
 			t.Fatal("collector end was read as", err, "with exit", exited)
 		}
 	}
@@ -609,7 +610,7 @@ func TestNativeProcessCloseOfAChildThatHasJustEnded(t *testing.T) {
 		}
 		p.exited = exited
 		close(p.done)
-		if err := p.Wait(context.Background()); errors.Is(err, task.ErrUnknown) == exited {
+		if err := p.Wait(context.Background()); errors.Is(err, domain.ErrUnknown) == exited {
 			t.Fatal("exit was read as", err, "with exit", exited)
 		}
 	}

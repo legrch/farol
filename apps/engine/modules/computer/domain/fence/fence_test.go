@@ -7,21 +7,22 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestOnlyAFailureBeforeTheWriteIsARefusal(t *testing.T) {
 	if got := Refused(fs.ErrPermission); failure.Of(got) != failure.Refused || got.Error() != codeFiles || !errors.Is(got, fs.ErrPermission) {
 		t.Fatal(got)
 	}
-	if got := Refused(ErrBusy); got != error(ErrBusy) {
+	if got := Refused(domain.ErrFenceBusy); got != error(domain.ErrFenceBusy) {
 		t.Fatal(got)
 	}
 	doubt := Doubtful(fs.ErrPermission)
 	if failure.Of(doubt) != failure.Unknown || doubt.Error() != codeDoubtful || Refused(doubt) != doubt {
 		t.Fatal(doubt)
 	}
-	kept := Doubtful(ErrShell)
-	if failure.Of(kept) != failure.Unknown || kept.Error() != ErrShell.Error() {
+	kept := Doubtful(domain.ErrFenceShell)
+	if failure.Of(kept) != failure.Unknown || kept.Error() != domain.ErrFenceShell.Error() {
 		t.Fatal(kept)
 	}
 	if Refused(nil) != nil || Doubtful(nil) != nil {

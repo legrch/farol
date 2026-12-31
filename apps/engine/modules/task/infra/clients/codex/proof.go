@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"golang.org/x/sys/unix"
 )
 
@@ -137,7 +137,7 @@ func measured(ctx context.Context, path string, stamp gitMetadataStamp) (string,
 		return unix.Fstat(int(file.Fd()), &opened) == nil && gitMetadataIdentity(opened) == stamp
 	}
 	if !same() {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	sum := sha256.New()
 	buffer := make([]byte, 32*1024)
@@ -155,7 +155,7 @@ func measured(ctx context.Context, path string, stamp gitMetadataStamp) (string,
 		}
 	}
 	if !same() {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	return hex.EncodeToString(sum.Sum(nil)), nil
 }

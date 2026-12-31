@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -178,15 +179,15 @@ func (f *fixture) Unreadable() bool { return f.unreadable }
 func (*fixture) Fenced() bool { return false }
 
 func (f *fixture) RejectUnstarted(context.Context, repo.Snapshot) error {
-	return task.ErrUnavailable
+	return domain.ErrUnavailable
 }
 
 func (f *fixture) Release(context.Context, string, task.Release, uint64) (uint64, error) {
-	return 0, task.ErrUnavailable
+	return 0, domain.ErrUnavailable
 }
 
 func (f *fixture) List(context.Context) ([]repo.ProfileTask, error) {
-	return nil, task.ErrUnavailable
+	return nil, domain.ErrUnavailable
 }
 
 func (f *fixture) Lookup(context.Context, string) (*repo.Operation, error) {
@@ -195,7 +196,7 @@ func (f *fixture) Lookup(context.Context, string) (*repo.Operation, error) {
 }
 
 func (f *fixture) Read(context.Context, string) (*repo.Snapshot, error) {
-	return nil, task.ErrUnavailable
+	return nil, domain.ErrUnavailable
 }
 
 func (f *fixture) Close() error {
@@ -406,7 +407,7 @@ func TestNewRefusesALifetimeWithoutTurnsOrFlags(t *testing.T) {
 	turns, flags := f.dependencies(), f.dependencies()
 	turns.Turns, flags.NewFlag = nil, nil
 	for name, d := range map[string]Deps{"nothing": {}, "turns": turns, "flags": flags} {
-		if made, err := New(d); made != nil || err != task.ErrUnavailable {
+		if made, err := New(d); made != nil || err != domain.ErrUnavailable {
 			t.Fatal(name, made, err)
 		}
 	}

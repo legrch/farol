@@ -2,56 +2,57 @@ package task
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func filesystemPrepare(image *filesystemImage, before, prepared task.Task, i task.Intent) error {
 	if i.ExactDispatchID != "" && i.ExactDispatchID != before.DispatchID {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	expected := before
 	expected.Admission = prepared.Admission
 	if prepared != expected || i.Binding != before.Binding || i.Parent != before.Parent || i.Expected != before.Reference || !filesystemAdmission(prepared.Admission, before.ID) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	owned := i.Admission != (task.AdmissionBinding{})
 	switch i.Action {
 	case task.Continue, task.Resume:
 		if !before.Allows(i.Action, task.Capabilities{Continue: true, Resume: true}) {
-			return task.ErrState
+			return domain.ErrState
 		}
 		if owned && (prepared.Admission.State != task.AdmissionActive || !before.CanAdvance(i.Admission, image.Tasks[i.TaskID].Pending)) {
-			return task.ErrState
+			return domain.ErrState
 		}
 	case task.Message, task.Cancel:
 		if !before.Allows(i.Action, task.Capabilities{Message: true, Cancel: true}) {
-			return task.ErrState
+			return domain.ErrState
 		}
 		if prepared.Admission.Binding != before.Admission.Binding {
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 		if owned {
 			state := before.Admission.State
 			if i.Action == task.Cancel {
 				state = task.AdmissionRevoked
 			} else if state != task.AdmissionActive {
-				return task.ErrState
+				return domain.ErrState
 			}
 			if prepared.Admission.State != state {
-				return task.ErrIdentity
+				return domain.ErrIdentity
 			}
 		}
 	case task.Deliver:
 		if !before.Lifecycle.Terminal() || !before.Reference.Complete(before.Binding.Provider) || before.Parent.ThreadID == "" || before.DispatchID == "" || before.DeliveryDispatchID == before.DispatchID || prepared.Admission != before.Admission {
-			return task.ErrState
+			return domain.ErrState
 		}
 		for _, op := range image.Operations {
 			if op.Intent.TaskID == i.TaskID && op.Intent.Action == task.Deliver && op.Intent.Expected == i.Expected {
-				return task.ErrState
+				return domain.ErrState
 			}
 		}
 	default:
-		return task.ErrInvalid
+		return domain.ErrInvalid
 	}
 	return nil
 }
@@ -78,14 +79,14 @@ func filesystemFinish(before task.Task, i task.Intent, r task.Receipt, next task
 		case task.Deliver:
 			expected.DeliveryDispatchID = before.DispatchID
 		default:
-			return task.ErrInvalid
+			return domain.ErrInvalid
 		}
 	}
 	if expected.Admission.Binding != (task.AdmissionBinding{}) && expected.Admission.State != task.AdmissionRevoked && (expected.Lifecycle.Terminal() || expected.Lifecycle == task.Refused) {
 		expected.Admission.State = task.AdmissionClosed
 	}
 	if next != expected {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }
@@ -107,7 +108,7 @@ func filesystemSettle(image *filesystemImage, id string, receipt task.Receipt, n
 		return err
 	}
 	if receipt.State == task.Uncertain || (receipt.State == task.Rejected && !receipt.RefusesAfter(op.Intent.Action, op.Lineage)) {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	if receipt.State == task.Rejected {
 		// The empty thread goes: a stored refusal has no lineage, and an engine
@@ -115,7 +116,7 @@ func filesystemSettle(image *filesystemImage, id string, receipt task.Receipt, n
 		op.Lineage = task.Reference{}
 	}
 	if !filesystemReceipt(op.Intent, op.Lineage, receipt) || (receipt.State == task.Known && image.reusesLaunch(op.Intent, receipt.Reference)) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if err := filesystemFinish(snapshot.Task, op.Intent, receipt, next); err != nil {
 		return err
@@ -130,10 +131,10 @@ func filesystemSettle(image *filesystemImage, id string, receipt task.Receipt, n
 // that takes its place. One that the provider acknowledged is known, not given up.
 func filesystemReplace(image *filesystemImage, before repo.Snapshot, id string) error {
 	if before.Pending != id {
-		return task.ErrConflict
+		return domain.ErrConflict
 	}
 	if action := image.Operations[id].Intent.Action; action != task.Message && action != task.Cancel {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	return filesystemSettle(image, id, task.Receipt{State: task.Rejected, Code: task.NeverKnown}, before.Task)
 }

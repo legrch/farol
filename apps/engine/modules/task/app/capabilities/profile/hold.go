@@ -3,7 +3,7 @@ package profile
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func (c *Capability) Hold(ctx context.Context) (func(), error) {
@@ -13,7 +13,7 @@ func (c *Capability) Hold(ctx context.Context) (func(), error) {
 	select {
 	case c.turnstile <- struct{}{}:
 	case <-ctx.Done():
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	// The wait may have outlived the lifetime.
 	if err := c.available(ctx); err != nil {

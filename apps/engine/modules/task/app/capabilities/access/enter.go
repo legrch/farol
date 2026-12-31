@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -21,7 +22,7 @@ func (c *Capability) Enter(ctx context.Context, by capability.HandoffParty) (*ca
 	// The saved route is the only folder here, so one that is refused for itself
 	// is no handoff at all.
 	if task.RowAlone(err) {
-		err = task.ErrUnavailable
+		err = domain.ErrUnavailable
 	}
 	if err != nil {
 		return nil, err
@@ -35,7 +36,7 @@ func (c *Capability) Enter(ctx context.Context, by capability.HandoffParty) (*ca
 // asked asks the caller. Nothing is read for one that may not ask.
 func asked(ctx context.Context, caller capability.HandoffCaller) error {
 	if caller == nil {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return caller(ctx)
 }

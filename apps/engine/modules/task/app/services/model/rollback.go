@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
 )
 
@@ -26,25 +27,25 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 	}
 	current, err := s.file.Read()
 	defer s.file.Close()
-	if errors.Is(err, config.ErrLink) {
-		return refusal(config.ErrLink.Error()), nil
+	if errors.Is(err, domain.ErrConfigLink) {
+		return refusal(domain.ErrConfigLink.Error()), nil
 	}
 	if err != nil {
 		return refusal(rollbackFailed), nil
 	}
 	edit, err := config.Rollback(current.Text)
 	if err != nil {
-		return refusal(config.ErrMalformed.Error()), nil
+		return refusal(domain.ErrConfigMalformed.Error()), nil
 	}
 	if ctx.Err() != nil {
 		return refusal(rollbackFailed), nil
 	}
 	if edit.Selection || edit.Block {
 		if err = s.file.Save(current, edit.Text); err != nil {
-			if errors.Is(err, config.ErrLink) {
-				return refusal(config.ErrLink.Error()), nil
+			if errors.Is(err, domain.ErrConfigLink) {
+				return refusal(domain.ErrConfigLink.Error()), nil
 			}
-			if errors.Is(err, config.ErrChanged) {
+			if errors.Is(err, domain.ErrConfigChanged) {
 				return refusal(rollbackFailed), nil
 			}
 			return uncertain(), nil

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
@@ -16,13 +16,13 @@ func TestAReadingGrantHasNoControlAndSaysWhyItIsRefused(t *testing.T) {
 	if err != nil || grant.Control || !grant.See {
 		t.Fatal(grant, err)
 	}
-	e.Recheck = task.ErrIdentity
-	if _, err := e.Access.Reading(ctx, by, binding); err != task.ErrIdentity {
+	e.Recheck = domain.ErrIdentity
+	if _, err := e.Access.Reading(ctx, by, binding); err != domain.ErrIdentity {
 		t.Fatal(err)
 	}
 	other := binding
 	other.Model = "another"
-	if _, err := e.Access.Reading(ctx, by, other); err != task.ErrIdentity {
+	if _, err := e.Access.Reading(ctx, by, other); err != domain.ErrIdentity {
 		t.Fatal(err)
 	}
 }

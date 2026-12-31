@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -50,7 +51,7 @@ func (s *Capability) load(ctx context.Context) (loaded *document.Object, submitt
 
 // fault names why the file cannot be shown.
 func fault(err error) string {
-	for _, state := range []error{settings.RenameRequired, settings.Corrupt, settings.Unsafe} {
+	for _, state := range []error{domain.ErrSettingsRename, domain.ErrSettingsCorrupt, domain.ErrSettingsUnsafe} {
 		if errors.Is(err, state) {
 			return state.Error()
 		}

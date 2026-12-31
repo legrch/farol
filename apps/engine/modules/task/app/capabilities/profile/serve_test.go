@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // The lifetime holds no more than maxTasks tasks and maxRoutes turns.
@@ -23,7 +23,7 @@ func TestHandoffHoldsRouteAndTaskBounds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := serve("beyond", "turn"); err != task.ErrUnavailable {
+	if err := serve("beyond", "turn"); err != domain.ErrUnavailable {
 		t.Fatal("a task beyond the bound", err)
 	}
 	for n := maxTasks; n < maxRoutes; n++ {
@@ -31,7 +31,7 @@ func TestHandoffHoldsRouteAndTaskBounds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := serve("task-0", "overflow"); err != task.ErrUnavailable {
+	if err := serve("task-0", "overflow"); err != domain.ErrUnavailable {
 		t.Fatal("a turn beyond the bound", err)
 	}
 	if got := f.retained(t); got.Tasks != 1024 || got.Routes != 4096 {

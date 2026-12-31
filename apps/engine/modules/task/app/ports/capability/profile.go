@@ -21,12 +21,12 @@ type Profile interface {
 	TryHold(context.Context) (release func())
 	// Dispatch runs a claimed effect once, to its end also when the call that
 	// asked is gone: a write the journal cannot finish fences it. An answer means
-	// the intent is in the journal; an error other than task.ErrUnknown means
+	// the intent is in the journal; an error other than domain.ErrUnknown means
 	// nothing happened. A cancel needs no client that worked before, and a
 	// continue may get a later epoch than the scope names.
 	Dispatch(context.Context, HandoffScope, HandoffEffect) (task.Receipt, error)
 	// Read runs read over the observing client, which cannot change a task. A
-	// client answers task.ErrUnknown when it cannot read, and connects only once,
+	// client answers domain.ErrUnknown when it cannot read, and connects only once,
 	// so read then runs again over a new one unless it had that already. Its context
 	// ends with the call: whoever uses the route takes one that does not, for a
 	// write or a read of the journal that is cut short fences it.
@@ -40,7 +40,7 @@ type Profile interface {
 	// Journal is the one journal of the lifetime.
 	Journal() ProfileJournal
 	// Close fences every route, closes each client once and the journal last. It
-	// answers every caller with that one outcome, and task.ErrUnknown to one that
+	// answers every caller with that one outcome, and domain.ErrUnknown to one that
 	// leaves before it is there.
 	Close(context.Context) error
 }

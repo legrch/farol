@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -42,7 +43,7 @@ func TestListNamesEveryTaskInOrderWithoutPublishing(t *testing.T) {
 func TestListOfAnUnreadableJournalIsUnknown(t *testing.T) {
 	j, m := filesystemFixture(t)
 	m.unreadable = true
-	if rows, err := j.List(filesystemCtx); rows != nil || !errors.Is(err, task.ErrUnknown) {
+	if rows, err := j.List(filesystemCtx); rows != nil || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(rows, err)
 	}
 }
@@ -55,10 +56,10 @@ func TestListOfAFencedJournalIsUnknown(t *testing.T) {
 	i, prepared := filesystemCreate(task.Codex)
 	i.OperationID, i.TaskID, i.Admission.TaskID = "second", "second", "second"
 	prepared.ID, prepared.Admission.Binding = i.TaskID, i.Admission
-	if _, err := j.Admit(filesystemCtx, i, 0, prepared); !errors.Is(err, task.ErrUnknown) {
+	if _, err := j.Admit(filesystemCtx, i, 0, prepared); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
-	if rows, err := j.List(filesystemCtx); rows != nil || !errors.Is(err, task.ErrUnknown) {
+	if rows, err := j.List(filesystemCtx); rows != nil || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("a list without the task that may be missing", rows, err)
 	}
 }
@@ -73,7 +74,7 @@ func TestATaskWithoutAParentIsStoredOnlyInAFreeFolder(t *testing.T) {
 		i.Binding.Writer.Device = "9"
 		prepared.ID, prepared.Admission.Binding, prepared.Parent, prepared.Binding = i.TaskID, i.Admission, parent, i.Binding
 		_, err := j.Admit(filesystemCtx, i, 0, prepared)
-		if parent == (task.Parent{}) && !errors.Is(err, task.ErrBusy) || parent != (task.Parent{}) && err != nil {
+		if parent == (task.Parent{}) && !errors.Is(err, domain.ErrBusy) || parent != (task.Parent{}) && err != nil {
 			t.Fatal(parent, err)
 		}
 	}
@@ -89,7 +90,7 @@ func TestATaskWithoutAParentIsNotStoredInsideOrAroundABusyFolder(t *testing.T) {
 		i.Binding.Writer.Path = path
 		prepared.ID, prepared.Admission.Binding, prepared.Parent, prepared.Binding = i.TaskID, i.Admission, i.Parent, i.Binding
 		_, err := j.Admit(filesystemCtx, i, 0, prepared)
-		if busy && (!errors.Is(err, task.ErrBusy) || m.writes != writes) || !busy && err != nil {
+		if busy && (!errors.Is(err, domain.ErrBusy) || m.writes != writes) || !busy && err != nil {
 			t.Fatal(path, err)
 		}
 	}
@@ -164,14 +165,14 @@ func TestAChatTakesNoFolderOfAHandedOffTask(t *testing.T) {
 			prepared := chat
 			prepared.Admission = task.ExecutionAdmission{Binding: next.Admission, State: task.AdmissionActive}
 			_, err = j.Admit(filesystemCtx, next, before.Revision, prepared)
-			if errors.Is(err, task.ErrBusy) != refused || !refused && err != nil {
+			if errors.Is(err, domain.ErrBusy) != refused || !refused && err != nil {
 				t.Fatal(path, ended, "continue", err)
 			}
 			create, started := filesystemCreate(task.Codex)
 			create.OperationID, create.TaskID, create.Admission.TaskID = "second", "second", "second"
 			started.ID, started.Admission.Binding = create.TaskID, create.Admission
 			_, err = j.Admit(filesystemCtx, create, 0, started)
-			if errors.Is(err, task.ErrBusy) != refused || !refused && err != nil {
+			if errors.Is(err, domain.ErrBusy) != refused || !refused && err != nil {
 				t.Fatal(path, ended, "create", err)
 			}
 			if refused && m.writes != writes || j.Fenced() {
@@ -211,7 +212,7 @@ func TestAContinueIsStoredOnlyInAFreeFolder(t *testing.T) {
 		i.OperationID, i.Action, i.Expected = "next", task.Continue, ref
 		i.Admission.TaskEpoch, i.Admission.TurnID = 2, "next-turn"
 		ended.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
-		if _, err := j.Admit(filesystemCtx, i, before.Revision, ended); taken != errors.Is(err, task.ErrBusy) || !taken && err != nil {
+		if _, err := j.Admit(filesystemCtx, i, before.Revision, ended); taken != errors.Is(err, domain.ErrBusy) || !taken && err != nil {
 			t.Fatal(taken, err)
 		}
 	}
@@ -242,7 +243,7 @@ func TestTheFolderCheckHoldsForAResumeOfAChat(t *testing.T) {
 		prepared.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
 		writes := m.writes
 		out, err := j.Admit(filesystemCtx, i, before.Revision, prepared)
-		if taken && (out != nil || !errors.Is(err, task.ErrBusy) || m.writes != writes) {
+		if taken && (out != nil || !errors.Is(err, domain.ErrBusy) || m.writes != writes) {
 			t.Fatal("resumed beside a handed off task", out, err)
 		}
 		if !taken && (err != nil || !out.Claimed) {

@@ -3,6 +3,8 @@ package task
 import (
 	"fmt"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func TestProviderSemanticsStayDistinct(t *testing.T) {
@@ -149,9 +151,9 @@ func TestOwnedIsATaskOfTheOwnerThatNoChatStarted(t *testing.T) {
 
 func TestRowAloneIsARefusalOfOneFolder(t *testing.T) {
 	for err, want := range map[error]bool{
-		ErrAgentWorkspace: true, ErrIdentity: true, ErrAgentProject: true,
-		fmt.Errorf("wrapped: %w", ErrIdentity): true,
-		ErrFullAccess:                          false, ErrUnavailable: false, ErrAgentModel: false,
+		domain.ErrAgentWorkspace: true, domain.ErrIdentity: true, domain.ErrAgentProject: true,
+		fmt.Errorf("wrapped: %w", domain.ErrIdentity): true,
+		domain.ErrFullAccess:                          false, domain.ErrUnavailable: false, domain.ErrAgentModel: false,
 	} {
 		if RowAlone(err) != want {
 			t.Error(err)
@@ -163,7 +165,7 @@ func TestRowAloneIsARefusalOfOneFolder(t *testing.T) {
 }
 
 func TestAbsentIsUnknownWhereTheJournalIsFenced(t *testing.T) {
-	for fenced, want := range map[bool]error{false: ErrNotFound, true: ErrUnknown} {
+	for fenced, want := range map[bool]error{false: domain.ErrNotFound, true: domain.ErrUnknown} {
 		if err := Absent(fenced); err != want {
 			t.Error(fenced, err)
 		}

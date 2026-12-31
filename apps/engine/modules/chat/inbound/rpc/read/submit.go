@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -26,7 +27,7 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 	}
 	var cmd readsvc.SubmitCommand
 	if err := s.mapping.Configure(in, &cmd); err != nil {
-		return nil, read.ErrRefused
+		return nil, domain.ErrConversationRefused
 	}
 	// The digest is that of the model question alone. The lists keep their order
 	// in it.

@@ -1,7 +1,6 @@
 package document
 
 import (
-	"errors"
 	"math"
 	"regexp"
 	"slices"
@@ -9,9 +8,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 )
-
-// ErrShape is a document the schema refuses.
-var ErrShape = errors.New("settings document has another shape")
 
 // A check reads one member as the desktop's zod schema did. present is false
 // for an absent key; keep is false when the result leaves the key out.

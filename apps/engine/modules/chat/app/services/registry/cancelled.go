@@ -3,6 +3,7 @@ package registry
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -25,7 +26,7 @@ func (s *Service) Cancelled(ctx context.Context, cmd CancelledCommand) (*Cancell
 				return r.FinishCancel(held.ticket, cmd.Result)
 			}
 		}
-		return r, conversation.ErrStale
+		return r, domain.ErrStale
 	}, committed: func() { delete(s.tickets, id) }})
 	if err != nil {
 		return nil, err

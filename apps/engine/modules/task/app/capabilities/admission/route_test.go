@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
@@ -23,10 +24,10 @@ func TestWithCurrentIsNilBeforeAdmissionAndFenceClosesIt(t *testing.T) {
 	}
 	reservationCurrent(t, r, true)
 	r.Fence()
-	if err := r.WithCurrent(filesystemCtx, func(*task.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
+	if err := r.WithCurrent(filesystemCtx, func(*task.CurrentBinding) error { return nil }); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("fenced route still readable", err)
 	}
-	if err := r.WithCurrent(filesystemCtx, nil); !errors.Is(err, task.ErrUnavailable) {
+	if err := r.WithCurrent(filesystemCtx, nil); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(filesystemCtx)
@@ -90,7 +91,7 @@ func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
 			}
 			reads, called := m.reads.Load(), false
 			err = active.WithCurrent(filesystemCtx, func(*task.CurrentBinding) error { called = true; return nil })
-			if err != task.ErrUnavailable || called || m.reads.Load() != reads {
+			if err != domain.ErrUnavailable || called || m.reads.Load() != reads {
 				t.Fatal("an uncertain journal still admits", err, called, m.reads.Load()-reads)
 			}
 		})
@@ -133,7 +134,7 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 		_, _, o, r := admitted(t)
 		want(t, r, nil, nil)
 		// Another turn's address is not the admitted one.
-		want(t, newer(t, o), task.ErrUnavailable, task.ErrUnavailable)
+		want(t, newer(t, o), domain.ErrUnavailable, domain.ErrUnavailable)
 	})
 	t.Run("write-in-flight", func(t *testing.T) {
 		_, _, _, r := admitted(t)
@@ -148,18 +149,18 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 		if _, err := r.begin(false, true, false); err != nil {
 			t.Fatal(err)
 		}
-		want(t, r, task.ErrState, nil)
+		want(t, r, domain.ErrState, nil)
 	})
 	t.Run("fenced", func(t *testing.T) {
 		_, _, _, r := admitted(t)
 		r.Fence()
-		want(t, r, task.ErrState, nil)
+		want(t, r, domain.ErrState, nil)
 	})
 	t.Run("journal-fenced", func(t *testing.T) {
 		j, m, _, r := admitted(t)
 		m.doubt()
 		_, _ = j.Read(filesystemCtx, "task")
-		want(t, r, task.ErrUnavailable, task.ErrUnavailable)
+		want(t, r, domain.ErrUnavailable, domain.ErrUnavailable)
 	})
 	// A journal mutex held across IO must not be waited for.
 	t.Run("journal-busy", func(t *testing.T) {
@@ -248,7 +249,7 @@ func TestSendableReturnsWhileAWriterPublishes(t *testing.T) {
 	}
 	close(cell.release)
 	<-fenced
-	if err := r.Sendable(task.Create); err != task.ErrState {
+	if err := r.Sendable(task.Create); err != domain.ErrState {
 		t.Fatal("the fence was not seen", err)
 	}
 }
@@ -284,7 +285,7 @@ func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 	}
 	t.Run("nothing", func(t *testing.T) {
 		_, r := selected(t)
-		if err := r.Sendable(task.Cancel); err != task.ErrUnavailable {
+		if err := r.Sendable(task.Cancel); err != domain.ErrUnavailable {
 			t.Fatal("unbound route sendable", err)
 		}
 	})
@@ -294,7 +295,7 @@ func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 		if _, err := r.begin(false, true, false); err != nil {
 			t.Fatal(err)
 		}
-		published(t, o, r, task.ErrState)
+		published(t, o, r, domain.ErrState)
 	})
 	t.Run("published", func(t *testing.T) {
 		o, r := launched(t)
@@ -302,7 +303,7 @@ func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 		if err != nil || !r.published(version, task.AdmissionClosed, false) {
 			t.Fatal(err)
 		}
-		published(t, o, r, task.ErrState)
+		published(t, o, r, domain.ErrState)
 	})
 	t.Run("unbegun", func(t *testing.T) {
 		o, r := selected(t)
@@ -311,12 +312,12 @@ func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.unbegun(version, task.AdmissionBinding{})
-		published(t, o, r, task.ErrUnavailable)
+		published(t, o, r, domain.ErrUnavailable)
 	})
 	t.Run("fence", func(t *testing.T) {
 		o, r := launched(t)
 		r.Fence()
-		published(t, o, r, task.ErrState)
+		published(t, o, r, domain.ErrState)
 	})
 }
 
@@ -329,7 +330,7 @@ func TestSendableReadsBesideItsWriters(t *testing.T) {
 	for range 8 {
 		readers.Go(func() {
 			for {
-				if err := r.Sendable(task.Create); err != nil && err != task.ErrState {
+				if err := r.Sendable(task.Create); err != nil && err != domain.ErrState {
 					t.Error(err)
 					return
 				}
@@ -359,7 +360,7 @@ func TestSendableReadsBesideItsWriters(t *testing.T) {
 	writers.Wait()
 	close(stop)
 	readers.Wait()
-	if err := r.Sendable(task.Create); err != task.ErrState {
+	if err := r.Sendable(task.Create); err != domain.ErrState {
 		t.Fatal("a fence was not published", err)
 	}
 }

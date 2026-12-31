@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -186,7 +187,7 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 				image.Operations["create"] = other
 			}
 			image.Operations["guarded"] = op
-			if _, err := filesystemEncode(image); !errors.Is(err, task.ErrInvalid) {
+			if _, err := filesystemEncode(image); !errors.Is(err, domain.ErrInvalid) {
 				t.Fatal("invalid original guard encoded", err)
 			}
 		})
@@ -205,7 +206,7 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 				i.Expected.TurnID = "foreign"
 			}
 			writes := m.writes
-			if _, err := j.Admit(filesystemCtx, i, before.Revision, next); !errors.Is(err, task.ErrIdentity) {
+			if _, err := j.Admit(filesystemCtx, i, before.Revision, next); !errors.Is(err, domain.ErrIdentity) {
 				t.Fatal("prepared target was not checked", err)
 			}
 			after, _ := j.Read(filesystemCtx, "task")
@@ -328,7 +329,7 @@ func TestNativeReservationSerializationRejectsPartialAndCrossedRecords(t *testin
 			image.Operations[i.OperationID] = op
 			body, _ := json.Marshal(image)
 			data, _ := json.Marshal(filesystemEnvelope{*image, digest.Of(body)})
-			if _, err := filesystemDecode(append(data, '\n')); !errors.Is(err, task.ErrUnknown) {
+			if _, err := filesystemDecode(append(data, '\n')); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal("malformed proof decoded", err)
 			}
 		})
@@ -340,7 +341,7 @@ func TestNativeReservationSerializationRejectsPartialAndCrossedRecords(t *testin
 func TestFilesystemRefusesAWorkflowsMember(t *testing.T) {
 	body := `{"ProfileID":"dev","Version":1,"Revision":0,"Tasks":{},"Operations":{},"Workflows":{"Capacity":1,"Plans":{},"Reservations":{}}}`
 	record := fmt.Sprintf(`{"Image":%s,"SHA256":"%x"}`, body, sha256.Sum256([]byte(body)))
-	if _, err := filesystemDecode([]byte(record + "\n")); !errors.Is(err, task.ErrUnknown) {
+	if _, err := filesystemDecode([]byte(record + "\n")); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
 }

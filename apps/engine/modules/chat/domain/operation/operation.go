@@ -10,18 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
-)
-
-// The refusals of the rules. Each is decided before anything is written.
-var (
-	ErrActive     = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_ACTIVE")
-	ErrConflict   = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_CONFLICT")
-	ErrTransition = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_TRANSITION")
-	ErrNotFound   = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_NOT_FOUND")
-	// ErrValue: a value that no record can hold. It has no code of its own.
-	ErrValue = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED")
 )
 
 // Phase is how far an operation has come. It only moves forward.

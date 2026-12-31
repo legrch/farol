@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 const firstComputer = "00000000-0000-4000-8000-000000000001"
@@ -79,14 +81,14 @@ func TestReadRefusesAnotherShape(t *testing.T) {
 		"fractional consent": first.With("computer.commandGeneration", 0.1),
 		"missing step":       first.Without("setup.verify"),
 	} {
-		if _, err := Parse(other); !errors.Is(err, ErrShape) {
+		if _, err := Parse(other); !errors.Is(err, domain.ErrDocumentShape) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := Read([]byte("{")); !errors.Is(err, ErrSyntax) {
+	if _, err := Read([]byte("{")); !errors.Is(err, domain.ErrDocumentSyntax) {
 		t.Fatal(err)
 	}
-	if _, err := Default("not-an-id"); !errors.Is(err, ErrShape) {
+	if _, err := Default("not-an-id"); !errors.Is(err, domain.ErrDocumentShape) {
 		t.Fatal(err)
 	}
 }

@@ -3,6 +3,7 @@ package policy
 import (
 	"encoding/json"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -15,7 +16,7 @@ func over[T any](rule func(facts, T) (settings.Delta, error)) choice {
 	return func(read facts, raw json.RawMessage) (settings.Delta, error) {
 		var input T
 		if strict(raw, &input) != nil {
-			return settings.Delta{}, errInput
+			return settings.Delta{}, domain.ErrPolicyInput
 		}
 		return rule(read, input)
 	}
@@ -146,7 +147,7 @@ func verify(f facts, in verified) (settings.Delta, error) {
 	if in.GitMetadata != nil {
 		var measured *metadata
 		if string(in.GitMetadata) != "null" && strict(in.GitMetadata, &measured) != nil {
-			return settings.Delta{}, errInput
+			return settings.Delta{}, domain.ErrPolicyInput
 		}
 		cmd.GitMetadata = &settings.Next[authority.GitMetadata]{}
 		if measured != nil {

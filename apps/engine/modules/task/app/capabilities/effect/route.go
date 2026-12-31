@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -14,14 +15,14 @@ func (c *Capability) stored(by capability.HandoffParty, effect capability.Handof
 	return func(ctx context.Context) (capability.HandoffGrants, task.Binding, error) {
 		var none task.Binding
 		if !task.ID(effect.TaskID) {
-			return nil, none, task.ErrInvalid
+			return nil, none, domain.ErrInvalid
 		}
 		execution, cancel := c.d.Budget.Execution(ctx)
 		defer cancel()
 		// A read of the journal that is cut short fences it, so it takes the call's.
 		found, err := c.d.Journal.Read(ctx, effect.TaskID)
 		if err != nil {
-			return nil, none, task.ErrUnknown
+			return nil, none, domain.ErrUnknown
 		}
 		if found == nil || found.Task.Binding.Provider != task.Codex || !task.Owned(c.d.Origin.OwnerID, found.Task.Parent, found.Task.Admission.Binding) {
 			return nil, none, task.Absent(c.d.Journal.Fenced())
@@ -32,7 +33,7 @@ func (c *Capability) stored(by capability.HandoffParty, effect capability.Handof
 			return nil, none, task.Absent(c.d.Journal.Fenced())
 		}
 		if err != nil {
-			return nil, none, task.ErrUnavailable
+			return nil, none, domain.ErrUnavailable
 		}
 		route, err := c.d.Access.Route(execution, by.Grants, binding, effect.Action != task.Cancel)
 		return route, binding, err

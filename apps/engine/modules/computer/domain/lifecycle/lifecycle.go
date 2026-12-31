@@ -19,6 +19,7 @@ import (
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 const (
@@ -35,33 +36,6 @@ const (
 )
 
 var (
-	ErrRoot     = failure.New(failure.Refused, "COMPUTER_MCP_LIFECYCLE_ROOT_INVALID")
-	ErrUnsafe   = failure.New(failure.Refused, "COMPUTER_MCP_LIFECYCLE_ROOT_UNSAFE")
-	ErrSupport  = failure.New(failure.Refused, "COMPUTER_MCP_LIFECYCLE_UNSUPPORTED")
-	ErrLock     = failure.New(failure.Refused, "COMPUTER_MCP_LIFECYCLE_LOCK_UNSAFE")
-	ErrMember   = failure.New(failure.Refused, "COMPUTER_MCP_LIFECYCLE_UNVERIFIED")
-	ErrMarker   = failure.New(failure.Refused, "COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE")
-	ErrDigest   = failure.New(failure.Refused, "COMPUTER_MCP_LIFECYCLE_DIGEST_INVALID")
-	ErrReused   = failure.New(failure.Refused, "COMPUTER_MCP_LIFECYCLE_DIGEST_REUSED")
-	ErrPrepared = failure.New(failure.Refused, "COMPUTER_MCP_LIFECYCLE_UNPREPARED")
-	ErrRevoked  = failure.New(failure.Refused, "COMPUTER_MCP_LIFECYCLE_REVOKED")
-	ErrStop     = failure.New(failure.Refused, "COMPUTER_MCP_LIFECYCLE_STOP_UNVERIFIED")
-	ErrStopped  = failure.New(failure.Refused, "COMPUTER_MCP_PREPARATION_STOPPED")
-	ErrPending  = failure.New(failure.Refused, "COMPUTER_MCP_RECONCILIATION_PENDING")
-	ErrShell    = failure.New(failure.Refused, "COMPUTER_MCP_SHELL_CLEANUP_UNVERIFIED")
-	// What one connection of a member is refused: a call before it joined or
-	// after it left, a second join, and a departure under its own calls.
-	ErrUnjoined = failure.New(failure.Refused, "COMPUTER_MCP_MEMBER_UNJOINED")
-	ErrJoined   = failure.New(failure.Refused, "COMPUTER_MCP_MEMBER_JOINED")
-	ErrBusy     = failure.New(failure.Refused, "COMPUTER_MCP_MEMBER_BUSY")
-	// A call that a standing Stop refuses, and one that a Stop overtook: the
-	// second may have done its work.
-	ErrStopping  = failure.New(failure.Refused, "COMPUTER_MCP_STOPPING")
-	ErrOvertaken = failure.New(failure.Unknown, "COMPUTER_MCP_STOPPING")
-	// ErrAbsent: this core has no launch root to admit a member to.
-	ErrAbsent = failure.New(failure.Unavailable, codeFiles)
-
-	codeFiles    = "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"
 	codeDoubtful = "COMPUTER_MCP_LIFECYCLE_UNCONFIRMED"
 )
 
@@ -72,7 +46,7 @@ func Refused(err error) error {
 	if err == nil || errors.As(err, &known) {
 		return err
 	}
-	return failure.Wrap(failure.Refused, codeFiles, err)
+	return failure.Wrap(failure.Refused, domain.ErrLifecycleAbsent.Code(), err)
 }
 
 // Doubtful classifies a failure after a marker may have been written or
@@ -155,7 +129,7 @@ func Revocations(entries []string, revoke func(prepared, revoked string) error) 
 				return err
 			}
 		} else if strings.HasPrefix(name, "prepared-") {
-			return ErrMarker
+			return domain.ErrLifecycleMarker
 		}
 	}
 	return nil
@@ -170,7 +144,7 @@ func Members(entries []string) ([]string, error) {
 			continue
 		}
 		if !instance.MatchString(name) {
-			return nil, ErrMarker
+			return nil, domain.ErrLifecycleMarker
 		}
 		members = append(members, name)
 	}
@@ -182,7 +156,7 @@ func Members(entries []string) ([]string, error) {
 func Settled(entries []string) error {
 	for _, name := range entries {
 		if strings.HasPrefix(name, "reconciling-") {
-			return ErrPending
+			return domain.ErrLifecyclePending
 		}
 	}
 	return nil
@@ -193,7 +167,7 @@ func Settled(entries []string) error {
 func Clean(fenced []string) error {
 	for _, name := range fenced {
 		if strings.HasPrefix(name, "shell-") {
-			return ErrShell
+			return domain.ErrLifecycleShell
 		}
 	}
 	return nil
@@ -210,5 +184,5 @@ func Proven(fenced []string) bool {
 // Unverified says that the lifetime could not be claimed, for whatever reason:
 // someone may live.
 func Unverified(cause error) error {
-	return failure.Wrap(failure.Refused, ErrMember.Code(), errors.Join(ErrMember, cause))
+	return failure.Wrap(failure.Refused, domain.ErrLifecycleMember.Code(), errors.Join(domain.ErrLifecycleMember, cause))
 }

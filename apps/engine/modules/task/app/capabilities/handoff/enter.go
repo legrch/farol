@@ -1,6 +1,8 @@
 package handoff
 
-import "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+import (
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
 
 // Enter counts a call in, unless the end of the handoff began. leave counts it
 // out again.
@@ -8,7 +10,7 @@ func (c *Capability) Enter(effect bool) (leave func(), err error) {
 	c.mu.lock()
 	defer c.mu.unlock()
 	if c.closed {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	c.used = true
 	c.calls.add()

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
@@ -51,7 +52,7 @@ func (o Owners) Owner(ctx context.Context, binding task.Binding) (*capability.Ha
 	if live != nil {
 		return live, nil
 	}
-	return nil, task.ErrUnavailable
+	return nil, domain.ErrUnavailable
 }
 
 // Stopping is the selection that only stops, also beside a current route: that
@@ -69,7 +70,7 @@ func (o Owners) Stopping(ctx context.Context, binding task.Binding) (*capability
 			return stop, nil
 		}
 	}
-	return nil, task.ErrUnavailable
+	return nil, domain.ErrUnavailable
 }
 
 // Reaches says that Stopping can look for Codex.
@@ -135,13 +136,13 @@ func (o Owners) cut(binding task.Binding, from time.Time) (codex.AuthoritySnapsh
 	var none codex.AuthoritySnapshot
 	read, made, ok := o.Grants.Retained.of(binding)
 	if !ok || read.Selection.Binding != binding {
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	proof := read.Interrupt.Witness
 	if o.Measured != nil && made == saved {
 		if file, measured, held := o.Measured(); held {
 			if file != read.Selection.ExecutableSHA256 {
-				return none, task.ErrUnavailable
+				return none, domain.ErrUnavailable
 			}
 			proof = measured
 		}
@@ -152,7 +153,7 @@ func (o Owners) cut(binding task.Binding, from time.Time) (codex.AuthoritySnapsh
 		// The turn is stopped at the server that listens now, not at the remembered one.
 		read.Selection.Server = now
 	case now != read.Selection.Server:
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	// The two are left out here, not found missing: of a lost message or turn
 	// this selection knows nothing, which is not that Codex has none.

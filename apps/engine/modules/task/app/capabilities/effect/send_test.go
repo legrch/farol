@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -26,7 +27,7 @@ func TestAStartWhoseCallerGoesOnceItWasSentStaysKnown(t *testing.T) {
 		e.Codex.Began = func() { gone = true }
 		caller := func(context.Context) error {
 			if gone {
-				return task.ErrUnavailable
+				return domain.ErrUnavailable
 			}
 			return nil
 		}
@@ -38,7 +39,7 @@ func TestAStartWhoseCallerGoesOnceItWasSentStaysKnown(t *testing.T) {
 			command := following(id, "before", "op")
 			_, err = e.call(caller).Continue(context.Background(), command)
 		}
-		if !gone || !errors.Is(err, task.ErrUnknown) {
+		if !gone || !errors.Is(err, domain.ErrUnknown) {
 			t.Fatal(action, "told", err)
 		}
 		if op, err := e.Store.Lookup(context.Background(), "op"); err != nil || op == nil || op.Receipt.State != task.Known || op.Receipt.Reference.TurnID == "" {
@@ -59,7 +60,7 @@ type occupied struct {
 func (o occupied) Hold(ctx context.Context) (func(), error) {
 	close(o.entered)
 	<-ctx.Done()
-	return nil, task.ErrUnavailable
+	return nil, domain.ErrUnavailable
 }
 
 // The wait for the turnstile is part of the execution of the call, and no Stop
@@ -82,7 +83,7 @@ func TestAWaitForATurnEndsWithTheExecutionAndLeavesItsCall(t *testing.T) {
 	close(over)
 	select {
 	case err := <-waited:
-		if err != task.ErrUnavailable || ctx.Err() != nil {
+		if err != domain.ErrUnavailable || ctx.Err() != nil {
 			t.Fatal(err, ctx.Err())
 		}
 	case <-time.After(5 * time.Second):
@@ -117,7 +118,7 @@ const (
 func (e *engine) only(root string) {
 	e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
 		if q.Root != root {
-			return false, task.ErrAgentWorkspace
+			return false, domain.ErrAgentWorkspace
 		}
 		return true, nil
 	}
@@ -161,7 +162,7 @@ func TestAReplayIsToldOnlyToWhoMayReadTheFolderOfTheStoredOperation(t *testing.T
 		e.only(folderB)
 		looks, executed, sent := w.Looks(), w.Executed, e.Codex.Sent()
 		for _, r := range retries(action, inA, inB) {
-			if _, err := e.retried(e.connector(), r); !errors.Is(err, task.ErrUnknown) {
+			if _, err := e.retried(e.connector(), r); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(action, r.name, err)
 			}
 			if w.Looks() != looks || w.Executed != executed || e.Codex.Sent() != sent {
@@ -178,7 +179,7 @@ func TestAPartyThatStillCoversTheFolderKeepsItsReceiptAndItsConflict(t *testing.
 		sent := e.Codex.Sent()
 		for _, r := range retries(action, inA, inB) {
 			receipt, err := e.retried(e.connector(), r)
-			if r.name == "identical" && (err != nil || receipt.State != task.Known) || r.name != "identical" && !errors.Is(err, task.ErrConflict) {
+			if r.name == "identical" && (err != nil || receipt.State != task.Known) || r.name != "identical" && !errors.Is(err, domain.ErrConflict) {
 				t.Fatal(action, r.name, receipt, err)
 			}
 		}
@@ -191,8 +192,8 @@ func TestAPartyThatStillCoversTheFolderKeepsItsReceiptAndItsConflict(t *testing.
 func TestAConflictIsNotToldOnceTheAccessIsWithdrawn(t *testing.T) {
 	for _, action := range actions {
 		e, w, _, inB := storedInA(t, action)
-		w.Stale = task.ErrIdentity
-		if _, err := e.retried(e.connector(), retry{action: action, taskID: inB}); !errors.Is(err, task.ErrUnknown) {
+		w.Stale = domain.ErrIdentity
+		if _, err := e.retried(e.connector(), retry{action: action, taskID: inB}); !errors.Is(err, domain.ErrUnknown) {
 			t.Fatal(action, err)
 		}
 	}
@@ -208,11 +209,11 @@ func TestTheOwnersConflictPassesDisclosureToo(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop.TaskID = "t-000000000000000000000000"
-	if _, err := e.Effects.Stop(context.Background(), by, stop); !errors.Is(err, task.ErrConflict) {
+	if _, err := e.Effects.Stop(context.Background(), by, stop); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
-	e.Recheck = task.ErrIdentity
-	if _, err := e.Effects.Stop(context.Background(), by, stop); !errors.Is(err, task.ErrUnknown) {
+	e.Recheck = domain.ErrIdentity
+	if _, err := e.Effects.Stop(context.Background(), by, stop); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
 }

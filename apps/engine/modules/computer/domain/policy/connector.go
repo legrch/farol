@@ -1,6 +1,9 @@
 package policy
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+)
 
 type record func(connector.Settings, change) (connector.Delta, error)
 
@@ -9,7 +12,7 @@ func with[T any](rule func(connector.Settings, T, string) (connector.Delta, erro
 	return func(state connector.Settings, command change) (connector.Delta, error) {
 		var input T
 		if strict(command.Input, &input) != nil {
-			return connector.Delta{}, errInput
+			return connector.Delta{}, domain.ErrPolicyInput
 		}
 		return rule(state, input, command.Now)
 	}

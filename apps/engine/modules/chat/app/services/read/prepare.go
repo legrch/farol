@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -47,7 +48,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	defer func() { s.parts.Previews.Release(held) }()
 	if held != nil && !held.Given {
 		if held.ID == cmd.Shown {
-			return nil, read.ErrPending
+			return nil, domain.ErrPreviewPending
 		}
 		if err := s.discard(ctx, held); err != nil {
 			return nil, err
@@ -58,9 +59,9 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		SessionID: cmd.SessionID, TaskID: cmd.ID, TurnID: cmd.TurnID, Workspace: cmd.Workspace, Digest: cmd.Digest})
 	if err != nil {
 		if failure.Of(err) == failure.Refused {
-			return nil, read.ErrNotAdmitted
+			return nil, domain.ErrNotAdmitted
 		}
-		return nil, read.ErrReview
+		return nil, domain.ErrReadReview
 	}
 	next := &capability.Preview{ID: cmd.ID, Receipt: receipt}
 	result, err := s.fill(ctx, cmd, next)

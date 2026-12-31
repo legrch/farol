@@ -3,7 +3,7 @@ package registry
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // running is a service with one task whose page answers.
@@ -24,7 +24,7 @@ func TestCancelIssuesATicketAndWritesNothing(t *testing.T) {
 	}
 	quiet := w.admit()
 	_, err := w.s.Cancel(background, CancelCommand{ID: quiet, TurnID: w.turnOf(quiet)})
-	refused(t, err, conversation.ErrIdle)
+	refused(t, err, domain.ErrIdle)
 	_, err = w.s.Cancel(background, CancelCommand{ID: "other", TurnID: "other"})
-	refused(t, err, conversation.ErrMissing)
+	refused(t, err, domain.ErrConversationMissing)
 }

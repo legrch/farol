@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/pkg/clock"
 )
@@ -37,7 +38,7 @@ func encode(state conversation.Stored, at time.Time) ([]byte, error) {
 	}
 	updated, ok := clock.Stamp(at)
 	if !ok {
-		return nil, conversation.ErrValue
+		return nil, domain.ErrConversationValue
 	}
 	tasks := make([]any, len(state.Tasks))
 	for i, task := range state.Tasks {
@@ -51,10 +52,10 @@ func encode(state conversation.Stored, at time.Time) ([]byte, error) {
 // of one identity: the file's schema does not, and restore does.
 func judged(state conversation.Stored) (conversation.Stored, error) {
 	if state.Revision > maxInteger {
-		return conversation.Stored{}, conversation.ErrRevision
+		return conversation.Stored{}, domain.ErrRevision
 	}
 	if len(state.Tasks) > conversation.Capacity {
-		return conversation.Stored{}, conversation.ErrCapacity
+		return conversation.Stored{}, domain.ErrCapacity
 	}
 	tasks := slices.Clone(state.Tasks)
 	for i, task := range tasks {

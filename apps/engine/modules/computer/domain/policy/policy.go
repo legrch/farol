@@ -6,14 +6,11 @@ package policy
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
-
-// errInput is a change that is not of the closed set. No rule saw it.
-var errInput = errors.New("SETTINGS_POLICY_REQUEST_INVALID")
 
 // change is one command of the closed set.
 type change struct {
@@ -32,16 +29,16 @@ func Known(kind string) bool {
 // answer that changes nothing is the given document.
 func Change(kind, now string, input *document.Object) (settings.Change, error) {
 	if !Known(kind) || input == nil {
-		return nil, errInput
+		return nil, domain.ErrPolicyInput
 	}
 	command := change{Kind: kind, Now: now, Input: document.Compact(input)}
 	if document.Halved(command.Input) {
-		return nil, errInput
+		return nil, domain.ErrPolicyInput
 	}
 	return func(before *document.Object) (*document.Object, error) {
 		var read facts
 		if strict(document.Compact(settings.Facts(before)), &read) != nil {
-			return nil, errInput
+			return nil, domain.ErrPolicyInput
 		}
 		answer, err := run(read, command)
 		if err != nil {
@@ -73,7 +70,7 @@ func run(read facts, command change) (any, error) {
 		}
 		return settings.Spell(delta), nil
 	}
-	return nil, errInput
+	return nil, domain.ErrPolicyInput
 }
 
 // strict decodes what a document spelled, with no unknown field: a field the
@@ -83,7 +80,7 @@ func strict(raw []byte, into any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if document.Halved(raw) || decoder.Decode(into) != nil {
-		return errInput
+		return domain.ErrPolicyInput
 	}
 	return nil
 }

@@ -1,21 +1,8 @@
 package settings
 
 import (
-	"errors"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-)
-
-// The states of the settings file that no write may replace.
-var (
-	Corrupt        = errors.New("SETTINGS_CORRUPT")
-	Unsafe         = errors.New("SETTINGS_UNSAFE")
-	RenameRequired = errors.New("CONFIG_RENAME_REQUIRED")
-	TooLarge       = errors.New("SETTINGS_TOO_LARGE")
-	// WriteUnknown refuses every later write through a store whose conditional
-	// publication may or may not have happened.
-	WriteUnknown = errors.New("SETTINGS_WRITE_OUTCOME_UNKNOWN")
 )
 
 // Write says how one change is admitted into the document.

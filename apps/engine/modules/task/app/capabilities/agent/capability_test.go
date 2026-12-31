@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
@@ -169,8 +170,8 @@ func (w *world) Close() error {
 	return w.closeErr
 }
 
-func (w *world) Measure(string) (task.Root, error)       { return task.Root{}, task.ErrIdentity }
-func (w *world) Shares(context.Context, task.Root) error { return task.ErrIdentity }
+func (w *world) Measure(string) (task.Root, error)       { return task.Root{}, domain.ErrIdentity }
+func (w *world) Shares(context.Context, task.Root) error { return domain.ErrIdentity }
 
 func (w *world) Repository(_ context.Context, path string) (task.Root, error) {
 	w.called("repository")
@@ -178,7 +179,7 @@ func (w *world) Repository(_ context.Context, path string) (task.Root, error) {
 		w.proven(path)
 	}
 	if w.unfit[path] {
-		return task.Root{}, task.ErrAgentProject
+		return task.Root{}, domain.ErrAgentProject
 	}
 	root := task.Root{Path: path, Device: "1", Inode: "2", GitCommonDirectory: path + "/.git"}
 	if w.root != nil {
@@ -234,11 +235,11 @@ func TestNewRefusesAMissingDependencyAndRunsNothing(t *testing.T) {
 	} {
 		d := w.dependencies()
 		drop(&d)
-		if agents, err := agent.New(context.Background(), d); agents != nil || !errors.Is(err, task.ErrUnavailable) {
+		if agents, err := agent.New(context.Background(), d); agents != nil || !errors.Is(err, domain.ErrUnavailable) {
 			t.Error(name, err)
 		}
 	}
-	if agents, err := agent.New(nil, w.dependencies()); agents != nil || !errors.Is(err, task.ErrUnavailable) { //nolint:staticcheck
+	if agents, err := agent.New(nil, w.dependencies()); agents != nil || !errors.Is(err, domain.ErrUnavailable) { //nolint:staticcheck
 		t.Error("lifetime", err)
 	}
 	if len(w.calls) != 0 {
@@ -252,12 +253,12 @@ func TestFactsThatRefuseTouchNoHost(t *testing.T) {
 		change func(*world)
 		want   error
 	}{
-		"journal only": {func(w *world) { w.facts.Grant.JournalOnly = true }, task.ErrFullAccess},
-		"commands":     {func(w *world) { w.facts.Grant.FullShell = false }, task.ErrFullAccess},
-		"exclusion":    {func(w *world) { w.facts.Grant.Excluded = []string{"work"} }, task.ErrAgentWorkspace},
+		"journal only": {func(w *world) { w.facts.Grant.JournalOnly = true }, domain.ErrFullAccess},
+		"commands":     {func(w *world) { w.facts.Grant.FullShell = false }, domain.ErrFullAccess},
+		"exclusion":    {func(w *world) { w.facts.Grant.Excluded = []string{"work"} }, domain.ErrAgentWorkspace},
 		"no folder": {func(w *world) {
 			w.facts = publication.AgentFacts{Grant: publication.Grant{FullShell: true, Generation: 1}}
-		}, task.ErrAgentWorkspace},
+		}, domain.ErrAgentWorkspace},
 		"unread": {func(w *world) { w.factsErr = broken }, broken},
 	} {
 		w := newWorld()

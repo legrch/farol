@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -59,7 +60,7 @@ func (r *Repo) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, b
 		return nil, false, err
 	}
 	if uint32(named.Mode)&unix.S_IFMT != unix.S_IFDIR || !descriptor.Owned(named) {
-		return nil, false, fence.ErrLock
+		return nil, false, domain.ErrFenceLock
 	}
 	how := unix.LOCK_SH
 	if exclusive {
@@ -80,7 +81,7 @@ func (r *Repo) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, b
 			return nil, false, err
 		}
 		if !regular(fd) {
-			return nil, false, errors.Join(fence.ErrLock, unix.Close(fd))
+			return nil, false, errors.Join(domain.ErrFenceLock, unix.Close(fd))
 		}
 		// The lease closes over the bare descriptor: nothing that the collector
 		// finalizes may own the lock.
@@ -134,7 +135,7 @@ func (r *Repo) Mutation(ctx context.Context, limit time.Duration) (repo.FenceLoc
 			return nil, err
 		}
 		if !time.Now().Before(deadline) {
-			return nil, fence.ErrHeld
+			return nil, domain.ErrFenceHeld
 		}
 		if err := wait(ctx, between); err != nil {
 			return nil, err
@@ -186,10 +187,10 @@ func (r *Repo) safe() error {
 		return err
 	}
 	if uint32(info.Mode)&unix.S_IFMT != unix.S_IFDIR || !descriptor.Owned(info) {
-		return fence.ErrUnsafe
+		return domain.ErrFenceUnsafe
 	}
 	if canonical, err := filepath.EvalSymlinks(r.root); err != nil || canonical != r.root {
-		return fence.ErrUnsafe
+		return domain.ErrFenceUnsafe
 	}
 	return nil
 }

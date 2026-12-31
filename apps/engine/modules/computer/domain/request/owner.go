@@ -1,6 +1,7 @@
 package request
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -12,7 +13,7 @@ func Owned(change authority.Change, buildID string) (Change, error) {
 	asked := Asked{Kind: change.Kind, Now: change.Now, Revision: change.Revision, Input: change.Input}
 	owned, err := asked.Command(buildID)
 	if err != nil || !admission.Applied(asked.Kind) || change.ReduceOnly && change.Kind != "commands" {
-		return Change{}, ErrInput
+		return Change{}, domain.ErrPolicyInput
 	}
 	if change.Kind == "commands" {
 		owned.Rule = settings.CommandConsent(owned.Rule, change.ReduceOnly, change.CommandGeneration)

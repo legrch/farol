@@ -3,7 +3,7 @@ package codex
 import (
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // RuntimeCatalogue is an observation, never policy or execution authority.
@@ -34,7 +34,7 @@ func DefaultModel(models []RuntimeModel) (RuntimeModel, error) {
 	marked := func(m RuntimeModel) bool { return m.Default && !m.Hidden }
 	first := slices.IndexFunc(models, marked)
 	if first < 0 || slices.ContainsFunc(models[first+1:], marked) {
-		return RuntimeModel{}, task.ErrAgentModel
+		return RuntimeModel{}, domain.ErrAgentModel
 	}
 	return models[first], nil
 }

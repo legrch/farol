@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"golang.org/x/sys/unix"
 )
@@ -160,7 +161,7 @@ func TestStopLateContextCancellationAfterDurableAdmissionNeverGivesDispatch(t *t
 		return nil
 	}
 	_, allowed, err := f.store.BeginStop(ctx, stopStoreRequest(f, 1))
-	if allowed || f.store.activeStopID != "" || !errors.Is(err, journal.ErrStopUnknown) || syncs < 2 {
+	if allowed || f.store.activeStopID != "" || !errors.Is(err, domain.ErrStopUnknown) || syncs < 2 {
 		t.Fatal("late cancellation returned an original Stop effect permit", err)
 	}
 	if _, _, err := f.store.BeginStop(context.Background(), stopStoreRequest(f, 1)); err == nil {

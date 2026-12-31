@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
@@ -83,7 +84,7 @@ func TestAnotherProcessHoldsTheLifetimeUntilItDies(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := repo.Lock(ctx, true, 0); !errors.Is(err, lifecycle.ErrMember) {
+		if _, err := repo.Lock(ctx, true, 0); !errors.Is(err, domain.ErrLifecycleMember) {
 			t.Fatal(held.how, err)
 		}
 		kill()
@@ -110,7 +111,7 @@ func TestLockWaitsUntilItsBoundOrItsContext(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := repo.Lock(cancelled, true, time.Minute); !errors.Is(err, context.Canceled) || !errors.Is(err, lifecycle.ErrMember) {
+	if _, err := repo.Lock(cancelled, true, time.Minute); !errors.Is(err, context.Canceled) || !errors.Is(err, domain.ErrLifecycleMember) {
 		t.Fatal(err)
 	}
 	if err := second.Release(); err != nil {
@@ -127,7 +128,7 @@ func TestALockOthersCanReachVerifiesNothing(t *testing.T) {
 	if err := errors.Join(os.WriteFile(path, nil, 0o600), os.Chmod(path, 0o644)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.Lock(context.Background(), false, 0); !errors.Is(err, lifecycle.ErrMember) || !errors.Is(err, lifecycle.ErrLock) {
+	if _, err := repo.Lock(context.Background(), false, 0); !errors.Is(err, domain.ErrLifecycleMember) || !errors.Is(err, domain.ErrLifecycleLock) {
 		t.Fatal(err)
 	}
 }

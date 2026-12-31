@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -78,7 +79,7 @@ func TestShortPagingBudgetLeavesFinalAnswerForAnotherObservation(t *testing.T) {
 		}
 		return f.response(q)
 	}
-	if seen, err := c.Observe(short, c.selection.Binding, completeRef()); err != task.ErrUnknown || seen.Lifecycle.Terminal() || seen.Unreadable {
+	if seen, err := c.Observe(short, c.selection.Binding, completeRef()); err != domain.ErrUnknown || seen.Lifecycle.Terminal() || seen.Unreadable {
 		t.Fatalf("short read settled the turn: %+v %v", seen, err)
 	}
 	seen, err := c.Observe(t.Context(), c.selection.Binding, completeRef())

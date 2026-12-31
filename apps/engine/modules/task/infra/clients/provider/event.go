@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -31,7 +32,7 @@ type CodexEvents struct {
 
 func NewCodexEvents(selected CodexEventSelection, recheck func(context.Context, task.Binding) error, record func(context.Context, task.ExecutionEvent) error, now func() uint64) (*CodexEvents, error) {
 	if !selected.Binding.Valid() || selected.Binding.Provider != task.Codex || !selected.Reference.Complete(task.Codex) || !task.ID(selected.RunID) || !task.ID(selected.DispatchID) || !task.ID(selected.StreamID) || selected.Generation == 0 || recheck == nil || record == nil || now == nil {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	return &CodexEvents{selected: selected, recheck: recheck, record: record, now: now}, nil
 }
@@ -42,13 +43,13 @@ func NewCodexEvents(selected CodexEventSelection, recheck func(context.Context, 
 func (c *CodexEvents) Record(ctx context.Context, sequence uint64, raw []byte) (err error) {
 	defer func() {
 		if recover() != nil {
-			err = task.ErrUnknown
+			err = domain.ErrUnknown
 		}
 	}()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if ctx == nil || ctx.Err() != nil {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	if err := c.recheck(ctx, c.selected.Binding); err != nil {
 		return err
@@ -63,7 +64,7 @@ func (c *CodexEvents) Record(ctx context.Context, sequence uint64, raw []byte) (
 	e.SourceSequence = sequence
 	e.TimestampMillis = c.now()
 	if !e.Valid(task.Codex) {
-		return task.ErrInvalid
+		return domain.ErrInvalid
 	}
 	if err := c.record(ctx, e); err != nil {
 		return err
@@ -73,7 +74,7 @@ func (c *CodexEvents) Record(ctx context.Context, sequence uint64, raw []byte) (
 func eventObject(raw json.RawMessage) (map[string]json.RawMessage, error) {
 	var result map[string]json.RawMessage
 	if json.Unmarshal(raw, &result) != nil || result == nil {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	return result, nil
 }
@@ -105,14 +106,14 @@ func codeGiven(item map[string]json.RawMessage) bool {
 }
 func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 	if len(raw) == 0 || len(raw) > 65536 || !utf8.Valid(raw) || bytes.IndexByte(raw, 0) >= 0 || strictEventJSON(raw) != nil {
-		return task.ExecutionEvent{}, task.ErrInvalid
+		return task.ExecutionEvent{}, domain.ErrInvalid
 	}
 	m, err := eventObject(raw)
 	if err != nil {
 		return task.ExecutionEvent{}, err
 	}
 	if _, ok := m["id"]; ok {
-		return task.ExecutionEvent{}, task.ErrUnsupported
+		return task.ExecutionEvent{}, domain.ErrUnsupported
 	} // A request is never approval progress.
 	method := eventString(m, "method")
 	switch method {
@@ -126,32 +127,32 @@ func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 	}
 	ref := c.selected.Reference
 	if eventString(params, "threadId") != ref.ThreadID {
-		return task.ExecutionEvent{}, task.ErrIdentity
+		return task.ExecutionEvent{}, domain.ErrIdentity
 	}
 	e := task.ExecutionEvent{RunID: c.selected.RunID, DispatchID: c.selected.DispatchID, StreamID: c.selected.StreamID, Generation: c.selected.Generation, Reference: ref, Source: task.RuntimeEvidence}
 	if method == "turn/started" || method == "turn/completed" {
 		turn, err := eventObject(params["turn"])
 		if err != nil || eventString(turn, "id") != ref.TurnID {
-			return e, task.ErrIdentity
+			return e, domain.ErrIdentity
 		}
 		e.Kind = task.ProviderStarted
 		if method == "turn/completed" {
 			switch eventString(turn, "status") {
 			case "completed", "failed", "interrupted":
 			default:
-				return e, task.ErrInvalid
+				return e, domain.ErrInvalid
 			}
 			e.Kind = task.ProviderTerminal
 			e.ReportedLifecycle = task.Lifecycle(eventString(turn, "status"))
 		}
 	} else {
 		if eventString(params, "turnId") != ref.TurnID {
-			return e, task.ErrIdentity
+			return e, domain.ErrIdentity
 		}
 		if method == "turn/plan/updated" {
 			var plan []map[string]json.RawMessage
 			if bytes.Equal(bytes.TrimSpace(params["plan"]), []byte("null")) || json.Unmarshal(params["plan"], &plan) != nil || len(plan) > 128 {
-				return e, task.ErrInvalid
+				return e, domain.ErrInvalid
 			}
 			e.Kind, e.Source, e.ItemID, e.PlanSteps = task.CheckpointReady, task.AdvisoryEvidence, "plan", uint16(len(plan))
 			for _, step := range plan {
@@ -160,7 +161,7 @@ func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 					e.CompletedSteps++
 				case "pending", "inProgress":
 				default:
-					return e, task.ErrInvalid
+					return e, domain.ErrInvalid
 				}
 			}
 		} else {
@@ -181,7 +182,7 @@ func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 							// A completed command ran, so anything else there is a broken
 							// frame. A failed one may carry no code, and refusing it would
 							// end the connection.
-							return e, task.ErrInvalid
+							return e, domain.ErrInvalid
 						}
 					}
 				}
@@ -196,7 +197,7 @@ func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 		}
 	}
 	if e.ItemID != "" && !codex.Identifier(e.ItemID) {
-		return e, task.ErrInvalid
+		return e, domain.ErrInvalid
 	}
 	// Item/turn facts have a stable identity independent of their evidence values:
 	// a contradictory repeated completion must conflict, not become a new event.
@@ -216,11 +217,11 @@ func strictEventJSON(raw []byte) error {
 	read = func(depth int) error {
 		count++
 		if depth > 32 || count > 8192 {
-			return task.ErrInvalid
+			return domain.ErrInvalid
 		}
 		token, err := d.Token()
 		if err != nil {
-			return task.ErrInvalid
+			return domain.ErrInvalid
 		}
 		delimiter, ok := token.(json.Delim)
 		if !ok {
@@ -232,11 +233,11 @@ func strictEventJSON(raw []byte) error {
 			for d.More() {
 				key, err := d.Token()
 				if err != nil {
-					return task.ErrInvalid
+					return domain.ErrInvalid
 				}
 				name, ok := key.(string)
 				if !ok || seen[name] {
-					return task.ErrInvalid
+					return domain.ErrInvalid
 				}
 				seen[name] = true
 				if err := read(depth + 1); err != nil {
@@ -245,7 +246,7 @@ func strictEventJSON(raw []byte) error {
 			}
 			end, err := d.Token()
 			if err != nil || end != json.Delim('}') {
-				return task.ErrInvalid
+				return domain.ErrInvalid
 			}
 		case '[':
 			for d.More() {
@@ -255,10 +256,10 @@ func strictEventJSON(raw []byte) error {
 			}
 			end, err := d.Token()
 			if err != nil || end != json.Delim(']') {
-				return task.ErrInvalid
+				return domain.ErrInvalid
 			}
 		default:
-			return task.ErrInvalid
+			return domain.ErrInvalid
 		}
 		return nil
 	}
@@ -266,7 +267,7 @@ func strictEventJSON(raw []byte) error {
 		return err
 	}
 	if _, err := d.Token(); err != io.EOF {
-		return task.ErrInvalid
+		return domain.ErrInvalid
 	}
 	return nil
 }

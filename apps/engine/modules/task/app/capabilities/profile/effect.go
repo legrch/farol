@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -17,14 +18,14 @@ func (c *Capability) enter(in capability.HandoffScope, operation string) (*owned
 	c.d.Gate.Lock()
 	defer c.d.Gate.Unlock()
 	if c.callers[operation] == nil {
-		return nil, false, task.ErrUnavailable
+		return nil, false, domain.ErrUnavailable
 	}
 	record, fresh, err := c.serve(in)
 	if err != nil {
 		return nil, false, err
 	}
 	if record.served.operation != "" {
-		return nil, false, task.ErrUnavailable
+		return nil, false, domain.ErrUnavailable
 	}
 	record.served.operation, record.served.sent = operation, c.d.NewFlag()
 	selected := record.turns[in.Turn]
@@ -53,7 +54,7 @@ func (c *Capability) epoch(b task.CurrentBinding) uint64 {
 func (c *Capability) effect(ctx context.Context, in capability.HandoffScope, record *owned, effect capability.HandoffEffect) (receipt task.Receipt, reused bool, err error) {
 	c.retire(ctx, in, record)
 	if effect.Action == task.Cancel && c.over(record, effect.Expected) {
-		return task.Receipt{}, false, task.ErrState
+		return task.Receipt{}, false, domain.ErrState
 	}
 	turn, reused, err := c.prepareEffect(ctx, in, record)
 	if err != nil {

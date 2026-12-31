@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Daemon asks Codex about the shared server of an account and to start it. The
@@ -102,7 +102,7 @@ func (d *Daemon) share(ctx context.Context, host client.CodexHost, starts bool) 
 
 // Close refuses every later call, ends the flight and the command it runs, and
 // waits for the flight until ctx ends. Then what was begun may still run, which
-// is task.ErrUnknown; a later Close waits for the same flight again.
+// is domain.ErrUnknown; a later Close waits for the same flight again.
 func (d *Daemon) Close(ctx context.Context) error {
 	d.mu.Lock()
 	d.end()
@@ -117,7 +117,7 @@ func (d *Daemon) Close(ctx context.Context) error {
 		select {
 		case <-current.done:
 		default:
-			return task.ErrUnknown
+			return domain.ErrUnknown
 		}
 	}
 	return nil

@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -44,7 +45,7 @@ type retirement struct {
 // publish its client. The write guard retains this exact association.
 func (c *Capability) prepare(ctx context.Context, in capability.HandoffScope, slot **bound, route capability.SelectedJournal, auth authority, effects bool) (capability.HandoffTurn, error) {
 	if c.d.Closed.Load() {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	selected := *slot
 	if selected == nil {
@@ -79,16 +80,16 @@ func (b *bound) open(ctx context.Context, c *Capability, effects bool) error {
 		return c.asking(grant, "", "").Recheck(ctx, binding)
 	}, func(ctx context.Context, intent task.Intent) error {
 		if !effects {
-			return task.ErrUnsupported
+			return domain.ErrUnsupported
 		}
 		return c.recheckDispatch(ctx, intent, b)
 	})
 	if err != nil || opened == nil || c.clients[opened].purpose != "" {
 		c.closeUnregistered(ctx, opened)
-		if errors.Is(err, task.ErrUnknown) {
-			return task.ErrUnknown
+		if errors.Is(err, domain.ErrUnknown) {
+			return domain.ErrUnknown
 		}
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	b.c = opened
 	return nil
@@ -111,7 +112,7 @@ func (c *Capability) release(ctx context.Context, attached client.ProfileClient)
 	}
 	if c.d.Closed.Load() || entry.borrowers != 0 {
 		c.d.Gate.Unlock()
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	end := &retirement{done: make(chan struct{})}
 	entry.retiring = end

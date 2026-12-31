@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -126,7 +127,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 			return nil, err
 		}
 		if written.Publication != settings.DocumentCommitted || s.lost() {
-			return nil, settings.WriteUnknown
+			return nil, domain.ErrSettingsWriteUnknown
 		}
 		if publisher != nil && s.asked.Covered(written.Document) {
 			s.asked = s.asked.After(written.Document)
@@ -141,7 +142,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 			}
 		}
 		if !s.adopt(written.Document) {
-			return nil, settings.WriteUnknown
+			return nil, domain.ErrSettingsWriteUnknown
 		}
 		if beginning && lease != nil {
 			s.hold(candidate.Text("computer.pendingEdit.operationId"), lease)
@@ -153,7 +154,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 		// The release above takes time, and a lost acknowledgement may have
 		// arrived during it.
 		if s.lost() {
-			return nil, settings.WriteUnknown
+			return nil, domain.ErrSettingsWriteUnknown
 		}
 		slot, err := settings.Project(written.Document, command.Scope)
 		if err != nil {

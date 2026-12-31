@@ -3,6 +3,7 @@ package settings
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -74,8 +75,6 @@ const (
 	interruptKind = "codex-interrupt-schema/v1"
 )
 
-var errContradiction = errors.New("a check of Codex contradicts itself")
-
 // HostOf is what the settings save of a check that build made. It refuses a check
 // whose parts contradict each other: what a Codex lacks is saved as a fact.
 func HostOf(checked Checked, build string) (Host, error) {
@@ -103,7 +102,7 @@ func HostOf(checked Checked, build string) (Host, error) {
 	if handoff.Supported() && handoff.BaseSchemaSHA256 != checked.SchemaSHA256 || controls.ExecutableSHA256 != checked.ExecutableSHA256 ||
 		controls.MessageLacking && controls.Message != nil ||
 		!controls.Message.over(messageKind, checked) || !controls.Interrupt.over(interruptKind, checked) {
-		return Host{}, errContradiction
+		return Host{}, domain.ErrCodexContradiction
 	}
 	return Host{ExecutablePath: checked.ExecutablePath, ExecutableSHA256: checked.ExecutableSHA256, Version: checked.Version,
 		Protocol: checked.Protocol, SchemaSHA256: checked.SchemaSHA256, BuildID: build, TaskSource: read.At("taskSource")}, nil

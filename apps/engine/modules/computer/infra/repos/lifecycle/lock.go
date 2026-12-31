@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -79,7 +80,7 @@ func (r *Repo) take(how int) (locked int, err error) {
 		}
 		info, err := descriptor.Stat(fd)
 		if err != nil || !descriptor.Plain(info) {
-			return errors.Join(lifecycle.ErrLock, err, unix.Close(fd))
+			return errors.Join(domain.ErrLifecycleLock, err, unix.Close(fd))
 		}
 		locked = fd
 		return nil

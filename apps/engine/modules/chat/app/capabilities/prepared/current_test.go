@@ -3,6 +3,7 @@ package prepared
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -53,7 +54,7 @@ func TestTheHeldPreviewIsJudgedAndNothingIsWritten(t *testing.T) {
 		t.Fatal(got)
 	}
 	did(t, e, "verify")
-	e.fail["verify"] = task.ErrMissing
+	e.fail["verify"] = domain.ErrAttachmentMissing
 	if got := ask(t, s, operation.Attachment, one, facts()).Verdict; got.Code != "CHATGPT_ATTACHMENT_REFERENCE_MISSING" || !got.Drop || !got.Stands {
 		t.Fatal(got)
 	}

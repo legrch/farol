@@ -10,8 +10,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	"github.com/legrch/farol/tests/support/memorygrants"
 )
@@ -73,7 +73,7 @@ func asked(t *testing.T, contract approval.Server, root string, change func(*pub
 // What is stored may be read wherever its folder may be read, under any command
 // mode and without history. Control is what it was.
 func TestStoredWorkIsReadWhereItsFolderMayBeRead(t *testing.T) {
-	refused := answered{err: task.ErrAgentWorkspace}
+	refused := answered{err: domain.ErrAgentWorkspace}
 	for _, commands := range []authority.Commands{authority.NoCommands, authority.VerificationCommands, authority.WorkspaceCommands, authority.FullCommands} {
 		for _, history := range []bool{false, true} {
 			for _, approved := range []authority.Access{authority.ReadAccess, authority.WriteAccess} {
@@ -104,17 +104,17 @@ func TestStoredWorkIsNotReadWithoutTheFolder(t *testing.T) {
 		ask    func(*publication.AgentProject)
 		want   error
 	}{
-		"stale generation": {ask: func(q *publication.AgentProject) { q.Generation = 2 }, want: task.ErrUnavailable},
-		"another owner":    {ask: func(q *publication.AgentProject) { q.OwnerID = "other" }, want: task.ErrUnavailable},
-		"expired approval": {now: 2 * time.Hour, want: task.ErrAgentWorkspace},
+		"stale generation": {ask: func(q *publication.AgentProject) { q.Generation = 2 }, want: domain.ErrUnavailable},
+		"another owner":    {ask: func(q *publication.AgentProject) { q.OwnerID = "other" }, want: domain.ErrUnavailable},
+		"expired approval": {now: 2 * time.Hour, want: domain.ErrAgentWorkspace},
 		"no read": {change: func(p *authority.Participant, a *authority.Approval) {
 			write := func(c authority.Capability) bool { return c == authority.Read }
 			p.Grant.Capabilities, a.Capabilities = slices.DeleteFunc(slices.Clone(p.Grant.Capabilities), write), slices.DeleteFunc(slices.Clone(a.Capabilities), write)
-		}, want: task.ErrAgentWorkspace},
+		}, want: domain.ErrAgentWorkspace},
 		"excluded": {change: func(p *authority.Participant, _ *authority.Approval) {
 			p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/repo/private"}}
-		}, want: task.ErrAgentWorkspace},
-		"another common directory": {ask: func(q *publication.AgentProject) { q.GitCommonDirectory = "/other/.git" }, want: task.ErrIdentity},
+		}, want: domain.ErrAgentWorkspace},
+		"another common directory": {ask: func(q *publication.AgentProject) { q.GitCommonDirectory = "/other/.git" }, want: domain.ErrIdentity},
 	} {
 		root := "/work/repo"
 		if name == "another common directory" {

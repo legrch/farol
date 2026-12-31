@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -16,14 +16,14 @@ func TestARefusalKeepsItsStatusAndCode(t *testing.T) {
 		err          error
 		status, code string
 	}{
-		{lifecycle.ErrUnjoined, "refused", "COMPUTER_MCP_MEMBER_UNJOINED"},
-		{lifecycle.ErrStopping, "refused", "COMPUTER_MCP_STOPPING"},
-		{lifecycle.ErrOvertaken, "unknown", "COMPUTER_MCP_STOPPING"},
-		{lifecycle.ErrAbsent, "unavailable", "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"},
+		{domain.ErrLifecycleUnjoined, "refused", "COMPUTER_MCP_MEMBER_UNJOINED"},
+		{domain.ErrLifecycleStopping, "refused", "COMPUTER_MCP_STOPPING"},
+		{domain.ErrLifecycleOvertaken, "unknown", "COMPUTER_MCP_STOPPING"},
+		{domain.ErrLifecycleAbsent, "unavailable", "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"},
 		{lifecycle.Doubtful(disk), "unknown", "COMPUTER_MCP_LIFECYCLE_UNCONFIRMED"},
-		{fence.ErrRelease, "unknown", "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED"},
+		{domain.ErrFenceRelease, "unknown", "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED"},
 		// A lock that could not be given up beside the refusal: not known.
-		{errors.Join(fence.ErrActive, disk), "unknown", "COMPUTER_SUMMARY_PHASE_ACTIVE"},
+		{errors.Join(domain.ErrFenceActive, disk), "unknown", "COMPUTER_SUMMARY_PHASE_ACTIVE"},
 	} {
 		if out, err := envelope.Refusal(row.err); err != nil || out.Status != row.status || out.Code != row.code || out.Data != nil {
 			t.Error(row.err, out, err)

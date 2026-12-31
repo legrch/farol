@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
@@ -84,7 +85,7 @@ func (w *world) ResolveTaskSourceModel(context.Context, []byte) (capability.Task
 func (w *world) Measure(path string) (task.Root, error) {
 	root, there := w.folders[path]
 	if !there {
-		return task.Root{}, task.ErrIdentity
+		return task.Root{}, domain.ErrIdentity
 	}
 	root.GitCommonDirectory = ""
 	return root, nil
@@ -94,7 +95,7 @@ func (w *world) Shares(_ context.Context, root task.Root) error {
 		return err
 	}
 	if w.folders[root.Path] != root {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }

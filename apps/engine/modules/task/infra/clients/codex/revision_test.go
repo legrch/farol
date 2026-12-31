@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"golang.org/x/sys/unix"
 )
@@ -223,7 +224,7 @@ func TestRevisionsAreUnavailableRatherThanGuessed(t *testing.T) {
 			project := gitRepository(t)
 			prepare(t, project)
 			got, err := Revisions{}.Head(context.Background(), gitRoot(t, project, project))
-			if got != "" || !errors.Is(err, task.ErrUnavailable) {
+			if got != "" || !errors.Is(err, domain.ErrUnavailable) {
 				t.Fatal("answered", got, err)
 			}
 		})
@@ -231,7 +232,7 @@ func TestRevisionsAreUnavailableRatherThanGuessed(t *testing.T) {
 	project := gitRepository(t)
 	moved := gitRoot(t, project, project)
 	moved.Inode += "1"
-	if got, err := (Revisions{}).Head(context.Background(), moved); got != "" || !errors.Is(err, task.ErrUnavailable) {
+	if got, err := (Revisions{}).Head(context.Background(), moved); got != "" || !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("another directory", got, err)
 	}
 	cancelled, cancel := context.WithCancel(context.Background())
@@ -240,7 +241,7 @@ func TestRevisionsAreUnavailableRatherThanGuessed(t *testing.T) {
 	defer stop()
 	for want, ctx := range map[error]context.Context{context.Canceled: cancelled, context.DeadlineExceeded: expired} {
 		got, err := Revisions{}.Head(ctx, gitRoot(t, project, project))
-		if got != "" || !errors.Is(err, task.ErrUnavailable) || !errors.Is(err, want) {
+		if got != "" || !errors.Is(err, domain.ErrUnavailable) || !errors.Is(err, want) {
 			t.Fatal("an ended context was not told", got, err)
 		}
 	}
@@ -250,7 +251,7 @@ func TestRevisionsTellAReftableRepositoryApart(t *testing.T) {
 	refused := func(t *testing.T, project string) {
 		t.Helper()
 		got, err := Revisions{}.Head(context.Background(), gitRoot(t, project, project))
-		if got != "" || !errors.Is(err, errReftable) || !errors.Is(err, task.ErrUnavailable) {
+		if got != "" || !errors.Is(err, errReftable) || !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("not told apart", got, err)
 		}
 	}
@@ -320,7 +321,7 @@ func TestRevisionsReadAMovedRefOnceMore(t *testing.T) {
 		moves++
 		gitMetadataWrite(t, loose, fmt.Sprintf("%040x\n", moves))
 	}}, root)
-	if got != "" || !errors.Is(err, task.ErrUnavailable) {
+	if got != "" || !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("answered for a moving ref", got, err)
 	}
 }

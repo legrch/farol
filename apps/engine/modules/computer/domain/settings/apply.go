@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
@@ -12,8 +13,6 @@ import (
 // Change is one change of the owner's document. It answers the document it
 // would be, and the same one when it changes nothing.
 type Change func(before *document.Object) (*document.Object, error)
-
-var errNothing = errors.New("settings: nothing was stated")
 
 // absent are the members the file leaves out instead of writing null.
 var absent = map[string]bool{"gitMetadata": true, "chatgptApp": true}
@@ -47,7 +46,7 @@ func record(d *document.Object) (connector.Settings, error) {
 // as reads one object of a parsed input as the value of the same member names.
 func as[T any](object *document.Object) (value T, err error) {
 	if object == nil {
-		return value, errNothing
+		return value, domain.ErrSettingsNothing
 	}
 	return value, json.Unmarshal(document.Compact(object), &value)
 }

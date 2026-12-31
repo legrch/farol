@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // flight is one preparation, under the facts of the caller that began it, or one
@@ -32,7 +32,7 @@ func (c *Capability) fly(f *flight) {
 	cancel()
 	// The end of the flight's own context is not an end of any caller's.
 	if errors.Is(f.err, context.Canceled) || errors.Is(f.err, context.DeadlineExceeded) {
-		f.err = task.ErrUnavailable
+		f.err = domain.ErrUnavailable
 	}
 	// In one step, so that whoever finds the slot empty finds the flight finished.
 	c.mu.lock()
@@ -66,7 +66,7 @@ func (c *Capability) measure(ctx context.Context, f *flight) (Prepared, error) {
 			return none, err
 		}
 		if now.Refusal() != "" || !unmoved(facts, now) || ctx.Err() != nil {
-			return none, task.ErrUnavailable
+			return none, domain.ErrUnavailable
 		}
 	}
 	server, err := c.server(ctx, f, client.CodexHost{Executable: asking.Path, SHA256: asking.SHA256,

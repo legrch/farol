@@ -29,19 +29,6 @@ const (
 )
 
 var (
-	ErrRoot    = failure.New(failure.Refused, "EXECUTION_FENCE_ROOT_NOT_ABSOLUTE")
-	ErrUnsafe  = failure.New(failure.Refused, "COMPUTER_EXECUTION_FENCE_ROOT_UNSAFE")
-	ErrLock    = failure.New(failure.Refused, "EXECUTION_FENCE_LOCK_UNSAFE")
-	ErrSupport = failure.New(failure.Refused, "EXECUTION_FENCE_LOCK_UNSUPPORTED")
-	ErrBusy    = failure.New(failure.Refused, "EXECUTION_FENCE_ACTIVE_COMPUTER_WORK")
-	ErrHeld    = failure.New(failure.Refused, "EXECUTION_FENCE_MUTATION_HELD")
-	ErrShell   = failure.New(failure.Refused, "EXECUTION_FENCE_UNVERIFIED_SHELL")
-	ErrRecord  = failure.New(failure.Refused, "EXECUTION_FENCE_RECORD_INVALID")
-	ErrActive  = failure.New(failure.Refused, "COMPUTER_SUMMARY_PHASE_ACTIVE")
-	ErrUnread  = failure.New(failure.Refused, "COMPUTER_EXECUTION_FENCE_UNREADABLE")
-	// ErrRelease: an admission could not be given up, whether its effect ran or
-	// was refused.
-	ErrRelease   = failure.New(failure.Unknown, "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED")
 	codeFiles    = "EXECUTION_FENCE_UNAVAILABLE"
 	codeDoubtful = "EXECUTION_FENCE_UNCONFIRMED"
 )

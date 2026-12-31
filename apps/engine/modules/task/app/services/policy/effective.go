@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // EffectiveQuery is one configured-policy snapshot and the models of the runtime.
@@ -29,14 +29,14 @@ func (s *Service) Effective(ctx context.Context, query EffectiveQuery) (*Effecti
 	case Status(saved.Status) == Ready && saved.Selection != nil:
 		return &EffectiveResult{Selection: *saved.Selection}, nil
 	case Status(saved.Status) != ConfigMissing:
-		return nil, task.ErrAgentModel
+		return nil, domain.ErrAgentModel
 	}
 	model, err := codex.DefaultModel(query.Models)
 	if err != nil {
 		return nil, err
 	}
 	if !runtimeModel(model.Model) || !optional(model.DefaultEffort, effortName) {
-		return nil, task.ErrAgentModel
+		return nil, domain.ErrAgentModel
 	}
 	effort := cloneString(model.DefaultEffort)
 	return &EffectiveResult{Selection: source.Selection{

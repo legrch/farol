@@ -3,6 +3,7 @@ package registry
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -43,7 +44,7 @@ func (cmd ObserveCommand) transition(r conversation.Registry) (conversation.Regi
 	}
 	switch {
 	case facts != 1:
-		return r, conversation.ErrValue
+		return r, domain.ErrConversationValue
 	case cmd.Opened != nil:
 		return r.Window(cmd.ID, *cmd.Opened)
 	case cmd.Activity != nil:

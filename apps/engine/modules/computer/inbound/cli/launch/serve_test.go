@@ -16,6 +16,7 @@ import (
 	"time"
 
 	profilesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/profile"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 	profilerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/profile"
 	nativeprofile "github.com/legrch/farol/pkg/profile"
@@ -261,10 +262,10 @@ func TestServeRefusesAProfileBeforeAnythingIsMade(t *testing.T) {
 		"a relative home":                    {code: nativeprofile.Invalid, args: []string{"--home=home"}},
 		"an absent home":                     {code: nativeprofile.PathRefused, args: []string{"--home=/farol-absent"}},
 		"half a host":                        {code: nativeprofile.Invalid, args: []string{"--host-lifetime=h"}},
-		"another computer than the settings": {code: nativeprofile.Code(profile.ComputerMismatch.Error()), args: []string{"--computer=" + other}, saved: computer},
-		"another computer than the marker":   {code: nativeprofile.Code(profile.ComputerMismatch.Error()), args: []string{"--computer=" + other}, arrange: recorded},
-		"settings and marker that differ":    {code: nativeprofile.Code(profile.ComputerMismatch.Error()), saved: other, arrange: recorded},
-		"settings that cannot be read":       {code: nativeprofile.Code(profile.SettingsUnread.Error()), args: []string{"--computer=" + computer}, unread: true},
+		"another computer than the settings": {code: nativeprofile.Code(domain.ErrProfileComputer.Error()), args: []string{"--computer=" + other}, saved: computer},
+		"another computer than the marker":   {code: nativeprofile.Code(domain.ErrProfileComputer.Error()), args: []string{"--computer=" + other}, arrange: recorded},
+		"settings and marker that differ":    {code: nativeprofile.Code(domain.ErrProfileComputer.Error()), saved: other, arrange: recorded},
+		"settings that cannot be read":       {code: nativeprofile.Code(domain.ErrProfileSettings.Error()), args: []string{"--computer=" + computer}, unread: true},
 	} {
 		args, state := native(t, append([]string{"--shell-support-fd=3"}, c.args...)...)
 		if c.arrange != nil {

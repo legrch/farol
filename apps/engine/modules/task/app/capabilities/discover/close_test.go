@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // unlisted lists no directory until it is let go, whatever its search does.
@@ -59,7 +59,7 @@ func TestCloseWaitsForEveryReadWithinItsBound(t *testing.T) {
 			<-searched
 		}
 		for range 2 {
-			if err := closing(t, s, ended); err != task.ErrUnknown {
+			if err := closing(t, s, ended); err != domain.ErrUnknown {
 				close(files.release)
 				t.Fatal(name, err)
 			}

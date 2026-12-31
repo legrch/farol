@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 )
@@ -50,7 +51,7 @@ func certain[Out interface{ GetReceipt() *taskv1.HandoffReceipt }](out Out) (sta
 	case task.Known:
 		return "", ""
 	case task.Rejected:
-		return "refused", cmp.Or(told.GetCode(), task.ErrState.Error())
+		return "refused", cmp.Or(told.GetCode(), domain.ErrState.Error())
 	}
-	return "unknown", cmp.Or(told.GetCode(), task.ErrUnknown.Error())
+	return "unknown", cmp.Or(told.GetCode(), domain.ErrUnknown.Error())
 }

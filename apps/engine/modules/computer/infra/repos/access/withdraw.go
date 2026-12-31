@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
@@ -24,7 +25,7 @@ func (s *Repo) ValidateOriginalStopConnector(ctx context.Context, parentID, buil
 		entry.Request.BackendGeneration != backendGeneration ||
 		entry.Request.RuntimeID != runtimeID ||
 		entry.Request.ConnectorGeneration != connectorGeneration {
-		return journal.ErrStopRefused
+		return domain.ErrStopRefused
 	}
 	return nil
 }
@@ -42,11 +43,11 @@ func (s *Repo) WithdrawOriginalStopParticipant(ctx context.Context, parentID, pa
 	original, ok := s.stops.Find(parentID)
 	if !ok || s.activeStopID != parentID || s.stopWithdrawn ||
 		original.Phase != journal.StopEffectIntent || participantID == "" {
-		return journal.ErrStopRefused
+		return domain.ErrStopRefused
 	}
 	participant, ok := s.current.Participants[participantID]
 	if !ok || participant.Revoked || s.current.Revision == ^uint64(0) {
-		return journal.ErrStopRefused
+		return domain.ErrStopRefused
 	}
 	// Consume the in-memory original withdrawal BEFORE the first state effect.
 	// Failure of a native/store receipt cannot be retried by a replacement UUID,
@@ -80,12 +81,12 @@ func (s *Repo) WithdrawOriginalStopParticipant(ctx context.Context, parentID, pa
 	// classification, so the connector owner would report it as a refusal.
 	if ctx.Err() != nil {
 		s.poisoned = true
-		return committedUnknown(journal.ErrStopUnknown)
+		return committedUnknown(domain.ErrStopUnknown)
 	}
 	for id := range revoked {
 		if !s.current.Participants[id].Revoked {
 			s.poisoned = true
-			return committedUnknown(journal.ErrStopUnknown)
+			return committedUnknown(domain.ErrStopUnknown)
 		}
 	}
 	return nil

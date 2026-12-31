@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -49,16 +50,16 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	}
 	defer func() { s.parts.Previews.Release(held) }()
 	if held == nil || held.ID != cmd.ID {
-		return &SubmitResult{Code: read.ErrAbsent.Code()}, nil
+		return &SubmitResult{Code: domain.ErrPreviewAbsent.Code()}, nil
 	}
 	if held.Given {
 		// Its message may have been sent, so this is no refusal of it.
-		return nil, read.ErrUnconfirmed
+		return nil, domain.ErrConversationUnconfirmed
 	}
 	if held.Kept {
 		// It was given up, by the owner or because it was over, and only the
 		// taking back of its intent failed.
-		return nil, read.ErrReview
+		return nil, domain.ErrReadReview
 	}
 	_, verdict, err := s.parts.Tasks.Current(ctx, operation.Readonly, "", cmd.ID, cmd.ID, cmd.Facts)
 	if err != nil {
@@ -92,7 +93,7 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	// The message was not sent and its turn has ended, which the next question
 	// about the turn answers.
 	if err != nil && !errors.Is(err, client.ErrNotHandedOut) {
-		return nil, failure.Wrap(failure.Unknown, read.ErrUnconfirmed.Code(), err)
+		return nil, failure.Wrap(failure.Unknown, domain.ErrConversationUnconfirmed.Code(), err)
 	}
 	return result, nil
 }
@@ -125,7 +126,7 @@ func (p Submissions) For(valid func(selection.Capture) bool) Submitter {
 func (s submission) start(ctx context.Context, cmd SubmitCommand, held *capability.Preview) (*Started, *failure.Error) {
 	resolving, err := s.parts.NewID()
 	if err != nil {
-		return nil, read.ErrRefused
+		return nil, domain.ErrConversationRefused
 	}
 	capture, err := s.parts.Intents.Resolve(ctx, resolving, held.Receipt, cmd.Digest, func(account string) (selection.Capture, error) {
 		return s.choose(cmd, account)
@@ -147,7 +148,7 @@ func (s submission) choose(cmd SubmitCommand, account string) (selection.Capture
 	}
 	capture := *chosen
 	if !s.valid(capture) {
-		return selection.Capture{}, read.ErrRefused
+		return selection.Capture{}, domain.ErrConversationRefused
 	}
 	return capture, nil
 }

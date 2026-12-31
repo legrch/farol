@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -50,7 +51,7 @@ func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 		}
 	}
 	// The native constructor refuses an invalid selection before any effect.
-	if handle, err := NewNative().Clients.Open(ProfileSelection{}, nil, nil); handle != nil || !errors.Is(err, task.ErrInvalid) {
+	if handle, err := NewNative().Clients.Open(ProfileSelection{}, nil, nil); handle != nil || !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(handle, err)
 	}
 }
@@ -75,7 +76,7 @@ func TestNativeClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 	}
 	crossed := authorityInterrupt(s)
 	crossed.Selection.SocketPath = "/other/socket"
-	if handle, err := NewNative().Clients.Open(ProfileSelection{Selection: s, Interrupt: crossed}, allow, fixtureDispatchCheck); handle != nil || !errors.Is(err, task.ErrInvalid) {
+	if handle, err := NewNative().Clients.Open(ProfileSelection{Selection: s, Interrupt: crossed}, allow, fixtureDispatchCheck); handle != nil || !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal("unbound grant built a client", err)
 	}
 }
@@ -105,14 +106,14 @@ func TestPublishedCompositionOffersNoStop(t *testing.T) {
 	defer handle.Close(context.Background())
 	c := handle.(*Client)
 	r, err := c.Cancel(context.Background(), cancelDispatch(c.selection, "published-stop"), func(task.Reference) error { return nil })
-	if !errors.Is(err, task.ErrUnsupported) || r.Code != "TASK_CONTROL_NOT_QUALIFIED" || c.interrupt != (InterruptQualification{}) {
+	if !errors.Is(err, domain.ErrUnsupported) || r.Code != "TASK_CONTROL_NOT_QUALIFIED" || c.interrupt != (InterruptQualification{}) {
 		t.Fatal("production composition offers stop", r, err)
 	}
 }
 
 func TestProfileAuthorityIsBuiltOnlyWhenAsked(t *testing.T) {
 	refused := ProfileAuthority(SelectionAuthorityOptions{})
-	if a, err := refused(); a != nil || !errors.Is(err, task.ErrInvalid) {
+	if a, err := refused(); a != nil || !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal("refusal returned a handle", a, err)
 	}
 	snapshot := authoritySnapshot()

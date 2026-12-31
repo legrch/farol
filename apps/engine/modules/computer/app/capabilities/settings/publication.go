@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // tellable reports a measurement that no publication has carried, where one could
@@ -57,7 +57,7 @@ func (s *Capability) serving() {
 // changes nothing. The serving authority answers nothing then: nothing is
 // served, nothing is in doubt and the document stays as readable as it was.
 func refusedByStop(err error) bool {
-	return errors.Is(err, journal.ErrStopPending) && failure.Of(err) != failure.Unknown
+	return errors.Is(err, domain.ErrStopPending) && failure.Of(err) != failure.Unknown
 }
 
 // restricted says an original Stop is pending now, which refuses every serving

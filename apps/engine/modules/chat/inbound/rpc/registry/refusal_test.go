@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestARefusalKeepsItsCodeAndCertainty(t *testing.T) {
@@ -20,13 +20,13 @@ func TestARefusalKeepsItsCodeAndCertainty(t *testing.T) {
 		{failure.New(failure.Refused, "TASK_ROUTE_UNAVAILABLE"), "refused", "TASK_ROUTE_UNAVAILABLE"},
 		{failure.New(failure.Refused, "TASK_OPERATION_IN_PROGRESS"), "refused", "TASK_OPERATION_IN_PROGRESS"},
 		{failure.New(failure.Unknown, "TASK_STATE_UNCONFIRMED"), "unknown", "TASK_STATE_UNCONFIRMED"},
-		{conversation.ErrCapacity, "refused", "TASK_CAPACITY_REACHED"},
-		{conversation.ErrDuplicate, "refused", "TASK_ROUTE_UNAVAILABLE"},
-		{conversation.ErrMissing, "refused", "TASK_NOT_FOUND"},
-		{conversation.ErrIdle, "refused", "TASK_NOT_RUNNING"},
-		{conversation.ErrStale, "refused", "TASK_TURN_STALE"},
-		{conversation.ErrValue, "refused", "TASK_COMMAND_INVALID"},
-		{conversation.ErrRevision, "refused", "TASK_STATE_UNAVAILABLE"},
+		{domain.ErrCapacity, "refused", "TASK_CAPACITY_REACHED"},
+		{domain.ErrDuplicate, "refused", "TASK_ROUTE_UNAVAILABLE"},
+		{domain.ErrConversationMissing, "refused", "TASK_NOT_FOUND"},
+		{domain.ErrIdle, "refused", "TASK_NOT_RUNNING"},
+		{domain.ErrStale, "refused", "TASK_TURN_STALE"},
+		{domain.ErrConversationValue, "refused", "TASK_COMMAND_INVALID"},
+		{domain.ErrRevision, "refused", "TASK_STATE_UNAVAILABLE"},
 	} {
 		out, err := refusal(fmt.Errorf("wrapped: %w", c.err))
 		if err != nil || out.Status != c.status || out.Code != c.code {

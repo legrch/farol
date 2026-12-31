@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
@@ -89,17 +89,17 @@ func TestTaskReadPublicationNegativeGuards(t *testing.T) {
 				}
 			}
 			ctx, ingress, host, scratch := context.Background(), p.ingress, p.input.HostID, p.input.ScratchRoot
-			wantErr := task.ErrUnavailable
+			wantErr := domain.ErrUnavailable
 			switch mode {
 			case "unknown":
 				p.ingress.poison()
-				wantErr = task.ErrUnknown
+				wantErr = domain.ErrUnknown
 			case "unknown-commit":
 				p.store.unknown = true
 				if err := publishTaskReadMetadata(t, p, &p.metadata); err == nil {
 					t.Fatal("controlled unknown Store commit accepted")
 				}
-				wantErr = task.ErrUnknown
+				wantErr = domain.ErrUnknown
 			case "withdrawn":
 				if _, err := p.ingress.Deactivate(ctx, "read-negative-withdraw"); err != nil {
 					t.Fatal(err)
@@ -216,7 +216,7 @@ func TestTaskReadPublicationVisitsOnce(t *testing.T) {
 		}
 	})
 	visited(0, func() {
-		if _, err := root.currentCodexAuthority(ctx, p.input.HostID, "/"); !errors.Is(err, task.ErrUnavailable) {
+		if _, err := root.currentCodexAuthority(ctx, p.input.HostID, "/"); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal(err)
 		}
 	})

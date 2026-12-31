@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func TestTaskSurfaceDeadlineIsAbsoluteAndEarlierParentKeepsReserve(t *testing.T) {
@@ -40,7 +40,7 @@ func TestTaskSurfaceDeadlineIsAbsoluteAndEarlierParentKeepsReserve(t *testing.T)
 	}
 	parent, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := taskBudgetAt(now).Effect(parent, strconv.FormatInt(now.Add(29*time.Second).UnixMilli(), 10)); !errors.Is(err, task.ErrUnavailable) {
+	if _, _, err := taskBudgetAt(now).Effect(parent, strconv.FormatInt(now.Add(29*time.Second).UnixMilli(), 10)); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("cancellation was reclassified as input refusal", err)
 	}
 }
@@ -53,7 +53,7 @@ func TestEffectAdmitsOnlyACanonicalDeadlineInsideItsWindow(t *testing.T) {
 	now := time.Now().Truncate(time.Millisecond)
 	at := func(offset int64) string { return strconv.FormatInt(now.UnixMilli()+offset, 10) }
 	for _, millis := range []string{"", "0", "-1", "+" + at(29000), "0" + at(29000), at(29000) + " ", "1.5", "9223372036854775808", at(29001), at(2000), at(0), at(-1)} {
-		if ctx, cancel, err := taskBudgetAt(now).Effect(context.Background(), millis); ctx != nil || cancel != nil || err != task.ErrInvalid {
+		if ctx, cancel, err := taskBudgetAt(now).Effect(context.Background(), millis); ctx != nil || cancel != nil || err != domain.ErrInvalid {
 			t.Fatal("admitted", millis, err)
 		}
 	}

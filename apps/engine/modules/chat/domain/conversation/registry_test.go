@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -130,11 +131,11 @@ func TestTransitionsOfOneStateDoNotShareIt(t *testing.T) {
 func TestRevisionNeverExceedsWhatAReaderHolds(t *testing.T) {
 	idle := owned(1)
 	r := ok(t)(Registry{}.Restore(Stored{Revision: maxInteger, Tasks: []Tab{idle}}))
-	refused(t, r, ErrRevision)(r.AdmitOwner("task-2", "session-2", "turn-2"))
-	refused(t, r, ErrRevision)(r.Rename("task-1", "Other"))
-	refused(t, r, ErrRevision)(r.Pin("task-1", true))
-	refused(t, r, ErrRevision)(r.Close("task-1"))
-	refused(t, r, ErrRevision)(r.Observe("task-1", ActivityRunning))
+	refused(t, r, domain.ErrRevision)(r.AdmitOwner("task-2", "session-2", "turn-2"))
+	refused(t, r, domain.ErrRevision)(r.Rename("task-1", "Other"))
+	refused(t, r, domain.ErrRevision)(r.Pin("task-1", true))
+	refused(t, r, domain.ErrRevision)(r.Close("task-1"))
+	refused(t, r, domain.ErrRevision)(r.Observe("task-1", ActivityRunning))
 	// What is no change stays allowed, and so does what takes no step.
 	ok(t)(r.Rename("task-1", idle.Label))
 	ok(t)(r.SetConversation("task-1", "https://chatgpt.com/c/a"))
@@ -284,7 +285,7 @@ func TestRandomTransitionsKeepTheInvariants(t *testing.T) {
 			t.Errorf("no %s ever succeeded", op)
 		}
 	}
-	for _, want := range []error{ErrCapacity, ErrDuplicate, ErrMissing, ErrIdle, ErrStale, ErrValue} {
+	for _, want := range []error{domain.ErrCapacity, domain.ErrDuplicate, domain.ErrConversationMissing, domain.ErrIdle, domain.ErrStale, domain.ErrConversationValue} {
 		if refusals[want] == 0 {
 			t.Errorf("never refused with %v", want)
 		}

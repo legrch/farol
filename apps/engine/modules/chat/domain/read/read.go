@@ -7,6 +7,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -16,33 +17,6 @@ import (
 const (
 	ContextLimit = 24_000
 	PromptLimit  = 8192
-)
-
-var (
-	// ErrTooLarge: the prompt does not fit one message.
-	ErrTooLarge = failure.New(failure.Refused, "CHATGPT_PROMPT_TOO_LARGE")
-	// ErrBusy: another command of the same preview is under way.
-	ErrBusy = failure.New(failure.Refused, "CHATGPT_TASK_IN_PROGRESS")
-	// ErrPending: a preview is held that was neither sent nor discarded.
-	ErrPending = failure.New(failure.Refused, "CHATGPT_TASK_PREVIEW_PENDING")
-	// ErrAbsent: no such preview is held.
-	ErrAbsent = failure.New(failure.Refused, "CHATGPT_TASK_PREVIEW_NOT_FOUND")
-	// ErrExpired: the saved conversation is no longer the one of the preview.
-	ErrExpired = failure.New(failure.Refused, "CHATGPT_TASK_PREVIEW_EXPIRED")
-	// ErrAccount: the owner confirmed no account for the preview.
-	ErrAccount = failure.New(failure.Refused, "CHATGPT_ACCOUNT_CONFIRMATION_INVALID")
-	// ErrConversationBusy: Chat was at work. Nothing was queued, and the same
-	// preview may be sent later.
-	ErrConversationBusy = failure.New(failure.Refused, "CHATGPT_CONVERSATION_BUSY")
-	// ErrRefused: the Send was refused before a turn was queued, and the preview
-	// stands; or a discard was, because the preview was given to its Send.
-	ErrRefused = failure.New(failure.Refused, "CHATGPT_CONVERSATION_REFUSED")
-	// ErrNotAdmitted: Computer admitted nothing.
-	ErrNotAdmitted = failure.New(failure.Refused, "CHATGPT_TASK_REQUIRES_REVIEW")
-	// ErrReview: a read intent may still be admitted.
-	ErrReview = failure.New(failure.Unknown, "CHATGPT_TASK_REQUIRES_REVIEW")
-	// ErrUnconfirmed: the message may have been sent. It is never sent again.
-	ErrUnconfirmed = failure.New(failure.Unknown, "CHATGPT_CONVERSATION_UNCONFIRMED")
 )
 
 // Prompt is the message of one selected file. Characters counts the text of the
@@ -57,7 +31,7 @@ type Prompt struct {
 func Compose(workspace, path, text string) (Prompt, error) {
 	characters := len(utf16.Encode([]rune(text)))
 	if characters > ContextLimit {
-		return Prompt{}, ErrTooLarge
+		return Prompt{}, domain.ErrPromptTooLarge
 	}
 	prompt := strings.Join([]string{
 		"Complete one bounded Farol read-only task.",
@@ -72,7 +46,7 @@ func Compose(workspace, path, text string) (Prompt, error) {
 		"--- END OWNER-SELECTED FILE ---",
 	}, "\n")
 	if len(prompt) > PromptLimit {
-		return Prompt{}, ErrTooLarge
+		return Prompt{}, domain.ErrPromptTooLarge
 	}
 	return Prompt{Text: prompt, Characters: characters}, nil
 }
@@ -96,9 +70,9 @@ func BeforeQueue(verdict task.Verdict, saved, approved bool) task.Verdict {
 	case verdict.Code != "":
 		return verdict
 	case !saved:
-		return task.Refused(ErrExpired, true)
+		return task.Refused(domain.ErrPreviewExpired, true)
 	case !approved:
-		return task.Refused(ErrAccount, false)
+		return task.Refused(domain.ErrAccountUnconfirmed, false)
 	default:
 		return verdict
 	}
@@ -108,10 +82,10 @@ func BeforeQueue(verdict task.Verdict, saved, approved bool) task.Verdict {
 // preview available. A busy indication cannot override an uncertain effect.
 func StartFailure(cause error, busy bool) *failure.Error {
 	if failure.Of(cause) != failure.Refused {
-		return failure.Wrap(failure.Unknown, ErrUnconfirmed.Code(), cause)
+		return failure.Wrap(failure.Unknown, domain.ErrConversationUnconfirmed.Code(), cause)
 	}
 	if busy {
-		return ErrConversationBusy
+		return domain.ErrConversationBusy
 	}
-	return ErrRefused
+	return domain.ErrConversationRefused
 }

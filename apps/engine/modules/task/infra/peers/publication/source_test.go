@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -88,7 +89,7 @@ func TestSourceRefusesAnIncoherentOwnerAnswer(t *testing.T) {
 		}),
 	} {
 		src, err := Sources{Owner: owner}.Source(t.Context(), nil, 0, false)
-		if !errors.Is(err, task.ErrUnavailable) || src != nil {
+		if !errors.Is(err, domain.ErrUnavailable) || src != nil {
 			t.Fatal(name, "incoherent answer derived metadata", src, err)
 		}
 	}

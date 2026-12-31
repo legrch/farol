@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
@@ -64,7 +65,7 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 	checks, cancel := context.WithTimeout(c.lifetime, callBudget)
 	defer cancel()
 	if c.connection.epoch.Load()+1 != route.generation || c.guard(checks) != nil {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	// Project to compact fields BEFORE encoding; large/private tool bodies and
 	// reasoning/transcript content never enter the queue or persistence sink.
@@ -109,7 +110,7 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 	mapper, err := provider.NewCodexEvents(selected, granted, func(ctx context.Context, e task.ExecutionEvent) error {
 		if !route.ref.Complete(task.Codex) {
 			if len(route.queued) >= task.EventCapacity {
-				return task.ErrUnavailable
+				return domain.ErrUnavailable
 			}
 			route.queued = append(route.queued, e)
 			return nil

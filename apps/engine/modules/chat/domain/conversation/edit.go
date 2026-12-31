@@ -1,6 +1,10 @@
 package conversation
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+)
 
 // Rename sets a task's label, trimmed.
 func (r Registry) Rename(id, label string) (Registry, error) {
@@ -24,7 +28,7 @@ func (r Registry) Rename(id, label string) (Registry, error) {
 func (r Registry) Pin(id string, pinned bool) (Registry, error) {
 	i := r.find(id)
 	if i < 0 {
-		return r, ErrMissing
+		return r, domain.ErrConversationMissing
 	}
 	if r.entries[i].task.Pinned == pinned {
 		return r, nil

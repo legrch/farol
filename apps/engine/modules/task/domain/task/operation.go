@@ -1,5 +1,9 @@
 package task
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
+
 type Intent struct {
 	// Omit zero to preserve fingerprints of the existing unowned preparation.
 	Admission                   AdmissionBinding `json:",omitzero"`
@@ -21,35 +25,35 @@ type Operation struct {
 
 func (before Task) Prepare(intent Intent, selected AdmissionBinding) (Operation, error) {
 	if !before.valid() {
-		return Operation{}, ErrInvalid
+		return Operation{}, domain.ErrInvalid
 	}
 	if before.ID != intent.TaskID || before.Binding != intent.Binding || before.Parent != intent.Parent || before.Reference != intent.Expected {
-		return Operation{}, ErrIdentity
+		return Operation{}, domain.ErrIdentity
 	}
 	if selected == (AdmissionBinding{}) {
 		return Operation{before, intent}, nil
 	}
 	if before.ID != selected.TaskID || intent.TaskID != selected.TaskID {
-		return Operation{}, ErrIdentity
+		return Operation{}, domain.ErrIdentity
 	}
 	intent.Admission = selected
 	switch intent.Action {
 	case Create:
 		if before.Admission != (ExecutionAdmission{}) {
-			return Operation{}, ErrState
+			return Operation{}, domain.ErrState
 		}
 		before.Admission = ExecutionAdmission{Binding: selected, State: AdmissionActive}
 	case Continue, Resume:
 		if !before.CanAdvance(selected, "") {
-			return Operation{}, ErrState
+			return Operation{}, domain.ErrState
 		}
 		before.Admission = ExecutionAdmission{Binding: selected, State: AdmissionActive}
 	default:
 		if before.Admission.Binding != selected {
-			return Operation{}, ErrIdentity
+			return Operation{}, domain.ErrIdentity
 		}
 		if intent.Action == Message && before.Admission.State != AdmissionActive {
-			return Operation{}, ErrState
+			return Operation{}, domain.ErrState
 		}
 		if intent.Action == Cancel {
 			before.Admission.State = AdmissionRevoked
@@ -74,11 +78,11 @@ func (t Operation) CheckReceipt(lineage Reference, r Receipt) error {
 	switch r.State {
 	case Known:
 		if !lineage.Extend(r.Reference, t.intent.Binding.Provider) {
-			return ErrIdentity
+			return domain.ErrIdentity
 		}
 	case Rejected:
 		if !r.RefusesAfter(t.intent.Action, lineage) {
-			return ErrIdentity
+			return domain.ErrIdentity
 		}
 	}
 	return nil
@@ -87,19 +91,19 @@ func (t Operation) CheckReceipt(lineage Reference, r Receipt) error {
 func (t Operation) Apply(r Receipt) (Task, error) {
 	before, intent := t.prepared, t.intent
 	if before.ID == "" {
-		return before, ErrInvalid
+		return before, domain.ErrInvalid
 	}
 	if intent.Action == Deliver {
 		if r.State == Known && r.Reference == before.Reference || r.State == Rejected && ID(r.Code) {
 			before.DeliveryDispatchID = before.DispatchID
 			return before, nil
 		}
-		return before, ErrIdentity
+		return before, domain.ErrIdentity
 	}
 	next := before
 	if r.State == Rejected {
 		if !ID(r.Code) {
-			return before, ErrInvalid
+			return before, domain.ErrInvalid
 		}
 		if intent.Action == Create {
 			next.Lifecycle = Refused
@@ -107,7 +111,7 @@ func (t Operation) Apply(r Receipt) (Task, error) {
 		return next.closed(), nil
 	}
 	if r.State != Known || !r.Reference.Complete(intent.Binding.Provider) {
-		return before, ErrIdentity
+		return before, domain.ErrIdentity
 	}
 	switch intent.Action {
 	case Create, Continue, Resume:
@@ -118,16 +122,16 @@ func (t Operation) Apply(r Receipt) (Task, error) {
 		next.Run = run
 	case Message:
 		if r.Reference != intent.Expected || r.Lifecycle != Running || r.Result != "" || r.CancelRequested {
-			return before, ErrIdentity
+			return before, domain.ErrIdentity
 		}
 	case Cancel:
 		if r.Reference != intent.Expected || r.Lifecycle != Running || !r.CancelRequested || r.Result != "" {
-			return before, ErrIdentity
+			return before, domain.ErrIdentity
 		}
 		// Cancellation acknowledgement is only requested, never terminal proof.
 		next.CancelRequested = true
 	default:
-		return before, ErrInvalid
+		return before, domain.ErrInvalid
 	}
 	return next.closed(), nil
 }

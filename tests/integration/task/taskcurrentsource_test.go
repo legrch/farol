@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
 
@@ -182,7 +182,7 @@ func TestTaskCurrentSourceAbsenceClearsPreviousPair(t *testing.T) {
 			if p.ingress.task().Codex != nil || p.store.updates != 2 {
 				t.Fatal("absence retained an old source")
 			}
-			if _, err := p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot); !errors.Is(err, task.ErrUnavailable) {
+			if _, err := p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot); !errors.Is(err, domain.ErrUnavailable) {
 				t.Fatal("absence invented Task authority", err)
 			}
 			assertTaskReadMetadataHasNoEffects(t, p)

@@ -4,7 +4,11 @@
 // these values.
 package conversation
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+)
 
 // Capacity is the number of tasks that can be live. Every task counts, an
 // unknown or completed one included, and none is ever evicted.
@@ -92,7 +96,7 @@ func (r Registry) find(id string) int {
 func (r Registry) change(id string, edit func(*entry) (uint64, error)) (Registry, error) {
 	i := r.find(id)
 	if i < 0 {
-		return r, ErrMissing
+		return r, domain.ErrConversationMissing
 	}
 	e := r.entries[i]
 	steps, err := edit(&e)
@@ -107,7 +111,7 @@ func (r Registry) change(id string, edit func(*entry) (uint64, error)) (Registry
 // advance refuses a state whose revision a reader could not hold exactly.
 func (r Registry) advance(next Registry) (Registry, error) {
 	if next.revision > maxInteger {
-		return r, ErrRevision
+		return r, domain.ErrRevision
 	}
 	return next, nil
 }

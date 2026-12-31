@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Retire takes no call any more, waits for the changes under way, ends the
@@ -38,7 +38,7 @@ func (c *Capability) end(ctx context.Context) error {
 	defer stop()
 	var unfinished error
 	if !c.settled {
-		unfinished = task.ErrUnknown
+		unfinished = domain.ErrUnknown
 	}
 	return errors.Join(unfinished, c.dismantle(bounded, func(ctx context.Context) bool { return await(ctx, calls) }))
 }

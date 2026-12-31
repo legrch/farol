@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -94,8 +95,8 @@ func TestProjectsAreListedInOrderHoweverMany(t *testing.T) {
 // A proxy that did not end leaves no task unknown: none was sent.
 func TestAProxyThatDoesNotEndLeavesNoTaskUnknown(t *testing.T) {
 	w := newWorld()
-	w.closeErr = task.ErrUnknown
-	if got, err := w.list(t); got.Candidates != nil || !errors.Is(err, task.ErrUnavailable) || errors.Is(err, task.ErrUnknown) {
+	w.closeErr = domain.ErrUnknown
+	if got, err := w.list(t); got.Candidates != nil || !errors.Is(err, domain.ErrUnavailable) || errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(got, err)
 	}
 }
@@ -106,21 +107,21 @@ func TestProjectsAnswerNothingWhenTheGroundMoved(t *testing.T) {
 		change func(*world)
 		want   error
 	}{
-		"approval":        {func(w *world) { w.atSame(func(f *publication.AgentFacts) { f.Grant.Generation++ }) }, task.ErrUnavailable},
-		"host generation": {func(w *world) { w.atSame(func(f *publication.AgentFacts) { f.HostGeneration++ }) }, task.ErrUnavailable},
-		"host":            {func(w *world) { w.atSame(func(f *publication.AgentFacts) { f.Host.Path = "/other" }) }, task.ErrUnavailable},
-		"policy":          {func(w *world) { w.atSame(func(f *publication.AgentFacts) { f.Policy = []byte("other") }) }, task.ErrUnavailable},
-		"refusal":         {func(w *world) { w.atSame(func(f *publication.AgentFacts) { f.Grant.FullShell = false }) }, task.ErrUnavailable},
+		"approval":        {func(w *world) { w.atSame(func(f *publication.AgentFacts) { f.Grant.Generation++ }) }, domain.ErrUnavailable},
+		"host generation": {func(w *world) { w.atSame(func(f *publication.AgentFacts) { f.HostGeneration++ }) }, domain.ErrUnavailable},
+		"host":            {func(w *world) { w.atSame(func(f *publication.AgentFacts) { f.Host.Path = "/other" }) }, domain.ErrUnavailable},
+		"policy":          {func(w *world) { w.atSame(func(f *publication.AgentFacts) { f.Policy = []byte("other") }) }, domain.ErrUnavailable},
+		"refusal":         {func(w *world) { w.atSame(func(f *publication.AgentFacts) { f.Grant.FullShell = false }) }, domain.ErrUnavailable},
 		"same":            {func(w *world) { w.same = func() error { return refused } }, refused},
-		"model":           {func(w *world) { w.modelErr = task.ErrAgentModel }, task.ErrAgentModel},
+		"model":           {func(w *world) { w.modelErr = domain.ErrAgentModel }, domain.ErrAgentModel},
 		"list":            {func(w *world) { w.listErr = refused }, refused},
 		"close":           {func(w *world) { w.closeErr = refused }, refused},
-		"first failure":   {func(w *world) { w.listErr, w.closeErr = task.ErrAgentProject, refused }, task.ErrAgentProject},
+		"first failure":   {func(w *world) { w.listErr, w.closeErr = domain.ErrAgentProject, refused }, domain.ErrAgentProject},
 	} {
 		w := newWorld()
 		c.change(w)
 		got, err := w.list(t)
-		if got.Candidates != nil || !errors.Is(err, c.want) || !errors.Is(err, task.ErrUnavailable) || w.count("close") != 1 {
+		if got.Candidates != nil || !errors.Is(err, c.want) || !errors.Is(err, domain.ErrUnavailable) || w.count("close") != 1 {
 			t.Error(name, got, err, w.calls)
 		}
 	}
@@ -150,7 +151,7 @@ func TestProjectsStartNothingWithoutFullAccess(t *testing.T) {
 	w := newWorld()
 	w.facts.Grant.FullShell = false
 	got, err := w.list(t)
-	if !errors.Is(err, task.ErrFullAccess) || got.Candidates != nil || len(w.calls) != 0 {
+	if !errors.Is(err, domain.ErrFullAccess) || got.Candidates != nil || len(w.calls) != 0 {
 		t.Fatal(got, err, w.calls)
 	}
 }

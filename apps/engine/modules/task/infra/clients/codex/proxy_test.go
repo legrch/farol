@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -164,7 +165,7 @@ func TestSourceOnlyAStopOnlySelectionTakesNoProofThatStartsATurn(t *testing.T) {
 	} {
 		o := Options{Selection: s, Boundary: &pipeFixture{selection: s}, Now: time.Now, Recheck: func(context.Context, task.Binding) error { return nil }}
 		mutate(&o)
-		if c, err := New(o); c != nil || !errors.Is(err, task.ErrInvalid) {
+		if c, err := New(o); c != nil || !errors.Is(err, domain.ErrInvalid) {
 			t.Fatal(name, c, err)
 		}
 	}
@@ -185,11 +186,11 @@ func TestSourceOnlyAStopOnlySelectionStartsSteersAndReadsNothing(t *testing.T) {
 	if r, _ := c.Continue(ctx, followupDispatch(c.selection, "continue"), progress); r.State != task.Rejected {
 		t.Fatal("continue", r)
 	}
-	if r, err := c.Message(ctx, messageDispatch(c.selection, "steer"), progress); r.State != task.Rejected || !errors.Is(err, task.ErrUnsupported) {
+	if r, err := c.Message(ctx, messageDispatch(c.selection, "steer"), progress); r.State != task.Rejected || !errors.Is(err, domain.ErrUnsupported) {
 		t.Fatal("message", r, err)
 	}
 	// Where a turn stands is told, but not what it answered.
-	if seen, err := c.Observe(ctx, c.selection.Binding, completeRef()); !errors.Is(err, task.ErrUnknown) || seen.Result != "" {
+	if seen, err := c.Observe(ctx, c.selection.Binding, completeRef()); !errors.Is(err, domain.ErrUnknown) || seen.Result != "" {
 		t.Fatal("a final answer was read", seen, err)
 	}
 	if got, err := c.Evidence(ctx, c.selection.Binding, completeRef()); err == nil {
@@ -200,7 +201,7 @@ func TestSourceOnlyAStopOnlySelectionStartsSteersAndReadsNothing(t *testing.T) {
 	}
 	// The wire itself takes none of these, whoever asks the connection.
 	for _, method := range []string{"thread/start", "turn/start", "turn/steer", "thread/items/list", "model/list", "project/list"} {
-		if _, err := c.connection.requestChecked(ctx, method, map[string]any{}, func() error { return nil }); !errors.Is(err, task.ErrUnavailable) {
+		if _, err := c.connection.requestChecked(ctx, method, map[string]any{}, func() error { return nil }); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal(method, err)
 		}
 		if len(f.seen(method)) != 0 {
@@ -273,7 +274,7 @@ func TestSourceOnlyAStopOnlySelectionReachesItsBindingAlone(t *testing.T) {
 		if r.State != task.Rejected || len(f.seen("turn/interrupt")) != 0 {
 			t.Fatal(name, r)
 		}
-		if _, err := c.Observe(context.Background(), d.Intent.Binding, completeRef()); !errors.Is(err, task.ErrIdentity) {
+		if _, err := c.Observe(context.Background(), d.Intent.Binding, completeRef()); !errors.Is(err, domain.ErrIdentity) {
 			t.Fatal(name, err)
 		}
 	}

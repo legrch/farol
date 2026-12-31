@@ -3,7 +3,7 @@ package codex
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Close fences both an in-flight Launch and the retained original proxy. It
@@ -11,7 +11,7 @@ import (
 // bounded wait runs outside the read gate, including from authority callbacks.
 func (c *Client) Close(ctx context.Context) error {
 	if ctx == nil {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, closeBudget)
 	defer cancel()
@@ -27,7 +27,7 @@ func (c *Client) Close(ctx context.Context) error {
 		// Retain an expired first owner's uncertainty before fast cleanup can
 		// publish a late exit proof. An inert client has no original to join.
 		if c.attempted && ctx.Err() != nil {
-			c.closeErr = task.ErrUnknown
+			c.closeErr = domain.ErrUnknown
 		}
 	}
 	c.mu.Unlock()
@@ -59,7 +59,7 @@ func (c *Client) Close(ctx context.Context) error {
 		case <-c.closeDone:
 			return c.closeErr
 		default:
-			c.closeErr = task.ErrUnknown
+			c.closeErr = domain.ErrUnknown
 			return c.closeErr
 		}
 	}

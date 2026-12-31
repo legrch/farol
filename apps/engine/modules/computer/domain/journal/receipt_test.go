@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestStopCertificateRequiresOriginalACKsAndCleanup(t *testing.T) {
@@ -58,7 +60,7 @@ func TestStopSettingsPlanAndACKCannotBeReplaced(t *testing.T) {
 	next.SettingsAck = &copy
 	next.SettingsIntent.NextDigest = strings.Repeat("3", 64)
 	next.SettingsAck.DocumentDigest = next.SettingsIntent.NextDigest
-	if _, err := l.Update(r.OperationID, next); !errors.Is(err, ErrStopRefused) {
+	if _, err := l.Update(r.OperationID, next); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("new equal bytes substituted original Settings intent", err)
 	}
 }

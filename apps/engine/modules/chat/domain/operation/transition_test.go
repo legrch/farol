@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // answer is what one step says of one stored phase: the phase to write, "" for
@@ -47,31 +49,31 @@ func TestEveryStepOverEveryPhase(t *testing.T) {
 	}
 	step("prepare", func(held Record, found bool) (Record, bool, error) {
 		return Prepare(held, found, one, Readonly, now)
-	}, answer{to: Prepared}, repeated, refused(ErrActive), refused(ErrActive), refused(ErrConflict))
+	}, answer{to: Prepared}, repeated, refused(domain.ErrOperationActive), refused(domain.ErrOperationActive), refused(domain.ErrOperationConflict))
 	step("prepare another", func(held Record, found bool) (Record, bool, error) {
 		return Prepare(held, found, other, Readonly, now)
-	}, answer{to: Prepared}, refused(ErrActive), refused(ErrActive), refused(ErrActive), answer{to: Prepared})
+	}, answer{to: Prepared}, refused(domain.ErrOperationActive), refused(domain.ErrOperationActive), refused(domain.ErrOperationActive), answer{to: Prepared})
 	step("prepare as another kind", func(held Record, found bool) (Record, bool, error) {
 		return Prepare(held, found, one, Attachment, now)
-	}, answer{to: Prepared}, refused(ErrActive), refused(ErrActive), refused(ErrActive), refused(ErrConflict))
+	}, answer{to: Prepared}, refused(domain.ErrOperationActive), refused(domain.ErrOperationActive), refused(domain.ErrOperationActive), refused(domain.ErrOperationConflict))
 	step("intend", func(held Record, found bool) (Record, bool, error) {
 		return Intend(held, found, one, now)
-	}, refused(ErrNotFound), answer{to: Intended}, repeated, refused(ErrTransition), refused(ErrTransition))
+	}, refused(domain.ErrOperationNotFound), answer{to: Intended}, repeated, refused(domain.ErrOperationTransition), refused(domain.ErrOperationTransition))
 	step("retain", func(held Record, found bool) (Record, bool, error) {
 		return Retain(held, found, one, completed, now)
-	}, refused(ErrNotFound), refused(ErrTransition), answer{to: Retained}, repeated, refused(ErrTransition))
+	}, refused(domain.ErrOperationNotFound), refused(domain.ErrOperationTransition), answer{to: Retained}, repeated, refused(domain.ErrOperationTransition))
 	step("retain another result", func(held Record, found bool) (Record, bool, error) {
 		return Retain(held, found, one, Result{State: Completed, Deltas: 4}, now)
-	}, refused(ErrNotFound), refused(ErrTransition), answer{to: Retained}, refused(ErrConflict), refused(ErrTransition))
+	}, refused(domain.ErrOperationNotFound), refused(domain.ErrOperationTransition), answer{to: Retained}, refused(domain.ErrOperationConflict), refused(domain.ErrOperationTransition))
 	step("refuse", func(held Record, found bool) (Record, bool, error) {
 		return Refuse(held, found, one, Result{State: FailedBeforeSubmit}, now)
-	}, refused(ErrNotFound), answer{to: Retained}, refused(ErrTransition), refused(ErrTransition), refused(ErrTransition))
+	}, refused(domain.ErrOperationNotFound), answer{to: Retained}, refused(domain.ErrOperationTransition), refused(domain.ErrOperationTransition), refused(domain.ErrOperationTransition))
 	step("acknowledge", func(held Record, found bool) (Record, bool, error) {
 		return Acknowledge(held, found, one, now)
-	}, refused(ErrNotFound), refused(ErrTransition), refused(ErrTransition), answer{to: Acknowledged}, repeated)
+	}, refused(domain.ErrOperationNotFound), refused(domain.ErrOperationTransition), refused(domain.ErrOperationTransition), answer{to: Acknowledged}, repeated)
 	step("discard", func(held Record, found bool) (Record, bool, error) {
 		return Discard(held, found, one, now)
-	}, refused(ErrNotFound), answer{to: Acknowledged}, refused(ErrTransition), refused(ErrTransition), repeated)
+	}, refused(domain.ErrOperationNotFound), answer{to: Acknowledged}, refused(domain.ErrOperationTransition), refused(domain.ErrOperationTransition), repeated)
 
 	// Another operation's record is not this one, whatever its phase.
 	for _, phase := range phases[1:] {
@@ -84,7 +86,7 @@ func TestEveryStepOverEveryPhase(t *testing.T) {
 			"acknowledge": func() (Record, bool, error) { return Acknowledge(in(phase), true, other, now) },
 			"discard":     func() (Record, bool, error) { return Discard(in(phase), true, other, now) },
 		} {
-			if _, write, err := run(); write || !errors.Is(err, ErrNotFound) {
+			if _, write, err := run(); write || !errors.Is(err, domain.ErrOperationNotFound) {
 				t.Error(name, phase, err)
 			}
 		}
@@ -97,14 +99,14 @@ func TestStepsRefuseValuesNoRecordHolds(t *testing.T) {
 		run  func() (Record, bool, error)
 		want error
 	}{
-		"prepare no operation": {func() (Record, bool, error) { return Prepare(Record{}, false, "x", Readonly, now) }, ErrValue},
-		"prepare no kind":      {func() (Record, bool, error) { return Prepare(Record{}, false, one, "x", now) }, ErrValue},
-		"intend":               {func() (Record, bool, error) { return Intend(in(Prepared), true, "x", now) }, ErrValue},
-		"retain":               {func() (Record, bool, error) { return Retain(in(Intended), true, one, bad, now) }, ErrValue},
+		"prepare no operation": {func() (Record, bool, error) { return Prepare(Record{}, false, "x", Readonly, now) }, domain.ErrOperationValue},
+		"prepare no kind":      {func() (Record, bool, error) { return Prepare(Record{}, false, one, "x", now) }, domain.ErrOperationValue},
+		"intend":               {func() (Record, bool, error) { return Intend(in(Prepared), true, "x", now) }, domain.ErrOperationValue},
+		"retain":               {func() (Record, bool, error) { return Retain(in(Intended), true, one, bad, now) }, domain.ErrOperationValue},
 		"refuse": {func() (Record, bool, error) {
 			return Refuse(in(Prepared), true, one, Result{State: NotAuthenticated, Code: "x"}, now)
-		}, ErrValue},
-		"refuse done": {func() (Record, bool, error) { return Refuse(in(Prepared), true, one, Result{State: Completed}, now) }, ErrTransition},
+		}, domain.ErrOperationValue},
+		"refuse done": {func() (Record, bool, error) { return Refuse(in(Prepared), true, one, Result{State: Completed}, now) }, domain.ErrOperationTransition},
 	} {
 		if next, write, err := c.run(); write || next != (Record{}) || !errors.Is(err, c.want) {
 			t.Error(name, err)
@@ -113,7 +115,7 @@ func TestStepsRefuseValuesNoRecordHolds(t *testing.T) {
 }
 
 func TestARequestOnlySentIsNeverRetained(t *testing.T) {
-	if _, write, err := Retain(in(Intended), true, one, Result{State: SendRequested}, now); write || !errors.Is(err, ErrTransition) {
+	if _, write, err := Retain(in(Intended), true, one, Result{State: SendRequested}, now); write || !errors.Is(err, domain.ErrOperationTransition) {
 		t.Fatal(write, err)
 	}
 }
@@ -130,10 +132,10 @@ func TestARefusalBeforeDispatchKeepsNoAttachmentFacts(t *testing.T) {
 func TestARetainedPhaseWithoutAResultIsNeitherRepeatedNorAcknowledged(t *testing.T) {
 	foreign := in(Retained)
 	foreign.Result, foreign.HasResult = Result{}, false
-	if _, write, err := Retain(foreign, true, one, Result{State: Completed}, now); write || !errors.Is(err, ErrConflict) {
+	if _, write, err := Retain(foreign, true, one, Result{State: Completed}, now); write || !errors.Is(err, domain.ErrOperationConflict) {
 		t.Fatal(write, err)
 	}
-	if _, write, err := Acknowledge(foreign, true, one, time.Time{}); write || !errors.Is(err, ErrTransition) {
+	if _, write, err := Acknowledge(foreign, true, one, time.Time{}); write || !errors.Is(err, domain.ErrOperationTransition) {
 		t.Fatal(write, err)
 	}
 }
@@ -141,10 +143,10 @@ func TestARetainedPhaseWithoutAResultIsNeitherRepeatedNorAcknowledged(t *testing
 func TestAPreviewWithAnExistingAnswerCannotSendOrReplaceIt(t *testing.T) {
 	held := in(Retained)
 	held.Phase = Prepared
-	if _, write, err := Intend(held, true, one, now); err != ErrConflict || write {
+	if _, write, err := Intend(held, true, one, now); err != domain.ErrOperationConflict || write {
 		t.Fatal(write, err)
 	}
-	if _, write, err := Refuse(held, true, one, Result{State: FailedBeforeSubmit}, now); err != ErrTransition || write {
+	if _, write, err := Refuse(held, true, one, Result{State: FailedBeforeSubmit}, now); err != domain.ErrOperationTransition || write {
 		t.Fatal(write, err)
 	}
 }
@@ -155,7 +157,7 @@ func TestDeliveryOfAnUnknownAnswerNeverRenewsTheSend(t *testing.T) {
 	if err != nil || ack.Result.State != OutcomeUnknown {
 		t.Fatal(ack, err)
 	}
-	if _, write, err := Prepare(ack, true, one, ack.Kind, now); err != ErrConflict || write {
+	if _, write, err := Prepare(ack, true, one, ack.Kind, now); err != domain.ErrOperationConflict || write {
 		t.Fatal("delivery reopened the same operation", write, err)
 	}
 }

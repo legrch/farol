@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -75,7 +76,7 @@ func (c *Capability) closeUnstarted(ctx context.Context) (rows []repo.ProfileTas
 	defer release()
 	rows, err = c.d.Journal.List(ctx)
 	if err != nil {
-		return nil, false, task.ErrUnknown
+		return nil, false, domain.ErrUnknown
 	}
 	for _, row := range rows {
 		if !row.Unstarted || row.Snapshot.Task.Admission.Binding.OwnerID != c.d.Origin.OwnerID {

@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -93,7 +94,7 @@ type turn struct {
 // there is no lifetime.
 func New(d Deps) (*Capability, error) {
 	if d.Turns == nil || d.NewFlag == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return &Capability{d: d, tasks: make(map[string]*owned), clients: make(map[client.ProfileClient]registration), closeDone: make(chan struct{}),
 		callers: make(map[string]capability.HandoffCaller), turnstile: make(chan struct{}, 1), evidence: make(chan struct{}, 1)}, nil
@@ -106,10 +107,10 @@ func (c *Capability) own(origin codex.ProfileOrigin) bool {
 
 func (c *Capability) available(ctx context.Context) error {
 	if c == nil || ctx == nil || ctx.Err() != nil {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	if c.d.Closed.Load() {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return nil
 }
@@ -123,16 +124,16 @@ func (c *Capability) seal(ctx context.Context, in *capability.HandoffScope) erro
 	b, g := in.Turn, in.Grant
 	admission := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
 	if g == nil || !admission.Valid() || c.d.Missing(g.Selection) || c.d.Missing(g.Authority) {
-		return task.ErrInvalid
+		return domain.ErrInvalid
 	}
 	grant := *g
 	in.Grant = &grant
 	binding := grant.Selection.Binding()
 	if !c.own(grant.Origin) || b.OwnerID != c.d.OwnerID || !binding.Valid() || binding.Provider != task.Codex || binding.ProfileID != c.d.ProfileID || !c.d.Bound() {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if !grant.See || c.d.Clients == nil || c.d.Journal == nil || c.d.Journal.Unreadable() {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return nil
 }

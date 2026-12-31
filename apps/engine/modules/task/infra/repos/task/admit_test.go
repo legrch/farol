@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -44,12 +45,12 @@ func TestFilesystemLogicIntentionClaimsAndReplay(t *testing.T) {
 	}
 	other := i
 	other.Digest = strings.Repeat("b", 64)
-	if _, err := j.Admit(filesystemCtx, other, 0, next); !errors.Is(err, task.ErrConflict) {
+	if _, err := j.Admit(filesystemCtx, other, 0, next); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
 	other = i
 	other.OperationID = "different-key"
-	if _, err := j.Admit(filesystemCtx, other, 1, next); !errors.Is(err, task.ErrUnknown) {
+	if _, err := j.Admit(filesystemCtx, other, 1, next); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
 }
@@ -65,7 +66,7 @@ func TestFilesystemLogicGlobalOperationBindingAndProfile(t *testing.T) {
 	other.Admission.TaskID = "other-task"
 	otherNext := next
 	otherNext.ID, otherNext.Admission.Binding = other.TaskID, other.Admission
-	if _, err := j.Admit(filesystemCtx, other, 0, otherNext); !errors.Is(err, task.ErrConflict) {
+	if _, err := j.Admit(filesystemCtx, other, 0, otherNext); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
 	other.OperationID = "other-create"
@@ -103,7 +104,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 	}
 	for _, action := range []task.Action{task.Message, task.Cancel} {
 		j, m, before, stop, prepared := pending(t, action)
-		if _, err := j.Admit(filesystemCtx, stop, before.Snapshot.Revision, prepared); !errors.Is(err, task.ErrUnknown) {
+		if _, err := j.Admit(filesystemCtx, stop, before.Snapshot.Revision, prepared); !errors.Is(err, domain.ErrUnknown) {
 			t.Fatal("a plain admission passed the unknown one", err)
 		}
 		writes, data := m.writes, bytes.Clone(m.data)
@@ -156,7 +157,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := bytes.Clone(m.data)
-	if _, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, prepared, "first"); !errors.Is(err, task.ErrUnknown) || !bytes.Equal(m.data, data) {
+	if _, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, prepared, "first"); !errors.Is(err, domain.ErrUnknown) || !bytes.Equal(m.data, data) {
 		t.Fatal(err)
 	}
 	// No turn is known yet, so there is nothing to stop.
@@ -166,7 +167,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := j.AdmitStop(filesystemCtx, stop, admitted.Snapshot.Revision, prepared, "create"); !errors.Is(err, task.ErrUnknown) {
+	if _, err := j.AdmitStop(filesystemCtx, stop, admitted.Snapshot.Revision, prepared, "create"); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
 }
@@ -201,7 +202,7 @@ func TestFilesystemLogicACreateBeyondTheLastTaskIsRefusedAsFull(t *testing.T) {
 		t.Fatal(err, m.writes)
 	}
 	more, prepared := add("one-more")
-	if _, err := j.Admit(filesystemCtx, more, 0, prepared); !errors.Is(err, task.ErrFull) || m.writes != 1 || j.Fenced() {
+	if _, err := j.Admit(filesystemCtx, more, 0, prepared); !errors.Is(err, domain.ErrFull) || m.writes != 1 || j.Fenced() {
 		t.Fatal(err, m.writes)
 	}
 }
@@ -240,7 +241,7 @@ func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 			message.OperationID = "one-more"
-			if _, err := j.Admit(filesystemCtx, message, 1, running); !errors.Is(err, task.ErrFull) || m.writes != 0 || j.Fenced() {
+			if _, err := j.Admit(filesystemCtx, message, 1, running); !errors.Is(err, domain.ErrFull) || m.writes != 0 || j.Fenced() {
 				t.Fatal("a message took the room of a stop", err)
 			}
 			stop := message

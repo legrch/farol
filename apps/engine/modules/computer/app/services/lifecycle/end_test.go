@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
@@ -16,7 +17,7 @@ func TestAnEndedConnectionIsNoMember(t *testing.T) {
 	end(t, connected(t).Service)
 	m := joined(t)
 	stop(t, m.owner)
-	if err := confirm(t, m.owner, 20*time.Millisecond); !errors.Is(err, lifecycle.ErrMember) {
+	if err := confirm(t, m.owner, 20*time.Millisecond); !errors.Is(err, domain.ErrLifecycleMember) {
 		t.Fatal(err)
 	}
 	end(t, m.Service)
@@ -30,7 +31,7 @@ func TestAnEndedConnectionIsNoMember(t *testing.T) {
 	if members, err := lifecycle.Members(entries); err != nil || len(members) != 1 {
 		t.Fatal(members, err)
 	}
-	if err := m.Serve(ctx, Recording, false, nil); !errors.Is(err, lifecycle.ErrUnjoined) {
+	if err := m.Serve(ctx, Recording, false, nil); !errors.Is(err, domain.ErrLifecycleUnjoined) {
 		t.Fatal(err)
 	}
 }

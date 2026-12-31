@@ -12,9 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -32,7 +32,7 @@ type stopRefusal struct{}
 
 func (stopRefusal) Kind() failure.Kind { return failure.Refused }
 
-func (stopRefusal) Is(target error) bool { return target == journal.ErrStopPending }
+func (stopRefusal) Is(target error) bool { return target == domain.ErrStopPending }
 
 var errStop error = stopRefusal{}
 

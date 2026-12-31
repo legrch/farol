@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // admitted stands for the host identifier rule composition supplies.
@@ -37,7 +39,7 @@ func TestReadableRefusesInDoubtWithdrawnAndSupersededVisits(t *testing.T) {
 		t.Fatal(err)
 	}
 	// In doubt outranks every other fact.
-	if err := Readable(Visit{Unknown: true, Exhausted: true, Withdrawing: true}); err != ErrUnknown {
+	if err := Readable(Visit{Unknown: true, Exhausted: true, Withdrawing: true}); err != domain.ErrUnknown {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*Visit){
@@ -51,7 +53,7 @@ func TestReadableRefusesInDoubtWithdrawnAndSupersededVisits(t *testing.T) {
 	} {
 		v := current
 		change(&v)
-		if err := Readable(v); err != ErrUnavailable {
+		if err := Readable(v); err != domain.ErrUnavailable {
 			t.Fatal(name, err)
 		}
 	}

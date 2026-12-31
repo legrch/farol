@@ -3,6 +3,7 @@ package turn
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -11,27 +12,27 @@ import (
 // deterministic terminal evidence.
 func (t *turn) recordExecution(ctx context.Context, e task.ExecutionEvent) error {
 	if !task.ID(e.RunID) || !task.ID(e.DispatchID) || e.RunID != t.selected.TaskID {
-		return task.ErrInvalid
+		return domain.ErrInvalid
 	}
 	op, err := t.route.Lookup(ctx, e.DispatchID)
 	if err != nil {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	if op == nil {
-		return task.ErrNotFound
+		return domain.ErrNotFound
 	}
 	if op.Intent.TaskID != e.RunID || !e.Valid(op.Intent.Binding.Provider) || e.Sequence != 0 || op.Intent.Action != task.Create && op.Intent.Action != task.Continue {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	ref := op.Lineage
 	if op.Settled && op.Receipt.State == task.Known {
 		ref = op.Receipt.Reference
 	}
 	if ref != e.Reference {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if op.Settled && op.Receipt.State != task.Known {
-		return task.ErrState
+		return domain.ErrState
 	}
 	if err := t.recheck(ctx, op.Intent.Binding); err != nil {
 		return err

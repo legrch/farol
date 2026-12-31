@@ -2,6 +2,10 @@
 // belongs to, and why a launch is refused before or while it is opened.
 package profile
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+)
+
 // Computer is the Computer of a state directory, from what the launch claims,
 // the profile records and the saved settings document names; each may be empty.
 // The profile and the document must agree, and a claim must agree with them.
@@ -13,10 +17,10 @@ func Computer(claimed, recorded, saved string) (string, error) {
 		held = saved
 	}
 	if saved != "" && saved != held {
-		return "", ComputerMismatch
+		return "", domain.ErrProfileComputer
 	}
 	if claimed != "" && held != "" && claimed != held {
-		return "", ComputerMismatch
+		return "", domain.ErrProfileComputer
 	}
 	return held, nil
 }

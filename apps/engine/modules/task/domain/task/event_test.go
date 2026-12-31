@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strconv"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func executionEvent(n uint64) ExecutionEvent {
@@ -37,16 +39,16 @@ func TestBoundedEventTailDedupGapAndIndependentPage(t *testing.T) {
 		t.Fatal(again, err)
 	}
 	duplicate.ExitCode = 7
-	if _, err := log.Append(duplicate, Codex); !errors.Is(err, ErrInvalid) {
+	if _, err := log.Append(duplicate, Codex); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(err)
 	}
 	conflict := executionEvent(70)
 	conflict.ItemID = "different"
-	if _, err := log.Append(conflict, Codex); !errors.Is(err, ErrConflict) {
+	if _, err := log.Append(conflict, Codex); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
 	replay := executionEvent(1)
-	if _, err := log.Append(replay, Codex); !errors.Is(err, ErrState) {
+	if _, err := log.Append(replay, Codex); !errors.Is(err, domain.ErrState) {
 		t.Fatal("pruned replay appended", err)
 	}
 	gap := executionEvent(72)
@@ -69,17 +71,17 @@ func TestEventFactsCannotUpgradeClaimsOrCrossRuns(t *testing.T) {
 	for _, mutate := range []func(*ExecutionEvent){func(e *ExecutionEvent) { e.Source = ToolReceiptEvidence }, func(e *ExecutionEvent) { e.TimestampMillis = 0 }, func(e *ExecutionEvent) { e.Kind = "tests_passed" }, func(e *ExecutionEvent) { e.Reference.TurnID = "" }, func(e *ExecutionEvent) { e.CompletedSteps = 1 }, func(e *ExecutionEvent) { e.Sequence = 1 }} {
 		e := executionEvent(1)
 		mutate(&e)
-		if _, err := (EventLog{}).Append(e, Codex); !errors.Is(err, ErrInvalid) {
+		if _, err := (EventLog{}).Append(e, Codex); !errors.Is(err, domain.ErrInvalid) {
 			t.Fatal(e, err)
 		}
 	}
 	log, _ := (EventLog{}).Append(executionEvent(1), Codex)
 	e := executionEvent(2)
 	e.RunID = "other"
-	if _, err := log.Append(e, Codex); !errors.Is(err, ErrIdentity) {
+	if _, err := log.Append(e, Codex); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("cross-run append", err)
 	}
-	if _, err := log.Page(EventCursor{}, 33); !errors.Is(err, ErrInvalid) {
+	if _, err := log.Page(EventCursor{}, 33); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -90,7 +92,7 @@ func TestStaleStreamCursorReportsGapEvenAfterSequenceReset(t *testing.T) {
 	if err != nil || !page.Gap || len(page.Events) != 0 || page.Next.Sequence != 1 {
 		t.Fatal(page, err)
 	}
-	if _, err := log.Page(EventCursor{StreamID: log.StreamID, Generation: log.Generation, Sequence: 99}, 2); !errors.Is(err, ErrInvalid) {
+	if _, err := log.Page(EventCursor{StreamID: log.StreamID, Generation: log.Generation, Sequence: 99}, 2); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(err)
 	}
 }

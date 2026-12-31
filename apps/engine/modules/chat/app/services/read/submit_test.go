@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
@@ -17,13 +17,13 @@ func TestASendIsJudgedResolvedPromotedAndSentOnce(t *testing.T) {
 	}
 	w.heard("judge", "resolve", "choose", "promote", "send")
 	// From here on the preview is neither sent again nor withdrawn.
-	if out, err := w.submit(true); out != nil || err != read.ErrUnconfirmed {
+	if out, err := w.submit(true); out != nil || err != domain.ErrConversationUnconfirmed {
 		t.Fatal(out, err)
 	}
-	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != read.ErrRefused {
+	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != domain.ErrConversationRefused {
 		t.Fatal(err)
 	}
-	if err := w.approve(); err != read.ErrAccount {
+	if err := w.approve(); err != domain.ErrAccountUnconfirmed {
 		t.Fatal(err)
 	}
 	w.heard()
@@ -82,7 +82,7 @@ func TestAnUnansweredJudgementStartsNothingAndKeepsThePreview(t *testing.T) {
 func TestADropWhoseIntentStayedIsUnknown(t *testing.T) {
 	w := approved(t)
 	w.fail["withdraw"] = errLost
-	if out, err := w.submit(false); out != nil || err != read.ErrReview {
+	if out, err := w.submit(false); out != nil || err != domain.ErrReadReview {
 		t.Fatal(out, err)
 	}
 }
@@ -92,11 +92,11 @@ func TestADropWhoseIntentStayedIsUnknown(t *testing.T) {
 func TestAPreviewThatWasGivenUpIsNeverSent(t *testing.T) {
 	w := approved(t)
 	w.fail["id"] = errLost
-	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != read.ErrReview {
+	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != domain.ErrReadReview {
 		t.Fatal(err)
 	}
 	w.fail["id"], w.said = nil, nil
-	if out, err := w.submit(true); out != nil || err != read.ErrReview {
+	if out, err := w.submit(true); out != nil || err != domain.ErrReadReview {
 		t.Fatal(out, err)
 	}
 	w.heard()
@@ -105,7 +105,7 @@ func TestAPreviewThatWasGivenUpIsNeverSent(t *testing.T) {
 func TestNothingIsSentWithoutAnApprovedAccount(t *testing.T) {
 	w := previewed(t)
 	for range 2 {
-		if out, err := w.submit(true); err != nil || out.Code != read.ErrAccount.Code() || out.Dropped {
+		if out, err := w.submit(true); err != nil || out.Code != domain.ErrAccountUnconfirmed.Code() || out.Dropped {
 			t.Fatal(out, err)
 		}
 		w.heard("judge")
@@ -116,7 +116,7 @@ func TestNothingIsSentWithoutAnApprovedAccount(t *testing.T) {
 	// Nor with one the owner was never shown as approved.
 	w = approved(t)
 	w.unseen = true
-	if out, err := w.submit(true); err != nil || out.Code != read.ErrAccount.Code() || out.Dropped {
+	if out, err := w.submit(true); err != nil || out.Code != domain.ErrAccountUnconfirmed.Code() || out.Dropped {
 		t.Fatal(out, err)
 	}
 	w.heard("judge")
@@ -133,15 +133,15 @@ func TestWhatARefusedStartLeaves(t *testing.T) {
 		discarded error
 		again     bool
 	}{
-		"model refused":     {func(w *world) { w.fail["resolve"] = no }, read.ErrRefused.Code(), false, nil, true},
-		"model unknown":     {func(w *world) { w.fail["resolve"] = errLost }, read.ErrUnconfirmed.Code(), true, read.ErrRefused, false},
-		"model not shown":   {func(w *world) { w.wrong = true }, read.ErrRefused.Code(), false, nil, true},
-		"no model":          {func(w *world) { w.fail["choose"] = errLost }, read.ErrRefused.Code(), false, nil, true},
-		"no operation":      {func(w *world) { w.fail["id"] = errLost }, read.ErrRefused.Code(), false, nil, true},
-		"chat busy":         {func(w *world) { w.busy, w.fail["promote"] = true, no }, read.ErrConversationBusy.Code(), false, nil, true},
-		"promotion refused": {func(w *world) { w.fail["promote"] = no }, read.ErrRefused.Code(), false, nil, true},
-		"promotion unknown": {func(w *world) { w.fail["promote"] = errLost }, read.ErrUnconfirmed.Code(), true, read.ErrRefused, false},
-		"send unknown":      {func(w *world) { w.fail["send"] = errLost }, read.ErrUnconfirmed.Code(), true, read.ErrRefused, false},
+		"model refused":     {func(w *world) { w.fail["resolve"] = no }, domain.ErrConversationRefused.Code(), false, nil, true},
+		"model unknown":     {func(w *world) { w.fail["resolve"] = errLost }, domain.ErrConversationUnconfirmed.Code(), true, domain.ErrConversationRefused, false},
+		"model not shown":   {func(w *world) { w.wrong = true }, domain.ErrConversationRefused.Code(), false, nil, true},
+		"no model":          {func(w *world) { w.fail["choose"] = errLost }, domain.ErrConversationRefused.Code(), false, nil, true},
+		"no operation":      {func(w *world) { w.fail["id"] = errLost }, domain.ErrConversationRefused.Code(), false, nil, true},
+		"chat busy":         {func(w *world) { w.busy, w.fail["promote"] = true, no }, domain.ErrConversationBusy.Code(), false, nil, true},
+		"promotion refused": {func(w *world) { w.fail["promote"] = no }, domain.ErrConversationRefused.Code(), false, nil, true},
+		"promotion unknown": {func(w *world) { w.fail["promote"] = errLost }, domain.ErrConversationUnconfirmed.Code(), true, domain.ErrConversationRefused, false},
+		"send unknown":      {func(w *world) { w.fail["send"] = errLost }, domain.ErrConversationUnconfirmed.Code(), true, domain.ErrConversationRefused, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, next := range []string{"discard", "submit"} {
@@ -160,7 +160,7 @@ func TestWhatARefusedStartLeaves(t *testing.T) {
 					if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != row.discarded {
 						t.Fatal(err)
 					}
-				} else if out, err := w.submit(true); row.again && (err != nil || out.Started == nil) || !row.again && (out != nil || err != read.ErrUnconfirmed) {
+				} else if out, err := w.submit(true); row.again && (err != nil || out.Started == nil) || !row.again && (out != nil || err != domain.ErrConversationUnconfirmed) {
 					t.Fatal(out, err)
 				}
 			}
@@ -170,7 +170,7 @@ func TestWhatARefusedStartLeaves(t *testing.T) {
 
 func TestAnotherPreviewIsNotSent(t *testing.T) {
 	w := newWorld(t)
-	if out, err := w.submit(true); err != nil || out.Code != read.ErrAbsent.Code() || out.Dropped {
+	if out, err := w.submit(true); err != nil || out.Code != domain.ErrPreviewAbsent.Code() || out.Dropped {
 		t.Fatal(out, err)
 	}
 	w.heard()
@@ -190,9 +190,9 @@ func TestASendThatWasNotHandedOutIsNotUnknown(t *testing.T) {
 func TestBusyCannotOverrideUnknownPromotion(t *testing.T) {
 	w := approved(t)
 	w.busy = true
-	w.fail["promote"] = failure.Wrap(failure.Refused, read.ErrConversationBusy.Code(), read.ErrUnconfirmed)
+	w.fail["promote"] = failure.Wrap(failure.Refused, domain.ErrConversationBusy.Code(), domain.ErrConversationUnconfirmed)
 	for range 2 {
-		if out, err := w.submit(true); out != nil || failure.Of(err) != failure.Unknown || err.Error() != read.ErrUnconfirmed.Code() {
+		if out, err := w.submit(true); out != nil || failure.Of(err) != failure.Unknown || err.Error() != domain.ErrConversationUnconfirmed.Code() {
 			t.Fatal(out, err)
 		}
 	}
@@ -211,7 +211,7 @@ func TestOnlyANewClickAfterRefusalQueuesAndSends(t *testing.T) {
 		if out, err := w.submit(true); err != nil || out.Started == nil {
 			t.Fatal(out, err)
 		}
-		if out, err := w.submit(true); out != nil || err != read.ErrUnconfirmed {
+		if out, err := w.submit(true); out != nil || err != domain.ErrConversationUnconfirmed {
 			t.Fatal(out, err)
 		}
 		w.heard("judge", "resolve", "choose", "promote", "send")

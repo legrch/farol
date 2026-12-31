@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -110,7 +111,7 @@ func seen[Out any](ctx context.Context, s *Service, ask operation[Out]) (*Out, e
 // sent once retirement has begun.
 func changed[Out any](ctx context.Context, s *Service, millis string, action task.Action, ask operation[Out]) (*Out, error) {
 	if !s.d.Rights.Controls() && !(action == task.Create && s.d.Rights.Creates()) {
-		return nil, task.ErrUnsupported
+		return nil, domain.ErrUnsupported
 	}
 	leave, err := s.d.Run.Enter(true)
 	if err != nil {
@@ -125,7 +126,7 @@ func changed[Out any](ctx context.Context, s *Service, millis string, action tas
 	// Reading the grant may make the scratch folder, which only a publication that
 	// still names a task may cause.
 	if s.d.Slot.Published(ctx) != nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return leased(ctx, s, s.d.Slot.Write, true, action != task.Cancel, ask)
 }
@@ -134,7 +135,7 @@ func changed[Out any](ctx context.Context, s *Service, millis string, action tas
 func leased[Out any](ctx context.Context, s *Service, lease capability.HandoffLease, effect, starts bool, ask operation[Out]) (*Out, error) {
 	deadline, current, err := lease(ctx)
 	if err != nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	// A Stop of the connector ends what is sent for it at once: the grant may still
 	// stand while the owner's change waits for this call to return.
@@ -144,7 +145,7 @@ func leased[Out any](ctx context.Context, s *Service, lease capability.HandoffLe
 	defer release()
 	granted := func(ctx context.Context) error {
 		if current(ctx) != nil || s.d.Slot.Published(ctx) != nil {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		return nil
 	}
@@ -153,7 +154,7 @@ func leased[Out any](ctx context.Context, s *Service, lease capability.HandoffLe
 	over := func(ctx context.Context) bool { return stopped(ctx) || starts && s.d.Run.Ending() }
 	caller := func(ctx context.Context) error {
 		if over(ctx) {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		if err := granted(ctx); err != nil {
 			return err
@@ -161,12 +162,12 @@ func leased[Out any](ctx context.Context, s *Service, lease capability.HandoffLe
 		// The lease and the publication may have waited for a lock, and either end may
 		// have begun meanwhile.
 		if over(ctx) {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		return nil
 	}
 	if caller(bounded) != nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	parts, err := s.d.Run.Open()
 	if err != nil {
@@ -191,10 +192,10 @@ func withheld(effect bool, err error) error {
 	switch {
 	case errors.Is(err, capability.ErrHandoffHeld):
 		return capability.ErrHandoffHeld
-	case effect, errors.Is(err, task.ErrUnknown):
-		return task.ErrUnknown
+	case effect, errors.Is(err, domain.ErrUnknown):
+		return domain.ErrUnknown
 	default:
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 }
 
@@ -209,7 +210,7 @@ func (c call) own(binding task.Binding, parent task.Parent, admission task.Admis
 // asked asks the caller. Nothing is read for one that may not ask.
 func asked(ctx context.Context, caller capability.HandoffCaller) error {
 	if caller == nil {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return caller(ctx)
 }
@@ -220,11 +221,11 @@ func (c call) told(ctx context.Context, taskID string) (*repo.Snapshot, *capabil
 		return nil, nil, err
 	}
 	if !task.ID(taskID) {
-		return nil, nil, task.ErrInvalid
+		return nil, nil, domain.ErrInvalid
 	}
 	found, err := c.Journal.Read(ctx, taskID)
 	if err != nil {
-		return nil, nil, task.ErrUnknown
+		return nil, nil, domain.ErrUnknown
 	}
 	if found == nil || !c.own(found.Task.Binding, found.Task.Parent, found.Task.Admission.Binding) {
 		return nil, nil, task.Absent(c.Journal.Fenced())
@@ -255,7 +256,7 @@ func (c call) concealed(err error) error {
 	if task.RowAlone(err) {
 		return task.Absent(c.Journal.Fenced())
 	}
-	return task.ErrUnavailable
+	return domain.ErrUnavailable
 }
 
 // The grant over which Codex may be asked about a stored row, and the time a
@@ -318,7 +319,7 @@ func (c call) observe(ctx, looking context.Context, grant *capability.HandoffGra
 		}
 	}
 	if ctx.Err() != nil {
-		return nil, nil, false, task.ErrUnavailable
+		return nil, nil, false, domain.ErrUnavailable
 	}
 	if looking.Err() != nil {
 		grant = nil

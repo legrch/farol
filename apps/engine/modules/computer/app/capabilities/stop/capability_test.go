@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
@@ -21,7 +22,7 @@ type originalStopRepository struct {
 func (r *originalStopRepository) BeginStop(_ context.Context, req journal.StopRequest) (journal.StopEntry, bool, error) {
 	r.begins++
 	if r.unknown {
-		return journal.StopEntry{}, false, journal.ErrStopUnknown
+		return journal.StopEntry{}, false, domain.ErrStopUnknown
 	}
 	next, first, err := r.ledger.Begin(req)
 	if err != nil {
@@ -34,7 +35,7 @@ func (r *originalStopRepository) BeginStop(_ context.Context, req journal.StopRe
 func (r *originalStopRepository) AdvanceStop(_ context.Context, id string, next journal.StopEntry) error {
 	r.advances++
 	if r.unknown {
-		return journal.ErrStopUnknown
+		return domain.ErrStopUnknown
 	}
 	updated, err := r.ledger.Update(id, next)
 	if err == nil {
@@ -45,7 +46,7 @@ func (r *originalStopRepository) AdvanceStop(_ context.Context, id string, next 
 func (r *originalStopRepository) ObserveOriginalStop(_ context.Context, id string) (journal.StopEntry, error) {
 	entry, ok := r.ledger.Find(id)
 	if !ok {
-		return journal.StopEntry{}, journal.ErrStopRefused
+		return journal.StopEntry{}, domain.ErrStopRefused
 	}
 	return entry, nil
 }
@@ -73,7 +74,7 @@ func (c *originalStopConnector) VerifyOriginalClose(_ context.Context, parent, o
 	c.verifyCalls++
 	if !c.verified || parent != stopTestParent || op != "44444444-4444-4444-8444-444444444444" ||
 		digest != strings.Repeat("f", 64) || backend != "backend" || runtime != "runtime" {
-		return journal.ErrStopRefused
+		return domain.ErrStopRefused
 	}
 	return nil
 }

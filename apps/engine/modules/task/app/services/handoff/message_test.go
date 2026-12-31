@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -22,23 +23,23 @@ func TestMessageSteersTheNamedTurnOnce(t *testing.T) {
 		}
 	}
 	for _, wrong := range []MessageCommand{following(id, "", "other"), following(id, "op", ""), following("", "op", "other"), {OperationID: "other", TaskID: id, DispatchID: "op", Message: " "}} {
-		if _, err := e.call(handofffixture.Allowed).Message(context.Background(), wrong); !errors.Is(err, task.ErrInvalid) || e.Codex.Sent() != 2 {
+		if _, err := e.call(handofffixture.Allowed).Message(context.Background(), wrong); !errors.Is(err, domain.ErrInvalid) || e.Codex.Sent() != 2 {
 			t.Fatal(wrong, err)
 		}
 	}
-	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "stale", "other")); !errors.Is(err, task.ErrDispatch) || e.Codex.Sent() != 2 {
+	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "stale", "other")); !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 2 {
 		t.Fatal("stale dispatch", err)
 	}
-	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "op")); !errors.Is(err, task.ErrConflict) {
+	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "op")); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal("the create's operation taken for a message", err)
 	}
-	for operation, want := range map[string]error{"other": task.ErrNotFound, "steer": task.ErrConflict} {
+	for operation, want := range map[string]error{"other": domain.ErrNotFound, "steer": domain.ErrConflict} {
 		if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following("t-000000000000000000000000", "op", operation)); !errors.Is(err, want) {
 			t.Fatal(operation, err)
 		}
 	}
 	e = e.restart()
-	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "later")); !errors.Is(err, task.ErrState) || e.Codex.Sent() != 2 || e.status(id).Capabilities.Message {
+	if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "later")); !errors.Is(err, domain.ErrState) || e.Codex.Sent() != 2 || e.status(id).Capabilities.Message {
 		t.Fatal("steered after a restart", err)
 	}
 }
@@ -56,7 +57,7 @@ func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 			asked := 0
 			caller := func(context.Context) error {
 				if asked++; asked == at+1 {
-					return task.ErrState
+					return domain.ErrState
 				}
 				return nil
 			}
@@ -75,7 +76,7 @@ func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 			if stored = op != nil; stored {
 				continue
 			}
-			if refusals++; !errors.Is(err, task.ErrState) || e.Codex.Sent() != 1 {
+			if refusals++; !errors.Is(err, domain.ErrState) || e.Codex.Sent() != 1 {
 				t.Fatal(action, at, err)
 			}
 			if s := e.status(id); !s.Capabilities.Message || !s.Capabilities.Cancel {
@@ -109,7 +110,7 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 					}
 					if asked++; asked == at+1 || lasting && asked > at {
 						refused = true
-						return task.ErrUnavailable
+						return domain.ErrUnavailable
 					}
 					return nil
 				}
@@ -134,7 +135,7 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 				if lookup != nil || op == nil || !op.Settled || op.Receipt.State == task.Uncertain {
 					t.Fatal(action, lasting, at, op, lookup)
 				}
-				if err != nil && !errors.Is(err, task.ErrUnknown) || err == nil && told != op.Receipt || lasting && refused && err == nil {
+				if err != nil && !errors.Is(err, domain.ErrUnknown) || err == nil && told != op.Receipt || lasting && refused && err == nil {
 					t.Fatal(action, lasting, at, "told", told, err)
 				}
 				known := op.Receipt.State == task.Known
@@ -186,7 +187,7 @@ func TestAReadOnlyRouteGivesNoControlWithoutWriteAccess(t *testing.T) {
 	refused := func(name string, call func() error) {
 		t.Helper()
 		stored, sent := e.Bytes(), e.Codex.Sent()
-		if err := call(); !errors.Is(err, task.ErrUnsupported) || e.Codex.Sent() != sent || !bytes.Equal(stored, e.Bytes()) {
+		if err := call(); !errors.Is(err, domain.ErrUnsupported) || e.Codex.Sent() != sent || !bytes.Equal(stored, e.Bytes()) {
 			t.Fatal(name, err, e.Codex.Sent())
 		}
 		if offered := e.status(id).Capabilities; offered != (task.Capabilities{}) {

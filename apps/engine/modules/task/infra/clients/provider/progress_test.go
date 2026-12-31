@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -31,10 +32,10 @@ func TestConcurrentRecordsAndCompletionShareOneGate(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Record(context.Background(), task.Reference{}); !errors.Is(err, task.ErrUnknown) {
+	if err := p.Record(context.Background(), task.Reference{}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatalf("late callback: %v", err)
 	}
-	if err := p.Close(func() error { t.Fatal("second completion"); return nil }); !errors.Is(err, task.ErrUnknown) {
+	if err := p.Close(func() error { t.Fatal("second completion"); return nil }); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatalf("second close: %v", err)
 	}
 }
@@ -64,16 +65,16 @@ func TestCloseWaitsForRecorderAndFencesItsFailure(t *testing.T) {
 
 func TestFailuresAreStickyAndOperationsAreIndependent(t *testing.T) {
 	count := 0
-	p := NewProgress(func(context.Context, task.Reference) error { count++; return task.ErrIdentity })
+	p := NewProgress(func(context.Context, task.Reference) error { count++; return domain.ErrIdentity })
 	for range 2 {
-		if err := p.Record(context.Background(), task.Reference{}); !errors.Is(err, task.ErrIdentity) {
+		if err := p.Record(context.Background(), task.Reference{}); !errors.Is(err, domain.ErrIdentity) {
 			t.Fatal(err)
 		}
 	}
 	if count != 1 {
 		t.Fatalf("failed recorder called %d times", count)
 	}
-	if err := p.Close(func() error { t.Fatal("failed operation completed"); return nil }); !errors.Is(err, task.ErrIdentity) {
+	if err := p.Close(func() error { t.Fatal("failed operation completed"); return nil }); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal(err)
 	}
 	other := NewProgress(func(context.Context, task.Reference) error { return nil })

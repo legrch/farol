@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -39,7 +40,7 @@ type Ways struct {
 // Ways puts agents in the place of the engine's and takes the saved route away.
 func (e *Engine) Ways() *Ways {
 	w := &Ways{e: e, Refused: map[string]error{}, Gone: map[string]error{}}
-	e.Agency.AgentGrants, e.Agency.AgentWork, e.Published = w, w, task.ErrUnavailable
+	e.Agency.AgentGrants, e.Agency.AgentWork, e.Published = w, w, domain.ErrUnavailable
 	return w
 }
 
@@ -106,7 +107,7 @@ func (w *Ways) Looks() int {
 type rechecked struct{ w *Ways }
 
 func (r rechecked) Resolve(context.Context, task.Selection) (task.Binding, error) {
-	return task.Binding{}, task.ErrUnavailable
+	return task.Binding{}, domain.ErrUnavailable
 }
 func (r rechecked) Recheck(context.Context, task.Binding) error { return r.w.Stale }
 
@@ -132,7 +133,7 @@ func (w *OwnerWay) Reaches() bool {
 func (w *OwnerWay) Stopping(_ context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
 	w.Sought++
 	if w.Only == nil || binding != w.Only.Selection.Binding() {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	w.Reduced++
 	grant := *w.Only
@@ -153,7 +154,7 @@ func (w *OwnerWay) Owner(_ context.Context, binding task.Binding) (*capability.H
 	w.Asked++
 	grant := w.E.Grant
 	if w.Gone || binding != grant.Selection.Binding() {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	grant.See, grant.Control, grant.Authority = true, true, Approval{e: w.E, selected: grant.Selection}
 	return &grant, nil

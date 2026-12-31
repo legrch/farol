@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -26,7 +27,7 @@ type steerWitness struct {
 // precondition; unlike Continue, it needs no descending-history schema witness.
 func (c *Client) Message(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	if !c.selection.FullShell || c.selection.StopOnly {
-		return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
+		return refused("TASK_CONTROL_NOT_QUALIFIED"), domain.ErrUnsupported
 	}
 	i := d.Intent
 	params := map[string]any{
@@ -159,7 +160,7 @@ func (c *Client) control(parent context.Context, d client.Dispatch, progress fun
 func (c *Client) steerCurrent(ref task.Reference) error {
 	witness := c.steer.Load()
 	if witness == nil || witness.ref != ref || witness.closed.Load() {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	return nil
 }

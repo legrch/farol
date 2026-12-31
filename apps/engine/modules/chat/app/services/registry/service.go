@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -302,9 +303,9 @@ func admission(r conversation.Registry, id, turnID string) error {
 	task, found := r.Tab(id)
 	switch {
 	case !found:
-		return conversation.ErrMissing
+		return domain.ErrConversationMissing
 	case task.TurnID != turnID:
-		return conversation.ErrStale
+		return domain.ErrStale
 	}
 	return nil
 }

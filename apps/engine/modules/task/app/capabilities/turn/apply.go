@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -16,7 +17,7 @@ func (t *turn) Apply(ctx context.Context, e capability.HandoffEffect) (none task
 	case task.Continue, task.Message, task.Cancel:
 		return t.control(ctx, e)
 	}
-	return none, task.ErrUnsupported
+	return none, domain.ErrUnsupported
 }
 
 func validRequest(req capability.HandoffEffect) bool {

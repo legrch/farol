@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
 
@@ -70,7 +70,7 @@ func TestAnEndedConnectionGivesTheLifetimeUpWhateverWasRecorded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			lifetime, err := lifecyclecap.New(kept{repo, fail.unmark, fail.sync}, p.fence)
+			lifetime, err := lifecycle.New(kept{repo, fail.unmark, fail.sync}, p.fence)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +79,7 @@ func TestAnEndedConnectionGivesTheLifetimeUpWhateverWasRecorded(t *testing.T) {
 			p.stop(t)
 			if fail.leaves {
 				expect(t, c.leave(t, false), fail.answer)
-				if err := p.confirm(); !errors.Is(err, lifecycle.ErrMember) {
+				if err := p.confirm(); !errors.Is(err, domain.ErrLifecycleMember) {
 					t.Fatal("a member that is still connected was not waited for", err)
 				}
 			}

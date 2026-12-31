@@ -17,6 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -66,7 +67,7 @@ func requireNoCancelRetry(t *testing.T, c *Client, f *pipeFixture, d client.Disp
 	if steered.State != task.Uncertain || created.State != task.Uncertain || len(f.seen("turn/interrupt")) != interrupts || len(f.seen("turn/steer")) != 0 || len(f.seen("thread/start")) != 0 || f.launches.Load() != launches {
 		t.Fatal("interrupt uncertainty permitted another effect or connection")
 	}
-	if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, task.ErrUnknown) {
+	if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("uncertain capability resurrected")
 	}
 }
@@ -136,7 +137,7 @@ func TestSourceOnlyCancelRejectsBeforeEffect(t *testing.T) {
 			case "physical":
 				f.valid.Store(false)
 			case "grant":
-				c.recheck = func(context.Context, task.Binding) error { return task.ErrIdentity }
+				c.recheck = func(context.Context, task.Binding) error { return domain.ErrIdentity }
 			case "expired":
 				c.now = func() time.Time { return c.selection.ExpiresAt }
 			case "capacity":
@@ -313,11 +314,11 @@ func TestSourceOnlyCancelUncertaintyFencesEveryMutation(t *testing.T) {
 			r, err := c.Cancel(context.Background(), d, func(task.Reference) error {
 				switch mode {
 				case "callback":
-					return task.ErrUnknown
+					return domain.ErrUnknown
 				case "panic":
 					panic("controlled persistence failure")
 				case "grant":
-					c.recheck = func(context.Context, task.Binding) error { return task.ErrIdentity }
+					c.recheck = func(context.Context, task.Binding) error { return domain.ErrIdentity }
 				case "physical":
 					f.valid.Store(false)
 				case "expiry":
@@ -355,7 +356,7 @@ func TestSourceOnlyCancelPreWriteGuard(t *testing.T) {
 			c.dispatchRecheck = func(context.Context, task.Intent) error {
 				switch mode {
 				case "refuse":
-					return task.ErrIdentity
+					return domain.ErrIdentity
 				case "completion":
 					return completionNotice(peer, c, completeRef())
 				case "account-updated":
@@ -382,7 +383,7 @@ func TestSourceOnlyCancelCannotBypassMutationWriteGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := c.connection.request(context.Background(), "turn/interrupt", map[string]any{"threadId": "thread-exact", "turnId": "turn-exact"})
-	if !errors.Is(err, task.ErrUnsupported) || len(f.seen("turn/interrupt")) != 0 {
+	if !errors.Is(err, domain.ErrUnsupported) || len(f.seen("turn/interrupt")) != 0 {
 		t.Fatal("unguarded raw interrupt permitted", err)
 	}
 }
@@ -445,7 +446,7 @@ func TestSourceOnlyCancelUnqualifiedIsRefusedWithoutHost(t *testing.T) {
 		func() (task.Receipt, error) { return c.DispatchObserved(context.Background(), d, progress, record) },
 	} {
 		r, err := call()
-		if !errors.Is(err, task.ErrUnsupported) || r.State != task.Rejected || r.Code != "TASK_CONTROL_NOT_QUALIFIED" {
+		if !errors.Is(err, domain.ErrUnsupported) || r.State != task.Rejected || r.Code != "TASK_CONTROL_NOT_QUALIFIED" {
 			t.Fatalf("unqualified interrupt: %+v %v", r, err)
 		}
 	}
@@ -476,7 +477,7 @@ func TestSourceOnlyInterruptQualificationBindsWholeSelection(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			q := interruptQualification(s)
 			change(&q)
-			if c, err := New(options(q)); c != nil || !errors.Is(err, task.ErrInvalid) {
+			if c, err := New(options(q)); c != nil || !errors.Is(err, domain.ErrInvalid) {
 				t.Fatal("unbound interrupt witness accepted", err)
 			}
 		})

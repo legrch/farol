@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
@@ -107,7 +108,7 @@ func (c *Capability) apply(ctx context.Context, id string, ch change) (answer op
 	case ctx.Err() != nil:
 		return none, false, ErrUnavailable
 	case !operation.Identifier(id):
-		return none, false, operation.ErrValue
+		return none, false, domain.ErrOperationValue
 	case !c.shared.writable:
 		return none, false, ErrUnavailable
 	// In the same hold as the save that raised the doubt: nothing comes between.

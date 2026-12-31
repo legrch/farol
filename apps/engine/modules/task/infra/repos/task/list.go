@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -20,7 +21,7 @@ func (j *Filesystem) List(ctx context.Context) ([]repo.ProfileTask, error) {
 		return nil, err
 	}
 	if j.fenced.Load() {
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	started, seen := map[string]uint64{}, map[string]uint64{}
 	for _, op := range image.Operations {

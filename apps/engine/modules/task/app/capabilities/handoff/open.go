@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -32,9 +33,9 @@ func failed(err error, missing bool) error {
 	switch {
 	case task.Unproved(err):
 		// The journal may hold the change this call repeats.
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	case err != nil || missing:
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return nil
 }

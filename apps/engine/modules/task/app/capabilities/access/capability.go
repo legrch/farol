@@ -6,8 +6,8 @@ package access
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Deps are the ports of one profile lifetime. Origin is that lifetime's.
@@ -23,7 +23,7 @@ type Capability struct{ d Deps }
 
 func New(d Deps) (*Capability, error) {
 	if d.Origin == (codex.ProfileOrigin{}) || d.Work == nil || d.Agents == nil || d.Clock == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return &Capability{d: d}, nil
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -210,13 +211,13 @@ func TestAnOwnersCallIsBoundedAndTellsWhatItsOperationDid(t *testing.T) {
 	if err != nil || *out != want || !op.bounded || len(op.stops) != 1 || op.stops[0] != effect {
 		t.Fatal(out, err, op.stops)
 	}
-	for _, want := range []error{task.ErrUnavailable, task.ErrNotFound, errors.Join(task.ErrUnknown, task.ErrNotFound)} {
+	for _, want := range []error{domain.ErrUnavailable, domain.ErrNotFound, errors.Join(domain.ErrUnknown, domain.ErrNotFound)} {
 		op.err = want
 		if out, err := s.Stop(context.Background(), press()); out != nil || err != want {
 			t.Fatal(out, err)
 		}
 		// A journal that does not read says nothing of its own.
-		if rows, err := rowsOf(context.Background(), s); rows != nil || err != task.ErrUnknown {
+		if rows, err := rowsOf(context.Background(), s); rows != nil || err != domain.ErrUnknown {
 			t.Fatal(rows, err)
 		}
 	}
@@ -226,14 +227,14 @@ func TestAnOwnersStopOutOfTimeOpensNothing(t *testing.T) {
 	s := ownedOver(t, task.HandoffRights{}, &handofffixture.OwnerWay{})
 	late := press()
 	late.DeadlineMillis = "1"
-	if out, err := s.Stop(context.Background(), late); out != nil || !errors.Is(err, task.ErrInvalid) || s.opens != 0 {
+	if out, err := s.Stop(context.Background(), late); out != nil || !errors.Is(err, domain.ErrInvalid) || s.opens != 0 {
 		t.Fatal(out, err, s.opens)
 	}
 	// Nothing was called, so the end of the run has no lifetime to end.
 	if err := s.lifetime.Retire(context.Background()); err != nil || s.retired.Load() != 0 {
 		t.Fatal(err, s.retired.Load())
 	}
-	if rows, err := rowsOf(context.Background(), s.Service); rows != nil || err != task.ErrUnavailable || s.opens != 0 {
+	if rows, err := rowsOf(context.Background(), s.Service); rows != nil || err != domain.ErrUnavailable || s.opens != 0 {
 		t.Fatal("answered after the end", rows, err)
 	}
 }
@@ -252,7 +253,7 @@ func TestTheEndOfTheRunEndsWhatTheOwnerOpened(t *testing.T) {
 func TestAnOwnersCallOverAnUnprovedOpeningIsUnknown(t *testing.T) {
 	s := ownedOver(t, task.HandoffRights{}, &handofffixture.OwnerWay{})
 	s.opening = errors.New("journal said nothing")
-	if out, err := s.Stop(context.Background(), press()); out != nil || err != task.ErrUnknown {
+	if out, err := s.Stop(context.Background(), press()); out != nil || err != domain.ErrUnknown {
 		t.Fatal(out, err)
 	}
 }

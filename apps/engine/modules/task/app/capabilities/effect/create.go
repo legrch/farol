@@ -6,13 +6,14 @@ import (
 	"encoding/hex"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Create starts one worker per OperationID, however often and from however many
 // calls or engine runs it is asked, and names its task. An error other than
-// task.ErrUnknown or capability.ErrHandoffHeld says that this call stored nothing.
+// domain.ErrUnknown or capability.ErrHandoffHeld says that this call stored nothing.
 func (c *Capability) Create(ctx context.Context, by capability.HandoffParty, creation capability.HandoffCreation) (taskID string, receipt task.Receipt, err error) {
 	effect := capability.HandoffEffect{Action: task.Create, OperationID: creation.OperationID, TaskID: c.taskID(creation.OperationID), Message: creation.Message, Selection: task.Selection{ProjectID: creation.ProjectID}}
 	over := func(ctx context.Context) (capability.HandoffGrants, task.Binding, error) {
@@ -38,24 +39,24 @@ func (c *Capability) create(ctx context.Context, grant *capability.HandoffGrant,
 	binding := grant.Selection.Binding()
 	// The grant is of the project that was asked for, under the ID it was listed by.
 	if (publication.Candidate{Binding: binding}).ID() != effect.Selection.ProjectID {
-		return none, task.ErrIdentity
+		return none, domain.ErrIdentity
 	}
 	if !grant.Capabilities.Create {
-		return none, task.ErrUnsupported
+		return none, domain.ErrUnsupported
 	}
 	if err := c.idle(ctx, grant); err != nil {
 		return none, err
 	}
 	// True for this moment only: nothing keeps the folder at the revision.
 	if head, err := c.d.Revisions.Head(ctx, binding.Writer); err != nil || head == "" {
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	} else if head != revision {
-		return none, task.ErrRevision
+		return none, domain.ErrRevision
 	}
 	admission := task.AdmissionBinding{OwnerID: c.d.Origin.OwnerID, TaskID: effect.TaskID, TaskEpoch: 1}
 	for _, minted := range []*string{&admission.SessionID, &admission.ParticipantID, &admission.TurnID} {
 		if *minted, err = c.d.IDs.New(); err != nil {
-			return none, task.ErrUnavailable
+			return none, domain.ErrUnavailable
 		}
 	}
 	effect.Selection = selected(binding)
@@ -78,5 +79,5 @@ func (c *Capability) over(ctx context.Context, projectID string) (capability.Han
 			return c.d.Access.Chosen(candidate), candidate.Binding, nil
 		}
 	}
-	return nil, none, task.ErrProjectChanged
+	return nil, none, domain.ErrProjectChanged
 }

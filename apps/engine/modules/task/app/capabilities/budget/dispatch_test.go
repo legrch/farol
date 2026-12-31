@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
@@ -93,7 +94,7 @@ func (j *taskBudgetJournalTest) Admit(ctx context.Context, i task.Intent, _ uint
 }
 
 func (*taskBudgetJournalTest) Progress(context.Context, string, task.Reference) error {
-	return task.ErrState
+	return domain.ErrState
 }
 
 func (j *taskBudgetJournalTest) Finish(ctx context.Context, _ string, receipt task.Receipt, next task.Task) error {
@@ -111,14 +112,16 @@ func (j *taskBudgetJournalTest) Finish(ctx context.Context, _ string, receipt ta
 }
 
 func (*taskBudgetJournalTest) Observe(context.Context, repo.Snapshot, task.Task) error {
-	return task.ErrState
+	return domain.ErrState
 }
 
 func (*taskBudgetJournalTest) Fenced() bool { return false }
 
 func (*taskBudgetJournalTest) Unreadable() bool { return false }
 
-func (*taskBudgetJournalTest) Invalidate(context.Context, repo.Snapshot) error { return task.ErrState }
+func (*taskBudgetJournalTest) Invalidate(context.Context, repo.Snapshot) error {
+	return domain.ErrState
+}
 
 type taskBudgetAuthorityTest struct{ binding task.Binding }
 

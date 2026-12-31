@@ -7,9 +7,10 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -74,5 +75,5 @@ func Changes(opened map[string]rpc.Method) map[string]envelope.Method {
 // ended answers a call that ended before the operation was asked: nothing was
 // done.
 func ended[Body any](*Body) error {
-	return task.ErrUnavailable
+	return domain.ErrUnavailable
 }

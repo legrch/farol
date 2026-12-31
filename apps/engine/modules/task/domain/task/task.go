@@ -2,9 +2,10 @@ package task
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 type Provider string
@@ -172,16 +173,16 @@ func Owned(ownerID string, parent Parent, admission AdmissionBinding) bool {
 // RowAlone reports a refusal that concerns the folder of one row and not the
 // publication that is asked for every row.
 func RowAlone(err error) bool {
-	return errors.Is(err, ErrAgentWorkspace) || errors.Is(err, ErrIdentity) || errors.Is(err, ErrAgentProject)
+	return errors.Is(err, domain.ErrAgentWorkspace) || errors.Is(err, domain.ErrIdentity) || errors.Is(err, domain.ErrAgentProject)
 }
 
 // Absent answers for an ID that names no row the caller may be told of, whether
 // there is one or not. A fenced journal cannot say that there is none.
 func Absent(fenced bool) error {
 	if fenced {
-		return ErrUnknown
+		return domain.ErrUnknown
 	}
-	return ErrNotFound
+	return domain.ErrNotFound
 }
 
 // overlap says that two folders are one, or that one contains the other. Paths are
@@ -192,45 +193,9 @@ func overlap(a, b string) bool {
 	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
 }
 
-var ErrInvalid = errors.New("TASK_INVALID")
-var ErrConflict = errors.New("TASK_OPERATION_CONFLICT")
-var ErrUnavailable = errors.New("TASK_UNAVAILABLE")
-
-// ErrFull refuses an intent that the journal has no room for: nothing was stored or
-// sent. It is told as ErrUnavailable.
-var ErrFull = fmt.Errorf("the task journal has no room: %w", ErrUnavailable)
-
-// ErrBusy refuses a second worker in a folder that a task occupies, or in one inside or
-// around it.
-var ErrBusy = errors.New("TASK_PROJECT_BUSY")
-var ErrUnsupported = errors.New("TASK_CAPABILITY_UNAVAILABLE")
-var ErrUnknown = errors.New("TASK_OUTCOME_UNKNOWN")
-var ErrNotFound = errors.New("TASK_NOT_FOUND")
-var ErrState = errors.New("TASK_STATE_REFUSED")
-var ErrIdentity = errors.New("TASK_IDENTITY_MISMATCH")
-
-// ErrRevision refuses a create for another revision than the folder is at.
-var ErrRevision = errors.New("TASK_REVISION_CHANGED")
-
-// ErrDispatch refuses a change of another turn than the task is at.
-var ErrDispatch = errors.New("TASK_DISPATCH_CHANGED")
-
-// ErrAgentProject refuses a folder that is no repository an agent may work in,
-// ErrAgentModel a policy or a model list that names no model for one.
-var ErrAgentProject = errors.New("TASK_AGENT_PROJECT_UNAVAILABLE")
-var ErrAgentModel = errors.New("TASK_AGENT_MODEL_UNAVAILABLE")
-
-// ErrProjectChanged refuses a create for a project that is not listed any more.
-var ErrProjectChanged = errors.New("TASK_AGENT_PROJECT_CHANGED")
-
-// ErrFullAccess refuses agent work without full command access, ErrAgentWorkspace
-// where no approved folder is fit for it.
-var ErrFullAccess = errors.New("TASK_FULL_ACCESS_REQUIRED")
-var ErrAgentWorkspace = errors.New("TASK_AGENT_WORKSPACE_UNAVAILABLE")
-
 func New(id string, binding Binding, parent Parent) (Task, error) {
 	if !ID(id) || !binding.Valid() || !parent.Valid() {
-		return Task{}, ErrInvalid
+		return Task{}, domain.ErrInvalid
 	}
 	return Task{ID: id, Binding: binding, Parent: parent, Run: Run{Lifecycle: Unknown}}, nil
 }

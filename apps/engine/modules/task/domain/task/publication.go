@@ -3,6 +3,8 @@ package task
 import (
 	"strconv"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // ReadRoute reports whether a host and private scratch may name a read of the
@@ -40,10 +42,10 @@ type Visit struct {
 // journal revisions are NOT the Task selection identity.
 func Readable(v Visit) error {
 	if v.Unknown {
-		return ErrUnknown
+		return domain.ErrUnknown
 	}
 	if v.Exhausted || v.Withdrawing || !v.Published || !v.Selected || v.Fence != strconv.FormatUint(v.Revision, 10) || v.Revision == 0 {
-		return ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return nil
 }

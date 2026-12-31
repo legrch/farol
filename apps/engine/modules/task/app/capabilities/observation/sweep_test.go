@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -56,7 +57,7 @@ func TestCollectRequiresTheCurrentProfileGrant(t *testing.T) {
 	e = e.restart()
 	ctx := context.Background()
 	e.Grant.Control = false
-	if _, err := e.Observation.Sweep(ctx, "", nil); err != task.ErrUnavailable {
+	if _, err := e.Observation.Sweep(ctx, "", nil); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 	e.Grant.Control = true
@@ -79,7 +80,7 @@ func TestTheCollectorStartsNoCodexAndKeepsItsGrantWhileItHolds(t *testing.T) {
 	if next := looked(t, e, "", first.Grant); next.Grant != first.Grant || w.Looks() != 1 {
 		t.Fatal(next, w.Looks())
 	}
-	w.Stale = task.ErrIdentity
+	w.Stale = domain.ErrIdentity
 	if next := looked(t, e, "", first.Grant); next.Grant == first.Grant || w.Looks() != 2 {
 		t.Fatal(next, w.Looks())
 	}
@@ -99,7 +100,7 @@ func TestTheCollectorStartsNoCodexAndKeepsItsGrantWhileItHolds(t *testing.T) {
 }
 
 func TestARefusedRowDoesNotStarveTheNext(t *testing.T) {
-	for _, refusal := range []error{task.ErrAgentWorkspace, task.ErrIdentity, task.ErrAgentProject} {
+	for _, refusal := range []error{domain.ErrAgentWorkspace, domain.ErrIdentity, domain.ErrAgentProject} {
 		run, one, two := handofffixture.Elsewhere(t)
 		e := &engine{run}
 		w := e.Ways()
@@ -157,8 +158,8 @@ func TestALookWithoutAGrantReadsNoCodexAndWritesNothing(t *testing.T) {
 	first := looked(t, e, "", nil)
 	e.Codex.End("op", task.Completed, "answer")
 	before, clients := e.Bytes(), len(e.Clients)
-	w.Stale, w.Missing = task.ErrUnavailable, func(task.Binding) error { return task.ErrUnavailable }
-	if out, err := e.Observation.Sweep(context.Background(), "", first.Grant); err != task.ErrUnavailable || out != (capability.HandoffSwept{}) {
+	w.Stale, w.Missing = domain.ErrUnavailable, func(task.Binding) error { return domain.ErrUnavailable }
+	if out, err := e.Observation.Sweep(context.Background(), "", first.Grant); err != domain.ErrUnavailable || out != (capability.HandoffSwept{}) {
 		t.Fatal(out, err)
 	}
 	if !bytes.Equal(before, e.Bytes()) || len(e.Clients) != clients || w.Looks() != 2 {

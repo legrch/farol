@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -32,8 +33,8 @@ func TestARouteIsTheSavedOneWhileItCoversTheBindingAndElseAnAgents(t *testing.T)
 			t.Fatal(name, grant, err)
 		}
 	}
-	w.Missing = func(task.Binding) error { return task.ErrState }
-	if _, err := e.Access.Route(ctx, nil, binding, true); err != task.ErrState {
+	w.Missing = func(task.Binding) error { return domain.ErrState }
+	if _, err := e.Access.Route(ctx, nil, binding, true); err != domain.ErrState {
 		t.Fatal(err)
 	}
 }

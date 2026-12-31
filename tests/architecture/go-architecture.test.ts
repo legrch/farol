@@ -3900,6 +3900,63 @@ func (m *taskModule) open(ok bool) error {
       ]);
   });
 
+  it("GO_DOMAIN_ERROR keeps the errors of a domain in its one file", () => {
+    const at = "apps/engine/modules/chat/domain";
+    const files = {
+      [`${at}/errors.go`]: `package domain
+import "errors"
+var ErrNotFound = errors.New("NOT_FOUND")
+`,
+      [`${at}/turn/turn.go`]: `package turn
+import (
+	"errors"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+)
+func Read() error {
+	var cause = errors.New("cause")
+	return errors.Join(domain.ErrNotFound, cause)
+}
+`,
+    };
+    const found = (given: Record<string, string>) =>
+      check(given)
+        .report.violations.filter(({ code }) => code === "GO_DOMAIN_ERROR")
+        .map(({ file, detail }) => [file, detail]);
+    expect(found(files)).toEqual([]);
+    const own = "github.com/legrch/farol/apps/engine/modules/chat/domain/turn";
+    expect(
+      found({
+        [`${at}/errors.go`]: `package domain
+import "${own}"
+var Errors = turn.Errors
+`,
+        [`${at}/policy.go`]: "package domain\n",
+        [`${at}/turn/turn.go`]: `package turn
+import (
+	"errors"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+)
+var ErrAlone = errors.New("ALONE")
+var (
+	// errGrouped is private and still an error of the domain.
+	errGrouped = failure.New(failure.Refused, "GROUPED")
+)
+`,
+      }),
+    ).toEqual([
+      [`${at}/errors.go`, `errors.go imports no package of a module: ${own}`],
+      [`${at}/policy.go`, "Only errors.go lies directly in a domain"],
+      [
+        `${at}/turn/turn.go`,
+        "ErrAlone is an error of the domain: it stands in domain/errors.go",
+      ],
+      [
+        `${at}/turn/turn.go`,
+        "errGrouped is an error of the domain: it stands in domain/errors.go",
+      ],
+    ]);
+  });
+
   it("GO_ROLE_FILE blocks in a migrated module and asks no other package", () => {
     const missing = "apps/engine/modules/computer/inbound/rpc/turn";
     const result = check({
@@ -4530,8 +4587,8 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     expect(
       reportsOf(
         {
-          [`${turn}/policy.go`]:
-            'package turn\nimport "errors"\nvar ErrBusy = errors.New("busy")\nvar (\n\tErrDone = errors.New("done")\n)\nfunc Valid() string {\n\t// return errors.New("x")\n\treturn "errors.New(\\"x\\")"\n}\n',
+          "apps/engine/modules/chat/domain/errors.go":
+            'package domain\nimport "errors"\nvar ErrBusy = errors.New("busy")\nvar (\n\tErrDone = errors.New("done")\n)\nfunc Valid() string {\n\t// return errors.New("x")\n\treturn "errors.New(\\"x\\")"\n}\n',
           [`${turn}/policy_test.go`]:
             'package turn\nimport "errors"\nfunc f() error { return errors.New("x") }\n',
           "pkg/ipc/frame.go":

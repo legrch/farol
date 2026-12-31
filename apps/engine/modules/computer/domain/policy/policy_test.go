@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -63,7 +64,7 @@ func TestADocumentOutsideTheClosedShapeReachesNoRule(t *testing.T) {
 		"no input":        {saved, `{"kind":"rename","now":""}`},
 		"connector input": {saved, `{"kind":"selectTunnel","now":"","input":{"tunnelId":1}}`},
 	} {
-		if answer, err := ask(c[0], c[1]); !errors.Is(err, errInput) {
+		if answer, err := ask(c[0], c[1]); !errors.Is(err, domain.ErrPolicyInput) {
 			t.Error(name, answer, err)
 		}
 	}
@@ -101,7 +102,7 @@ func TestAChangeOutsideTheSetIsNotRead(t *testing.T) {
 		"half of a pair":    {"rename", object(t, `{"name":"a\\\ud83d"}`)},
 		"half in an object": {"rename", object(t, `{"name":{"\udc00":1}}`)},
 	} {
-		if read, err := Change(c.kind, "", c.input); read != nil || !errors.Is(err, errInput) {
+		if read, err := Change(c.kind, "", c.input); read != nil || !errors.Is(err, domain.ErrPolicyInput) {
 			t.Error(name, err)
 		}
 	}
@@ -123,7 +124,7 @@ func TestADocumentWithHalfOfAPairReachesNoRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next, err := change(before.With("computer.name", object(t, `{"a":"\ud83d"}`).Get("a"))); next != nil || !errors.Is(err, errInput) {
+	if next, err := change(before.With("computer.name", object(t, `{"a":"\ud83d"}`).Get("a"))); next != nil || !errors.Is(err, domain.ErrPolicyInput) {
 		t.Fatal(next, err)
 	}
 }

@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
@@ -12,9 +13,9 @@ import (
 // it runs wins: admission stays closed and this contract is never admitted.
 func (s *Capability) Prepare(ctx context.Context, digest string, seen connector.StartRevision) error {
 	if !lifecycle.Digest(digest) {
-		return lifecycle.ErrDigest
+		return domain.ErrLifecycleDigest
 	}
-	err := error(lifecycle.ErrStopped)
+	err := error(domain.ErrLifecycleStopped)
 	if seen.Lifetime == s.id {
 		s.with(func(state *lifecycle.State) { err = state.Prepare(seen.Stop) })
 	}
@@ -44,7 +45,7 @@ func (s *Capability) Prepare(ctx context.Context, digest string, seen connector.
 // One overtaken while it wrote takes back what it published.
 func (s *Capability) prepare(digest string, superseded func() bool, wrote *bool) error {
 	if superseded() {
-		return lifecycle.ErrStopped
+		return domain.ErrLifecycleStopped
 	}
 	for _, step := range []func() error{s.settled, s.inactive, s.clean} {
 		if err := step(); err != nil {
@@ -52,7 +53,7 @@ func (s *Capability) prepare(digest string, superseded func() bool, wrote *bool)
 		}
 	}
 	if superseded() {
-		return lifecycle.ErrStopped
+		return domain.ErrLifecycleStopped
 	}
 	err := s.publish(digest, wrote)
 	if !superseded() {
@@ -68,7 +69,7 @@ func (s *Capability) prepare(digest string, superseded func() bool, wrote *bool)
 	if failed != nil {
 		return failed
 	}
-	return lifecycle.ErrStopped
+	return domain.ErrLifecycleStopped
 }
 
 func (s *Capability) publish(digest string, wrote *bool) error {
@@ -86,7 +87,7 @@ func (s *Capability) publish(digest string, wrote *bool) error {
 		return err
 	}
 	if revoked {
-		return lifecycle.ErrReused
+		return domain.ErrLifecycleReused
 	}
 	stopping, err := s.files.Marker(lifecycle.Stopping)
 	if err != nil {

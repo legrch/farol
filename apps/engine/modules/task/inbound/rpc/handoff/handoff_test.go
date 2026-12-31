@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
@@ -126,14 +128,14 @@ func (c *providerStub) Evidence(_ context.Context, _ task.Binding, at task.Refer
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.unread {
-		return task.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	return task.TurnEvidence{Reference: at, Lifecycle: task.Completed,
 		ReportedCommands: []task.ReportedCommand{{ReportedExitCode: 0, HasExitCode: true}, {}}, CommandCount: 2,
 		ReportedPaths: []string{"src/a.go"}, FileChangeCount: 1, Gaps: []task.EvidenceGap{task.GapHistory}}, nil
 }
 func (c *providerStub) Steered(context.Context, task.Binding, task.Reference, string) (bool, error) {
-	return false, task.ErrUnsupported
+	return false, domain.ErrUnsupported
 }
 func (c *providerStub) NewTurn(ctx context.Context, _ task.Binding, _ task.Reference, messageID string) (string, bool, error) {
 	c.mu.Lock()
@@ -165,7 +167,7 @@ func (a *approved) Current(context.Context) (*capability.HandoffGrant, error) {
 // of the saved route alone.
 func (a *approved) Journal(_ context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
 	if !binding.Same(a.grant.Selection.Binding()) {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	grant := a.grant
 	grant.Selection, grant.Authority, grant.RecheckJournal = selection{binding}, a, a.Recheck
@@ -174,7 +176,7 @@ func (a *approved) Journal(_ context.Context, binding task.Binding) (*capability
 }
 func (a *approved) Stored(_ context.Context, binding task.Binding, _ bool) (publication.Candidate, error) {
 	if !binding.Same(a.grant.Selection.Binding()) {
-		return publication.Candidate{}, task.ErrIdentity
+		return publication.Candidate{}, domain.ErrIdentity
 	}
 	return a.listed(), nil
 }
@@ -556,7 +558,7 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	if out := call(t, methods, "task.handoff.list", "", wire.TaskHandoffListRequest{}, nil); out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" {
 		t.Fatal(out.Status, out.Code)
 	}
-	if _, err := shared.Open(); err != task.ErrUnavailable {
+	if _, err := shared.Open(); err != domain.ErrUnavailable {
 		t.Fatal("the lifetime reopened", err)
 	}
 }

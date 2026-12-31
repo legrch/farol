@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -24,7 +25,7 @@ type ListResult struct {
 func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 	return seen(ctx, s, func(ctx context.Context, one call) (*ListResult, error) {
 		if q.Limit < 0 || q.Limit > maxRows || q.Cursor != "" && !task.ID(q.Cursor) {
-			return nil, task.ErrInvalid
+			return nil, domain.ErrInvalid
 		}
 		if err := asked(ctx, one.by.Caller); err != nil {
 			return nil, err
@@ -32,7 +33,7 @@ func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 		// No row is asked about for an empty journal, and nothing is told all the
 		// same to a participant that is not bound.
 		if one.by.Project == nil {
-			return nil, task.ErrUnavailable
+			return nil, domain.ErrUnavailable
 		}
 		limit := q.Limit
 		if limit == 0 {
@@ -40,7 +41,7 @@ func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 		}
 		stored, err := one.Journal.List(ctx)
 		if err != nil {
-			return nil, task.ErrUnknown
+			return nil, domain.ErrUnknown
 		}
 		out := &ListResult{Rows: []Row{}}
 		// readers has the grant of each binding asked, nil where its rows are left
@@ -97,7 +98,7 @@ func (c call) listing(ctx context.Context, binding task.Binding) (*capability.Ha
 	case task.RowAlone(err):
 		return nil, nil
 	case err != nil:
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return reader, nil
 }
@@ -106,7 +107,7 @@ func (c call) listing(ctx context.Context, binding task.Binding) (*capability.Ha
 // grant that is lost by then withholds the whole list, whatever refused it.
 func (c call) discloseJournal(ctx context.Context, reader *capability.HandoffGrant) error {
 	if c.Access.Reread(ctx, c.by, reader) != nil {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return c.by.Caller(ctx)
 }

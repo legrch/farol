@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // The budget of what one task discloses.
@@ -25,11 +27,11 @@ type File struct {
 // Selection refuses no file, too many, or one named twice.
 func Selection(paths []string) error {
 	if len(paths) == 0 || len(paths) > MaxFiles {
-		return ErrSelection
+		return domain.ErrAttachmentSelection
 	}
 	sorted := slices.Sorted(slices.Values(paths))
 	if len(slices.Compact(sorted)) != len(paths) {
-		return ErrSelection
+		return domain.ErrAttachmentSelection
 	}
 	return nil
 }
@@ -54,7 +56,7 @@ func MIME(name string, data []byte) (string, error) {
 	}
 	text := extension == ".txt"
 	if !text && extension != ".md" && extension != ".markdown" || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-		return "", ErrType
+		return "", domain.ErrAttachmentType
 	}
 	if text {
 		return "text/plain", nil

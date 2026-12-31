@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func eventSelection() CodexEventSelection {
@@ -63,8 +65,8 @@ func TestSelectedCodexEventRejectsForeignMalformedAndDeniedInput(t *testing.T) {
 			}
 		})
 	}
-	mapper, _ := NewCodexEvents(eventSelection(), func(context.Context, task.Binding) error { return task.ErrIdentity }, func(context.Context, task.ExecutionEvent) error { t.Fatal("revoked event recorded"); return nil }, func() uint64 { return 100 })
-	if err := mapper.Record(context.Background(), 1, []byte(`{}`)); !errors.Is(err, task.ErrIdentity) {
+	mapper, _ := NewCodexEvents(eventSelection(), func(context.Context, task.Binding) error { return domain.ErrIdentity }, func(context.Context, task.ExecutionEvent) error { t.Fatal("revoked event recorded"); return nil }, func() uint64 { return 100 })
+	if err := mapper.Record(context.Background(), 1, []byte(`{}`)); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal(err)
 	}
 }
@@ -125,7 +127,7 @@ func TestContradictoryToolCompletionKeepsIdentityAndConflicts(t *testing.T) {
 	for n, code := range []string{"0", "1"} {
 		raw := `{"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":"command","type":"commandExecution","status":"completed","exitCode":` + code + `}}}`
 		err := mapper.Record(context.Background(), uint64(n+1), []byte(raw))
-		if n == 0 && err != nil || n == 1 && !errors.Is(err, task.ErrConflict) {
+		if n == 0 && err != nil || n == 1 && !errors.Is(err, domain.ErrConflict) {
 			t.Fatal("contradiction became another event", log, err)
 		}
 	}

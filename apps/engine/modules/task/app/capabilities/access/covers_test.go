@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
@@ -43,7 +43,7 @@ func TestCoversAsksTheParticipantAboutTheFolderOfTheGrant(t *testing.T) {
 		t.Fatal(asked)
 	}
 	by.Project = nil
-	if _, err := e.Access.Covers(context.Background(), by, &grant); err != task.ErrUnavailable {
+	if _, err := e.Access.Covers(context.Background(), by, &grant); err != domain.ErrUnavailable {
 		t.Fatal("covered without a participant", err)
 	}
 }

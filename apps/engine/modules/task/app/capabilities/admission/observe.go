@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -12,17 +13,17 @@ func (r *Route) Observe(ctx context.Context, before repo.Snapshot, next task.Tas
 	o.write.lock()
 	defer o.write.unlock()
 	if before.Task.ID != o.taskID || next.ID != o.taskID || before.Task.Admission.Binding != r.binding || next.Admission.Binding != r.binding {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if before.Task.Admission.State == task.AdmissionRevoked {
 		next.Admission.State = task.AdmissionRevoked
 	}
 	if next.Admission.State == task.AdmissionActive && before.Task.Admission.State != task.AdmissionActive {
-		return task.ErrState
+		return domain.ErrState
 	}
 	if !next.Admission.State.Valid() || (next.Admission.State == task.AdmissionActive && (next.Lifecycle.Terminal() || next.Lifecycle == task.Refused || next.CancelRequested)) {
 		r.Fence()
-		return task.ErrState
+		return domain.ErrState
 	}
 	terminal := next.Admission.State != task.AdmissionActive
 	version, err := r.begin(false, terminal, false)

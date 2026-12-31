@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -51,7 +52,7 @@ func TestConcurrentAdmissionsStopAtTheLimit(t *testing.T) {
 	for i := range asked {
 		if failures[i] == nil {
 			revisions = append(revisions, results[i].Revision)
-		} else if !errors.Is(failures[i], conversation.ErrCapacity) {
+		} else if !errors.Is(failures[i], domain.ErrCapacity) {
 			t.Fatal(failures[i])
 		}
 	}
@@ -125,7 +126,7 @@ func TestACommandOfAnotherAdmissionWritesNothing(t *testing.T) {
 			return err
 		},
 	} {
-		if err := call(); !errors.Is(err, conversation.ErrStale) {
+		if err := call(); !errors.Is(err, domain.ErrStale) {
 			t.Error(name, err)
 		}
 	}

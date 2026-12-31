@@ -11,7 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+
 	"golang.org/x/sys/unix"
 )
 
@@ -160,7 +161,7 @@ func TestGitMetadataRefusesUnsupportedOrMalformedTopology(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newGitMetadataFixture(t, true)
 			mutate(t, &f)
-			if got, err := gitCommon(context.Background(), f.root); !errors.Is(err, task.ErrIdentity) || got != "" {
+			if got, err := gitCommon(context.Background(), f.root); !errors.Is(err, domain.ErrIdentity) || got != "" {
 				t.Fatalf("unexpected common = %q, %v", got, err)
 			}
 		})
@@ -176,7 +177,7 @@ func TestGitMetadataRefusesUnsupportedOrMalformedTopology(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.root.Path, f.root.Device, f.root.Inode = child, strconv.FormatUint(uint64(st.Dev), 10), strconv.FormatUint(uint64(st.Ino), 10)
-		if _, err := gitCommon(context.Background(), f.root); !errors.Is(err, task.ErrIdentity) {
+		if _, err := gitCommon(context.Background(), f.root); !errors.Is(err, domain.ErrIdentity) {
 			t.Fatalf("ancestor accepted: %v", err)
 		}
 	})
@@ -240,7 +241,7 @@ func TestGitMetadataRechecksHeldDescriptorsAndBytes(t *testing.T) {
 				t.Fatal(err)
 			}
 			mutate(t, f)
-			if err := r.verify(); !errors.Is(err, task.ErrIdentity) {
+			if err := r.verify(); !errors.Is(err, domain.ErrIdentity) {
 				t.Fatalf("changed metadata accepted: %v", err)
 			}
 		})
@@ -264,7 +265,7 @@ func TestGitMetadataClosesOwnedDescriptors(t *testing.T) {
 			t.Fatalf("descriptor still open: %v", err)
 		}
 	}
-	if err := r.verify(); !errors.Is(err, task.ErrIdentity) {
+	if err := r.verify(); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatalf("closed reader accepted: %v", err)
 	}
 }
@@ -302,7 +303,7 @@ func TestGitMetadataCancellation(t *testing.T) {
 	if err := r.verify(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("late cancellation = %v", err)
 	}
-	if _, err := gitCommon(nil, f.root); !errors.Is(err, task.ErrIdentity) {
+	if _, err := gitCommon(nil, f.root); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatalf("nil context = %v", err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
@@ -13,7 +14,7 @@ import (
 func (s *Capability) Standing(context.Context) (bool, error) {
 	names, _, err := s.files.Entries()
 	if err != nil {
-		return false, fence.ErrUnread
+		return false, domain.ErrFenceUnread
 	}
 	return slices.ContainsFunc(names, fence.Recorded), nil
 }

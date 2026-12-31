@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
@@ -167,7 +168,7 @@ func (s *Repo) check(ctx context.Context) error {
 		// The refusal names a pending original Stop, so that who was refused
 		// need not ask afterwards, when the Stop may be over.
 		if s.stopPresent && s.stops.Pending() {
-			return refuse(journal.ErrStopPending)
+			return refuse(domain.ErrStopPending)
 		}
 		return unavailable()
 	}

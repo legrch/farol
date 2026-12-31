@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -29,7 +30,7 @@ func (c *Capability) Submit(ctx context.Context, id string, facts task.Facts, sa
 	}
 	verdict := c.verdict(ctx, operation.Attachment, id, facts)
 	if verdict.Code == "" && !saved {
-		verdict = task.Refused(task.ErrAttachmentExpired, true)
+		verdict = task.Refused(domain.ErrAttachmentExpired, true)
 	}
 	if verdict.Code != "" {
 		result := &capability.PreparedSubmission{Verdict: verdict}

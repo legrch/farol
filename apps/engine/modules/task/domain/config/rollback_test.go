@@ -3,6 +3,8 @@ package config
 import (
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func managed(m markers, body string) string { return m.begin + "\n" + body + "\n" + m.end }
@@ -34,7 +36,7 @@ func TestMarkers(t *testing.T) {
 	for _, m := range []markers{block, selection} {
 		region := managed(m, "x = 1")
 		for _, broken := range []string{m.end, m.begin, region + "\n" + region, "x " + region, m.begin + " tail\n" + m.end, region + " tail", m.end + "\n" + region, m.begin + "\nx " + m.end, region + "\n" + m.end} {
-			if _, err := Rollback(broken); err != ErrMalformed {
+			if _, err := Rollback(broken); err != domain.ErrConfigMalformed {
 				t.Errorf("accepted %q", broken)
 			}
 		}
@@ -61,7 +63,7 @@ func TestLayouts(t *testing.T) {
 	}
 	for _, bad := range []string{block.begin + "\n" + selection.begin + "\n" + block.end + "\n" + selection.end,
 		selection.begin + "\n" + b + "\n" + selection.end, selection.begin + "\n" + block.begin + "\n" + selection.end + "\n" + block.end} {
-		if _, err := Rollback(bad); err != ErrMalformed {
+		if _, err := Rollback(bad); err != domain.ErrConfigMalformed {
 			t.Fatal("bad overlap", bad)
 		}
 	}
@@ -98,7 +100,7 @@ func TestQuotedMarkers(t *testing.T) {
 			if err != nil || edit.Text != owner {
 				t.Fatalf("real marker beside example: %q %v", edit.Text, err)
 			}
-			if _, err := Rollback(strings.TrimSuffix(owner, quote)); err != ErrMalformed {
+			if _, err := Rollback(strings.TrimSuffix(owner, quote)); err != domain.ErrConfigMalformed {
 				t.Fatal("unterminated example accepted")
 			}
 		}

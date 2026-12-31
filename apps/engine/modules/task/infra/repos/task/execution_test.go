@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -35,7 +36,7 @@ func TestFilesystemExecutionMetadataRestartsWithoutTouchingAdmissionOrReceipts(t
 		t.Fatal("duplicate republished", err)
 	}
 	terminal := filesystemComplete(t, again)
-	if err := again.RecordEvent(filesystemCtx, retainedEvent(terminal, 2)); !errors.Is(err, task.ErrState) {
+	if err := again.RecordEvent(filesystemCtx, retainedEvent(terminal, 2)); !errors.Is(err, domain.ErrState) {
 		t.Fatal("late metadata reopened terminal", err)
 	}
 	if strings.Contains(string(m.data), "PRIVATE_TRANSCRIPT") {
@@ -46,10 +47,10 @@ func TestFilesystemEventPublicationUnknownKeepsExistingEffectFence(t *testing.T)
 	j, m := filesystemFixture(t)
 	next := filesystemLaunch(t, j, task.Codex)
 	m.failAfter = true
-	if err := j.RecordEvent(filesystemCtx, retainedEvent(next, 1)); !errors.Is(err, task.ErrUnknown) {
+	if err := j.RecordEvent(filesystemCtx, retainedEvent(next, 1)); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
-	if err := j.RecordEvent(filesystemCtx, retainedEvent(next, 2)); !errors.Is(err, task.ErrUnknown) {
+	if err := j.RecordEvent(filesystemCtx, retainedEvent(next, 2)); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("unknown retried", err)
 	}
 	op, err := j.Lookup(filesystemCtx, next.DispatchID)

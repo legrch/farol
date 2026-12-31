@@ -8,9 +8,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
@@ -60,7 +60,7 @@ func TestFactsNeedNoRoute(t *testing.T) {
 		t.Fatal(got, err, carried.visits)
 	}
 	// The route's own read still has nothing to answer.
-	if _, err := New(carried, admitted).Current(context.Background(), "host", "/private/scratch"); err != task.ErrUnavailable {
+	if _, err := New(carried, admitted).Current(context.Background(), "host", "/private/scratch"); err != domain.ErrUnavailable {
 		t.Fatal("a route was invented", err)
 	}
 }
@@ -112,8 +112,8 @@ func TestFactsRefuseAnExpiredApprovalUntilItIsRenewed(t *testing.T) {
 		at, expires int64
 		want        error
 	}{
-		{1999, 2000, nil}, {2000, 2000, task.ErrUnavailable}, {2001, 2000, task.ErrUnavailable},
-		{2001, 3000, nil}, {3000, 3000, task.ErrUnavailable},
+		{1999, 2000, nil}, {2000, 2000, domain.ErrUnavailable}, {2001, 2000, domain.ErrUnavailable},
+		{2001, 3000, nil}, {3000, 3000, domain.ErrUnavailable},
 	} {
 		now, carried.current.ExpiresAt = time.Unix(step.at, 0), time.Unix(step.expires, 0)
 		got, err := reader.Facts(context.Background())
@@ -137,15 +137,15 @@ func TestFactsRefuseEachUnreadableVisit(t *testing.T) {
 		change func(*scripted)
 		want   error
 	}{
-		"unknown":     {func(s *scripted) { s.current.Unknown = true }, task.ErrUnknown},
-		"exhausted":   {func(s *scripted) { s.current.Exhausted = true }, task.ErrUnavailable},
-		"withdrawn":   {func(s *scripted) { s.current.Withdrawing = true }, task.ErrUnavailable},
-		"unpublished": {func(s *scripted) { s.current = publicationapi.Current{Revision: 3} }, task.ErrUnavailable},
-		"replaced":    {func(s *scripted) { s.current.Revision++ }, task.ErrUnavailable},
-		"no facts":    {func(s *scripted) { s.current.Carried = &Selection{} }, task.ErrUnavailable},
-		"incomplete":  {func(s *scripted) { s.incomplete = publicationapi.ErrUnavailable }, task.ErrUnavailable},
-		"absent":      {func(s *scripted) { s.absent = true }, task.ErrUnavailable},
-		"other owner": {func(s *scripted) { s.visited = func() { s.identity.OwnerID = "other" } }, task.ErrIdentity},
+		"unknown":     {func(s *scripted) { s.current.Unknown = true }, domain.ErrUnknown},
+		"exhausted":   {func(s *scripted) { s.current.Exhausted = true }, domain.ErrUnavailable},
+		"withdrawn":   {func(s *scripted) { s.current.Withdrawing = true }, domain.ErrUnavailable},
+		"unpublished": {func(s *scripted) { s.current = publicationapi.Current{Revision: 3} }, domain.ErrUnavailable},
+		"replaced":    {func(s *scripted) { s.current.Revision++ }, domain.ErrUnavailable},
+		"no facts":    {func(s *scripted) { s.current.Carried = &Selection{} }, domain.ErrUnavailable},
+		"incomplete":  {func(s *scripted) { s.incomplete = publicationapi.ErrUnavailable }, domain.ErrUnavailable},
+		"absent":      {func(s *scripted) { s.absent = true }, domain.ErrUnavailable},
+		"other owner": {func(s *scripted) { s.visited = func() { s.identity.OwnerID = "other" } }, domain.ErrIdentity},
 	} {
 		carried := carriedFor(t, agentSettings("null", "null"), agentApproval())
 		c.change(carried)
@@ -169,14 +169,14 @@ func TestFactsRefuseBeforeAVisitAndOnUnreadableSettings(t *testing.T) {
 		"no root":    {Agents{Settings: settings.JSONDecoder{}, Now: time.Now}, context.Background()},
 		"no clock":   {Agents{Publication: New(src, admitted), Settings: settings.JSONDecoder{}}, context.Background()},
 	} {
-		if _, err := c.reader.Facts(c.ctx); err != task.ErrUnavailable {
+		if _, err := c.reader.Facts(c.ctx); err != domain.ErrUnavailable {
 			t.Error(name, err)
 		}
 	}
 	if src.visits != 0 {
 		t.Fatal("a refused caller visited the publication", src.visits)
 	}
-	if _, err := agents(carriedFor(t, []byte("{}"), agentApproval())).Facts(context.Background()); err != task.ErrUnavailable {
+	if _, err := agents(carriedFor(t, []byte("{}"), agentApproval())).Facts(context.Background()); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }

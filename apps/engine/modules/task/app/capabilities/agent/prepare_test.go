@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type answer struct {
@@ -100,7 +100,7 @@ func TestACallerUnderOtherFactsDoesNotTakeTheAnswer(t *testing.T) {
 	if got := await(t, first); got.err != nil {
 		t.Fatal(got.err)
 	}
-	if got := await(t, second); !errors.Is(got.err, task.ErrUnavailable) || got.result != (agent.Prepared{}) {
+	if got := await(t, second); !errors.Is(got.err, domain.ErrUnavailable) || got.result != (agent.Prepared{}) {
 		t.Fatal(got)
 	}
 }
@@ -135,10 +135,10 @@ func TestTheEndOfTheLifetimeCutsAPreparation(t *testing.T) {
 	first := ask(t, context.Background(), agents)
 	await(t, entered)
 	end()
-	if got := await(t, first); !errors.Is(got.err, task.ErrUnavailable) {
+	if got := await(t, first); !errors.Is(got.err, domain.ErrUnavailable) {
 		t.Fatal(got.err)
 	}
-	if _, err := agents.Prepare(context.Background()); !errors.Is(err, task.ErrUnavailable) || w.count("ensure") != 1 {
+	if _, err := agents.Prepare(context.Background()); !errors.Is(err, domain.ErrUnavailable) || w.count("ensure") != 1 {
 		t.Fatal(err, w.calls)
 	}
 }
@@ -163,7 +163,7 @@ func TestACallerWhoseContextEndedBeginsAndJoinsNoPreparation(t *testing.T) {
 	cancel()
 	refused := func() {
 		t.Helper()
-		if _, err := agents.Prepare(gone); err != task.ErrUnavailable {
+		if _, err := agents.Prepare(gone); err != domain.ErrUnavailable {
 			t.Fatal(err)
 		}
 	}
@@ -200,7 +200,7 @@ func TestACallerWhoseContextEndedBeginsAndJoinsNoPreparation(t *testing.T) {
 	}()
 	await(t, caller.waiting)
 	close(found)
-	if err := await(t, answered); err != task.ErrUnavailable || w.count("ensure") != ensured {
+	if err := await(t, answered); err != domain.ErrUnavailable || w.count("ensure") != ensured {
 		t.Fatal(err, w.calls)
 	}
 }

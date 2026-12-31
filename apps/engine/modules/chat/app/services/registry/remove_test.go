@@ -3,7 +3,7 @@ package registry
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestRemoveClosesTheTaskAndAnswersWithoutIt(t *testing.T) {
@@ -14,5 +14,5 @@ func TestRemoveClosesTheTaskAndAnswersWithoutIt(t *testing.T) {
 		t.Fatalf("%+v", closed)
 	}
 	_, err := w.s.Remove(background, RemoveCommand{ID: id, TurnID: w.turnOf(id)})
-	refused(t, err, conversation.ErrMissing)
+	refused(t, err, domain.ErrConversationMissing)
 }

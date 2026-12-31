@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -42,7 +43,7 @@ func TestCreateRepeatedAnswersTheStoredReceiptAlsoAfterARestart(t *testing.T) {
 		}
 		other := creating("op")
 		other.Message = "do other work"
-		if _, err := e.call(handofffixture.Allowed).Create(context.Background(), other); !errors.Is(err, task.ErrConflict) || e.Codex.Sent() != 1 {
+		if _, err := e.call(handofffixture.Allowed).Create(context.Background(), other); !errors.Is(err, domain.ErrConflict) || e.Codex.Sent() != 1 {
 			t.Fatal("other text under the same operation", err)
 		}
 		e = e.restart()
@@ -81,19 +82,19 @@ func TestARepeatOfAStoredChangeIsNeverToldAsRefused(t *testing.T) {
 	another := e.Grant.Selection.(handofffixture.Selection)
 	another.Bound.ModelAlias = "another"
 	changes := map[string]func(){
-		"identity":        func() { e.Recheck = task.ErrIdentity },
-		"unavailable":     func() { e.Recheck = task.ErrUnavailable },
+		"identity":        func() { e.Recheck = domain.ErrIdentity },
+		"unavailable":     func() { e.Recheck = domain.ErrUnavailable },
 		"another binding": func() { e.Grant.Selection = another },
 		"no control":      func() { e.Grant.Control = false },
 		"no sight":        func() { e.Grant.See = false },
 		"expired":         func() { e.Grant.ExpiresAt = e.Now() },
-		"withdrawn":       func() { e.Published = task.ErrUnavailable },
+		"withdrawn":       func() { e.Published = domain.ErrUnavailable },
 	}
 	granted := e.Grant
 	for n, repeat := range calls {
 		for name, change := range changes {
 			change()
-			if err := repeat(); !errors.Is(err, task.ErrUnknown) {
+			if err := repeat(); !errors.Is(err, domain.ErrUnknown) {
 				t.Error(n, name, err)
 			}
 			e.Grant, e.Recheck, e.Published = granted, nil, nil
@@ -103,7 +104,7 @@ func TestARepeatOfAStoredChangeIsNeverToldAsRefused(t *testing.T) {
 		}
 	}
 	// One that was never stored is refused all the same.
-	for name, want := range map[string]error{"another binding": task.ErrNotFound, "no control": task.ErrUnsupported, "expired": task.ErrUnavailable, "withdrawn": task.ErrUnavailable} {
+	for name, want := range map[string]error{"another binding": domain.ErrNotFound, "no control": domain.ErrUnsupported, "expired": domain.ErrUnavailable, "withdrawn": domain.ErrUnavailable} {
 		changes[name]()
 		if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "next", "new")); !errors.Is(err, want) {
 			t.Error(name, err)
@@ -114,7 +115,7 @@ func TestARepeatOfAStoredChangeIsNeverToldAsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	for n, repeat := range calls {
-		if err := repeat(); !errors.Is(err, task.ErrUnknown) {
+		if err := repeat(); !errors.Is(err, domain.ErrUnknown) {
 			t.Error(n, "an unreadable journal", err)
 		}
 	}
@@ -127,7 +128,7 @@ func TestCreateOverAnUnreadableJournalIsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, operation := range []string{"op", "new"} {
-		if out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating(operation)); !errors.Is(err, task.ErrUnknown) || e.Codex.Sent() != 1 {
+		if out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating(operation)); !errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 1 {
 			t.Fatal("an unreadable journal was taken for an empty one", out, err)
 		}
 	}
@@ -139,21 +140,21 @@ func TestCreateRefusesBeforeAnythingIsStored(t *testing.T) {
 		want   error
 		change func(*engine, *capability.HandoffCreation)
 	}{
-		"control":    {task.ErrUnsupported, func(e *engine, _ *capability.HandoffCreation) { e.Grant.Control = false }},
-		"see":        {task.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Grant.See = false }},
-		"expired":    {task.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Grant.ExpiresAt = e.Now() }},
-		"generation": {task.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Grant.Origin.BackendGeneration = "other" }},
-		"withdrawn":  {task.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Published = task.ErrUnavailable }},
-		"capability": {task.ErrUnsupported, func(e *engine, _ *capability.HandoffCreation) { e.Grant.Capabilities.Create = false }},
-		"revision":   {task.ErrRevision, func(e *engine, _ *capability.HandoffCreation) { e.Revision = strings.Repeat("f", 40) }},
-		"project":    {task.ErrProjectChanged, func(_ *engine, c *capability.HandoffCreation) { c.ProjectID = "other" }},
-		"caller": {task.ErrState, func(_ *engine, c *capability.HandoffCreation) {
-			caller = func(context.Context) error { return task.ErrState }
+		"control":    {domain.ErrUnsupported, func(e *engine, _ *capability.HandoffCreation) { e.Grant.Control = false }},
+		"see":        {domain.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Grant.See = false }},
+		"expired":    {domain.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Grant.ExpiresAt = e.Now() }},
+		"generation": {domain.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Grant.Origin.BackendGeneration = "other" }},
+		"withdrawn":  {domain.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Published = domain.ErrUnavailable }},
+		"capability": {domain.ErrUnsupported, func(e *engine, _ *capability.HandoffCreation) { e.Grant.Capabilities.Create = false }},
+		"revision":   {domain.ErrRevision, func(e *engine, _ *capability.HandoffCreation) { e.Revision = strings.Repeat("f", 40) }},
+		"project":    {domain.ErrProjectChanged, func(_ *engine, c *capability.HandoffCreation) { c.ProjectID = "other" }},
+		"caller": {domain.ErrState, func(_ *engine, c *capability.HandoffCreation) {
+			caller = func(context.Context) error { return domain.ErrState }
 		}},
-		"no-caller": {task.ErrUnavailable, func(*engine, *capability.HandoffCreation) { caller = nil }},
-		"long":      {task.ErrInvalid, func(_ *engine, c *capability.HandoffCreation) { c.Message = strings.Repeat("a", 8193) }},
-		"blank":     {task.ErrInvalid, func(_ *engine, c *capability.HandoffCreation) { c.Message = " \n" }},
-		"operation": {task.ErrInvalid, func(_ *engine, c *capability.HandoffCreation) { c.OperationID = "" }},
+		"no-caller": {domain.ErrUnavailable, func(*engine, *capability.HandoffCreation) { caller = nil }},
+		"long":      {domain.ErrInvalid, func(_ *engine, c *capability.HandoffCreation) { c.Message = strings.Repeat("a", 8193) }},
+		"blank":     {domain.ErrInvalid, func(_ *engine, c *capability.HandoffCreation) { c.Message = " \n" }},
+		"operation": {domain.ErrInvalid, func(_ *engine, c *capability.HandoffCreation) { c.OperationID = "" }},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := start(t)
@@ -173,11 +174,11 @@ func TestCreateAsksTheCallerAtTheWriteBoundary(t *testing.T) {
 	command := creating("op")
 	caller := func(context.Context) error {
 		if op, err := e.Store.Lookup(context.Background(), "op"); err != nil || op != nil {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		return nil
 	}
-	if out, err := e.call(caller).Create(context.Background(), command); !errors.Is(err, task.ErrUnknown) || e.Codex.Sent() != 0 {
+	if out, err := e.call(caller).Create(context.Background(), command); !errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 0 {
 		t.Fatal("a withdrawn caller reached Codex", out, err)
 	}
 }
@@ -191,7 +192,7 @@ func TestALostCreateKeepsARenumberedFolder(t *testing.T) {
 	}
 	e.Stop()
 	e = e.run(handofffixture.Renumbered(e.Grant))
-	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 1 {
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 1 {
 		t.Fatal(err)
 	}
 }
@@ -210,7 +211,7 @@ func TestCreateIsToldUnderTheGrantItWasSentWith(t *testing.T) {
 	go func() {
 		out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
 		if err == nil && out.Receipt.State != task.Known {
-			err = task.ErrState
+			err = domain.ErrState
 		}
 		done <- err
 	}()
@@ -247,7 +248,7 @@ func TestCreateRechecksProjectBeforeEachProviderWrite(t *testing.T) {
 			return !withdrawn, err
 		}
 		out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
-		if !errors.Is(err, task.ErrUnknown) || out != nil || len(e.Codex.Order) != 0 || (e.Codex.Sent() == 1) != afterThread {
+		if !errors.Is(err, domain.ErrUnknown) || out != nil || len(e.Codex.Order) != 0 || (e.Codex.Sent() == 1) != afterThread {
 			t.Fatal(afterThread, out, err, e.Codex.Sent(), e.Codex.Order)
 		}
 	}
@@ -297,7 +298,7 @@ func TestCreateRefusesAProjectThatIsNotListed(t *testing.T) {
 			e := start(t)
 			command := creating("op")
 			command.ProjectID = asked
-			e.refused(command, task.ErrProjectChanged)
+			e.refused(command, domain.ErrProjectChanged)
 			if e.Executes != 0 {
 				t.Fatal("a grant without a project")
 			}
@@ -323,7 +324,7 @@ func TestCreateLooksForTheProjectBeforeItTakesItsTurn(t *testing.T) {
 
 func TestCreateFailsUnderTheCodeOfWhatKeptTheProject(t *testing.T) {
 	preparing := &codex.Failure{Code: codex.AgentPreparing}
-	for _, failed := range []error{preparing, task.ErrFullAccess} {
+	for _, failed := range []error{preparing, domain.ErrFullAccess} {
 		e := start(t)
 		e.ListFail = failed
 		e.refused(creating("op"), failed)
@@ -333,13 +334,13 @@ func TestCreateFailsUnderTheCodeOfWhatKeptTheProject(t *testing.T) {
 // What changed between the list and the grant stores nothing.
 func TestCreateStoresNothingWhereTheGroundMovedAfterTheList(t *testing.T) {
 	for name, change := range map[string]func(*engine){
-		"the publication was withdrawn": func(e *engine) { e.Listing = func(context.Context) { e.Published = task.ErrUnavailable } },
-		"the server was replaced":       func(e *engine) { e.Granting = task.ErrIdentity },
+		"the publication was withdrawn": func(e *engine) { e.Listing = func(context.Context) { e.Published = domain.ErrUnavailable } },
+		"the server was replaced":       func(e *engine) { e.Granting = domain.ErrIdentity },
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := start(t)
 			change(e)
-			e.refused(creating("op"), task.ErrUnavailable)
+			e.refused(creating("op"), domain.ErrUnavailable)
 		})
 	}
 }
@@ -347,9 +348,9 @@ func TestCreateStoresNothingWhereTheGroundMovedAfterTheList(t *testing.T) {
 // The publication is withdrawn once the thread is recorded: no turn is asked for.
 func TestCreateStartsNoTurnOnceThePublicationIsWithdrawn(t *testing.T) {
 	e := start(t)
-	e.Codex.Threaded = func() { e.Published = task.ErrUnavailable }
+	e.Codex.Threaded = func() { e.Published = domain.ErrUnavailable }
 	out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
-	if !errors.Is(err, task.ErrUnknown) || out != nil || e.Codex.Sent() != 1 || len(e.Codex.Order) != 0 {
+	if !errors.Is(err, domain.ErrUnknown) || out != nil || e.Codex.Sent() != 1 || len(e.Codex.Order) != 0 {
 		t.Fatal(out, err, e.Codex.Sent(), e.Codex.Order)
 	}
 }
@@ -362,7 +363,7 @@ func TestCreateKeepsOneWorkerInAListedFolder(t *testing.T) {
 	}
 	again := first
 	again.OperationID = "again"
-	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), again); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 1 {
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), again); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 1 {
 		t.Fatal(err, e.Codex.Sent())
 	}
 }
@@ -379,7 +380,7 @@ func TestCreateStoresNothingOnceTheLookOutlivesItsBudget(t *testing.T) {
 	e.Listing = func(look context.Context) { <-look.Done() }
 	stored := e.Bytes()
 	out, err := e.call(handofffixture.Allowed).Create(ctx, creating("op"))
-	if out != nil || !errors.Is(err, task.ErrUnavailable) || ctx.Err() != nil || e.Codex.Sent() != 0 || e.Executes != 0 || string(stored) != string(e.Bytes()) {
+	if out != nil || !errors.Is(err, domain.ErrUnavailable) || ctx.Err() != nil || e.Codex.Sent() != 0 || e.Executes != 0 || string(stored) != string(e.Bytes()) {
 		t.Fatal(out, err, ctx.Err())
 	}
 }
@@ -398,12 +399,12 @@ func TestCreateAnswersAStoredStartWithoutALook(t *testing.T) {
 	}
 	reworded := creating("op")
 	reworded.Message = "do other work"
-	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), reworded); !errors.Is(err, task.ErrConflict) {
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), reworded); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
 	other := creating("op")
 	other.ProjectID = "another"
-	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), other); !errors.Is(err, task.ErrConflict) {
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), other); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
 	if e.Lists != 1 || e.Codex.Sent() != 1 {
@@ -419,7 +420,7 @@ func TestAStoredStartIsAnsweredOverTheRouteThatStillCoversIt(t *testing.T) {
 	e = e.restart()
 	ways, executes := e.Ways(), e.Executes
 	e.Published = nil
-	ways.Missing = func(task.Binding) error { return task.ErrIdentity }
+	ways.Missing = func(task.Binding) error { return domain.ErrIdentity }
 	again := creating("op")
 	again.ProjectID = "project"
 	out, err := e.call(handofffixture.Allowed).Create(context.Background(), again)
@@ -436,7 +437,7 @@ func TestAStoredStartWhoseCodexIsGoneAnswersUnknown(t *testing.T) {
 	e.Grant.Control = false // The saved route covers nothing now.
 	out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
 	var failed *codex.Failure
-	if out != nil || !errors.Is(err, task.ErrUnknown) || errors.As(err, &failed) || e.Codex.Sent() != 1 {
+	if out != nil || !errors.Is(err, domain.ErrUnknown) || errors.As(err, &failed) || e.Codex.Sent() != 1 {
 		t.Fatal(out, err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"golang.org/x/sys/unix"
 )
@@ -72,7 +73,7 @@ func TestStopOriginalIntentBeforeEffectFencesCurrentAuthorityWithoutC4WAL(t *tes
 	ctx := context.Background()
 	// The refusal names the Stop, so that who was refused need not ask again,
 	// when the Stop may be over.
-	if _, err := f.store.Status(ctx); !errors.Is(err, journal.ErrStopPending) || failure.Of(err) != failure.Refused ||
+	if _, err := f.store.Status(ctx); !errors.Is(err, domain.ErrStopPending) || failure.Of(err) != failure.Refused ||
 		err.Error() != unavailable().Error() {
 		t.Fatal("pending Stop without C4 WAL disclosed approval, or did not name itself", err)
 	}
@@ -89,7 +90,7 @@ func TestStopOriginalIntentBeforeEffectFencesCurrentAuthorityWithoutC4WAL(t *tes
 		t.Fatal("duplicate granted another Stop", err)
 	}
 	second := stopStoreRequest(f, 2)
-	if _, admitted, err = f.store.BeginStop(ctx, second); !errors.Is(err, journal.ErrStopPending) || admitted {
+	if _, admitted, err = f.store.BeginStop(ctx, second); !errors.Is(err, domain.ErrStopPending) || admitted {
 		t.Fatal("second parent crossed pending first Stop", err)
 	}
 	lock, err := os.Stat(filepath.Join(f.root, lockName))
@@ -346,7 +347,7 @@ func TestStopConcurrentOriginalAdmissionHasOneWinningUUID(t *testing.T) {
 	if first.admitted {
 		loser = second
 	}
-	if !errors.Is(loser.err, journal.ErrStopPending) {
+	if !errors.Is(loser.err, domain.ErrStopPending) {
 		t.Fatal("loser did not observe pending original custody", loser.err)
 	}
 	s, err := f.store.StopStatus(ctx)
@@ -532,10 +533,10 @@ func TestStopOnlyFreshFirstBeginGrantsRuntimeRightAndTerminalReleasesIt(t *testi
 	}
 	foreign := stopStoreRequest(f, 2)
 	nextForeign := journal.StopEntry{Request: foreign, Phase: journal.StopEffectIntent}
-	if err := f.store.AdvanceStop(ctx, foreign.OperationID, nextForeign); !errors.Is(err, journal.ErrStopRefused) {
+	if err := f.store.AdvanceStop(ctx, foreign.OperationID, nextForeign); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("foreign UUID advanced original lifetime", err)
 	}
-	if err := refuseStop(ctx, f.store, foreign.OperationID); !errors.Is(err, journal.ErrStopRefused) {
+	if err := refuseStop(ctx, f.store, foreign.OperationID); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("foreign UUID supplied no-dispatch evidence", err)
 	}
 	if err := refuseStop(ctx, f.store, r.OperationID); err != nil {
@@ -554,7 +555,7 @@ func TestStopOnlyFreshFirstBeginGrantsRuntimeRightAndTerminalReleasesIt(t *testi
 		f.store.activeStopID != foreign.OperationID {
 		t.Fatal("known terminal did not permit an independent fresh parent", err)
 	}
-	if err := refuseStop(ctx, f.store, r.OperationID); !errors.Is(err, journal.ErrStopRefused) {
+	if err := refuseStop(ctx, f.store, r.OperationID); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("retired parent regained prior dispatch rights", err)
 	}
 	if err := refuseStop(ctx, f.store, foreign.OperationID); err != nil ||

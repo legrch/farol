@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -59,7 +60,7 @@ func TestConnectorRowsThroughTheTable(t *testing.T) {
 		if !ran[kind] {
 			t.Error("no row through", kind)
 		}
-		if _, err := run(facts{}, change{Kind: kind, Input: []byte(`{"more":1}`)}); !errors.Is(err, errInput) {
+		if _, err := run(facts{}, change{Kind: kind, Input: []byte(`{"more":1}`)}); !errors.Is(err, domain.ErrPolicyInput) {
 			t.Error(kind, err)
 		}
 	}

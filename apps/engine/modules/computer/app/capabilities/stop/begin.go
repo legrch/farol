@@ -3,6 +3,7 @@ package stop
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
@@ -14,20 +15,20 @@ func (o *Capability) Begin(ctx context.Context, proposed journal.StopRequest) (j
 		ctx == nil || ctx.Err() != nil || o.scope.ProfileID == "" ||
 		o.scope.OwnerID == "" || o.scope.ComputerID == "" ||
 		o.scope.BackendGeneration == "" || o.scope.HostLifetimeID == "" {
-		return journal.StopEntry{}, false, journal.ErrStopRefused
+		return journal.StopEntry{}, false, domain.ErrStopRefused
 	}
 	boot, err := o.boot.Current(ctx)
 	if err != nil || ctx.Err() != nil {
-		return journal.StopEntry{}, false, journal.ErrStopRefused
+		return journal.StopEntry{}, false, domain.ErrStopRefused
 	}
 	binding, err := o.connector.CurrentStopBinding(ctx)
 	if err != nil || ctx.Err() != nil || binding.BackendGeneration != o.scope.BackendGeneration {
-		return journal.StopEntry{}, false, journal.ErrStopRefused
+		return journal.StopEntry{}, false, domain.ErrStopRefused
 	}
 	// The generation the caller froze its settings over is not replaced: the
 	// journal would refuse those settings once the connector is stopped.
 	if proposed.ConnectorGeneration != "" && proposed.ConnectorGeneration != binding.ConnectorGeneration {
-		return journal.StopEntry{}, false, journal.ErrStopRefused
+		return journal.StopEntry{}, false, domain.ErrStopRefused
 	}
 	// Host-owned current provenance is never accepted from a caller. Expected
 	// Settings revisions/digests and policy remain frozen in the original
@@ -42,7 +43,7 @@ func (o *Capability) Begin(ctx context.Context, proposed journal.StopRequest) (j
 	proposed.ConnectorGeneration = binding.ConnectorGeneration
 	proposed.BuildID = binding.BuildID
 	if !journal.ValidStopRequest(proposed) {
-		return journal.StopEntry{}, false, journal.ErrStopRefused
+		return journal.StopEntry{}, false, domain.ErrStopRefused
 	}
 	entry, first, err := o.store.BeginStop(ctx, proposed)
 	if err != nil || !first {
@@ -54,7 +55,7 @@ func (o *Capability) Begin(ctx context.Context, proposed journal.StopRequest) (j
 		return journal.StopEntry{}, false, err
 	}
 	if ctx.Err() != nil {
-		return journal.StopEntry{}, false, journal.ErrStopUnknown
+		return journal.StopEntry{}, false, domain.ErrStopUnknown
 	}
 	return next, true, nil
 }

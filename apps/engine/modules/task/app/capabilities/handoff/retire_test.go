@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -19,7 +20,7 @@ func TestRetireWaitsForAChangeUnderWayAndTakesNoMore(t *testing.T) {
 	s := served(controlling)
 	release := held(t, s.Capability, true)
 	retired := retiring(t, s.Capability)
-	if _, err := s.Enter(false); err != task.ErrUnavailable {
+	if _, err := s.Enter(false); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 	pending(t, "retired over a change under way", retired)
@@ -45,7 +46,7 @@ func TestRetireEndsTheLifetimeUnderAReadAndThenJoinsIt(t *testing.T) {
 	s.lifetime = func(ctx context.Context, join func(context.Context) bool) error {
 		close(ending)
 		if !join(ctx) {
-			return task.ErrState
+			return domain.ErrState
 		}
 		return nil
 	}
@@ -72,12 +73,12 @@ func TestRetireThatOutlastsAChangeStaysUnknown(t *testing.T) {
 	s.lifetime = func(ctx context.Context, join func(context.Context) bool) error {
 		release()
 		if !join(ctx) {
-			return task.ErrState
+			return domain.ErrState
 		}
 		return nil
 	}
 	for range 2 {
-		if err := s.Retire(context.Background()); !errors.Is(err, task.ErrUnknown) || errors.Is(err, task.ErrState) {
+		if err := s.Retire(context.Background()); !errors.Is(err, domain.ErrUnknown) || errors.Is(err, domain.ErrState) {
 			t.Fatal(err)
 		}
 	}
@@ -122,10 +123,10 @@ func TestRetireThatCannotJoinAReadTellsWhatItsEndSaidAndStillEndsTheLifetime(t *
 	ran := false
 	s.lifetime = func(ctx context.Context, join func(context.Context) bool) error {
 		ran = ctx.Err() == nil && !join(ctx)
-		return task.ErrState
+		return domain.ErrState
 	}
 	err := s.Retire(ended)
-	if !errors.Is(err, task.ErrState) || errors.Is(err, task.ErrUnknown) || !ran {
+	if !errors.Is(err, domain.ErrState) || errors.Is(err, domain.ErrUnknown) || !ran {
 		t.Fatal(err, ran)
 	}
 }
@@ -170,7 +171,7 @@ func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := s.Retire(ended); !errors.Is(err, task.ErrUnknown) {
+	if err := s.Retire(ended); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("a call that was not joined was not told", err)
 	}
 	select {
@@ -267,14 +268,14 @@ func TestRetireGivesUpTheAgentsAtTheirBoundAndStillEndsTheLifetime(t *testing.T)
 	}
 	d.Discovery = func(ctx context.Context) error {
 		<-ctx.Done()
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	ran := false
 	d.Lifetime = func(ctx context.Context, _ func(context.Context) bool) error {
 		ran = ctx.Err() == nil
 		return nil
 	}
-	if err := New(d).Retire(context.Background()); !errors.Is(err, task.ErrUnknown) || !ran {
+	if err := New(d).Retire(context.Background()); !errors.Is(err, domain.ErrUnknown) || !ran {
 		t.Fatal(err, ran)
 	}
 }

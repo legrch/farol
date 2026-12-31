@@ -1,5 +1,9 @@
 package conversation
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+)
+
 // The facts a page, a window and the context store report about a task.
 
 // Activity is what a task's page shows.
@@ -15,7 +19,7 @@ const (
 // nothing about any other: it never resolves an unknown outcome.
 func (r Registry) Observe(id string, activity Activity) (Registry, error) {
 	if activity != ActivityIdle && activity != ActivityRunning && activity != ActivityUnknown {
-		return r, ErrValue
+		return r, domain.ErrConversationValue
 	}
 	return r.change(id, func(e *entry) (uint64, error) {
 		switch {
@@ -49,7 +53,7 @@ func (r Registry) Window(id string, opened bool) (Registry, error) {
 // it.
 func (r Registry) SetContext(id string, context ContextSummary) (Registry, error) {
 	if context.Presence == Omitted || !context.valid() {
-		return r, ErrValue
+		return r, domain.ErrConversationValue
 	}
 	return r.change(id, func(e *entry) (uint64, error) {
 		if e.task.Context == context || (context.Presence == Cleared && e.task.Context.Presence == Omitted) {
@@ -65,7 +69,7 @@ func (r Registry) SetContext(id string, context ContextSummary) (Registry, error
 func (r Registry) SetConversation(id, url string) (Registry, error) {
 	kept, ok := tabAddress(url)
 	if !ok {
-		return r, ErrValue
+		return r, domain.ErrConversationValue
 	}
 	return r.change(id, func(e *entry) (uint64, error) {
 		e.task.ConversationURL = kept

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -23,10 +24,10 @@ func (c *Capability) Observing(ctx context.Context, route capability.HandoffGran
 		return nil, err
 	}
 	if !c.live(grant) || !grant.Control {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	if !grant.Selection.Binding().Same(binding) {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	return grant, nil
 }

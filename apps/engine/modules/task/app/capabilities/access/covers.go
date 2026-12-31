@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -22,11 +23,11 @@ func (c *Capability) Covers(ctx context.Context, by capability.HandoffParty, g *
 // asks puts the question of one folder, that of the binding, to the party.
 func (c *Capability) asks(ctx context.Context, by capability.HandoffParty, project publication.AgentProject, b task.Binding) (bool, error) {
 	if by.Project == nil {
-		return false, task.ErrUnavailable
+		return false, domain.ErrUnavailable
 	}
 	project.WorkspaceID, project.Root, project.GitCommonDirectory = b.WorkspaceID, b.Writer.Path, b.Writer.GitCommonDirectory
 	if b.Project.GitCommonDirectory != project.GitCommonDirectory {
-		return false, task.ErrUnavailable
+		return false, domain.ErrUnavailable
 	}
 	return by.Project(ctx, project)
 }

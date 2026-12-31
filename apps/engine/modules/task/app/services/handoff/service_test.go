@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -56,7 +57,7 @@ var leaseEnd = time.Now().Add(time.Hour)
 func (e *engine) slot(caller capability.HandoffCaller) capability.HandoffSlot {
 	asking := func(ctx context.Context) error {
 		if caller == nil {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		return caller(ctx)
 	}
@@ -64,7 +65,7 @@ func (e *engine) slot(caller capability.HandoffCaller) capability.HandoffSlot {
 	slot := capability.HandoffSlot{Read: lease, Write: lease,
 		Published: func(context.Context) error {
 			if caller == nil {
-				return task.ErrUnavailable
+				return domain.ErrUnavailable
 			}
 			return nil
 		},
@@ -243,7 +244,7 @@ func (w waiting) Create(ctx context.Context, _ capability.HandoffParty, _ capabi
 	close(w.began)
 	<-execution.Done()
 	if ctx.Err() != nil {
-		return "", task.Receipt{}, task.ErrUnavailable // Nothing could be settled any more.
+		return "", task.Receipt{}, domain.ErrUnavailable // Nothing could be settled any more.
 	}
 	return named, task.Receipt{State: task.Uncertain}, nil
 }
@@ -254,13 +255,13 @@ func (w waiting) Follow(ctx context.Context, _ capability.HandoffParty, _ capabi
 	defer cancel()
 	close(w.began)
 	<-execution.Done()
-	return task.Receipt{}, task.ErrUnavailable
+	return task.Receipt{}, domain.ErrUnavailable
 }
 
 func (w waiting) Reading(ctx context.Context, _ capability.HandoffParty, _ task.Binding) (*capability.HandoffGrant, error) {
 	close(w.began)
 	<-ctx.Done()
-	return nil, task.ErrUnavailable
+	return nil, domain.ErrUnavailable
 }
 
 // granting is the saved route of a test, under the sandbox it names.
@@ -296,14 +297,14 @@ func (s *slotted) lease(kind string) capability.HandoffLease {
 	return func(context.Context) (time.Time, func(context.Context) error, error) {
 		s.kinds = append(s.kinds, kind)
 		if s.refused.Load() {
-			return time.Time{}, nil, task.ErrState
+			return time.Time{}, nil, domain.ErrState
 		}
 		return time.Now().Add(20 * time.Second), func(context.Context) error {
 			if s.asked != nil {
 				s.asked()
 			}
 			if s.expired.Load() {
-				return task.ErrState
+				return domain.ErrState
 			}
 			return nil
 		}, nil
@@ -313,7 +314,7 @@ func (s *slotted) lease(kind string) capability.HandoffLease {
 func (s *slotted) slot() capability.HandoffSlot {
 	return capability.HandoffSlot{Project: func(context.Context, publication.AgentProject) (bool, error) { return true, nil }, Read: s.lease("read"), Write: s.lease("write"), Published: func(context.Context) error {
 		if s.withdrawn.Load() {
-			return task.ErrState
+			return domain.ErrState
 		}
 		return nil
 	}, Stopped: func(context.Context) func(context.Context) bool {
@@ -447,7 +448,7 @@ func TestAChangeThatWaitsSendsNothingOnceTheRunEnds(t *testing.T) {
 			<-answered
 			var want error
 			if name != "stop" {
-				want = task.ErrUnavailable
+				want = domain.ErrUnavailable
 			}
 			if before != nil || !errors.Is(after, want) {
 				t.Fatal(before, after)
@@ -474,7 +475,7 @@ func TestAnEndDuringTheLastCheckSendsNothing(t *testing.T) {
 				_, _ = change(context.Background(), s.connector())
 				var want error
 				if name != "stop" || ending == "connector" {
-					want = task.ErrUnavailable
+					want = domain.ErrUnavailable
 				}
 				if last != want {
 					t.Fatal(last)
@@ -552,14 +553,14 @@ func TestEveryChangeReachesItsOperation(t *testing.T) {
 func TestAChangeOutOfTimeReachesNothing(t *testing.T) {
 	s := served(t, task.HandoffRights{See: true, Control: true})
 	for name, millis := range map[string]string{"passed": "1", "too far": "99999999999999", "nothing": ""} {
-		if out, err := s.connector().Create(context.Background(), CreateCommand{OperationID: "operation", DeadlineMillis: millis}); out != nil || !errors.Is(err, task.ErrInvalid) {
+		if out, err := s.connector().Create(context.Background(), CreateCommand{OperationID: "operation", DeadlineMillis: millis}); out != nil || !errors.Is(err, domain.ErrInvalid) {
 			t.Fatal(name, out, err)
 		}
 	}
 	// One whose call had ended is not a request that does not read.
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := changes["create"](ended, s.connector()); err != task.ErrUnavailable {
+	if _, err := changes["create"](ended, s.connector()); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 	if s.ran.Asked != 0 || s.ops.called != 0 || len(s.slotted.kinds) != 0 || s.grants.asked != 0 {
@@ -576,7 +577,7 @@ func TestACallNeedsItsLeaseAndItsPublication(t *testing.T) {
 	} {
 		s := served(t, task.HandoffRights{See: true, Control: true})
 		withdraw(s.slotted)
-		if read, change := s.catalogue(), s.create(); read != task.ErrUnavailable || change != task.ErrUnavailable {
+		if read, change := s.catalogue(), s.create(); read != domain.ErrUnavailable || change != domain.ErrUnavailable {
 			t.Fatal(name, read, change)
 		}
 		if s.ran.Asked != 0 || s.ops.called != 0 {
@@ -590,7 +591,7 @@ func TestACallNeedsItsLeaseAndItsPublication(t *testing.T) {
 func TestAChangeAsksThePublicationBeforeItReadsTheGrant(t *testing.T) {
 	s := served(t, task.HandoffRights{See: true, Control: true})
 	s.slotted.withdrawn.Store(true)
-	if err := s.create(); err != task.ErrUnavailable {
+	if err := s.create(); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 	if s.grants.asked != 0 || len(s.slotted.kinds) != 0 || s.ran.Asked != 0 {
@@ -603,13 +604,13 @@ func TestWithdrawalDuringACallWithholdsTheAnswer(t *testing.T) {
 		err, want error
 		effect    bool
 	}{
-		"a read":              {nil, task.ErrUnavailable, false},
-		"a refused read":      {task.ErrNotFound, task.ErrUnavailable, false},
-		"a read gone unknown": {task.ErrUnknown, task.ErrUnknown, false},
-		"a stored create":     {nil, task.ErrUnknown, true},
-		"an unknown create":   {task.ErrUnknown, task.ErrUnknown, true},
+		"a read":              {nil, domain.ErrUnavailable, false},
+		"a refused read":      {domain.ErrNotFound, domain.ErrUnavailable, false},
+		"a read gone unknown": {domain.ErrUnknown, domain.ErrUnknown, false},
+		"a stored create":     {nil, domain.ErrUnknown, true},
+		"an unknown create":   {domain.ErrUnknown, domain.ErrUnknown, true},
 		// A repeat of a stored create can be answered with a refusal.
-		"a refused create":       {task.ErrIdentity, task.ErrUnknown, true},
+		"a refused create":       {domain.ErrIdentity, domain.ErrUnknown, true},
 		"a create held by other": {capability.ErrHandoffHeld, capability.ErrHandoffHeld, true},
 	} {
 		for how, withdraw := range map[string]func(*slotted){
@@ -622,7 +623,7 @@ func TestWithdrawalDuringACallWithholdsTheAnswer(t *testing.T) {
 					t.Fatal(name, how, "refused before the change", err)
 				}
 				withdraw(s.slotted)
-				if err := caller(context.Background()); err != task.ErrUnavailable {
+				if err := caller(context.Background()); err != domain.ErrUnavailable {
 					t.Fatal(name, how, "the service was not told", err)
 				}
 			}
@@ -670,10 +671,10 @@ func TestAStopEndsTheWaitForCodex(t *testing.T) {
 		}, nil},
 		"message": {func(ctx context.Context, c *Service, _ string) (any, error) {
 			return changes["message"](ctx, c)
-		}, task.ErrUnavailable},
+		}, domain.ErrUnavailable},
 		"status": {func(ctx context.Context, c *Service, id string) (any, error) {
 			return c.Status(ctx, StatusQuery{TaskID: id})
-		}, task.ErrUnavailable},
+		}, domain.ErrUnavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := served(t, task.HandoffRights{See: true, Control: true})
@@ -710,7 +711,7 @@ func TestStartLaunchServesNoFurtherChanges(t *testing.T) {
 		t.Fatal("start was not selected independently")
 	}
 	for _, name := range []string{"message", "continue", "stop"} {
-		if _, err := changes[name](context.Background(), c); err != task.ErrUnsupported {
+		if _, err := changes[name](context.Background(), c); err != domain.ErrUnsupported {
 			t.Fatal(name, err)
 		}
 	}
@@ -769,7 +770,7 @@ func TestACallWithoutACallerReadsNothing(t *testing.T) {
 		"continue":  failed(call.Continue(ctx, ContinueCommand(following(id, "op", "next")))),
 		"stop":      failed(call.Stop(ctx, stopping(id, "op", "stop"))),
 	} {
-		if err != task.ErrUnavailable {
+		if err != domain.ErrUnavailable {
 			t.Error(name, err)
 		}
 	}

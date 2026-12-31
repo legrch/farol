@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -55,7 +56,7 @@ func TestSourceOnlyNewTurnNamesExactlyOneOrCannotTell(t *testing.T) {
 				known = completeRef()
 			}
 			id, found, err := c.NewTurn(context.Background(), c.selection.Binding, known, "op-lost")
-			if id != tc.want || found != (tc.want != "") || errors.Is(err, task.ErrUnknown) != tc.unread || (err != nil) != tc.unread {
+			if id != tc.want || found != (tc.want != "") || errors.Is(err, domain.ErrUnknown) != tc.unread || (err != nil) != tc.unread {
 				t.Fatal(id, found, err)
 			}
 			if len(f.seen("thread/start"))+len(f.seen("turn/start"))+len(f.seen("turn/steer"))+len(f.seen("turn/interrupt")) != 0 {
@@ -71,7 +72,7 @@ func TestSourceOnlyNewTurnAfterAKnownOneNeedsTheFollowupWitness(t *testing.T) {
 	c, f := newFixture(t)
 	c.message = messageQualification(c.selection)
 	id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
-	if id != "" || found || !errors.Is(err, task.ErrUnknown) || len(f.seen("thread/turns/list")) != 0 {
+	if id != "" || found || !errors.Is(err, domain.ErrUnknown) || len(f.seen("thread/turns/list")) != 0 {
 		t.Fatal(id, found, err)
 	}
 }
@@ -165,7 +166,7 @@ func TestSourceOnlyNewTurnMustOpenWithTheSentMessageID(t *testing.T) {
 func TestSourceOnlyNewTurnWithoutAMessageIDCannotTell(t *testing.T) {
 	c, f := newLookupFixture(t)
 	id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "")
-	if id != "" || found || !errors.Is(err, task.ErrUnknown) || len(f.seen("thread/turns/list")) != 0 {
+	if id != "" || found || !errors.Is(err, domain.ErrUnknown) || len(f.seen("thread/turns/list")) != 0 {
 		t.Fatal(id, found, err)
 	}
 }
@@ -207,7 +208,7 @@ func TestSourceOnlyNewTurnThatCannotBeReadIsAnError(t *testing.T) {
 				return f.response(q)
 			}
 			id, found, err := c.NewTurn(context.Background(), c.selection.Binding, completeRef(), "op-lost")
-			if id != "" || found || !errors.Is(err, task.ErrUnknown) || len(f.seen(tc.method)) == 0 {
+			if id != "" || found || !errors.Is(err, domain.ErrUnknown) || len(f.seen(tc.method)) == 0 {
 				t.Fatal(id, found, err)
 			}
 		})
@@ -216,7 +217,7 @@ func TestSourceOnlyNewTurnThatCannotBeReadIsAnError(t *testing.T) {
 		c, _ := newLookupFixture(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		if id, found, err := c.NewTurn(ctx, c.selection.Binding, completeRef(), "op-lost"); id != "" || found || !errors.Is(err, task.ErrUnknown) {
+		if id, found, err := c.NewTurn(ctx, c.selection.Binding, completeRef(), "op-lost"); id != "" || found || !errors.Is(err, domain.ErrUnknown) {
 			t.Fatal(id, found, err)
 		}
 	})

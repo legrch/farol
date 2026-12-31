@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -16,7 +17,7 @@ func (c *Capability) Stored(ctx context.Context, binding task.Binding, begin boo
 	var none publication.Candidate
 	if !binding.Valid() || binding.Provider != task.Codex || binding.ProfileID != c.d.ProfileID || binding.HostID != c.d.HostID ||
 		binding.Project != binding.Writer {
-		return none, task.ErrIdentity
+		return none, domain.ErrIdentity
 	}
 	start, err := c.current(ctx)
 	if err != nil {
@@ -24,10 +25,10 @@ func (c *Capability) Stored(ctx context.Context, binding task.Binding, begin boo
 	}
 	workspace, approved := start.Workspace(binding.Writer.Path)
 	if !approved {
-		return none, task.ErrAgentWorkspace
+		return none, domain.ErrAgentWorkspace
 	}
 	if workspace.WorkspaceID != binding.WorkspaceID {
-		return none, task.ErrIdentity
+		return none, domain.ErrIdentity
 	}
 	root, err := c.d.Folders.Repository(ctx, binding.Writer.Path)
 	if ctx.Err() != nil {
@@ -39,7 +40,7 @@ func (c *Capability) Stored(ctx context.Context, binding task.Binding, begin boo
 	fresh := binding
 	fresh.Project, fresh.Writer = root, root
 	if !binding.Same(fresh) {
-		return none, task.ErrIdentity
+		return none, domain.ErrIdentity
 	}
 	prepared, err := c.prepare(ctx, begin)
 	if err != nil {
@@ -50,7 +51,7 @@ func (c *Capability) Stored(ctx context.Context, binding task.Binding, begin boo
 		return none, err
 	}
 	if !unmoved(start, now) || now.Refusal() != "" {
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	return publication.Candidate{Binding: fresh, Program: prepared.Program, Socket: prepared.Server.Socket, Server: prepared.Server.ServerIdentity,
 		HostGeneration: now.HostGeneration, ComputerGeneration: now.Grant.Generation, ExpiresAt: now.Grant.ExpiresAt}, nil

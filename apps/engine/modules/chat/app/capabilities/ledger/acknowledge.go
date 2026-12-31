@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -24,7 +25,7 @@ func (c *Capability) Acknowledge(ctx context.Context, id string) (operation.Reco
 		rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
 			// A reset or replacement may have run while Computer answered.
 			if found && held.Phase == operation.Retained && held.ID == id && durable(held) != durable(observed) {
-				return operation.Record{}, false, operation.ErrConflict
+				return operation.Record{}, false, domain.ErrOperationConflict
 			}
 			return operation.Acknowledge(held, found, id, at)
 		},
@@ -43,7 +44,7 @@ func (c *Capability) delivery(ctx context.Context, id string) (held operation.Re
 		return operation.Record{}, false, ErrUnavailable
 	}
 	if !operation.Identifier(id) {
-		return operation.Record{}, false, operation.ErrValue
+		return operation.Record{}, false, domain.ErrOperationValue
 	}
 	if !c.shared.writable {
 		return operation.Record{}, false, ErrUnavailable
@@ -53,7 +54,7 @@ func (c *Capability) delivery(ctx context.Context, id string) (held operation.Re
 		return operation.Record{}, false, unread(err)
 	}
 	if found && held.ID != id {
-		return operation.Record{}, false, operation.ErrNotFound
+		return operation.Record{}, false, domain.ErrOperationNotFound
 	}
 	return held, found, nil
 }

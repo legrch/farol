@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func folder(t *testing.T) (string, *Repo, *document.Object) {
@@ -87,11 +87,11 @@ func TestARefusedFenceWritesNothing(t *testing.T) {
 		t.Fatal("another shape was written")
 	}
 	large := first.With("tasks", strings.Repeat("x", maximum))
-	if attempted, err := file.Save(large, repo.DocumentFence{}); attempted || !errors.Is(err, settings.TooLarge) {
+	if attempted, err := file.Save(large, repo.DocumentFence{}); attempted || !errors.Is(err, domain.ErrSettingsTooLarge) {
 		t.Fatal(err)
 	}
 	file.Fence()
-	if attempted, err := file.Save(first, repo.DocumentFence{}); attempted || !errors.Is(err, settings.WriteUnknown) {
+	if attempted, err := file.Save(first, repo.DocumentFence{}); attempted || !errors.Is(err, domain.ErrSettingsWriteUnknown) {
 		t.Fatal(err)
 	}
 }

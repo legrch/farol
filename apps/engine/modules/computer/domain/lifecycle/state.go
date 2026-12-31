@@ -1,5 +1,9 @@
 package lifecycle
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+)
+
 // State is what one owner remembers of its own lifetime. A marker on disk only
 // closes admission; that a Stop was confirmed is known to the owner that
 // confirmed it, until a newer Stop or preparation. A new owner knows nothing,
@@ -24,7 +28,7 @@ func (s *State) Stops() int { return s.stops }
 // by a Stop and changes nothing.
 func (s *State) Prepare(seen int) error {
 	if seen != s.stops {
-		return ErrStopped
+		return domain.ErrLifecycleStopped
 	}
 	s.preparations++
 	s.confirmed = nil
@@ -36,7 +40,7 @@ func (s *State) Prepare(seen int) error {
 // Stop.
 func (s *State) Confirming(seen int) (Confirmed, error) {
 	if seen != s.stops {
-		return Confirmed{}, ErrStop
+		return Confirmed{}, domain.ErrLifecycleStop
 	}
 	return s.Observed(), nil
 }
@@ -70,7 +74,7 @@ func (s *State) Observed() Confirmed {
 // arrived during the proof.
 func (s *State) Confirm(seen Confirmed) error {
 	if seen != s.Observed() {
-		return ErrStop
+		return domain.ErrLifecycleStop
 	}
 	s.confirmed = &seen.Stop
 	return nil

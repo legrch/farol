@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -41,11 +42,11 @@ func TestAuthorityIsWithdrawnAroundEveryDelegatedCall(t *testing.T) {
 			}
 			f.authority.resolve, f.authority.recheck, refused = nil, nil, nil
 			f.authority.after = func() { f.closed.Store(true) }
-			if err := call(guarded); err != task.ErrUnavailable {
+			if err := call(guarded); err != domain.ErrUnavailable {
 				t.Fatal("late close ignored", err)
 			}
 			f.calls = nil
-			if err := call(guarded); err != task.ErrUnavailable || len(f.calls) != 0 {
+			if err := call(guarded); err != domain.ErrUnavailable || len(f.calls) != 0 {
 				t.Fatal("closed lifetime reached the delegate", err, f.calls)
 			}
 		})
@@ -62,8 +63,8 @@ func TestTheAuthorityOfATurnOutlivesTheCallThatStartedIt(t *testing.T) {
 		return handoffTurn{f: f}, nil
 	}
 	f.apply = func(ctx context.Context, _ capability.HandoffEffect) (task.Receipt, error) {
-		f.caller = task.ErrState
-		if err := given.Recheck(ctx, fixtureBinding()); err != task.ErrState {
+		f.caller = domain.ErrState
+		if err := given.Recheck(ctx, fixtureBinding()); err != domain.ErrState {
 			t.Error("the caller of a running effect is not asked", err)
 		}
 		return task.Receipt{State: task.Known}, nil
@@ -74,11 +75,11 @@ func TestTheAuthorityOfATurnOutlivesTheCallThatStartedIt(t *testing.T) {
 	if err := given.Recheck(context.Background(), fixtureBinding()); err != nil {
 		t.Fatal("an ended effect still asks its caller", err)
 	}
-	if err := given.(authority).caller(context.Background()); err != task.ErrUnavailable {
+	if err := given.(authority).caller(context.Background()); err != domain.ErrUnavailable {
 		t.Fatal("the write boundary takes an ended effect", err)
 	}
-	f.authority.recheck = task.ErrIdentity
-	if err := given.Recheck(context.Background(), fixtureBinding()); err != task.ErrIdentity {
+	f.authority.recheck = domain.ErrIdentity
+	if err := given.Recheck(context.Background(), fixtureBinding()); err != domain.ErrIdentity {
 		t.Fatal("a withdrawn grant holds", err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
@@ -50,7 +51,7 @@ func TestATaskIsJudgedAgainAtItsSubmit(t *testing.T) {
 	for code, change := range map[string]func(*effects, *asked){
 		"CHATGPT_ATTACHMENT_PREVIEW_EXPIRED":   func(e *effects, _ *asked) { e.now = e.now.Add(task.Lifetime) },
 		"CHATGPT_CONNECTION_NOT_VERIFIED":      func(_ *effects, c *asked) { c.Facts.Settings.Account = "other" },
-		"CHATGPT_ATTACHMENT_REFERENCE_MISSING": func(e *effects, _ *asked) { e.fail["verify"] = task.ErrMissing },
+		"CHATGPT_ATTACHMENT_REFERENCE_MISSING": func(e *effects, _ *asked) { e.fail["verify"] = domain.ErrAttachmentMissing },
 	} {
 		s, e := held(t)
 		cmd := asked{ID: one, Facts: facts(), Saved: true}

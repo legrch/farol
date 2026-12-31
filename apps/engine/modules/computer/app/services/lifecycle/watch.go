@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
@@ -15,7 +16,7 @@ type WatchResult struct{ Stopping bool }
 // standing Stop at once, and that there is none when its patience is over.
 func (c *Service) Watch(ctx context.Context, _ WatchQuery) (*WatchResult, error) {
 	if !c.joined() {
-		return nil, lifecycle.ErrUnjoined
+		return nil, domain.ErrLifecycleUnjoined
 	}
 	wait := c.deps.Patience
 	if wait <= 0 {

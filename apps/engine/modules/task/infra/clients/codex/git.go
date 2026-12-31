@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"golang.org/x/sys/unix"
 )
@@ -16,21 +17,21 @@ import (
 func gitMetadataLine(data []byte) (string, error) {
 	line := strings.TrimSuffix(string(data), "\n")
 	if line == "" || strings.TrimSpace(line) != line || strings.ContainsAny(line, "\x00\r\n\t\\") {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	return line, nil
 }
 
 func gitMetadataTarget(base, line string) (string, error) {
 	if line == "" || len(line) > gitMetadataMaxBytes || strings.TrimSpace(line) != line {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	target := line
 	// Only leading parent traversals are supported. Cleaning an arbitrary
 	// component/.. could otherwise erase a symlink that Git would traverse.
 	if filepath.IsAbs(line) {
 		if filepath.Clean(line) != line {
-			return "", task.ErrIdentity
+			return "", domain.ErrIdentity
 		}
 	} else {
 		parts := strings.Split(line, "/")
@@ -41,7 +42,7 @@ func gitMetadataTarget(base, line string) (string, error) {
 			}
 			leading = false
 			if part == "" || part == "." || part == ".." {
-				return "", task.ErrIdentity
+				return "", domain.ErrIdentity
 			}
 		}
 	}
@@ -50,7 +51,7 @@ func gitMetadataTarget(base, line string) (string, error) {
 	}
 	target = filepath.Clean(target)
 	if !canonical(target) {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	return target, nil
 }
@@ -80,12 +81,12 @@ func (r *gitMetadataReader) head(directory string) error {
 	}
 	if strings.HasPrefix(line, "ref: refs/") {
 		if !gitRefName(strings.TrimPrefix(line, "ref: ")) {
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 		return nil
 	}
 	if !gitObjectID(line) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }
@@ -124,26 +125,26 @@ func (r *gitMetadataReader) resolve(root task.Root) (string, error) {
 		return "", err
 	}
 	if !canonical(root.Path) || !canonical(root.GitCommonDirectory) {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	worktree, err := r.directory(root.Path)
 	if err != nil {
 		return "", err
 	}
 	if strconv.FormatUint(worktree.stamp.device, 10) != root.Device || strconv.FormatUint(worktree.stamp.inode, 10) != root.Inode {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	dot := filepath.Join(root.Path, ".git")
 	var s unix.Stat_t
 	if unix.Fstatat(int(worktree.file.Fd()), ".git", &s, unix.AT_SYMLINK_NOFOLLOW) != nil {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	common := root.GitCommonDirectory
 	r.gitDirectory = common
 	switch s.Mode & unix.S_IFMT {
 	case unix.S_IFDIR:
 		if dot != common {
-			return "", task.ErrIdentity
+			return "", domain.ErrIdentity
 		}
 	case unix.S_IFREG:
 		data, err := r.read(dot)
@@ -152,32 +153,32 @@ func (r *gitMetadataReader) resolve(root task.Root) (string, error) {
 		}
 		line, err := gitMetadataLine(data)
 		if err != nil || !strings.HasPrefix(line, "gitdir: ") {
-			return "", task.ErrIdentity
+			return "", domain.ErrIdentity
 		}
 		admin, err := gitMetadataTarget(root.Path, strings.TrimPrefix(line, "gitdir: "))
 		if err != nil || filepath.Dir(admin) != filepath.Join(common, "worktrees") {
-			return "", task.ErrIdentity
+			return "", domain.ErrIdentity
 		}
 		resolved, err := r.pointer(filepath.Join(admin, "commondir"))
 		if err != nil {
 			return "", err
 		}
 		if resolved != common {
-			return "", task.ErrIdentity
+			return "", domain.ErrIdentity
 		}
 		backlink, err := r.pointer(filepath.Join(admin, "gitdir"))
 		if err != nil {
 			return "", err
 		}
 		if backlink != dot {
-			return "", task.ErrIdentity
+			return "", domain.ErrIdentity
 		}
 		if err := r.head(admin); err != nil {
 			return "", err
 		}
 		r.gitDirectory = admin
 	default:
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	for _, directory := range []string{common, filepath.Join(common, "objects"), filepath.Join(common, "refs")} {
 		if _, err := r.directory(directory); err != nil {
@@ -189,7 +190,7 @@ func (r *gitMetadataReader) resolve(root task.Root) (string, error) {
 	parent := r.dirs[common]
 	var redirect unix.Stat_t
 	if err := unix.Fstatat(int(parent.file.Fd()), "commondir", &redirect, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	r.absent = append(r.absent, gitMetadataAbsent{parent, "commondir"})
 	if err := r.head(common); err != nil {

@@ -5,15 +5,15 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func TestEnterAsksTheCallerFirstAndGivesControlWithTheFolder(t *testing.T) {
 	e := handofffixture.Start(t)
 	ctx := context.Background()
-	refused := func(context.Context) error { return task.ErrState }
+	refused := func(context.Context) error { return domain.ErrState }
 	for name, caller := range map[string]capability.HandoffCaller{"no caller": nil, "refused": refused} {
 		if grant, err := e.Access.Enter(ctx, e.Party(caller)); grant != nil || err == nil {
 			t.Fatal(name, grant, err)
@@ -32,8 +32,8 @@ func TestEnterAsksTheCallerFirstAndGivesControlWithTheFolder(t *testing.T) {
 
 func TestTheSavedRouteOfAFolderThatMayNotBeReadIsUnavailable(t *testing.T) {
 	e := handofffixture.Start(t)
-	e.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, task.ErrAgentWorkspace }
-	if _, err := e.Access.Enter(context.Background(), e.Party(handofffixture.Allowed)); err != task.ErrUnavailable {
+	e.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, domain.ErrAgentWorkspace }
+	if _, err := e.Access.Enter(context.Background(), e.Party(handofffixture.Allowed)); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }

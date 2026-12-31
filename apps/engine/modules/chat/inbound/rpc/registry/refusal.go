@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -18,19 +18,19 @@ var codes = []struct {
 	err  error
 	code string
 }{
-	{conversation.ErrCapacity, "TASK_CAPACITY_REACHED"},
+	{domain.ErrCapacity, "TASK_CAPACITY_REACHED"},
 	// Today's "New task" answers a taken identity with this word.
-	{conversation.ErrDuplicate, "TASK_ROUTE_UNAVAILABLE"},
-	{conversation.ErrMissing, "TASK_NOT_FOUND"},
-	{conversation.ErrIdle, "TASK_NOT_RUNNING"},
-	{conversation.ErrStale, "TASK_TURN_STALE"},
-	{conversation.ErrValue, "TASK_COMMAND_INVALID"},
-	{conversation.ErrRevision, registry.ErrUnavailable.Code()},
-	{conversation.ErrPending, "TASK_OPERATION_IN_PROGRESS"},
-	{conversation.ErrFixtures, "TASKS_UNAVAILABLE"},
-	{conversation.ErrUnwritable, "TASK_STATE_UNAVAILABLE"},
-	{conversation.ErrUnverified, "CHATGPT_CONNECTION_NOT_VERIFIED"},
-	{conversation.ErrPageless, "TASK_ROUTE_UNAVAILABLE"},
+	{domain.ErrDuplicate, "TASK_ROUTE_UNAVAILABLE"},
+	{domain.ErrConversationMissing, "TASK_NOT_FOUND"},
+	{domain.ErrIdle, "TASK_NOT_RUNNING"},
+	{domain.ErrStale, "TASK_TURN_STALE"},
+	{domain.ErrConversationValue, "TASK_COMMAND_INVALID"},
+	{domain.ErrRevision, registry.ErrUnavailable.Code()},
+	{domain.ErrOperationPending, "TASK_OPERATION_IN_PROGRESS"},
+	{domain.ErrFixtures, "TASKS_UNAVAILABLE"},
+	{domain.ErrUnwritable, "TASK_STATE_UNAVAILABLE"},
+	{domain.ErrUnverified, "CHATGPT_CONNECTION_NOT_VERIFIED"},
+	{domain.ErrPageless, "TASK_ROUTE_UNAVAILABLE"},
 }
 
 // refusal is the closed answer to a change that was not made, or that may have

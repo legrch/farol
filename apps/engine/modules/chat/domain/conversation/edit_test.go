@@ -3,6 +3,8 @@ package conversation
 import (
 	"slices"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestRenameAndPinKeepTheIdentities(t *testing.T) {
@@ -36,7 +38,7 @@ func TestPinnedTasksComeFirstAndKeepTheirOrder(t *testing.T) {
 	if r = ok(t)(r.Pin("task-3", false)); r.Revision() != before {
 		t.Fatal(r.Revision())
 	}
-	refused(t, r, ErrMissing)(r.Pin("missing", true))
+	refused(t, r, domain.ErrConversationMissing)(r.Pin("missing", true))
 }
 
 func TestRenameTrimsAndStepsOnlyForAChange(t *testing.T) {
@@ -48,6 +50,6 @@ func TestRenameTrimsAndStepsOnlyForAChange(t *testing.T) {
 	if task, _ := renamed.Tab("task-1"); task.Label != "Review" || renamed.Revision() != 2 {
 		t.Fatalf("%+v", task)
 	}
-	refused(t, r, ErrValue)(r.Rename("task-1", " \t"))
-	refused(t, r, ErrMissing)(r.Rename("missing", " "))
+	refused(t, r, domain.ErrConversationValue)(r.Rename("task-1", " \t"))
+	refused(t, r, domain.ErrConversationMissing)(r.Rename("missing", " "))
 }

@@ -2,6 +2,8 @@ package conversation
 
 import (
 	"unicode/utf8"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 const (
@@ -67,11 +69,11 @@ func (t Tab) normalized() (Tab, error) {
 	if !bounded(t.ID, identifierLimit) || !bounded(t.SessionID, identifierLimit) ||
 		!bounded(t.TurnID, identifierLimit) || !t.Lifecycle.valid() ||
 		!t.Agent.valid() || !t.Context.valid() {
-		return Tab{}, ErrValue
+		return Tab{}, domain.ErrConversationValue
 	}
 	label := trim(t.Label)
 	if !bounded(label, labelLimit) {
-		return Tab{}, ErrValue
+		return Tab{}, domain.ErrConversationValue
 	}
 	t.Label = label
 	for _, value := range []*string{&t.RequestedModel, &t.ObservedModel, &t.RequestedMode, &t.ObservedMode} {
@@ -80,12 +82,12 @@ func (t Tab) normalized() (Tab, error) {
 		}
 		*value = trim(*value)
 		if !bounded(*value, capabilityLimit) {
-			return Tab{}, ErrValue
+			return Tab{}, domain.ErrConversationValue
 		}
 	}
 	url, ok := tabAddress(t.ConversationURL)
 	if !ok {
-		return Tab{}, ErrValue
+		return Tab{}, domain.ErrConversationValue
 	}
 	t.ConversationURL = url
 	return t, nil

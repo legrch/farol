@@ -4,14 +4,14 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func TestEnterTakesNoCallOnceTheEndBegan(t *testing.T) {
 	s := served(controlling)
 	held(t, s.Capability, true)()
 	s.Settle(context.Background())
-	if leave, err := s.Enter(false); leave != nil || err != task.ErrUnavailable {
+	if leave, err := s.Enter(false); leave != nil || err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }

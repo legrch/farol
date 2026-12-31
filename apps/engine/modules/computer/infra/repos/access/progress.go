@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
@@ -23,7 +24,7 @@ func (s *Repo) AdvanceStop(ctx context.Context, id string, next journal.StopEntr
 	// The right to advance belongs exclusively to the successful first BeginStop
 	// of this store lifetime. Visible identical protected bytes cannot mint it.
 	if !s.stopPresent || s.activeStopID != id {
-		return journal.ErrStopRefused
+		return domain.ErrStopRefused
 	}
 	updated, err := s.stops.Update(id, next)
 	if err != nil {
@@ -42,7 +43,7 @@ func (s *Repo) AdvanceStop(ctx context.Context, id string, next journal.StopEntr
 	if ctx.Err() != nil {
 		s.activeStopID = ""
 		s.poisoned = true
-		return journal.ErrStopUnknown
+		return domain.ErrStopUnknown
 	}
 	if next.Terminal() || next.Phase == journal.StopUnresolved {
 		s.activeStopID = ""

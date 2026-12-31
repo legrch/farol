@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -23,19 +24,19 @@ func (c *Capability) Stop(ctx context.Context, by capability.HandoffParty, effec
 	// From here on a withheld answer must not read as a refusal.
 	grant, err := c.d.Access.Enter(ctx, by)
 	if err != nil {
-		return none, task.ErrUnknown
+		return none, domain.ErrUnknown
 	}
 	if _, _, err := c.latest(ctx, grant, effect.TaskID); err != nil {
-		return none, task.ErrUnknown
+		return none, domain.ErrUnknown
 	}
 	// The look may have settled the stop too.
 	stop, err := c.d.Observation.Operation(ctx, grant, effect.OperationID)
 	if err != nil {
-		return none, task.ErrUnknown
+		return none, domain.ErrUnknown
 	}
 	stopped, err := c.d.Observation.Operation(ctx, grant, effect.DispatchID)
 	if err != nil || c.d.Access.Disclose(ctx, by, grant) != nil {
-		return none, task.ErrUnknown
+		return none, domain.ErrUnknown
 	}
 	return capability.HandoffStopped{Ended: stopped.Receipt.Lifecycle.Terminal(), Receipt: stop.Receipt}, nil
 }
@@ -53,14 +54,14 @@ func (c *Capability) stop(ctx context.Context, grant *capability.HandoffGrant, e
 	observed := false
 	if found.Pending != "" {
 		if found, observed, err = c.d.Observation.Refresh(ctx, grant, found); err != nil {
-			return none, task.ErrUnavailable // Nothing of this stop is stored.
+			return none, domain.ErrUnavailable // Nothing of this stop is stored.
 		}
 	}
 	if err := c.allowed(ctx, grant, found, effect); err != nil {
 		return none, err
 	}
 	if found.Pending != "" && !observed {
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	effect.Expected, effect.Replaces = found.Task.Reference, found.Pending
 	return capability.HandoffScope{Grant: grant, Turn: found.Task.Admission.Binding.Current()}, nil

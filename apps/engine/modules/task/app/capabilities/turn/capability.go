@@ -5,7 +5,7 @@ package turn
 import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Capability takes what every turn shares from composition.
@@ -17,7 +17,7 @@ type Capability struct {
 
 func New(progress client.ProgressFactory, budget capability.Budget) (*Capability, error) {
 	if progress == nil || budget == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return &Capability{progress: progress, budget: budget}, nil
 }

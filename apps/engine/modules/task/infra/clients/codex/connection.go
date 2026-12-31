@@ -14,12 +14,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Connections attaches to a running Codex to ask what a route may name, before
@@ -83,7 +84,7 @@ func executable(ctx context.Context, host client.CodexHost) (gitMetadataStamp, e
 	info, native, err := metadata(host.Executable)
 	if err != nil || !digest.Valid(host.SHA256) || !info.Mode().IsRegular() || native.Nlink != 1 || info.Mode().Perm()&0o111 == 0 ||
 		info.Mode().Perm()&0o022 != 0 || native.Uid != uint32(os.Getuid()) && native.Uid != 0 || info.Size() <= 0 {
-		return gitMetadataStamp{}, task.ErrIdentity
+		return gitMetadataStamp{}, domain.ErrIdentity
 	}
 	before, err := stamped(host.Executable)
 	if err != nil {
@@ -94,7 +95,7 @@ func executable(ctx context.Context, host client.CodexHost) (gitMetadataStamp, e
 		return gitMetadataStamp{}, err
 	}
 	if after, err := stamped(host.Executable); err != nil || after != before {
-		return gitMetadataStamp{}, task.ErrIdentity
+		return gitMetadataStamp{}, domain.ErrIdentity
 	}
 	return before, nil
 }
@@ -129,14 +130,14 @@ type connection struct {
 // one that is there.
 func private(folder string) error {
 	if !canonical(folder) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return err
 	}
 	info, native, err := metadata(folder)
 	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || native.Uid != uint32(os.Getuid()) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }

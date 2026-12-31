@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -92,10 +93,10 @@ func TestOnlyAPermittedTaskIsFinished(t *testing.T) {
 func TestAPageThatOutlivesThePreviewIsFinished(t *testing.T) {
 	s, e := granted(t)
 	e.now, e.done = e.now.Add(task.Lifetime), nil
-	if _, err := prepare(ctx, s, attach(other)); err != task.ErrAttachmentPending {
+	if _, err := prepare(ctx, s, attach(other)); err != domain.ErrAttachmentPending {
 		t.Fatal(err)
 	}
-	if _, err := prepare(ctx, s, readonly(other)); err != task.ErrReadPending {
+	if _, err := prepare(ctx, s, readonly(other)); err != domain.ErrReadPending {
 		t.Fatal(err)
 	}
 	did(t, e)

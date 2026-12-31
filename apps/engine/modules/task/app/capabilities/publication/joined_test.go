@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // formed is the query whose every value has the form Task publishes.
@@ -29,16 +29,16 @@ func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
 	for _, now := range []int64{9007199254740992, -9007199254740992} {
-		if _, err := derive(t.Context(), absent, &publication.Facts{NowMillis: now}, publication.Grant{}); !errors.Is(err, task.ErrUnavailable) {
+		if _, err := derive(t.Context(), absent, &publication.Facts{NowMillis: now}, publication.Grant{}); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal(now, err)
 		}
 	}
 	for name, ctx := range map[string]context.Context{"nil": nil, "canceled": canceled} {
-		if _, err := derive(ctx, absent, facts, publication.Grant{}); !errors.Is(err, task.ErrUnavailable) {
+		if _, err := derive(ctx, absent, facts, publication.Grant{}); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal(name, err)
 		}
 	}
-	if _, err := New(nil, "").Joined(t.Context(), facts, publication.Grant{}); !errors.Is(err, task.ErrUnavailable) || calls != 0 {
+	if _, err := New(nil, "").Joined(t.Context(), facts, publication.Grant{}); !errors.Is(err, domain.ErrUnavailable) || calls != 0 {
 		t.Fatal("owner was asked for refused facts", calls, err)
 	}
 	// Omitted facts need no owner and no live call.
@@ -59,7 +59,7 @@ func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 			asked++
 			return in.Source, answer(stop)
 		})
-		if got, err := derive(ctx, owner, facts, in.Grant); err != task.ErrUnavailable || got != nil || asked != 1 {
+		if got, err := derive(ctx, owner, facts, in.Grant); err != domain.ErrUnavailable || got != nil || asked != 1 {
 			t.Fatal(name, asked, err)
 		}
 		stop()
@@ -145,7 +145,7 @@ func TestDeriveRefusesEachMalformedSourceValue(t *testing.T) {
 		change(in.Source)
 		// The grant follows the source: only the form is at fault.
 		in.Grant.Workspaces[0].WorkspaceID, in.Grant.Workspaces[0].Access = in.Source.WorkspaceID, in.Source.Access
-		if got, err := derive(t.Context(), answering(in.Source), &publication.Facts{}, in.Grant); err != task.ErrUnavailable || got != nil {
+		if got, err := derive(t.Context(), answering(in.Source), &publication.Facts{}, in.Grant); err != domain.ErrUnavailable || got != nil {
 			t.Error(name, got, err)
 		}
 	}
@@ -170,7 +170,7 @@ func TestDeriveRefusesAMalformedMeasurement(t *testing.T) {
 			t.Fatal("unedited measurement refused", err)
 		}
 		change(controls)
-		if got, err := derive(t.Context(), answering(in.Source), facts, in.Grant); err != task.ErrUnavailable || got != nil {
+		if got, err := derive(t.Context(), answering(in.Source), facts, in.Grant); err != domain.ErrUnavailable || got != nil {
 			t.Error(name, got, err)
 		}
 		if got, err := derive(t.Context(), answering(nil), facts, in.Grant); err != nil || got != nil {
@@ -198,7 +198,7 @@ func TestDeriveAsksWithTheFactsAndJoinsTheAnswer(t *testing.T) {
 	}
 	crossed := in.Grant
 	crossed.Generation = 8
-	if got, err := derive(t.Context(), owner, &publication.Facts{}, crossed); err != task.ErrUnavailable || got != nil {
+	if got, err := derive(t.Context(), owner, &publication.Facts{}, crossed); err != domain.ErrUnavailable || got != nil {
 		t.Fatal("crossed grant joined", got, err)
 	}
 }

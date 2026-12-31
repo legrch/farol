@@ -1,6 +1,10 @@
 package task
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
 
 // failure carries a public task code as its text. Composition refuses with it
 // too, so a refusal keeps its code and type through every adapter.
@@ -19,13 +23,13 @@ func (e *failure) Refused() bool {
 func RuntimeFailure(err error) error {
 	code := "TASK_RUNTIME_UNAVAILABLE"
 	switch {
-	case errors.Is(err, ErrInvalid):
+	case errors.Is(err, domain.ErrInvalid):
 		code = "TASK_RUNTIME_INPUT_INVALID"
-	case errors.Is(err, ErrIdentity):
+	case errors.Is(err, domain.ErrIdentity):
 		code = "TASK_RUNTIME_IDENTITY_MISMATCH"
-	case errors.Is(err, ErrUnknown):
+	case errors.Is(err, domain.ErrUnknown):
 		code = "TASK_RUNTIME_OUTCOME_UNKNOWN"
-	case errors.Is(err, ErrUnsupported):
+	case errors.Is(err, domain.ErrUnsupported):
 		code = "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"
 	}
 	return &failure{code}

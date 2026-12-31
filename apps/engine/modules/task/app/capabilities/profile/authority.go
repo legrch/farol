@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -44,7 +45,7 @@ func (c *Capability) asked(ctx context.Context, operation string) error {
 	caller := c.callers[operation]
 	c.d.Gate.Unlock()
 	if caller == nil {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return caller(ctx)
 }

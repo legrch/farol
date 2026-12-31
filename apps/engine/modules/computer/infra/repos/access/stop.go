@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
@@ -126,14 +127,14 @@ func (s *Repo) admission(request journal.StopRequest) (journal.StopLedger, []byt
 			if encoded == nil && stopCompletionCapacity(raw, next.Entries[len(next.Entries)-1]) {
 				return next, raw, nil
 			}
-			err = journal.ErrStopCapacity
+			err = domain.ErrStopCapacity
 		}
-		if !errors.Is(err, journal.ErrStopCapacity) {
+		if !errors.Is(err, domain.ErrStopCapacity) {
 			return journal.StopLedger{}, nil, err
 		}
 		var retired bool
 		if history, retired = history.Retire(s.certifies); !retired {
-			return journal.StopLedger{}, nil, journal.ErrStopCapacity
+			return journal.StopLedger{}, nil, domain.ErrStopCapacity
 		}
 	}
 }
@@ -156,18 +157,18 @@ func (s *Repo) BeginStop(ctx context.Context, request journal.StopRequest) (jour
 	}
 	if request.ProfileID != s.binding.ProfileID || request.OwnerID != s.binding.OwnerID ||
 		request.ComputerID != s.binding.ComputerID || !journal.ValidStopRequest(request) {
-		return journal.StopEntry{}, false, journal.ErrStopRefused
+		return journal.StopEntry{}, false, domain.ErrStopRefused
 	}
 	if previous, ok := s.stops.Find(request.OperationID); ok {
 		if previous.Request != request {
-			return journal.StopEntry{}, false, journal.ErrStopRefused
+			return journal.StopEntry{}, false, domain.ErrStopRefused
 		}
 		return previous, false, nil
 	}
 	// Even though the prerequisite is independently owned, a current or
 	// unresolved C4 transition may not acquire another Stop parent.
 	if s.transitionRestricted() {
-		return journal.StopEntry{}, false, journal.ErrStopPending
+		return journal.StopEntry{}, false, domain.ErrStopPending
 	}
 	next, raw, err := s.admission(request)
 	if err != nil {
@@ -187,7 +188,7 @@ func (s *Repo) BeginStop(ctx context.Context, request journal.StopRequest) (jour
 		// A late confirmed publication after cancellation is not permission
 		// to start Stop; retain the original fenced record on disk.
 		s.poisoned = true
-		return journal.StopEntry{}, false, journal.ErrStopUnknown
+		return journal.StopEntry{}, false, domain.ErrStopUnknown
 	}
 	// Only this confirmed first admission in this store lifetime holds the
 	// ephemeral right to advance the original. Neither restore nor duplicate

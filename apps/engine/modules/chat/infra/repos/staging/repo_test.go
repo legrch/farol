@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
@@ -86,7 +87,7 @@ func TestTheExactBytesAreCopiedPrivately(t *testing.T) {
 		t.Fatal("not private")
 	}
 	// An operation stages once.
-	if _, err := r.Stage(ctx, operationID, []string{pick("c.txt", "x")}); err != task.ErrStaging {
+	if _, err := r.Stage(ctx, operationID, []string{pick("c.txt", "x")}); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
 	if r.Verify(ctx, files) != nil {
@@ -125,7 +126,7 @@ func TestRemovalAndSweepTouchOnlyOperations(t *testing.T) {
 	if err := os.Mkdir(kept, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Remove(ctx, "kept"); err != task.ErrStaging {
+	if err := r.Remove(ctx, "kept"); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
 	if err := r.Remove(ctx, operationID); err != nil {
@@ -147,10 +148,10 @@ func TestARootThatIsALinkIsNotEntered(t *testing.T) {
 	if err := errors.Join(os.Mkdir(filepath.Join(elsewhere, operationID), 0o700), os.Symlink(elsewhere, root)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Stage(ctx, operationID, []string{pick("a.txt", "x")}); err != task.ErrStaging {
+	if _, err := r.Stage(ctx, operationID, []string{pick("a.txt", "x")}); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
-	if r.Remove(ctx, operationID) != task.ErrStaging || r.Sweep(ctx) != task.ErrStaging {
+	if r.Remove(ctx, operationID) != domain.ErrAttachmentStaging || r.Sweep(ctx) != domain.ErrAttachmentStaging {
 		t.Fatal("a link was entered")
 	}
 	if _, err := os.Stat(filepath.Join(elsewhere, operationID)); err != nil {

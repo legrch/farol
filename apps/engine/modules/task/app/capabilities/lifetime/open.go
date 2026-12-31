@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // lateBudget is what the end of a lifetime gets that arrived after Retire.
@@ -32,7 +32,7 @@ func (c *Capability) Open() (capability.Profile, error) {
 	c.mu.lock()
 	defer c.mu.unlock()
 	if c.ended {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return c.lifetime, c.err
 }

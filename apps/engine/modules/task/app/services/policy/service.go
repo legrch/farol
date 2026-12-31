@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -149,11 +150,11 @@ var _ capability.TaskSourceModelResolver = Models{}
 // ResolveTaskSourceModel resolves the Codex model that a saved policy gives.
 func (a Models) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capability.TaskSourceModelResolution, error) {
 	if ctx == nil || ctx.Err() != nil || a.Policy == nil {
-		return capability.TaskSourceModelResolution{}, task.ErrUnavailable
+		return capability.TaskSourceModelResolution{}, domain.ErrUnavailable
 	}
 	resolved, err := a.Policy.Resolve(ctx, ResolveQuery{Config: raw, Selection: []byte(`{"harness":"codex"}`)})
 	if ctx.Err() != nil || err != nil {
-		return capability.TaskSourceModelResolution{}, task.ErrUnavailable
+		return capability.TaskSourceModelResolution{}, domain.ErrUnavailable
 	}
 	out := capability.TaskSourceModelResolution{Status: string(resolved.Status)}
 	if resolved.Selection != nil {
@@ -175,7 +176,7 @@ var _ capability.AgentModel = AgentModels{}
 // Effective is the Effective use case as the port asks it.
 func (a AgentModels) Effective(ctx context.Context, config []byte, models []codex.RuntimeModel) (source.Selection, error) {
 	if a.Policy == nil {
-		return source.Selection{}, task.ErrUnavailable
+		return source.Selection{}, domain.ErrUnavailable
 	}
 	effective, err := a.Policy.Effective(ctx, EffectiveQuery{Config: config, Models: models})
 	if err != nil {

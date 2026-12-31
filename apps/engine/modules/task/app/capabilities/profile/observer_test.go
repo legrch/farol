@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -43,7 +44,7 @@ func TestAReplayLeavesAFreshObservationUninterrupted(t *testing.T) {
 			close(observing)
 			<-resume
 			if first.closes.Load() != 0 {
-				return task.ErrUnknown
+				return domain.ErrUnknown
 			}
 			return nil
 		})
@@ -86,14 +87,14 @@ func TestCloseEndsAReadThatStillRuns(t *testing.T) {
 		result <- f.profile.Read(ctx, f.scope("task"), func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
 			close(reading)
 			<-closed
-			return task.ErrUnknown
+			return domain.ErrUnknown
 		})
 	}()
 	<-reading
 	if err := f.profile.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-result; err != task.ErrUnknown || c.closes.Load() != 1 {
+	if err := <-result; err != domain.ErrUnknown || c.closes.Load() != 1 {
 		t.Fatal(err, c.closes.Load())
 	}
 }
@@ -107,16 +108,16 @@ func TestOnlyTheLastBorrowerRetiresADetachedObserver(t *testing.T) {
 		err := f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
 			calls++
 			if calls == 1 {
-				return task.ErrUnknown
+				return domain.ErrUnknown
 			}
 			return nil
 		})
 		if err != nil || calls != 2 || len(f.opened) != 2 || f.opened[0].closes != 0 {
 			t.Fatal("replacement interrupted a borrower", err, calls, f.events)
 		}
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	})
-	if err != task.ErrUnknown || f.opened[0].closes != 1 || f.opened[1].closes != 0 || f.profile.observer == nil || f.profile.observer.c != f.opened[1] {
+	if err != domain.ErrUnknown || f.opened[0].closes != 1 || f.opened[1].closes != 0 || f.profile.observer == nil || f.profile.observer.c != f.opened[1] {
 		t.Fatal("late failure retired the wrong observer", err, f.events)
 	}
 	if err := f.profile.release(ctx, f.opened[0]); err != nil || f.opened[0].closes != 1 {

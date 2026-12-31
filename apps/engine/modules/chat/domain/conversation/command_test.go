@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // The table was written by the TypeScript that decided these refusals. A row is
@@ -127,7 +129,7 @@ func TestStepsGivesExactlyThePlansTheDesktopTakes(t *testing.T) {
 func TestStepsRefusesAnUnknownVerbAndChangesNothing(t *testing.T) {
 	registry, _ := orderRow(t, "rename")
 	before := registry.Revision()
-	if _, err := registry.Steps(Command{Verb: "other", Writable: true}); !errors.Is(err, ErrValue) {
+	if _, err := registry.Steps(Command{Verb: "other", Writable: true}); !errors.Is(err, domain.ErrConversationValue) {
 		t.Fatal(err)
 	}
 	if _, err := registry.Steps(Command{Verb: CloseTask, Task: orderTask, Writable: true}); err != nil {

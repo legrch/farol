@@ -3,6 +3,7 @@ package stop
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
@@ -16,7 +17,7 @@ func (o *Capability) Advance(
 	settings *journal.StopSettingsReceipt, cleanup *journal.StopCleanupReceipt,
 ) (journal.StopEntry, error) {
 	if o == nil || o.store == nil || ctx == nil || ctx.Err() != nil {
-		return journal.StopEntry{}, journal.ErrStopRefused
+		return journal.StopEntry{}, domain.ErrStopRefused
 	}
 	entry, err := o.store.ObserveOriginalStop(ctx, parentID)
 	if err != nil {
@@ -29,22 +30,22 @@ func (o *Capability) Advance(
 		if closure == nil || plan != nil || settings != nil || cleanup != nil || o.connector == nil ||
 			o.connector.VerifyOriginalClose(ctx, parentID, closure.ClosureOperationID,
 				closure.ClosureDigest, closure.BackendGeneration, closure.RuntimeID) != nil {
-			return journal.StopEntry{}, journal.ErrStopRefused
+			return journal.StopEntry{}, domain.ErrStopRefused
 		}
 		next.Closure = closure
 	case journal.StoppedSettingsIntent:
 		if plan == nil || closure != nil || settings != nil || cleanup != nil {
-			return journal.StopEntry{}, journal.ErrStopRefused
+			return journal.StopEntry{}, domain.ErrStopRefused
 		}
 		next.SettingsIntent = plan
 	case journal.StoppedSettingsAcknowledged:
 		if settings == nil || closure != nil || plan != nil || cleanup != nil {
-			return journal.StopEntry{}, journal.ErrStopRefused
+			return journal.StopEntry{}, domain.ErrStopRefused
 		}
 		next.SettingsAck = settings
 	case journal.StopCleanupIntent:
 		if closure != nil || plan != nil || settings != nil || cleanup != nil {
-			return journal.StopEntry{}, journal.ErrStopRefused
+			return journal.StopEntry{}, domain.ErrStopRefused
 		}
 	case journal.StopComplete, journal.StopCleanupAcknowledged:
 		// The desktop must produce a separate verified native directory
@@ -55,19 +56,19 @@ func (o *Capability) Advance(
 			o.connector.VerifyOriginalClose(ctx, parentID,
 				entry.Closure.ClosureOperationID, entry.Closure.ClosureDigest,
 				entry.Closure.BackendGeneration, entry.Closure.RuntimeID) != nil {
-			return journal.StopEntry{}, journal.ErrStopRefused
+			return journal.StopEntry{}, domain.ErrStopRefused
 		}
 		if phase == journal.StopCleanupAcknowledged {
 			if cleanup == nil || cleanup.BackendGeneration != entry.Request.BackendGeneration ||
 				cleanup.RuntimeID != entry.Request.RuntimeID {
-				return journal.StopEntry{}, journal.ErrStopRefused
+				return journal.StopEntry{}, domain.ErrStopRefused
 			}
 			next.CleanupAck = cleanup
 		} else if cleanup != nil || entry.CleanupAck == nil {
-			return journal.StopEntry{}, journal.ErrStopRefused
+			return journal.StopEntry{}, domain.ErrStopRefused
 		}
 	default:
-		return journal.StopEntry{}, journal.ErrStopRefused
+		return journal.StopEntry{}, domain.ErrStopRefused
 	}
 	if err = o.store.AdvanceStop(ctx, parentID, next); err != nil {
 		return journal.StopEntry{}, err

@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -26,7 +27,7 @@ func (s *Service) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 	defer leave()
 	stored, err := parts.Journal.List(ctx)
 	if err != nil {
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	stored = slices.DeleteFunc(slices.Clone(stored), func(found repo.ProfileTask) bool { return !owns(parts, found.Snapshot.Task) })
 	idle := func(found repo.ProfileTask) int {

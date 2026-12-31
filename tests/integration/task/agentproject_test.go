@@ -9,8 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 )
 
@@ -89,9 +89,9 @@ func TestTaskControlsAnAgentAnswerWithoutCommonDirectoryOnlyWithFullCommands(t *
 		project := approvalpeer.Project(approval.New(agentAnswer{c.answer, c.commands}))
 		got, err := project(context.Background(), publication.AgentProject{OwnerID: "owner", Generation: 1, WorkspaceID: "work", Root: "/work/repo", GitCommonDirectory: c.asked, Sandbox: "read-only"})
 		// A directory that is named and is another refuses that folder alone.
-		refusal := task.ErrUnavailable
+		refusal := domain.ErrUnavailable
 		if c.answer != "" && c.answer != c.asked {
-			refusal = task.ErrIdentity
+			refusal = domain.ErrIdentity
 		}
 		if got != c.covered || c.refused != (err != nil) || err != nil && err != refusal {
 			t.Fatal(c, got, err)
