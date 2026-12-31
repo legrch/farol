@@ -573,8 +573,9 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       const pending = effect(f.client);
       const original = f.sent.at(-1)!;
       const data: TaskHandoffMutation = {
-        operationId: dispatchId,
         taskId,
+        dispatchId,
+        accepted: false,
         receipt: {
           state: "outcome_unknown",
           code: "CODEX_TASK_OUTCOME_UNKNOWN",
