@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
@@ -41,7 +41,7 @@ func keeping(t *testing.T, kept *contexts) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := owner.New(owner.Dependencies{Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: id.Random{}.New,
+	service := registry.New(registry.Dependencies{Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: id.Random{}.New,
 		Log: silent{}, Gate: &sync.Mutex{}, Contexts: kept})
 	h := host{t, service, methods(t, service)}
 	t.Cleanup(h.stop)

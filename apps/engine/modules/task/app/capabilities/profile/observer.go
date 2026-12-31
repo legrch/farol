@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -18,7 +18,7 @@ type observation struct {
 }
 
 func (c *Capability) borrow(ctx context.Context, in capability.HandoffScope) (observation, error) {
-	var stale clientport.ProfileClient
+	var stale client.ProfileClient
 	defer func() { _ = c.release(ctx, stale) }()
 	c.d.Gate.Lock()
 	defer c.d.Gate.Unlock()

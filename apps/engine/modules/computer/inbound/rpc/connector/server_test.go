@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -55,8 +55,8 @@ func requireInvalid(t *testing.T, name string, out *envelope.Outcome, err error)
 // slotHandle is a connector socket's own slot.
 type slotHandle struct{ name string }
 
-func (slotHandle) Binding() connectorwire.Binding     { return connectorwire.Binding{} }
-func (slotHandle) Execution() connectorwire.Execution { return connectorwire.Execution{} }
+func (slotHandle) Binding() computerwire.Binding     { return computerwire.Binding{} }
+func (slotHandle) Execution() computerwire.Execution { return computerwire.Execution{} }
 
 // registry lists each method's name and Concurrent flag.
 func registry(methods map[string]envelope.Method) []string {
@@ -74,20 +74,20 @@ func registry(methods map[string]envelope.Method) []string {
 // What the session is asked, as one value to each method.
 type (
 	healthQuery struct {
-		Binding            connectorwire.Binding
+		Binding            computerwire.Binding
 		ExpectedInstanceID string
 		Snapshot           *connection.Sample
 	}
 	pollingQuery struct {
-		Binding                           connectorwire.Binding
+		Binding                           computerwire.Binding
 		Cycles, Errors, LastSuccessMillis *uint64
 	}
 	verificationQuery struct {
 		Slot    session.SlotHandle
-		Binding connectorwire.Binding
+		Binding computerwire.Binding
 	}
 	verificationResult struct {
-		State connectorwire.VerificationState
+		State computerwire.VerificationState
 	}
 )
 
@@ -99,16 +99,16 @@ type sessionDouble struct {
 	observe func(context.Context, verificationQuery) (*verificationResult, error)
 }
 
-func (s sessionDouble) Health(ctx context.Context, binding connectorwire.Binding, instance string, snapshot *connection.Sample) (*session.HealthResult, error) {
+func (s sessionDouble) Health(ctx context.Context, binding computerwire.Binding, instance string, snapshot *connection.Sample) (*session.HealthResult, error) {
 	return s.health(ctx, healthQuery{Binding: binding, ExpectedInstanceID: instance, Snapshot: snapshot})
 }
-func (s sessionDouble) Polling(ctx context.Context, binding connectorwire.Binding, cycles, errs, last *uint64) (*client.ConnectorPolling, error) {
+func (s sessionDouble) Polling(ctx context.Context, binding computerwire.Binding, cycles, errs, last *uint64) (*client.ConnectorPolling, error) {
 	return s.polling(ctx, pollingQuery{Binding: binding, Cycles: cycles, Errors: errs, LastSuccessMillis: last})
 }
-func (s sessionDouble) ObserveVerification(ctx context.Context, slot session.SlotHandle, binding connectorwire.Binding) (connectorwire.VerificationState, error) {
+func (s sessionDouble) ObserveVerification(ctx context.Context, slot session.SlotHandle, binding computerwire.Binding) (computerwire.VerificationState, error) {
 	out, err := s.observe(ctx, verificationQuery{Slot: slot, Binding: binding})
 	if out == nil {
-		return connectorwire.VerificationState{}, err
+		return computerwire.VerificationState{}, err
 	}
 	return out.State, err
 }
@@ -157,7 +157,7 @@ func TestACallThatEndedDoesNotReachTheSession(t *testing.T) {
 	} {
 		out, err := methods[name].Handle(ctx, envelope.Request{Body: body})
 		if name == "computer.connector.health" || name == "computer.connector.polling" {
-			var failure *workspacedomain.Failure
+			var failure *workspace.Failure
 			if out != nil || !errors.As(err, &failure) {
 				t.Error(name, out, err)
 			}

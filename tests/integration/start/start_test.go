@@ -22,22 +22,22 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 const (
@@ -113,8 +113,8 @@ type desktop struct {
 	t          *testing.T
 	root       string
 	row        row
-	owner      *owner.Capability
-	service    *service.Capability
+	owner      *settingscap.Capability
+	service    *start.Capability
 	events     []string
 	ids        int
 
@@ -164,7 +164,7 @@ func (d *desktop) meanwhile(event string) {
 		general, _ := value.(*document.Object)
 		result := d.owner.Change(context.Background(), request.Change{Edit: settings.General(general)})
 		must(d.t, err)
-		if result.Status != owner.Done {
+		if result.Status != settingscap.Done {
 			d.t.Fatal("the other write was not made", result.Code)
 		}
 	}
@@ -179,7 +179,7 @@ func (d *desktop) port(event string) error {
 
 // documents is the real store with the failures a row recorded.
 type documents struct {
-	*store.File
+	*settingsrepo.File
 	d *desktop
 }
 
@@ -396,7 +396,7 @@ func (s session) Close(context.Context, capability.CloseOrder) (connector.Closur
 
 type desktopTunnel struct{ d *desktop }
 
-func (c desktopTunnel) Probe(context.Context, tunneldomain.Selection) (*tunneldomain.Probed, error) {
+func (c desktopTunnel) Probe(context.Context, tunnel.Selection) (*tunnel.Probed, error) {
 	switch how := c.d.note("probe", ""); how {
 	case "":
 	case "then-running":
@@ -404,10 +404,10 @@ func (c desktopTunnel) Probe(context.Context, tunneldomain.Selection) (*tunneldo
 	default:
 		return nil, failure.New(failure.Refused, how)
 	}
-	return &tunneldomain.Probed{Executable: tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}, Version: "1.2.3"}, nil
+	return &tunnel.Probed{Executable: tunnel.Executable{Path: shipped, SHA256: shippedSHA}, Version: "1.2.3"}, nil
 }
 
-func (c desktopTunnel) Verify(context.Context, tunneldomain.Executable) error {
+func (c desktopTunnel) Verify(context.Context, tunnel.Executable) error {
 	if how := c.d.note("verify", ""); how != "" {
 		return failure.New(failure.Refused, how)
 	}
@@ -469,8 +469,8 @@ func (c desktopTunnel) Stop() error {
 	return err
 }
 
-func (c desktopTunnel) State() tunneldomain.State {
-	return tunneldomain.State{Running: c.d.running, Unresolved: c.d.row.Setup.Unresolved}
+func (c desktopTunnel) State() tunnel.State {
+	return tunnel.State{Running: c.d.running, Unresolved: c.d.row.Setup.Unresolved}
 }
 
 // The key file and the desktop's own facts.
@@ -515,20 +515,20 @@ func compose(t *testing.T, root string, script row) *desktop {
 	d := &desktop{t: t, root: root, row: script,
 		closed: script.Setup.Closed, running: script.Setup.Running,
 		slotHeld: script.Setup.SlotBusy, reservationHeld: script.Setup.Reserved, save: script.Setup.SaveFails}
-	file, err := store.Open(root)
+	file, err := settingsrepo.Open(root)
 	must(t, err)
-	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: d.id})
+	d.owner = settingscap.New(settingscap.Dependencies{Documents: documents{file, d}, NewID: d.id})
 	_ = d.owner.Initialize(context.Background(), script.Setup.FreshStart)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, now)
 	must(t, err)
 	d.ids = 0
-	d.service = service.New(service.Dependencies{
+	d.service = start.New(start.Dependencies{
 		Records:     records{d.owner, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: desktopTunnel{d},
 		Keys: d, Desktop: d, Recovery: d, Log: unlogged{}, RowID: func() string { return "row" },
-		Shipped: func() *tunneldomain.Executable {
-			return &tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}
+		Shipped: func() *tunnel.Executable {
+			return &tunnel.Executable{Path: shipped, SHA256: shippedSHA}
 		},
 		BuildID: buildID, Now: func() time.Time { return at }, NewID: d.id,
 		Samples: d, Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() },

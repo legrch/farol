@@ -22,16 +22,16 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
-	turnport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
-	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
+	continuityapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
-	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
+	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
+	continuitypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
 	"github.com/legrch/farol/tests/support/launchroot"
 	"github.com/legrch/farol/tests/support/retained"
 )
@@ -64,11 +64,11 @@ func (wallClock) Now() time.Time { return time.Now() }
 type launched struct {
 	root     string
 	contexts *continuity.Capability
-	tasks    *app.Service
+	tasks    *registry.Service
 }
 
 // boot starts a launch over root. fences replaces the launch root's fence.
-func boot(t *testing.T, root string, fences func(string) (turnport.ContextFences, error)) launched {
+func boot(t *testing.T, root string, fences func(string) (client.ContextFences, error)) launched {
 	t.Helper()
 	contexts, err := container.Contexts(func(build func(string) error) error { return build(root) }, fences)
 	if err != nil {
@@ -83,7 +83,7 @@ func boot(t *testing.T, root string, fences func(string) (turnport.ContextFences
 		t.Fatal(err)
 	}
 	ids := &made{[]string{openTask, "session-1", "turn-1", closedTask, "session-2", "turn-2"}}
-	tasks := app.New(app.Dependencies{Repository: repository, Lease: admission, Now: wallClock{}.Now, NewID: ids.New,
+	tasks := registry.New(registry.Dependencies{Repository: repository, Lease: admission, Now: wallClock{}.Now, NewID: ids.New,
 		Log: log.New(io.Discard, "", 0), Gate: &sync.Mutex{}, Contexts: contexts})
 	l := launched{root, contexts, tasks}
 	t.Cleanup(func() { l.end(t) })
@@ -92,10 +92,10 @@ func boot(t *testing.T, root string, fences func(string) (turnport.ContextFences
 
 func (l launched) end(t *testing.T) {
 	t.Helper()
-	if _, err := l.tasks.SealContexts(ctx, app.SealContextsCommand{}); err != nil {
+	if _, err := l.tasks.SealContexts(ctx, registry.SealContextsCommand{}); err != nil {
 		t.Error(err)
 	}
-	if _, err := l.tasks.Close(ctx, app.CloseCommand{}); err != nil {
+	if _, err := l.tasks.Close(ctx, registry.CloseCommand{}); err != nil {
 		t.Error(err)
 	}
 }
@@ -103,11 +103,11 @@ func (l launched) end(t *testing.T) {
 // admit opens the registry and adds the tasks of the case.
 func (l launched) admit(t *testing.T, tasks int) {
 	t.Helper()
-	if _, err := l.tasks.Open(ctx, app.OpenCommand{}); err != nil {
+	if _, err := l.tasks.Open(ctx, registry.OpenCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	for range tasks {
-		if _, err := l.tasks.Admit(ctx, app.AdmitCommand{}); err != nil {
+		if _, err := l.tasks.Admit(ctx, registry.AdmitCommand{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -121,9 +121,9 @@ func ran(t *testing.T, root string, tasks int) {
 	l.end(t)
 }
 
-func (l launched) recover(t *testing.T) app.State {
+func (l launched) recover(t *testing.T) registry.State {
 	t.Helper()
-	got, err := l.tasks.RecoverContexts(ctx, app.RecoverContextsCommand{})
+	got, err := l.tasks.RecoverContexts(ctx, registry.RecoverContextsCommand{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func (l launched) recover(t *testing.T) app.State {
 // gate is what the recovery concluded, and what a connector start answers over
 // it.
 func (l launched) gate() (connector.FenceRecovery, error) {
-	fence := recoverypeer.New(contextct.New(l.contexts)).Fence()
+	fence := continuitypeer.New(continuityapi.New(l.contexts)).Fence()
 	refused := connector.AdmitStart(connector.Settings{}, connector.StartGate{OriginalStopClear: true, Fence: fence})
 	if fence == nil {
 		return connector.FenceRecovery{}, refused
@@ -192,9 +192,9 @@ func tree(t *testing.T, root string) map[string]string {
 }
 
 // contextStore is the store where the product looks for it.
-func contextStore(t *testing.T, root string) *store.Store {
+func contextStore(t *testing.T, root string) *sessionrepo.Store {
 	t.Helper()
-	opened, err := store.New(filepath.Join(root, storeName), store.Defaults())
+	opened, err := sessionrepo.New(filepath.Join(root, storeName), sessionrepo.Defaults())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func sent(t *testing.T, root, task string, fenced bool) {
 	settled(t, root, task)
 	attempt := session.Attempt{OperationID: "operation-" + task, Binding: stored(task),
 		Source: session.CanonicalHistory, SourceBoundary: "boundary", Phase: session.PossibleSend}
-	path := store.Keyed(store.Layout{Root: filepath.Join(root, storeName)}.Attempts(attempt.Binding), attempt.OperationID)
+	path := sessionrepo.Keyed(sessionrepo.Layout{Root: filepath.Join(root, storeName)}.Attempts(attempt.Binding), attempt.OperationID)
 	if err := retained.Write(path, retained.Attempt(attempt)); err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ var (
 	active    = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive}
 )
 
-func shows(t *testing.T, got app.State, task string, want conversation.ContextSummary) {
+func shows(t *testing.T, got registry.State, task string, want conversation.ContextSummary) {
 	t.Helper()
 	for _, held := range got.Tasks {
 		if held.ID == task {
@@ -322,11 +322,11 @@ func TestARecordThatMayStillRunStays(t *testing.T) {
 // failing is the launch root's fence that cannot be reconciled, and with deaf
 // takes no sentinel either.
 type failing struct {
-	turnport.ContextFences
+	client.ContextFences
 	deaf bool
 }
 
-func (failing) Reconcile(context.Context, []turnport.FencedSummary) error { return os.ErrPermission }
+func (failing) Reconcile(context.Context, []client.FencedSummary) error { return os.ErrPermission }
 
 func (f failing) Raise(ctx context.Context, operation, task string) error {
 	if f.deaf {
@@ -335,8 +335,8 @@ func (f failing) Raise(ctx context.Context, operation, task string) error {
 	return f.ContextFences.Raise(ctx, operation, task)
 }
 
-func unreconcilable(deaf bool) func(string) (turnport.ContextFences, error) {
-	return func(root string) (turnport.ContextFences, error) {
+func unreconcilable(deaf bool) func(string) (client.ContextFences, error) {
+	return func(root string) (client.ContextFences, error) {
 		fences, err := launchroot.Fences(root)
 		return failing{fences, deaf}, err
 	}
@@ -366,7 +366,7 @@ func sessions(t *testing.T, root string) []string {
 func TestWhatCannotBeReadOrReconciledIsConcludedAsItWas(t *testing.T) {
 	for name, one := range map[string]struct {
 		damage   func(*testing.T, string)
-		fences   func(string) (turnport.ContextFences, error)
+		fences   func(string) (client.ContextFences, error)
 		want     connector.FenceRecovery
 		admitted bool
 	}{
@@ -407,11 +407,11 @@ func TestAnUnreadableRegistrySweepsNothing(t *testing.T) {
 	}
 	broken(t, filepath.Join(root, "live-tasks", "live-tasks.json"))
 	l := boot(t, root, launchroot.Fences)
-	if _, err := l.tasks.Open(ctx, app.OpenCommand{}); err == nil {
+	if _, err := l.tasks.Open(ctx, registry.OpenCommand{}); err == nil {
 		t.Fatal("the registry opened")
 	}
 	// The recovery concludes and answers no state.
-	if _, err := l.tasks.RecoverContexts(ctx, app.RecoverContextsCommand{}); err != app.ErrUnavailable {
+	if _, err := l.tasks.RecoverContexts(ctx, registry.RecoverContextsCommand{}); err != registry.ErrUnavailable {
 		t.Fatal(err)
 	}
 	l.concluded(t, follows, true)
@@ -552,11 +552,11 @@ func TestASecondRecoveryRunsNothing(t *testing.T) {
 
 // entered says when a recovery reaches the fence of the launch root.
 type entered struct {
-	turnport.ContextFences
+	client.ContextFences
 	reconciling chan struct{}
 }
 
-func (f entered) Reconcile(ctx context.Context, open []turnport.FencedSummary) error {
+func (f entered) Reconcile(ctx context.Context, open []client.FencedSummary) error {
 	close(f.reconciling)
 	return f.ContextFences.Reconcile(ctx, open)
 }
@@ -573,7 +573,7 @@ func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	reconciling := make(chan struct{})
-	l := boot(t, root, func(root string) (turnport.ContextFences, error) {
+	l := boot(t, root, func(root string) (client.ContextFences, error) {
 		fences, err := launchroot.Fences(root)
 		return entered{fences, reconciling}, err
 	})
@@ -586,18 +586,18 @@ func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
 	}
 	answered := make(chan error, 1)
 	go func() {
-		_, err := l.tasks.RecoverContexts(ctx, app.RecoverContextsCommand{})
+		_, err := l.tasks.RecoverContexts(ctx, registry.RecoverContextsCommand{})
 		answered <- err
 	}()
 	<-reconciling
 	closing, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if _, err := l.tasks.SealContexts(closing, app.SealContextsCommand{}); err != nil {
+	if _, err := l.tasks.SealContexts(closing, registry.SealContextsCommand{}); err != nil {
 		t.Fatal("the close waited for a fence that was left held", err)
 	}
 	select {
 	case err := <-answered:
-		if err != app.ErrUnavailable {
+		if err != registry.ErrUnavailable {
 			t.Fatal(err)
 		}
 	case <-closing.Done():
@@ -611,17 +611,17 @@ func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
 	}
 	l.concluded(t, connector.FenceRecovery{}, false)
 	// Nothing begins after the seal.
-	if _, err := l.tasks.RecoverContexts(ctx, app.RecoverContextsCommand{}); err != app.ErrUnavailable {
+	if _, err := l.tasks.RecoverContexts(ctx, registry.RecoverContextsCommand{}); err != registry.ErrUnavailable {
 		t.Fatal(err)
 	}
-	if _, err := l.tasks.DeleteContext(ctx, app.DeleteContextCommand{ID: closedTask}); err != app.ErrUnavailable {
+	if _, err := l.tasks.DeleteContext(ctx, registry.DeleteContextCommand{ID: closedTask}); err != registry.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
 
 func (l launched) delete(t *testing.T, task string) (bool, error) {
 	t.Helper()
-	got, err := l.tasks.DeleteContext(ctx, app.DeleteContextCommand{ID: task})
+	got, err := l.tasks.DeleteContext(ctx, registry.DeleteContextCommand{ID: task})
 	if err != nil {
 		return false, err
 	}
@@ -644,7 +644,7 @@ func TestTheContextOfATaskThatIsGoneIsRemoved(t *testing.T) {
 			t.Fatal(recorded, gone, err, sessions(t, root))
 		}
 		// A task still here keeps its context.
-		if _, err := l.tasks.Admit(ctx, app.AdmitCommand{}); err != nil {
+		if _, err := l.tasks.Admit(ctx, registry.AdmitCommand{}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := l.delete(t, openTask); failure.Of(err) != failure.Refused || err.Error() != "TASK_OPERATION_IN_PROGRESS" || len(sessions(t, root)) != 1 {

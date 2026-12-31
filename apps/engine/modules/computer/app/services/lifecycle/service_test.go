@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	fence "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
-	launch "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -54,8 +54,8 @@ func (a *admitted) Release() error {
 // its timers in the hands of the test.
 type membership struct {
 	*Service
-	owner  *launch.Capability
-	files  *markers.Repo
+	owner  *lifecycle.Capability
+	files  *lifecyclerepo.Repo
 	fence  *open
 	timers *fake.Timers
 	root   string
@@ -69,7 +69,7 @@ var (
 )
 
 // fixture is one owner of a new launch root, and its markers.
-func fixture(t *testing.T) (*launch.Capability, *markers.Repo, string) {
+func fixture(t *testing.T) (*lifecycle.Capability, *lifecyclerepo.Repo, string) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err == nil {
@@ -78,22 +78,22 @@ func fixture(t *testing.T) (*launch.Capability, *markers.Repo, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	history, err := files.New(root)
+	history, err := fencerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	markerRepo, err := markers.New(root)
+	markerRepo, err := lifecyclerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := launch.New(markerRepo, fence.New(history, time.Now))
+	s, err := lifecycle.New(markerRepo, fence.New(history, time.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s, markerRepo, root
 }
 
-func current(t *testing.T, s *launch.Capability) connector.StartRevision {
+func current(t *testing.T, s *lifecycle.Capability) connector.StartRevision {
 	t.Helper()
 	revision, err := s.Revision(ctx)
 	if err != nil {
@@ -102,14 +102,14 @@ func current(t *testing.T, s *launch.Capability) connector.StartRevision {
 	return revision
 }
 
-func prepare(t *testing.T, s *launch.Capability) error {
+func prepare(t *testing.T, s *lifecycle.Capability) error {
 	t.Helper()
 	return s.Prepare(ctx, a, current(t, s))
 }
 
 // confirm confirms the newest Stop; wait, where set, bounds the wait for the
 // members.
-func confirm(t *testing.T, s *launch.Capability, wait time.Duration) error {
+func confirm(t *testing.T, s *lifecycle.Capability, wait time.Duration) error {
 	t.Helper()
 	bounded := ctx
 	if wait > 0 {
@@ -120,7 +120,7 @@ func confirm(t *testing.T, s *launch.Capability, wait time.Duration) error {
 	return s.ConfirmStop(bounded, current(t, s))
 }
 
-func stop(t *testing.T, s *launch.Capability) {
+func stop(t *testing.T, s *lifecycle.Capability) {
 	t.Helper()
 	if _, err := s.BeginStop(ctx); err != nil {
 		t.Fatal(err)
@@ -154,13 +154,13 @@ func depart(c *Service) error {
 }
 
 // other is one more owner of the root, whose Stop is only its marker.
-func (m membership) other(t *testing.T) *launch.Capability {
+func (m membership) other(t *testing.T) *lifecycle.Capability {
 	t.Helper()
-	store, err := files.New(m.root)
+	store, err := fencerepo.New(m.root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := launch.New(m.files, fence.New(store, time.Now))
+	s, err := lifecycle.New(m.files, fence.New(store, time.Now))
 	if err != nil {
 		t.Fatal(err)
 	}

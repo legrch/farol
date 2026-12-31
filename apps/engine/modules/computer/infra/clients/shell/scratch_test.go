@@ -13,7 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	native "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 )
 
 // Explicit local filesystem test only. No child, lease, app profile, sandbox or
@@ -70,7 +70,7 @@ func TestNativeWorkspaceFinderLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
-	plan, err := native.DiscoverInstalledHostRuntime(t.Context())
+	plan, err := process.DiscoverInstalledHostRuntime(t.Context())
 	if err != nil || plan.GitBin() == "" {
 		t.Fatal("measured Git required", err)
 	}

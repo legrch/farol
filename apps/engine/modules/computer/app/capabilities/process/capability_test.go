@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Every producer below is an in-memory boundary double. These tests do NOT
@@ -74,7 +73,7 @@ type reservation struct {
 	err     error
 }
 
-func (r *reservation) Reserve(_ context.Context, intent processdomain.Intent) (*repo.ProcessReceipt, error) {
+func (r *reservation) Reserve(_ context.Context, intent process.Intent) (*repo.ProcessReceipt, error) {
 	if r.e.inCallback {
 		panic("journal under authority gate")
 	}
@@ -93,7 +92,7 @@ func (r *reservation) Reserve(_ context.Context, intent processdomain.Intent) (*
 
 type prepared struct {
 	e        *startedExecution
-	seal     processdomain.Seal
+	seal     process.Seal
 	child    *child
 	calls    int
 	err      error
@@ -104,7 +103,7 @@ type prepared struct {
 // MatchesPolicy finds the policy of every snapshot unchanged.
 func (*prepared) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
-func (p *prepared) Seal() processdomain.Seal { return p.seal }
+func (p *prepared) Seal() process.Seal { return p.seal }
 
 func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
 	if p.e.inCallback {
@@ -116,7 +115,7 @@ func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, err
 		p.before()
 	}
 	if err := r.Check(ctx); err != nil {
-		return nil, &processdomain.NativeFailure{}
+		return nil, &process.NativeFailure{}
 	}
 	if p.err != nil {
 		return nil, p.err
@@ -127,11 +126,11 @@ func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, err
 type child struct {
 	handle                 string
 	e                      *startedExecution
-	observation            processdomain.Observation
+	observation            process.Observation
 	reads, cancels         int
 	afterRead              func()
 	readError, cancelError error
-	cancelStatus           processdomain.CancelStatus
+	cancelStatus           process.CancelStatus
 }
 
 func (c *child) Handle() string {
@@ -141,7 +140,7 @@ func (c *child) Handle() string {
 	return "owned-child"
 }
 
-func (c *child) Read(_ context.Context, w client.Window) (*processdomain.Observation, error) {
+func (c *child) Read(_ context.Context, w client.Window) (*process.Observation, error) {
 	if c.e.inCallback {
 		panic("native read under authority gate")
 	}
@@ -168,12 +167,12 @@ func (c *child) Cancel(context.Context) (*client.CancelReceipt, error) {
 }
 
 const (
-	MaximumOutput = processdomain.MaximumOutput
-	windowBytes   = processdomain.WindowBytes
+	MaximumOutput = process.MaximumOutput
+	windowBytes   = process.WindowBytes
 )
 
 // opened is one command of an engine over the given gate and clock.
-func opened(operation string, scope processdomain.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, lock gate.Gate, clock port.Clock) (*live, error) {
+func opened(operation string, scope process.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, lock gate.Gate, clock port.Clock) (*live, error) {
 	made, err := New(Dependencies{Gate: func() gate.Gate { return lock }, Clock: func() port.Clock { return clock }}).Open(capability.ProcessStart{
 		OperationID: operation, Scope: scope, Lease: lease, Prepared: prepared, Reservations: reservations})
 	if err != nil {
@@ -189,13 +188,13 @@ type outputCommand struct {
 	StdoutOffset, StderrOffset uint64
 }
 
-func (r outputCommand) window() processdomain.Window {
-	return processdomain.Window{StdoutOffset: r.StdoutOffset, StderrOffset: r.StderrOffset, Tail: r.Tail}
+func (r outputCommand) window() process.Window {
+	return process.Window{StdoutOffset: r.StdoutOffset, StderrOffset: r.StderrOffset, Tail: r.Tail}
 }
 
 // output reads the live child under its own execution lease, which shows the
 // facts of the read without a READ lifetime of its own.
-func (s *live) output(ctx context.Context, request outputCommand) (*processdomain.Reading, error) {
+func (s *live) output(ctx context.Context, request outputCommand) (*process.Reading, error) {
 	return s.read(ctx, request.Handle, request.window(), s.withCurrent)
 }
 
@@ -216,8 +215,8 @@ func setup(t *testing.T) (*live, *clock, *startedExecution, *reservation, *prepa
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
 	e := &startedExecution{binding: binding, deadline: now.Add(15 * time.Second), p: participant, a: approval}
 	r := &reservation{e: e, status: repo.Reserved}
-	p := &prepared{e: e, seal: processdomain.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}}
-	p.child = &child{e: e, cancelStatus: processdomain.CancelStatusRequested, observation: processdomain.Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}}
+	p := &prepared{e: e, seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}}
+	p.child = &child{e: e, cancelStatus: process.CancelStatusRequested, observation: process.Observation{Root: process.RootRunning, GroupCleanup: process.CleanupPending, DescendantCleanup: process.CleanupPending}}
 	service, err := opened("operation", connectorScopeDouble(), e, p, r, &sync.Mutex{}, c)
 	if err != nil {
 		t.Fatal(err)
@@ -235,7 +234,7 @@ func start(t *testing.T, s *live) {
 
 func unknown(t *testing.T, err error) {
 	t.Helper()
-	var failure *processdomain.Failure
+	var failure *process.Failure
 	if !errors.As(err, &failure) || !failure.Unknown {
 		t.Fatalf("not classified unknown: %v", err)
 	}
@@ -265,8 +264,8 @@ func failureOf(t *testing.T, err error) *process.Failure {
 	return failure
 }
 
-func connectorScopeDouble() processdomain.ConnectorScope {
-	return processdomain.ConnectorScope{ConnectionID: "configured", Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
+func connectorScopeDouble() process.ConnectorScope {
+	return process.ConnectorScope{ConnectionID: "configured", Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
 		OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 4, Generation: 7}
 }
 
@@ -275,10 +274,10 @@ func connectorScopeDouble() processdomain.ConnectorScope {
 // process, signals, provider or durable repository is exercised.
 type connectorReadDouble struct {
 	observationAuthority
-	selected processdomain.ReadScope
+	selected process.ReadScope
 }
 
-func (d *connectorReadDouble) ConnectorScope() processdomain.ReadScope { return d.selected }
+func (d *connectorReadDouble) ConnectorScope() process.ReadScope { return d.selected }
 
 func connectorReadSelectionDouble(c *clock, original *startedExecution) (*connectorReadDouble, *startedExecution) {
 	read := readAuthority(c, original)
@@ -298,7 +297,7 @@ func connectorReadSelectionDouble(c *clock, original *startedExecution) (*connec
 	host.RuntimeID = "later-runtime"
 	host.LaunchDigest = strings.Repeat("c", 64)
 	host.ConnectorGeneration = 12
-	return &connectorReadDouble{observationAuthority: read, selected: processdomain.ReadScope{ConnectionID: "configured", Host: host, OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 9}}, read
+	return &connectorReadDouble{observationAuthority: read, selected: process.ReadScope{ConnectionID: "configured", Host: host, OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 9}}, read
 }
 
 // Pure coherent-owner and child fixtures only: no native filesystem, process,
@@ -319,7 +318,7 @@ func readAuthority(c *clock, original *startedExecution) *startedExecution {
 func connected(s *live, current observationAuthority) *connectorReadDouble {
 	scope := connectorScopeDouble()
 	s.connector = scope
-	return &connectorReadDouble{observationAuthority: current, selected: processdomain.ReadScope{ConnectionID: scope.ConnectionID, Host: scope.Host, OwnerID: scope.OwnerID, ComputerID: scope.ComputerID, ComputerGeneration: scope.ComputerGeneration}}
+	return &connectorReadDouble{observationAuthority: current, selected: process.ReadScope{ConnectionID: scope.ConnectionID, Host: scope.Host, OwnerID: scope.OwnerID, ComputerID: scope.ComputerID, ComputerGeneration: scope.ComputerGeneration}}
 }
 
 type observedWorkspace struct {
@@ -351,14 +350,14 @@ func workspaceFixture(s *live, e *startedExecution) *observedWorkspace {
 }
 
 func TestBoundaryPreservesClosedNativeRefusalReasons(t *testing.T) {
-	for _, reason := range []processdomain.NativeRefusalReason{
-		processdomain.RefusalAdmissionPolicy, processdomain.RefusalConfinementPolicy, processdomain.RefusalExecutableIntegrity,
-		processdomain.RefusalWorkspaceRootIdentity, processdomain.RefusalCwdFence, processdomain.RefusalDirectoryPolicy,
-		processdomain.RefusalFilesystemPolicy, processdomain.RefusalRuntimeIntegrity, processdomain.RefusalHelperPreflight, processdomain.RefusalUnclassified,
+	for _, reason := range []process.NativeRefusalReason{
+		process.RefusalAdmissionPolicy, process.RefusalConfinementPolicy, process.RefusalExecutableIntegrity,
+		process.RefusalWorkspaceRootIdentity, process.RefusalCwdFence, process.RefusalDirectoryPolicy,
+		process.RefusalFilesystemPolicy, process.RefusalRuntimeIntegrity, process.RefusalHelperPreflight, process.RefusalUnclassified,
 	} {
 		t.Run(string(reason), func(t *testing.T) {
-			var got *processdomain.Failure
-			if !errors.As(boundary(&processdomain.NativeFailure{Reason: reason}), &got) || got.Code != "PROCESS_NATIVE_REFUSED" || got.Unknown || got.NativeRefusalReason != reason {
+			var got *process.Failure
+			if !errors.As(boundary(&process.NativeFailure{Reason: reason}), &got) || got.Code != "PROCESS_NATIVE_REFUSED" || got.Unknown || got.NativeRefusalReason != reason {
 				t.Fatalf("reason lost: %#v", got)
 			}
 		})
@@ -366,13 +365,13 @@ func TestBoundaryPreservesClosedNativeRefusalReasons(t *testing.T) {
 }
 
 func TestBoundaryDoesNotDiscloseUnknownReasonOrReclassifyUnknownEffect(t *testing.T) {
-	for _, reason := range []processdomain.NativeRefusalReason{"", "future_reason", "/outside/private token=fixture"} {
-		var got *processdomain.Failure
-		errors.As(boundary(&processdomain.NativeFailure{Reason: reason}), &got)
-		if got.NativeRefusalReason != processdomain.RefusalUnclassified {
+	for _, reason := range []process.NativeRefusalReason{"", "future_reason", "/outside/private token=fixture"} {
+		var got *process.Failure
+		errors.As(boundary(&process.NativeFailure{Reason: reason}), &got)
+		if got.NativeRefusalReason != process.RefusalUnclassified {
 			t.Fatalf("untrusted reason escaped: %#v", got)
 		}
-		errors.As(boundary(&processdomain.NativeFailure{Reason: reason, Unknown: true}), &got)
+		errors.As(boundary(&process.NativeFailure{Reason: reason, Unknown: true}), &got)
 		if got.Code != "PROCESS_OUTCOME_UNKNOWN" || !got.Unknown || got.NativeRefusalReason != "" {
 			t.Fatalf("unknown effect changed: %#v", got)
 		}

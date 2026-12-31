@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 )
 
 // errStatus is a catalogue in a state that has no spelling.
@@ -69,7 +69,7 @@ func (c runtimeCatalogue) MarshalJSON() ([]byte, error) {
 }
 
 // viewed maps the owner's description; its lists are written even when empty.
-func viewed(result *app.DescribeResult) view {
+func viewed(result *policy.DescribeResult) view {
 	observed := result.Catalogue
 	out := view{Harness: result.Harness, ConfigError: result.ConfigError, Configured: make([]configuredModel, 0, len(result.Configured)),
 		Catalogue: runtimeCatalogue{Status: observed.Status, Source: observed.Source, Scope: observed.Scope, ObservedAt: observed.ObservedAt, Code: observed.Code,

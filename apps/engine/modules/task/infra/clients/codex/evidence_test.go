@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // The item shapes are fixtures after what CLI 0.177.4 stored for a scripted

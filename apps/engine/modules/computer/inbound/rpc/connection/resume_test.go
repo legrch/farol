@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -40,7 +40,7 @@ func TestAKindTellsItsOwner(t *testing.T) {
 
 func TestARunAnswersItsCodeAndOutcome(t *testing.T) {
 	body := `{"kind":"launch","launch":{` + launched + `}}`
-	owner := &recorder{outcome: connectiondomain.Outcome{Status: connectioncap.Unknown, Code: "CODE"}, run: "unknown"}
+	owner := &recorder{outcome: connection.Outcome{Status: connectioncap.Unknown, Code: "CODE"}, run: "unknown"}
 	answers(t, call(t, served(t, owner), resume, "operation", body), `{"status":"unknown","code":"CODE","outcome":"unknown"}`)
 }
 

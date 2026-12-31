@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/peers/admission"
 )
 
@@ -44,7 +44,7 @@ func (o *owner) Account(clock peer.IntentClock) (peer.IntentAccount, error) {
 // Promote stages this exact admission and handle; authorize guards every Send,
 // including those that bypass the registry. It waits out another Chat write and
 // refuses when Chat stays busy.
-func (o *owner) Promote(ctx context.Context, in intentdomain.Promotion, authorize func(context.Context, peer.IntentSend) error) (peer.IntentTurn, error) {
+func (o *owner) Promote(ctx context.Context, in intent.Promotion, authorize func(context.Context, peer.IntentSend) error) (peer.IntentTurn, error) {
 	input := conversation.Input{
 		Binding: o.binding, Prompt: in.Prompt, Selection: selection(in.Selection), Resolution: resolution(in.Resolution),
 		Required: conversation.RequiredControls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector},
@@ -63,7 +63,7 @@ func (o *owner) Promote(ctx context.Context, in intentdomain.Promotion, authoriz
 	})
 	if busy(err) {
 		// Busy precedes any capture, so the preview is as it was.
-		return nil, intentdomain.Refusal(conversation.BusyCode)
+		return nil, intent.Refusal(conversation.BusyCode)
 	}
 	if err != nil || h == nil {
 		return nil, err
@@ -77,7 +77,7 @@ func (o *owner) Promote(ctx context.Context, in intentdomain.Promotion, authoriz
 func (o *owner) Withdraw(ctx context.Context) error {
 	err := o.chat.facade.WithdrawReadIntent(ctx, o.actual)
 	if busy(err) {
-		return intentdomain.Refusal(conversation.BusyCode)
+		return intent.Refusal(conversation.BusyCode)
 	}
 	return err
 }
@@ -144,9 +144,9 @@ func (t *turn) Confirm(ctx context.Context, check func() bool) error {
 }
 
 // Retain registers the handle with the check that precedes every Send.
-func (t *turn) Retain(ctx context.Context, id string, beforeSend func(context.Context) error) (intentdomain.Handle, error) {
+func (t *turn) Retain(ctx context.Context, id string, beforeSend func(context.Context) error) (intent.Handle, error) {
 	if err := t.owner.chat.retain(ctx, id, t.owner.binding, t.live, beforeSend); err != nil {
-		return intentdomain.Handle{}, err
+		return intent.Handle{}, err
 	}
-	return intentdomain.Handle{ID: id, Binding: portBinding(t.owner.binding)}, nil
+	return intent.Handle{ID: id, Binding: portBinding(t.owner.binding)}, nil
 }

@@ -3,11 +3,11 @@ package history
 import (
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 )
 
 func TestBindingKeepsEveryFieldAndRendersCountersAsDecimals(t *testing.T) {
-	s := &transcript{page: &app.ListResult{Offset: 32, Total: 40, Entries: []app.Entry{
+	s := &transcript{page: &history.ListResult{Offset: 32, Total: 40, Entries: []history.Entry{
 		{Binding: bindingFixture("one"), ResultID: "result-one", ProviderConversationID: "conversation-one"},
 		{Binding: bindingFixture("two"), ResultID: "result-two", ProviderConversationID: "conversation-two"},
 	}}}

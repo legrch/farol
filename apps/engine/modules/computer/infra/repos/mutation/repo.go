@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 const maxRecordBytes = 64 * 1024
@@ -91,7 +91,7 @@ func (r *Repository) readable(ctx context.Context) error {
 	}
 	return nil
 }
-func (r *Repository) load(key string, id domain.Identity) (*domain.State, []byte, error) {
+func (r *Repository) load(key string, id mutation.Identity) (*mutation.State, []byte, error) {
 	raw, err := r.disk.read(key)
 	if err != nil {
 		return nil, nil, unavailable()
@@ -112,13 +112,13 @@ func (r *Repository) load(key string, id domain.Identity) (*domain.State, []byte
 // Admit serializes comparison and publication under this one storage owner.
 // Existing (including Prepared) is observation only. Changed payload/workspace
 // is returned as Existing, letting the owning app classify its exact conflict.
-func (r *Repository) Admit(ctx context.Context, state *domain.State) (repo.MutationAdmission, error) {
+func (r *Repository) Admit(ctx context.Context, state *mutation.State) (repo.MutationAdmission, error) {
 	var out repo.MutationAdmission
 	raw, err := encode(state)
 	if err != nil {
 		return out, err
 	}
-	if state.Phase() != domain.Prepared {
+	if state.Phase() != mutation.Prepared {
 		return out, failure("WORKSPACE_MUTATION_ADMISSION_NOT_PREPARED")
 	}
 	id := state.Binding().Identity
@@ -173,7 +173,7 @@ func (r *Repository) Admit(ctx context.Context, state *domain.State) (repo.Mutat
 
 // Load neither admits, writes, syncs, creates directories nor removes staging.
 // A fenced writer cannot label visible but unconfirmed publication "durable".
-func (r *Repository) Load(ctx context.Context, id domain.Identity) (*domain.State, error) {
+func (r *Repository) Load(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
 	key, err := recordKey(id)
 	if err != nil {
 		return nil, err
@@ -198,7 +198,7 @@ func (r *Repository) Load(ctx context.Context, id domain.Identity) (*domain.Stat
 
 // Save preserves the TS store's exact no-op and prepared-to-terminal rule.
 // One failed publication attempt fences the whole writer; no Save is retried.
-func (r *Repository) Save(ctx context.Context, state *domain.State) error {
+func (r *Repository) Save(ctx context.Context, state *mutation.State) error {
 	state, err := durable(state)
 	if err != nil {
 		return err

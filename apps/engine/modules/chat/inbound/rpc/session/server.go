@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,9 +16,9 @@ import (
 
 // Owner is the consumer-owned view of the one fresh session.
 type Owner interface {
-	Status(context.Context, app.StatusQuery) (*app.StatusResult, error)
-	Close(context.Context, app.CloseCommand) (*app.CloseResult, error)
-	Admitted(context.Context, app.AdmittedQuery) (*app.AdmittedResult, error)
+	Status(context.Context, session.StatusQuery) (*session.StatusResult, error)
+	Close(context.Context, session.CloseCommand) (*session.CloseResult, error)
+	Admitted(context.Context, session.AdmittedQuery) (*session.AdmittedResult, error)
 }
 
 // Server holds the one fresh session.
@@ -48,7 +48,7 @@ func Methods(opened map[string]rpc.Method, owner Owner) map[string]envelope.Meth
 // before and after its handler. closed reports the lifetime of the backend.
 func Admitted(owner Owner, closed func() bool) func() bool {
 	return func() bool {
-		out, err := owner.Admitted(context.Background(), app.AdmittedQuery{Closed: closed()})
+		out, err := owner.Admitted(context.Background(), session.AdmittedQuery{Closed: closed()})
 		return err == nil && out.Admitted
 	}
 }

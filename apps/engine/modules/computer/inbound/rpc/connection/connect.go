@@ -3,8 +3,8 @@ package connection
 import (
 	"context"
 
-	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,7 +16,7 @@ var connecting = invocation.Call[wire.ComputerConnectorConnect, *computerv1.Conn
 
 // Connect saves the tunnel and its key and starts the connector.
 func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (*computerv1.ConnectorConnected, error) {
-	command := connectioncap.ConnectCommand{TunnelID: in.GetTunnelId(), Revision: in.GetRevision(), ComputerID: in.GetComputerId(), AfterStops: in.AfterStops, Fixture: in.GetFixture()}
+	command := connection.ConnectCommand{TunnelID: in.GetTunnelId(), Revision: in.GetRevision(), ComputerID: in.GetComputerId(), AfterStops: in.AfterStops, Fixture: in.GetFixture()}
 	if in.Key != nil {
 		// The message would print the key, so it gives it up.
 		key := connector.NewSecret(*in.Key)

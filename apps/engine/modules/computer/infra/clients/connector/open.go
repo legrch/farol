@@ -13,7 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/ipc"
@@ -70,7 +70,7 @@ var (
 
 // Open connects, greets the listener with the endpoint's token and makes the
 // handshake. It sends each message once and keeps no token.
-func (e Entry) Open(ctx context.Context, endpoint domain.Endpoint) (client.Member, error) {
+func (e Entry) Open(ctx context.Context, endpoint connector.Endpoint) (client.Member, error) {
 	binding := BindingToWire(endpoint.Binding)
 	offered, err := json.Marshal(wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: endpoint.SocketPath, Token: endpoint.Token})
 	if err != nil || wire.Validate("ComputerConnectorEndpoint", offered) != nil ||

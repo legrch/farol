@@ -10,7 +10,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -20,8 +20,8 @@ import (
 
 // Owner is the owner of the tunnel as the desktop reaches it.
 type Owner interface {
-	Probe(context.Context, service.ProbeCommand) (*service.ProbeResult, error)
-	Observe(context.Context, service.ObserveQuery) (*service.ObserveResult, error)
+	Probe(context.Context, tunnelsvc.ProbeCommand) (*tunnelsvc.ProbeResult, error)
+	Observe(context.Context, tunnelsvc.ObserveQuery) (*tunnelsvc.ObserveResult, error)
 }
 
 // Checker is the judged health check of the tunnel's owner.
@@ -29,7 +29,7 @@ type Checker interface {
 	Check(context.Context, string) (*tunnel.Check, error)
 }
 
-var _ Owner = (*service.Service)(nil)
+var _ Owner = (*tunnelsvc.Service)(nil)
 
 // Server holds the desktop's use cases of the tunnel and the check of its owner.
 type Server struct {

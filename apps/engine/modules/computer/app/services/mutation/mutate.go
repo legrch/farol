@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // MutateCommand runs one connector mutation. Requests cannot inject a slot,
@@ -19,7 +19,7 @@ type MutateCommand struct {
 }
 
 // MutateResult is the attempt's retained result.
-type MutateResult struct{ Response *state.ConnectorOutcome }
+type MutateResult struct{ Response *mutation.ConnectorOutcome }
 
 // Mutate joins the current connector, its execution route, the shared
 // operation ledger and the mutation engine for ONE attempt. The ledger
@@ -29,12 +29,12 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	c := on.c
 	engines, ready := c.ready()
 	if !ready || on.slot == nil || !on.slot.Ready() || ctx == nil || ctx.Err() != nil || !c.d.Valid(cmd.OperationID) || !c.d.Valid(cmd.CallID) {
-		return nil, state.InvalidRequest()
+		return nil, mutation.InvalidRequest()
 	}
 	request := cmd.Request
 	edit, err := folder.NewEdit(request.WorkspaceID, request.Operation)
 	if err != nil {
-		return nil, &state.Boundary{Err: err}
+		return nil, &mutation.Boundary{Err: err}
 	}
 	// Without a digester nothing can measure the request, nor run it.
 	var digester client.MutationDigester
@@ -42,19 +42,19 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		digester = c.d.Digester()
 	}
 	if digester == nil {
-		return nil, state.InvalidRequest()
+		return nil, mutation.InvalidRequest()
 	}
 	size, err := digester.RequestSize(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
 	if err != nil || size > 512*1024 {
-		return nil, state.InvalidRequest()
+		return nil, mutation.InvalidRequest()
 	}
 	generation, err := strconv.ParseUint(on.slot.Publication().Generation, 10, 64)
-	if err != nil || generation > state.MaxSafeInteger {
-		return nil, state.InvalidRequest()
+	if err != nil || generation > mutation.MaxSafeInteger {
+		return nil, mutation.InvalidRequest()
 	}
 	callGeneration, err := strconv.ParseUint(on.slot.Execution().Generation, 10, 64)
-	if err != nil || callGeneration > state.MaxSafeInteger {
-		return nil, state.InvalidRequest()
+	if err != nil || callGeneration > mutation.MaxSafeInteger {
+		return nil, mutation.InvalidRequest()
 	}
 	operation, id := cmd.OperationID, c.d.Identity()
 	attempt, err := c.d.Writes.Begin(ctx, capability.WriteAttempt{OperationID: operation, Workspace: edit.Workspace(), Path: edit.Path(), Generation: generation})
@@ -67,8 +67,8 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, err
 	}
 	b, h := lease.Binding(), on.slot.Host()
-	selected := state.Selection{Owner: state.Owner{OperationID: operation, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID},
-		ComputerGeneration: generation, Origin: state.ConnectorOrigin{BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
+	selected := mutation.Selection{Owner: mutation.Owner{OperationID: operation, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID},
+		ComputerGeneration: generation, Origin: mutation.ConnectorOrigin{BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
 			SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: cmd.CallID, Generation: callGeneration, Operation: edit.Kind()}}
 	engine, err := engines.Attempt(selected, lease)
 	if err != nil {
@@ -79,15 +79,15 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		// No mutation intent, journal write or native execution has been
 		// entered. Keep the one-shot refusal without blocking ordinary clean
 		// retirement.
-		err = &state.Boundary{Err: err}
+		err = &mutation.Boundary{Err: err}
 		attempt.Finish(nil, err, true)
 		return nil, err
 	}
 	out, err := engine.Execute(ctx, edit)
 	if err == nil && out == nil {
-		err = &state.Boundary{}
+		err = &mutation.Boundary{}
 	} else if err != nil {
-		err = &state.Boundary{Err: err}
+		err = &mutation.Boundary{Err: err}
 	}
 	attempt.Finish(engine, err, settled(out, err))
 	if err != nil {
@@ -99,7 +99,7 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 // ConnectorCommand is one requested edit of a workspace.
 type ConnectorCommand struct {
 	WorkspaceID string
-	Operation   state.Operation
+	Operation   mutation.Operation
 }
 
 // Unsettled is an error after the engine was entered: it may have admitted or

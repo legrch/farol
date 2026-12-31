@@ -3,7 +3,7 @@ package read
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -21,7 +21,7 @@ func (s *Server) Approve(ctx context.Context, in *chatv1.ReadApprove) (*chatv1.R
 		return nil, err
 	}
 	seen := in.GetObservation()
-	_, err = s.reads.Approve(ctx, service.ApproveCommand{OperationID: operation, ID: in.GetOperationId(), PrincipalKey: in.GetConfirmedPrincipalKey(),
+	_, err = s.reads.Approve(ctx, read.ApproveCommand{OperationID: operation, ID: in.GetOperationId(), PrincipalKey: in.GetConfirmedPrincipalKey(),
 		Seen: approval.AccountObservation{State: seen.GetState(), Source: seen.GetSource(), PrincipalKey: seen.GetPrincipalKey(),
 			ObservedAtMillis: seen.GetObservedAtMillis(), ExpiresAtMillis: seen.GetExpiresAtMillis()}})
 	if err != nil {

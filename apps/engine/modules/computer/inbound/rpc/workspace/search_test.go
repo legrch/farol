@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
@@ -151,7 +151,7 @@ func (w *searchNativeFixture) Search(_ context.Context, in client.SearchRequest)
 	}
 	return &w.result, nil
 }
-func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *accessrepo.Repository, wire.ComputerSearchRequest, *int) {
+func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access.Repository, wire.ComputerSearchRequest, *int) {
 	t.Helper()
 	now := time.UnixMilli(1791000000000)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/fixture", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Search}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -163,11 +163,11 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := accessrepo.New()
+	store := access.New()
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
 	native := &searchNativeFixture{result: client.SearchResponse{Matches: []client.SearchMatch{{Path: "日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\tmatch", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
-	issuer, err := executionsvc.New(store, searchCurrentFixture{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval})
+	issuer, err := execution.New(store, searchCurrentFixture{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, connector.ExecutionCeiling{Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 		if err != nil {
 			var f *authority.Failure
 			if errors.As(err, &f) {
-				return nil, &workspacedomain.Failure{Code: f.Code, Source: f.Source, Retry: "never"}
+				return nil, &workspace.Failure{Code: f.Code, Source: f.Source, Retry: "never"}
 			}
 			return nil, err
 		}

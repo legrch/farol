@@ -10,8 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -23,7 +22,7 @@ import (
 // be retried or replaced by a new incarnation.
 func (s *Capability) Retire(ctx context.Context) (repo.CleanRetirement, error) {
 	if s == nil || ctx == nil {
-		return nil, domainlifecycle.Invalid
+		return nil, lifecycle.Invalid
 	}
 	if err := s.settleNeverStarted(ctx); err != nil {
 		return nil, err
@@ -36,21 +35,21 @@ func (s *Capability) Retire(ctx context.Context) (repo.CleanRetirement, error) {
 	if s.revision >= math.MaxUint64-1 || s.fence >= math.MaxUint64-1 {
 		s.unknown = true
 		s.deps.Gate.Unlock()
-		return nil, domainlifecycle.Unsettled
+		return nil, lifecycle.Unsettled
 	}
 	if s.root.Device == 0 || s.root.Inode == 0 {
 		s.deps.Gate.Unlock()
-		return nil, domainlifecycle.Unavailable
+		return nil, lifecycle.Unavailable
 	}
 	turns, err := s.retirementTurns()
 	if err != nil {
 		s.deps.Gate.Unlock()
 		return nil, err
 	}
-	write := domainjournal.RetirementWrite{Scope: s.scope, Root: s.root, PreviousRevision: s.revision, Revision: s.revision + 1, Turns: turns}
+	write := journal.RetirementWrite{Scope: s.scope, Root: s.root, PreviousRevision: s.revision, Revision: s.revision + 1, Turns: turns}
 	retained := make([]retirementResult, 0, len(turns))
 	for _, item := range turns {
-		if item.ResultPublication != (domainjournal.ResultPublication{}) {
+		if item.ResultPublication != (journal.ResultPublication{}) {
 			h := s.handles[item.Binding.OperationID]
 			retained = append(retained, retirementResult{receipt: *h.retained, text: h.output.Text()})
 		}
@@ -67,7 +66,7 @@ func (s *Capability) Retire(ctx context.Context) (repo.CleanRetirement, error) {
 		s.deps.Gate.Lock()
 		s.unknown = true
 		s.deps.Gate.Unlock()
-		return nil, domainlifecycle.Unsettled
+		return nil, lifecycle.Unsettled
 	}
 	s.deps.Gate.Lock()
 	current := ctx.Err() == nil && !s.unknown && s.retiring && s.pending == nil && s.fence == fence && s.revision == write.PreviousRevision
@@ -76,23 +75,23 @@ func (s *Capability) Retire(ctx context.Context) (repo.CleanRetirement, error) {
 	}
 	s.deps.Gate.Unlock()
 	if !current {
-		return nil, domainlifecycle.Unsettled
+		return nil, lifecycle.Unsettled
 	}
 
 	// The journal receives its own copy; a port cannot mutate the owner's proof.
-	receipt, err := s.deps.Journal.Retire(ctx, domainjournal.CopyRetirement(write))
+	receipt, err := s.deps.Journal.Retire(ctx, journal.CopyRetirement(write))
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
-	if ctx.Err() != nil || s.unknown || !s.retiring || s.pending != nil || s.fence != fence || s.revision != write.PreviousRevision || err != nil || receipt == nil || !domainjournal.SameRetirement(receipt.Write, write) || receipt.PublicationDigest == ([32]byte{}) {
+	if ctx.Err() != nil || s.unknown || !s.retiring || s.pending != nil || s.fence != fence || s.revision != write.PreviousRevision || err != nil || receipt == nil || !journal.SameRetirement(receipt.Write, write) || receipt.PublicationDigest == ([32]byte{}) {
 		s.unknown = true
-		return nil, domainlifecycle.Unsettled
+		return nil, lifecycle.Unsettled
 	}
 	if write.Revision == math.MaxUint64 || fence == math.MaxUint64 {
 		s.unknown = true
-		return nil, domainlifecycle.Unsettled
+		return nil, lifecycle.Unsettled
 	}
 	known := *receipt
-	known.Write = domainjournal.CopyRetirement(write)
+	known.Write = journal.CopyRetirement(write)
 	s.revision, s.retiring = write.Revision, false
 	s.retired = &retirementProof{owner: s, receipt: known}
 	return s.retired, nil
@@ -118,7 +117,7 @@ func (s *Capability) settleNeverStarted(ctx context.Context) error {
 		if err != nil {
 			break
 		}
-		if h.conversation == nil || h.unqueued == domainlifecycle.Busy {
+		if h.conversation == nil || h.unqueued == lifecycle.Busy {
 			continue
 		}
 		var view turn.Snapshot
@@ -166,42 +165,42 @@ func (s *Capability) verifyRetirementResults(ctx context.Context, retained []ret
 	for _, item := range retained {
 		expected := item.receipt
 		if !expected.Publication.Valid() || expected.Publication.Root != s.root {
-			return domainlifecycle.Mismatch
+			return lifecycle.Mismatch
 		}
 		read, err := s.deps.Results.Read(ctx, repo.ResultRead{Binding: expected.Binding, Result: expected.Result, Publication: expected.Publication})
 		if err != nil || ctx.Err() != nil || read == nil || read.Binding != expected.Binding || read.Result != expected.Result || read.Conversation != expected.Conversation || len(read.Payload) != expected.Bytes || !read.Conversation.Valid(read.Result, read.Payload) {
-			return domainlifecycle.Unsettled
+			return lifecycle.Unsettled
 		}
 		if expected.Conversation != (conversation.Retained{}) && string(read.Payload) != item.text {
-			return domainlifecycle.Mismatch
+			return lifecycle.Mismatch
 		}
 	}
 	return nil
 }
 
-func (s *Capability) retirementTurns() ([]domainjournal.RetirementTurn, error) {
+func (s *Capability) retirementTurns() ([]journal.RetirementTurn, error) {
 	ids := make([]string, 0, len(s.handles))
 	for id := range s.handles {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	out := make([]domainjournal.RetirementTurn, 0, len(ids))
+	out := make([]journal.RetirementTurn, 0, len(ids))
 	for _, id := range ids {
 		h := s.handles[id]
 		if h.observing {
-			return nil, domainlifecycle.Busy
+			return nil, lifecycle.Busy
 		}
 		view, err := s.queue.Snapshot(h.fixed.Identity())
-		item := domainjournal.RetirementTurn{Binding: h.fixed, Snapshot: view, AcknowledgedRevision: h.ackRevision, SettledRevision: h.settledRevision, ReleasedRevision: h.releasedRevision, Quiescence: h.quiescence}
+		item := journal.RetirementTurn{Binding: h.fixed, Snapshot: view, AcknowledgedRevision: h.ackRevision, SettledRevision: h.settledRevision, ReleasedRevision: h.releasedRevision, Quiescence: h.quiescence}
 		if err != nil || !h.closed || !item.Settled() {
-			return nil, domainlifecycle.Unsettled
+			return nil, lifecycle.Unsettled
 		}
 		if h.retained != nil {
 			item.ResultPublication = h.retained.Publication
-			if item.ResultPublication != (domainjournal.ResultPublication{}) && view.Result.Outcome == turn.Completed {
+			if item.ResultPublication != (journal.ResultPublication{}) && view.Result.Outcome == turn.Completed {
 				metadata := h.retained.Conversation
 				if h.conversation == nil || !metadata.Complete || metadata.ProviderConversationID != view.Binding.Document.ConversationID {
-					return nil, domainlifecycle.Unsettled
+					return nil, lifecycle.Unsettled
 				}
 			}
 		}

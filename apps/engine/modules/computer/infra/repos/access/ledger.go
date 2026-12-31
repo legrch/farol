@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
@@ -22,14 +22,14 @@ const stopWitnessPayload = "P\n"
 const stopLedgerMaxBytes = 128 * 1024
 
 type stopDocument struct {
-	Schema     int              `json:"schema"`
-	ProfileID  string           `json:"profileId"`
-	OwnerID    string           `json:"ownerId"`
-	ComputerID string           `json:"computerId"`
-	Entries    []stop.StopEntry `json:"entries"`
+	Schema     int                 `json:"schema"`
+	ProfileID  string              `json:"profileId"`
+	OwnerID    string              `json:"ownerId"`
+	ComputerID string              `json:"computerId"`
+	Entries    []journal.StopEntry `json:"entries"`
 }
 
-func encodeStopLedger(b Binding, value stop.StopLedger) ([]byte, error) {
+func encodeStopLedger(b Binding, value journal.StopLedger) ([]byte, error) {
 	if !value.Valid() {
 		return nil, unavailable()
 	}
@@ -47,7 +47,7 @@ func encodeStopLedger(b Binding, value stop.StopLedger) ([]byte, error) {
 // and refusal metadata. This is sizing only, never a receipt or valid history.
 // Fixed request fields retain their actual JSON escaping; future identifiers,
 // digests and decimal counters have the closed syntax/limits in StopEntry.Valid.
-func stopCompletionCapacity(raw []byte, entry stop.StopEntry) bool {
+func stopCompletionCapacity(raw []byte, entry journal.StopEntry) bool {
 	admission, err := json.Marshal(entry)
 	if err != nil {
 		return false
@@ -56,20 +56,20 @@ func stopCompletionCapacity(raw []byte, entry stop.StopEntry) bool {
 	decimal := strings.Repeat("9", 20)
 	digest := strings.Repeat("a", 64)
 	uuid := "11111111-1111-4111-8111-111111111111"
-	entry.Phase = stop.StopComplete
-	entry.Closure = &stop.StopClosure{EffectID: r.StopEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, LifecycleID: uuid, StopRevision: decimal, PreparationRevision: decimal, ClosureOperationID: uuid, ClosureDigest: digest}
-	entry.SettingsIntent = &stop.StopSettingsPlan{EffectID: r.SettingsEffectID, ExpectedRevision: r.ExpectedRevision, ExpectedDigest: r.SettingsDigest, NextRevision: decimal, NextDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest}
-	entry.SettingsAck = &stop.StopSettingsReceipt{EffectID: r.SettingsEffectID, Revision: decimal, DocumentDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest}
-	entry.CleanupAck = &stop.StopCleanupReceipt{EffectID: r.CleanupEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, Digest: digest}
+	entry.Phase = journal.StopComplete
+	entry.Closure = &journal.StopClosure{EffectID: r.StopEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, LifecycleID: uuid, StopRevision: decimal, PreparationRevision: decimal, ClosureOperationID: uuid, ClosureDigest: digest}
+	entry.SettingsIntent = &journal.StopSettingsPlan{EffectID: r.SettingsEffectID, ExpectedRevision: r.ExpectedRevision, ExpectedDigest: r.SettingsDigest, NextRevision: decimal, NextDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest}
+	entry.SettingsAck = &journal.StopSettingsReceipt{EffectID: r.SettingsEffectID, Revision: decimal, DocumentDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest}
+	entry.CleanupAck = &journal.StopCleanupReceipt{EffectID: r.CleanupEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, Digest: digest}
 	entry.Refusal = "cancelled_before_dispatch"
-	entry.UnresolvedAt = stop.StopAdmissionIntent
+	entry.UnresolvedAt = journal.StopAdmissionIntent
 	entry.Uncertainty = "settings_unconfirmed"
 	maximum, err := json.Marshal(entry)
 	return err == nil && len(raw)-len(admission)+len(maximum) <= stopLedgerMaxBytes
 }
 
-func decodeStopLedger(b Binding, raw []byte) (stop.StopLedger, error) {
-	empty := stop.StopLedger{}
+func decodeStopLedger(b Binding, raw []byte) (journal.StopLedger, error) {
+	empty := journal.StopLedger{}
 	if len(raw) == 0 || len(raw) > stopLedgerMaxBytes {
 		return empty, unavailable()
 	}
@@ -81,7 +81,7 @@ func decodeStopLedger(b Binding, raw []byte) (stop.StopLedger, error) {
 		doc.ComputerID != b.ComputerID {
 		return empty, unavailable()
 	}
-	value := stop.StopLedger{Entries: doc.Entries}
+	value := journal.StopLedger{Entries: doc.Entries}
 	// Byte-for-byte canonical equality rejects duplicated keys, excess data,
 	// alternate encodings, and keys absent from the closed current schema.
 	expected, err := encodeStopLedger(b, value)

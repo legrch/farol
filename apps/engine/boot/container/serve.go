@@ -5,13 +5,13 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
-	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
-	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/envelope"
@@ -22,11 +22,11 @@ import (
 // NewNativeRuntime composes the native application of one checked launch over
 // its qualified profile, under the build that runs it, over the tunnel of this
 // process. A failed composition closes everything it built.
-func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation, buildID string, conduit *tunnelcap.Capability, desktop *tunnelsvc.Service) (*container, error) {
+func NewNativeRuntime(ctx context.Context, launch computerlaunch.Launch[*tasklaunch.Read, *shell.Config], generation, buildID string, conduit *tunnelcap.Capability, desktop *tunnel.Service) (*container, error) {
 	if err := launch.Check(ctx, generation, envelope.ValidID); err != nil {
 		return nil, err
 	}
-	if err := recoverynative.RefusePending(launch.Profile); err != nil {
+	if err := recovery.RefusePending(launch.Profile); err != nil {
 		return nil, err
 	}
 	qualified, err := profile.Qualify(launch.Profile)
@@ -44,7 +44,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaun
 // resource, verifies, wires, starts work or connects two parts; what a step
 // opened is in owners before the next step that can fail. The areas exist only
 // while this runs.
-func (r *container) start(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) error {
+func (r *container) start(ctx context.Context, launch computerlaunch.Launch[*tasklaunch.Read, *shell.Config], generation string) error {
 	// wire: the owners of the launch root that the connector and the context
 	// owner share.
 	err := launch.State(r.openLaunchRoot)
@@ -72,7 +72,7 @@ func (r *container) start(ctx context.Context, launch launchcommand.Launch[*task
 			return err
 		}
 		// open: the Access Store.
-		r.computer().store, err = accessrepo.OpenMode(ctx, launch.StoreMode, stores.computer.Path, stores.binding(), accessrepo.Clock{})
+		r.computer().store, err = access.OpenMode(ctx, launch.StoreMode, stores.computer.Path, stores.binding(), access.Clock{})
 		if err != nil {
 			return err
 		}
@@ -184,6 +184,6 @@ func (r *container) begin(ctx context.Context, initial, drained bool, start func
 	if err != nil {
 		return err
 	}
-	before := lifecyclecap.Predecessor{Root: computer.Path, Await: accessrepo.Await, HeldBy: descriptor.HeldBy}
+	before := lifecycle.Predecessor{Root: computer.Path, Await: access.Await, HeldBy: descriptor.HeldBy}
 	return r.launch.lifetime.Relaunch(ctx, before, initial, drained, start, r.settleStop)
 }

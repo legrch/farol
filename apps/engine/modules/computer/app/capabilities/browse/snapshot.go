@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
 )
 
 // The bound of the bytes on the wire the desktop reads through.
@@ -50,12 +50,12 @@ func (c *Capability) Snapshot(ctx context.Context, scope capability.FolderScope)
 // raw-byte digest; response validation is not independent native proof.
 func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string) (*content, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
-		return nil, browsing.Unavailable()
+		return nil, browse.Unavailable()
 	}
 	if err := active(ctx, s.clock.Now()); err != nil {
 		return nil, err
 	}
-	if !authority.OwnerIdentifier(workspaceID, 120) || !browsing.Relative(relativePath) || relativePath == "." {
+	if !authority.OwnerIdentifier(workspaceID, 120) || !browse.Relative(relativePath) || relativePath == "." {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
@@ -71,7 +71,7 @@ func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string
 		if !found {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 		}
-		target = browsing.Join(w.Root, relativePath)
+		target = browse.Join(w.Root, relativePath)
 		if err := authority.AuthorizeOwnerRead(a, workspaceID, target, now); err != nil {
 			return err
 		}

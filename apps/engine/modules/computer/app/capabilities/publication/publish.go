@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 var _ capability.DocumentPublication = (*Capability)(nil)
@@ -24,7 +24,7 @@ var _ capability.DocumentPublication = (*Capability)(nil)
 // only when its outcome is unknown; an unconfirmed Store state or a receipt
 // digest failure poisons it. A known effect that crossed a withdrawal leaves
 // the root unknown and installs nothing.
-func (s *Capability) Publish(ctx context.Context, operation string, prepare func(context.Context) (*rules.Prepared, error)) (wire.Publication, error) {
+func (s *Capability) Publish(ctx context.Context, operation string, prepare func(context.Context) (*publication.Prepared, error)) (wire.Publication, error) {
 	s.effects.Lock()
 	defer s.effects.Unlock()
 	if s.retiring || ctx == nil || ctx.Err() != nil || prepare == nil {
@@ -80,7 +80,7 @@ func (s *Capability) Publish(ctx context.Context, operation string, prepare func
 	}
 	identity := wire.Publication{Fence: in.Fence, StoreRevision: strconv.FormatUint(status.Revision, 10), SettingsRevision: in.SettingsRevision,
 		Generation: strconv.FormatUint(approval.Generation, 10), ApprovalDigest: digest, PublishOperationID: operation}
-	known := &rules.Known{Publication: identity, Approval: approval.Clone(), Task: in.Task, Renewable: in.Renewable}
+	known := &publication.Known{Publication: identity, Approval: approval.Clone(), Task: in.Task, Renewable: in.Renewable}
 	if err := s.commit(fence, false, func() { s.known = known; s.published(fence) }); err != nil {
 		return wire.Publication{}, s.publicationUnknown()
 	}

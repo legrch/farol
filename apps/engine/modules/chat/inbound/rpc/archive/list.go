@@ -3,7 +3,7 @@ package archive
 import (
 	"context"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -11,11 +11,11 @@ import (
 
 var listing = invocation.Call[wire.ChatArchiveListRequest, *chatv1.ArchivePage]{
 	Response: "ChatArchivePage",
-	Ended:    func(*wire.ChatArchiveListRequest) error { return app.Unavailable },
+	Ended:    func(*wire.ChatArchiveListRequest) error { return archive.Unavailable },
 }
 
 func (s *Server) List(ctx context.Context, in *chatv1.ArchiveListRequest) (*chatv1.ArchivePage, error) {
-	page, err := s.archive.List(ctx, app.ListQuery{After: in.GetAfter()})
+	page, err := s.archive.List(ctx, archive.ListQuery{After: in.GetAfter()})
 	if err != nil {
 		return nil, err
 	}

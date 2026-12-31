@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // lookPeriod is how often a waiting Watch looks at the owners' memory: a
@@ -21,13 +21,13 @@ type WatchResult struct {
 	Sequence uint64
 	connector.Process
 	OwnerStops     uint64
-	Step           connectiondomain.Step
+	Step           connection.Step
 	Outcome        Status
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
 	Restoring      bool
 	Earlier        connector.EarlierClient
-	Reports        []connectiondomain.Reported
+	Reports        []connection.Reported
 }
 
 // Watch answers the shown state as soon as it is later than after,
@@ -60,7 +60,7 @@ type look struct {
 	Restoring      bool
 	Earlier        connector.EarlierClient
 	stops          uint64
-	step           connectiondomain.Step
+	step           connection.Step
 	outcome        Status
 	reported       uint64
 }

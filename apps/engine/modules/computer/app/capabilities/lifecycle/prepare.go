@@ -4,30 +4,30 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // Prepare admits the members of one new launch contract and revokes every other
 // one. One asked under an older revision is refused. A Stop that arrives while
 // it runs wins: admission stays closed and this contract is never admitted.
 func (s *Capability) Prepare(ctx context.Context, digest string, seen connector.StartRevision) error {
-	if !domain.Digest(digest) {
-		return domain.ErrDigest
+	if !lifecycle.Digest(digest) {
+		return lifecycle.ErrDigest
 	}
-	err := error(domain.ErrStopped)
+	err := error(lifecycle.ErrStopped)
 	if seen.Lifetime == s.id {
-		s.with(func(state *domain.State) { err = state.Prepare(seen.Stop) })
+		s.with(func(state *lifecycle.State) { err = state.Prepare(seen.Stop) })
 	}
 	if err != nil {
 		return err
 	}
 	superseded := func() (stopped bool) {
-		s.with(func(state *domain.State) { stopped = state.Superseded(seen.Stop) })
+		s.with(func(state *lifecycle.State) { stopped = state.Superseded(seen.Stop) })
 		return stopped
 	}
 	lock, err := s.files.Lock(ctx, true, patience)
 	if err != nil {
-		return domain.Refused(err)
+		return lifecycle.Refused(err)
 	}
 	wrote := false
 	if err = s.prepare(digest, superseded, &wrote); err != nil {
@@ -44,7 +44,7 @@ func (s *Capability) Prepare(ctx context.Context, digest string, seen connector.
 // One overtaken while it wrote takes back what it published.
 func (s *Capability) prepare(digest string, superseded func() bool, wrote *bool) error {
 	if superseded() {
-		return domain.ErrStopped
+		return lifecycle.ErrStopped
 	}
 	for _, step := range []func() error{s.settled, s.inactive, s.clean} {
 		if err := step(); err != nil {
@@ -52,7 +52,7 @@ func (s *Capability) prepare(digest string, superseded func() bool, wrote *bool)
 		}
 	}
 	if superseded() {
-		return domain.ErrStopped
+		return lifecycle.ErrStopped
 	}
 	err := s.publish(digest, wrote)
 	if !superseded() {
@@ -60,7 +60,7 @@ func (s *Capability) prepare(digest string, superseded func() bool, wrote *bool)
 	}
 	// Still alone: close admission and revoke, including what was just
 	// published.
-	created, failed := s.files.Mark(domain.Stopping)
+	created, failed := s.files.Mark(lifecycle.Stopping)
 	*wrote = *wrote || created
 	if failed == nil {
 		failed = s.revoke(wrote)
@@ -68,27 +68,27 @@ func (s *Capability) prepare(digest string, superseded func() bool, wrote *bool)
 	if failed != nil {
 		return failed
 	}
-	return domain.ErrStopped
+	return lifecycle.ErrStopped
 }
 
 func (s *Capability) publish(digest string, wrote *bool) error {
-	s.with((*domain.State).Publish)
+	s.with((*lifecycle.State).Publish)
 	if err := s.revoke(wrote); err != nil {
 		return err
 	}
-	created, err := s.files.Mark(domain.Prepared(digest))
+	created, err := s.files.Mark(lifecycle.Prepared(digest))
 	*wrote = *wrote || created
 	if err != nil {
 		return err
 	}
-	revoked, err := s.files.Marker(domain.Revoked(digest))
+	revoked, err := s.files.Marker(lifecycle.Revoked(digest))
 	if err != nil {
 		return err
 	}
 	if revoked {
-		return domain.ErrReused
+		return lifecycle.ErrReused
 	}
-	stopping, err := s.files.Marker(domain.Stopping)
+	stopping, err := s.files.Marker(lifecycle.Stopping)
 	if err != nil {
 		return err
 	}

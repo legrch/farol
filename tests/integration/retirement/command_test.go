@@ -24,15 +24,15 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	handoffowner "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
+	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
-	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	inspectioncli "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
-	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
+	recoveryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
@@ -129,7 +129,7 @@ func runTerminalHost(t *testing.T, launch role.Launch, observation wire.CoreTerm
 		close(answered)
 	}
 	dependencies := container.ChatInspection(boot.BuildID)
-	dependencies.Confirmation = func() (inspectioncommand.Confirmation, error) {
+	dependencies.Confirmation = func() (inspectioncli.Confirmation, error) {
 		var ends [2]int
 		if err := syscall.Pipe(ends[:]); err != nil {
 			return nil, err
@@ -159,7 +159,7 @@ func runTerminalHost(t *testing.T, launch role.Launch, observation wire.CoreTerm
 	}
 	before := role.Descriptors()
 	started := time.Now()
-	code := inspectioncommand.NewTerminal(dependencies).Run(terminalCommandArgs(launch)[1:], io.NopCloser(bytes.NewReader(raw)), sink, &diagnostics)
+	code := inspectioncli.NewTerminal(dependencies).Run(terminalCommandArgs(launch)[1:], io.NopCloser(bytes.NewReader(raw)), sink, &diagnostics)
 	elapsed := time.Since(started)
 	// A reply that reached the host left standard output closed.
 	closedByCommand := errors.Is(output.Close(), os.ErrClosed)
@@ -340,7 +340,7 @@ func TestNativeTerminalCommandChild(t *testing.T) {
 	if stop == "" {
 		os.Exit(runEngine(os.Args[separator+1:], os.Stdin, os.Stdout, os.Stderr))
 	}
-	os.Exit(inspectioncommand.NewTerminal(stoppingInspection(stop)).Run(os.Args[separator+2:], os.Stdin, os.Stdout, os.Stderr))
+	os.Exit(inspectioncli.NewTerminal(stoppingInspection(stop)).Run(os.Args[separator+2:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 // terminalEntered tells the parent on descriptor 4 that the child reached its
@@ -350,7 +350,7 @@ func terminalEntered() {
 	time.Sleep(time.Hour)
 }
 
-type stoppingRecorders struct{ handoffowner.Recorders }
+type stoppingRecorders struct{ handoffcap.Recorders }
 
 func (r stoppingRecorders) Open(store repo.HandoffStore) (capability.HandoffRecorder, error) {
 	recorder, err := r.Recorders.Open(store)
@@ -364,7 +364,7 @@ func (stoppingRecorder) ObserveTerminal(context.Context, handoff.Terminal, func(
 	return handoff.Refused
 }
 
-type stoppingConfirmation struct{ inspectioncommand.Confirmation }
+type stoppingConfirmation struct{ inspectioncli.Confirmation }
 
 func (c stoppingConfirmation) Read(deadline time.Time, maximum int64) ([]byte, error) {
 	echo, err := c.Confirmation.Read(deadline, maximum)
@@ -377,19 +377,19 @@ func (c stoppingConfirmation) Read(deadline time.Time, maximum int64) ([]byte, e
 // stoppingInspection is the composed command held at one point: with the store
 // open before any attempt, after the attempt before the reply, or after the
 // host's echo before the commit.
-func stoppingInspection(stop string) inspectioncommand.Dependencies {
+func stoppingInspection(stop string) inspectioncli.Dependencies {
 	dependencies := container.ChatInspection(boot.BuildID)
 	switch stop {
 	case "before-attempt":
-		service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.Stores{}, Recorders: stoppingRecorders{}, BuildID: boot.BuildID, Now: time.Now})
+		service := inspection.New(inspection.Dependencies{Profiles: recoveryrepo.Profiles{}, Stores: recoveryrepo.Stores{}, Recorders: stoppingRecorders{}, BuildID: boot.BuildID, Now: time.Now})
 		dependencies.Bind(service)
 	case "before-reply":
 		record := dependencies.Record
-		dependencies.Record = func(ctx context.Context, cmd chatinspection.RecordTerminalCommand, _ func(domainrecovery.Acknowledgement) error) (*chatinspection.RecordTerminalResult, error) {
-			return record(ctx, cmd, func(domainrecovery.Acknowledgement) error { terminalEntered(); return io.ErrClosedPipe })
+		dependencies.Record = func(ctx context.Context, cmd inspection.RecordTerminalCommand, _ func(recovery.Acknowledgement) error) (*inspection.RecordTerminalResult, error) {
+			return record(ctx, cmd, func(recovery.Acknowledgement) error { terminalEntered(); return io.ErrClosedPipe })
 		}
 	case "before-commit":
-		dependencies.Confirmation = func() (inspectioncommand.Confirmation, error) {
+		dependencies.Confirmation = func() (inspectioncli.Confirmation, error) {
 			p, err := pipe.Claim(3, "terminal-confirmation")
 			if err != nil {
 				return nil, err

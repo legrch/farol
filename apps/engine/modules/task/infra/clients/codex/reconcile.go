@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 
-	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // userMessages reads a turn's items oldest first, few at a time as Evidence does,

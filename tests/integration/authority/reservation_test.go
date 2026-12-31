@@ -5,13 +5,13 @@ import (
 	"testing"
 
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
@@ -61,7 +61,7 @@ func (*keyed) Announce(context.Context, request.Change) func(bool) string {
 func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	ctx := context.Background()
 	w := &keyed{}
-	held := reservationcap.New(reservationcap.Dependencies{Desktop: w, Slot: w, Stops: w, Starts: w, Records: w})
+	held := reservation.New(reservation.Dependencies{Desktop: w, Slot: w, Stops: w, Starts: w, Records: w})
 	changes := authoritycap.New(authoritycap.Dependencies{Records: w, Stops: w, Desktop: w, Starts: w, Slot: w,
 		Reservation: held, Commanded: func(context.Context, bool) {}})
 	release, reserved := held.ReserveKeyChange(ctx)

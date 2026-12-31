@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func (c *Capability) ObservePolling(ctx context.Context, query client.ConnectorPollingQuery) (*client.ConnectorPolling, error) {
@@ -27,7 +27,7 @@ func (c *Capability) ObservePolling(ctx context.Context, query client.ConnectorP
 		if ctx.Err() != nil || now <= 0 || uint64(now) > maximum {
 			return failure()
 		}
-		state, age := check.JudgePolling(query.LastSuccessMillis, uint64(now))
+		state, age := connector.JudgePolling(query.LastSuccessMillis, uint64(now))
 		result = &client.ConnectorPolling{State: string(state), ObservedAtMillis: uint64(now), Cycles: pollingCopy(query.Cycles), Errors: pollingCopy(query.Errors), AgeSeconds: age}
 		return nil
 	})

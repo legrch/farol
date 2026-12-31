@@ -3,7 +3,7 @@ package profile
 import (
 	"context"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -23,7 +23,7 @@ func (c *Capability) recheckDispatch(ctx context.Context, intent task.Intent, se
 		return task.ErrIdentity
 	}
 	selected, ok := record.turns[scope]
-	var sent clientport.ProfileFlag
+	var sent client.ProfileFlag
 	if record.served.operation == intent.OperationID {
 		sent = record.served.sent
 	}

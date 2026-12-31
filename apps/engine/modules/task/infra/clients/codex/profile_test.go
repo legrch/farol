@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type foreignSelection struct{ clientport.ProfileSelection }
+type foreignSelection struct{ client.ProfileSelection }
 
 func TestProfileSelectionKeepsTheExactSealedPair(t *testing.T) {
 	s := testSelection()
@@ -132,7 +132,7 @@ func TestProfileCurrentNamesTheGrantOfItsAuthority(t *testing.T) {
 	snapshot.Interrupt = authorityInterrupt(snapshot.Selection)
 	selection, authority := ProfileCurrent(SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return snapshot, nil },
 		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) }})
-	if selection != clientport.ProfileSelection(ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup, Interrupt: snapshot.Interrupt}) {
+	if selection != client.ProfileSelection(ProfileSelection{Selection: snapshot.Selection, Followup: snapshot.Followup, Interrupt: snapshot.Interrupt}) {
 		t.Fatal(selection)
 	}
 	if a, err := authority(); err != nil || a == nil {

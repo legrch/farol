@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // widen spells the facts of a connector row as the table reads them.

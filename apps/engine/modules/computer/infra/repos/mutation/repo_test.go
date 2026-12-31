@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -33,10 +33,10 @@ type memory struct {
 	crossed                                            bool
 }
 
-func fixture() (*Repository, *memory, *domain.State) {
+func fixture() (*Repository, *memory, *mutation.State) {
 	m := &memory{files: make(map[string][]byte)}
-	b := domain.Binding{Identity: domain.Identity{OperationID: "op", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant"}, WorkspaceID: "work", RequestDigest: strings.Repeat("a", 64)}
-	s, err := domain.NewPrepared(b)
+	b := mutation.Binding{Identity: mutation.Identity{OperationID: "op", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant"}, WorkspaceID: "work", RequestDigest: strings.Repeat("a", 64)}
+	s, err := mutation.NewPrepared(b)
 	if err != nil {
 		panic(err)
 	}
@@ -83,9 +83,9 @@ func (m *memory) replace(key string, raw, previous []byte) error {
 	return m.replaceErr
 }
 func (m *memory) close() error { m.closes++; return m.closeErr }
-func completed(t *testing.T, s *domain.State) *domain.State {
+func completed(t *testing.T, s *mutation.State) *mutation.State {
 	t.Helper()
-	r, err := s.Complete(domain.Receipt{Operation: domain.WriteKind, RelativePath: "file.md", Bytes: 12, AfterSHA256: strings.Repeat("b", 64)})
+	r, err := s.Complete(mutation.Receipt{Operation: mutation.WriteKind, RelativePath: "file.md", Bytes: 12, AfterSHA256: strings.Repeat("b", 64)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func code(t *testing.T, err error, want string) {
 		t.Fatalf("got %v, want %s", err, want)
 	}
 }
-func admitted(t *testing.T, r *Repository, s *domain.State) {
+func admitted(t *testing.T, r *Repository, s *mutation.State) {
 	t.Helper()
 	a, err := r.Admit(context.Background(), s)
 	if err != nil || a.Status != repo.MutationAdmitted || a.Record == nil || a.Record.Binding() != s.Binding() {
@@ -121,7 +121,7 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 	changed := s.Binding()
 	changed.RequestDigest = strings.Repeat("c", 64)
 	changed.WorkspaceID = "other"
-	other, _ := domain.NewPrepared(changed)
+	other, _ := mutation.NewPrepared(changed)
 	a, err = r.Admit(ctx, other)
 	if err != nil || a.Status != repo.MutationExisting || a.Record.Binding() != s.Binding() || m.creates != 1 {
 		t.Fatal("same key overwritten")
@@ -134,7 +134,7 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 		t.Fatal("same terminal Save wrote again")
 	}
 	got, err = r.Load(ctx, s.Binding().Identity)
-	if err != nil || got.Phase() != domain.Completed || got.Receipt().AfterSHA256 != final.Receipt().AfterSHA256 {
+	if err != nil || got.Phase() != mutation.Completed || got.Receipt().AfterSHA256 != final.Receipt().AfterSHA256 {
 		t.Fatal("terminal lost")
 	}
 	h := "changed"
@@ -145,7 +145,7 @@ func TestFreshExistingSaveAndReadOnlyLoad(t *testing.T) {
 		t.Fatal("Load aliased storage")
 	}
 	a, err = r.Admit(ctx, s)
-	if err != nil || a.Status != repo.MutationExisting || a.Record.Phase() != domain.Completed || m.creates != 1 {
+	if err != nil || a.Status != repo.MutationExisting || a.Record.Phase() != mutation.Completed || m.creates != 1 {
 		t.Fatal("completed was reopened")
 	}
 }
@@ -216,7 +216,7 @@ func TestSaveUncertaintyDoesNotReclassifyOrRetry(t *testing.T) {
 		}
 		key, _ := recordKey(s.Binding().Identity)
 		seen, err := decode(m.files[key])
-		if err != nil || visible && seen.Phase() != domain.Completed || !visible && seen.Phase() != domain.Prepared {
+		if err != nil || visible && seen.Phase() != mutation.Completed || !visible && seen.Phase() != mutation.Prepared {
 			t.Fatal("unknown bytes were repaired")
 		}
 	}
@@ -272,18 +272,18 @@ func TestPreparedRestartIsObservationOnly(t *testing.T) {
 	// Independent injected successor observation, NOT native reopen qualification.
 	successor := newRepository(m)
 	a, err := successor.Admit(context.Background(), s)
-	if err != nil || a.Status != repo.MutationExisting || a.Record.Phase() != domain.Prepared || m.creates != 1 {
+	if err != nil || a.Status != repo.MutationExisting || a.Record.Phase() != mutation.Prepared || m.creates != 1 {
 		t.Fatal("restart minted permit")
 	}
 	got, err := successor.Load(context.Background(), s.Binding().Identity)
-	if err != nil || got.Phase() != domain.Prepared || m.replaces != 0 {
+	if err != nil || got.Phase() != mutation.Prepared || m.replaces != 0 {
 		t.Fatal("prepared observer tombstoned active peer")
 	}
 	if err = r.Save(context.Background(), completed(t, s)); err != nil {
 		t.Fatal(err)
 	}
 	got, err = successor.Load(context.Background(), s.Binding().Identity)
-	if err != nil || got.Phase() != domain.Completed {
+	if err != nil || got.Phase() != mutation.Completed {
 		t.Fatal("same-key terminal could not be observed")
 	}
 }
@@ -293,12 +293,12 @@ func TestTerminalImmutabilityBindingAndInvalidStorage(t *testing.T) {
 	admitted(t, r, s)
 	b := s.Binding()
 	b.WorkspaceID = "changed"
-	changed, _ := domain.NewPrepared(b)
+	changed, _ := mutation.NewPrepared(b)
 	code(t, r.Save(context.Background(), completed(t, changed)), "WORKSPACE_MUTATION_BINDING_MISMATCH")
 	if err := r.Save(context.Background(), completed(t, s)); err != nil {
 		t.Fatal(err)
 	}
-	denied, _ := s.Refuse(domain.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"})
+	denied, _ := s.Refuse(mutation.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"})
 	code(t, r.Save(context.Background(), denied), "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
 	code(t, r.Save(context.Background(), s), "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
 	key, _ := recordKey(s.Binding().Identity)
@@ -352,7 +352,7 @@ func TestExactIdentityComponentsAndStoredCrossing(t *testing.T) {
 	r, m, s := fixture()
 	admitted(t, r, s)
 	original, _ := recordKey(s.Binding().Identity)
-	variants := []domain.Identity{s.Binding().Identity, s.Binding().Identity, s.Binding().Identity, s.Binding().Identity, s.Binding().Identity, s.Binding().Identity}
+	variants := []mutation.Identity{s.Binding().Identity, s.Binding().Identity, s.Binding().Identity, s.Binding().Identity, s.Binding().Identity, s.Binding().Identity}
 	variants[0].OperationID = "other"
 	variants[1].OwnerID = "other"
 	variants[2].SessionID = "other"
@@ -373,7 +373,7 @@ func TestExactIdentityComponentsAndStoredCrossing(t *testing.T) {
 func TestV1UnsupportedTerminalDoesNotRewriteKnownRecord(t *testing.T) {
 	r, m, s := fixture()
 	admitted(t, r, s)
-	f, err := s.Refuse(domain.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
+	f, err := s.Refuse(mutation.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +458,7 @@ func (n *cpuNative) Mutate(ctx context.Context, r client.MutationRequest) (*clie
 	// The hash is that of the text "new", which the tests write.
 	return &client.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"}, nil
 }
-func appFixture(t *testing.T) (func() (*domain.ConnectorOutcome, error), func() func() (*domain.ConnectorOutcome, error), *Repository, *memory, *cpuNative) {
+func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func() func() (*mutation.ConnectorOutcome, error), *Repository, *memory, *cpuNative) {
 	t.Helper()
 	r, m, s := fixture()
 	id := s.Binding().Identity
@@ -468,24 +468,24 @@ func appFixture(t *testing.T) (func() (*domain.ConnectorOutcome, error), func() 
 	policy := authority.Policy{ExpiresAt: now.Add(15 * time.Second), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
 	lease := &cpuLease{binding: binding, deadline: policy.ExpiresAt, participant: authority.Participant{ParticipantID: id.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, approval: authority.Approval{OwnerID: id.OwnerID, ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
 	native := &cpuNative{lease: lease}
-	selected := domain.Selection{Owner: domain.Owner{OperationID: id.OperationID, OwnerID: id.OwnerID, ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7,
-		Origin: domain.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch, ParticipantID: id.ParticipantID, TurnID: "turn", CallID: "call", Generation: 90, Operation: domain.WriteKind}}
+	selected := mutation.Selection{Owner: mutation.Owner{OperationID: id.OperationID, OwnerID: id.OwnerID, ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7,
+		Origin: mutation.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch, ParticipantID: id.ParticipantID, TurnID: "turn", CallID: "call", Generation: 90, Operation: mutation.WriteKind}}
 	engine := mutationcap.New(mutationcap.Dependencies{Writes: capability.MutationOwners{Repository: struct {
 		repo.MutationRepository
 		repo.ProcessJournal
 	}{MutationRepository: r}, Native: native, Digester: filesystem.Digester{}},
 		Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return clock }})
-	edit, err := folder.NewEdit("work", domain.Write{RelativePath: "note.md", Content: "new"})
+	edit, err := folder.NewEdit("work", mutation.Write{RelativePath: "note.md", Content: "new"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// restart is another engine of the same attempt over the same journal.
-	restart := func() func() (*domain.ConnectorOutcome, error) {
+	restart := func() func() (*mutation.ConnectorOutcome, error) {
 		attempt, err := engine.Attempt(selected, lease)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return func() (*domain.ConnectorOutcome, error) { return attempt.Execute(context.Background(), edit) }
+		return func() (*mutation.ConnectorOutcome, error) { return attempt.Execute(context.Background(), edit) }
 	}
 	return restart(), restart, r, m, native
 }

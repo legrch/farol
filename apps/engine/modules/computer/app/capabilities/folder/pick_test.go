@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // A closed desktop, which one that has told nothing is too, keeps no new pick
@@ -16,20 +16,20 @@ func TestAClosedDesktopPicksNothing(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "ready")
 	w.disk[added] = chosen().Identity
-	closed := rules.Facts{Closed: true}
+	closed := folder.Facts{Closed: true}
 	pending := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()}))
-	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Facts: closed, Picked: chosen()})).Outcome, connector.RecordRefused, rules.CodeAuthority)
-	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{Facts: closed})).Outcome, connector.RecordRefused, rules.CodeAuthority)
-	expect(t, must[capability.AuthorityAdded](t)(s.Add(ctx, rules.Facts{}, authority.Addition{SelectionID: pending.SelectionID})).Outcome(), connector.RecordDone, "")
+	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Facts: closed, Picked: chosen()})).Outcome, connector.RecordRefused, folder.CodeAuthority)
+	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{Facts: closed})).Outcome, connector.RecordRefused, folder.CodeAuthority)
+	expect(t, must[capability.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: pending.SelectionID})).Outcome(), connector.RecordDone, "")
 }
 
 const added = "/farol-folders/new"
 
 // pickInvalid is an answer that no picker gives.
-const pickInvalid rules.PickAnswer = "invalid"
+const pickInvalid folder.PickAnswer = "invalid"
 
-func chosen() rules.Picked {
-	return rules.Picked{Answer: rules.PickChosen, Root: added, Label: " new ", Identity: authority.RootIdentity{Device: "1", Inode: "40"}}
+func chosen() folder.Picked {
+	return folder.Picked{Answer: folder.PickChosen, Root: added, Label: " new ", Identity: authority.RootIdentity{Device: "1", Inode: "40"}}
 }
 
 func TestWhatIsNoPick(t *testing.T) {
@@ -40,15 +40,15 @@ func TestWhatIsNoPick(t *testing.T) {
 	unmeasured := chosen()
 	unmeasured.Identity = authority.RootIdentity{}
 	for name, one := range map[string]struct {
-		picked rules.Picked
+		picked folder.Picked
 		code   string
 	}{
-		"cancelled": {rules.Picked{Answer: rules.PickCancelled}, rules.CodeCancelled},
-		"invalid":   {rules.Picked{Answer: pickInvalid}, rules.CodeSelection},
-		"relative":  {relative, rules.CodeSelection},
-		"identity":  {unmeasured, rules.CodeSelection},
+		"cancelled": {folder.Picked{Answer: folder.PickCancelled}, folder.CodeCancelled},
+		"invalid":   {folder.Picked{Answer: pickInvalid}, folder.CodeSelection},
+		"relative":  {relative, folder.CodeSelection},
+		"identity":  {unmeasured, folder.CodeSelection},
 	} {
-		result := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: one.picked, Facts: rules.Facts{Closed: true}}))
+		result := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: one.picked, Facts: folder.Facts{Closed: true}}))
 		if result.Status != connector.RecordRefused || result.Code != one.code {
 			t.Error(name, result.Code)
 		}

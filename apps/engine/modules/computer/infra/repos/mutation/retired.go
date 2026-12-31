@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // The self-test of the connector is gone and nothing writes its records. Journals
@@ -58,9 +58,9 @@ func retired(version uint8, kind string) bool {
 
 // decodeRetired returns a retired record's identity, the key it must be under
 // and its body.
-func decodeRetired(raw []byte) (domain.Identity, string, json.RawMessage, error) {
-	corrupt := func() (domain.Identity, string, json.RawMessage, error) {
-		return domain.Identity{}, "", nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+func decodeRetired(raw []byte) (mutation.Identity, string, json.RawMessage, error) {
+	corrupt := func() (mutation.Identity, string, json.RawMessage, error) {
+		return mutation.Identity{}, "", nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
 	var e struct {
 		Version uint8           `json:"schemaVersion"`
@@ -93,8 +93,8 @@ func decodeRetired(raw []byte) (domain.Identity, string, json.RawMessage, error)
 			return corrupt()
 		}
 	}
-	identity := domain.Identity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID}
-	if identity.Scope != domain.ScopeOwnerSettings || !domain.ValidIdentity(identity) {
+	identity := mutation.Identity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID}
+	if identity.Scope != mutation.ScopeOwnerSettings || !mutation.ValidIdentity(identity) {
 		return corrupt()
 	}
 	return identity, digest.Of([]byte(`["`+retiredKinds[e.Version].namespace+`",`+quoteJS(i.OperationID)+","+quoteJS(i.OwnerID)+","+quoteJS(i.ProfileID)+","+quoteJS(i.ComputerID)+"]")) + ".json", e.Record, nil
@@ -102,7 +102,7 @@ func decodeRetired(raw []byte) (domain.Identity, string, json.RawMessage, error)
 
 // usedScratch is a scratch record as the journal answers for its key: a prepared
 // edit of the scratch folder, which no request matches.
-func usedScratch(raw []byte) (*domain.State, error) {
+func usedScratch(raw []byte) (*mutation.State, error) {
 	identity, _, body, err := decodeRetired(raw)
 	if err != nil {
 		return nil, err
@@ -116,7 +116,7 @@ func usedScratch(raw []byte) (*domain.State, error) {
 	if json.Unmarshal(body, &r) != nil {
 		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
-	state, err := domain.NewPrepared(domain.Binding{Identity: identity, ComputerGeneration: r.ComputerGeneration, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath, RequestDigest: r.RequestDigest})
+	state, err := mutation.NewPrepared(mutation.Binding{Identity: identity, ComputerGeneration: r.ComputerGeneration, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath, RequestDigest: r.RequestDigest})
 	if err != nil {
 		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}

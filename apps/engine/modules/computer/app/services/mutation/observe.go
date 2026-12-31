@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // ObserveQuery reads one connector mutation's result.
@@ -18,7 +18,7 @@ type ObserveQuery struct {
 }
 
 // ObserveResult is the attempt's retained or stored result.
-type ObserveResult struct{ Response *state.ConnectorOutcome }
+type ObserveResult struct{ Response *mutation.ConnectorOutcome }
 
 // Observe discloses the original attempt's retained result, or the stored
 // result when this root holds no record of it, only under current read
@@ -30,15 +30,15 @@ func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 	c := on.c
 	request, operation := query.Request, query.OperationID
 	engines, ready := c.ready()
-	if !ready || ctx == nil || ctx.Err() != nil || !c.d.Valid(operation) || !c.d.Valid(request.WorkspaceID) || !state.RelativePath(request.RelativePath) {
-		return nil, state.InvalidRequest()
+	if !ready || ctx == nil || ctx.Err() != nil || !c.d.Valid(operation) || !c.d.Valid(request.WorkspaceID) || !mutation.RelativePath(request.RelativePath) {
+		return nil, mutation.InvalidRequest()
 	}
 	id := c.d.Identity()
 	guard, err := on.observation(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	owner := state.Owner{OperationID: operation, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}
+	owner := mutation.Owner{OperationID: operation, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}
 	identity := owner.Identity()
 	// Even an in-memory refusal is observed only under current read authority.
 	if err := guard.WithMutationObservation(ctx, identity, request.WorkspaceID, request.RelativePath, func() error { return nil }); err != nil {
@@ -56,7 +56,7 @@ func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 		case repeat:
 			observer, err = engines.Observer(owner, guard)
 		case exists && engine == nil && err == nil:
-			return nil, state.InvalidRequest()
+			return nil, mutation.InvalidRequest()
 		case exists && engine == nil:
 			return nil, err
 		case exists:
@@ -69,9 +69,9 @@ func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 		}
 		out, err := observer.Observe(ctx, request.WorkspaceID, request.RelativePath)
 		if err != nil {
-			out, err = nil, &state.Boundary{Err: err}
+			out, err = nil, &mutation.Boundary{Err: err}
 		} else if out == nil {
-			err = &state.Boundary{}
+			err = &mutation.Boundary{}
 		}
 		if !exists {
 			appeared := false
@@ -93,7 +93,7 @@ func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 		}
 		return &ObserveResult{Response: out}, nil
 	}
-	return nil, state.UnknownOutcome()
+	return nil, mutation.UnknownOutcome()
 }
 
 // ConnectorObservation names the target of one connector mutation.
@@ -133,10 +133,10 @@ func (c *Service) unavailable() error {
 
 // WithMutationObservation runs inspect once under the lease's current READ
 // authority for path in workspace.
-func (s *observation) WithMutationObservation(ctx context.Context, identity state.Identity, workspace, path string, inspect func() error) error {
+func (s *observation) WithMutationObservation(ctx context.Context, identity mutation.Identity, workspace, path string, inspect func() error) error {
 	if s == nil || s.lease == nil || s.clock == nil || s.valid == nil || ctx == nil || ctx.Err() != nil || inspect == nil ||
-		!state.ValidIdentity(identity) || identity.Scope != state.ScopeConnector || identity.OwnerID != s.owner ||
-		identity.ProfileID != s.profile || identity.ComputerID != s.computer || !s.valid(workspace) || !state.RelativePath(path) {
+		!mutation.ValidIdentity(identity) || identity.Scope != mutation.ScopeConnector || identity.OwnerID != s.owner ||
+		identity.ProfileID != s.profile || identity.ComputerID != s.computer || !s.valid(workspace) || !mutation.RelativePath(path) {
 		return authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	b := s.lease.Binding()

@@ -13,7 +13,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -23,7 +23,7 @@ import (
 )
 
 // served are the methods over service, opened as boot does.
-func served(t *testing.T, service *app.Service) map[string]envelope.Method {
+func served(t *testing.T, service *archive.Service) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(service).Register(server)
@@ -72,13 +72,13 @@ func (s *archiveStoreFixture) ReadStoredReply(context.Context, repo.ArchiveReadS
 	if s.reply != nil {
 		return s.reply, nil
 	}
-	return nil, app.Unavailable
+	return nil, archive.Unavailable
 }
 
 func TestArchiveIngressRejectsEffectsAuthorityFieldsAndInvalidSelections(t *testing.T) {
 	store := &archiveStoreFixture{}
 	a := &authority{}
-	s, err := app.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
+	s, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: store})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestArchiveIngressRejectsEffectsAuthorityFieldsAndInvalidSelections(t *test
 
 func TestArchiveIngressMethodSetIsClosedAndConcurrent(t *testing.T) {
 	a := &authority{}
-	s, err := app.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: &archiveStoreFixture{}})
+	s, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: &archiveStoreFixture{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func (q query) run(t *testing.T) recorded {
 	t.Helper()
 	a := &authority{closed: q.closed}
 	held := &answering{query: q, authority: a}
-	service, err := app.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: held})
+	service, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: held})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestTheAnswersAreTheRecordedOnes(t *testing.T) {
 		"list too many":          {method: "list", body: list, page: page(33, "", false)},
 		"list nothing":           {method: "list", body: list},
 		"list failure":           {method: "list", body: list, fail: errors.New("private detail")},
-		"list classified":        {method: "list", body: list, fail: app.Refused},
+		"list classified":        {method: "list", body: list, fail: archive.Refused},
 		"list closed":            {method: "list", body: list, page: page(1, "", false), closed: true},
 		"list closed during":     {method: "list", body: list, page: page(1, "", false), late: true},
 		"list caller left":       {method: "list", body: list, page: page(1, "", false), left: true},

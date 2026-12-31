@@ -7,16 +7,16 @@ import (
 	"testing"
 	"time"
 
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 )
 
 func TestSelectedReadsOnlyItsOwnSelection(t *testing.T) {
-	known := &codexclient.AuthoritySnapshot{}
+	known := &codex.AuthoritySnapshot{}
 	held := &Selection{Codex: known}
 	if got := Selected(held); got.Codex != known {
 		t.Fatal("selection", got)
@@ -40,8 +40,8 @@ func (f joinFunc) Joined(ctx context.Context, facts *publication.Facts, grant pu
 // approval, and the publication carries exactly what it answered.
 func TestCarryJoinsUnderTheApprovalsGrant(t *testing.T) {
 	ctx := context.Background()
-	grant := approvalct.Response{Generation: 9, ExpiresAt: time.Unix(1900000000, 0),
-		Workspaces: []approvalct.Workspace{{WorkspaceID: "work", Root: "/work", Access: "write", GitCommonDirectory: "/git", HistoryApproved: true}},
+	grant := approval.Response{Generation: 9, ExpiresAt: time.Unix(1900000000, 0),
+		Workspaces: []approval.Workspace{{WorkspaceID: "work", Root: "/work", Access: "write", GitCommonDirectory: "/git", HistoryApproved: true}},
 		Excluded:   []string{"other"}}
 	joined := &publication.Publication{Binding: task.Binding{Model: "joined"}, HostGeneration: 4}
 	var given publication.Grant
@@ -50,16 +50,16 @@ func TestCarryJoinsUnderTheApprovalsGrant(t *testing.T) {
 		seen, given = facts, grant
 		return joined, nil
 	})}
-	out, err := carrier.Carry(ctx, &sourcect.Facts{Settings: []byte("facts"), NowMillis: 5, Controls: &sourcect.Controls{ExecutableSHA256: "executable", MessageLacking: true,
-		Message: &sourcect.Control{Kind: "message", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}}, grant)
+	out, err := carrier.Carry(ctx, &source.Facts{Settings: []byte("facts"), NowMillis: 5, Controls: &source.Controls{ExecutableSHA256: "executable", MessageLacking: true,
+		Message: &source.Control{Kind: "message", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}}, grant)
 	carried := Selected(out)
 	want := &publication.Facts{Snapshot: []byte("facts"), NowMillis: 5, Controls: &publication.Controls{ExecutableSHA256: "executable", MessageLacking: true,
 		Message: &publication.Control{Kind: "message", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}}
 	if err != nil || !reflect.DeepEqual(seen, want) || !reflect.DeepEqual(given, approvalpeer.Grant(grant)) || given.Generation != 9 ||
-		carried.Codex == nil || *carried.Codex != *codexclient.Published(joined) {
+		carried.Codex == nil || *carried.Codex != *codex.Published(joined) {
 		t.Fatal(out, err, seen, given)
 	}
-	if _, err := carrier.Carry(ctx, &sourcect.Facts{}, grant); err != nil || seen.Controls != nil {
+	if _, err := carrier.Carry(ctx, &source.Facts{}, grant); err != nil || seen.Controls != nil {
 		t.Fatal("a measurement was invented", seen, err)
 	}
 	// A publication without Task metadata still carries its empty selection.

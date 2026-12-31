@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
@@ -23,7 +23,7 @@ type AddCommand struct {
 // that is not canonical is refused after the protection check, which reads it by
 // its components, so such a store is still reported as protected.
 func Add(state State, cmd AddCommand) (Delta, error) {
-	if !rules.ValidAccess(cmd.Access) {
+	if !folder.ValidAccess(cmd.Access) {
 		return Delta{}, InputInvalid
 	}
 	if Protected(cmd.Root, cmd.Home) {
@@ -88,7 +88,7 @@ func Exclude(state State, workspaceID string, paths []string) (Delta, error) {
 	if len(paths) > len(current.ExcludedPaths) && total > authority.ApprovedExclusions {
 		return Delta{}, InputInvalid
 	}
-	if !rules.ValidExclusions(current.Root, paths) {
+	if !folder.ValidExclusions(current.Root, paths) {
 		return Delta{}, InputInvalid
 	}
 	updated := *current
@@ -107,7 +107,7 @@ func SetAccess(state State, workspaceID string, access authority.Access) (Delta,
 	if current.Access == access {
 		return Delta{}, nil
 	}
-	if !rules.ValidAccess(access) {
+	if !folder.ValidAccess(access) {
 		return Delta{}, InputInvalid
 	}
 	updated := *current
@@ -218,10 +218,10 @@ func replace(state State, updated snapshot.Workspace) State {
 func (s State) Usable(workspaceID string) (snapshot.Workspace, string) {
 	w := s.Folder(workspaceID)
 	if w == nil {
-		return snapshot.Workspace{}, rules.CodeNotFound
+		return snapshot.Workspace{}, folder.CodeNotFound
 	}
 	if !s.Verified(workspaceID) || w.RootIdentity == nil {
-		return snapshot.Workspace{}, rules.CodeUnverified
+		return snapshot.Workspace{}, folder.CodeUnverified
 	}
 	return *w, ""
 }
@@ -232,7 +232,7 @@ func (s State) Unready(workspaceID string, generation uint64) string {
 	w := s.Folder(workspaceID)
 	if w == nil || w.Access != authority.WriteAccess || s.Computer.Generation != generation ||
 		!s.Verified(workspaceID) {
-		return rules.CodeUnverified
+		return folder.CodeUnverified
 	}
 	return ""
 }

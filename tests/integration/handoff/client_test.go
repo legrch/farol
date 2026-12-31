@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
@@ -22,7 +22,7 @@ import (
 // it holds for the stand-in only: its executable is far smaller than a real one.
 const lease = 15 * time.Second
 
-func observe(t *testing.T, driver clientport.Provider, f *fixture, ref task.Reference) clientport.Observation {
+func observe(t *testing.T, driver client.Provider, f *fixture, ref task.Reference) client.Observation {
 	t.Helper()
 	observed, err := driver.Observe(context.Background(), f.selection.Binding, ref)
 	if err != nil {

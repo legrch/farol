@@ -7,7 +7,7 @@ package archive
 
 import (
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -15,10 +15,10 @@ import (
 )
 
 // Server holds the service of the retired replies.
-type Server struct{ archive *app.Service }
+type Server struct{ archive *archive.Service }
 
 // New returns the server over archive.
-func New(archived *app.Service) *Server {
+func New(archived *archive.Service) *Server {
 	return &Server{archived}
 }
 

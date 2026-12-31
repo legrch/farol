@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
@@ -25,12 +25,12 @@ const agentHost = `{"executablePath":"/opt/codex","executableSha256":"digest","v
 
 // carriedFor is a publication of what Carry makes of the settings and the
 // approval, with no route joined.
-func carriedFor(t *testing.T, snapshot []byte, granted approvalct.Response) *scripted {
+func carriedFor(t *testing.T, snapshot []byte, granted approval.Response) *scripted {
 	t.Helper()
 	carrier := Carrier{Join: joinFunc(func(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, error) {
 		return nil, nil
 	})}
-	carried, err := carrier.Carry(context.Background(), &sourcect.Facts{Settings: snapshot}, granted)
+	carried, err := carrier.Carry(context.Background(), &source.Facts{Settings: snapshot}, granted)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,9 +39,9 @@ func carriedFor(t *testing.T, snapshot []byte, granted approvalct.Response) *scr
 	return given
 }
 
-func agentApproval() approvalct.Response {
-	return approvalct.Response{FullShell: true, Generation: 9, ExpiresAt: time.Unix(1900000000, 0),
-		Workspaces: []approvalct.Workspace{{WorkspaceID: "work", Root: "/work", Access: "write"}},
+func agentApproval() approval.Response {
+	return approval.Response{FullShell: true, Generation: 9, ExpiresAt: time.Unix(1900000000, 0),
+		Workspaces: []approval.Workspace{{WorkspaceID: "work", Root: "/work", Access: "write"}},
 		Excluded:   []string{"other"}}
 }
 
@@ -140,10 +140,10 @@ func TestFactsRefuseEachUnreadableVisit(t *testing.T) {
 		"unknown":     {func(s *scripted) { s.current.Unknown = true }, task.ErrUnknown},
 		"exhausted":   {func(s *scripted) { s.current.Exhausted = true }, task.ErrUnavailable},
 		"withdrawn":   {func(s *scripted) { s.current.Withdrawing = true }, task.ErrUnavailable},
-		"unpublished": {func(s *scripted) { s.current = publicationct.Current{Revision: 3} }, task.ErrUnavailable},
+		"unpublished": {func(s *scripted) { s.current = publicationapi.Current{Revision: 3} }, task.ErrUnavailable},
 		"replaced":    {func(s *scripted) { s.current.Revision++ }, task.ErrUnavailable},
 		"no facts":    {func(s *scripted) { s.current.Carried = &Selection{} }, task.ErrUnavailable},
-		"incomplete":  {func(s *scripted) { s.incomplete = publicationct.ErrUnavailable }, task.ErrUnavailable},
+		"incomplete":  {func(s *scripted) { s.incomplete = publicationapi.ErrUnavailable }, task.ErrUnavailable},
 		"absent":      {func(s *scripted) { s.absent = true }, task.ErrUnavailable},
 		"other owner": {func(s *scripted) { s.visited = func() { s.identity.OwnerID = "other" } }, task.ErrIdentity},
 	} {

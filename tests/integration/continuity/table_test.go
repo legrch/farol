@@ -12,11 +12,11 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	chat "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
-	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
+	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/tests/support/retained"
 )
 
@@ -85,7 +85,7 @@ func lay(t *testing.T, root string, row left) {
 
 // compact stores the steps of one compaction up to the phase of the row, in the
 // order the product stored them.
-func compact(t *testing.T, root string, s *store.Store, current session.Session, number int, row left) {
+func compact(t *testing.T, root string, s *sessionrepo.Store, current session.Session, number int, row left) {
 	t.Helper()
 	check := func(err error) {
 		t.Helper()
@@ -96,9 +96,9 @@ func compact(t *testing.T, root string, s *store.Store, current session.Session,
 	request := requested(number)
 	lay := func(directory string, data []byte) {
 		t.Helper()
-		check(retained.Write(store.Keyed(directory, request.OperationID), data))
+		check(retained.Write(sessionrepo.Keyed(directory, request.OperationID), data))
 	}
-	lay(store.Layout{Root: filepath.Join(root, "context")}.Originals(current.Binding), retained.Original(original(current.Binding, request)))
+	lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Originals(current.Binding), retained.Original(original(current.Binding, request)))
 	admitted, err := s.Admit(ctx, current.Binding, current.Epoch, request)
 	check(err)
 	if admitted.Grant == nil {
@@ -128,11 +128,11 @@ func compact(t *testing.T, root string, s *store.Store, current session.Session,
 	}
 	save(current.RequestCheckpoint())
 	if row.attempt != "" {
-		lay(store.Layout{Root: filepath.Join(root, "context")}.Attempts(current.Binding), retained.Attempt(session.Attempt{OperationID: request.OperationID,
+		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Attempts(current.Binding), retained.Attempt(session.Attempt{OperationID: request.OperationID,
 			Binding: current.Binding, Source: request.Source, SourceBoundary: request.SourceBoundary, Phase: row.attempt}))
 	}
 	if row.summary {
-		lay(store.Layout{Root: filepath.Join(root, "context")}.Summaries(current.Binding), retained.Summary(session.Summary{OperationID: request.OperationID,
+		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Summaries(current.Binding), retained.Summary(session.Summary{OperationID: request.OperationID,
 			Binding: current.Binding, ProviderOperationID: provider, SourceCursor: cursor, Content: summary}))
 	}
 	finishes := row.code == "SOURCE_RETIREMENT_UNKNOWN"
@@ -186,7 +186,7 @@ type started struct {
 	fence session.Fence
 }
 
-func start(t *testing.T, c *chat.Capability, tasks ...string) started {
+func start(t *testing.T, c *continuity.Capability, tasks ...string) started {
 	t.Helper()
 	recovery, err := c.Recover(ctx, tasks, true)
 	fence, concluded := c.Concluded()
@@ -196,7 +196,7 @@ func start(t *testing.T, c *chat.Capability, tasks ...string) started {
 	return started{recovery, fence}
 }
 
-func remove(c *chat.Capability) error { return c.Delete(ctx, binding.TaskID) }
+func remove(c *continuity.Capability) error { return c.Delete(ctx, binding.TaskID) }
 
 // listed says whether the store still holds a context of the task.
 func listed(t *testing.T, p *product) bool {
@@ -294,7 +294,7 @@ func TestAStartTakesTheContextOfATaskThatIsGone(t *testing.T) {
 func TestACompactionWhoseSessionWasNeverStoredBlocksNothing(t *testing.T) {
 	root := private(t)
 	s, request := kept(t, root), requested(1)
-	path := store.Keyed(store.Layout{Root: filepath.Join(root, "context")}.Originals(binding), request.OperationID)
+	path := sessionrepo.Keyed(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Originals(binding), request.OperationID)
 	if err := retained.Write(path, retained.Original(original(binding, request))); err != nil {
 		t.Fatal(err)
 	}

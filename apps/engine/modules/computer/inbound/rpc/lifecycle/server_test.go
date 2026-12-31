@@ -16,14 +16,14 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
-	launch "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
-	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -59,8 +59,8 @@ type owners struct {
 // Session ends with the test where the test does not end it.
 func (o owners) Session(t *testing.T, shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
 	t.Helper()
-	methods, end := Sessions(func() *app.Service {
-		return app.New(app.Dependencies{Gate: &sync.Mutex{}, Root: o.lifetime, Fence: o.fence, Timers: clock.System{}, Patience: o.patience})
+	methods, end := Sessions(func() *lifecycle.Service {
+		return lifecycle.New(lifecycle.Dependencies{Gate: &sync.Mutex{}, Root: o.lifetime, Fence: o.fence, Timers: clock.System{}, Patience: o.patience})
 	}, methodsOf)(shared)
 	t.Cleanup(end)
 	return methods, end
@@ -69,8 +69,8 @@ func (o owners) Session(t *testing.T, shared map[string]envelope.Method) (map[st
 // product is the owners of one launch root as the core composes them.
 type product struct {
 	root     string
-	lifetime *launch.Capability
-	fence    *fence.Capability
+	lifetime *lifecyclecap.Capability
+	fence    *fencecap.Capability
 }
 
 func compose(t *testing.T) *product {
@@ -82,16 +82,16 @@ func compose(t *testing.T) *product {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := files.New(root)
+	store, err := fencerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := markers.New(root)
+	repo, err := lifecyclerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raised := fence.New(store, time.Now)
-	lifetime, err := launch.New(repo, raised)
+	raised := fencecap.New(store, time.Now)
+	lifetime, err := lifecyclecap.New(repo, raised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func (p *product) confirm() error {
 }
 
 func (p *product) raise() error {
-	err := p.fence.Raise(ctx, execution.Operation{ID: "summary", Task: "task"})
+	err := p.fence.Raise(ctx, fence.Operation{ID: "summary", Task: "task"})
 	return err
 }
 
@@ -254,16 +254,16 @@ func (a *asked) ask(command any) error {
 	return a.err
 }
 
-func (a *asked) Admit(_ context.Context, c app.AdmitCommand) (*app.AdmitResult, error) {
-	return &app.AdmitResult{}, a.ask(c)
+func (a *asked) Admit(_ context.Context, c lifecycle.AdmitCommand) (*lifecycle.AdmitResult, error) {
+	return &lifecycle.AdmitResult{}, a.ask(c)
 }
 
-func (a *asked) Depart(_ context.Context, c app.DepartCommand) (*app.DepartResult, error) {
-	return &app.DepartResult{}, a.ask(c)
+func (a *asked) Depart(_ context.Context, c lifecycle.DepartCommand) (*lifecycle.DepartResult, error) {
+	return &lifecycle.DepartResult{}, a.ask(c)
 }
 
-func (a *asked) Watch(_ context.Context, q app.WatchQuery) (*app.WatchResult, error) {
-	return &app.WatchResult{Stopping: a.stands}, a.ask(q)
+func (a *asked) Watch(_ context.Context, q lifecycle.WatchQuery) (*lifecycle.WatchResult, error) {
+	return &lifecycle.WatchResult{Stopping: a.stands}, a.ask(q)
 }
 
 func served(t *testing.T, membership Membership) map[string]envelope.Method {
@@ -302,10 +302,10 @@ func TestTheAnswersKeepTheirJSON(t *testing.T) {
 		stands     bool
 		command    any
 	}{
-		{"computer.member.join", `{}`, false, app.AdmitCommand{Digest: a}},
-		{"computer.member.leave", `{}`, false, app.DepartCommand{EffectsUnresolved: true}},
-		{"computer.member.observe", `{"stopping":false}`, false, app.WatchQuery{}},
-		{"computer.member.observe", `{"stopping":true}`, true, app.WatchQuery{}},
+		{"computer.member.join", `{}`, false, lifecycle.AdmitCommand{Digest: a}},
+		{"computer.member.leave", `{}`, false, lifecycle.DepartCommand{EffectsUnresolved: true}},
+		{"computer.member.observe", `{"stopping":false}`, false, lifecycle.WatchQuery{}},
+		{"computer.member.observe", `{"stopping":true}`, true, lifecycle.WatchQuery{}},
 	} {
 		member := &asked{stands: row.stands}
 		out, err := served(t, member)[row.name].Handle(ctx, envelope.Request{RequestID: "request", Body: []byte(bodies[row.name])})

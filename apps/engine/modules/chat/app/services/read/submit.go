@@ -9,8 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
@@ -23,9 +23,9 @@ type SubmitCommand struct {
 	Facts           task.Facts
 	Saved           bool
 	Confirmed       bool
-	Policy          domainselection.TaskPolicy
-	Profiles        []domainselection.BrowserProfile
-	Request         domainselection.ModelRequest
+	Policy          selection.TaskPolicy
+	Profiles        []selection.BrowserProfile
+	Request         selection.ModelRequest
 	Digest          [32]byte
 }
 
@@ -49,23 +49,23 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	}
 	defer func() { s.parts.Previews.Release(held) }()
 	if held == nil || held.ID != cmd.ID {
-		return &SubmitResult{Code: rules.ErrAbsent.Code()}, nil
+		return &SubmitResult{Code: read.ErrAbsent.Code()}, nil
 	}
 	if held.Given {
 		// Its message may have been sent, so this is no refusal of it.
-		return nil, rules.ErrUnconfirmed
+		return nil, read.ErrUnconfirmed
 	}
 	if held.Kept {
 		// It was given up, by the owner or because it was over, and only the
 		// taking back of its intent failed.
-		return nil, rules.ErrReview
+		return nil, read.ErrReview
 	}
 	_, verdict, err := s.parts.Tasks.Current(ctx, operation.Readonly, "", cmd.ID, cmd.ID, cmd.Facts)
 	if err != nil {
 		return nil, err
 	}
 	approved := held.Approval != nil && held.Approval.Err == nil && cmd.Confirmed
-	next := rules.BeforeQueue(verdict, cmd.Saved, approved)
+	next := read.BeforeQueue(verdict, cmd.Saved, approved)
 	if next.Code != "" {
 		if next.Drop {
 			if err := s.discard(ctx, held); err != nil {
@@ -92,15 +92,15 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	// The message was not sent and its turn has ended, which the next question
 	// about the turn answers.
 	if err != nil && !errors.Is(err, client.ErrNotHandedOut) {
-		return nil, failure.Wrap(failure.Unknown, rules.ErrUnconfirmed.Code(), err)
+		return nil, failure.Wrap(failure.Unknown, read.ErrUnconfirmed.Code(), err)
 	}
 	return result, nil
 }
 
 // Started is the turn a Send made and the model it was made for.
 type Started struct {
-	Turn    rules.Turn
-	Capture domainselection.Capture
+	Turn    read.Turn
+	Capture selection.Capture
 }
 
 // Submitter sends one preview with the caller's wire check.
@@ -110,14 +110,14 @@ type Submitter interface {
 
 type submission struct {
 	*Service
-	valid func(domainselection.Capture) bool
+	valid func(selection.Capture) bool
 }
 
 // Submissions exposes the preview operations with a separate check for each send.
 type Submissions struct{ *Service }
 
 // For binds the answer check to one submission.
-func (p Submissions) For(valid func(domainselection.Capture) bool) Submitter {
+func (p Submissions) For(valid func(selection.Capture) bool) Submitter {
 	return submission{p.Service, valid}
 }
 
@@ -125,29 +125,29 @@ func (p Submissions) For(valid func(domainselection.Capture) bool) Submitter {
 func (s submission) start(ctx context.Context, cmd SubmitCommand, held *capability.Preview) (*Started, *failure.Error) {
 	resolving, err := s.parts.NewID()
 	if err != nil {
-		return nil, rules.ErrRefused
+		return nil, read.ErrRefused
 	}
-	capture, err := s.parts.Intents.Resolve(ctx, resolving, held.Receipt, cmd.Digest, func(account string) (domainselection.Capture, error) {
+	capture, err := s.parts.Intents.Resolve(ctx, resolving, held.Receipt, cmd.Digest, func(account string) (selection.Capture, error) {
 		return s.choose(cmd, account)
 	})
 	if err != nil {
-		return nil, rules.StartFailure(err, false)
+		return nil, read.StartFailure(err, false)
 	}
 	turn, busy, err := s.parts.Intents.Promote(ctx, cmd.OperationID, held.Receipt, capture, held.Prompt)
 	if err != nil || busy {
-		return nil, rules.StartFailure(err, busy)
+		return nil, read.StartFailure(err, busy)
 	}
 	return &Started{Turn: turn, Capture: capture}, nil
 }
 
-func (s submission) choose(cmd SubmitCommand, account string) (domainselection.Capture, error) {
+func (s submission) choose(cmd SubmitCommand, account string) (selection.Capture, error) {
 	chosen, err := s.parts.Models.Resolve(cmd.Policy, cmd.Request, cmd.Profiles, account)
 	if err != nil {
-		return domainselection.Capture{}, err
+		return selection.Capture{}, err
 	}
 	capture := *chosen
 	if !s.valid(capture) {
-		return domainselection.Capture{}, rules.ErrRefused
+		return selection.Capture{}, read.ErrRefused
 	}
 	return capture, nil
 }

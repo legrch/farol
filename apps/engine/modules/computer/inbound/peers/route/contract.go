@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // ErrUnavailable reports that there are no settings to approve a route over.
@@ -69,7 +69,7 @@ type Response struct {
 }
 
 type reader interface {
-	Snapshot(context.Context) *settings.Shown
+	Snapshot(context.Context) *settingscap.Shown
 }
 
 type changes interface {
@@ -86,7 +86,7 @@ type Contract struct {
 
 // New publishes the route of these two owners. Without either it refuses.
 func New(owner reader, admits changes) *Contract {
-	if owner == (*settings.Capability)(nil) || admits == (*authority.Capability)(nil) || owner == nil || admits == nil {
+	if owner == (*settingscap.Capability)(nil) || admits == (*authority.Capability)(nil) || owner == nil || admits == nil {
 		return &Contract{}
 	}
 	return &Contract{settings: owner, authority: admits}
@@ -106,7 +106,7 @@ func (c *Contract) Facts(ctx context.Context) (Facts, error) {
 	if shown == nil || shown.Document == nil || shown.Unread || shown.Withheld {
 		return Facts{}, ErrUnavailable
 	}
-	return Facts{Revision: shown.Document.Count("revision"), Settings: document.Compact(domain.TaskFacts(shown.Document))}, nil
+	return Facts{Revision: shown.Document.Count("revision"), Settings: document.Compact(settings.TaskFacts(shown.Document))}, nil
 }
 
 // Admits is the code that would refuse an approval now, empty where none does. It
@@ -160,11 +160,11 @@ func answer(status authority.Status, code string) Response {
 	}
 }
 
-func (r Request) approval() domain.TaskRoute {
-	return domain.TaskRoute{
+func (r Request) approval() settings.TaskRoute {
+	return settings.TaskRoute{
 		Revision: r.Revision, Transport: r.Transport, SocketPath: r.SocketPath, ExpectedCodexHome: r.ExpectedCodexHome,
 		WorkspaceID: r.WorkspaceID, ProjectID: r.ProjectID, ThreadID: r.ThreadID, TurnID: r.TurnID, ProjectRoot: r.ProjectRoot,
-		Project: domain.RouteIdentity(r.Project), Writer: domain.RouteIdentity(r.Writer), GitCommonDirectory: r.GitCommonDirectory,
+		Project: settings.RouteIdentity(r.Project), Writer: settings.RouteIdentity(r.Writer), GitCommonDirectory: r.GitCommonDirectory,
 		Sandbox: r.Sandbox, ApprovalPolicy: r.ApprovalPolicy, ComputerGeneration: r.ComputerGeneration, HostGeneration: r.HostGeneration,
 		ApprovedAt: r.ApprovedAt, ExpiresAt: r.ExpiresAt,
 	}

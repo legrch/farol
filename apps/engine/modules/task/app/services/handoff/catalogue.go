@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -73,7 +73,7 @@ func (s *Service) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueRe
 const maximumProjects = 100
 
 // project is one candidate as it is told, at the revision its folder is at now.
-func (s *Service) project(ctx context.Context, candidate projectdomain.Candidate) Project {
+func (s *Service) project(ctx context.Context, candidate publication.Candidate) Project {
 	b := candidate.Binding
 	revision, err := s.d.Revisions.Head(ctx, b.Writer)
 	if err != nil {
@@ -87,7 +87,7 @@ func (s *Service) project(ctx context.Context, candidate projectdomain.Candidate
 		offered = task.Capabilities{Create: offered.Create}
 	}
 	return Project{ProjectID: candidate.ID(), WorkspaceID: b.WorkspaceID, Folder: b.Writer.Path, Revision: revision,
-		Provider: b.Provider, Model: b.Model, Effort: b.Effort, Sandbox: projectdomain.AgentSandbox, ApprovalPolicy: projectdomain.AgentApproval,
+		Provider: b.Provider, Model: b.Model, Effort: b.Effort, Sandbox: publication.AgentSandbox, ApprovalPolicy: publication.AgentApproval,
 		ExpiresAt: candidate.ExpiresAt, See: true, Control: true,
 		Capabilities: offered}
 }

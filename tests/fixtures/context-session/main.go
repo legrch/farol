@@ -27,11 +27,11 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
-	registry "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
-	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
+	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -108,7 +108,7 @@ func lay(directory, left string) error {
 	if left == "" {
 		return nil
 	}
-	kept, err := store.New(store.Folder(directory), store.Defaults())
+	kept, err := sessionrepo.New(sessionrepo.Folder(directory), sessionrepo.Defaults())
 	if err != nil {
 		return err
 	}
@@ -120,12 +120,12 @@ func lay(directory, left string) error {
 	if err := kept.Save(ctx, session.New(binding), nil); err != nil || left == "settled" {
 		return err
 	}
-	layout := store.Layout{Root: filepath.Join(directory, "context-continuity")}
+	layout := sessionrepo.Layout{Root: filepath.Join(directory, "context-continuity")}
 	attempt := retained.Attempt(session.Attempt{
 		OperationID: "operation-left", Binding: binding,
 		Source: session.CanonicalHistory, SourceBoundary: "message-left", Phase: session.PossibleSend,
 	})
-	if err := retained.Write(store.Keyed(layout.Attempts(binding), "operation-left"), attempt); err != nil {
+	if err := retained.Write(sessionrepo.Keyed(layout.Attempts(binding), "operation-left"), attempt); err != nil {
 		return err
 	}
 	// The fence takes the launch root, which a start of the product makes.

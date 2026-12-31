@@ -7,7 +7,7 @@ package fence
 import (
 	"context"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 // Phase is one summary-only phase that may be running.
@@ -15,10 +15,10 @@ type Phase struct{ OperationID, TaskID string }
 
 // owner is what this contract asks of the fence capability.
 type owner interface {
-	Raise(context.Context, domain.Operation) error
+	Raise(context.Context, fence.Operation) error
 	Lower(ctx context.Context, operationID string) error
 	Release(ctx context.Context, taskID string) error
-	Reconcile(context.Context, []domain.Operation) error
+	Reconcile(context.Context, []fence.Operation) error
 	Standing(context.Context) (bool, error)
 }
 
@@ -72,7 +72,7 @@ type ReconcileResponse struct{}
 
 // Reconcile brings the fence in line with the phases that may still be running.
 func (c *Contract) Reconcile(ctx context.Context, request ReconcileRequest) (*ReconcileResponse, error) {
-	unresolved := make([]domain.Operation, len(request.Unresolved))
+	unresolved := make([]fence.Operation, len(request.Unresolved))
 	for i, phase := range request.Unresolved {
 		unresolved[i] = operation(phase)
 	}
@@ -95,6 +95,6 @@ func (c *Contract) Standing(ctx context.Context, _ StandingRequest) (*StandingRe
 	return &StandingResponse{Recorded: recorded}, nil
 }
 
-func operation(phase Phase) domain.Operation {
-	return domain.Operation{ID: phase.OperationID, Task: phase.TaskID}
+func operation(phase Phase) fence.Operation {
+	return fence.Operation{ID: phase.OperationID, Task: phase.TaskID}
 }

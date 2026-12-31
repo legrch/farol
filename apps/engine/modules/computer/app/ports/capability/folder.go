@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )

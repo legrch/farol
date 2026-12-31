@@ -3,7 +3,7 @@ package turn
 import (
 	"context"
 
-	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -15,7 +15,7 @@ var reading = invocation.Call[wire.ChatHandleRequest, *chatv1.TurnResult]{
 
 // Result reads the result of a turn that has ended.
 func (s *Server) Result(ctx context.Context, in *chatv1.TurnKey) (*chatv1.TurnResult, error) {
-	out, err := s.turns.Read(ctx, turnsvc.ReadQuery{Handle: in.GetHandleId()})
+	out, err := s.turns.Read(ctx, turn.ReadQuery{Handle: in.GetHandleId()})
 	if err != nil {
 		return nil, err
 	}

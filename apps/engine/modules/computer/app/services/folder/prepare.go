@@ -5,12 +5,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // PrepareCommand asks to preview an edit in one folder.
 type PrepareCommand struct {
-	Facts       rules.Facts
+	Facts       folder.Facts
 	WorkspaceID string
 }
 
@@ -18,7 +18,7 @@ type PrepareCommand struct {
 // desktop has to choose.
 type PrepareResult struct {
 	connector.Outcome
-	Preview *rules.Preview
+	Preview *folder.Preview
 	Root    string
 }
 
@@ -28,38 +28,38 @@ func (s *Service) Prepare(ctx context.Context, command PrepareCommand) (*Prepare
 		return &PrepareResult{Outcome: connector.Declined(code)}, nil
 	}
 	if command.Facts.Closed {
-		return refuse(rules.CodeAuthority)
+		return refuse(folder.CodeAuthority)
 	}
 	s.mu.lock()
 	defer s.mu.unlock()
 	if s.busy(command.Facts) {
-		return refuse(rules.CodeInProgress)
+		return refuse(folder.CodeInProgress)
 	}
 	if _, shown := s.state(ctx); !shown {
-		return refuse(rules.CodeUnavailable)
+		return refuse(folder.CodeUnavailable)
 	}
 	w, state, code := s.verified(ctx, command.WorkspaceID)
 	switch {
 	case code != "":
 		return refuse(code)
 	case w.Access != authority.WriteAccess:
-		return refuse(rules.CodeWriteApproval)
+		return refuse(folder.CodeWriteApproval)
 	}
 	// A new edit waits until the last outcome was delivered, so that an unknown
 	// result is observed instead of being buried under a retry.
 	if _, held := s.pending(ctx); held {
-		return refuse(rules.CodeResultPending)
+		return refuse(folder.CodeResultPending)
 	}
 	if waiting := s.preview; waiting != nil {
-		if !rules.Expired(waiting.until, s.deps.Now()) && waiting.generation == state.Computer.Generation {
+		if !folder.Expired(waiting.until, s.deps.Now()) && waiting.generation == state.Computer.Generation {
 			if waiting.WorkspaceID != w.WorkspaceID {
-				return refuse(rules.CodeInProgress)
+				return refuse(folder.CodeInProgress)
 			}
 			shown := waiting.Preview
 			return &PrepareResult{Outcome: connector.Succeeded(), Preview: &shown}, nil
 		}
 		s.preview = nil
 	}
-	s.choosing = &rules.Choice{WorkspaceID: w.WorkspaceID, Root: w.Root, Generation: state.Computer.Generation}
+	s.choosing = &folder.Choice{WorkspaceID: w.WorkspaceID, Root: w.Root, Generation: state.Computer.Generation}
 	return &PrepareResult{Outcome: connector.Succeeded(), Root: w.Root}, nil
 }

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -19,17 +19,17 @@ import (
 // recorder answers what it is told and remembers what it was asked.
 type recorder struct {
 	calls    []any
-	probed   service.ProbeResult
-	observed service.ObserveResult
+	probed   tunnelsvc.ProbeResult
+	observed tunnelsvc.ObserveResult
 	checked  tunnel.Check
 	fails    error
 }
 
-func (r *recorder) Probe(_ context.Context, c service.ProbeCommand) (*service.ProbeResult, error) {
+func (r *recorder) Probe(_ context.Context, c tunnelsvc.ProbeCommand) (*tunnelsvc.ProbeResult, error) {
 	r.calls = append(r.calls, c)
 	return &r.probed, r.fails
 }
-func (r *recorder) Observe(_ context.Context, q service.ObserveQuery) (*service.ObserveResult, error) {
+func (r *recorder) Observe(_ context.Context, q tunnelsvc.ObserveQuery) (*tunnelsvc.ObserveResult, error) {
 	r.calls = append(r.calls, q)
 	return &r.observed, r.fails
 }

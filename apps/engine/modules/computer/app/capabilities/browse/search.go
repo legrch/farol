@@ -11,8 +11,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
@@ -48,9 +48,9 @@ func (c *Capability) Search(ctx context.Context, scope capability.FolderScope) (
 		return nil, crossed
 	}
 	matches := &capability.FolderMatches{Root: root(found.root), ResultLimited: found.resultLimited, ScanLimited: found.scanLimited,
-		Matches: make([]rules.Match, len(found.matches))}
+		Matches: make([]folder.Match, len(found.matches))}
 	for i, match := range found.matches {
-		matches.Matches[i] = rules.Match{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated}
+		matches.Matches[i] = folder.Match{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated}
 	}
 	return matches, nil
 }
@@ -61,12 +61,12 @@ func (c *Capability) Search(ctx context.Context, scope capability.FolderScope) (
 // interpreter or alternate producer fallback.
 func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern string) (*hits, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
-		return nil, browsing.Unavailable()
+		return nil, browse.Unavailable()
 	}
 	if err := active(ctx, s.clock.Now()); err != nil {
 		return nil, err
 	}
-	if !authority.OwnerIdentifier(workspaceID, 120) || !browsing.Relative(relativePath) {
+	if !authority.OwnerIdentifier(workspaceID, 120) || !browse.Relative(relativePath) {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	if !workspace.ValidPattern(pattern, workspace.Bytes) {
@@ -85,7 +85,7 @@ func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern
 		if !found {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 		}
-		target = browsing.Join(w.Root, relativePath)
+		target = browse.Join(w.Root, relativePath)
 		if err := authority.AuthorizeOwnerSearch(a, workspaceID, target, now); err != nil {
 			return err
 		}
@@ -130,10 +130,10 @@ func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 	}
 	for _, match := range matches {
-		if !browsing.Relative(match.Path) || !workspace.ValidMatch(relativePath, match.Path, match.Line, match.Text) {
+		if !browse.Relative(match.Path) || !workspace.ValidMatch(relativePath, match.Path, match.Line, match.Text) {
 			return nil, malformed()
 		}
-		if err := authority.AuthorizeOwnerSearch(initial, workspaceID, browsing.Join(descriptor.Root, match.Path), s.clock.Now()); err != nil {
+		if err := authority.AuthorizeOwnerSearch(initial, workspaceID, browse.Join(descriptor.Root, match.Path), s.clock.Now()); err != nil {
 			return nil, err
 		}
 	}

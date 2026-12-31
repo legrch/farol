@@ -14,10 +14,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -62,7 +62,7 @@ func healthDirect(s *computerConnector, query wire.ComputerConnectorHealthReques
 	if err := protojson.Unmarshal(raw, message); err != nil {
 		return nil, err
 	}
-	return connectorrpc.New(s.Service, nil).Health(context.Background(), message)
+	return connector.New(s.Service, nil).Health(context.Background(), message)
 }
 
 func healthTestStatus(value uint32) *uint32 { return &value }
@@ -441,7 +441,7 @@ const (
 
 func requireObserveShape(t *testing.T, out *envelope.Outcome, err error, want observeShape) {
 	t.Helper()
-	var failure *workspacedomain.Failure
+	var failure *workspace.Failure
 	switch want {
 	case observeInvalid:
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
@@ -730,7 +730,7 @@ func TestHealthEffectsRunUnderTheAdmissionAndItIsReleasedOnReturn(t *testing.T) 
 	t.Run("current slot", func(t *testing.T) {
 		s, _, probe, _ := observeMutationFixture(t)
 		binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
-		query := healthWireQuery(uint64(probe.Clock.Now().UnixMilli()), connectorinfra.BindingToWire(binding))
+		query := healthWireQuery(uint64(probe.Clock.Now().UnixMilli()), connectorclient.BindingToWire(binding))
 		probe.armed = true
 		healthRead(t, s, query)
 		probe.armed = false
@@ -745,10 +745,10 @@ func TestHealthEffectsRunUnderTheAdmissionAndItIsReleasedOnReturn(t *testing.T) 
 		s, _, probe, _ := observeMutationFixture(t)
 		binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 		reason := "owner_stop"
-		if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorinfra.BindingToWire(binding), Reason: &reason}); err != nil {
+		if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorclient.BindingToWire(binding), Reason: &reason}); err != nil {
 			t.Fatal(err)
 		}
-		query := wire.ComputerConnectorHealthRequest{Binding: connectorinfra.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
+		query := wire.ComputerConnectorHealthRequest{Binding: connectorclient.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
 		probe.armed = true
 		got := healthRead(t, s, query)
 		probe.armed = false
@@ -778,10 +778,10 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 			s, j, probe, _ := observeMutationFixture(t)
 			binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 			reason := "owner_stop"
-			if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorinfra.BindingToWire(binding), Reason: &reason}); err != nil {
+			if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorclient.BindingToWire(binding), Reason: &reason}); err != nil {
 				t.Fatal(err)
 			}
-			query := wire.ComputerConnectorHealthRequest{Binding: connectorinfra.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
+			query := wire.ComputerConnectorHealthRequest{Binding: connectorclient.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
 			want := observeUnavailable
 			switch mode {
 			case "settled throughout":
@@ -793,7 +793,7 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 					}
 					admission := pendEdit(s.mutations(), "late")
 					if mode != "operation pending after the observation" {
-						admission.Finish(context.Background(), ledgerdomain.Outcome{}, nil)
+						admission.Finish(context.Background(), ledger.Outcome{}, nil)
 					}
 				}
 			case "expected instance of another runtime":

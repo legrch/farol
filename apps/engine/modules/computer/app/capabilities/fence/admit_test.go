@@ -13,10 +13,10 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -24,14 +24,14 @@ import (
 // it was refused.
 func TestARefusedAdmissionThatStaysHeldIsUnknown(t *testing.T) {
 	s, repo, _ := fixture(t)
-	if err := s.Raise(ctx, domain.Operation{ID: "summary", Task: "task"}); err != nil {
+	if err := s.Raise(ctx, fence.Operation{ID: "summary", Task: "task"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Admit(ctx, nil); !errors.Is(err, domain.ErrActive) || errors.Is(err, domain.ErrRelease) || failure.Of(err) != failure.Refused {
+	if _, err := s.Admit(ctx, nil); !errors.Is(err, fence.ErrActive) || errors.Is(err, fence.ErrRelease) || failure.Of(err) != failure.Refused {
 		t.Fatal(err)
 	}
 	repo.admission = errDisk
-	if _, err := s.Admit(ctx, nil); !errors.Is(err, domain.ErrRelease) || !errors.Is(err, domain.ErrActive) || !errors.Is(err, errDisk) || failure.Of(err) != failure.Unknown {
+	if _, err := s.Admit(ctx, nil); !errors.Is(err, fence.ErrRelease) || !errors.Is(err, fence.ErrActive) || !errors.Is(err, errDisk) || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
 }
@@ -40,12 +40,12 @@ func TestARefusedAdmissionThatStaysHeldIsUnknown(t *testing.T) {
 // is told why it has to end.
 func TestTheBorrowedAdmissionIsTheAcquisition(t *testing.T) {
 	s, _, _ := fixture(t)
-	summary := domain.Operation{ID: "summary", Task: "task"}
+	summary := fence.Operation{ID: "summary", Task: "task"}
 	lock, err := s.Admit(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Raise(ctx, summary); !errors.Is(err, domain.ErrBusy) {
+	if err := s.Raise(ctx, summary); !errors.Is(err, fence.ErrBusy) {
 		t.Fatal("raised under an admission", err)
 	}
 	if err := lock.Release(); err != nil {
@@ -61,13 +61,13 @@ func TestTheBorrowedAdmissionIsTheAcquisition(t *testing.T) {
 		err := s.Raise(ctx, summary)
 		raised <- err
 	}()
-	if why := <-told; !errors.Is(why, domain.ErrActive) {
+	if why := <-told; !errors.Is(why, fence.ErrActive) {
 		t.Fatal(why)
 	}
 	if err := errors.Join(reading.Release(), <-raised); err != nil {
 		t.Fatal(err)
 	}
-	if lock, err := s.Admit(ctx, nil); lock != nil || !errors.Is(err, domain.ErrActive) {
+	if lock, err := s.Admit(ctx, nil); lock != nil || !errors.Is(err, fence.ErrActive) {
 		t.Fatal(lock, err)
 	}
 }
@@ -85,13 +85,13 @@ func TestBorrowedReadersExcludeARaiseUntilBothLeave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := raise(other, "one", "task"); !errors.Is(err, domain.ErrBusy) {
+	if err := raise(other, "one", "task"); !errors.Is(err, fence.ErrBusy) {
 		t.Fatal("raised past two readers", err)
 	}
 	if err := first.Release(); err != nil {
 		t.Fatal(err)
 	}
-	if err := raise(other, "one", "task"); !errors.Is(err, domain.ErrBusy) {
+	if err := raise(other, "one", "task"); !errors.Is(err, fence.ErrBusy) {
 		t.Fatal("first release gave up both locks", err)
 	}
 	if err := second.Release(); err != nil {
@@ -101,7 +101,7 @@ func TestBorrowedReadersExcludeARaiseUntilBothLeave(t *testing.T) {
 	if err != nil || called != 0 {
 		t.Fatal("a released reader stayed registered", err, called)
 	}
-	if lock, err := s.Admit(ctx, end); lock != nil || !errors.Is(err, domain.ErrActive) {
+	if lock, err := s.Admit(ctx, end); lock != nil || !errors.Is(err, fence.ErrActive) {
 		t.Fatal("read beside an exclusive holder", lock, err)
 	}
 	if called != 0 {
@@ -112,11 +112,11 @@ func TestBorrowedReadersExcludeARaiseUntilBothLeave(t *testing.T) {
 // Serve releases the borrowed admission before judging a Stop and on panic.
 func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 	s, files, root := fixture(t)
-	store, err := markers.New(root)
+	store, err := lifecyclerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := lifetimes.New(store, s)
+	owner, err := lifecyclecap.New(store, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 					}()
 				}
 				_, err := lifecycle.For(member, run).Serve(call, lifecycle.ServeCommand{Class: lifecycle.Searching})
-				if path == "release-error" && !errors.Is(err, domain.ErrRelease) {
+				if path == "release-error" && !errors.Is(err, fence.ErrRelease) {
 					t.Fatal("release failure lost", err)
 				}
 				if (path == "return" || path == "cancel") && err != nil {
@@ -203,20 +203,20 @@ func TestAnotherProcessesShellMarkerFencesEvenAfterItDied(t *testing.T) {
 	if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || line != "held\n" {
 		t.Fatal(line, err)
 	}
-	if err := admitted(t, s); !errors.Is(err, domain.ErrUnread) {
+	if err := admitted(t, s); !errors.Is(err, fence.ErrUnread) {
 		t.Fatal(err)
 	}
-	if _, err := s.Preserve(ctx); !errors.Is(err, domain.ErrBusy) {
+	if _, err := s.Preserve(ctx); !errors.Is(err, fence.ErrBusy) {
 		t.Fatal("archived beside a living owner", err)
 	}
 	if err := child.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
 	_ = child.Wait()
-	if err := admitted(t, s); !errors.Is(err, domain.ErrUnread) {
+	if err := admitted(t, s); !errors.Is(err, fence.ErrUnread) {
 		t.Fatal("a death proved the command over", err)
 	}
-	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrShell) {
+	if err := raise(s, "1", "t"); !errors.Is(err, fence.ErrShell) {
 		t.Fatal(err)
 	}
 	interrupted, err := s.Preserve(ctx)

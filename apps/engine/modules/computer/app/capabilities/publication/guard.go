@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Guard is the host guard of one connector slot: the negative authority its
@@ -39,7 +39,7 @@ func (g *Guard) WithConnectorCurrent(ctx context.Context, host connector.Host, i
 	}
 	g.gate.Lock()
 	defer g.gate.Unlock()
-	return g.root.WithCurrent(context.Background(), func(held rules.Current) error {
+	return g.root.WithCurrent(context.Background(), func(held publication.Current) error {
 		current := !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
 			!held.Unknown && !held.Exhausted && !held.Withdrawing && held.Revision == g.fence &&
 			held.Known != nil && held.Known.Publication == g.publication

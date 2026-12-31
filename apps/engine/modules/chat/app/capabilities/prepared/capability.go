@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
@@ -33,7 +33,7 @@ var (
 type Dependencies struct {
 	// Gate is held for one whole command, its ledger step included, and let go
 	// while files are copied: see Prepare.
-	Gate   domainowner.Gate
+	Gate   owner.Gate
 	Ledger capability.Ledger
 	// Saved keeps the conversation a finished task leaves.
 	Saved capability.Retainer

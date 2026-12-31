@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Wait waits once, outside all gates, for the original started
@@ -60,7 +60,7 @@ func (s *live) Wait(ctx context.Context) error {
 		s.completionFailure = fail("PROCESS_CANCELLED", false)
 	} else if err != nil {
 		s.completionFailure = boundary(err)
-		if failure := s.completionFailure.(*processdomain.Failure); failure.Unknown {
+		if failure := s.completionFailure.(*process.Failure); failure.Unknown {
 			s.uncertain = true
 		}
 	} else {
@@ -78,8 +78,8 @@ func (s *live) Wait(ctx context.Context) error {
 type ownedSelection struct {
 	child     client.Child
 	handle    string
-	intent    processdomain.Intent
-	connector processdomain.ConnectorScope
+	intent    process.Intent
+	connector process.ConnectorScope
 }
 
 // A boundary implementation may contain an uncomparable dynamic value or an
@@ -110,7 +110,7 @@ func (s *live) ownedCurrentLocked(selected *ownedSelection) error {
 	}
 	if s.cancelAttempted {
 		if s.cancelFailure != nil || s.cancellation != nil && (s.cancellation.Handle != selected.handle ||
-			(s.cancellation.Status != processdomain.CancelStatusRequested && s.cancellation.Status != processdomain.CancelStatusAlreadyTerminal)) {
+			(s.cancellation.Status != process.CancelStatusRequested && s.cancellation.Status != process.CancelStatusAlreadyTerminal)) {
 			s.uncertain = true
 			return fail("PROCESS_CANCEL_UNKNOWN", true)
 		}

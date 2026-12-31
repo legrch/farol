@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,14 +16,14 @@ var inventorying = invocation.Call[wire.Empty, *taskv1.HandoffOwnedList]{
 
 // List answers the tasks to their owner.
 func (o *Owner) List(ctx context.Context, _ *taskv1.HandoffOwnedListRequest) (*taskv1.HandoffOwnedList, error) {
-	found, err := o.owned.List(ctx, ownersvc.ListQuery{})
+	found, err := o.owned.List(ctx, owner.ListQuery{})
 	if err != nil {
 		return nil, err
 	}
 	return inventory(found.Rows), nil
 }
 
-func inventory(rows []ownersvc.Row) *taskv1.HandoffOwnedList {
+func inventory(rows []owner.Row) *taskv1.HandoffOwnedList {
 	out := &taskv1.HandoffOwnedList{}
 	for _, r := range rows {
 		row := &taskv1.HandoffOwnedRow{TaskId: r.TaskID, DispatchId: optional(r.DispatchID), Lifecycle: string(r.Lifecycle), Pending: optional(string(r.Pending)),

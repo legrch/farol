@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -639,7 +639,7 @@ func TestWithoutACodexTheStoredRowAnswers(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	w := e.Ways()
-	w.Missing = func(task.Binding) error { return &codexdomain.Failure{Code: codexdomain.DaemonUnavailable} }
+	w.Missing = func(task.Binding) error { return &codex.Failure{Code: codex.DaemonUnavailable} }
 	before := len(e.Clients)
 	s := e.status(id)
 	if s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !s.MayNeedApproval || len(e.Clients) != before {
@@ -937,7 +937,7 @@ func TestAStatusOffersTheControlsOfTheTasksOwnProject(t *testing.T) {
 	if s := e.status(id); s.Capabilities != (task.Capabilities{Continue: true}) {
 		t.Fatal("ended", s.Capabilities)
 	}
-	w.Missing = func(task.Binding) error { return &codexdomain.Failure{Code: codexdomain.DaemonUnavailable} }
+	w.Missing = func(task.Binding) error { return &codex.Failure{Code: codex.DaemonUnavailable} }
 	if s := e.status(id); s.Capabilities != (task.Capabilities{}) {
 		t.Fatal("without a Codex", s.Capabilities)
 	}

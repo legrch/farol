@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 const stopTestParent = "11111111-1111-4111-8111-111111111111"

@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -118,7 +118,7 @@ func (c *Capability) drop(ctx context.Context, record *owned) {
 }
 
 // part closes a client its task has given up, and keeps what it was told of an end.
-func (c *Capability) part(ctx context.Context, record *owned, attached clientport.ProfileClient) {
+func (c *Capability) part(ctx context.Context, record *owned, attached client.ProfileClient) {
 	_ = c.release(ctx, attached)
 	if at := attached.Ended(); at != (task.Reference{}) {
 		c.d.Gate.Lock()
@@ -142,7 +142,7 @@ func (c *Capability) over(record *owned, turn task.Reference) bool {
 // passes the write boundary.
 func (c *Capability) retire(ctx context.Context, in capability.HandoffScope, record *owned) {
 	c.d.Gate.Lock()
-	idle := map[*owned]clientport.ProfileClient{}
+	idle := map[*owned]client.ProfileClient{}
 	for _, other := range c.tasks {
 		if other.served.active == nil {
 			continue

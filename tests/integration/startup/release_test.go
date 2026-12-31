@@ -11,10 +11,10 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/role"
 )
@@ -22,7 +22,7 @@ import (
 // endingTunnel is a tunnel owner that confirms any file and closes with the given
 // outcome.
 type endingTunnel struct {
-	computerclient.Tunnel
+	client.Tunnel
 	outcome error
 }
 
@@ -38,7 +38,7 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 	for name, ended := range map[string]error{"ended": nil, "not known to have ended": unconfirmed} {
 		t.Run(name, func(t *testing.T) {
 			launch := role.First(t)
-			c := tunnelcap.New(tunnelcap.Dependencies{Build: func(tunnel.Host, func(tunnel.Report)) (computerclient.Tunnel, error) {
+			c := tunnelcap.New(tunnelcap.Dependencies{Build: func(tunnel.Host, func(tunnel.Report)) (client.Tunnel, error) {
 				return endingTunnel{outcome: ended}, nil
 			}})
 			service := tunnelsvc.New(tunnelsvc.Dependencies{Tunnel: c, Timers: clock.System{}})
@@ -57,8 +57,8 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 			if err := runtime.Close(); !errors.Is(err, ended) {
 				t.Fatal(err)
 			}
-			next, err := accessrepo.OpenMode(context.Background(), "open", filepath.Join(launch.Profile.Root, "computer"),
-				accessrepo.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}, accessrepo.Clock{})
+			next, err := access.OpenMode(context.Background(), "open", filepath.Join(launch.Profile.Root, "computer"),
+				access.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}, access.Clock{})
 			if err == nil {
 				defer func() { _ = next.Close() }()
 			}

@@ -13,31 +13,31 @@ import (
 	"time"
 
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
-	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
-	publicationapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	ports "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	repo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
@@ -47,14 +47,14 @@ const workspaceID = "00000000-0000-4000-8000-000000000002"
 // desktop's facts, the connector, the stop journal, the lifecycle and the read
 // of the folder.
 type around struct {
-	owner            *app.Capability
+	owner            *settingscap.Capability
 	file             *memory
 	root             string
 	facts            host.Facts
 	running, pending bool
-	slot             *slotcap.Capability
+	slot             *slot.Capability
 	lifecycle        error
-	reservation      *reservationcap.Capability
+	reservation      *reservation.Capability
 	measured         authority.RootIdentity
 	asked            []string
 	revision         uint64
@@ -152,7 +152,7 @@ func (unused) Running() bool { return false }
 // owner that makes it.
 type resumed struct {
 	*authoritycap.Capability
-	Folders *folderapp.Capability
+	Folders *foldercap.Capability
 }
 
 // checking is both real owners over a settings file in memory and a real folder
@@ -164,12 +164,12 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	measured, err := repo.Roots{}.Identity(root)
+	measured, err := folderrepo.Roots{}.Identity(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	file := &memory{}
-	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+	owner := settingscap.New(settingscap.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
 	owner.Initialize(ctx, false)
 	records := owner
 	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: workspaceID, Root: root, Label: "Work",
@@ -178,24 +178,24 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 		t.Fatal(added.Status, added.Code)
 	}
 	a := &around{owner: owner, file: file, root: root, measured: measured, revision: added.Document.Count("revision"),
-		slot: slotcap.New(&sync.Mutex{})}
+		slot: slot.New(&sync.Mutex{})}
 	folders, admit := foldersOver(a)
 	return folders, a, admit
 }
 
 // foldersOver is the real folder owner behind the real authority owner, over
 // the settings and the slot of a.
-func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, *authoritycap.Capability) {
+func foldersOver(a *around, changes ...func(*foldercap.Dependencies)) (resumed, *authoritycap.Capability) {
 	records := a.owner
-	deps := folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: browser{a: a},
+	deps := foldercap.Dependencies{Records: records, Roots: folderrepo.Roots{}, Browser: browser{a: a},
 		Connector: unused{}, Slot: a.slot, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home",
 		Now:         func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		WithTimeout: context.WithTimeout}
 	for _, change := range changes {
 		change(&deps)
 	}
-	folders := folderapp.New(deps)
-	a.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: admissions{a: a}, Slot: connectorOwner{a: a},
+	folders := foldercap.New(deps)
+	a.reservation = reservation.New(reservation.Dependencies{Desktop: admissions{a: a}, Slot: connectorOwner{a: a},
 		Stops: a, Starts: connectorOwner{a: a}, Records: a})
 	admit := authoritycap.New(authoritycap.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a}, Reservation: a.reservation,
 		Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a}, Folders: folders})
@@ -230,7 +230,7 @@ func TestTheFolderCheckIsTheOwnersOrdinaryCommand(t *testing.T) {
 
 // unmounted is a folder on a volume that hangs.
 type unmounted struct {
-	repo.Roots
+	folderrepo.Roots
 	mounted chan struct{}
 }
 
@@ -245,7 +245,7 @@ func TestAFolderThatDoesNotAnswerIsToldApartFromOneThatFails(t *testing.T) {
 	_, a, _ := checking(t)
 	disk := unmounted{mounted: make(chan struct{})}
 	defer close(disk.mounted)
-	folders, _ := foldersOver(a, func(deps *folderapp.Dependencies) {
+	folders, _ := foldersOver(a, func(deps *foldercap.Dependencies) {
 		deps.Roots = disk
 		// The bound is spent as soon as the read has begun; a write keeps its own.
 		deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
@@ -319,7 +319,7 @@ func TestAnUnconfirmedStopBeforeTheCheckIsUnknown(t *testing.T) {
 
 // lossy loses the readback of the first renewal the Store writes.
 type lossy struct {
-	ports.PublicationStore
+	repo.PublicationStore
 	written, lost int
 }
 
@@ -331,7 +331,7 @@ func (l *lossy) UpdateApprovalWithPublication(ctx context.Context, revision uint
 	return err
 }
 
-func (l *lossy) WithOwnerApproval(ctx context.Context, inspect func(ports.ApprovalStatus, *authority.Approval) error) error {
+func (l *lossy) WithOwnerApproval(ctx context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
 	if l.written > l.lost {
 		l.lost++
 		return errors.New("SYNTHETIC_LOST_READBACK")
@@ -347,7 +347,7 @@ func (digested) ApprovalDigest(authority.Approval) (string, error) {
 
 // expiring publishes the approval of the folder, a minute from its end, so that
 // the next read renews it.
-func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability, *lossy) {
+func expiring(t *testing.T, a *around, generation uint64) (*browse.Capability, *lossy) {
 	t.Helper()
 	ctx := context.Background()
 	base, err := filepath.EvalSymlinks(t.TempDir())
@@ -358,23 +358,23 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 	if err = os.Mkdir(state, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	held, err := accessrepo.Create(state, accessrepo.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}, accessrepo.Clock{})
+	held, err := access.Create(state, access.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}, access.Clock{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = held.Close() })
-	store := &lossy{PublicationStore: accessrepo.NewPublication(func() accessrepo.Held { return held })}
-	root, err := publicationapp.New(publicationapp.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
+	store := &lossy{PublicationStore: access.NewPublication(func() access.Held { return held })}
+	root, err := publicationcap.New(publicationcap.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State: &sync.Mutex{},
-		Claims: func(publicationapp.Gate, func() bool) (func(string) error, error) {
+		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
 		Store: store, Codec: digested{}, Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},
-		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{},
+		Clock: func() port.Clock { return access.Clock{} }, Timers: systemclock.System{},
 		NewID:       func() (string, error) { return "renewal", nil },
-		Unavailable: workspacedomain.Unavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
+		Unavailable: workspace.Unavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
 		Native: func() bool { return true }})
 	if err != nil {
 		t.Fatal(err)
@@ -387,15 +387,15 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: workspaceID, Root: a.root, Access: authority.ReadAccess, RootIdentity: a.measured}},
 		Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.UnixMilli(time.Now().Add(time.Minute).UnixMilli())}
-	if _, err := root.Publish(ctx, "publish", func(context.Context) (*publicationrules.Prepared, error) {
-		return &publicationrules.Prepared{Approval: approval, Fence: fmt.Sprint(fence),
+	if _, err := root.Publish(ctx, "publish", func(context.Context) (*publication.Prepared, error) {
+		return &publication.Prepared{Approval: approval, Fence: fmt.Sprint(fence),
 			ExpectedRevision: fmt.Sprint(revision), SettingsRevision: "1", Renewable: true}, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 	native := filesystem.New(a.root)
-	return browsecap.New(browsecap.Dependencies{Publication: root,
-		Native: func() computerclient.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }}), store
+	return browse.New(browse.Dependencies{Publication: root,
+		Native: func() client.Folders { return native }, Clock: func() port.Clock { return access.Clock{} }}), store
 }
 
 // counted is the folder check with what it answered.
@@ -449,12 +449,12 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 				t.Fatal(err)
 			}
 			browser, store := expiring(t, a, state.Computer.Generation)
-			folders, _ = foldersOver(a, func(deps *folderapp.Dependencies) {
-				*deps = folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: browser,
+			folders, _ = foldersOver(a, func(deps *foldercap.Dependencies) {
+				*deps = foldercap.Dependencies{Records: records, Roots: folderrepo.Roots{}, Browser: browser,
 					Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			again := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
+			again := resume.New(resume.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
 			t.Cleanup(func() { _ = again.Close(context.Background()) })
 			before := a.Current(ctx).Count("revision")
@@ -528,11 +528,11 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			left := losses
-			folders, _ := foldersOver(a, func(deps *folderapp.Dependencies) {
+			folders, _ := foldersOver(a, func(deps *foldercap.Dependencies) {
 				deps.Browser = losing{browser{a: a}, &left}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			again := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
+			again := resume.New(resume.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
 			t.Cleanup(func() { _ = again.Close(context.Background()) })
 			launched, err := again.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
@@ -577,7 +577,7 @@ type losing struct {
 func (l losing) Inspect(ctx context.Context, scope capability.FolderScope) (*capability.FolderInspection, error) {
 	if *l.left > 0 {
 		*l.left--
-		return nil, &rules.Failure{Code: rules.CodeReadFailed, Unknown: true}
+		return nil, &folder.Failure{Code: folder.CodeReadFailed, Unknown: true}
 	}
 	return l.browser.Inspect(ctx, scope)
 }
@@ -591,7 +591,7 @@ func (unchecked) Verify(context.Context, capability.ResumeVerification) capabili
 
 // failing is a folder whose volume stops answering when the test says so.
 type failing struct {
-	repo.Roots
+	folderrepo.Roots
 	hangs            *atomic.Bool
 	entered, mounted chan struct{}
 }
@@ -616,7 +616,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	disk := failing{hangs: &atomic.Bool{}, entered: make(chan struct{}, 1), mounted: make(chan struct{})}
 	defer close(disk.mounted)
 	bounds := make(chan context.CancelFunc, 16)
-	folders, _ := foldersOver(a, func(deps *folderapp.Dependencies) {
+	folders, _ := foldersOver(a, func(deps *foldercap.Dependencies) {
 		deps.Roots = disk
 		// The bound of a folder read ends when the test says so.
 		deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
@@ -628,7 +628,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 			return bounded, end
 		}
 	})
-	again := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
+	again := resume.New(resume.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 		Folders: unchecked{folders}, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: systemclock.System{},
 		BuildID: strings.Repeat("a", 64)})
 	within, stop := context.WithTimeout(ctx, 5*time.Second)

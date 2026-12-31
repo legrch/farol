@@ -3,7 +3,7 @@ package repo
 import (
 	"errors"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // CredentialKept is a key write that provably did not replace the key file: the

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -14,37 +14,37 @@ import (
 
 // owner records what reached the session.
 type owner struct {
-	commands    []app.CloseCommand
-	queries     []app.AdmittedQuery
+	commands    []session.CloseCommand
+	queries     []session.AdmittedQuery
 	reads       int
 	interrupted bool
 	admitted    bool
 	err         error
 }
 
-func (o *owner) Status(context.Context, app.StatusQuery) (*app.StatusResult, error) {
+func (o *owner) Status(context.Context, session.StatusQuery) (*session.StatusResult, error) {
 	o.reads++
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &app.StatusResult{Interrupted: o.interrupted}, nil
+	return &session.StatusResult{Interrupted: o.interrupted}, nil
 }
 
 // Close refuses a malformed request, as the session does.
-func (o *owner) Close(_ context.Context, cmd app.CloseCommand) (*app.CloseResult, error) {
+func (o *owner) Close(_ context.Context, cmd session.CloseCommand) (*session.CloseResult, error) {
 	o.commands = append(o.commands, cmd)
 	if cmd.Malformed {
-		return nil, app.Refused
+		return nil, session.Refused
 	}
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &app.CloseResult{}, nil
+	return &session.CloseResult{}, nil
 }
 
-func (o *owner) Admitted(_ context.Context, query app.AdmittedQuery) (*app.AdmittedResult, error) {
+func (o *owner) Admitted(_ context.Context, query session.AdmittedQuery) (*session.AdmittedResult, error) {
 	o.queries = append(o.queries, query)
-	return &app.AdmittedResult{Admitted: o.admitted}, o.err
+	return &session.AdmittedResult{Admitted: o.admitted}, o.err
 }
 
 // served are the methods over o, opened as boot does.

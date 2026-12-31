@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/fence"
 )
 
@@ -68,58 +68,58 @@ func TestFencedPlanCarriesExactlyTheApproval(t *testing.T) {
 
 func TestFencedRefusesWhatItCannotEnforce(t *testing.T) {
 	for name, test := range map[string]struct {
-		change func(*Config, *nativeprocess.Command, *nativeprocess.SeatbeltSelection, *process.Invocation)
+		change func(*Config, *processclient.Command, *processclient.SeatbeltSelection, *process.Invocation)
 		reason string
 	}{
-		"approved exclusion": {func(_ *Config, _ *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"approved exclusion": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			s.Snapshot.Approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/approved/work/project/not-there-yet"}}
 		}, fence.Confined},
-		"task exclusion": {func(_ *Config, _ *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"task exclusion": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			s.Snapshot.Participant.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "other", Path: "/APPROVED/work/project/private"}}
 		}, fence.Confined},
-		"state in a root": {func(_ *Config, _ *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"state in a root": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			s.ProtectedState.Path = "/approved/work/project/state"
 		}, fence.Confined},
-		"no state": {func(_ *Config, _ *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"no state": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			s.ProtectedState = nil
 		}, fence.Confined},
-		"approved network": {func(_ *Config, _ *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"approved network": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			s.Network = authority.ApprovedNetwork
 		}, fence.Confined},
-		"legacy policy": {func(_ *Config, _ *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"legacy policy": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			s.FilePolicy = authority.LegacyProtectedFiles
 		}, fence.Confined},
-		"git settings": {func(_ *Config, _ *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"git settings": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			s.UserGitSettings = true
 		}, fence.Confined},
-		"other tool": {func(_ *Config, c *nativeprocess.Command, _ *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"other tool": {func(_ *Config, c *processclient.Command, _ *processclient.SeatbeltSelection, _ *process.Invocation) {
 			c.Executable = "/usr/bin/other"
 		}, fence.Confined},
-		"other engine": {func(_ *Config, _ *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"other engine": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			s.MechanismSHA256 = strings.Repeat("f", 64)
 		}, fence.Confined},
-		"stale generation": {func(_ *Config, _ *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"stale generation": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			s.Snapshot.Approval.Generation++
 		}, fence.Confined},
-		"no commands": {func(_ *Config, _ *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"no commands": {func(_ *Config, _ *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			s.Snapshot.Approval.Commands = authority.NoCommands
 		}, fence.Confined},
-		"cwd outside": {func(_ *Config, c *nativeprocess.Command, _ *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"cwd outside": {func(_ *Config, c *processclient.Command, _ *processclient.SeatbeltSelection, _ *process.Invocation) {
 			c.Cwd = "/approved/work/other"
 		}, fence.Confined},
-		"no task ownership": {func(_ *Config, c *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"no task ownership": {func(_ *Config, c *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			c.Write, s.Snapshot.Participant.MutationOwnership = true, authority.NoOwnership
 		}, fence.Confined},
-		"other admission": {func(_ *Config, _ *nativeprocess.Command, _ *nativeprocess.SeatbeltSelection, i *process.Invocation) {
+		"other admission": {func(_ *Config, _ *processclient.Command, _ *processclient.SeatbeltSelection, i *process.Invocation) {
 			i.AdmissionID = "other"
 		}, fence.Confined},
-		"other runtime": {func(_ *Config, _ *nativeprocess.Command, _ *nativeprocess.SeatbeltSelection, i *process.Invocation) {
+		"other runtime": {func(_ *Config, _ *processclient.Command, _ *processclient.SeatbeltSelection, i *process.Invocation) {
 			i.RuntimeID = "other"
 		}, fence.Admission},
-		"given environment": {func(_ *Config, c *nativeprocess.Command, _ *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"given environment": {func(_ *Config, c *processclient.Command, _ *processclient.SeatbeltSelection, _ *process.Invocation) {
 			c.Environment = []string{"A=1"}
 		}, fence.Admission},
-		"replaced root": {func(_ *Config, c *nativeprocess.Command, s *nativeprocess.SeatbeltSelection, _ *process.Invocation) {
+		"replaced root": {func(_ *Config, c *processclient.Command, s *processclient.SeatbeltSelection, _ *process.Invocation) {
 			c.Root, c.Cwd = "/approved/work/project", "/approved/work/project"
 			s.Snapshot.Approval.Workspaces[0].Root = c.Root
 		}, fence.Workspace},

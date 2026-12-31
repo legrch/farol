@@ -10,9 +10,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Actual root/connector/execution/application policy with controlled journal,
@@ -21,13 +21,13 @@ import (
 type storedProcessDouble struct {
 	*connectorProcessJournalDouble
 	s     *computerConnector
-	value *processdomain.Completion
+	value *process.Completion
 	loads int
 	after func()
 	err   error
 }
 
-func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, id domain.Identity) (*processdomain.Completion, error) {
+func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*process.Completion, error) {
 	if !ledgerGateFree(r.s) {
 		return nil, errors.New("load under ledger gate")
 	}
@@ -35,7 +35,7 @@ func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, id domain.I
 		return nil, errors.New("load under current owner gate")
 	}
 	r.loads++
-	if id != (domain.Identity{Scope: domain.ScopeConnector, OperationID: "process-operation", OwnerID: r.s.root.ownerID,
+	if id != (mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "process-operation", OwnerID: r.s.root.ownerID,
 		ProfileID: r.s.root.peer.ProfileId, ComputerID: r.s.root.computerID}) {
 		return nil, errors.New("wrong root-selected identity")
 	}
@@ -73,8 +73,8 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 	return s, reader, physical, selected, processWindow{Handle: start.Handle}
 }
 
-func readStoredFixture(s *computerConnector, current *connectorProcessObservation, physical *connectorProcessNativeDouble, request processWindow) (*processdomain.Reading, error) {
-	return s.observeStoredProcess(context.Background(), current, "process-operation", request, func(seal processdomain.Seal) (client.ObservationWorkspace, error) {
+func readStoredFixture(s *computerConnector, current *connectorProcessObservation, physical *connectorProcessNativeDouble, request processWindow) (*process.Reading, error) {
+	return s.observeStoredProcess(context.Background(), current, "process-operation", request, func(seal process.Seal) (client.ObservationWorkspace, error) {
 		if seal.WorkspaceID != physical.seal.WorkspaceID || seal.Root != physical.seal.Root || seal.Cwd != physical.seal.Cwd {
 			return nil, errors.New("selected a replacement workspace")
 		}
@@ -86,7 +86,7 @@ func TestConnectorStoredProcessReadsOriginalWithoutChildOrSettlement(t *testing.
 	s, store, physical, current, request := storedProcessFixture(t)
 	original := store.value.Clone()
 	out, err := readStoredFixture(s, current, physical, request)
-	if err != nil || out == nil || out.State != processdomain.Terminal || string(out.Observation.Stdout) != "saved" || string(out.Observation.Stderr) != "err" || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 {
+	if err != nil || out == nil || out.State != process.Terminal || string(out.Observation.Stdout) != "saved" || string(out.Observation.Stderr) != "err" || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 {
 		t.Fatal("retained value not disclosed", err)
 	}
 	if store.loads != 1 || physical.reads != 0 || physical.spawns != 0 || store.reserves != 0 || ledgerSize(s.mutations()) != 0 || store.value.Scope != original.Scope || store.value.Intent != original.Intent {
@@ -106,7 +106,7 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			original := lostPublicationAttempt(t)
 			s, store, physical, current, request := storedProcessFixture(t)
 			retainUnknown := func() {
-				endAttempt(commandsLedger(s.mutations()), "process-operation", original, ledgerdomain.Outcome{Failure: connectorProcessUnknown()})
+				endAttempt(commandsLedger(s.mutations()), "process-operation", original, ledger.Outcome{Failure: connectorProcessUnknown()})
 			}
 			switch fault {
 			case "unknown-before":
@@ -195,11 +195,11 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 			}
 			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
 			if when == "known-during-child" {
-				if err != nil || out == nil || out.State != processdomain.Terminal {
+				if err != nil || out == nil || out.State != process.Terminal {
 					t.Fatal("known publication prevented current read", err)
 				}
 			} else {
-				var failure *processdomain.Failure
+				var failure *process.Failure
 				if out != nil || !errors.As(err, &failure) || !failure.Unknown || ledgerSettled(s.mutations(), start.OperationID) {
 					t.Fatal("late unknown publication disclosed a live terminal result or lost its classification", err)
 				}
@@ -244,7 +244,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				access.clock.now = selected.lease.Deadline().Add(-20 * time.Millisecond)
 			}
 			type result struct {
-				out *processdomain.Reading
+				out *process.Reading
 				err error
 			}
 			read := make(chan result, 1)
@@ -294,14 +294,14 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			releaseOnce.Do(func() { close(release) })
 			awaitProcessCollection(t, s, start.OperationID)
 			if fault == "known" {
-				if got.err != nil || got.out == nil || got.out.State != processdomain.Terminal {
+				if got.err != nil || got.out == nil || got.out.State != process.Terminal {
 					t.Fatal("known publication prevented read", got.err)
 				}
 			} else if got.err == nil || got.out != nil {
 				t.Fatal("lost ACK, withdrawal or cancellation disclosed output", fault)
 			}
 			if fault == "lost-ack" {
-				var failed *processdomain.Failure
+				var failed *process.Failure
 				if !errors.As(got.err, &failed) || !failed.Unknown {
 					t.Fatal("lost ACK classification changed", got.err)
 				}

@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 // Only an answer or a socket that shows that nothing runs allows a start. A
 // version command that fails says nothing by itself.
 func TestEnsureStartsOnlyOnEvidenceThatNothingRuns(t *testing.T) {
-	socket := func(f *daemonFixture) string { return domain.ControlSocket(f.home) }
+	socket := func(f *daemonFixture) string { return codex.ControlSocket(f.home) }
 	remove := func(f *daemonFixture) {
 		if err := os.Remove(socket(f)); err != nil {
 			f.t.Fatal(err)
@@ -73,9 +73,9 @@ func TestEnsureStartsOnlyOnEvidenceThatNothingRuns(t *testing.T) {
 			tc.given(f)
 			f.does("version", tc.version)
 			f.does("start", "exit 3")
-			code := domain.DaemonStartUnknown
+			code := codex.DaemonStartUnknown
 			if tc.starts == 1 {
-				code = domain.DaemonUnavailable
+				code = codex.DaemonUnavailable
 			}
 			f.refused(code)
 			if got := strings.Count(f.asked(), "start"); got != tc.starts {
@@ -90,9 +90,9 @@ func TestEnsureAsksAfterACutStartBeforeItStartsAgain(t *testing.T) {
 	f.daemon.bounds.start = 300 * time.Millisecond
 	f.does("version", `echo '{"status":"stopped"}'`)
 	f.does("start", "exec sleep 10")
-	f.refused(domain.DaemonStartUnknown)
+	f.refused(codex.DaemonStartUnknown)
 	f.does("version", "echo starting")
-	f.refused(domain.DaemonStartUnknown)
+	f.refused(codex.DaemonStartUnknown)
 	f.does("version", f.says("running"))
 	if _, err := f.ensure(); err != nil || f.asked() != "version start version version" {
 		t.Error(err, f.asked())
@@ -102,10 +102,10 @@ func TestEnsureAsksAfterACutStartBeforeItStartsAgain(t *testing.T) {
 // What start answers is not what is proven: the look after it is.
 func TestEnsureProvesWhatVersionSaysAfterAStart(t *testing.T) {
 	for name, tc := range map[string]struct{ after, code string }{
-		"another server":   {`echo '{"status":"running"}'`, domain.DaemonIdentityMismatch},
-		"nothing any more": {`echo '{"status":"notRunning"}'`, domain.DaemonUnavailable},
-		"no clear answer":  {"echo hello", domain.DaemonStartUnknown},
-		"a failure":        {"exit 1", domain.DaemonStartUnknown},
+		"another server":   {`echo '{"status":"running"}'`, codex.DaemonIdentityMismatch},
+		"nothing any more": {`echo '{"status":"notRunning"}'`, codex.DaemonUnavailable},
+		"no clear answer":  {"echo hello", codex.DaemonStartUnknown},
+		"a failure":        {"exit 1", codex.DaemonStartUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)
@@ -129,12 +129,12 @@ func TestEnsureRefusesAServerThatMovedDuringItsProof(t *testing.T) {
 	}
 	for name, move := range map[string]func(*daemonFixture){
 		"another listener": func(f *daemonFixture) {
-			path := domain.ControlSocket(f.home)
+			path := codex.ControlSocket(f.home)
 			must(f.t, os.Rename(path, path+".o"))
 			listenAt(f.t, path)
 		},
 		"another release": func(f *daemonFixture) {
-			current, next := domain.DaemonPackage(f.home)+"/current", domain.DaemonPackage(f.home)+"/releases/two"
+			current, next := codex.DaemonPackage(f.home)+"/current", codex.DaemonPackage(f.home)+"/releases/two"
 			f.write(next+"/bin/codex", "managed")
 			must(f.t, os.Remove(current))
 			must(f.t, os.Symlink(next, current))
@@ -144,7 +144,7 @@ func TestEnsureRefusesAServerThatMovedDuringItsProof(t *testing.T) {
 			f := standDaemon(t)
 			f.does("version", f.says("running"))
 			f.during = func() { move(f) }
-			f.refused(domain.DaemonUnavailable)
+			f.refused(codex.DaemonUnavailable)
 			if f.inspected != 1 || f.asked() != "version" {
 				t.Error(f.inspected, f.asked())
 			}
@@ -168,12 +168,12 @@ func TestEnsureReadsTheObjectAmongLogLinesOfBothStreams(t *testing.T) {
 func TestEnsureRefusesWhatItCannotRead(t *testing.T) {
 	const stopped = `echo '{"status":"stopped"}'`
 	for name, tc := range map[string]struct{ version, start, code, asked string }{
-		"a version that says nothing": {"echo hello", "", domain.DaemonStartUnknown, "version"},
-		"a start that says nothing":   {stopped, "echo '{}'", domain.DaemonStartUnknown, "version start"},
-		"a start that says too much":  {stopped, "head -c 70000 /dev/zero", domain.DaemonStartUnknown, "version start"},
-		"a start that fails":          {stopped, "exit 2", domain.DaemonUnavailable, "version start"},
-		"a start that starts nothing": {stopped, `echo '{"status":"stopped"}'`, domain.DaemonUnavailable, "version start"},
-		"an unfamiliar start":         {stopped, `echo '{"status":"starting"}'`, domain.DaemonStartUnknown, "version start"},
+		"a version that says nothing": {"echo hello", "", codex.DaemonStartUnknown, "version"},
+		"a start that says nothing":   {stopped, "echo '{}'", codex.DaemonStartUnknown, "version start"},
+		"a start that says too much":  {stopped, "head -c 70000 /dev/zero", codex.DaemonStartUnknown, "version start"},
+		"a start that fails":          {stopped, "exit 2", codex.DaemonUnavailable, "version start"},
+		"a start that starts nothing": {stopped, `echo '{"status":"stopped"}'`, codex.DaemonUnavailable, "version start"},
+		"an unfamiliar start":         {stopped, `echo '{"status":"starting"}'`, codex.DaemonStartUnknown, "version start"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)

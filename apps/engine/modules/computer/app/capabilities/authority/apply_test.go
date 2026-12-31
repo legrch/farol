@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -83,13 +83,13 @@ func TestTheFactsOfAFolderCommandAreReadAsItIsMade(t *testing.T) {
 		if got := asks(t, s, row.command); got.Status != Done {
 			t.Fatal(got.Status, got.Code)
 		}
-		if want := (rules.Facts{Editing: true, Connecting: row.connecting}); len(w.facts) != 1 || w.facts[0] != want {
+		if want := (folder.Facts{Editing: true, Connecting: row.connecting}); len(w.facts) != 1 || w.facts[0] != want {
 			t.Fatalf("%+v", w.facts)
 		}
 	}
 	// Without anybody at the slot a verification finds it free.
 	w.editing, w.busy, w.facts = false, false, nil
-	if asks(t, s, verifying()); w.facts[0] != (rules.Facts{}) {
+	if asks(t, s, verifying()); w.facts[0] != (folder.Facts{}) {
 		t.Fatalf("%+v", w.facts)
 	}
 }

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -92,7 +92,7 @@ type policy struct {
 	exact  []string
 }
 
-func (w *Workspace) parsePolicy(d clientport.Descriptor) (policy, error) {
+func (w *Workspace) parsePolicy(d client.Descriptor) (policy, error) {
 	p := policy{exact: d.ExactFilePaths}
 	if w == nil || !w.filePolicy.Valid() || !d.FilePolicy.Valid() || d.FilePolicy != w.filePolicy {
 		return p, refusal("WORKSPACE_INVALID_REQUEST")

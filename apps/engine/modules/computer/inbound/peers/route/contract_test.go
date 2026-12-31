@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -18,7 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	settingsrequest "github.com/legrch/farol/apps/engine/modules/computer/domain/request"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // owners stand in for the two owners: what each was asked, and what it says.
@@ -94,14 +94,14 @@ func (o *owners) answer() connector.Recorded {
 		settings.Done: connector.RecordDone, settings.Refused: connector.RecordRefused, settings.Unknown: connector.RecordUnknown,
 	}[o.saved.Status], Code: o.saved.Code}
 }
-func (o *owners) Record(_ context.Context, change settingsrequest.Change) connector.Recorded {
+func (o *owners) Record(_ context.Context, change request.Change) connector.Recorded {
 	o.written, o.supersedes = applied(change.Decided()), change.Supersedes
 	if o.reached("change") != nil {
 		return connector.Recorded{}
 	}
 	return o.answer()
 }
-func (o *owners) Announce(_ context.Context, change settingsrequest.Change) func(bool) string {
+func (o *owners) Announce(_ context.Context, change request.Change) func(bool) string {
 	o.announced, _ = applied(change.Decided()).(*document.Object)
 	_ = o.reached("announce")
 	return func(refused bool) string {
@@ -137,7 +137,7 @@ func (a admission) Admit(_ context.Context, query authority.AdmitQuery) (*author
 }
 func (a admission) service() *authority.Capability {
 	return authority.New(authority.Dependencies{
-		Reservation: reservationcap.New(reservationcap.Dependencies{}),
+		Reservation: reservation.New(reservation.Dependencies{}),
 		Records:     a.owners, Starts: a.owners, Slot: a.owners, Session: a.owners, Ended: func(bool) {}, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
 	})
 }

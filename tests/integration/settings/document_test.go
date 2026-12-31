@@ -65,7 +65,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
@@ -99,7 +99,7 @@ type desktop struct {
 	t       *testing.T
 	root    string
 	service *settingscap.Capability
-	file    *store.File
+	file    *settingsrepo.File
 	events  []string
 	// plain are the same calls with the four differences undone, and dropped
 	// the routes the desktop removed while Go keeps them.
@@ -197,7 +197,7 @@ var errSynthetic = errors.New("SYNTHETIC_FAILURE")
 
 // faults is the real store with the failures a row recorded.
 type faults struct {
-	*store.File
+	*settingsrepo.File
 	d *desktop
 }
 
@@ -272,7 +272,7 @@ func (d *desktop) Ready(context.Context, uint64, any) bool { return true }
 func (d *desktop) Approved(context.Context) (bool, error) { return false, nil }
 
 func (d *desktop) start(ctx context.Context) settingscap.Status {
-	file, err := store.Open(d.root)
+	file, err := settingsrepo.Open(d.root)
 	if err != nil {
 		d.t.Fatal(err)
 	}

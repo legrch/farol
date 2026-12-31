@@ -3,17 +3,17 @@ package session
 import (
 	"errors"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 // refusal maps what a close ended with: only the owner's refusal is refused,
 // and every other failure leaves the drain unconfirmed.
 func refusal(err error) (*envelope.Outcome, error) {
-	if errors.Is(err, app.Refused) {
-		return &envelope.Outcome{Status: "refused", Code: string(app.Refused)}, nil
+	if errors.Is(err, session.Refused) {
+		return &envelope.Outcome{Status: "refused", Code: string(session.Refused)}, nil
 	}
-	return &envelope.Outcome{Status: "unknown", Code: string(app.Unconfirmed)}, nil
+	return &envelope.Outcome{Status: "unknown", Code: string(session.Unconfirmed)}, nil
 }
 
 // unread keeps a failed read unknown.

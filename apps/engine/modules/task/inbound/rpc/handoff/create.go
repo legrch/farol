@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,7 +16,7 @@ var creating = invocation.Call[wire.TaskHandoffCreate, *taskv1.HandoffMutation]{
 
 // Create starts a task.
 func (s *Server) Create(ctx context.Context, in *taskv1.HandoffCreate) (*taskv1.HandoffMutation, error) {
-	made, err := s.tasks.Create(budget.Ending(ctx, invocation.Ending(ctx)), handoffsvc.CreateCommand{
+	made, err := s.tasks.Create(budget.Ending(ctx, invocation.Ending(ctx)), handoff.CreateCommand{
 		OperationID: invocation.Operation(ctx), DeadlineMillis: in.GetDeadlineMillis(),
 		ProjectID: in.GetProjectId(), ExpectedRevision: in.GetExpectedRevision(), Message: in.GetMessage(),
 	})

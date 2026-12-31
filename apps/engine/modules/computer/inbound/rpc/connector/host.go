@@ -3,7 +3,7 @@ package connector
 import (
 	"slices"
 
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -11,7 +11,7 @@ import (
 // Composition reports each one's presence before it is boxed into a port.
 func Owned(present ...bool) error {
 	if slices.Contains(present, false) {
-		return workspacedomain.Unavailable()
+		return workspace.Unavailable()
 	}
 	return nil
 }
@@ -28,7 +28,7 @@ type ChatHost struct {
 // owner than the Computer root.
 func (h ChatHost) Serves(peer wire.Context, owner string) error {
 	if !h.Facade || h.Peer != peer || h.Owner != owner {
-		return workspacedomain.Unavailable()
+		return workspace.Unavailable()
 	}
 	return nil
 }
@@ -36,7 +36,7 @@ func (h ChatHost) Serves(peer wire.Context, owner string) error {
 // CompositionFailure keeps internal owner and journal failures inside Computer.
 func CompositionFailure(err error) error {
 	if err != nil {
-		return workspacedomain.Unavailable()
+		return workspace.Unavailable()
 	}
 	return nil
 }

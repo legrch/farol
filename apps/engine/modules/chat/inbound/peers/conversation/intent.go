@@ -3,10 +3,10 @@ package conversation
 import (
 	"context"
 
-	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	admissionapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 )
 
 // ReadIntent captures one actual live bare read admission minted by this Facade.
@@ -15,48 +15,48 @@ import (
 type ReadIntent struct {
 	facade  *Facade
 	actual  capability.ReadTurn
-	current *admission.Current
+	current *admissionapi.Current
 }
 
 func (f *Facade) AdmitReadIntent(ctx context.Context, binding Binding, digest string) (*ReadIntent, error) {
 	if f == nil || f.service == nil {
-		return nil, failure(domainlifecycle.Invalid)
+		return nil, failure(lifecycle.Invalid)
 	}
 	h, err := f.service.Admit(ctx, toBinding(binding), digest)
 	if err != nil {
 		return nil, failure(err)
 	}
-	s, err := admissioncap.New(h)
+	s, err := admission.New(h)
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &ReadIntent{facade: f, actual: h, current: admission.New(s)}, nil
+	return &ReadIntent{facade: f, actual: h, current: admissionapi.New(s)}, nil
 }
 
 // Current returns the once-captured public admission guard, not a new owner.
-func (r *ReadIntent) Current() (*admission.Current, error) {
+func (r *ReadIntent) Current() (*admissionapi.Current, error) {
 	if r == nil || r.facade == nil || r.actual == nil || r.current == nil {
-		return nil, failure(domainlifecycle.Invalid)
+		return nil, failure(lifecycle.Invalid)
 	}
 	return r.current, nil
 }
 
 func (f *Facade) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil {
-		return failure(domainlifecycle.Invalid)
+		return failure(lifecycle.Invalid)
 	}
 	return failure(r.actual.Withdraw(ctx))
 }
 
 // Admission captures the existing current-owner projection from THIS handle.
 // It neither admits work nor supplies Computer's separate permissions/leases.
-func (h *Handle) Admission() (*admission.Current, error) {
+func (h *Handle) Admission() (*admissionapi.Current, error) {
 	if h == nil || h.current == nil {
-		return nil, failure(domainlifecycle.Invalid)
+		return nil, failure(lifecycle.Invalid)
 	}
-	service, err := admissioncap.New(h.source)
+	service, err := admission.New(h.source)
 	if err != nil {
-		return nil, failure(domainlifecycle.Unavailable)
+		return nil, failure(lifecycle.Unavailable)
 	}
-	return admission.New(service), nil
+	return admissionapi.New(service), nil
 }

@@ -9,19 +9,19 @@ import (
 	"testing"
 	"time"
 
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
 func selection(prepared client.Prepared, workspace client.ObservationWorkspace, err error) capability.ShellSelection {
-	return func(context.Context, capability.Execution, processdomain.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	return func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return prepared, workspace, err
 	}
 }
@@ -30,7 +30,7 @@ func selection(prepared client.Prepared, workspace client.ObservationWorkspace, 
 // fixture's seal answers.
 func named(h *connectorHarness, operation string) StartCommand {
 	return StartCommand{OperationID: operation, CallID: "call", Full: h.slot.Level == authority.FullCommands,
-		Input: processdomain.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}
+		Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}
 }
 
 // confirmed is an execution nothing has crossed.
@@ -41,7 +41,7 @@ func TestStartAdmitsOnceAndFinishesBeforeStartFailures(t *testing.T) {
 	h := newConnectorHarness(t)
 	cmd := named(h, "operation")
 	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
-	c := For(New(h.d), h.slot, selection(nil, nil, &processdomain.Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"})).ForStart(confirmed)
+	c := For(New(h.d), h.slot, selection(nil, nil, &process.Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"})).ForStart(confirmed)
 	if _, err := c.Start(ctx, cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_PREPARATION_WORKSPACE_STALE" {
 		t.Fatal("refused preparation lost its code")
 	}
@@ -90,8 +90,8 @@ func TestStartAdmissionOrder(t *testing.T) {
 func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
-	frozen := func(context.Context, capability.Execution, processdomain.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
-		h.l.With(func(held repo.LedgerHeld[*commandcap.Attempt]) { held.State().Reserved = true })
+	frozen := func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+		h.l.With(func(held repo.LedgerHeld[*command.Attempt]) { held.State().Reserved = true })
 		return h.owned.Launch, commandfixture.WorkspaceOf(h.owned.Launch.Seal(), h.owned.Lease.Execution), nil
 	}
 	_, err := For(New(h.d), h.slot, frozen).ForStart(confirmed).Start(context.Background(), named(h, "operation"))
@@ -135,7 +135,7 @@ func TestQuitCancelsPendingPreparationsAndBoundsConcurrentStarts(t *testing.T) {
 	defer cancel()
 	entered := make(chan struct{})
 	done := make(chan error, ledger.MaximumCommandsPerParticipant)
-	prepare := func(ctx context.Context, _ capability.Execution, _ processdomain.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	prepare := func(ctx context.Context, _ capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		entered <- struct{}{}
 		<-ctx.Done()
 		return nil, nil, ctx.Err()
@@ -182,8 +182,8 @@ func TestWorkspaceStartIgnoresParticipantFullLimit(t *testing.T) {
 func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 	h := newConnectorHarness(t)
 	confirmed := 0
-	cmd := StartCommand{OperationID: "operation", CallID: "call", Input: processdomain.ShellInput{WorkspaceID: "code", RelativeCwd: "../x"}}
-	on := For(h.c, h.slot, func(context.Context, capability.Execution, processdomain.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	cmd := StartCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "../x"}}
+	on := For(h.c, h.slot, func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	})
 	confirm := func(context.Context) error { confirmed++; return nil }
@@ -201,8 +201,8 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
-	cmd := StartCommand{OperationID: "operation", CallID: "call", Input: processdomain.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"}}
-	on := For(New(h.d), h.slot, func(context.Context, capability.Execution, processdomain.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	cmd := StartCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"}}
+	on := For(New(h.d), h.slot, func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return h.owned.Launch, commandfixture.WorkspaceOf(h.owned.Launch.Seal(), h.owned.Lease.Execution), nil
 	}).ForStart(func(context.Context) error { return nil })
 	if _, err := on.Start(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
@@ -212,7 +212,7 @@ func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 
 func TestShellWithoutASelectionReachesNothing(t *testing.T) {
 	h := newConnectorHarness(t)
-	cmd := StartCommand{OperationID: "operation", CallID: "call", Input: processdomain.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}
+	cmd := StartCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}
 	if _, err := For(h.c, h.slot, nil).ForStart(func(context.Context) error { t.Fatal("the slot was asked"); return nil }).Start(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" || len(h.l.Claims) != 0 {
 		t.Fatal("a shell ran without a selection", err)
 	}
@@ -224,14 +224,14 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 			h := newConnectorHarness(t)
 			f := h.owned
 			commandfixture.FullGrant(f.Lease.Execution)
-			f.Child.Mutate = func(_ int, o *processdomain.Observation) {
-				o.Supervisor, o.DescendantCleanup = processdomain.SupervisorExited, processdomain.CleanupUnverified
+			f.Child.Mutate = func(_ int, o *process.Observation) {
+				o.Supervisor, o.DescendantCleanup = process.SupervisorExited, process.CleanupUnverified
 			}
 			h.slot.Level, h.slot.Lease = authority.FullCommands, f.Lease
 			publisher := &commandfixture.Publisher{Journal: commandfixture.Journal{Reservation: f.R}, Digest: strings.Repeat("c", 64), L: &h.l.Held}
 			h.journal = publisher
 			if phase != "wrong-mode" {
-				f.Launch.Sealed = processdomain.Seal{Digest: f.Launch.Sealed.Digest, Full: true, Write: true, Cwd: "/outside"}
+				f.Launch.Sealed = process.Seal{Digest: f.Launch.Sealed.Digest, Full: true, Write: true, Cwd: "/outside"}
 			}
 			if phase == "lost" {
 				f.Launch.After = func() { f.Lease.Closed = true }
@@ -242,14 +242,14 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 			selected := 0
 			commands := &spied{Commands: h.commands}
 			h.d.Commands = commands
-			on := For(New(h.d), h.slot, func(_ context.Context, l capability.Execution, in processdomain.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+			on := For(New(h.d), h.slot, func(_ context.Context, l capability.Execution, in process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 				selected++
 				if !in.Write || l != f.Lease {
 					t.Fatal("wrong write classification or lease")
 				}
 				return f.Launch, nil, nil
 			}).ForStart(func(context.Context) error { return nil })
-			cmd := StartCommand{OperationID: "operation", CallID: "call", Input: processdomain.ShellInput{Command: "private", RelativeCwd: "/outside"}}
+			cmd := StartCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{Command: "private", RelativeCwd: "/outside"}}
 			if _, err := on.Start(t.Context(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_ACCESS_MISMATCH" || selected != 0 || len(h.l.Claims) != 0 {
 				t.Fatal("stale request reached admission")
 			}
@@ -289,7 +289,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	var selections atomic.Int32
-	shell := For(New(h.d), h.slot, func(ctx context.Context, lease capability.Execution, _ processdomain.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	shell := For(New(h.d), h.slot, func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		if selections.Add(1) != 1 || lease != f.Lease {
 			return nil, nil, errors.New("unexpected selection")
 		}
@@ -301,7 +301,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 		}
 		return f.Launch, commandfixture.WorkspaceOf(f.Launch.Seal(), f.Lease.Execution), nil
 	}).ForStart(func(context.Context) error { return nil })
-	cmd := StartCommand{OperationID: "operation", CallID: "call", Input: processdomain.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}
+	cmd := StartCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}
 	done := make(chan error, 1)
 	go func() {
 		_, err := shell.Start(ctx, cmd)
@@ -327,9 +327,9 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 		t.Fatal("collection did not finish")
 	}
 	var publication string
-	var result *processdomain.Completion
+	var result *process.Completion
 	var collected error
-	h.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) {
+	h.l.With(func(repo.LedgerHeld[*command.Attempt]) {
 		publication, result, collected = p.Publication(), p.Result(), p.CollectionErr()
 	})
 	if selections.Load() != 1 || len(h.l.Claims) != 1 || f.R.Calls != 1 || f.Launch.Calls != 1 ||

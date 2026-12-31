@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -75,7 +75,7 @@ const (
 // TunnelEarlierClient is the unknown answer of a start or a Stop where a client
 // this process does not own holds the client's lock, and only that keeps the
 // answer from being known.
-const TunnelEarlierClient = connectiondomain.CodeEarlierClient
+const TunnelEarlierClient = connection.CodeEarlierClient
 
 // The codes of a start that did not become ready.
 const (

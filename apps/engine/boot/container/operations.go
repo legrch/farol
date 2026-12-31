@@ -4,29 +4,29 @@ import (
 	"log"
 	"sync"
 
-	chatledger "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
-	chatprepared "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
-	chatpreview "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
-	chatretained "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
-	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
-	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
-	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
-	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
-	chatlease "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
-	readintents "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/intent"
+	intentpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/intent"
 	observationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/observation"
-	savedrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
+	conversationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
-	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	conversationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/conversation"
-	intentct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
-	observationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/observation"
-	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	conversationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/conversation"
+	intentapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/observation"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -34,15 +34,15 @@ import (
 // readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared
 // task, Computer's read intents and the sender of the turns they become. A
 // launch without a state directory has no prepared task, and so none.
-func readOnlyTask(state func(func(string) error) error, previews *chatpreview.Capability, ready *chatprepared.Capability, chat *ChatIngress, computer *ComputerIngress) (owned *chatread.Service, err error) {
+func readOnlyTask(state func(func(string) error) error, previews *preview.Capability, ready *prepared.Capability, chat *ChatIngress, computer *ComputerIngress) (owned *read.Service, err error) {
 	err = state(func(string) error {
-		deps := chatread.Dependencies{
+		deps := read.Dependencies{
 			Previews: previews, Tasks: ready, Models: selection.New(),
-			Intents: readintents.New(intentct.New(intentsvc.Previews{Service: computer.intents}), workspacerpc.ReadOver(computer.route.Selected), envelope.NewID),
+			Intents: intentpeer.New(intentapi.New(intent.Previews{Service: computer.intents}), workspace.ReadOver(computer.route.Selected), envelope.NewID),
 			Sender:  chat.Live,
 			Clock:   systemclock.System{}, NewID: envelope.NewID,
 		}
-		owned, err = chatread.New(deps)
+		owned, err = read.New(deps)
 		return err
 	})
 	return owned, err
@@ -52,22 +52,22 @@ func readOnlyTask(state func(func(string) error) error, previews *chatpreview.Ca
 // state directory and beside the ledger, and the service over it for the callers
 // of the module. It reads nothing until the host asks; a launch without a state
 // directory has none, and its calls are refused.
-func (r *container) savedChatOwner(state func(func(string) error) error, previews *chatpreview.Capability, book *chatledger.Capability) (owned *chatsaved.Service, saved *chatretained.Capability, err error) {
+func (r *container) savedChatOwner(state func(func(string) error) error, previews *preview.Capability, book *ledger.Capability) (owned *conversation.Service, saved *retained.Capability, err error) {
 	err = state(func(directory string) error {
-		records, err := savedrepo.New(directory)
+		records, err := conversationrepo.New(directory)
 		if err != nil {
 			return err
 		}
-		saved, err = chatretained.New(chatretained.Dependencies{
+		saved, err = retained.New(retained.Dependencies{
 			Gate: &sync.Mutex{}, Records: records,
-			Clock: turnclock.System{}, Log: log.Default(),
+			Clock: clock.System{}, Log: log.Default(),
 			Previews: previews, Shared: book,
-			Settings: conversationpeer.New(conversationct.New(r.computer().settings)),
+			Settings: conversationpeer.New(conversationapi.New(r.computer().settings)),
 		})
 		if err != nil {
 			return err
 		}
-		owned, err = chatsaved.New(chatsaved.Dependencies{Saved: saved})
+		owned, err = conversation.New(conversation.Dependencies{Saved: saved})
 		return err
 	})
 	return owned, saved, err
@@ -77,17 +77,17 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 // copies in the state directory, and the service over it for the callers of the
 // module. It touches nothing until the host asks; a launch without a state
 // directory has none, and its calls are refused.
-func preparedTask(state func(func(string) error) error, book *chatledger.Capability, saved *chatretained.Capability) (owned *chattask.Service, ready *chatprepared.Capability, err error) {
+func preparedTask(state func(func(string) error) error, book *ledger.Capability, saved *retained.Capability) (owned *task.Service, ready *prepared.Capability, err error) {
 	err = state(func(directory string) error {
-		copies, err := stagingrepo.New(directory)
+		copies, err := staging.New(directory)
 		if err != nil {
 			return err
 		}
-		ready, err = chatprepared.New(chatprepared.Dependencies{Gate: &sync.Mutex{}, Ledger: book, Saved: saved, Files: copies, Clock: turnclock.System{}, Log: log.Default()})
+		ready, err = prepared.New(prepared.Dependencies{Gate: &sync.Mutex{}, Ledger: book, Saved: saved, Files: copies, Clock: clock.System{}, Log: log.Default()})
 		if err != nil {
 			return err
 		}
-		owned, err = chattask.New(chattask.Dependencies{Prepared: ready})
+		owned, err = task.New(task.Dependencies{Prepared: ready})
 		return err
 	})
 	return owned, ready, err
@@ -97,24 +97,24 @@ func preparedTask(state func(func(string) error) error, book *chatledger.Capabil
 // over the state directory, and the service over it for the callers of the
 // module. It touches nothing until the host asks; a launch without a state
 // directory has none, and its calls are refused.
-func chatOperations(state func(func(string) error) error, buildID string, area *settingscap.Capability) (owned *chatoperation.Service, book *chatledger.Capability, err error) {
+func chatOperations(state func(func(string) error) error, buildID string, area *settings.Capability) (owned *operation.Service, book *ledger.Capability, err error) {
 	err = state(func(directory string) error {
 		records, err := operationrepo.New(directory)
 		if err != nil {
 			return err
 		}
-		held, err := chatlease.NewAdmission(directory, buildID)
+		held, err := lease.NewAdmission(directory, buildID)
 		if err != nil {
 			return err
 		}
-		book, err = chatledger.New(chatledger.Dependencies{
-			SaveObservation: observationpeer.New(observationct.New(area)).Save,
-			Gate:            &sync.Mutex{}, Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
+		book, err = ledger.New(ledger.Dependencies{
+			SaveObservation: observationpeer.New(observation.New(area)).Save,
+			Gate:            &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: log.Default(),
 		})
 		if err != nil {
 			return err
 		}
-		owned, err = chatoperation.New(chatoperation.Dependencies{Ledger: book})
+		owned, err = operation.New(operation.Dependencies{Ledger: book})
 		return err
 	})
 	return owned, book, err
@@ -124,19 +124,19 @@ func chatOperations(state func(func(string) error) error, buildID string, area *
 // the owners of the saved conversation, of the prepared task and of the read-only
 // task. All act when asked.
 func (r *container) openOperations(state func(func(string) error) error, buildID string) (err error) {
-	var book *chatledger.Capability
+	var book *ledger.Capability
 	r.chat().operations, book, err = chatOperations(state, buildID, r.computer().settings)
 	if err != nil {
 		return err
 	}
 	// The saved conversation and the read-only task share this one preview.
-	previews := chatpreview.New(&sync.Mutex{})
-	var saved *chatretained.Capability
+	previews := preview.New(&sync.Mutex{})
+	var saved *retained.Capability
 	r.chat().savedChat, saved, err = r.savedChatOwner(state, previews, book)
 	if err != nil {
 		return err
 	}
-	var ready *chatprepared.Capability
+	var ready *prepared.Capability
 	r.chat().prepared, ready, err = preparedTask(state, book, saved)
 	if err != nil {
 		return err

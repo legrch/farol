@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
@@ -17,7 +17,7 @@ import (
 
 var listing = operation[wire.ComputerListRequest, *computerv1.ListResponse]{
 	name: "List", invalid: "invalid_list_request", departed: "native-workspace", envelope: unnumbered,
-	refusal: func(request *wire.ComputerListRequest, decided *workspacedomain.Failure) any {
+	refusal: func(request *wire.ComputerListRequest, decided *workspace.Failure) any {
 		return wire.ComputerListRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
 	result: listResult,
@@ -36,7 +36,7 @@ func (*Server) List(ctx context.Context, in *computerv1.ListRequest) (*computerv
 	}
 	out, err := service.List(ctx, workspacesvc.ListQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()})
 	if err != nil {
-		return nil, call.failed(workspacedomain.Disclosed(err))
+		return nil, call.failed(workspace.Disclosed(err))
 	}
 	if !listed(out.Entries) {
 		return nil, errInvalid

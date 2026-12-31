@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 type phase uint8
@@ -34,7 +34,7 @@ type Capability struct {
 	journal              repo.ConnectorJournal
 	guard                capability.CurrentConnectorGuard
 	launch               repo.ConnectorLaunch
-	ceiling              connectordomain.ExecutionCeiling
+	ceiling              connector.ExecutionCeiling
 	binding              authority.Binding
 	phase                phase
 	clock                port.Clock
@@ -68,7 +68,7 @@ func New(ownerGate gate.Gate, journal repo.ConnectorJournal, guard capability.Cu
 		return nil, err
 	}
 	c := &Capability{gate: ownerGate, journal: journal, guard: guard, launch: launch, clock: clock,
-		ceiling: connectordomain.ExecutionCeiling{Participant: p.Clone(), Approval: launch.Approval.Clone()},
+		ceiling: connector.ExecutionCeiling{Participant: p.Clone(), Approval: launch.Approval.Clone()},
 		binding: authority.Binding{Identity: i.Identity, ParticipantID: p.ParticipantID, TurnID: launch.TurnCorrelation}}
 	return c, nil
 }

@@ -5,13 +5,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-const changed = connectiondomain.BindingChanged
+const changed = connection.BindingChanged
 
-func (s *Capability) progress(step connectiondomain.Step, outcome Status) {
+func (s *Capability) progress(step connection.Step, outcome Status) {
 	s.mu.lock()
 	s.phase, s.outcome = step, outcome
 	s.mu.unlock()
@@ -25,7 +25,7 @@ type workflow struct {
 	command    ConnectCommand
 	held       connector.Settings
 	revision   uint64
-	result     connectiondomain.Connected
+	result     connection.Connected
 }
 
 func (w *workflow) run() {
@@ -54,42 +54,42 @@ func (w *workflow) run() {
 	w.checkHealth()
 }
 
-func (w *workflow) enter(step connectiondomain.Step) bool {
+func (w *workflow) enter(step connection.Step) bool {
 	w.connection.progress(step, 0)
 	w.result.Step = step
 	switch {
 	case w.ctx.Err() != nil:
-		w.result.Outcome = connectiondomain.Refused(connector.RefusedDisconnected)
+		w.result.Outcome = connection.Refused(connector.RefusedDisconnected)
 	case w.connection.deps.Desktop.Facts().Closed:
-		w.result.Outcome = connectiondomain.Refused(connector.RefusedAuthority)
+		w.result.Outcome = connection.Refused(connector.RefusedAuthority)
 	default:
 		return true
 	}
 	switch step {
-	case connectiondomain.StepConnecting:
-		w.result.Step = connectiondomain.StepConnectAdmission
-	case connectiondomain.StepKeySaved:
-		w.result.Step = connectiondomain.StepKeyAdmission
+	case connection.StepConnecting:
+		w.result.Step = connection.StepConnectAdmission
+	case connection.StepKeySaved:
+		w.result.Step = connection.StepKeyAdmission
 	}
 	return false
 }
 
 func (w *workflow) admit() func() {
-	admission := connectiondomain.StepKeyAdmission
+	admission := connection.StepKeyAdmission
 	if w.command.Key == nil {
-		admission = connectiondomain.StepSavedConnection
+		admission = connection.StepSavedConnection
 	}
 	if !w.enter(admission) {
 		return nil
 	}
 	if w.command.AfterStops != nil && *w.command.AfterStops != w.owner.ownerStops {
-		w.result.Outcome = connectiondomain.Refused(connector.RefusedDisconnected)
+		w.result.Outcome = connection.Refused(connector.RefusedDisconnected)
 		return nil
 	}
 	w.connection.overtake()
 	release, denied := w.connection.deps.Reservation.ReserveKeyChange(w.ctx)
 	if release == nil {
-		w.result.Outcome = connectiondomain.Outcome{Status: denied.Status, Code: denied.Code}
+		w.result.Outcome = connection.Outcome{Status: denied.Status, Code: denied.Code}
 		return nil
 	}
 	return release
@@ -101,9 +101,9 @@ func (w *workflow) binding() connector.KeyBinding {
 
 func (w *workflow) loadSettings() bool {
 	origin := w.connection.deps.Records.Current(w.ctx)
-	held, denial := connectiondomain.Admit(origin, w.binding(), w.command.TunnelID, w.command.Key, w.command.Recovery)
+	held, denial := connection.Admit(origin, w.binding(), w.command.TunnelID, w.command.Key, w.command.Recovery)
 	if denial != "" {
-		w.result.Outcome = connectiondomain.Refused(denial)
+		w.result.Outcome = connection.Refused(denial)
 		if denial == connector.RefusedUnknown {
 			w.result.Status = Unknown
 		}
@@ -115,9 +115,9 @@ func (w *workflow) loadSettings() bool {
 
 func (w *workflow) current() bool {
 	origin := w.connection.deps.Records.Current(w.ctx)
-	next, ok := connectiondomain.Follow(origin, w.binding(), w.held.Computer.Generation)
+	next, ok := connection.Follow(origin, w.binding(), w.held.Computer.Generation)
 	if !ok {
-		w.result.Outcome = connectiondomain.Outcome{Status: Refused, Code: changed}
+		w.result.Outcome = connection.Outcome{Status: Refused, Code: changed}
 		return false
 	}
 	w.held = next
@@ -128,16 +128,16 @@ func (w *workflow) discover() bool {
 	if w.held.Connector.TunnelClient != nil || w.command.Recovery != nil {
 		return true
 	}
-	if !w.enter(connectiondomain.StepDiscovery) {
+	if !w.enter(connection.StepDiscovery) {
 		return false
 	}
 	published := w.connection.discover(w.ctx, w.held, w.command.Fixture)
-	w.result.Outcome = connectiondomain.Outcome{Status: published.Status, Code: published.Code}
+	w.result.Outcome = connection.Outcome{Status: published.Status, Code: published.Code}
 	if w.result.Status != Done || w.result.Code != "" {
 		return false
 	}
 	if published.Document == nil {
-		w.result.Outcome = connectiondomain.Outcome{Status: Unknown, Code: connectiondomain.CodeStep}
+		w.result.Outcome = connection.Outcome{Status: Unknown, Code: connection.CodeStep}
 		return false
 	}
 	w.revision = published.Document.Count("revision")
@@ -145,7 +145,7 @@ func (w *workflow) discover() bool {
 		return false
 	}
 	if w.held.Connector.TunnelClient == nil {
-		w.result.Outcome = connectiondomain.Outcome{Status: Unknown, Code: connectiondomain.CodeStep}
+		w.result.Outcome = connection.Outcome{Status: Unknown, Code: connection.CodeStep}
 		return false
 	}
 	return true
@@ -155,10 +155,10 @@ func (w *workflow) stopForReplacement() bool {
 	if w.command.Key == nil || w.held.Connector.Runtime == nil {
 		return true
 	}
-	if !w.current() || !w.enter(connectiondomain.StepStopping) {
+	if !w.current() || !w.enter(connection.StepStopping) {
 		return false
 	}
-	halted := w.connection.stop(w.ctx, StopCommand{By: connectiondomain.Owner}, w.owner, &w.revision)
+	halted := w.connection.stop(w.ctx, StopCommand{By: connection.Owner}, w.owner, &w.revision)
 	if halted.Status != Done || halted.Code != "" {
 		w.result.Outcome = halted.Outcome
 		w.result.StopSettles = halted.Status == Unknown &&
@@ -166,7 +166,7 @@ func (w *workflow) stopForReplacement() bool {
 		return false
 	}
 	if halted.revision == 0 {
-		w.result.Outcome = connectiondomain.Outcome{Status: Unknown, Code: connectiondomain.CodeStep}
+		w.result.Outcome = connection.Outcome{Status: Unknown, Code: connection.CodeStep}
 		return false
 	}
 	w.revision = halted.revision
@@ -174,7 +174,7 @@ func (w *workflow) stopForReplacement() bool {
 		return false
 	}
 	if w.held.Connector.Runtime != nil {
-		w.result.Outcome = connectiondomain.Outcome{Status: Unknown, Code: connectiondomain.CodeStep}
+		w.result.Outcome = connection.Outcome{Status: Unknown, Code: connection.CodeStep}
 		return false
 	}
 	return true
@@ -184,7 +184,7 @@ func (w *workflow) saveKey() bool {
 	if w.command.Key == nil {
 		return true
 	}
-	if !w.current() || !w.enter(connectiondomain.StepKeySaved) {
+	if !w.current() || !w.enter(connection.StepKeySaved) {
 		return false
 	}
 	change := capability.KeyChange{
@@ -194,7 +194,7 @@ func (w *workflow) saveKey() bool {
 		Recovery: w.command.Recovery,
 	}
 	saved := w.connection.deps.Keys.Configure(context.WithoutCancel(w.ctx), change)
-	w.result.Outcome, w.result.Recovery = connectiondomain.Outcome{Status: saved.Status, Code: saved.Code}, saved.Recovery
+	w.result.Outcome, w.result.Recovery = connection.Outcome{Status: saved.Status, Code: saved.Code}, saved.Recovery
 	if saved.Status != Done || saved.Code != "" {
 		return false
 	}
@@ -202,32 +202,32 @@ func (w *workflow) saveKey() bool {
 	if saved.Document != nil {
 		w.revision = saved.Document.Count("revision")
 	}
-	w.result.Step = connectiondomain.StepConnectAdmission
+	w.result.Step = connection.StepConnectAdmission
 	if !w.current() {
 		return false
 	}
-	if !connectiondomain.KeySaved(w.held, w.command.TunnelID) {
-		w.result.Outcome, w.result.Step = connectiondomain.Outcome{Status: Unknown, Code: connectiondomain.CodeStep}, connectiondomain.StepKeySaved
+	if !connection.KeySaved(w.held, w.command.TunnelID) {
+		w.result.Outcome, w.result.Step = connection.Outcome{Status: Unknown, Code: connection.CodeStep}, connection.StepKeySaved
 		return false
 	}
 	return true
 }
 
 func (w *workflow) start() bool {
-	c := connectiondomain.Connection{Saved: w.held, Process: w.connection.deps.Starts.State()}
+	c := connection.Connection{Saved: w.held, Process: w.connection.deps.Starts.State()}
 	plan := c.PlanStart(w.connection.deps.BuildID, w.command.Key != nil)
 	switch plan {
-	case connectiondomain.Unresolved:
-		w.result.Outcome = connectiondomain.Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
+	case connection.Unresolved:
+		w.result.Outcome = connection.Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
 		return false
-	case connectiondomain.CheckRunning:
+	case connection.CheckRunning:
 		return true
 	}
-	step := connectiondomain.StepConnecting
+	step := connection.StepConnecting
 	if w.command.Key == nil {
-		step = connectiondomain.StepSavedConnection
-		if plan == connectiondomain.Repair {
-			step = connectiondomain.StepRepair
+		step = connection.StepSavedConnection
+		if plan == connection.Repair {
+			step = connection.StepRepair
 		}
 	}
 	if !w.current() || !w.enter(step) {
@@ -239,9 +239,9 @@ func (w *workflow) start() bool {
 }
 
 func (w *workflow) checkHealth() {
-	check := connectiondomain.StepHealth
+	check := connection.StepHealth
 	if w.command.Key == nil {
-		check = connectiondomain.StepSavedHealth
+		check = connection.StepSavedHealth
 	}
 	if !w.enter(check) {
 		return
@@ -250,22 +250,22 @@ func (w *workflow) checkHealth() {
 	w.result.Attempt = nil
 	w.result.Evidence = nil
 	shown, read := w.connection.saved(w.ctx)
-	c := connectiondomain.Connection{Saved: shown, Process: w.connection.deps.Starts.State()}
+	c := connection.Connection{Saved: shown, Process: w.connection.deps.Starts.State()}
 	if !read || !c.CanSample(w.connection.deps.BuildID, evidence) {
-		w.result.Outcome = connectiondomain.Refused(connector.RefusedAppChanged)
+		w.result.Outcome = connection.Refused(connector.RefusedAppChanged)
 		return
 	}
 	polling, code := w.connection.health(w.ctx, c.Process)
 	if code != "" {
-		w.result.Outcome = connectiondomain.Outcome{Status: Refused, Code: code}
+		w.result.Outcome = connection.Outcome{Status: Refused, Code: code}
 		return
 	}
 	latest, read := w.connection.saved(w.ctx)
 	if w.ctx.Err() != nil || !read || latest.Revision != shown.Revision ||
 		!c.Accepts(w.connection.deps.Starts.State(), polling) {
-		w.result.Outcome = connectiondomain.Refused(connector.RefusedAppChanged)
+		w.result.Outcome = connection.Refused(connector.RefusedAppChanged)
 		return
 	}
 	polling.ComputerGeneration = shown.Computer.Generation
-	w.result.Step, w.result.Polling, w.result.Outcome = connectiondomain.StepConnected, polling, connectiondomain.Outcome{Status: Done}
+	w.result.Step, w.result.Polling, w.result.Outcome = connection.StepConnected, polling, connection.Outcome{Status: Done}
 }

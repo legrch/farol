@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // One start of the folder flow for each connector that a change ended, and none

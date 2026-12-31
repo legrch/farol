@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	ledgerrules "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
 
@@ -40,22 +40,22 @@ type disk struct {
 
 // ledger is the shared operation as its owner answers for it.
 type ledger struct {
-	held              ledgerrules.Record
+	held              operation.Record
 	found             bool
 	unread, undropped error
 	dismissals        int
 }
 
-func (l *ledger) Read(context.Context) (ledgerrules.Record, bool, error) {
+func (l *ledger) Read(context.Context) (operation.Record, bool, error) {
 	return l.held, l.found, l.unread
 }
 
-func (l *ledger) Dismiss(context.Context) (ledgerrules.Record, string, error) {
+func (l *ledger) Dismiss(context.Context) (operation.Record, string, error) {
 	l.dismissals++
-	if l.undropped != nil || !ledgerrules.Unsettled(l.held, l.found) {
-		return ledgerrules.Record{}, "", l.undropped
+	if l.undropped != nil || !operation.Unsettled(l.held, l.found) {
+		return operation.Record{}, "", l.undropped
 	}
-	l.held.Phase = ledgerrules.Acknowledged
+	l.held.Phase = operation.Acknowledged
 	return l.held, l.held.ID, nil
 }
 

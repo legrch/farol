@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // What reads a delegated turn asks for its items as ever. Only a

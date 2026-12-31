@@ -19,12 +19,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	repository "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 )
 
 // These tests exercise only disposable filesystem storage. The reused
@@ -32,18 +32,18 @@ import (
 // terminal observations below are values, never observations of a real child.
 // Known Close/reopen is not app, authority, execution, external-effect, recovery
 // or power-loss proof. No engine, ordinary Dev, HOME or installed profile is used.
-func nativeTerminalValue(scope processdomain.ConnectorScope, intent processdomain.Intent, stdout, stderr []byte) processdomain.Completion {
+func nativeTerminalValue(scope process.ConnectorScope, intent process.Intent, stdout, stderr []byte) process.Completion {
 	code := 7
-	return processdomain.Completion{Scope: scope, Intent: intent, Observation: processdomain.Observation{
-		Handle: "terminal-fixture", Root: processdomain.RootExited, Waited: true, ExitCode: &code,
-		GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
+	return process.Completion{Scope: scope, Intent: intent, Observation: process.Observation{
+		Handle: "terminal-fixture", Root: process.RootExited, Waited: true, ExitCode: &code,
+		GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
 		Stdout: stdout, Stderr: stderr, StdoutNext: uint64(len(stdout)), StderrNext: uint64(len(stderr)),
 		StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr)),
 	}}
 }
 
-func nativeTerminalIdentity(v processdomain.Completion) domain.Identity {
-	return domain.Identity{Scope: domain.ScopeConnector, OperationID: v.Intent.OperationID,
+func nativeTerminalIdentity(v process.Completion) mutation.Identity {
+	return mutation.Identity{Scope: mutation.ScopeConnector, OperationID: v.Intent.OperationID,
 		OwnerID: v.Scope.OwnerID, ProfileID: v.Scope.Host.ProfileID, ComputerID: v.Scope.ComputerID}
 }
 
@@ -52,7 +52,7 @@ func nativeTerminalHash(raw []byte) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func requireNativeTerminal(t *testing.T, r *repository.Repository, want processdomain.Completion) {
+func requireNativeTerminal(t *testing.T, r *mutationrepo.Repository, want process.Completion) {
 	t.Helper()
 	got, err := r.LoadProcessTerminal(context.Background(), nativeTerminalIdentity(want))
 	if err != nil || got == nil {
@@ -83,7 +83,7 @@ type nativeTerminalFile struct {
 	ModTime time.Time
 }
 
-func nativeTerminalSnapshot(t *testing.T, root repository.Root) map[string]nativeTerminalFile {
+func nativeTerminalSnapshot(t *testing.T, root mutationrepo.Root) map[string]nativeTerminalFile {
 	t.Helper()
 	files := make(map[string]nativeTerminalFile)
 	err := filepath.WalkDir(root.Path, func(path string, entry os.DirEntry, walkErr error) error {
@@ -118,7 +118,7 @@ func nativeTerminalSnapshot(t *testing.T, root repository.Root) map[string]nativ
 	return files
 }
 
-func requireNativeTerminalUnchanged(t *testing.T, root repository.Root, before map[string]nativeTerminalFile) {
+func requireNativeTerminalUnchanged(t *testing.T, root mutationrepo.Root, before map[string]nativeTerminalFile) {
 	t.Helper()
 	if !reflect.DeepEqual(before, nativeTerminalSnapshot(t, root)) {
 		t.Fatal("read, refusal or known Close/reopen changed disposable storage")
@@ -133,7 +133,7 @@ type nativeTerminalChunkDigest struct {
 
 // Independently inspect published layout and keys, without importing the private
 // codec or using it to manufacture expected output. Every record is accounted for.
-func inspectNativeTerminalRecords(t *testing.T, root repository.Root, parent string, reserved []byte, want processdomain.Completion, wantChunks int) []string {
+func inspectNativeTerminalRecords(t *testing.T, root mutationrepo.Root, parent string, reserved []byte, want process.Completion, wantChunks int) []string {
 	t.Helper()
 	dir := filepath.Join(root.Path, "mutations")
 	entries, err := os.ReadDir(dir)
@@ -221,7 +221,7 @@ func inspectNativeTerminalRecords(t *testing.T, root repository.Root, parent str
 
 func requireNativeTerminalFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	var failure *repository.Failure
+	var failure *mutationrepo.Failure
 	if !errors.As(err, &failure) || failure.Code != code || failure.Retry() != "never" || failure.OutcomeUnknown() {
 		t.Fatalf("want known non-retryable %s, got %v", code, err)
 	}
@@ -326,7 +326,7 @@ func TestNativeProcessTerminalMissingChunkRefusesReadWithoutRepair(t *testing.T)
 // Real disposable storage only. Host/consent/execution identities are
 // fixtures; no child process, shell, app, provider or execution permission exists.
 // A second Repository lifetime follows a known Close, not recovery from a crash.
-func nativeProcessFixture(t *testing.T) (repository.Root, processdomain.ConnectorScope, processdomain.Intent) {
+func nativeProcessFixture(t *testing.T) (mutationrepo.Root, process.ConnectorScope, process.Intent) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -355,23 +355,23 @@ func nativeProcessFixture(t *testing.T) (repository.Root, processdomain.Connecto
 	id := physical(root)
 	device, _ := strconv.ParseUint(id.Device, 10, 64)
 	inode, _ := strconv.ParseUint(id.Inode, 10, 64)
-	binding := repository.Root{Path: root, Device: device, Inode: inode, OwnerUID: uint32(os.Geteuid())}
-	scope := processdomain.ConnectorScope{
+	binding := mutationrepo.Root{Path: root, Device: device, Inode: inode, OwnerUID: uint32(os.Geteuid())}
+	scope := process.ConnectorScope{
 		Host:    connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("a", 64), ConnectorGeneration: 18446744073709551615},
 		OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 3, Generation: 1, CallID: "call",
 	}
 	workspace := filepath.Join(root, "workspace")
-	intent := processdomain.Intent{OperationID: "operation",
+	intent := process.Intent{OperationID: "operation",
 		Binding:  authority.Binding{Identity: authority.Identity{OwnerID: scope.OwnerID, SessionID: "session", TaskID: "execution-scope", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"},
-		Seal:     processdomain.Seal{Digest: strings.Repeat("b", 64), WorkspaceID: "workspace", Root: workspace, Cwd: workspace, RootIdentity: physical(workspace)},
+		Seal:     process.Seal{Digest: strings.Repeat("b", 64), WorkspaceID: "workspace", Root: workspace, Cwd: workspace, RootIdentity: physical(workspace)},
 		Deadline: time.Unix(1700000000, 123456789),
 	}
 	return binding, scope, intent
 }
 
-func openProcessRepository(t *testing.T, root repository.Root) *repository.Repository {
+func openProcessRepository(t *testing.T, root mutationrepo.Root) *mutationrepo.Repository {
 	t.Helper()
-	r, err := repository.New(context.Background(), root)
+	r, err := mutationrepo.New(context.Background(), root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,7 +383,7 @@ func openProcessRepository(t *testing.T, root repository.Root) *repository.Repos
 	return r
 }
 
-func reserveProcess(t *testing.T, r *repository.Repository, scope processdomain.ConnectorScope, intent processdomain.Intent, want repo.ReservationStatus) {
+func reserveProcess(t *testing.T, r *mutationrepo.Repository, scope process.ConnectorScope, intent process.Intent, want repo.ReservationStatus) {
 	t.Helper()
 	selected, err := r.ConnectorProcessReservation(scope)
 	if err != nil {
@@ -395,7 +395,7 @@ func reserveProcess(t *testing.T, r *repository.Repository, scope processdomain.
 	}
 }
 
-func processRecord(t *testing.T, root repository.Root) ([]byte, string) {
+func processRecord(t *testing.T, root mutationrepo.Root) ([]byte, string) {
 	t.Helper()
 	entries, err := os.ReadDir(filepath.Join(root.Path, "mutations"))
 	if err != nil || len(entries) != 1 || !entries[0].Type().IsRegular() {
@@ -457,12 +457,12 @@ func TestNativeConnectorProcessSharesWriteEditOperationFence(t *testing.T) {
 		t.Run(first, func(t *testing.T) {
 			root, scope, intent := nativeProcessFixture(t)
 			r := openProcessRepository(t, root)
-			state, err := domain.NewPrepared(domain.Binding{
-				Identity:           domain.Identity{Scope: domain.ScopeConnector, OperationID: intent.OperationID, OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID},
+			state, err := mutation.NewPrepared(mutation.Binding{
+				Identity:           mutation.Identity{Scope: mutation.ScopeConnector, OperationID: intent.OperationID, OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID},
 				ComputerGeneration: scope.ComputerGeneration, WorkspaceID: intent.Seal.WorkspaceID, RelativePath: "note.md", RequestDigest: strings.Repeat("c", 64),
-				Connector: domain.ConnectorOrigin{BuildID: scope.Host.BuildID, BackendGeneration: scope.Host.BackendGeneration, RuntimeID: scope.Host.RuntimeID, ConnectorGeneration: scope.Host.ConnectorGeneration,
+				Connector: mutation.ConnectorOrigin{BuildID: scope.Host.BuildID, BackendGeneration: scope.Host.BackendGeneration, RuntimeID: scope.Host.RuntimeID, ConnectorGeneration: scope.Host.ConnectorGeneration,
 					SessionID: intent.Binding.SessionID, TaskID: intent.Binding.TaskID, TaskEpoch: intent.Binding.TaskEpoch, ParticipantID: intent.Binding.ParticipantID, TurnID: intent.Binding.TurnID,
-					CallID: scope.CallID, Generation: scope.Generation, Operation: domain.WriteKind},
+					CallID: scope.CallID, Generation: scope.Generation, Operation: mutation.WriteKind},
 			})
 			if err != nil {
 				t.Fatal(err)

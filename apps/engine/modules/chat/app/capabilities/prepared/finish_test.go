@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -22,7 +22,7 @@ func granted(t *testing.T) (*Capability, *effects) {
 
 func ended() capability.PreparedEnd {
 	address := "https://chatgpt.com/c/one"
-	return capability.PreparedEnd{ID: one, State: operation.Completed, Deltas: 3, Characters: 42, Page: &domainconversation.Shown{Routed: true, Address: &address}}
+	return capability.PreparedEnd{ID: one, State: operation.Completed, Deltas: 3, Characters: 42, Page: &conversation.Shown{Routed: true, Address: &address}}
 }
 
 func TestAFinishedTaskIsKeptOnceAfterItsCopiesWent(t *testing.T) {

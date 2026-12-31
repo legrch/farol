@@ -9,7 +9,7 @@ package host
 
 import (
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -20,10 +20,10 @@ import (
 const codeRepeated = "computer_desktop_repeated"
 
 // Server holds the one owner of the facts.
-type Server struct{ owner *app.Capability }
+type Server struct{ owner *host.Capability }
 
 // New returns the server over owner.
-func New(owner *app.Capability) *Server {
+func New(owner *host.Capability) *Server {
 	return &Server{owner}
 }
 

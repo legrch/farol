@@ -12,8 +12,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -391,8 +391,8 @@ func (n *native) List(context.Context, client.ListRequest) (*client.ListResponse
 	return &client.ListResponse{Entries: []string{"README.md"}}, nil
 }
 
-func request() workspacesvc.ReadQuery {
-	return workspacesvc.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"}
+func request() workspace.ReadQuery {
+	return workspace.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"}
 }
 
 func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
@@ -410,7 +410,7 @@ func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 			f := newFixture(t)
 			l := lease(t, f, authority.Read)
 			n := &native{hook: func() { test.change(f) }}
-			s, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: n, Clock: f.clock}), l)
+			s, err := workspace.For(workspace.New(workspace.Dependencies{Workspace: n, Clock: f.clock}), l)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -456,7 +456,7 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 	l := lease(t, f, authority.Read)
 	f.clock.advance(15 * time.Second)
 	n := &native{}
-	s, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: n, Clock: f.clock}), l)
+	s, err := workspace.For(workspace.New(workspace.Dependencies{Workspace: n, Clock: f.clock}), l)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -490,7 +490,7 @@ func TestUnavailableOrBrokenOwnerCallbackCannotIssueOrDisclose(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		tasks func(fixture) peer.CurrentTaskAdmission
-		repo  func(fixture) repoport.AccessRepository
+		repo  func(fixture) repo.AccessRepository
 		code  string
 	}{
 		{"task silent", func(f fixture) peer.CurrentTaskAdmission {
@@ -506,30 +506,30 @@ func TestUnavailableOrBrokenOwnerCallbackCannotIssueOrDisclose(t *testing.T) {
 		{"task missing swallowed", func(f fixture) peer.CurrentTaskAdmission {
 			return taskFunc(func(ctx context.Context, cb func(*authority.Binding) error) error { _ = cb(nil); return nil })
 		}, nil, "AUTHORITY_TASK_MISMATCH"},
-		{"access silent", nil, func(f fixture) repoport.AccessRepository {
+		{"access silent", nil, func(f fixture) repo.AccessRepository {
 			return accessFunc(func(context.Context, string, func(port.AccessSnapshot) error) error { return nil })
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		{"access double", nil, func(f fixture) repoport.AccessRepository {
+		{"access double", nil, func(f fixture) repo.AccessRepository {
 			return accessFunc(func(ctx context.Context, id string, cb func(port.AccessSnapshot) error) error {
 				_ = f.access.WithSnapshot(ctx, id, cb)
 				_ = f.access.WithSnapshot(ctx, id, cb)
 				return nil
 			})
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		{"access missing swallowed", nil, func(f fixture) repoport.AccessRepository {
+		{"access missing swallowed", nil, func(f fixture) repo.AccessRepository {
 			return accessFunc(func(ctx context.Context, id string, cb func(port.AccessSnapshot) error) error {
 				_ = cb(port.AccessSnapshot{})
 				return nil
 			})
 		}, "COMPUTER_PARTICIPANT_NOT_FOUND"},
-		{"access unavailable", nil, func(f fixture) repoport.AccessRepository {
+		{"access unavailable", nil, func(f fixture) repo.AccessRepository {
 			return accessFunc(func(context.Context, string, func(port.AccessSnapshot) error) error { return errors.New("private") })
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newFixture(t)
 			var tasks peer.CurrentTaskAdmission = f.tasks
-			var store repoport.AccessRepository = f.access
+			var store repo.AccessRepository = f.access
 			if test.tasks != nil {
 				tasks = test.tasks(f)
 			}

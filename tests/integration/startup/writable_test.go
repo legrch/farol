@@ -15,9 +15,9 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
-	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
@@ -70,7 +70,7 @@ func publish(s *session) wire.SettingsDocumentAnswer {
 func approveToWrite(s *session, chosen string) (workspace string) {
 	s.t.Helper()
 	publish(s)
-	identity, err := folderrepo.Roots{}.Identity(chosen)
+	identity, err := folder.Roots{}.Identity(chosen)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -186,18 +186,18 @@ func reserveCommand(t *testing.T, launch role.Launch) {
 	if err := unix.Lstat(computer, &root); err != nil {
 		t.Fatal(err)
 	}
-	journal, err := mutationrepo.New(context.Background(), mutationrepo.Root{Path: computer, Device: uint64(root.Dev), Inode: root.Ino, OwnerUID: root.Uid})
+	journal, err := mutation.New(context.Background(), mutation.Root{Path: computer, Device: uint64(root.Dev), Inode: root.Ino, OwnerUID: root.Uid})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer journal.Close()
 	workspace := filepath.Join(launch.Profile.Root, "workspace")
-	scope := processdomain.ConnectorScope{Host: connector.Host{ProfileID: launch.Profile.ProfileID, BackendGeneration: "old-backend", BuildID: "old-build", RuntimeID: "old-runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, CallID: "old-call", ComputerGeneration: 1, Generation: 1}
+	scope := process.ConnectorScope{Host: connector.Host{ProfileID: launch.Profile.ProfileID, BackendGeneration: "old-backend", BuildID: "old-build", RuntimeID: "old-runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 1}, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, CallID: "old-call", ComputerGeneration: 1, Generation: 1}
 	reservation, err := journal.ConnectorProcessReservation(scope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	intent := processdomain.Intent{OperationID: "interrupted-shell-write", Binding: authority.Binding{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: "old-task", TaskEpoch: 1}, ParticipantID: "old-participant", TurnID: "old-turn"}, Seal: processdomain.Seal{Write: true, Digest: strings.Repeat("a", 64), WorkspaceID: "old-workspace", Root: workspace, Cwd: workspace, RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 0)}
+	intent := process.Intent{OperationID: "interrupted-shell-write", Binding: authority.Binding{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: "old-task", TaskEpoch: 1}, ParticipantID: "old-participant", TurnID: "old-turn"}, Seal: process.Seal{Write: true, Digest: strings.Repeat("a", 64), WorkspaceID: "old-workspace", Root: workspace, Cwd: workspace, RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 0)}
 	receipt, err := reservation.Reserve(context.Background(), intent)
 	if err != nil || receipt == nil {
 		t.Fatal("old write reservation missing", err)

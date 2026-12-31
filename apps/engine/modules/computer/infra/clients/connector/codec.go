@@ -5,8 +5,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -18,22 +18,22 @@ import (
 const launchSchema = "farol-go-connector/1"
 
 // BindingToWire is the wire's form of a binding.
-func BindingToWire(b connectorwire.Binding) wire.ComputerConnectorBinding {
+func BindingToWire(b computerwire.Binding) wire.ComputerConnectorBinding {
 	return wire.ComputerConnectorBinding{BuildId: b.BuildID, ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
 }
 
-func bindingFromWire(b wire.ComputerConnectorBinding) connectorwire.Binding {
-	return connectorwire.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
+func bindingFromWire(b wire.ComputerConnectorBinding) computerwire.Binding {
+	return computerwire.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
 }
 
-func openedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
+func openedFromWire(o wire.ComputerConnectorOpened) connector.Opened {
 	e := o.Execution
-	opened := domain.Opened{
-		Endpoint: domain.Endpoint{
+	opened := connector.Opened{
+		Endpoint: connector.Endpoint{
 			Binding:    bindingFromWire(o.Endpoint.Binding),
 			SocketPath: o.Endpoint.SocketPath, Token: o.Endpoint.Token,
 		},
-		Execution:            connectorwire.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation},
+		Execution:            computerwire.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation},
 		AdmissionOperationID: o.AdmissionOperationId,
 		Commands:             authority.Commands(o.Commands),
 		ShellRefusal:         pointer(o.ShellRefusal, same),
@@ -43,17 +43,17 @@ func openedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
 	return opened
 }
 
-func endpointToWire(e domain.Endpoint) wire.ComputerConnectorEndpoint {
+func endpointToWire(e connector.Endpoint) wire.ComputerConnectorEndpoint {
 	return wire.ComputerConnectorEndpoint{Binding: BindingToWire(e.Binding), SocketPath: e.SocketPath, Token: e.Token}
 }
 
 // ExecutionToWire is the wire's form of an execution.
-func ExecutionToWire(e connectorwire.Execution) wire.ComputerConnectorExecution {
+func ExecutionToWire(e computerwire.Execution) wire.ComputerConnectorExecution {
 	return wire.ComputerConnectorExecution{OwnerId: e.OwnerID, SessionId: e.SessionID, TaskId: e.TaskID, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantID, TurnId: e.TurnID, Generation: e.Generation}
 }
 
 // OpenedToWire is the wire's form of an opened connector.
-func OpenedToWire(o domain.Opened) wire.ComputerConnectorOpened {
+func OpenedToWire(o connector.Opened) wire.ComputerConnectorOpened {
 	return wire.ComputerConnectorOpened{Endpoint: endpointToWire(o.Endpoint), Execution: ExecutionToWire(o.Execution), AdmissionOperationId: o.AdmissionOperationID, Commands: string(o.Commands),
 		ShellRefusal: pointer(o.ShellRefusal, same), LaunchFile: pointer(o.LaunchFile, same), LaunchSha256: pointer(o.LaunchSHA256, same)}
 }
@@ -84,12 +84,12 @@ func (c Codec) ValidLifecycleRoot(path string) bool {
 }
 
 // ValidEndpoint reports whether the endpoint passes the wire schema.
-func (Codec) ValidEndpoint(endpoint domain.Endpoint) bool {
+func (Codec) ValidEndpoint(endpoint connector.Endpoint) bool {
 	return shaped("ComputerConnectorEndpoint", endpointToWire(endpoint))
 }
 
 // ValidOpened reports whether the opened report passes the wire schema.
-func (Codec) ValidOpened(opened domain.Opened) bool {
+func (Codec) ValidOpened(opened connector.Opened) bool {
 	return shaped("ComputerConnectorOpened", OpenedToWire(opened))
 }
 
@@ -101,7 +101,7 @@ func shaped(name string, value any) bool {
 
 // EncodeLaunch is the original launch file: one JSON line of the opened
 // report under its lifecycle root.
-func (Codec) EncodeLaunch(opened domain.Opened, lifecycleRoot string) ([]byte, error) {
+func (Codec) EncodeLaunch(opened connector.Opened, lifecycleRoot string) ([]byte, error) {
 	data, err := json.Marshal(struct {
 		Schema        string                       `json:"schema"`
 		Opened        wire.ComputerConnectorOpened `json:"opened"`

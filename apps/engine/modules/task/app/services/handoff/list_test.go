@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -452,7 +452,7 @@ func TestAReadingGrantOfAnotherLifetimeTellsNothing(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.Ways()
-	e.Grant.Origin = codexdomain.ProfileOrigin{ProfileID: "other", BackendGeneration: "generation", OwnerID: "owner"}
+	e.Grant.Origin = codex.ProfileOrigin{ProfileID: "other", BackendGeneration: "generation", OwnerID: "owner"}
 	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: id}); err != task.ErrUnavailable {
 		t.Fatal(err)
 	}

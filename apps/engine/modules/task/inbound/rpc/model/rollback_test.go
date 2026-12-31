@@ -4,14 +4,14 @@ import (
 	"context"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 )
 
-type result app.RollbackResult
+type result model.RollbackResult
 
-func (r result) Rollback(context.Context, app.RollbackCommand) (*app.RollbackResult, error) {
-	return (*app.RollbackResult)(&r), nil
+func (r result) Rollback(context.Context, model.RollbackCommand) (*model.RollbackResult, error) {
+	return (*model.RollbackResult)(&r), nil
 }
 
 func TestReceipt(t *testing.T) {

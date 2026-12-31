@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Lease checks whether the receipt can be pinned, even after withdrawal.
@@ -69,7 +69,7 @@ func (l *lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 	}
 	return s.store.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, current *authority.Approval) error {
 		// Access owner -> activation -> root state, matching the existing join.
-		return s.WithCurrent(ctx, func(held rules.Current) error {
+		return s.WithCurrent(ctx, func(held publication.Current) error {
 			identity := s.identity()
 			if !held.Matches(l.publication) ||
 				!status.ApprovalPresent || status.Revision < published || current == nil ||

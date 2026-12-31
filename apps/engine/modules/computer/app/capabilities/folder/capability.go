@@ -21,7 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -38,7 +38,7 @@ type Dependencies struct {
 	// what is approved is asked for by its owner, which then holds it.
 	Authority capability.ChangeReservation
 	// Facts is what this process knows of the desktop, as a launch asks it.
-	Facts func() rules.Facts
+	Facts func() folder.Facts
 	// BuildID is the build this process is.
 	BuildID string
 	// Home is the owner's home, whose credential stores are never approved.
@@ -57,7 +57,7 @@ type Dependencies struct {
 // the caller: ended between the save of the document and its serving, it would
 // leave the two apart. The write has its own time limit instead.
 func (s *Capability) kept(ctx context.Context) (context.Context, context.CancelFunc) {
-	return s.deps.WithTimeout(context.WithoutCancel(ctx), rules.RecordLimit)
+	return s.deps.WithTimeout(context.WithoutCancel(ctx), folder.RecordLimit)
 }
 
 // gate is a lock held by filling it.
@@ -92,7 +92,7 @@ func New(deps Dependencies) *Capability {
 // pick is the one pending pick.
 type pick struct {
 	id     string
-	picked rules.Picked
+	picked folder.Picked
 	until  time.Time
 }
 
@@ -102,7 +102,7 @@ func (s *Capability) state(ctx context.Context) (settings.State, bool) {
 }
 
 // running reports a connector that holds the approval.
-func (s *Capability) running(facts rules.Facts) bool {
+func (s *Capability) running(facts folder.Facts) bool {
 	return facts.Connecting || s.deps.Connector.Running()
 }
 
@@ -195,7 +195,7 @@ func (s *Capability) hangs(root string) bool {
 // readBound is the bound of the folder reads of one command of the owner. It is not the
 // caller's: a caller that has gone changes nothing of what is found.
 func (s *Capability) readBound(ctx context.Context) (context.Context, context.CancelFunc) {
-	return s.deps.WithTimeout(context.WithoutCancel(ctx), rules.ReadLimit)
+	return s.deps.WithTimeout(context.WithoutCancel(ctx), folder.ReadLimit)
 }
 
 // within makes one read of a saved root within the bound of its command. No read

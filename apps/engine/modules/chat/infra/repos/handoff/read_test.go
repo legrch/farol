@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	policy "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
+	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
@@ -86,7 +86,7 @@ func TestRepositoryCrossBuildRefusesNonemptyAncestorBeforeAppendAndOnRead(t *tes
 			}
 			next := nextBuildRecord(t, *head.Record, 3, "new-build")
 			calls, count, digest := d.calls, len(d.records), head.Digest
-			service, _ := policy.New(repo)
+			service, _ := handoffcap.New(repo)
 			if got, err := consumeOnce(service, ctx, *next.Consumption); got != nil || !errors.Is(err, handoff.Refused) || d.calls != calls || d.fenced {
 				t.Fatal("nonempty ancestor reached consume publication", err)
 			}

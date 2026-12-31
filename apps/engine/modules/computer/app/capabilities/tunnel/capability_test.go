@@ -9,10 +9,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	infra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
+	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 )
 
 // owner is a scripted tunnel owner.
@@ -186,7 +186,7 @@ func TestAStartReachesTheOneOwnerOfItsHost(t *testing.T) {
 	private := t.TempDir()
 	at := tunnel.Host{Root: private, Home: private, Temp: private}
 	held := New(Dependencies{Build: func(tunnelHost tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
-		return infra.New(infra.Config{Root: tunnelHost.Root, Home: tunnelHost.Home, Temp: tunnelHost.Temp,
+		return tunnelclient.New(tunnelclient.Config{Root: tunnelHost.Root, Home: tunnelHost.Home, Temp: tunnelHost.Temp,
 			Anchor: []string{"/no/anchor"}, Report: report})
 	}})
 	t.Cleanup(func() { _ = held.Shutdown(func() {}) })

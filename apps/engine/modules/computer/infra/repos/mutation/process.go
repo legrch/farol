@@ -12,20 +12,20 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type connectorProcessReservation struct {
 	repository *Repository
-	scope      processdomain.ConnectorScope
+	scope      process.ConnectorScope
 }
 
 var _ repo.ProcessReservation = (*connectorProcessReservation)(nil)
 
 // ConnectorProcessReservation retains scalar correlation only, with no IO.
 // Reserve shares this repository's lock, storage, fence and Close lifetime.
-func (r *Repository) ConnectorProcessReservation(scope processdomain.ConnectorScope) (repo.ProcessReservation, error) {
+func (r *Repository) ConnectorProcessReservation(scope process.ConnectorScope) (repo.ProcessReservation, error) {
 	if !validProcessScope(scope) {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
@@ -35,11 +35,11 @@ func (r *Repository) ConnectorProcessReservation(scope processdomain.ConnectorSc
 	return &connectorProcessReservation{repository: r, scope: scope}, nil
 }
 
-func processIdentity(scope processdomain.ConnectorScope, operationID string) domain.Identity {
-	return domain.Identity{Scope: domain.ScopeConnector, OperationID: operationID, OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
+func processIdentity(scope process.ConnectorScope, operationID string) mutation.Identity {
+	return mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operationID, OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
 }
 
-func (a *connectorProcessReservation) Reserve(ctx context.Context, intent processdomain.Intent) (*repo.ProcessReceipt, error) {
+func (a *connectorProcessReservation) Reserve(ctx context.Context, intent process.Intent) (*repo.ProcessReceipt, error) {
 	if a == nil {
 		return nil, unavailable()
 	}
@@ -182,13 +182,13 @@ func processIdentifier(v string, max int) bool {
 	}
 	return true
 }
-func validProcessScope(s processdomain.ConnectorScope) bool {
+func validProcessScope(s process.ConnectorScope) bool {
 	h := s.Host
-	return (s.ConnectionID == "" || processdomain.Identifier(s.ConnectionID)) && processIdentifier(s.OwnerID, 160) && processIdentifier(s.ComputerID, 160) && processIdentifier(s.CallID, 120) &&
+	return (s.ConnectionID == "" || process.Identifier(s.ConnectionID)) && processIdentifier(s.OwnerID, 160) && processIdentifier(s.ComputerID, 160) && processIdentifier(s.CallID, 120) &&
 		processIdentifier(h.ProfileID, 160) && processIdentifier(h.BackendGeneration, 120) && processIdentifier(h.BuildID, 120) &&
-		processIdentifier(h.RuntimeID, 120) && domain.SHA256(h.LaunchDigest) && h.ConnectorGeneration > 0
+		processIdentifier(h.RuntimeID, 120) && mutation.SHA256(h.LaunchDigest) && h.ConnectorGeneration > 0
 }
-func validProcessIntent(s processdomain.ConnectorScope, i processdomain.Intent) bool {
+func validProcessIntent(s process.ConnectorScope, i process.Intent) bool {
 	b, seal := i.Binding, i.Seal
 	n := i.Deadline.UnixNano()
 	return seal.Recordable() && validProcessScope(s) && processIdentifier(i.OperationID, 160) && b.OwnerID == s.OwnerID &&
@@ -197,7 +197,7 @@ func validProcessIntent(s processdomain.ConnectorScope, i processdomain.Intent) 
 		n > 0 && time.Unix(0, n).Equal(i.Deadline)
 }
 
-func encodeProcess(s processdomain.ConnectorScope, i processdomain.Intent) ([]byte, error) {
+func encodeProcess(s process.ConnectorScope, i process.Intent) ([]byte, error) {
 	if !validProcessIntent(s, i) {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
@@ -219,9 +219,9 @@ func encodeProcess(s processdomain.ConnectorScope, i processdomain.Intent) ([]by
 	return raw, nil
 }
 
-func decodeProcess(raw []byte) (processdomain.ConnectorScope, processdomain.Intent, error) {
-	corrupt := func() (processdomain.ConnectorScope, processdomain.Intent, error) {
-		return processdomain.ConnectorScope{}, processdomain.Intent{}, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+func decodeProcess(raw []byte) (process.ConnectorScope, process.Intent, error) {
+	corrupt := func() (process.ConnectorScope, process.Intent, error) {
+		return process.ConnectorScope{}, process.Intent{}, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
 	if len(raw) == 0 || len(raw) > maxRecordBytes || !utf8.Valid(raw) {
 		return corrupt()
@@ -251,13 +251,13 @@ func decodeProcess(raw []byte) (processdomain.ConnectorScope, processdomain.Inte
 	if err != nil || nanos <= 0 {
 		return corrupt()
 	}
-	scope := processdomain.ConnectorScope{Host: connector.Host{
+	scope := process.ConnectorScope{Host: connector.Host{
 		ProfileID: s.Host.ProfileID, BackendGeneration: s.Host.BackendGeneration, BuildID: s.Host.BuildID, RuntimeID: s.Host.RuntimeID,
 		LaunchDigest: s.Host.LaunchDigest, ConnectorGeneration: generation},
 		ConnectionID: s.ConnectionID, OwnerID: s.OwnerID, ComputerID: s.ComputerID, CallID: s.CallID, ComputerGeneration: computerGeneration, Generation: operationGeneration}
-	intent := processdomain.Intent{OperationID: i.OperationID,
+	intent := process.Intent{OperationID: i.OperationID,
 		Binding: authority.Binding{Identity: authority.Identity{OwnerID: i.Binding.OwnerID, SessionID: i.Binding.SessionID, TaskID: i.Binding.TaskID, TaskEpoch: taskEpoch}, ParticipantID: i.Binding.ParticipantID, TurnID: i.Binding.TurnID},
-		Seal: processdomain.Seal{Digest: i.Seal.Digest, WorkspaceID: i.Seal.WorkspaceID, Root: i.Seal.Root, Cwd: i.Seal.Cwd,
+		Seal: process.Seal{Digest: i.Seal.Digest, WorkspaceID: i.Seal.WorkspaceID, Root: i.Seal.Root, Cwd: i.Seal.Cwd,
 			RootIdentity: authority.RootIdentity{Device: i.Seal.Device, Inode: i.Seal.Inode}, Write: i.Seal.Write, Full: i.Seal.Full}, Deadline: time.Unix(0, nanos)}
 	canonical, err := encodeProcess(scope, intent)
 	if err != nil || !bytes.Equal(raw, canonical) {

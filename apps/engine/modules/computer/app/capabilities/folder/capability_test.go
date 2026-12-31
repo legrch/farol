@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -98,7 +98,7 @@ func opened(t *testing.T, name string) (*world, *Capability) {
 	if w.doc == nil {
 		t.Fatal("no document", name)
 	}
-	return w, New(Dependencies{WithTimeout: context.WithTimeout, Records: w, Roots: w, Browser: w, Connector: w, Authority: w, Facts: func() rules.Facts { return rules.Facts{} },
+	return w, New(Dependencies{WithTimeout: context.WithTimeout, Records: w, Roots: w, Browser: w, Connector: w, Authority: w, Facts: func() folder.Facts { return folder.Facts{} },
 		BuildID: strings.Repeat("a", 64), Home: "/farol-folders/home",
 		Now: func() time.Time { return w.now },
 		NewID: func() string {
@@ -250,7 +250,7 @@ func (w *world) Search(ctx context.Context, s capability.FolderScope) (*capabili
 	if err := w.read(ctx, "search"); err != nil {
 		return nil, err
 	}
-	return &capability.FolderMatches{Root: root, Matches: []rules.Match{{Path: "a.txt", Line: 3}}}, nil
+	return &capability.FolderMatches{Root: root, Matches: []folder.Match{{Path: "a.txt", Line: 3}}}, nil
 }
 
 func (w *world) Snapshot(ctx context.Context, s capability.FolderScope) (*capability.FolderContent, error) {
@@ -305,18 +305,18 @@ func (l limited) Record(ctx context.Context, change request.Change) connector.Re
 	return l.world.Record(ctx, change)
 }
 
-func verify(t *testing.T, s *Capability, asked authority.Verification, facts ...rules.Facts) connector.AuthorityVerified {
+func verify(t *testing.T, s *Capability, asked authority.Verification, facts ...folder.Facts) connector.AuthorityVerified {
 	t.Helper()
-	var held rules.Facts
+	var held folder.Facts
 	for _, one := range facts {
 		held = one
 	}
 	return must[connector.AuthorityVerified](t)(s.Verify(context.Background(), held, asked))
 }
 
-func withdraw(t *testing.T, s *Capability, facts rules.Facts) connector.LaunchWithdrawal {
+func withdraw(t *testing.T, s *Capability, facts folder.Facts) connector.LaunchWithdrawal {
 	t.Helper()
-	s.deps.Facts = func() rules.Facts { return facts }
+	s.deps.Facts = func() folder.Facts { return facts }
 	return s.Withdraw(context.Background())
 }
 
@@ -332,16 +332,16 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 		return w, s
 	}
 	_, s := over("ready")
-	_, _ = s.Verify(ended, rules.Facts{}, authority.Verification{WorkspaceID: folderA})
+	_, _ = s.Verify(ended, folder.Facts{}, authority.Verification{WorkspaceID: folderA})
 	_, _ = s.Check(ended, capability.FolderCheckCommand{WorkspaceID: folderA})
-	_, _ = s.Verify(ended, rules.Facts{}, authority.Verification{WorkspaceID: "00000000-0000-4000-8000-00000000000b"})
+	_, _ = s.Verify(ended, folder.Facts{}, authority.Verification{WorkspaceID: "00000000-0000-4000-8000-00000000000b"})
 	w, s := over("ready")
 	delete(w.disk, "/farol-folders/a")
 	s.Withdraw(present)
 	w, s = over("ready")
-	picked := must[*PickResult](t)(s.Pick(context.Background(), PickCommand{Picked: rules.Picked{Answer: rules.PickChosen, Root: "/farol-folders/c",
+	picked := must[*PickResult](t)(s.Pick(context.Background(), PickCommand{Picked: folder.Picked{Answer: folder.PickChosen, Root: "/farol-folders/c",
 		Label: "c", Identity: w.disk["/farol-folders/c"]}}))
-	_, _ = s.Add(ended, rules.Facts{}, authority.Addition{SelectionID: picked.SelectionID})
+	_, _ = s.Add(ended, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID})
 	for _, kind := range []string{"add", "check", "bind", "verify", "withdraw"} {
 		if !writes[kind] {
 			t.Error(kind, "was not reached")
@@ -355,7 +355,7 @@ const hungRoot = "/farol-folders/a"
 func expiring(s *Capability) <-chan context.CancelFunc {
 	bounds := make(chan context.CancelFunc, 16)
 	s.deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
-		if limit != rules.ReadLimit {
+		if limit != folder.ReadLimit {
 			return context.WithTimeout(ctx, limit)
 		}
 		bounded, end := context.WithCancel(ctx)
@@ -436,7 +436,7 @@ func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 	refusal := func(code string) connector.Outcome {
 		return connector.Outcome{Status: connector.RecordRefused, Code: code}
 	}
-	lost := connector.Outcome{Status: connector.RecordUnknown, Code: rules.CodeReadFailed}
+	lost := connector.Outcome{Status: connector.RecordUnknown, Code: folder.CodeReadFailed}
 	for _, one := range []struct {
 		name, document, root string
 		hang                 func(w *world, entered, mounted chan struct{})
@@ -448,34 +448,34 @@ func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 				w.entered, w.hung = entered, map[string]chan struct{}{"/farol-folders/c": mounted}
 			},
 			func(t *testing.T, w *world, s *Capability) connector.Outcome {
-				picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: rules.Picked{Answer: rules.PickChosen, Root: "/farol-folders/c",
+				picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: folder.Picked{Answer: folder.PickChosen, Root: "/farol-folders/c",
 					Label: "c", Identity: w.disk["/farol-folders/c"]}}))
-				return must[capability.AuthorityAdded](t)(s.Add(ctx, rules.Facts{}, authority.Addition{SelectionID: picked.SelectionID})).Outcome()
-			}, refusal(rules.CodeRootChanged), refusal(rules.CodeRootChanged)},
+				return must[capability.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID})).Outcome()
+			}, refusal(folder.CodeRootChanged), refusal(folder.CodeRootChanged)},
 		{"check while measuring", "ready", hungRoot, (*world).onMeasurement,
 			func(t *testing.T, _ *world, s *Capability) connector.Outcome { return checkOf(t, s) },
-			refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
+			refusal(folder.CodeReadFailed), refusal(folder.CodeReadFailed)},
 		{"check while inspecting", "ready", hungRoot, (*world).onFirst,
 			func(t *testing.T, _ *world, s *Capability) connector.Outcome { return checkOf(t, s) },
-			lost, refusal(rules.CodeReadFailed)},
+			lost, refusal(folder.CodeReadFailed)},
 		{"check while measuring again", "ready", hungRoot,
 			func(w *world, entered, mounted chan struct{}) {
 				w.during = func() { w.onMeasurement(entered, mounted) }
 			},
 			func(t *testing.T, _ *world, s *Capability) connector.Outcome { return checkOf(t, s) },
-			refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
+			refusal(folder.CodeReadFailed), refusal(folder.CodeReadFailed)},
 		{"verify while measuring", "ready", hungRoot, (*world).onMeasurement,
 			func(t *testing.T, _ *world, s *Capability) connector.Outcome { return verifyOf(t, s) },
-			refusal(rules.CodeVerification), refusal(rules.CodeVerification)},
+			refusal(folder.CodeVerification), refusal(folder.CodeVerification)},
 		{"verify while inspecting", "ready", hungRoot, (*world).onFirst,
 			func(t *testing.T, _ *world, s *Capability) connector.Outcome { return verifyOf(t, s) },
-			lost, refusal(rules.CodeVerification)},
+			lost, refusal(folder.CodeVerification)},
 		{"verify while measuring again", "ready", hungRoot,
 			func(w *world, entered, mounted chan struct{}) {
 				w.during = func() { w.onMeasurement(entered, mounted) }
 			},
 			func(t *testing.T, _ *world, s *Capability) connector.Outcome { return verifyOf(t, s) },
-			refusal(rules.CodeVerification), refusal(rules.CodeVerification)},
+			refusal(folder.CodeVerification), refusal(folder.CodeVerification)},
 	} {
 		t.Run(one.name, func(t *testing.T) {
 			w, s := opened(t, one.document)
@@ -566,10 +566,10 @@ func TestAnInspectionThatIsNotBegunRecordsNothing(t *testing.T) {
 		s.left[other] = true
 	}
 	s.deps.Roots = marking{w, mark}
-	expect(t, checkOf(t, s), connector.RecordRefused, rules.CodeReadFailed)
+	expect(t, checkOf(t, s), connector.RecordRefused, folder.CodeReadFailed)
 	delete(s.left, other)
 	result := verify(t, s, authority.Verification{WorkspaceID: folderA})
-	expect(t, result.Outcome(), connector.RecordRefused, rules.CodeVerification)
+	expect(t, result.Outcome(), connector.RecordRefused, folder.CodeVerification)
 	if !result.Unread || len(w.calls) != 0 {
 		t.Fatal(result.Unread, w.calls)
 	}
@@ -601,7 +601,7 @@ func TestTheLaunchCheckAndACommandShareWhatHangs(t *testing.T) {
 	// Beside a command's read the launch check looks at the root no more and
 	// does not wait for it.
 	w.onMeasurement(entered, mounted)
-	result := withdraw(t, s, rules.Facts{})
+	result := withdraw(t, s, folder.Facts{})
 	if !result.Settled || len(result.Unmeasured) != 1 || result.Unmeasured[0] != folderA || w.looked.Load() != 0 {
 		t.Fatal(result.Unmeasured, w.looked.Load())
 	}
@@ -612,11 +612,11 @@ func TestTheLaunchCheckAndACommandShareWhatHangs(t *testing.T) {
 	bounds = expiring(s)
 	w.onMeasurement(entered, mounted)
 	waited := make(chan connector.LaunchWithdrawal, 1)
-	go func() { waited <- withdraw(t, s, rules.Facts{}) }()
+	go func() { waited <- withdraw(t, s, folder.Facts{}) }()
 	receive(t, entered, "look")
 	receive(t, bounds, "bound")()
 	receive(t, waited, "launch check")
-	expect(t, checkOf(t, s), connector.RecordRefused, rules.CodeReadFailed)
+	expect(t, checkOf(t, s), connector.RecordRefused, folder.CodeReadFailed)
 	if w.looked.Load() != 1 || w.called("withdraw") != 0 {
 		t.Fatal(w.looked.Load(), w.calls)
 	}

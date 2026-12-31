@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 const (
@@ -151,7 +151,7 @@ func open(t *testing.T) (*Service, *world) {
 			project:          {Path: project, Device: "5", Inode: "11", GitCommonDirectory: common},
 			"/fixture/other": {Path: "/fixture/other", Device: "5", Inode: "12", GitCommonDirectory: "/fixture/other/.git"}},
 		answer: peer.RouteAnswer{Status: task.RouteDone}}
-	return New(Dependencies{Settings: w, Decoder: decoder.JSONDecoder{}, Models: w, Folders: w, Probe: w, Connections: w,
+	return New(Dependencies{Settings: w, Decoder: settings.JSONDecoder{}, Models: w, Folders: w, Probe: w, Connections: w,
 		Home: home, Now: func() time.Time { return clock }, WithTimeout: context.WithTimeout}), w
 }
 

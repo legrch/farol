@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 func TestBorrowedReadsTheRootUnderTheCallersGates(t *testing.T) {
@@ -20,7 +20,7 @@ func TestBorrowedReadsTheRootUnderTheCallersGates(t *testing.T) {
 	if root.Known() != nil || root.Unknown() || root.Retiring() {
 		t.Fatal("empty root")
 	}
-	h.svc.known = &rules.Known{Publication: wire.Publication{Fence: "4"}, Approval: authority.Approval{OwnerID: "owner", Capabilities: []authority.Capability{authority.Read}}}
+	h.svc.known = &publication.Known{Publication: wire.Publication{Fence: "4"}, Approval: authority.Approval{OwnerID: "owner", Capabilities: []authority.Capability{authority.Read}}}
 	h.svc.unknown, h.svc.retiring = true, true
 	known := root.Known()
 	unknown, retiring := root.Unknown(), root.Retiring()
@@ -39,7 +39,7 @@ func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
 	h.fence.Lock()
 	h.state.Lock()
 	h.svc.unknown, h.svc.retiring, h.svc.admissionBarred = true, true, true
-	h.svc.known = &rules.Known{Publication: wire.Publication{Fence: "4"}, RefreshCount: 2}
+	h.svc.known = &publication.Known{Publication: wire.Publication{Fence: "4"}, RefreshCount: 2}
 	known, unknown, retiring, barred := h.svc.Known(), h.svc.Unknown(), h.svc.Retiring(), h.svc.AdmissionBarred()
 	h.state.Unlock()
 	h.fence.Unlock()
@@ -52,14 +52,14 @@ func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
 // Every read of the record is a copy of its renewed approval too: a reader
 // that changes what it was handed changes nothing in the root.
 func TestReadersCannotChangeTheRenewedApproval(t *testing.T) {
-	for name, read := range map[string]func(*testing.T, *harness) *rules.Known{
-		"snapshot": func(t *testing.T, h *harness) *rules.Known {
+	for name, read := range map[string]func(*testing.T, *harness) *publication.Known{
+		"snapshot": func(t *testing.T, h *harness) *publication.Known {
 			known, _ := h.svc.snapshot()
 			return known
 		},
-		"current": func(t *testing.T, h *harness) *rules.Known {
-			var known *rules.Known
-			if err := h.svc.WithCurrent(context.Background(), func(c rules.Current) error {
+		"current": func(t *testing.T, h *harness) *publication.Known {
+			var known *publication.Known
+			if err := h.svc.WithCurrent(context.Background(), func(c publication.Current) error {
 				known = c.Known
 				return nil
 			}); err != nil {
@@ -67,7 +67,7 @@ func TestReadersCannotChangeTheRenewedApproval(t *testing.T) {
 			}
 			return known
 		},
-		"held": func(t *testing.T, h *harness) *rules.Known {
+		"held": func(t *testing.T, h *harness) *publication.Known {
 			h.state.Lock()
 			defer h.state.Unlock()
 			return h.svc.Known()

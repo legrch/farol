@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -69,23 +69,23 @@ func (h *handle) Binding() turn.TurnBinding {
 // read, browser effect or Computer reacquisition occurs at entry or in this path.
 func (h *handle) WithCurrent(ctx context.Context, inspect func(*capability.CurrentTurn) error) error {
 	if h == nil || h.owner == nil || ctx == nil || inspect == nil {
-		return domainlifecycle.Invalid
+		return lifecycle.Invalid
 	}
 	if ctx.Err() != nil {
-		return domainlifecycle.Cancelled
+		return lifecycle.Cancelled
 	}
 	s := h.owner
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if ctx.Err() != nil {
-		return domainlifecycle.Cancelled
+		return lifecycle.Cancelled
 	}
 	if s.handles[h.fixed.OperationID] != h {
-		return domainlifecycle.Mismatch
+		return lifecycle.Mismatch
 	}
 	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil {
-		return domainlifecycle.Unsettled
+		return lifecycle.Unsettled
 	}
 	persistence := capability.Committed
 	if s.unknown || s.revision == math.MaxUint64 || s.fence == math.MaxUint64 {
@@ -102,7 +102,7 @@ func (h *handle) WithCurrent(ctx context.Context, inspect func(*capability.Curre
 		return err
 	}
 	if ctx.Err() != nil {
-		return domainlifecycle.Cancelled
+		return lifecycle.Cancelled
 	}
 	return nil
 }
@@ -122,7 +122,7 @@ func (h *handle) responses(frames *stream.Buffer) stream.Responses {
 func (h *handle) frame(event stream.ResponseEvent) ([]byte, error) {
 	bytes, err := h.owner.deps.Codec.Frame(event)
 	if err != nil {
-		return nil, domainlifecycle.Invalid
+		return nil, lifecycle.Invalid
 	}
 	return bytes, nil
 }

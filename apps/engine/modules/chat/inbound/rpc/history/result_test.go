@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -39,8 +39,8 @@ func factsFixture() selection.Facts {
 	}
 }
 
-func resultFixture() *domainconversation.Result {
-	return &domainconversation.Result{
+func resultFixture() *conversation.Result {
+	return &conversation.Result{
 		Binding: bindingFixture("result"), ProviderConversationID: "conversation", ProviderUserTurnID: "user-turn", ProviderReplyID: "reply", ResultID: "result",
 		Evidence: selection.Evidence{
 			Requested: selectionFixture("requested"),
@@ -75,15 +75,15 @@ func TestEvidenceOmitsAdmittedAndObservedWhenTheirSourceIsUnknown(t *testing.T) 
 	tail := `"observationSource":"public-control","evidenceId":"evidence","pinnedSource":"pinned"},` + resultTail
 	for _, tc := range []struct {
 		name   string
-		mutate func(*domainconversation.Result)
+		mutate func(*conversation.Result)
 		want   string
 	}{
-		{"admitted and observed present", func(*domainconversation.Result) {}, resultHead + admitted + `"admissionSource":"owner-approved",` + observed + tail},
-		{"admission unknown drops admitted", func(r *domainconversation.Result) { r.Evidence.AdmissionSource = "unknown" },
+		{"admitted and observed present", func(*conversation.Result) {}, resultHead + admitted + `"admissionSource":"owner-approved",` + observed + tail},
+		{"admission unknown drops admitted", func(r *conversation.Result) { r.Evidence.AdmissionSource = "unknown" },
 			resultHead + `"admissionSource":"unknown",` + observed + tail},
-		{"observation unknown drops observed", func(r *domainconversation.Result) { r.Evidence.ObservationSource = "unknown" },
+		{"observation unknown drops observed", func(r *conversation.Result) { r.Evidence.ObservationSource = "unknown" },
 			resultHead + admitted + `"admissionSource":"owner-approved","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},` + resultTail},
-		{"both unknown", func(r *domainconversation.Result) {
+		{"both unknown", func(r *conversation.Result) {
 			r.Evidence.AdmissionSource, r.Evidence.ObservationSource = "unknown", "unknown"
 		}, resultHead + `"admissionSource":"unknown","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},` + resultTail},
 	} {
@@ -104,7 +104,7 @@ func TestResultEchoesTheRequestedKeyAndIsExactWhenIncomplete(t *testing.T) {
 	s := &transcript{result: result}
 	out := call(t, s, "result", requestKey, "")
 	want := resultHead + `"admissionSource":"unknown","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},"phase":"streaming","outcome":"unknown","code":"CHAT_PENDING","text":"","complete":false,"acknowledged":false}`
-	if out.Status != "ok" || out.Code != "" || string(out.Data) != want || s.calls != 1 || s.key != (app.ReadQuery{BackendGeneration: "original", OperationID: "operation"}) {
+	if out.Status != "ok" || out.Code != "" || string(out.Data) != want || s.calls != 1 || s.key != (history.ReadQuery{BackendGeneration: "original", OperationID: "operation"}) {
 		t.Fatal("result not exact", string(out.Data), s.key)
 	}
 }

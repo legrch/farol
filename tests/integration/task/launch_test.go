@@ -6,12 +6,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/tests/support/role"
 )
 
 func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
-	for _, in := range []tasklaunch.Read{
+	for _, in := range []launch.Read{
 		{HostID: "other", TrustedTemp: "/app/tmp"}, {HostID: "codex", TrustedTemp: "relative"},
 		{HostID: "codex", TrustedTemp: "/app/../tmp"}, {HostID: "codex", TrustedTemp: "/"},
 	} {
@@ -24,7 +24,7 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 			t.Fatal("invalid selection reached native startup")
 		}
 	}
-	if !(tasklaunch.Read{HostID: "codex", TrustedTemp: "/app/tmp"}).Valid() {
+	if !(launch.Read{HostID: "codex", TrustedTemp: "/app/tmp"}).Valid() {
 		t.Fatal("explicit codex slot rejected")
 	}
 	client, desktop := container.Tunnel()

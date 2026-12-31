@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -70,7 +70,7 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	thread, ok := object(m, "thread")
 	id, haveID := str(thread, "id")
 	sandbox, haveSandbox := object(m, "sandbox")
-	if !ok || !haveID || !domain.Identifier(id) || !equals(thread, "projectId", i.Binding.ProjectID) || !equals(m, "cwd", i.Binding.Writer.Path) || !equals(m, "model", i.Binding.Model) || !equals(m, "approvalPolicy", c.selection.ApprovalPolicy) || !haveSandbox || !equals(sandbox, "type", c.selection.sandboxKind()) {
+	if !ok || !haveID || !codex.Identifier(id) || !equals(thread, "projectId", i.Binding.ProjectID) || !equals(m, "cwd", i.Binding.Writer.Path) || !equals(m, "model", i.Binding.Model) || !equals(m, "approvalPolicy", c.selection.ApprovalPolicy) || !haveSandbox || !equals(sandbox, "type", c.selection.sandboxKind()) {
 		return uncertain()
 	}
 	ref.ThreadID = id
@@ -86,7 +86,7 @@ func (c *Client) Create(parent context.Context, d client.Dispatch, progress func
 	}
 	turn, ok := object(m, "turn")
 	turnID, haveID := str(turn, "id")
-	if !ok || !haveID || !domain.Identifier(turnID) {
+	if !ok || !haveID || !codex.Identifier(turnID) {
 		return uncertain()
 	}
 	ref.TurnID = turnID

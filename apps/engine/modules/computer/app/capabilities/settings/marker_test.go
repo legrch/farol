@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // Each test runs in a bubble with a clock of its own, which also refuses to end
@@ -196,7 +196,7 @@ func TestAStartDoesNotWaitForAHangingMark(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
-	for name, held := range map[string]rules.HeldAccess{"nothing held": {}, "a removal held": w.mark.held, "unknown held": {Unknown: true}} {
+	for name, held := range map[string]settings.HeldAccess{"nothing held": {}, "a removal held": w.mark.held, "unknown held": {Unknown: true}} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := &world{t: t, file: verified(t), mark: mark{held: held}}
@@ -238,7 +238,7 @@ func TestAHangingMarkUnderAnUnknownStopIsSaidAndHeld(t *testing.T) {
 				s.Publish(mine, Left{})
 				w.mark.write = fails
 				release := w.mark.hangs("write")
-				unmade := func(change rules.Change) {
+				unmade := func(change settings.Change) {
 					t.Helper()
 					s.Announce(mine, request.Change{Rule: change})
 					time.Sleep(stop)

@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -24,7 +24,7 @@ func TestEvidenceIsReadOverAClientOfItsOwnAndClosed(t *testing.T) {
 	f := newHandoffFixture(t)
 	at := task.Reference{ThreadID: "thread", TurnID: "provider-turn"}
 	want := task.TurnEvidence{Reference: at, CommandCount: 1}
-	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) {
+	f.open = func(c client.ProfileClient) (client.ProfileClient, error) {
 		return &evidenceClient{fixtureClient: c.(*fixtureClient), read: func(b task.Binding, got task.Reference) (task.TurnEvidence, error) {
 			if b != fixtureBinding() || got != at || len(f.profile.clients) != 1 {
 				t.Error("not the asked turn, or a read Close does not know of", b, got, len(f.profile.clients))
@@ -64,7 +64,7 @@ func TestOneEvidenceReadAtATime(t *testing.T) {
 	f := newHandoffFixture(t)
 	reading, release := make(chan struct{}), make(chan struct{})
 	var reads atomic.Int32
-	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) {
+	f.open = func(c client.ProfileClient) (client.ProfileClient, error) {
 		return &evidenceClient{fixtureClient: c.(*fixtureClient), read: func(task.Binding, task.Reference) (task.TurnEvidence, error) {
 			if reads.Add(1) == 1 {
 				close(reading)
@@ -95,7 +95,7 @@ func TestOneEvidenceReadAtATime(t *testing.T) {
 func TestAnEvidenceClientThatDoesNotCloseIsTheLast(t *testing.T) {
 	at := task.Reference{ThreadID: "thread", TurnID: "provider-turn"}
 	f := newHandoffFixture(t)
-	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) {
+	f.open = func(c client.ProfileClient) (client.ProfileClient, error) {
 		opened := c.(*fixtureClient)
 		opened.err = task.ErrUnknown
 		return &evidenceClient{fixtureClient: opened, read: func(task.Binding, task.Reference) (task.TurnEvidence, error) {

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // unsettled is a saved document whose connector start came to no known end.
@@ -37,7 +37,7 @@ func TestSettleWritesTheStopOfAnUnknownRuntimeOnce(t *testing.T) {
 	s, w := open(t, unsettled(t))
 	got := settle(t, s)
 	outcome(t, got, Done, "")
-	if rules.Uncertain(got.Document) || got.Document.Get("connectors.secureMcp.runtime") != nil ||
+	if settings.Uncertain(got.Document) || got.Document.Get("connectors.secureMcp.runtime") != nil ||
 		got.Document.Count("revision") != 2 || !document.Same(got.Document, w.file) {
 		t.Fatal(got.Document.Count("revision"), w.order())
 	}
@@ -54,7 +54,7 @@ func TestSettleThatWritesNothingLeavesTheUnknown(t *testing.T) {
 	w.save = errPort
 	got := settle(t, s)
 	outcome(t, got, Refused, "SETTINGS_WRITE_FAILED")
-	if !rules.Unsettled(got.Document) || w.file != saved {
+	if !settings.Unsettled(got.Document) || w.file != saved {
 		t.Fatal("moved")
 	}
 }
@@ -66,7 +66,7 @@ func TestOnlyAFreshStartSettlesAtTheLoad(t *testing.T) {
 		s := New(Dependencies{Documents: w, History: w, NewID: func() string { return computerID }})
 		result := s.Initialize(context.Background(), fresh)
 		outcome(t, result, Done, "")
-		if rules.Unsettled(result.Document) == fresh || rules.Unsettled(w.file) == fresh {
+		if settings.Unsettled(result.Document) == fresh || settings.Unsettled(w.file) == fresh {
 			t.Fatal("fresh", fresh)
 		}
 	}

@@ -8,7 +8,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
@@ -19,9 +19,9 @@ import (
 
 type owner struct{ calls int }
 
-func (o *owner) Rollback(context.Context, app.RollbackCommand) (*app.RollbackResult, error) {
+func (o *owner) Rollback(context.Context, model.RollbackCommand) (*model.RollbackResult, error) {
 	o.calls++
-	return &app.RollbackResult{Status: "done", Selection: true}, nil
+	return &model.RollbackResult{Status: "done", Selection: true}, nil
 }
 
 func TestEmptyEffect(t *testing.T) {

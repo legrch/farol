@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/chat/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -44,7 +44,7 @@ func TestACopyChangedOnDiskIsNotUploaded(t *testing.T) {
 func TestAnExpiredPreviewGetsNoIntent(t *testing.T) {
 	h := started(t, private(t))
 	h.prepared(one)
-	h.clock.by = service.Lifetime
+	h.clock.by = task.Lifetime
 	got := h.submitted(one)
 	if got.Granted || got.Code == nil || *got.Code != "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED" || h.record().Phase != "delivery_acknowledged" {
 		t.Fatal(got)

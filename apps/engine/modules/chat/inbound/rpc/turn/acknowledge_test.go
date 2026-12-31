@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -12,7 +12,7 @@ import (
 func TestAnUnknownResultStaysUnknown(t *testing.T) {
 	f, h := wired(t)
 	out, err := f.call(t, "chat.conversation.result.ack", "result-ack", wire.ChatResultAck{HandleId: h.HandleId, ResultId: "not-a-result"})
-	var code domain.Code
+	var code turn.Code
 	if out != nil || !errors.As(err, &code) {
 		t.Fatal(out, err)
 	}

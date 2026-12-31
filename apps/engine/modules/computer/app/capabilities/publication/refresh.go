@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // refreshCommand renews the record's approval once for the bound renewal of
@@ -77,7 +77,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 	// Deferred first, so it runs after E and P are released.
 	defer func() {
 		err = s.disclosed(claimed, err)
-		if _, refused := err.(*rules.Refusal); refused && poll && started && ctx.Err() != nil {
+		if _, refused := err.(*publication.Refusal); refused && poll && started && ctx.Err() != nil {
 			out.NotAttempted, err = true, nil
 		}
 	}()
@@ -99,7 +99,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 	clock := s.clock()
 	var observedAt time.Time
 	var plan *authority.ApprovalRefreshPlan
-	var record *rules.Known
+	var record *publication.Known
 	var revision uint64
 	// Access -> connector owner -> host/activation -> root. The independent
 	// standing-consent owner is this original acknowledged Settings

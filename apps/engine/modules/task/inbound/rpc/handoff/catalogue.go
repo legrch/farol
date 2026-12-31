@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -17,14 +17,14 @@ var cataloguing = invocation.Call[wire.Empty, *taskv1.HandoffCatalogue]{
 
 // Catalogue answers the projects an agent may be started in.
 func (s *Server) Catalogue(ctx context.Context, _ *taskv1.HandoffCatalogueRequest) (*taskv1.HandoffCatalogue, error) {
-	found, err := s.tasks.Catalogue(budget.Ending(ctx, invocation.Ending(ctx)), handoffsvc.CatalogueQuery{})
+	found, err := s.tasks.Catalogue(budget.Ending(ctx, invocation.Ending(ctx)), handoff.CatalogueQuery{})
 	if err != nil {
 		return nil, err
 	}
 	return catalogue(found), nil
 }
 
-func catalogue(r *handoffsvc.CatalogueResult) *taskv1.HandoffCatalogue {
+func catalogue(r *handoff.CatalogueResult) *taskv1.HandoffCatalogue {
 	out := &taskv1.HandoffCatalogue{}
 	// A reason says why there is no project, so it goes with none.
 	if len(r.Projects) == 0 {

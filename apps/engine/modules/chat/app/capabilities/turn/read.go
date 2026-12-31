@@ -3,7 +3,7 @@ package turn
 import (
 	"context"
 
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -11,17 +11,17 @@ import (
 // again.
 
 // Read reads the result of a turn that has ended.
-func (c *Capability) Read(ctx context.Context, handle string) (turn.TurnBinding, domainconversation.Result, error) {
+func (c *Capability) Read(ctx context.Context, handle string) (turn.TurnBinding, conversation.Result, error) {
 	held, err := c.find(handle)
 	if err != nil {
-		return turn.TurnBinding{}, domainconversation.Result{}, err
+		return turn.TurnBinding{}, conversation.Result{}, err
 	}
 	result, err := held.live.Result(ctx)
 	if err != nil {
-		return turn.TurnBinding{}, domainconversation.Result{}, err
+		return turn.TurnBinding{}, conversation.Result{}, err
 	}
 	if result == nil || result.Binding != held.binding {
-		return turn.TurnBinding{}, domainconversation.Result{}, turn.Correlation
+		return turn.TurnBinding{}, conversation.Result{}, turn.Correlation
 	}
 	return held.binding, *result, nil
 }

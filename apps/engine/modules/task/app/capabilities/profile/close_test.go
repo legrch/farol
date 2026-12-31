@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -65,7 +65,7 @@ func TestCloseFencesRoutesThenClientsThenJournalAndKeepsOneOutcome(t *testing.T)
 func TestCloseAnswersSuccessOnceAndRefusesAbsentLifetimes(t *testing.T) {
 	f := newHandoffFixture(t)
 	ctx := context.Background()
-	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) { return c, nil }
+	f.open = func(c client.ProfileClient) (client.ProfileClient, error) { return c, nil }
 	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
 		t.Fatal(err)
 	}

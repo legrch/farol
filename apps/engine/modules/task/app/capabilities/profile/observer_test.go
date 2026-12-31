@@ -7,13 +7,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type observedClient struct {
-	clientport.ProfileClient
+	client.ProfileClient
 	closes atomic.Int32
 	close  func() error
 }
@@ -30,7 +30,7 @@ func TestAReplayLeavesAFreshObservationUninterrupted(t *testing.T) {
 	observing, resume := make(chan struct{}), make(chan struct{})
 	first := &observedClient{close: func() error { return failure }}
 	second := &observedClient{close: func() error { return nil }}
-	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) {
+	f.open = func(client.ProfileClient) (client.ProfileClient, error) {
 		if len(f.opened) == 1 {
 			return first, nil
 		}
@@ -80,7 +80,7 @@ func TestCloseEndsAReadThatStillRuns(t *testing.T) {
 	ctx := context.Background()
 	reading, closed := make(chan struct{}), make(chan struct{})
 	c := &observedClient{close: func() error { close(closed); return nil }}
-	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return c, nil }
+	f.open = func(client.ProfileClient) (client.ProfileClient, error) { return c, nil }
 	result := make(chan error, 1)
 	go func() {
 		result <- f.profile.Read(ctx, f.scope("task"), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {

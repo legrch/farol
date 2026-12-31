@@ -4,7 +4,7 @@ import (
 	"context"
 	"unicode/utf8"
 
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -30,7 +30,7 @@ func authorizeRead(ctx context.Context, take taking, in *computerv1.ReadRequest)
 	if err != nil || service == nil {
 		return ""
 	}
-	out, err := service.AuthorizeReadDiagnostic(ctx, workspacesvc.AuthorizeReadDiagnosticQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()})
+	out, err := service.AuthorizeReadDiagnostic(ctx, workspace.AuthorizeReadDiagnosticQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()})
 	if err != nil {
 		return ""
 	}

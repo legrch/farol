@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 func TestAnApprovalCarriesTheChoiceAndItsEnd(t *testing.T) {
-	s := &served{owner: owner{outcome: app.Outcome{Status: app.Done}}}
+	s := &served{owner: owner{outcome: route.Outcome{Status: route.Done}}}
 	outcome, err := s.call(t, "task.codex.route.approve", "one", fmt.Sprintf(`{"workspaceId":%q,"projectId":%q,"sandbox":"read-only"}`, folder, project))
 	want := fmt.Sprintf(`{"status":"done","projectId":%q,"projectRoot":"/project","expiresAtMillis":"1900000000123"}`, project)
 	var got, expected any

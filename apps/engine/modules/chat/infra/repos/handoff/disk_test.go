@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	policy "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
-	lifecycleapp "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
-	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
@@ -51,7 +51,7 @@ func nativeRoots(t *testing.T) Roots {
 		if err := unix.Lstat(path, &s); err != nil {
 			t.Fatal(err)
 		}
-		return Root{Path: path, Identity: domainjournal.Root{Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}}
+		return Root{Path: path, Identity: journal.Root{Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}}
 	}
 	return Roots{ProfileID: "profile", Parent: root(parent), Chat: root(chat)}
 }
@@ -94,7 +94,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { trail.Close() })
-	actual, err := lifecycleapp.New(ctx, domainjournal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycleapp.Dependencies{Gate: &sync.Mutex{}, Journal: trail})
+	actual, err := lifecycle.New(ctx, journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: trail})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		t.Fatal(err)
 	}
 	store := openRepo(t, roots)
-	service, _ := policy.New(store)
+	service, _ := handoffcap.New(store)
 	publication, err := captured(service, ctx, b, "handoff-1", origin)
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		t.Fatal(err)
 	}
 	successorStore := openRepo(t, roots)
-	service, _ = policy.New(successorStore)
+	service, _ = handoffcap.New(successorStore)
 	next := b
 	if crossBuild {
 		next.BuildID = "new-build"
@@ -169,7 +169,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	next.BackendGeneration = "generation-2"
 	next.HostLifetimeID = "host-2"
 	next.ChildLaunchID = "child-2"
-	nextScope := domainjournal.Scope{ProfileID: roots.ProfileID, BackendGeneration: next.BackendGeneration}
+	nextScope := journal.Scope{ProfileID: roots.ProfileID, BackendGeneration: next.BackendGeneration}
 	successor, err := consumeOnce(service, ctx, handoff.Consumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"})
 	if err != nil {
 		t.Fatal(err)
@@ -186,13 +186,13 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 		t.Fatal("existing lifecycle successor rejected retained actual origin", err)
 	}
 	t.Cleanup(func() { reopened.Close() })
-	if err := successor.WithRetirement(ctx, func(*domainjournal.RetirementReceipt) error {
+	if err := successor.WithRetirement(ctx, func(*journal.RetirementReceipt) error {
 		t.Fatal("native constructor proof reused")
 		return nil
 	}); !errors.Is(err, handoff.Refused) {
 		t.Fatal("native constructor did not consume proof", err)
 	}
-	actualNext, err := lifecycleapp.New(ctx, successor.Scope(), lifecycleapp.Dependencies{Gate: &sync.Mutex{}, Journal: reopened})
+	actualNext, err := lifecycle.New(ctx, successor.Scope(), lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: reopened})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := nextOrigin.WithRetirement(ctx, func(r *domainjournal.RetirementReceipt) error {
+	if err := nextOrigin.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
 		if r.Write.PreviousRevision != 0 || r.Write.Revision != 1 || r.Write.Turns == nil || len(r.Write.Turns) != 0 || r.Write.Scope != nextScope {
 			t.Fatal("native successor restored retired handles or history")
 		}
@@ -327,7 +327,7 @@ func nativeAcknowledged(t *testing.T, roots Roots) (*handoff.Head, handoff.Recor
 }
 
 // nativePrepared prepares the Terminated step in an open recorder repository.
-func nativePrepared(t *testing.T, roots Roots) (*Repository, repoport.HandoffPreparation, handoff.Record) {
+func nativePrepared(t *testing.T, roots Roots) (*Repository, repo.HandoffPreparation, handoff.Record) {
 	t.Helper()
 	acknowledged, terminated := nativeAcknowledged(t, roots)
 	recorder := openRepo(t, roots)
@@ -506,7 +506,7 @@ func TestNativeHandoffCancelledOpenCreatesNoClaim(t *testing.T) {
 // terminal and drain values are explicit fixtures. These tests supply no app,
 // current reader, actual journal successor, process, Electron or provider proof.
 // Names intentionally exclude the CPU-only -run '^TestHistory' lane.
-func historyNativeCycle(t *testing.T, store *Repository, r handoff.Record, next handoff.Binding) repoport.HistoryAnchor {
+func historyNativeCycle(t *testing.T, store *Repository, r handoff.Record, next handoff.Binding) repo.HistoryAnchor {
 	t.Helper()
 	ctx := context.Background()
 	head, err := store.Load(ctx)
@@ -522,12 +522,12 @@ func historyNativeCycle(t *testing.T, store *Repository, r handoff.Record, next 
 			r = nextRecord(t, r)
 			if r.Consumption != nil {
 				r.Consumption.NextBinding = next
-				r.Consumption.Next = domainjournal.Scope{ProfileID: next.ProfileID, BackendGeneration: next.BackendGeneration}
+				r.Consumption.Next = journal.Scope{ProfileID: next.ProfileID, BackendGeneration: next.BackendGeneration}
 				r.Consumption.AttemptID = "attempt-" + next.BackendGeneration
 			}
 		}
 	}
-	return repoport.HistoryAnchor{HeadDigest: head.Digest, Consumption: *head.Record.Consumption}
+	return repo.HistoryAnchor{HeadDigest: head.Digest, Consumption: *head.Record.Consumption}
 }
 
 type historyNativeFile struct {
@@ -573,13 +573,13 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 	}
 	store = openRepo(t, roots)
 	key := historyKey(r.Receipt.Write.Turns[0])
-	check := func(a repoport.HistoryAnchor) {
+	check := func(a repo.HistoryAnchor) {
 		t.Helper()
 		before := historyNativeFiles(t, roots)
-		want := repoport.HistoryMatch{Anchor: a, Origin: r.Publication,
+		want := repo.HistoryMatch{Anchor: a, Origin: r.Publication,
 			PreviousRevision: r.Receipt.Write.PreviousRevision, Turn: r.Receipt.Write.Turns[0]}
 		page, err := store.HistoryPage(ctx, a, "owner", 0)
-		if err != nil || page == nil || page.Total != 1 || !reflect.DeepEqual(page.Entries, []repoport.HistoryMatch{want}) {
+		if err != nil || page == nil || page.Total != 1 || !reflect.DeepEqual(page.Entries, []repo.HistoryMatch{want}) {
 			t.Fatal("native page lost exact ancestor", err)
 		}
 		match, err := store.HistoryFind(ctx, a, "owner", key)
@@ -757,11 +757,11 @@ func TestNativeHistoryPageIgnoresReversedFileWallTimes(t *testing.T) {
 	}
 }
 
-func admitOn(s *lifecycleapp.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
+func admitOn(s *lifecycle.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
 	return s.Admit(ctx, b, digest)
 }
 
-func withdrawOn(_ *lifecycleapp.Capability, ctx context.Context, h capability.ReadTurn) error {
+func withdrawOn(_ *lifecycle.Capability, ctx context.Context, h capability.ReadTurn) error {
 	return h.Withdraw(ctx)
 }
 
@@ -842,7 +842,7 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 		root.Chat.Path, root.Parent.Path = path, filepath.Dir(path)
 		for target, p := range map[*Root]string{&root.Chat: path, &root.Parent: filepath.Dir(path)} {
 			s := freshRoot(t, p, "")
-			target.Identity = domainjournal.Root{Device: s.Device, Inode: s.Inode, OwnerUID: s.OwnerUID}
+			target.Identity = journal.Root{Device: s.Device, Inode: s.Inode, OwnerUID: s.OwnerUID}
 		}
 		r, err := New(context.Background(), root)
 		if r != nil {

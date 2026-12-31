@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -25,7 +25,7 @@ func (c connectorOwner) Claim() (func(), bool) { return c.a.slot.Claim() }
 func (c connectorOwner) EndChecks()            { c.a.slot.EndChecks() }
 
 type intervening struct {
-	*authoritycap.Capability
+	*authority.Capability
 	kind   string
 	change func()
 }
@@ -47,7 +47,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				ctx := t.Context()
 				change := func(edit settings.Change) {
 					got := a.owner.Change(context.WithValue(ctx, capability.ByOwner{}, true), request.Change{Rule: edit})
-					if got.Status != app.Done {
+					if got.Status != settingscap.Done {
 						t.Error(got)
 					}
 				}
@@ -55,7 +55,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 					return settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Exclude(s, workspaceID, paths) })
 				}
 				change(exclude([]string{a.root + "/private"}))
-				auth := authoritycap.New(authoritycap.Dependencies{
+				auth := authority.New(authority.Dependencies{
 					Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
 					Folders:   folders.Folders,
 					Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},
@@ -122,7 +122,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 	folders, a, _ := checking(t)
 	ctx := t.Context()
-	auth := authoritycap.New(authoritycap.Dependencies{
+	auth := authority.New(authority.Dependencies{
 		Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
 		Folders:   folders.Folders,
 		Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},

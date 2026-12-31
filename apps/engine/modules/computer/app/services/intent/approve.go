@@ -6,13 +6,13 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 // ApproveCommand approves one account for one preview.
 type ApproveCommand struct {
 	OperationID string
-	Receipt     intentdomain.Receipt
+	Receipt     intent.Receipt
 	Approval    Approval
 }
 
@@ -27,26 +27,26 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	defer s.deps.Effects.Unlock()
 	in := cmd.Approval
 	if ctx == nil || ctx.Err() != nil || in.ConfirmedPrincipalKey != in.PrincipalKey {
-		return nil, intentdomain.Refusal("read_intent_account_invalid")
+		return nil, intent.Refusal("read_intent_account_invalid")
 	}
 	c, err := s.lookup(cmd.Receipt)
 	if err != nil {
 		return nil, err
 	}
 	if c.withdrawn {
-		return nil, intentdomain.Refusal("read_intent_account_retired")
+		return nil, intent.Refusal("read_intent_account_retired")
 	}
 	if c.accountReceipt != nil {
 		if c.accountInput == nil || *c.accountInput != in {
-			return nil, intentdomain.Refusal("read_intent_account_conflict")
+			return nil, intent.Refusal("read_intent_account_conflict")
 		}
 		return &ApproveResult{Approved: *c.accountReceipt}, nil
 	}
 	if c.promoted != nil || c.account != nil {
-		return nil, intentdomain.Refusal("read_intent_account_already_selected")
+		return nil, intent.Refusal("read_intent_account_already_selected")
 	}
 	if !s.deps.Root.Active(c.fence) {
-		return nil, intentdomain.Refusal("read_intent_authority_withdrawn")
+		return nil, intent.Refusal("read_intent_authority_withdrawn")
 	}
 	account, err := c.owner.Account(s.deps.Approvals())
 	if err != nil {

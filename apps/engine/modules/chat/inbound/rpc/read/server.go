@@ -11,8 +11,8 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -22,20 +22,20 @@ import (
 
 // Owner is the consumer-owned view of the read-only task's owner.
 type Owner interface {
-	Prepare(context.Context, service.PrepareCommand) (*service.PrepareResult, error)
-	Approve(context.Context, service.ApproveCommand) (*service.ApproveResult, error)
-	Discard(context.Context, service.DiscardCommand) (*service.DiscardResult, error)
-	For(func(domainselection.Capture) bool) service.Submitter
+	Prepare(context.Context, read.PrepareCommand) (*read.PrepareResult, error)
+	Approve(context.Context, read.ApproveCommand) (*read.ApproveResult, error)
+	Discard(context.Context, read.DiscardCommand) (*read.DiscardResult, error)
+	For(func(selection.Capture) bool) read.Submitter
 }
 
 // Mapping is how the adapters beside this one spell what they own. Composition
 // supplies it.
 type Mapping struct {
-	Prepare   func(*chatv1.TaskFacts, *service.PrepareCommand)
-	Submit    func(*chatv1.TaskFacts, *service.SubmitCommand)
-	Configure func(*chatv1.ReadSubmit, *service.SubmitCommand) error
+	Prepare   func(*chatv1.TaskFacts, *read.PrepareCommand)
+	Submit    func(*chatv1.TaskFacts, *read.SubmitCommand)
+	Configure func(*chatv1.ReadSubmit, *read.SubmitCommand) error
 	// Started is a turn and the model it was made for, as a start answers them.
-	Started func(*chatv1.TurnHandle, domainselection.Capture) *chatv1.TurnStarted
+	Started func(*chatv1.TurnHandle, selection.Capture) *chatv1.TurnStarted
 }
 
 // Server holds the one owner of the read-only task.

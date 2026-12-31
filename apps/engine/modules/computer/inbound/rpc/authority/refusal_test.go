@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -19,10 +19,10 @@ func TestNoFailureIsClassifiedHere(t *testing.T) {
 // An authority failure whose code says the effect is unknown or unconfirmed is
 // never reported as a refusal by the shared mapper, in any wrapping.
 func TestUnknownEffectAuthorityFailuresStayUnknown(t *testing.T) {
-	refused := domain.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
-	for _, unknown := range []*domain.Failure{
-		domain.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace"),
-		domain.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store"),
+	refused := authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
+	for _, unknown := range []*authority.Failure{
+		authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace"),
+		authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store"),
 	} {
 		for name, err := range map[string]error{
 			"direct":        unknown,

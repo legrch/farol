@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // The connector mutation paths share this one mapping.
@@ -21,7 +21,7 @@ func TestMutationOutcomeTable(t *testing.T) {
 	}{
 		"mutation":         {&mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}, "refused", "AUTHORITY_PATH_DENIED"},
 		"mutation-unknown": {&mutationFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
-		"workspace":        {workspacedomain.Unavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"workspace":        {workspace.Unavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		"authority":        {fmt.Errorf("wrapped: %w", authority.Fail("AUTHORITY_EXPIRED", "task-grant")), "refused", "AUTHORITY_EXPIRED"},
 	} {
 		out, err := classifiedOutcome(tc.err)
@@ -70,11 +70,11 @@ func TestConnectorFailureKeepsWhatTheDesktopReceives(t *testing.T) {
 		err                error
 		status, code, text string
 	}{
-		"unsettled with a policy cause": {&service.Unsettled{Cause: denied}, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "connector_mutation_unsettled"},
-		"boundary":                      {&state.Boundary{Err: denied}, "refused", "AUTHORITY_PATH_DENIED", "AUTHORITY_PATH_DENIED (task-grant)"},
+		"unsettled with a policy cause": {&mutationsvc.Unsettled{Cause: denied}, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "connector_mutation_unsettled"},
+		"boundary":                      {&mutation.Boundary{Err: denied}, "refused", "AUTHORITY_PATH_DENIED", "AUTHORITY_PATH_DENIED (task-grant)"},
 		"policy refusal of admission":   {authority.Fail("AUTHORITY_EXPIRED", "task-grant"), "refused", "AUTHORITY_EXPIRED", "AUTHORITY_EXPIRED (task-grant)"},
-		"workspace":                     {workspacedomain.Unavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", workspacedomain.Unavailable().Error()},
-		"both":                          {errors.Join(workspacedomain.Unavailable(), known), "refused", "AUTHORITY_PATH_DENIED", known.Error() + "\n" + workspacedomain.Unavailable().Error()},
+		"workspace":                     {workspace.Unavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", workspace.Unavailable().Error()},
+		"both":                          {errors.Join(workspace.Unavailable(), known), "refused", "AUTHORITY_PATH_DENIED", known.Error() + "\n" + workspace.Unavailable().Error()},
 		"unknown error":                 {errors.New("raw"), "", "", "raw"},
 		"nil result":                    {nil, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN (operation-store)"},
 	} {
@@ -141,15 +141,15 @@ func TestConnectorFailureMapsKnownRefusalsAndIsolatesUnknownCauses(t *testing.T)
 		t.Fatal("admission refusal", got)
 	}
 	var mutationFail *mutationFailure
-	if !errors.As(connectorFailure(&state.Boundary{Err: denied}), &mutationFail) || *mutationFail != (mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}) {
+	if !errors.As(connectorFailure(&mutation.Boundary{Err: denied}), &mutationFail) || *mutationFail != (mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}) {
 		t.Fatal("marked authority refusal")
 	}
-	if !errors.As(connectorFailure(&state.Boundary{}), &mutationFail) || mutationFail.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || mutationFail.Source != "operation-store" {
+	if !errors.As(connectorFailure(&mutation.Boundary{}), &mutationFail) || mutationFail.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || mutationFail.Source != "operation-store" {
 		t.Fatal("empty boundary is not unknown")
 	}
-	got := connectorFailure(&service.Unsettled{Cause: &state.Boundary{Err: denied}})
+	got := connectorFailure(&mutationsvc.Unsettled{Cause: &mutation.Boundary{Err: denied}})
 	var unsettled *unsettledError
-	var leaked *service.Unsettled
+	var leaked *mutationsvc.Unsettled
 	if errors.As(got, &leaked) {
 		t.Fatal("application marker escaped")
 	}
@@ -159,11 +159,11 @@ func TestConnectorFailureMapsKnownRefusalsAndIsolatesUnknownCauses(t *testing.T)
 }
 
 func TestConnectorResultsMapTheirResponses(t *testing.T) {
-	out, err := connectorAnswered(&state.ConnectorOutcome{Outcome: state.Outcome{OperationID: "op", Phase: "completed"}}, true, nil)
+	out, err := connectorAnswered(&mutation.ConnectorOutcome{Outcome: mutation.Outcome{OperationID: "op", Phase: "completed"}}, true, nil)
 	if err != nil || out.OperationID != "op" || out.Phase != "completed" {
 		t.Fatal("mutate")
 	}
-	if out, err := connectorAnswered(nil, false, &state.Boundary{}); out != nil || err == nil {
+	if out, err := connectorAnswered(nil, false, &mutation.Boundary{}); out != nil || err == nil {
 		t.Fatal("observe failure")
 	}
 }
@@ -175,7 +175,7 @@ func unsettled(err error) bool {
 }
 
 func TestUnsettledFindsTheMarkerAnywhereInTheChain(t *testing.T) {
-	if !unsettled(connectorFailure(&service.Unsettled{})) || !unsettled(errors.Join(errors.New("raw"), connectorFailure(&service.Unsettled{Cause: &mutationFailure{Code: "X"}}))) {
+	if !unsettled(connectorFailure(&mutationsvc.Unsettled{})) || !unsettled(errors.Join(errors.New("raw"), connectorFailure(&mutationsvc.Unsettled{Cause: &mutationFailure{Code: "X"}}))) {
 		t.Fatal("the marker was missed")
 	}
 }
@@ -196,10 +196,10 @@ func TestConnectorResultsSeparateAbsentFromEmpty(t *testing.T) {
 func TestWrappedAttemptExposesOnlyItsPeerCause(t *testing.T) {
 	raw := authority.Fail("AUTHORITY_PATH_DENIED", "task-grant")
 	for _, cause := range []error{raw, &mutationFailure{Code: "known"}} {
-		_, err := connectorAnswered(nil, false, fmt.Errorf("engine: %w", &service.Unsettled{Cause: cause}))
+		_, err := connectorAnswered(nil, false, fmt.Errorf("engine: %w", &mutationsvc.Unsettled{Cause: cause}))
 		wrapped := fmt.Errorf("caller: %w", err)
 		var attempt *unsettledError
-		var internal *service.Unsettled
+		var internal *mutationsvc.Unsettled
 		var refusal *mutationFailure
 		if !unsettled(wrapped) || !errors.As(wrapped, &attempt) || errors.As(wrapped, &internal) || errors.Unwrap(attempt).Error() != cause.Error() || failure.Of(wrapped) != failure.Unknown {
 			t.Fatal(wrapped)
@@ -213,7 +213,7 @@ func TestWrappedAttemptExposesOnlyItsPeerCause(t *testing.T) {
 
 func TestUnknownCauseKeepsTheAttemptUnknown(t *testing.T) {
 	raw := failure.New(failure.Refused, "missing_mapping")
-	got := connectorFailure(&service.Unsettled{Cause: raw})
+	got := connectorFailure(&mutationsvc.Unsettled{Cause: raw})
 	var refusal *mutationFailure
 	if !unsettled(got) || errors.As(got, &refusal) || failure.Of(got) != failure.Unknown || errors.Is(got, raw) || errors.Unwrap(got).Error() != raw.Error() {
 		t.Fatal(got)
@@ -222,7 +222,7 @@ func TestUnknownCauseKeepsTheAttemptUnknown(t *testing.T) {
 
 func TestLateDisclosureCannotBecomeAnAdmissionRefusal(t *testing.T) {
 	denied := authority.Fail("AUTHORITY_EXPIRED", "task-admission")
-	_, err := connectorAnswered(nil, false, &service.Unsettled{Cause: &state.Boundary{Err: denied}})
+	_, err := connectorAnswered(nil, false, &mutationsvc.Unsettled{Cause: &mutation.Boundary{Err: denied}})
 	var fact *mutationFailure
 	if !unsettled(err) || !errors.As(err, &fact) || fact.Code != denied.Code || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)

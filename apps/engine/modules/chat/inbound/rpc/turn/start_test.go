@@ -14,17 +14,17 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
+	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
+	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -552,20 +552,20 @@ type unansweredStart struct {
 	step string
 }
 
-func (u unansweredStart) Resolve(policy domainselection.TaskPolicy, request domainselection.ModelRequest, profiles []domainselection.BrowserProfile, principal string) (*domainselection.Capture, error) {
+func (u unansweredStart) Resolve(policy selection.TaskPolicy, request selection.ModelRequest, profiles []selection.BrowserProfile, principal string) (*selection.Capture, error) {
 	if u.step == "resolve" {
 		return nil, nil
 	}
 	return u.ModelResolver.Resolve(policy, request, profiles, principal)
 }
-func (u unansweredStart) Open(scope domainaccount.Scope, clock client.AccountClock) (client.AccountOwner, error) {
+func (u unansweredStart) Open(scope account.Scope, clock client.AccountClock) (client.AccountOwner, error) {
 	return nil, nil
 }
 
 // Nothing was admitted, so the desktop must not be told the outcome is unknown.
 func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 	for _, step := range []string{"resolve", "open"} {
-		ports := unansweredStart{ModelResolver: selection.New(), step: step}
+		ports := unansweredStart{ModelResolver: selectioncap.New(), step: step}
 		f := newChatStartFixture(t, func(d *turncap.Dependencies) { d.Resolver, d.Owners = ports, ports })
 		out, err := f.call(t, "chat.conversation.start", "unanswered", chatStartInput())
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
@@ -657,7 +657,7 @@ func TestChatStartCapacityRefusalLeavesNoState(t *testing.T) {
 	handles, entries := f.retained(), len(f.records.entries)
 	for n := range 5 {
 		out, err := f.start(ctx, fmt.Sprintf("refused-start-%d", n), chatStartInput())
-		if err == nil || out != nil || !errors.Is(err, domainturn.Capacity) || err.Error() != "CHAT_CAPACITY" {
+		if err == nil || out != nil || !errors.Is(err, turn.Capacity) || err.Error() != "CHAT_CAPACITY" {
 			t.Fatal("full queue did not refuse the start with its capacity code", out, err)
 		}
 	}
@@ -769,7 +769,7 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	defer cancel()
 	principal, chat := &heldGate{}, &waitingGate{}
 	f := newChatStartFixtureGate(t, ctx, chat, func(d *turncap.Dependencies) {
-		d.Owners = approval.Owners{Gate: func() owner.Gate { return principal }}
+		d.Owners = approvalcap.Owners{Gate: func() owner.Gate { return principal }}
 	})
 	// Only the observation of this dispatch expires at 50; the approval and the
 	// captured observation stay valid until 100.
@@ -799,7 +799,7 @@ type refusingModels struct {
 	refuse bool
 }
 
-func (m *refusingModels) Correlate(capture domainselection.Capture, approved domainaccount.Approval, observed domainapproval.AccountObservation, now uint64) (client.BrowserModel, error) {
+func (m *refusingModels) Correlate(capture selection.Capture, approved account.Approval, observed approval.AccountObservation, now uint64) (client.BrowserModel, error) {
 	m.calls++
 	if m.refuse {
 		return nil, errors.New("controlled model refusal")
@@ -899,10 +899,10 @@ func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpe
 // The resolution of a start is of the captured selection, whatever the capture's
 // own resolution says it resolved.
 func TestAStartedTurnKeepsEveryCapturedValue(t *testing.T) {
-	capture := domainselection.Capture{
-		Selection:  domainselection.Selection{Provider: "provider", Alias: "alias", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"},
-		Resolution: domainselection.ModelResolution{RequestedAlias: "requested-alias", RequestedExecutor: "executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", ConfigSHA256: "config", TranslationID: "translation"},
-		Required:   domainselection.RequiredControls{Model: true, Mode: true},
+	capture := selection.Capture{
+		Selection:  selection.Selection{Provider: "provider", Alias: "alias", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"},
+		Resolution: selection.ModelResolution{RequestedAlias: "requested-alias", RequestedExecutor: "executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", ConfigSHA256: "config", TranslationID: "translation"},
+		Required:   selection.RequiredControls{Model: true, Mode: true},
 	}
 	running := &chatv1.TurnHandle{HandleId: "handle"}
 	want := &chatv1.TurnSelection{Provider: "provider", Alias: "alias", AccountId: "account", ModelId: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorId: "connector", ConnectorGrantId: "grant"}

@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -25,13 +25,13 @@ import (
 type transcript struct {
 	calls  int
 	offset uint32
-	key    app.ReadQuery
-	page   *app.ListResult
-	result *domainconversation.Result
+	key    history.ReadQuery
+	page   *history.ListResult
+	result *conversation.Result
 	err    error
 }
 
-func (s *transcript) List(_ context.Context, query app.ListQuery) (*app.ListResult, error) {
+func (s *transcript) List(_ context.Context, query history.ListQuery) (*history.ListResult, error) {
 	s.calls++
 	s.offset = query.Offset
 	if s.err != nil {
@@ -40,19 +40,19 @@ func (s *transcript) List(_ context.Context, query app.ListQuery) (*app.ListResu
 	if s.page != nil {
 		return s.page, nil
 	}
-	return &app.ListResult{Entries: []app.Entry{}}, nil
+	return &history.ListResult{Entries: []history.Entry{}}, nil
 }
 
-func (s *transcript) Read(_ context.Context, key app.ReadQuery) (*app.ReadResult, error) {
+func (s *transcript) Read(_ context.Context, key history.ReadQuery) (*history.ReadResult, error) {
 	s.calls++
 	s.key = key
 	if s.err != nil {
 		return nil, s.err
 	}
 	if s.result != nil {
-		return &app.ReadResult{Result: *s.result}, nil
+		return &history.ReadResult{Result: *s.result}, nil
 	}
-	return nil, domainhandoff.Refused
+	return nil, handoff.Refused
 }
 
 // served are the methods over s, opened as boot does.

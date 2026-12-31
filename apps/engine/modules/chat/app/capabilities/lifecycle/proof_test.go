@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -45,10 +45,10 @@ func TestCleanRetirementRetainsExactWitnessAndKnownRevision(t *testing.T) {
 		t.Fatal("synthesized or erased actual witness", got)
 	}
 	expectCurrent(t, h, false)
-	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, domainlifecycle.Frozen) {
+	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, lifecycle.Frozen) {
 		t.Fatal("retired admission", err)
 	}
-	if _, err := retired(s, context.Background()); !errors.Is(err, domainlifecycle.Frozen) || j.retireCalls != 1 {
+	if _, err := retired(s, context.Background()); !errors.Is(err, lifecycle.Frozen) || j.retireCalls != 1 {
 		t.Fatal("retirement replay", err)
 	}
 	r.Write.Turns[0].Binding.TaskEpoch++

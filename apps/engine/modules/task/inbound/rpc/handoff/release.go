@@ -3,7 +3,7 @@ package handoff
 import (
 	"context"
 
-	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
@@ -18,7 +18,7 @@ func (o *Owner) Release(ctx context.Context, in *taskv1.HandoffRelease) (*taskv1
 	if in.GetOperationId() != invocation.Operation(ctx) {
 		return nil, task.ErrInvalid
 	}
-	done, err := o.owned.Release(ctx, ownersvc.ReleaseCommand{Target: task.Release{
+	done, err := o.owned.Release(ctx, owner.ReleaseCommand{Target: task.Release{
 		TaskID: in.GetTaskId(), OperationID: in.GetOperationId(), Binding: in.GetBinding(), Revision: in.GetRevision(),
 	}})
 	if err != nil {

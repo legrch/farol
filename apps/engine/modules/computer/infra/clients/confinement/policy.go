@@ -12,13 +12,13 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/fence"
 )
 
 type policy struct {
 	config     Config
-	selection  nativeprocess.SeatbeltSelection
+	selection  process.SeatbeltSelection
 	identities map[string]authority.RootIdentity
 }
 
@@ -54,7 +54,7 @@ type scope struct {
 // It refuses every exclusion of a selected workspace and every one that
 // overlaps a selected directory: Landlock cannot take a path back from an
 // approved directory, so nothing here may leave one out silently.
-func scopesOf(s nativeprocess.SeatbeltSelection, write bool) ([]scope, error) {
+func scopesOf(s process.SeatbeltSelection, write bool) ([]scope, error) {
 	participant, approval := s.Snapshot.Participant, s.Snapshot.Approval
 	if participant == nil || approval == nil || len(participant.Grant.Workspaces) == 0 || len(participant.Grant.Workspaces) > 64 {
 		return nil, refused(fence.Confined)
@@ -107,7 +107,7 @@ func scopesOf(s nativeprocess.SeatbeltSelection, write bool) ([]scope, error) {
 }
 
 // compile turns the approval into the plan the kernel enforces, and its digest.
-func (p *policy) compile(snapshot port.AccessSnapshot, command nativeprocess.Command) (fence.Plan, string, error) {
+func (p *policy) compile(snapshot port.AccessSnapshot, command process.Command) (fence.Plan, string, error) {
 	refuse := func() (fence.Plan, string, error) { return fence.Plan{}, "", refused(fence.Confined) }
 	s := p.selection
 	s.Snapshot = snapshot
@@ -118,7 +118,7 @@ func (p *policy) compile(snapshot port.AccessSnapshot, command nativeprocess.Com
 		s.FilePolicy != authority.RootScopedFiles || participant.Grant.FilePolicy != s.FilePolicy || approval.FilePolicy != s.FilePolicy ||
 		// The filter has no form with a network, so an approved one is not
 		// silently narrowed either.
-		s.Network != authority.NoNetwork || s.Git != nativeprocess.RootScopedGit || s.GitRead != nil || s.GitRuntimeResources != nil || s.HostRuntime != nil ||
+		s.Network != authority.NoNetwork || s.Git != process.RootScopedGit || s.GitRead != nil || s.GitRuntimeResources != nil || s.HostRuntime != nil ||
 		s.ProtectedBundle != nil || !digest.Valid(system.Engine.SHA256) || s.MechanismSHA256 != system.Engine.SHA256 {
 		return refuse()
 	}
@@ -178,7 +178,7 @@ func (p *policy) compile(snapshot port.AccessSnapshot, command nativeprocess.Com
 }
 
 // matches is the comparison of Seatbelt.matchesPolicy for this route.
-func (p *policy) matches(command nativeprocess.Command, snapshot port.AccessSnapshot) bool {
+func (p *policy) matches(command process.Command, snapshot port.AccessSnapshot) bool {
 	if snapshot.Participant == nil || snapshot.Approval == nil || command.Confinement == nil {
 		return false
 	}
@@ -204,7 +204,7 @@ func tree(path string, identity authority.RootIdentity, access fence.Access) (fe
 	return fence.Tree{Path: path, Device: device, Inode: inode, Access: access}, deviceErr == nil && inodeErr == nil && inode != 0
 }
 
-func validState(state *nativeprocess.ProtectedBundle) bool {
+func validState(state *process.ProtectedBundle) bool {
 	if state == nil || !plain(state.Path) {
 		return false
 	}
@@ -213,7 +213,7 @@ func validState(state *nativeprocess.ProtectedBundle) bool {
 }
 
 // validCommand keeps the bounds of the Seatbelt route.
-func validCommand(c nativeprocess.Command) bool {
+func validCommand(c process.Command) bool {
 	if c.WorkspaceID == "" || !plain(c.Root) || !plain(c.Cwd) || !plain(c.Executable) || !within(c.Root, c.Cwd) || c.RootIdentity.Device == "" || c.RootIdentity.Inode == "" ||
 		!digest.Valid(c.ExecutableSHA256) || len(c.Args) > 256 || len(c.Environment) > 64 || len(c.Input) > 1024*1024 || c.Binding == nil {
 		return false

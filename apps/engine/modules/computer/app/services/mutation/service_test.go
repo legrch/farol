@@ -10,13 +10,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Entirely injected policy, clock, journal and native observations. These tests
@@ -60,7 +60,7 @@ type testDigest struct{}
 func (testDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
 
 func (testDigest) Digest(in client.MutationDigestInput) (string, error) {
-	v := in.Operation.(state.Write)
+	v := in.Operation.(mutation.Write)
 	if v.Content == "different" {
 		return strings.Repeat("b", 64), nil
 	}
@@ -68,14 +68,14 @@ func (testDigest) Digest(in client.MutationDigestInput) (string, error) {
 }
 
 type testStore struct {
-	record                   *state.State
+	record                   *mutation.State
 	admissions, saves, loads int
 	admitHook                func()
 	admitErr, saveErr        error
 	lease                    *testLease
 }
 
-func (j *testStore) Admit(_ context.Context, record *state.State) (repo.MutationAdmission, error) {
+func (j *testStore) Admit(_ context.Context, record *mutation.State) (repo.MutationAdmission, error) {
 	if j.lease.inside {
 		panic("journal inside owner gate")
 	}
@@ -96,7 +96,7 @@ func (j *testStore) Admit(_ context.Context, record *state.State) (repo.Mutation
 	return repo.MutationAdmission{Status: repo.MutationAdmitted, Record: &out}, nil
 }
 
-func (j *testStore) Load(_ context.Context, _ state.Identity) (*state.State, error) {
+func (j *testStore) Load(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
 	if j.lease.inside {
 		panic("load inside gate")
 	}
@@ -108,7 +108,7 @@ func (j *testStore) Load(_ context.Context, _ state.Identity) (*state.State, err
 	return &copy, nil
 }
 
-func (j *testStore) Save(_ context.Context, r *state.State) error {
+func (j *testStore) Save(_ context.Context, r *mutation.State) error {
 	if j.lease.inside {
 		panic("save inside gate")
 	}
@@ -187,22 +187,22 @@ const writtenHash = "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff2
 // ownRecords is this root's own ledger with the fake view of its edits.
 type ownRecords struct {
 	repo.ConnectorLedger
-	view repo.Ledger[*writecap.Attempt]
+	view repo.Ledger[*write.Attempt]
 }
 
-func (r ownRecords) Mutations() (repo.Ledger[*writecap.Attempt], error) { return r.view, nil }
+func (r ownRecords) Mutations() (repo.Ledger[*write.Attempt], error) { return r.view, nil }
 
 // writes are the attempts over a fake ledger, as composition hands them to the
 // operations.
-func writes(l *mutationLedger) *writecap.Capability {
-	return writecap.New(writecap.Dependencies{Writer: func() writecap.Writer {
-		return writecap.Writer{Records: ownRecords{view: l}, Joined: true}
+func writes(l *mutationLedger) *write.Capability {
+	return write.New(write.Dependencies{Writer: func() write.Writer {
+		return write.Writer{Records: ownRecords{view: l}, Joined: true}
 	}})
 }
 
 // attempted is an attempt of the target that never had an engine, as one just
 // admitted.
-func attempted(t *testing.T, workspace, path string) *writecap.Attempt {
+func attempted(t *testing.T, workspace, path string) *write.Attempt {
 	t.Helper()
 	l := &mutationLedger{records: map[string]*mutationRecord{}}
 	if _, err := writes(l).Begin(context.Background(), capability.WriteAttempt{OperationID: "op", Workspace: workspace, Path: path}); err != nil {
@@ -215,7 +215,7 @@ func attempted(t *testing.T, workspace, path string) *writecap.Attempt {
 func TestEveryPortIsNeededBeforeAnAttempt(t *testing.T) {
 	for name, remove := range map[string]func(*Dependencies){
 		"writes":      func(d *Dependencies) { d.Writes = nil },
-		"no ledger":   func(d *Dependencies) { d.Writes = writecap.New(writecap.Dependencies{}) },
+		"no ledger":   func(d *Dependencies) { d.Writes = write.New(write.Dependencies{}) },
 		"identity":    func(d *Dependencies) { d.Identity = nil },
 		"engine":      func(d *Dependencies) { d.Engine = nil },
 		"no engine":   func(d *Dependencies) { d.Engine = func() capability.MutationEngine { return nil } },

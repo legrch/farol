@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -198,7 +198,7 @@ func (w *world) Record(_ context.Context, change request.Change) connector.Recor
 	return w.write(named(change), change.Applied)
 }
 
-func (w *world) Read(context.Context, rules.Pending) (*capability.FolderRecorded, error) {
+func (w *world) Read(context.Context, folder.Pending) (*capability.FolderRecorded, error) {
 	w.note("journal")
 	if w.reading != nil {
 		w.reading()
@@ -284,7 +284,7 @@ func (w *world) Search(ctx context.Context, s capability.FolderScope) (*capabili
 	if err := w.read(ctx, "search"); err != nil {
 		return nil, err
 	}
-	return &capability.FolderMatches{Root: root, Matches: []rules.Match{{Path: "a.txt", Line: 3}}}, nil
+	return &capability.FolderMatches{Root: root, Matches: []folder.Match{{Path: "a.txt", Line: 3}}}, nil
 }
 
 func (w *world) Snapshot(ctx context.Context, s capability.FolderScope) (*capability.FolderContent, error) {
@@ -311,7 +311,7 @@ func (w *world) Apply(context.Context, capability.FolderEdit) (*capability.Folde
 	return w.offer("edit")
 }
 
-func (w *world) Observe(context.Context, rules.Pending) (*capability.FolderOffer, error) {
+func (w *world) Observe(context.Context, folder.Pending) (*capability.FolderOffer, error) {
 	return w.offer("observe")
 }
 
@@ -322,7 +322,7 @@ func (w *world) Acknowledge(context.Context, capability.FolderReceipt) error {
 
 // completed is an edit that wrote.
 var completed = &capability.FolderOffer{Receipt: capability.FolderReceipt{ID: "1"}, OperationID: pendedA, WorkspaceID: folderA,
-	Phase: "completed", Written: &rules.Written{RelativePath: "a.txt"}, Retention: "durable"}
+	Phase: "completed", Written: &folder.Written{RelativePath: "a.txt"}, Retention: "durable"}
 
 func must[T any](t *testing.T) func(T, error) T {
 	return func(value T, err error) T {
@@ -400,7 +400,7 @@ const hungRoot = "/farol-folders/a"
 func expiring(w *world) <-chan context.CancelFunc {
 	bounds := make(chan context.CancelFunc, 16)
 	w.timeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
-		if limit != rules.ReadLimit {
+		if limit != folder.ReadLimit {
 			return context.WithTimeout(ctx, limit)
 		}
 		bounded, end := context.WithCancel(ctx)
@@ -461,18 +461,18 @@ func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 		{"list", "ready", hungRoot, (*world).onFirst,
 			func(t *testing.T, _ *world, s *Service) connector.Outcome {
 				return must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA})).Outcome
-			}, refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
+			}, refusal(folder.CodeReadFailed), refusal(folder.CodeReadFailed)},
 		{"search", "ready", hungRoot, (*world).onFirst,
 			func(t *testing.T, _ *world, s *Service) connector.Outcome {
 				return must[*SearchResult](t)(s.Search(ctx, SearchQuery{WorkspaceID: folderA, Pattern: "x"})).Outcome
-			}, refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
+			}, refusal(folder.CodeReadFailed), refusal(folder.CodeReadFailed)},
 		{"preview", "write", hungRoot, (*world).onFirst,
 			func(t *testing.T, _ *world, s *Service) connector.Outcome {
 				admitted := must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
 				expect(t, admitted.Outcome, connector.RecordDone, "")
-				return must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen,
+				return must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: folder.PickChosen,
 					Path: admitted.Root + "/a.txt"})).Outcome
-			}, refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
+			}, refusal(folder.CodeReadFailed), refusal(folder.CodeReadFailed)},
 	} {
 		t.Run(one.name, func(t *testing.T) {
 			w, s := opened(t, one.document)
@@ -555,14 +555,14 @@ func TestNoEditIsSentIntoARootThatHangs(t *testing.T) {
 	receive(t, entered, "read")
 	receive(t, bounds, "bound")()
 	receive(t, listed, "answer")
-	expect(t, apply(t, s, id).Outcome, connector.RecordRefused, rules.CodeMutationFailed)
+	expect(t, apply(t, s, id).Outcome, connector.RecordRefused, folder.CodeMutationFailed)
 	if w.called("edit") != 0 || w.called("release") != 0 || s.editing {
 		t.Fatal("sent or held", w.calls, s.editing)
 	}
 	close(mounted)
 	returned(t, s, hungRoot)
 	// The refusal consumed the preview.
-	expect(t, apply(t, s, id).Outcome, connector.RecordRefused, rules.CodePreviewNotFound)
+	expect(t, apply(t, s, id).Outcome, connector.RecordRefused, folder.CodePreviewNotFound)
 	w.timeout = context.WithTimeout
 	expect(t, apply(t, s, previewed(t, s)).Outcome, connector.RecordDone, "")
 	if w.called("edit") != 1 {
@@ -576,7 +576,7 @@ func previewed(t *testing.T, s *Service) string {
 	ctx := context.Background()
 	admitted := must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
 	expect(t, admitted.Outcome, connector.RecordDone, "")
-	result := must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen, Path: admitted.Root + "/a.txt"}))
+	result := must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: folder.PickChosen, Path: admitted.Root + "/a.txt"}))
 	expect(t, result.Outcome, connector.RecordDone, "")
 	return result.Preview.OperationID
 }
@@ -589,7 +589,7 @@ func apply(t *testing.T, s *Service, id string) *ApplyResult {
 func TestOnlyAVerifiedFolderIsRead(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "ready")
-	for id, code := range map[string]string{"absent": rules.CodeNotFound, folderC: rules.CodeUnverified} {
+	for id, code := range map[string]string{"absent": folder.CodeNotFound, folderC: folder.CodeUnverified} {
 		expect(t, must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: id})).Outcome, connector.RecordRefused, code)
 		expect(t, must[*SearchResult](t)(s.Search(ctx, SearchQuery{WorkspaceID: id})).Outcome, connector.RecordRefused, code)
 	}

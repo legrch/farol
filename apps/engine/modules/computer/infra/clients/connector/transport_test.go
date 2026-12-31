@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -35,8 +35,8 @@ func TestTransportOfAStartedListenerIsTheEndpointOfItsBinding(t *testing.T) {
 	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
 	held := &listening{path: "/fixture.sock", token: "token"}
 	transport := transportOf(binding, held)
-	want := domain.Endpoint{SocketPath: "/fixture.sock", Token: "token",
-		Binding: connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}}
+	want := connector.Endpoint{SocketPath: "/fixture.sock", Token: "token",
+		Binding: computerwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}}
 	if got := transport.Endpoint(); got != want {
 		t.Fatal("endpoint", got)
 	}
@@ -49,7 +49,7 @@ func TestTransportOfAFailedStartHasTheZeroEndpointAndTheListenersRefusals(t *tes
 	refused := errors.New("refused")
 	held := &listening{failure: refused}
 	transport := transportOf(wire.ComputerConnectorBinding{BuildId: "build", RuntimeId: "runtime"}, held)
-	if got := transport.Endpoint(); got != (domain.Endpoint{}) {
+	if got := transport.Endpoint(); got != (connector.Endpoint{}) {
 		t.Fatal("endpoint of a failed start", got)
 	}
 	if err := transport.Close(t.Context()); err != refused {

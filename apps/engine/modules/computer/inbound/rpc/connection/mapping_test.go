@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"google.golang.org/protobuf/encoding/protojson"
 )

@@ -6,16 +6,16 @@ import (
 	"context"
 	"testing"
 
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 type scripted struct {
-	identity publicationct.Identity
+	identity publication.Identity
 	absent   bool
-	current  publicationct.Current
+	current  publication.Current
 	// incomplete is the contract's refusal after the visit it made.
 	incomplete error
 	visits     int
@@ -23,11 +23,11 @@ type scripted struct {
 	visited func()
 }
 
-func (s *scripted) Identity(context.Context) (publicationct.Identity, bool) {
+func (s *scripted) Identity(context.Context) (publication.Identity, bool) {
 	return s.identity, !s.absent
 }
 
-func (s *scripted) WithCurrent(_ context.Context, inspect func(publicationct.Current) error) error {
+func (s *scripted) WithCurrent(_ context.Context, inspect func(publication.Current) error) error {
 	s.visits++
 	if err := inspect(s.current); err != nil {
 		return err
@@ -45,8 +45,8 @@ func selected() (*scripted, *Selection) {
 	snapshot := &codexclient.AuthoritySnapshot{State: codexclient.AuthorityReady, HostGeneration: 7}
 	snapshot.Selection.Binding.Model = "published"
 	carried := &Selection{Codex: snapshot}
-	return &scripted{identity: publicationct.Identity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"},
-		current: publicationct.Current{Published: true, Fence: "3", Revision: 3, Carried: carried}}, carried
+	return &scripted{identity: publication.Identity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"},
+		current: publication.Current{Published: true, Fence: "3", Revision: 3, Carried: carried}}, carried
 }
 
 func TestOriginNamesThePublicationAsItIsNow(t *testing.T) {
@@ -61,7 +61,7 @@ func TestOriginNamesThePublicationAsItIsNow(t *testing.T) {
 		t.Fatal("the origin was kept instead of read", got)
 	}
 	source.absent = true
-	var missing *publicationct.Contract
+	var missing *publication.Contract
 	for _, absent := range []Publication{p, New(missing, admitted), New(nil, admitted)} {
 		if got := absent.Origin(); got != (codex.ProfileOrigin{}) {
 			t.Fatal("an absent publication has an origin", got)
@@ -90,18 +90,18 @@ func TestCurrentRefusesEachUnreadableVisit(t *testing.T) {
 	}{
 		// A refused root is judged before the carried value is used.
 		"unknown": {func(s *scripted) {
-			s.current = publicationct.Current{Unknown: true, Exhausted: true}
+			s.current = publication.Current{Unknown: true, Exhausted: true}
 		}, task.ErrUnknown},
 		"unknown-carried": {func(s *scripted) { s.current.Unknown = true }, task.ErrUnknown},
 		"exhausted":       {func(s *scripted) { s.current.Exhausted, s.current.Carried = true, nil }, task.ErrUnavailable},
 		"withdrawing":     {func(s *scripted) { s.current.Withdrawing = true }, task.ErrUnavailable},
 		"unpublished": {func(s *scripted) {
-			s.current = publicationct.Current{Revision: 3}
+			s.current = publication.Current{Revision: 3}
 		}, task.ErrUnavailable},
 		"without-task-selection": {func(s *scripted) { s.current.Carried = &Selection{} }, task.ErrUnavailable},
 		"foreign-value":          {func(s *scripted) { s.current.Carried = "foreign" }, task.ErrUnavailable},
 		"replaced":               {func(s *scripted) { s.current.Revision++ }, task.ErrUnavailable},
-		"incomplete":             {func(s *scripted) { s.incomplete = publicationct.ErrUnavailable }, task.ErrUnavailable},
+		"incomplete":             {func(s *scripted) { s.incomplete = publication.ErrUnavailable }, task.ErrUnavailable},
 	} {
 		source, _ := selected()
 		c.change(source)
@@ -134,7 +134,7 @@ func TestCurrentRefusesBeforeAVisit(t *testing.T) {
 	if source.visits != 0 {
 		t.Fatal("a refused caller visited the publication", source.visits)
 	}
-	var missing *publicationct.Contract
+	var missing *publication.Contract
 	if _, err := New(missing, admitted).Current(ctx, "host", "/private/scratch"); err != task.ErrUnavailable {
 		t.Fatal("a missing root was read", err)
 	}
@@ -143,7 +143,7 @@ func TestCurrentRefusesBeforeAVisit(t *testing.T) {
 // No contract at all refuses like the contract of a missing root.
 func TestAnAbsentPublicationRefuses(t *testing.T) {
 	valid := func(string) bool { return true }
-	for name, p := range map[string]Publication{"zero": {}, "nil": New(nil, valid), "missing root": New((*publicationct.Contract)(nil), valid), "no rule": New(&publicationct.Contract{}, nil)} {
+	for name, p := range map[string]Publication{"zero": {}, "nil": New(nil, valid), "missing root": New((*publication.Contract)(nil), valid), "no rule": New(&publication.Contract{}, nil)} {
 		if got := p.Origin(); got != (codex.ProfileOrigin{}) {
 			t.Fatal(name, "has an origin", got)
 		}

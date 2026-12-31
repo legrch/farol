@@ -12,8 +12,8 @@ package operation
 
 import (
 	"connectrpc.com/connect/v2"
-	capability "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
-	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -21,10 +21,10 @@ import (
 )
 
 // Server holds the one owner of the ledger.
-type Server struct{ ledger *ledger.Service }
+type Server struct{ ledger *operation.Service }
 
 // New returns the server over owner.
-func New(owner *ledger.Service) *Server {
+func New(owner *operation.Service) *Server {
 	return &Server{owner}
 }
 
@@ -46,5 +46,5 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 // ended is the refusal of a call that ended before the ledger was asked: the
 // ledger's own answer to a caller that left, and nothing was written.
 func ended[Body any](*Body) error {
-	return capability.ErrUnavailable
+	return ledger.ErrUnavailable
 }

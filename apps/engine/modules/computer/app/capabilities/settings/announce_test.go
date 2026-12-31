@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 const otherID = "00000000-0000-4000-8000-000000000003"
@@ -93,10 +93,10 @@ func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
 		"another Codex file":             {func(_ *Capability, w *world) { w.save = errPort }, elsewhere, nil},
 		"a writer lost during the write": {func(s *Capability, w *world) { w.on = map[string]func(){"withdraw": s.lose} }, elsewhere, nil},
 		"the route off and a failed check": {func(_ *Capability, w *world) { w.save = errPort }, requested("clearCodexRoute", "{}"),
-			&request.Change{Edit: rules.HostFailed("unreachable", ""), Host: true}},
+			&request.Change{Edit: settings.HostFailed("unreachable", ""), Host: true}},
 		"the route off over a writer lost after a failed check": {func(s *Capability, w *world) {
 			w.save = errPort
-			if change(t, s, request.Change{Edit: rules.HostFailed("unreachable", ""), Host: true}).Status == Done {
+			if change(t, s, request.Change{Edit: settings.HostFailed("unreachable", ""), Host: true}).Status == Done {
 				t.Fatal("the check is saved")
 			}
 			s.lose()
@@ -126,9 +126,9 @@ func TestATaskRouteThatTheFileStillHasIsHeld(t *testing.T) {
 }
 
 // provenCodex is a check of the chosen Codex that proved its handoff.
-func provenCodex(t *testing.T) rules.Host {
+func provenCodex(t *testing.T) settings.Host {
 	t.Helper()
-	host := rules.Host{ExecutablePath: "/x/codex", ExecutableSHA256: hex("a"), Version: "1.2.3",
+	host := settings.Host{ExecutablePath: "/x/codex", ExecutableSHA256: hex("a"), Version: "1.2.3",
 		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
 	evidence, err := document.Decode([]byte(`{
 		"handoff":{"executablePath":"/x/codex","executableSha256":"` + hex("a") + `","baseSchemaSha256":"` + hex("b") + `","status":"supported",
@@ -151,7 +151,7 @@ func TestACheckOfCodexEndsNoHold(t *testing.T) {
 	updated.ExecutableSHA256, updated.TaskSource = hex("d"), nil
 	for name, row := range map[string]struct {
 		take  request.Change
-		found rules.Host
+		found settings.Host
 		moved string
 	}{
 		"the route off, its file checked":        {requested("clearCodexRoute", "{}"), supported, "nativeHosts.taskRoute.hostGeneration"},
@@ -165,7 +165,7 @@ func TestACheckOfCodexEndsNoHold(t *testing.T) {
 				t.Fatal(got.Status, got.Code, got.Withheld)
 			}
 			w.save = nil
-			got := change(t, s, request.Change{Edit: rules.RecordHost(row.found, "2026-10-04T10:00:00.000Z"), Host: true})
+			got := change(t, s, request.Change{Edit: settings.RecordHost(row.found, "2026-10-04T10:00:00.000Z"), Host: true})
 			outcome(t, got, Done, "")
 			if before, now := saved.Get(row.moved), w.file.Get(row.moved); now == nil || before == now || !got.Withheld {
 				t.Fatal(before, now, got.Withheld)
@@ -225,7 +225,7 @@ func TestWhatEndsAHold(t *testing.T) {
 
 // A mark that says no more than that something is held ends by his word alone.
 func TestAnUnknownMarkEndsByHisWordAlone(t *testing.T) {
-	w := &world{t: t, file: verified(t), mark: mark{held: rules.HeldAccess{Unknown: true}}}
+	w := &world{t: t, file: verified(t), mark: mark{held: settings.HeldAccess{Unknown: true}}}
 	s := relaunch(t, w)
 	for _, command := range []request.Change{removal, another(true), rename} {
 		outcome(t, owned(t, s, command), Done, "")
@@ -242,7 +242,7 @@ func TestHisWordOutlivesAMarkThatCannotBeRemoved(t *testing.T) {
 	s, w := open(t, taken)
 	w.save = errPort
 	outcome(t, owned(t, s, removal), Refused, codeWriteFailed)
-	for name, held := range map[string]rules.HeldAccess{"known": w.mark.held, "unknown": {Unknown: true}} {
+	for name, held := range map[string]settings.HeldAccess{"known": w.mark.held, "unknown": {Unknown: true}} {
 		t.Run(name, func(t *testing.T) {
 			w := &world{t: t, file: taken, mark: mark{held: held}}
 			s := relaunch(t, w)
@@ -303,7 +303,7 @@ func TestAStartEndsTheMarkOverMoreExclusionsThanAnApprovalHolds(t *testing.T) {
 	}
 	before := verified(t).With("setup.computer.verified", nil).With("computer.workspaces", folders)
 	after := before.With("computer.workspaces", folders[1:])
-	held := rules.HeldAccess{Reductions: []rules.Reduction{{Before: before, Lowered: after}}}
+	held := settings.HeldAccess{Reductions: []settings.Reduction{{Before: before, Lowered: after}}}
 	w := &world{t: t, file: after, mark: mark{held: held}}
 	withheld(t, relaunch(t, w), w, false)
 	w = &world{t: t, file: before, mark: mark{held: held}}
@@ -315,7 +315,7 @@ func TestAStartEndsTheMarkOverMoreExclusionsThanAnApprovalHolds(t *testing.T) {
 func TestAMixedChangeThatWasSavedIsNotHeldByItsMark(t *testing.T) {
 	saved := afterChange(t, verified(t), excluding("/a/b"))
 	s, w := open(t, saved)
-	var held rules.HeldAccess
+	var held settings.HeldAccess
 	w.on = map[string]func(){"saved": func() { held = w.mark.held }}
 	outcome(t, owned(t, s, excluding("/a/secrets")), Done, "")
 	w.mark.held = held
@@ -522,7 +522,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsWithdrawnUnderTheStop(t *testing.T) {
 			nothing := func() {
 				t.Helper()
 				shown := s.Snapshot(t.Context())
-				if !shown.Withheld || shown.Served.Kind != rules.ServedNone || w.served {
+				if !shown.Withheld || shown.Served.Kind != settings.ServedNone || w.served {
 					t.Fatal(shown.Withheld, shown.Served, w.served)
 				}
 			}

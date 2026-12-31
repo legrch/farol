@@ -6,13 +6,13 @@ import (
 	"context"
 	"encoding/json"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 // Models are all models, hidden ones included. A list that is not one, does not
 // end or is asked for twice is refused.
-func (c *connection) Models(ctx context.Context) ([]domain.RuntimeModel, error) {
-	var models []domain.RuntimeModel
+func (c *connection) Models(ctx context.Context) ([]codex.RuntimeModel, error) {
+	var models []codex.RuntimeModel
 	cursor := ""
 	asked, ids, names := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for range maxModelPages {
@@ -36,5 +36,5 @@ func (c *connection) Models(ctx context.Context) ([]domain.RuntimeModel, error) 
 		}
 		asked[following], cursor = true, following
 	}
-	return nil, failure(domain.ProxyProtocolError)
+	return nil, failure(codex.ProxyProtocolError)
 }

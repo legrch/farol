@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
 )
 
@@ -41,9 +41,9 @@ func missing(t *testing.T, path string) {
 	}
 }
 
-func run(t *testing.T, f *File, status string) *app.RollbackResult {
+func run(t *testing.T, f *File, status string) *model.RollbackResult {
 	t.Helper()
-	r, err := app.New(f).Rollback(t.Context(), app.RollbackCommand{})
+	r, err := model.New(f).Rollback(t.Context(), model.RollbackCommand{})
 	if err != nil || r.Status != status {
 		t.Fatalf("%+v, %v, want %s", r, err, status)
 	}

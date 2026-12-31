@@ -9,11 +9,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 type ownerAuthority struct {
-	selected state.SettingsSelection
+	selected mutation.SettingsSelection
 	source   capability.CurrentOwnerApproval
 	initial  authority.Approval
 	clock    port.Clock
@@ -35,7 +35,7 @@ func (s *ownerAuthority) live(ctx context.Context) error {
 		return authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
 	}
 	now := s.clock.Now()
-	if now.UnixMilli() <= 0 || uint64(now.UnixMilli()) > state.MaxSafeInteger || !now.Before(s.deadline) {
+	if now.UnixMilli() <= 0 || uint64(now.UnixMilli()) > mutation.MaxSafeInteger || !now.Before(s.deadline) {
 		return authority.Fail("AUTHORITY_EXPIRED", "computer-approval")
 	}
 	return nil
@@ -57,7 +57,7 @@ func (s *ownerAuthority) current(ctx context.Context, workspaceID, path string, 
 			return authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-approval")
 		}
 		w, ok := authority.FindApproved(a, workspaceID)
-		if !ok || !state.RelativePath(path) {
+		if !ok || !mutation.RelativePath(path) {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 		}
 		if err := authority.AuthorizeOwnerWrite(a, workspaceID, w.Root+"/"+path, s.clock.Now()); err != nil {

@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // What a run of Farol's own came to, where this owner decides it.
@@ -29,7 +29,7 @@ type LaunchCommand struct {
 // LaunchResult is what the launch's own resume came to. Run is empty where it
 // was refused, and Folders is nil where the folders were not looked at.
 type LaunchResult struct {
-	connectiondomain.Outcome
+	connection.Outcome
 	Run     string
 	Folders *connector.LaunchWithdrawal
 }
@@ -41,7 +41,7 @@ type LaunchResult struct {
 // admission, also where that began during the withdrawal.
 func (s *Capability) Launch(ctx context.Context, command LaunchCommand) (*LaunchResult, error) {
 	if s.deps.Desktop.Facts().Closed {
-		return &LaunchResult{Outcome: connectiondomain.Refused(connector.RefusedAuthority)}, nil
+		return &LaunchResult{Outcome: connection.Refused(connector.RefusedAuthority)}, nil
 	}
 	s.mu.lock()
 	repeated := s.spent
@@ -56,7 +56,7 @@ func (s *Capability) Launch(ctx context.Context, command LaunchCommand) (*Launch
 	s.spent, s.looks = !closed, false
 	s.mu.unlock()
 	if closed {
-		return &LaunchResult{Outcome: connectiondomain.Refused(connector.RefusedAuthority), Folders: &folders}, nil
+		return &LaunchResult{Outcome: connection.Refused(connector.RefusedAuthority), Folders: &folders}, nil
 	}
 	s.deps.Starts.Inherit(command.Restarts, command.Successor)
 	// Nothing is started for a caller that left meanwhile.
@@ -101,9 +101,9 @@ func (s *Capability) launched() {
 	s.deps.Starts.Launched()
 }
 
-func ran(run string) connectiondomain.Outcome {
+func ran(run string) connection.Outcome {
 	if run == runUnknown {
-		return connectiondomain.Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
+		return connection.Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
 	}
-	return connectiondomain.Outcome{Status: Done}
+	return connection.Outcome{Status: Done}
 }

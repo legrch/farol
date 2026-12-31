@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -16,7 +16,7 @@ import (
 type wireVerificationState = wire.ComputerConnectorVerificationState
 
 // heldBinding is sessionBinding as the session holds it.
-var heldBinding = connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
+var heldBinding = computerwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
 
 func healthString(value string) *string { return &value }
 
@@ -141,7 +141,7 @@ func TestASecondThatIsNoNumberDropsTheRead(t *testing.T) {
 
 // The disclosed binding reaches the wire as the desktop spells it.
 func TestADisclosedStateIsTheWiresOwn(t *testing.T) {
-	answer, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(state(connectorwire.VerificationState{Binding: heldBinding}))
+	answer, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(state(computerwire.VerificationState{Binding: heldBinding}))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,16 +3,16 @@ package owner
 import (
 	"testing"
 
-	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 // Neither has anything behind it: a load or a save would panic.
-type deliveryStore struct{ computerrepo.DeliveryStore }
+type deliveryStore struct{ repo.DeliveryStore }
 
 type publication struct {
-	computercapability.FolderPublication
+	capability.FolderPublication
 }
 
 func TestDeliveryNeedsAnOwnerAndItsRoot(t *testing.T) {
@@ -21,7 +21,7 @@ func TestDeliveryNeedsAnOwnerAndItsRoot(t *testing.T) {
 	}
 	var absent *Capability
 	rootless := composed(t)
-	rootless.Dependencies = mutationcap.Dependencies{Writes: rootless.Writes}
+	rootless.Dependencies = mutation.Dependencies{Writes: rootless.Writes}
 	for name, o := range map[string]*Capability{"absent": absent, "rootless": rootless} {
 		if out, err := o.Delivery(deliveryStore{}, publication{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 			t.Error(name, out, err)

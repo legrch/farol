@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestTurnLifecycleMapsOnlyKnownStatuses(t *testing.T) {

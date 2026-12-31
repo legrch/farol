@@ -16,7 +16,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -32,12 +32,12 @@ var _ repo.Fence = (*Repo)(nil)
 // New takes the launch root.
 func New(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) || strings.ContainsRune(root, 0) {
-		return nil, domain.ErrRoot
+		return nil, fence.ErrRoot
 	}
 	root = filepath.Clean(root)
 	return &Repo{
-		root: root, directory: filepath.Join(root, domain.Directory),
-		mutation: filepath.Join(root, domain.Mutation), sync: unix.Fsync, close: unix.Close,
+		root: root, directory: filepath.Join(root, fence.Directory),
+		mutation: filepath.Join(root, fence.Mutation), sync: unix.Fsync, close: unix.Close,
 	}, nil
 }
 
@@ -65,7 +65,7 @@ func (r *Repo) change(step func(dir int) (bool, error)) error {
 		return err
 	})
 	if changed {
-		return domain.Doubtful(err)
+		return fence.Doubtful(err)
 	}
 	return err
 }
@@ -107,7 +107,7 @@ func (r *Repo) Private(name string) error {
 			return err
 		}
 		if !descriptor.Plain(info) {
-			return domain.ErrLock
+			return fence.ErrLock
 		}
 		return nil
 	})
@@ -127,7 +127,7 @@ func (r *Repo) Exists(name string) (bool, error) {
 func (r *Repo) Rename(from, to string) error {
 	return r.change(func(dir int) (bool, error) {
 		err := unix.Renameat(dir, from, dir, to)
-		return err == nil, domain.Doubtful(err)
+		return err == nil, fence.Doubtful(err)
 	})
 }
 

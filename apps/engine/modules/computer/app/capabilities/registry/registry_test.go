@@ -23,7 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	shapes "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 )
 
 // golden is what the server that this one replaces was recorded to say.
@@ -362,7 +362,7 @@ func openCommands(t testing.TB, capabilities []string, exchanges []exchange, ref
 	}}
 	s := session{engine: e, clock: &paced{now: time.UnixMilli(1700000000000)}, labels: map[string]string{},
 		gate: &gate{engine: e, sent: map[string]bool{}, over: make(chan struct{})}, log: &log{}}
-	registry, settle, err := New(Dependencies{Shapes: shapes.Shapes{}, IDs: &ids{}, Timers: s.clock, Clock: s.clock,
+	registry, settle, err := New(Dependencies{Shapes: connectorclient.Shapes{}, IDs: &ids{}, Timers: s.clock, Clock: s.clock,
 		Journals: journal{e, s.labels, s.log}}).Open(context.Background(), capability.ToolSession{Launch: launch, Member: e, Gate: s.gate})
 	if err != nil {
 		t.Fatal(err)

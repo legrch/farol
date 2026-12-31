@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
@@ -22,7 +22,7 @@ import (
 func published(t *testing.T) (file, content string) {
 	t.Helper()
 	root := private(t, connectorParent, "farol-mcp-")
-	data, err := Codec{}.EncodeLaunch(opened(domain.Endpoint{SocketPath: filepath.Join(root, socketName), Token: secret,
+	data, err := Codec{}.EncodeLaunch(opened(connector.Endpoint{SocketPath: filepath.Join(root, socketName), Token: secret,
 		Binding: wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}}),
 		"/var/lifecycle")
 	if err != nil {

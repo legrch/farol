@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
@@ -17,12 +17,12 @@ func (r *Repo) Marker(name string) (bool, error) {
 }
 
 func (r *Repo) Revocable(name string) (bool, error) {
-	return r.present(name, domain.Revocable)
+	return r.present(name, lifecycle.Revocable)
 }
 
 // standing judges what the marker of that name holds.
 func standing(name string) func(string) bool {
-	return func(content string) bool { return domain.Stands(name, content) }
+	return func(content string) bool { return lifecycle.Stands(name, content) }
 }
 
 func (r *Repo) present(name string, stands func(string) bool) (there bool, err error) {
@@ -47,31 +47,31 @@ func (r *Repo) judge(dir int, name string, stands func(string) bool) (bool, erro
 		}
 		return false, err
 	}
-	if name == domain.Stopping && kind(info) == unix.S_IFDIR {
+	if name == lifecycle.Stopping && kind(info) == unix.S_IFDIR {
 		target := filepath.Join(r.directory, name)
 		if !descriptor.Owned(info) || !canonical(target) {
-			return false, domain.ErrMarker
+			return false, lifecycle.ErrMarker
 		}
 		entries, err := list(target)
 		if err == nil && len(entries) != 0 {
-			err = domain.ErrMarker
+			err = lifecycle.ErrMarker
 		}
 		return err == nil, err
 	}
 	if !descriptor.Plain(info) {
-		return false, domain.ErrMarker
+		return false, lifecycle.ErrMarker
 	}
 	fd, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return false, err
 	}
 	file := os.NewFile(uintptr(fd), name)
-	raw, err := limit.Read(file, int64(len(domain.Content)))
+	raw, err := limit.Read(file, int64(len(lifecycle.Content)))
 	if closed := file.Close(); closed != nil {
 		return false, closed
 	}
 	if errors.Is(err, limit.ErrTooLarge) || err == nil && !stands(string(raw)) {
-		err = domain.ErrMarker
+		err = lifecycle.ErrMarker
 	}
 	return err == nil, err
 }
@@ -96,7 +96,7 @@ func (r *Repo) Mark(name string) (created bool, err error) {
 			return false, err
 		}
 		written := r.write(fd, temporary)
-		if written != nil && !domain.Closes(name) {
+		if written != nil && !lifecycle.Closes(name) {
 			return false, errors.Join(written, unix.Unlinkat(dir, temporary, 0))
 		}
 		if err := descriptor.RenameNew(dir, temporary, name); err != nil {
@@ -104,7 +104,7 @@ func (r *Repo) Mark(name string) (created bool, err error) {
 			if errors.Is(err, unix.EEXIST) {
 				var there bool
 				if there, err = r.judge(dir, name, standing(name)); err == nil && !there {
-					err = domain.ErrMarker
+					err = lifecycle.ErrMarker
 				}
 			}
 			return false, errors.Join(err, unix.Unlinkat(dir, temporary, 0))
@@ -119,7 +119,7 @@ func (r *Repo) Mark(name string) (created bool, err error) {
 // write gives a new file the whole content of a marker, durably, and closes it.
 func (r *Repo) write(fd int, name string) error {
 	file := os.NewFile(uintptr(fd), name)
-	return durable.Write(file, []byte(domain.Content), func() error { return r.sync(fd) })
+	return durable.Write(file, []byte(lifecycle.Content), func() error { return r.sync(fd) })
 }
 
 func (r *Repo) Unmark(name string) error {
@@ -132,14 +132,14 @@ func (r *Repo) Unmark(name string) error {
 func (r *Repo) Resume() error {
 	return r.change(unix.O_NOFOLLOW, func(dir int) (bool, error) {
 		var info unix.Stat_t
-		if err := unix.Fstatat(dir, domain.Stopping, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		if err := unix.Fstatat(dir, lifecycle.Stopping, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 			return false, err
 		}
 		flags := 0
 		if kind(info) == unix.S_IFDIR {
 			flags = unix.AT_REMOVEDIR
 		}
-		err := unix.Unlinkat(dir, domain.Stopping, flags)
+		err := unix.Unlinkat(dir, lifecycle.Stopping, flags)
 		return err == nil, err
 	})
 }

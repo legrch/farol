@@ -8,7 +8,7 @@ import (
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	requested "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"sync"
 	"testing"
 	"time"
@@ -182,7 +182,7 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 		t.Fatal(err)
 	}
 	return m, f, o, j, func() error {
-		edit, err := requested.NewEdit("work", op)
+		edit, err := folder.NewEdit("work", op)
 		if err != nil {
 			return err
 		}

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -18,13 +18,13 @@ import (
 
 type served struct {
 	t       *testing.T
-	owner   *app.Capability
+	owner   *host.Capability
 	methods map[string]envelope.Method
 	calls   int
 }
 
 // methodsOf are the desktop methods over owner, opened as boot does.
-func methodsOf(t *testing.T, owner *app.Capability) map[string]envelope.Method {
+func methodsOf(t *testing.T, owner *host.Capability) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(owner).Register(server)
@@ -37,7 +37,7 @@ func methodsOf(t *testing.T, owner *app.Capability) map[string]envelope.Method {
 }
 
 func serve(t *testing.T) *served {
-	owner := app.New(nil)
+	owner := host.New(nil)
 	return &served{t: t, owner: owner, methods: methodsOf(t, owner)}
 }
 
@@ -118,7 +118,7 @@ func TestAMalformedOrRepeatedRequestHasNoEffect(t *testing.T) {
 
 // Served in the order they were sent, none behind another.
 func TestTheMethodsAreOrderedAndTheirBodiesClosed(t *testing.T) {
-	methods := methodsOf(t, app.New(nil))
+	methods := methodsOf(t, host.New(nil))
 	if len(methods) != 3 {
 		t.Fatal(methods)
 	}
@@ -132,7 +132,7 @@ func TestTheMethodsAreOrderedAndTheirBodiesClosed(t *testing.T) {
 // The operation ID is spent by the call that carried it, though no owner was
 // asked.
 func TestACallerThatLeftReachesNoOwner(t *testing.T) {
-	owner := app.New(nil)
+	owner := host.New(nil)
 	s := &served{t: t, owner: owner, methods: methodsOf(t, owner)}
 	gone, leave := context.WithCancel(t.Context())
 	leave()

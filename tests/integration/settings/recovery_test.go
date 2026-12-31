@@ -19,18 +19,18 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
-	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
-	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
@@ -38,21 +38,21 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	bound "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	computeraccess "github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -68,7 +68,7 @@ const (
 
 // unreadable is the real file with the readings that follow one write failing.
 type unreadable struct {
-	*store.File
+	*settingsrepo.File
 	// mu guards the rest: the writer restores beside the test.
 	mu sync.Mutex
 	// armed readings fail after the next write; failing are those still to fail.
@@ -166,7 +166,7 @@ type around struct {
 	capability.ExecutionLifecycle
 	repo.ContinuityCustody
 	capability.AuthorityRecords
-	slot        *slotcap.Capability
+	slot        *slot.Capability
 	unconfirmed *bool
 }
 
@@ -175,7 +175,7 @@ func (around) Quiet() (func(), bool)                              { return func(
 func (around) QuietForUpdate() (func(), bool)                     { return func() {}, true }
 func (around) Running() bool                                      { return false }
 func (around) State() connector.Process                           { return connector.Process{} }
-func (around) Binding() (bound.Binding, bool)                     { return bound.Binding{}, false }
+func (around) Binding() (computerwire.Binding, bool)              { return computerwire.Binding{}, false }
 func (around) StopIdle(context.Context) (bool, error)             { return true, nil }
 func (a around) HasUnconfirmedStop(context.Context) (bool, error) { return *a.unconfirmed, nil }
 func (around) Status(context.Context) (journal.StopLedger, error) {
@@ -195,15 +195,15 @@ type composed struct {
 	later       time.Duration
 	file        *unreadable
 	owner       *settingscap.Capability
-	root        *publicationsvc.Capability
+	root        *publicationcap.Capability
 	authority   *authoritycap.Capability
-	reservation *reservationcap.Capability
-	folders     *foldercap.Capability
-	browser     *browsecap.Capability
-	slot        *slotcap.Capability
+	reservation *reservation.Capability
+	folders     *folder.Capability
+	browser     *browse.Capability
+	slot        *slot.Capability
 	window      map[string]envelope.Method
 	change      map[string]envelope.Method
-	resume      *resumesvc.Capability
+	resume      *resume.Capability
 }
 
 func must(t *testing.T, err error) {
@@ -224,35 +224,35 @@ func compose(t *testing.T) *composed {
 	for _, directory := range []string{config, grant, house, work} {
 		must(t, mkdir(directory))
 	}
-	file, err := store.Open(config)
+	file, err := settingsrepo.Open(config)
 	must(t, err)
-	c := &composed{t: t, base: base, file: &unreadable{File: file}, slot: slotcap.New(&sync.Mutex{})}
-	held, err := accessrepo.Create(grant, accessrepo.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
-		ComputerID: composedComputer}, accessrepo.Clock{})
+	c := &composed{t: t, base: base, file: &unreadable{File: file}, slot: slot.New(&sync.Mutex{})}
+	held, err := access.Create(grant, access.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
+		ComputerID: composedComputer}, access.Clock{})
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
-	claims, err := claimcap.New(claimcap.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false },
-		Valid: envelope.ValidID, Unavailable: workspacedomain.Unavailable})
+	claims, err := claim.New(claim.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false },
+		Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 	must(t, err)
-	c.root, err = publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{},
+	c.root, err = publicationcap.New(publicationcap.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{},
 		Fence: &sync.Mutex{}, State: &sync.Mutex{},
-		Claims: func(publicationsvc.Gate, func() bool) (func(string) error, error) {
+		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(operation string) error {
-				_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+				_, err := claims.Claim(context.Background(), claim.ClaimCommand{OperationID: operation})
 				return err
 			}, nil
 		},
-		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }),
-		Codec: connectorinfra.Digest{},
+		Store: access.NewPublication(func() access.Held { return held }),
+		Codec: connectorclient.Digest{},
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
 		},
-		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
-		Unavailable: workspacedomain.Unavailable, PublicationUnknown: publicationrules.Unknown,
+		Clock: func() port.Clock { return access.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
+		Unavailable: workspace.Unavailable, PublicationUnknown: publication.Unknown,
 		Native: func() bool { return true }})
 	must(t, err)
 	d := &desktop{t: t}
-	var booking struct{ *reservationcap.Capability }
+	var booking struct{ *reservation.Capability }
 	c.owner = settingscap.New(settingscap.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
 		Hold:        func(ctx context.Context) (func(), bool) { return booking.HoldSettled(ctx) },
@@ -287,13 +287,13 @@ func compose(t *testing.T) *composed {
 	native, err := filesystem.NewWithFilePolicy(house, authority.RootScopedFiles)
 	must(t, err)
 	beside := around{slot: c.slot, unconfirmed: &c.unconfirmed}
-	c.browser = browsecap.New(browsecap.Dependencies{Publication: c.root,
-		Native: func() computerclient.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }})
-	c.folders = foldercap.New(foldercap.Dependencies{Records: records, Roots: folderrepo.Roots{},
+	c.browser = browse.New(browse.Dependencies{Publication: c.root,
+		Native: func() client.Folders { return native }, Clock: func() port.Clock { return access.Clock{} }})
+	c.folders = folder.New(folder.Dependencies{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &booking, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
 	beside.AuthorityRecords = c.owner
-	booking.Capability = reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
+	booking.Capability = reservation.New(reservation.Dependencies{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
 	c.reservation = booking.Capability
 	c.authority = authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: booking.Capability,
 		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside,
@@ -303,7 +303,7 @@ func compose(t *testing.T) *composed {
 	must(t, err)
 	c.change, err = invocation.Open(bind.Authority(c.authority, authoritysvc.New(authoritysvc.Dependencies{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, lease))
 	must(t, err)
-	c.resume = resumesvc.New(resumesvc.Dependencies{
+	c.resume = resume.New(resume.Dependencies{
 		Records: c.owner, Now: time.Now, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
 		Folders:   c.authority,
@@ -681,7 +681,7 @@ type pausedGrant struct {
 
 func (*pausedGrant) OwnerStops() uint64 { return 0 }
 func (*pausedGrant) OwesGuide() bool    { return false }
-func (p *pausedGrant) ApplyGuide(ctx context.Context, step access.Step) capability.GuideOutcome {
+func (p *pausedGrant) ApplyGuide(ctx context.Context, step computeraccess.Step) capability.GuideOutcome {
 	if step.Kind == "commands" {
 		close(p.entered)
 		<-p.release
@@ -689,9 +689,9 @@ func (p *pausedGrant) ApplyGuide(ctx context.Context, step access.Step) capabili
 	return p.GuideAuthority.ApplyGuide(ctx, step)
 }
 
-func (c *composed) choice(level string) access.Request {
+func (c *composed) choice(level string) computeraccess.Request {
 	d := c.saved()
-	return access.Request{OperationID: "choice", WorkspaceID: composedFolder, FolderIDs: []string{composedFolder},
+	return computeraccess.Request{OperationID: "choice", WorkspaceID: composedFolder, FolderIDs: []string{composedFolder},
 		BuildID: composedBuild, Credential: "missing", ConnectorGeneration: d.Count("connectors.secureMcp.generation"),
 		CommandGeneration: new(d.Count("computer.commandGeneration")), Generation: d.Count("computer.generation"), Commands: level, PreviousCommands: d.Text("computer.commands")}
 }
@@ -780,7 +780,7 @@ func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 	ctx := t.Context()
 	c := compose(t)
 	choice := c.choice("full")
-	plan, state := access.New(choice, composedBuild, c.saved(), false)
+	plan, state := computeraccess.New(choice, composedBuild, c.saved(), false)
 	if state != "" {
 		t.Fatal(state)
 	}

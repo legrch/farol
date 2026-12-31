@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -33,7 +33,7 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 	i := d.Intent
 	if i.Action != task.Continue || !task.ID(i.OperationID) || !task.ID(i.TaskID) || !task.ID(i.Digest) ||
 		i.Binding != c.selection.Binding || !i.Parent.Valid() || !i.Admission.Valid() || i.Admission.TaskID != i.TaskID ||
-		!i.Expected.Complete(task.Codex) || !domain.Identifier(i.Expected.ThreadID) || !domain.Identifier(i.Expected.TurnID) ||
+		!i.Expected.Complete(task.Codex) || !codex.Identifier(i.Expected.ThreadID) || !codex.Identifier(i.Expected.TurnID) ||
 		!task.Text(d.Message, 8192) || strings.TrimSpace(d.Message) == "" || progress == nil {
 		return refused("CODEX_TASK_INVALID"), nil
 	}
@@ -102,7 +102,7 @@ func (c *Client) continueTurn(parent context.Context, d client.Dispatch, progres
 	}
 	turn, ok := object(m, "turn")
 	id, haveID := str(turn, "id")
-	if !ok || !haveID || !domain.Identifier(id) || id == i.Expected.TurnID {
+	if !ok || !haveID || !codex.Identifier(id) || id == i.Expected.TurnID {
 		return uncertain()
 	}
 	ref.TurnID = id

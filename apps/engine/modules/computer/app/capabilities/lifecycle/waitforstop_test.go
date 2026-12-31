@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // The lifetime is the process's: nothing the program drops may give it up.
@@ -23,7 +23,7 @@ func TestADroppedMemberKeepsTheLifetimeUntilItsProcessEnds(t *testing.T) {
 			}
 			kill := process(t, root, environment...)
 			stop(t, s)
-			if err := s.WaitForStop(within(t, time.Millisecond)); !errors.Is(err, domain.ErrMember) {
+			if err := s.WaitForStop(within(t, time.Millisecond)); !errors.Is(err, lifecycle.ErrMember) {
 				t.Fatal("a living process lost its lifetime", err)
 			}
 			kill()

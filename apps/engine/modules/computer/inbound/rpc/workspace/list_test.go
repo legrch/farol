@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -24,10 +24,10 @@ import (
 var listBody = naming(`"workspaceId":"workspace","relativePath":"a <b>/🌊"`)
 
 // lists answers with what fill adds to a plain answer.
-func lists(fill func(*workspacesvc.ListResult)) answers {
+func lists(fill func(*workspace.ListResult)) answers {
 	return func(u *useCases) {
-		u.list = func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
-			out := &workspacesvc.ListResult{}
+		u.list = func(workspace.ListQuery) (*workspace.ListResult, error) {
+			out := &workspace.ListResult{}
 			fill(out)
 			return out, nil
 		}
@@ -36,10 +36,10 @@ func lists(fill func(*workspacesvc.ListResult)) answers {
 
 func listExchanges() map[string]exchange {
 	entries := func(names ...string) answers {
-		return lists(func(out *workspacesvc.ListResult) { out.Entries = names })
+		return lists(func(out *workspace.ListResult) { out.Entries = names })
 	}
 	unshown := func(counts folder.Unshown) answers {
-		return lists(func(out *workspacesvc.ListResult) { out.Entries, out.Unshown = []string{"one"}, counts })
+		return lists(func(out *workspace.ListResult) { out.Entries, out.Unshown = []string{"one"}, counts })
 	}
 	many := make([]string, 501)
 	for i := range many {
@@ -48,14 +48,14 @@ func listExchanges() map[string]exchange {
 	plain := entries("one", "two/")
 	given := map[string]answers{
 		"names and folders": entries("AGENTS.md", "one space.md", "日本語.md", "folder/", "<a> & \"b\"", "\u2028", "...", strings.Repeat("n", 255)+"/"),
-		"cut short": lists(func(out *workspacesvc.ListResult) {
+		"cut short": lists(func(out *workspace.ListResult) {
 			out.Entries, out.Truncated = []string{"one"}, true
 		}),
 		"no entries":      entries(),
 		"an empty list":   entries([]string{}...),
 		"the most names":  entries(many[:500]...),
 		"a name too many": entries(many...),
-		"nothing but counts": lists(func(out *workspacesvc.ListResult) {
+		"nothing but counts": lists(func(out *workspace.ListResult) {
 			out.Unshown = folder.Unshown{Links: 1, HardLinks: 2, Special: 3, Unnamed: 4, TooLarge: 5, NotText: 6, StoppedEarly: true}
 		}),
 		"one count":     unshown(folder.Unshown{Unnamed: 4294967295}),
@@ -95,14 +95,14 @@ func TestListGivesTheRecordedAnswers(t *testing.T) {
 
 // The use case is asked for exactly what the body named.
 func TestListAsksTheUseCaseForTheWholeRequest(t *testing.T) {
-	var asked workspacesvc.ListQuery
-	use := &useCases{list: func(query workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+	var asked workspace.ListQuery
+	use := &useCases{list: func(query workspace.ListQuery) (*workspace.ListResult, error) {
 		asked = query
 		return nil, errors.New("asked")
 	}}
 	over(List(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(listBody)})
-	if want := (workspacesvc.ListQuery{WorkspaceID: "workspace", RelativePath: "a <b>/🌊"}); asked != want {
+	if want := (workspace.ListQuery{WorkspaceID: "workspace", RelativePath: "a <b>/🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
@@ -125,7 +125,7 @@ func (w *listNativeFixture) List(context.Context, client.ListRequest) (*client.L
 	}
 	return &w.result, nil
 }
-func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *accessrepo.Repository, wire.ComputerListRequest, *int) {
+func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *access.Repository, wire.ComputerListRequest, *int) {
 	t.Helper()
 	now := time.UnixMilli(1791000000000)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/fixture", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -137,7 +137,7 @@ func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *accessrepo
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := accessrepo.New()
+	store := access.New()
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
 	native := &listNativeFixture{result: client.ListResponse{Entries: []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"}, Truncated: true}}

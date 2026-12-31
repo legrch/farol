@@ -8,15 +8,15 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 // Dependencies are one backend's handoff owner and the parts of its lifetime.
 type Dependencies struct {
-	Gate    domainowner.Gate
+	Gate    owner.Gate
 	Owner   capability.HandoffPublisher
-	Binding domainhandoff.Binding
+	Binding handoff.Binding
 	// Freeze joins and freezes every owner of the lifetime in its order and
 	// returns the clean retirement of the retiring one.
 	Freeze func(context.Context) (repo.CleanRetirement, error)
@@ -29,7 +29,7 @@ type Dependencies struct {
 type Service struct {
 	deps        Dependencies
 	attempted   bool
-	publication *domainhandoff.Publication
+	publication *handoff.Publication
 }
 
 func New(deps Dependencies) *Service {

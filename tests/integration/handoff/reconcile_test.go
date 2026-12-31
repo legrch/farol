@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // handed is a dispatch of a handed off task: an admission and no Chat parent.
-func handed(d clientport.Dispatch) clientport.Dispatch {
+func handed(d client.Dispatch) client.Dispatch {
 	d.Intent.Parent = task.Parent{}
 	d.Intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: d.Intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "turn-2"}
 	return d
@@ -23,7 +23,7 @@ func handed(d clientport.Dispatch) clientport.Dispatch {
 
 // newTurn is the turn the client finds for a lost send, or none when it read the
 // thread and there is no such turn.
-func newTurn(t *testing.T, driver *codex.Client, f *fixture, known task.Reference, d clientport.Dispatch) string {
+func newTurn(t *testing.T, driver *codex.Client, f *fixture, known task.Reference, d client.Dispatch) string {
 	t.Helper()
 	turnID, found, err := driver.NewTurn(context.Background(), f.selection.Binding, known, d.Intent.OperationID)
 	if err != nil || found != (turnID != "") {
@@ -34,7 +34,7 @@ func newTurn(t *testing.T, driver *codex.Client, f *fixture, known task.Referenc
 
 // lose sends a dispatch whose turn/start reply never arrives, and returns the
 // thread it was sent to.
-func lose(t *testing.T, driver *codex.Client, f *fixture, d clientport.Dispatch) string {
+func lose(t *testing.T, driver *codex.Client, f *fixture, d client.Dispatch) string {
 	t.Helper()
 	f.server.drop("turn/start")
 	receipt, err := driver.Dispatch(context.Background(), d, keep)
@@ -47,7 +47,7 @@ func lose(t *testing.T, driver *codex.Client, f *fixture, d clientport.Dispatch)
 
 // hang sends a dispatch whose turn/start the server has accepted and not yet
 // run, and loses the connection. run lets the server apply it afterwards.
-func hang(t *testing.T, driver *codex.Client, f *fixture, d clientport.Dispatch) (thread string, run func()) {
+func hang(t *testing.T, driver *codex.Client, f *fixture, d client.Dispatch) (thread string, run func()) {
 	t.Helper()
 	arrived, run := f.server.delay("turn/start")
 	answer := make(chan task.Receipt, 1)

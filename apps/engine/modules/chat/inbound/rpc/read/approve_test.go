@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	domain "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -19,8 +19,8 @@ func confirmation() wire.ChatReadonlyApprove {
 func TestAnApprovalIsTakenWhole(t *testing.T) {
 	owner := &owned{}
 	out := call(t, owner, "approve", "envelope", confirmation())
-	want := service.ApproveCommand{OperationID: "envelope", ID: id, PrincipalKey: key,
-		Seen: domain.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: key, ObservedAtMillis: 1, ExpiresAtMillis: 20}}
+	want := read.ApproveCommand{OperationID: "envelope", ID: id, PrincipalKey: key,
+		Seen: approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: key, ObservedAtMillis: 1, ExpiresAtMillis: 20}}
 	if out.Status != "ok" || string(out.Data) != "{}" || owner.said != want {
 		t.Fatal(out, owner.said)
 	}

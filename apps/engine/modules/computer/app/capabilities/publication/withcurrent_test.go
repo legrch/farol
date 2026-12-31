@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // WithCurrent holds F, then R, across one inspection of a copy, and returns
@@ -14,10 +14,10 @@ import (
 func TestWithCurrentInspectsUnderTheFenceAndStateGates(t *testing.T) {
 	h := newHarness(t)
 	h.svc.activation.Revision, h.svc.activation.Active, h.svc.activation.Exhausted, h.svc.unknown = 3, true, true, true
-	h.svc.known = &rules.Known{Publication: wire.Publication{Fence: "3"}, RefreshCount: 2}
-	var seen rules.Current
+	h.svc.known = &publication.Known{Publication: wire.Publication{Fence: "3"}, RefreshCount: 2}
+	var seen publication.Current
 	var fence, state bool
-	if err := h.svc.WithCurrent(context.Background(), func(c rules.Current) error {
+	if err := h.svc.WithCurrent(context.Background(), func(c publication.Current) error {
 		seen, fence, state = c, mutexHeld(&h.fence), mutexHeld(&h.state)
 		return nil
 	}); err != nil {
@@ -28,7 +28,7 @@ func TestWithCurrentInspectsUnderTheFenceAndStateGates(t *testing.T) {
 		t.Fatal(seen, fence, state)
 	}
 	refused := errors.New("refused")
-	if err := h.svc.WithCurrent(context.Background(), func(rules.Current) error { return refused }); !errors.Is(err, refused) {
+	if err := h.svc.WithCurrent(context.Background(), func(publication.Current) error { return refused }); !errors.Is(err, refused) {
 		t.Fatal(err)
 	}
 	if err := h.svc.WithCurrent(context.Background(), nil); !errors.Is(err, errUnavailable) {

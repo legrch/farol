@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -286,7 +286,7 @@ func TestSocketMethodsWithoutTheReportOfEditsHaveNone(t *testing.T) {
 
 func TestShellGroupPublishesOnlyASelectedShell(t *testing.T) {
 	asked := errors.New("asked")
-	selected := func(context.Context, computercapability.Execution, process.ShellInput) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+	selected := func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		t.Fatal("started during method binding")
 		return nil, nil, nil
 	}

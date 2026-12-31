@@ -15,7 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestV1PreparedAndCompletedExactBytes(t *testing.T) {
@@ -31,7 +31,7 @@ func TestV1PreparedAndCompletedExactBytes(t *testing.T) {
 		t.Fatal("identity filename changed")
 	}
 	state, err := decode(raw)
-	if err != nil || state.Binding() != s.Binding() || state.Phase() != domain.Prepared {
+	if err != nil || state.Binding() != s.Binding() || state.Phase() != mutation.Prepared {
 		t.Fatal(err)
 	}
 	final := completed(t, s)
@@ -47,7 +47,7 @@ func TestV1PreparedAndCompletedExactBytes(t *testing.T) {
 }
 func TestV1FailureVocabularyAndGoOnlyLimits(t *testing.T) {
 	_, _, s := fixture()
-	for _, f := range []domain.Failure{{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}, {Code: "WORKSPACE_NOT_FOUND", Source: "native-workspace"}, {Code: "AUTHORITY_EXPIRED", Source: "task-grant"}} {
+	for _, f := range []mutation.Failure{{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}, {Code: "WORKSPACE_NOT_FOUND", Source: "native-workspace"}, {Code: "AUTHORITY_EXPIRED", Source: "task-grant"}} {
 		next, err := s.Refuse(f)
 		if err != nil {
 			t.Fatal(err)
@@ -61,7 +61,7 @@ func TestV1FailureVocabularyAndGoOnlyLimits(t *testing.T) {
 			t.Fatal("failure converted", err)
 		}
 	}
-	for _, f := range []domain.Failure{{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"}, {Code: "AUTHORITY_EXPIRED", Source: "authority-store"}} {
+	for _, f := range []mutation.Failure{{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"}, {Code: "AUTHORITY_EXPIRED", Source: "authority-store"}} {
 		next, err := s.Refuse(f)
 		if err != nil {
 			t.Fatal(err)
@@ -75,7 +75,7 @@ func TestJSUnicodeControlAndLiteralEscapeCompatibility(t *testing.T) {
 	b := s.Binding()
 	b.Identity.OperationID = "<>&😀\u2028\u2029\x00\b\f\n\r\t\\u2028"
 	b.WorkspaceID = "<>&😀\u2028\\u2029"
-	next, err := domain.NewPrepared(b)
+	next, err := mutation.NewPrepared(b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestConnectorV3FullConnectorGeneration(t *testing.T) {
 			_, _, original := connectorV3Fixture(t)
 			b := original.Binding()
 			b.Connector.ConnectorGeneration = generation
-			prepared, err := domain.NewPrepared(b)
+			prepared, err := mutation.NewPrepared(b)
 			if err != nil {
 				t.Fatal("valid wire connector generation refused", err)
 			}
@@ -144,16 +144,16 @@ func TestConnectorV3FullConnectorGeneration(t *testing.T) {
 }
 
 // fixture uses injected memory storage only; no native constructor or effects.
-func connectorV3Fixture(t *testing.T) (*Repository, *memory, *domain.State) {
+func connectorV3Fixture(t *testing.T) (*Repository, *memory, *mutation.State) {
 	t.Helper()
 	r, m, _ := fixture()
-	b := domain.Binding{
-		Identity:           domain.Identity{Scope: domain.ScopeConnector, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
+	b := mutation.Binding{
+		Identity:           mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
 		ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "file.md", RequestDigest: strings.Repeat("a", 64),
-		Connector: domain.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2,
-			SessionID: "session", TaskID: "task", ParticipantID: "participant", TurnID: "turn", CallID: "call", TaskEpoch: 3, Generation: 4, Operation: domain.WriteKind},
+		Connector: mutation.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2,
+			SessionID: "session", TaskID: "task", ParticipantID: "participant", TurnID: "turn", CallID: "call", TaskEpoch: 3, Generation: 4, Operation: mutation.WriteKind},
 	}
-	s, err := domain.NewPrepared(b)
+	s, err := mutation.NewPrepared(b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestConnectorV3CanonicalFixtureAndLegacyNamespaces(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	cases := []struct {
 		name          string
-		state         *domain.State
+		state         *mutation.State
 		raw, keyInput string
 	}{
 		{"v1", task, `{"schemaVersion":1,"kind":"workspace_mutation","record":{"identity":{"operationId":"op","ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":7,"participantId":"participant"},"workspaceId":"work","requestDigest":"` + digest + `","phase":"prepared","outcome":null}}` + "\n", `["op","owner","session","task",7,"participant"]`},
@@ -182,7 +182,7 @@ func TestConnectorV3CanonicalFixtureAndLegacyNamespaces(t *testing.T) {
 				t.Fatalf("canonical bytes changed: %q %v", raw, err)
 			}
 			got, err := decode([]byte(v.raw))
-			if err != nil || got == nil || got.Binding() != v.state.Binding() || got.Phase() != domain.Prepared {
+			if err != nil || got == nil || got.Binding() != v.state.Binding() || got.Phase() != mutation.Prepared {
 				t.Fatal("canonical fixture rejected", err)
 			}
 			key, err := recordKey(v.state.Binding().Identity)
@@ -200,11 +200,11 @@ func TestConnectorV3CanonicalFixtureAndLegacyNamespaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, change := range map[string]func(*domain.Identity){
-		"operation": func(i *domain.Identity) { i.OperationID += "2" },
-		"owner":     func(i *domain.Identity) { i.OwnerID += "2" },
-		"profile":   func(i *domain.Identity) { i.ProfileID += "2" },
-		"computer":  func(i *domain.Identity) { i.ComputerID += "2" },
+	for name, change := range map[string]func(*mutation.Identity){
+		"operation": func(i *mutation.Identity) { i.OperationID += "2" },
+		"owner":     func(i *mutation.Identity) { i.OwnerID += "2" },
+		"profile":   func(i *mutation.Identity) { i.ProfileID += "2" },
+		"computer":  func(i *mutation.Identity) { i.ComputerID += "2" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			i := connector.Binding().Identity
@@ -219,21 +219,21 @@ func TestConnectorV3CanonicalFixtureAndLegacyNamespaces(t *testing.T) {
 
 func TestConnectorV3RoundTripPhases(t *testing.T) {
 	_, _, original := connectorV3Fixture(t)
-	for _, kind := range []domain.Kind{domain.WriteKind, domain.EditKind, domain.RemoveKind} {
+	for _, kind := range []mutation.Kind{mutation.WriteKind, mutation.EditKind, mutation.RemoveKind} {
 		t.Run(string(kind), func(t *testing.T) {
 			b := original.Binding()
 			b.Connector.Operation = kind
-			prepared, err := domain.NewPrepared(b)
+			prepared, err := mutation.NewPrepared(b)
 			if err != nil {
 				t.Fatal(err)
 			}
 			before := strings.Repeat("c", 64)
-			receipt := domain.Receipt{Operation: kind, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
-			if kind == domain.EditKind {
+			receipt := mutation.Receipt{Operation: kind, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
+			if kind == mutation.EditKind {
 				receipt.BeforeSHA256 = &before
 				receipt.Replacements = 1
 			}
-			if kind == domain.RemoveKind {
+			if kind == mutation.RemoveKind {
 				receipt.BeforeSHA256 = &before
 				receipt.AfterSHA256 = ""
 				receipt.Bytes = 0
@@ -242,15 +242,15 @@ func TestConnectorV3RoundTripPhases(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			failed, err := prepared.Refuse(domain.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
+			failed, err := prepared.Refuse(mutation.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			unknown, err := prepared.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
+			unknown, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, state := range []*domain.State{prepared, final, failed, unknown} {
+			for _, state := range []*mutation.State{prepared, final, failed, unknown} {
 				t.Run(string(state.Phase()), func(t *testing.T) {
 					raw, err := encode(state)
 					if err != nil {
@@ -352,7 +352,7 @@ func TestConnectorV3RejectsMissingMixedAndCorruptRaw(t *testing.T) {
 	}
 	_, _, task := fixture()
 	_, _, owner := ownerFixture(t)
-	for _, legacy := range []*domain.State{task, owner} {
+	for _, legacy := range []*mutation.State{task, owner} {
 		legacyRaw, err := encode(legacy)
 		if err != nil {
 			t.Fatal(err)
@@ -369,19 +369,19 @@ func TestConnectorV3RejectsMissingMixedAndCorruptRaw(t *testing.T) {
 }
 
 func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
-	for name, change := range map[string]func(*domain.Binding){
-		"build":                func(b *domain.Binding) { b.Connector.BuildID += "2" },
-		"backend":              func(b *domain.Binding) { b.Connector.BackendGeneration += "2" },
-		"runtime":              func(b *domain.Binding) { b.Connector.RuntimeID += "2" },
-		"connector-generation": func(b *domain.Binding) { b.Connector.ConnectorGeneration++ },
-		"session":              func(b *domain.Binding) { b.Connector.SessionID += "2" },
-		"task":                 func(b *domain.Binding) { b.Connector.TaskID += "2" },
-		"participant":          func(b *domain.Binding) { b.Connector.ParticipantID += "2" },
-		"turn":                 func(b *domain.Binding) { b.Connector.TurnID += "2" },
-		"call":                 func(b *domain.Binding) { b.Connector.CallID += "2" },
-		"epoch":                func(b *domain.Binding) { b.Connector.TaskEpoch++ },
-		"generation":           func(b *domain.Binding) { b.Connector.Generation++ },
-		"operation":            func(b *domain.Binding) { b.Connector.Operation = domain.EditKind },
+	for name, change := range map[string]func(*mutation.Binding){
+		"build":                func(b *mutation.Binding) { b.Connector.BuildID += "2" },
+		"backend":              func(b *mutation.Binding) { b.Connector.BackendGeneration += "2" },
+		"runtime":              func(b *mutation.Binding) { b.Connector.RuntimeID += "2" },
+		"connector-generation": func(b *mutation.Binding) { b.Connector.ConnectorGeneration++ },
+		"session":              func(b *mutation.Binding) { b.Connector.SessionID += "2" },
+		"task":                 func(b *mutation.Binding) { b.Connector.TaskID += "2" },
+		"participant":          func(b *mutation.Binding) { b.Connector.ParticipantID += "2" },
+		"turn":                 func(b *mutation.Binding) { b.Connector.TurnID += "2" },
+		"call":                 func(b *mutation.Binding) { b.Connector.CallID += "2" },
+		"epoch":                func(b *mutation.Binding) { b.Connector.TaskEpoch++ },
+		"generation":           func(b *mutation.Binding) { b.Connector.Generation++ },
+		"operation":            func(b *mutation.Binding) { b.Connector.Operation = mutation.EditKind },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, m, s := connectorV3Fixture(t)
@@ -394,7 +394,7 @@ func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
 			creates, replaces := m.creates, m.replaces
 			b := s.Binding()
 			change(&b)
-			changed, err := domain.NewPrepared(b)
+			changed, err := mutation.NewPrepared(b)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -403,7 +403,7 @@ func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
 				t.Fatal("origin acquired another key", err)
 			}
 			a, err := r.Admit(context.Background(), changed)
-			if err != nil || a.Status != repo.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != domain.Prepared {
+			if err != nil || a.Status != repo.MutationExisting || a.Record == nil || a.Record.Binding() != s.Binding() || a.Record.Phase() != mutation.Prepared {
 				t.Fatal("changed origin admitted or replaced existing record", err)
 			}
 			recovery, err := a.Record.Recover(b)
@@ -411,8 +411,8 @@ func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
 			if recovery != nil || !errors.As(err, &conflict) || conflict.Code != "COMPUTER_MUTATION_OPERATION_CONFLICT" || conflict.Source != "operation-store" || conflict.Retry != "never" {
 				t.Fatal("changed origin accepted in recovery", err)
 			}
-			receipt := domain.Receipt{Operation: b.Connector.Operation, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
-			if receipt.Operation == domain.EditKind {
+			receipt := mutation.Receipt{Operation: b.Connector.Operation, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
+			if receipt.Operation == mutation.EditKind {
 				receipt.Replacements = 1
 			}
 			terminal, err := changed.Complete(receipt)
@@ -472,11 +472,11 @@ var previousReleaseCodes = []string{
 }
 
 // journals are the three record formats an edit is journaled in.
-func journals(t *testing.T) map[string]func() (*Repository, *memory, *domain.State) {
-	return map[string]func() (*Repository, *memory, *domain.State){
+func journals(t *testing.T) map[string]func() (*Repository, *memory, *mutation.State) {
+	return map[string]func() (*Repository, *memory, *mutation.State){
 		"task":      fixture,
-		"owner":     func() (*Repository, *memory, *domain.State) { return ownerFixture(t) },
-		"connector": func() (*Repository, *memory, *domain.State) { return connectorV3Fixture(t) },
+		"owner":     func() (*Repository, *memory, *mutation.State) { return ownerFixture(t) },
+		"connector": func() (*Repository, *memory, *mutation.State) { return connectorV3Fixture(t) },
 	}
 }
 
@@ -487,7 +487,7 @@ func TestSaveWritesOnlyCodesThePreviousReleaseReads(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r, m, prepared := open()
 			admitted(t, r, prepared)
-			final, err := prepared.Refuse(domain.Failure{Code: "WORKSPACE_METADATA_NOT_KEPT", Source: "native-workspace"})
+			final, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_METADATA_NOT_KEPT", Source: "native-workspace"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -528,7 +528,7 @@ func TestRecordsOfTheNextReleaseAreRead(t *testing.T) {
 	for name, open := range journals(t) {
 		t.Run(name, func(t *testing.T) {
 			_, _, prepared := open()
-			final, err := prepared.Refuse(domain.Failure{Code: "WORKSPACE_METADATA_NOT_KEPT", Source: "native-workspace"})
+			final, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_METADATA_NOT_KEPT", Source: "native-workspace"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -551,11 +551,11 @@ func TestRecordsOfTheNextReleaseAreRead(t *testing.T) {
 	}
 }
 
-func ownerFixture(t *testing.T) (*Repository, *memory, *domain.State) {
+func ownerFixture(t *testing.T) (*Repository, *memory, *mutation.State) {
 	t.Helper()
 	r, m, _ := fixture()
-	b := domain.Binding{Identity: domain.Identity{Scope: domain.ScopeOwnerSettings, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "file.md", RequestDigest: strings.Repeat("a", 64)}
-	s, err := domain.NewPrepared(b)
+	b := mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "file.md", RequestDigest: strings.Repeat("a", 64)}
+	s, err := mutation.NewPrepared(b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -579,11 +579,11 @@ func TestOwnerV2ExactBytesAndDomainSeparatedKey(t *testing.T) {
 	if err != nil || key == taskKey {
 		t.Fatal("owner key overlaps task key")
 	}
-	for _, change := range []func(*domain.Identity){
-		func(i *domain.Identity) { i.OperationID = "other" },
-		func(i *domain.Identity) { i.OwnerID = "other" },
-		func(i *domain.Identity) { i.ProfileID = "other" },
-		func(i *domain.Identity) { i.ComputerID = "other" },
+	for _, change := range []func(*mutation.Identity){
+		func(i *mutation.Identity) { i.OperationID = "other" },
+		func(i *mutation.Identity) { i.OwnerID = "other" },
+		func(i *mutation.Identity) { i.ProfileID = "other" },
+		func(i *mutation.Identity) { i.ComputerID = "other" },
 	} {
 		i := s.Binding().Identity
 		change(&i)
@@ -592,10 +592,10 @@ func TestOwnerV2ExactBytesAndDomainSeparatedKey(t *testing.T) {
 			t.Fatal("owner identity dimension absent from key")
 		}
 	}
-	for _, generation := range []uint64{0, domain.MaxSafeInteger} {
+	for _, generation := range []uint64{0, mutation.MaxSafeInteger} {
 		b := s.Binding()
 		b.ComputerGeneration = generation
-		next, err := domain.NewPrepared(b)
+		next, err := mutation.NewPrepared(b)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -608,28 +608,28 @@ func TestOwnerV2ExactBytesAndDomainSeparatedKey(t *testing.T) {
 
 func TestOwnerV2RoundTripAllPhasesAndGenerations(t *testing.T) {
 	_, _, s := ownerFixture(t)
-	for _, generation := range []uint64{0, 7, domain.MaxSafeInteger} {
+	for _, generation := range []uint64{0, 7, mutation.MaxSafeInteger} {
 		b := s.Binding()
 		b.ComputerGeneration = generation
-		prepared, err := domain.NewPrepared(b)
+		prepared, err := mutation.NewPrepared(b)
 		if err != nil {
 			t.Fatal(err)
 		}
-		failed, err := prepared.Refuse(domain.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
+		failed, err := prepared.Refuse(mutation.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		unknown, err := prepared.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
+		unknown, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		write := completed(t, prepared)
 		before := strings.Repeat("c", 64)
-		edit, err := prepared.Complete(domain.Receipt{Operation: domain.EditKind, RelativePath: "file.md", Bytes: domain.MaxBytes, Replacements: domain.MaxEdits, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)})
+		edit, err := prepared.Complete(mutation.Receipt{Operation: mutation.EditKind, RelativePath: "file.md", Bytes: mutation.MaxBytes, Replacements: mutation.MaxEdits, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, state := range []*domain.State{prepared, write, edit, failed, unknown} {
+		for _, state := range []*mutation.State{prepared, write, edit, failed, unknown} {
 			raw, err := encode(state)
 			if err != nil {
 				t.Fatal(err)
@@ -657,7 +657,7 @@ func TestOwnerV2BoundedClassifiedFailuresOnly(t *testing.T) {
 	sources := []string{"native-workspace", "operation-store", "computer-approval", "task-admission", "task-grant", "owner-restriction", "role", "computer-policy", "native-host", "authority-store"}
 	for _, code := range codes {
 		for _, source := range sources {
-			f := domain.Failure{Code: code, Source: source}
+			f := mutation.Failure{Code: code, Source: source}
 			next, err := s.Refuse(f)
 			if err != nil {
 				t.Fatal(err)
@@ -667,13 +667,13 @@ func TestOwnerV2BoundedClassifiedFailuresOnly(t *testing.T) {
 				t.Fatal("classified owner failure refused", err)
 			}
 			got, err := decode(raw)
-			if err != nil || got.Phase() != domain.Failed || *got.Failure() != f {
+			if err != nil || got.Phase() != mutation.Failed || *got.Failure() != f {
 				t.Fatal("classified failure converted", err)
 			}
 		}
 	}
 	for _, source := range []string{"native-workspace", "operation-store"} {
-		next, err := s.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: source})
+		next, err := s.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: source})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -682,11 +682,11 @@ func TestOwnerV2BoundedClassifiedFailuresOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := decode(raw)
-		if err != nil || got.Phase() != domain.OutcomeUnknown || *got.Failure() != *next.Failure() {
+		if err != nil || got.Phase() != mutation.OutcomeUnknown || *got.Failure() != *next.Failure() {
 			t.Fatal("unknown failure converted", err)
 		}
 	}
-	for _, f := range []domain.Failure{
+	for _, f := range []mutation.Failure{
 		{Code: "private diagnostic", Source: "authority-store"},
 		{Code: "AUTHORITY_EXPIRED", Source: "/private/raw/path"},
 		{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "authority-store"},
@@ -705,7 +705,7 @@ func TestOwnerV2UnicodeAndUTF16Bounds(t *testing.T) {
 	b.Identity.ProfileID = strings.Repeat("x", 160)
 	b.Identity.ComputerID = "😀\\u2029"
 	b.WorkspaceID = "<>&😀\u2028\\u2029"
-	next, err := domain.NewPrepared(b)
+	next, err := mutation.NewPrepared(b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -819,7 +819,7 @@ func TestOwnerV2RejectsNoncanonicalMixedMissingAndOversizedRecords(t *testing.T)
 
 func TestOwnerV2RejectsImpossibleOutcomesAndRawDiagnostics(t *testing.T) {
 	_, _, s := ownerFixture(t)
-	failed, err := s.Refuse(domain.Failure{Code: "AUTHORITY_EXPIRED", Source: "authority-store"})
+	failed, err := s.Refuse(mutation.Failure{Code: "AUTHORITY_EXPIRED", Source: "authority-store"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -893,9 +893,9 @@ func TestV1RejectsEveryOwnerV2FieldAndEnvelope(t *testing.T) {
 
 func TestOwnerTargetRequiredInEveryJournalPhase(t *testing.T) {
 	_, _, prepared := ownerFixture(t)
-	failed, _ := prepared.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"})
-	unknown, _ := prepared.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
-	for _, record := range []*domain.State{prepared, failed, unknown, completed(t, prepared)} {
+	failed, _ := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"})
+	unknown, _ := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
+	for _, record := range []*mutation.State{prepared, failed, unknown, completed(t, prepared)} {
 		raw, err := encode(record)
 		if err != nil {
 			t.Fatal(err)
@@ -913,7 +913,7 @@ func TestOwnerTargetRequiredInEveryJournalPhase(t *testing.T) {
 	// A different target still collides with the original operation key.
 	b := prepared.Binding()
 	b.RelativePath = "other.md"
-	next, err := domain.NewPrepared(b)
+	next, err := mutation.NewPrepared(b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -925,7 +925,7 @@ func TestOwnerTargetRequiredInEveryJournalPhase(t *testing.T) {
 }
 
 func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *testing.T) {
-	for _, phase := range []domain.Phase{domain.Prepared, domain.Completed, domain.Failed, domain.OutcomeUnknown} {
+	for _, phase := range []mutation.Phase{mutation.Prepared, mutation.Completed, mutation.Failed, mutation.OutcomeUnknown} {
 		t.Run(string(phase), func(t *testing.T) {
 			r, m, s := ownerFixture(t)
 			ctx := context.Background()
@@ -933,12 +933,12 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 			stored := s
 			var err error
 			switch phase {
-			case domain.Completed:
+			case mutation.Completed:
 				stored = completed(t, s)
-			case domain.Failed:
-				stored, err = s.Refuse(domain.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
-			case domain.OutcomeUnknown:
-				stored, err = s.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
+			case mutation.Failed:
+				stored, err = s.Refuse(mutation.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store"})
+			case mutation.OutcomeUnknown:
+				stored, err = s.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -952,16 +952,16 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 			}
 			before := bytes.Clone(m.files[key])
 			creates, replaces := m.creates, m.replaces
-			for name, change := range map[string]func(*domain.Binding){
-				"generation":      func(b *domain.Binding) { b.ComputerGeneration++ },
-				"zero-generation": func(b *domain.Binding) { b.ComputerGeneration = 0 },
-				"workspace":       func(b *domain.Binding) { b.WorkspaceID = "other" },
-				"digest":          func(b *domain.Binding) { b.RequestDigest = strings.Repeat("c", 64) },
+			for name, change := range map[string]func(*mutation.Binding){
+				"generation":      func(b *mutation.Binding) { b.ComputerGeneration++ },
+				"zero-generation": func(b *mutation.Binding) { b.ComputerGeneration = 0 },
+				"workspace":       func(b *mutation.Binding) { b.WorkspaceID = "other" },
+				"digest":          func(b *mutation.Binding) { b.RequestDigest = strings.Repeat("c", 64) },
 			} {
 				t.Run(name, func(t *testing.T) {
 					b := s.Binding()
 					change(&b)
-					next, err := domain.NewPrepared(b)
+					next, err := mutation.NewPrepared(b)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -1001,7 +1001,7 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 func TestOwnerRepositoryConcurrentGenerationsHaveOneFreshPermit(t *testing.T) {
 	r, m, s := ownerFixture(t)
 	type result struct {
-		binding   domain.Binding
+		binding   mutation.Binding
 		admission repo.MutationAdmission
 		err       error
 	}
@@ -1010,7 +1010,7 @@ func TestOwnerRepositoryConcurrentGenerationsHaveOneFreshPermit(t *testing.T) {
 	for n := range 24 {
 		b := s.Binding()
 		b.ComputerGeneration = uint64(n)
-		next, err := domain.NewPrepared(b)
+		next, err := mutation.NewPrepared(b)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1061,14 +1061,14 @@ func TestOwnerRepositoryTaskAndOwnerKeysStaySeparateAndCrossingFails(t *testing.
 		t.Fatal("owner and task records shared a key")
 	}
 	ownerBytes, taskBytes := bytes.Clone(m.files[ownerKey]), bytes.Clone(m.files[taskKey])
-	for _, s := range []*domain.State{owner, task} {
+	for _, s := range []*mutation.State{owner, task} {
 		a, err := r.Admit(ctx, s)
 		if err != nil || a.Status != repo.MutationExisting || a.Record.Binding() != s.Binding() {
 			t.Fatal("scopes interfered", err)
 		}
 	}
 	m.files[ownerKey], m.files[taskKey] = taskBytes, ownerBytes
-	for _, s := range []*domain.State{owner, task} {
+	for _, s := range []*mutation.State{owner, task} {
 		got, err := r.Load(ctx, s.Binding().Identity)
 		if got != nil {
 			t.Fatal("crossed identity returned")
@@ -1084,15 +1084,15 @@ func TestOwnerRepositoryTaskAndOwnerKeysStaySeparateAndCrossingFails(t *testing.
 
 func TestOwnerRepositoryRejectsMixedKeysAndCorruptionWithoutEffects(t *testing.T) {
 	r, m, s := ownerFixture(t)
-	for _, change := range []func(*domain.Identity){
-		func(i *domain.Identity) { i.Scope = "" },
-		func(i *domain.Identity) { i.Scope = "task" },
-		func(i *domain.Identity) { i.ProfileID = "" },
-		func(i *domain.Identity) { i.ComputerID = "" },
-		func(i *domain.Identity) { i.SessionID = "session" },
-		func(i *domain.Identity) { i.TaskID = "task" },
-		func(i *domain.Identity) { i.TaskEpoch = 1 },
-		func(i *domain.Identity) { i.ParticipantID = "participant" },
+	for _, change := range []func(*mutation.Identity){
+		func(i *mutation.Identity) { i.Scope = "" },
+		func(i *mutation.Identity) { i.Scope = "task" },
+		func(i *mutation.Identity) { i.ProfileID = "" },
+		func(i *mutation.Identity) { i.ComputerID = "" },
+		func(i *mutation.Identity) { i.SessionID = "session" },
+		func(i *mutation.Identity) { i.TaskID = "task" },
+		func(i *mutation.Identity) { i.TaskEpoch = 1 },
+		func(i *mutation.Identity) { i.ParticipantID = "participant" },
 	} {
 		id := s.Binding().Identity
 		change(&id)

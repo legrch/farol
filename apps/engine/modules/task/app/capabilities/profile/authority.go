@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -17,7 +17,7 @@ type authority struct {
 	taskID, operation string
 }
 
-var _ peerport.Authority = authority{}
+var _ peer.Authority = authority{}
 
 // asking is the authority of one turn under a grant, for an operation or for a
 // read.

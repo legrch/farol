@@ -21,21 +21,21 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	rootcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
-	taskcapability "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	taskport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -49,7 +49,7 @@ import (
 )
 
 // connectorParts are the parts of one slot as composition makes them.
-type connectorParts = rootcap.Parts[map[string]envelope.Method]
+type connectorParts = root.Parts[map[string]envelope.Method]
 
 // computerConnector is these composition tests' view of the module connector
 // beside its root.
@@ -58,15 +58,15 @@ type computerConnector struct {
 	root *ComputerIngress
 }
 
-func composeConnector(ctx context.Context, composed *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
+func composeConnector(ctx context.Context, composed *ComputerIngress, journal repo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
 	return composeTimedConnector(ctx, composed, journal, clock, systemclock.System{}, start, originalStop, restriction)
 }
 
 // composeTimedConnector is composeConnector over the timers of the session's
 // renewal that the test chooses.
-func composeTimedConnector(ctx context.Context, composed *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, timers computerclient.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
+func composeTimedConnector(ctx context.Context, composed *ComputerIngress, journal repo.ConnectorJournal, clock port.Clock, timers client.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
 	opened, err := container.ComputerConnector(ctx, composed.shared(), composed.root, composed.typed, composed.lateEdits, composed.lateCommands, composed.lateShell,
-		func(taskcapability.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, journal, clock, timers, start, originalStop, holding.Restriction(restriction))
+		func(taskport.HandoffSlot) *handoff.Service { return nil }, BuildID, journal, clock, timers, start, originalStop, holding.Restriction(restriction))
 	if err != nil {
 		return nil, err
 	}
@@ -82,9 +82,9 @@ func (s *computerConnector) hold(ctx context.Context) (func(), error) {
 // owner and the checks do, in the wire's values these tests are written in.
 func (s *computerConnector) Open(ctx context.Context, operation string, in wire.ComputerConnectorOpen) (*wire.ComputerConnectorOpened, error) {
 	if envelope.ValidateValue("ComputerConnectorOpen", in) != nil {
-		return nil, workspacedomain.Unavailable()
+		return nil, workspace.Unavailable()
 	}
-	command := connectordomain.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
+	command := connector.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
 		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, LifecycleRoot: in.LifecycleRoot}
 	if in.RecoveryFrom != nil {
 		from := mapping.BindingFromWire(*in.RecoveryFrom)
@@ -94,25 +94,25 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if err != nil {
 		return nil, err
 	}
-	opened := connectorinfra.OpenedToWire(out)
+	opened := connectorclient.OpenedToWire(out)
 	return &opened, nil
 }
 
 func (s *computerConnector) Close(ctx context.Context, operation string, in wire.ComputerConnectorClose) (*wire.ComputerConnectorClosed, error) {
 	if envelope.ValidateValue("ComputerConnectorClose", in) != nil {
-		return nil, workspacedomain.Unavailable()
+		return nil, workspace.Unavailable()
 	}
 	parent, id := "", s.Edits().Identity()
 	if in.OriginalStopParent != nil {
 		parent = *in.OriginalStopParent
 	}
 	closed := &wire.ComputerConnectorClosed{Binding: in.Binding, Closed: true}
-	receipt := connectordomain.CloseReceipt{Binding: mapping.BindingFromWire(in.Binding)}
+	receipt := connector.CloseReceipt{Binding: mapping.BindingFromWire(in.Binding)}
 	acknowledge := func(recovery string) (string, error) {
 		receipt.Recovery, closed.Recovery = recovery, &recovery
-		return connectorinfra.Digest{}.CloseDigest(receipt)
+		return connectorclient.Digest{}.CloseDigest(receipt)
 	}
-	_, err := s.Service.Close(ctx, connectordomain.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
+	_, err := s.Service.Close(ctx, connector.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
 		OwnerID: id.OwnerID, ComputerID: id.ComputerID}, acknowledge)
 	if err != nil {
@@ -125,7 +125,7 @@ func (s *computerConnector) VerifyOriginalClose(ctx context.Context, parentID, o
 	return s.Service.VerifyOriginalClose(ctx, parentID, operationID, receiptDigest, backendGeneration, runtimeID)
 }
 
-func (s *computerConnector) CurrentStopBinding(ctx context.Context) (capability.StopConnectorBinding, error) {
+func (s *computerConnector) CurrentStopBinding(ctx context.Context) (computercapabilityport.StopConnectorBinding, error) {
 	return s.Service.CurrentStopBinding(ctx)
 }
 
@@ -185,7 +185,7 @@ func publishedMethods() socket.Published {
 // computer.member.join, leave and observe stand on no list.
 func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 	want := publishedMethods()
-	got, err := socket.Publish(connectorrpc.Published(), auditrpc.Published(), handoffrpc.Published())
+	got, err := socket.Publish(connectorrpc.Published(), audit.Published(), handoffrpc.Published())
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("published methods = %v, %v", got, err)
 	}
@@ -219,7 +219,7 @@ func (s *computerConnector) mutations() *SettingsMutationIngress {
 }
 
 // connectorEndpoint is the listener a connector serves, as these tests hold it.
-type connectorEndpoint = computerclient.ConnectorTransport
+type connectorEndpoint = client.ConnectorTransport
 
 // Aggregate source fixture: real connector/execution/workspace policy, injected
 // journal publication, endpoint and filesystem. No native/socket/MCP acceptance.
@@ -231,37 +231,37 @@ type connectorJournalFixture struct {
 	// readbackErr is a failure after Admit already committed the participant.
 	preAdmitErr, readbackErr error
 	// onPublish observes the exact launch the connector publishes.
-	onPublish func(computerrepo.ConnectorLaunch)
+	onPublish func(repo.ConnectorLaunch)
 }
 
-func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
+func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
 	j.publications++
 	if j.onPublish != nil {
 		j.onPublish(in)
 	}
 	if j.preAdmitErr != nil {
-		return computerrepo.ConnectorPublication{}, j.preAdmitErr
+		return repo.ConnectorPublication{}, j.preAdmitErr
 	}
 	p, err := j.Admit(ctx, j.revision, in.Admission, in.Participant)
 	if err != nil {
-		return computerrepo.ConnectorPublication{}, err
+		return repo.ConnectorPublication{}, err
 	}
 	if j.readbackErr != nil {
-		return computerrepo.ConnectorPublication{}, j.readbackErr
+		return repo.ConnectorPublication{}, j.readbackErr
 	}
 	if j.lost {
-		return computerrepo.ConnectorPublication{}, errors.New("lost publication response")
+		return repo.ConnectorPublication{}, errors.New("lost publication response")
 	}
-	return computerrepo.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
+	return repo.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
 }
 
-func (j *connectorJournalFixture) ResumeConnector(ctx context.Context, in computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
-	var out computerrepo.ConnectorPublication
+func (j *connectorJournalFixture) ResumeConnector(ctx context.Context, in repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
+	var out repo.ConnectorPublication
 	err := j.WithSnapshot(ctx, in.Participant.ParticipantID, func(v port.AccessSnapshot) error {
 		if v.Participant == nil || v.Approval == nil {
 			return errors.New("fixture participant not live")
 		}
-		out = computerrepo.ConnectorPublication{Revision: j.revision, Participant: v.Participant.Clone(), Approval: v.Approval.Clone()}
+		out = repo.ConnectorPublication{Revision: j.revision, Participant: v.Participant.Clone(), Approval: v.Approval.Clone()}
 		return nil
 	})
 	return out, err
@@ -495,7 +495,7 @@ func (e *connectorEndpointFixture) current(t *testing.T) *wire.ComputerConnector
 }
 
 // opened is the kept wire Open result in its domain form.
-func (e *connectorEndpointFixture) opened(t *testing.T) connectordomain.Opened {
+func (e *connectorEndpointFixture) opened(t *testing.T) connector.Opened {
 	t.Helper()
 	return mapping.OpenedFromWire(*e.current(t))
 }
@@ -627,7 +627,7 @@ func TestComputerConnectorPublishesExactLaunchBeforeHostReply(t *testing.T) {
 	}
 }
 
-func (e *connectorEndpointFixture) Endpoint() connectordomain.Endpoint {
+func (e *connectorEndpointFixture) Endpoint() connector.Endpoint {
 	return mapping.EndpointFromWire(e.value)
 }
 
@@ -663,12 +663,12 @@ func newClockedConnectorFixture(t *testing.T, clocked func(port.Clock) port.Cloc
 }
 
 // newTimedConnectorFixture is newConnectorFixture whose renewal runs on timers.
-func newTimedConnectorFixture(t *testing.T, timers computerclient.Timers) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
+func newTimedConnectorFixture(t *testing.T, timers client.Timers) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
 	return composeConnectorFixture(t, func(clock port.Clock) port.Clock { return clock }, timers)
 }
 
-func composeConnectorFixture(t *testing.T, clocked func(port.Clock) port.Clock, timers computerclient.Timers) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
+func composeConnectorFixture(t *testing.T, clocked func(port.Clock) port.Clock, timers client.Timers) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
 	composed, store, native, request := settingsFixture(t)
 	store.PutApproval(store.approval)
@@ -1008,7 +1008,7 @@ func connectorGateResultOf(t *testing.T, name string, done <-chan connectorGateR
 // as status "unknown", code "owner_outcome_unknown".
 func connectorGateRequireUnavailable(t *testing.T, name string, r connectorGateResult) {
 	t.Helper()
-	var failure *workspacedomain.Failure
+	var failure *workspace.Failure
 	if r.out != nil || !errors.As(r.err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || failure.Source != "authority-store" || failure.Retry != "never" {
 		t.Fatalf("%s: outcome %+v err %v, want the store-unavailable failure and no outcome", name, r.out, r.err)
 	}
@@ -1255,12 +1255,12 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		t.Fatal(err)
 	}
 	var selections atomic.Int32
-	s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 		selections.Add(1)
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
-	var launched computerrepo.ConnectorLaunch
-	access.onPublish = func(launch computerrepo.ConnectorLaunch) { launched = launch }
+	var launched repo.ConnectorLaunch
+	access.onPublish = func(launch repo.ConnectorLaunch) { launched = launch }
 	id := func(n int) string { return fmt.Sprintf("%032x", n) }
 	digest := strings.Repeat("d", 64)
 	type probeCall struct {
@@ -1408,19 +1408,19 @@ type serialMutationJournal struct {
 	*chatMutationJournal
 }
 
-func (j *serialMutationJournal) Admit(ctx context.Context, input *mutationstate.State) (computerrepo.MutationAdmission, error) {
+func (j *serialMutationJournal) Admit(ctx context.Context, input *mutation.State) (repo.MutationAdmission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.chatMutationJournal.Admit(ctx, input)
 }
 
-func (j *serialMutationJournal) Save(ctx context.Context, input *mutationstate.State) error {
+func (j *serialMutationJournal) Save(ctx context.Context, input *mutation.State) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.chatMutationJournal.Save(ctx, input)
 }
 
-func (j *serialMutationJournal) Load(ctx context.Context, key mutationstate.Identity) (*mutationstate.State, error) {
+func (j *serialMutationJournal) Load(ctx context.Context, key mutation.Identity) (*mutation.State, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.chatMutationJournal.Load(ctx, key)
@@ -1431,7 +1431,7 @@ type serialMutationNative struct {
 	*chatMutationNative
 }
 
-func (n *serialMutationNative) Mutate(ctx context.Context, input computerclient.MutationRequest) (*computerclient.MutationReceipt, error) {
+func (n *serialMutationNative) Mutate(ctx context.Context, input client.MutationRequest) (*client.MutationReceipt, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.chatMutationNative.Mutate(ctx, input)
@@ -1489,7 +1489,7 @@ func connectorGateBlocked(n int) bool {
 }
 
 func connectorGateClass(r connectorGateResult) string {
-	var failure *workspacedomain.Failure
+	var failure *workspace.Failure
 	switch {
 	case r.out == nil && errors.As(r.err, &failure):
 		return "failure " + failure.Code
@@ -1599,7 +1599,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	host := []string{
@@ -1998,7 +1998,7 @@ func TestComputerConnectorRouteRefusalsKeepTheirCodes(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	got := routeRefusals("host", s.Methods())
@@ -2054,12 +2054,12 @@ func TestConnectorVerificationWithoutFoldersUnderFullCommands(t *testing.T) {
 				t.Fatal(err)
 			}
 			if shell {
-				s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+				s.root.processes = func(context.Context, computercapabilityport.Execution, connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 					t.Fatal("discovery requested a shell")
 					return nil, nil, errors.New("unexpected shell")
 				}
 			}
-			access.onPublish = func(launch computerrepo.ConnectorLaunch) {
+			access.onPublish = func(launch repo.ConnectorLaunch) {
 				// Full commands need no restricted shell.
 				if !launch.Admission.Policy.WithoutFolders() || launch.Admission.Policy.NoAccess() {
 					t.Fatal("wrong participant policy")

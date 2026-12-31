@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
 func TestAResultIsReadOfItsTurn(t *testing.T) {
 	passes(t, func(s *Service, ctx context.Context) (*ReadResult, error) {
 		return s.Read(ctx, ReadQuery{Handle: "handle"})
-	}, []any{"read", "handle"}, &ReadResult{Binding: binding, Result: domainconversation.Result{ResultID: "result"}})
+	}, []any{"read", "handle"}, &ReadResult{Binding: binding, Result: conversation.Result{ResultID: "result"}})
 }

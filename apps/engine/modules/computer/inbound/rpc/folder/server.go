@@ -11,9 +11,9 @@ import (
 	"connectrpc.com/connect/v2"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -30,19 +30,19 @@ type Approved interface {
 
 // Commands is the folder owner as the desktop reaches it.
 type Commands interface {
-	List(context.Context, service.ListQuery) (*service.ListResult, error)
-	Search(context.Context, service.SearchQuery) (*service.SearchResult, error)
-	Prepare(context.Context, service.PrepareCommand) (*service.PrepareResult, error)
-	Preview(context.Context, service.PreviewCommand) (*service.PreviewResult, error)
-	Cancel(context.Context, service.CancelCommand) (*service.CancelResult, error)
-	Apply(context.Context, service.ApplyCommand) (*service.ApplyResult, error)
-	Observe(context.Context, service.ObserveQuery) (*service.ObserveResult, error)
-	Acknowledge(context.Context, service.AcknowledgeCommand) (*service.AcknowledgeResult, error)
+	List(context.Context, foldersvc.ListQuery) (*foldersvc.ListResult, error)
+	Search(context.Context, foldersvc.SearchQuery) (*foldersvc.SearchResult, error)
+	Prepare(context.Context, foldersvc.PrepareCommand) (*foldersvc.PrepareResult, error)
+	Preview(context.Context, foldersvc.PreviewCommand) (*foldersvc.PreviewResult, error)
+	Cancel(context.Context, foldersvc.CancelCommand) (*foldersvc.CancelResult, error)
+	Apply(context.Context, foldersvc.ApplyCommand) (*foldersvc.ApplyResult, error)
+	Observe(context.Context, foldersvc.ObserveQuery) (*foldersvc.ObserveResult, error)
+	Acknowledge(context.Context, foldersvc.AcknowledgeCommand) (*foldersvc.AcknowledgeResult, error)
 }
 
 var (
 	_ Approved = (*foldercap.Capability)(nil)
-	_ Commands = (*service.Service)(nil)
+	_ Commands = (*foldersvc.Service)(nil)
 )
 
 // Admissions is what a command asks of the composition around the folder owner.
@@ -51,7 +51,7 @@ type Admissions struct {
 	// Facts is what the desktop pushed of itself and what holds the connector's
 	// slot. No request says any of it. An edit under way is not in it, for every
 	// edit is made by the owner of the folders, who sees it.
-	Facts func() rules.Facts
+	Facts func() folder.Facts
 	// Enter enters one edit beside the desktop's tasks; false where nothing is
 	// admitted or a drain holds edits off.
 	Enter func(operation string) (leave func(), entered bool)

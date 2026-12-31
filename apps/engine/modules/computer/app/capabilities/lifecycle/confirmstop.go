@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // ConfirmStop is the final proof, after the tunnel parent has stopped: it revokes
@@ -12,18 +12,18 @@ import (
 // revision, or a newer Stop or preparation during the proof, leaves it
 // unconfirmed.
 func (s *Capability) ConfirmStop(ctx context.Context, seen connector.StartRevision) error {
-	var confirming domain.Confirmed
-	err := error(domain.ErrStop)
+	var confirming lifecycle.Confirmed
+	err := error(lifecycle.ErrStop)
 	if seen.Lifetime == s.id {
-		s.with(func(state *domain.State) { confirming, err = state.Confirming(seen.Stop) })
+		s.with(func(state *lifecycle.State) { confirming, err = state.Confirming(seen.Stop) })
 	}
 	if err != nil {
 		return err
 	}
 	current := func() (changed error) {
-		s.with(func(state *domain.State) {
+		s.with(func(state *lifecycle.State) {
 			if state.Observed() != confirming {
-				changed = domain.ErrStop
+				changed = lifecycle.ErrStop
 			}
 		})
 		return changed
@@ -31,7 +31,7 @@ func (s *Capability) ConfirmStop(ctx context.Context, seen connector.StartRevisi
 	if err := s.proven(ctx, 0, current); err != nil {
 		return err
 	}
-	s.with(func(state *domain.State) { err = state.Confirm(confirming) })
+	s.with(func(state *lifecycle.State) { err = state.Confirm(confirming) })
 	if err != nil {
 		return err
 	}

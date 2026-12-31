@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
@@ -129,7 +129,7 @@ func object(t *testing.T, raw []byte) *document.Object {
 type desktop struct {
 	t       *testing.T
 	script  script
-	service *service.Capability
+	service *resume.Capability
 
 	mu     sync.Mutex
 	held   *document.Object
@@ -159,7 +159,7 @@ func compose(t *testing.T, held *document.Object, scripted script) *desktop {
 }
 
 func (d *desktop) begin() {
-	d.service = service.New(service.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Desktop: d, Changed: d.Changed,
+	d.service = resume.New(resume.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Desktop: d, Changed: d.Changed,
 		Authority: hold{d, "authority"}, Slot: hold{d, "slot"}, Timers: d, BuildID: build,
 		Now: func() time.Time { now, _ := time.Parse(time.RFC3339Nano, at); return now }})
 }

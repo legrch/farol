@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -15,7 +15,7 @@ import (
 type bound struct {
 	scope task.CurrentBinding
 	grant *capability.HandoffGrant
-	c     clientport.ProfileClient
+	c     client.ProfileClient
 }
 
 func (b *bound) matches(in capability.HandoffScope) bool {
@@ -95,7 +95,7 @@ func (b *bound) open(ctx context.Context, c *Capability, effects bool) error {
 	return nil
 }
 
-func (c *Capability) release(ctx context.Context, attached clientport.ProfileClient) error {
+func (c *Capability) release(ctx context.Context, attached client.ProfileClient) error {
 	if attached == nil {
 		return nil
 	}
@@ -131,7 +131,7 @@ func (c *Capability) release(ctx context.Context, attached clientport.ProfileCli
 
 // Only inert clients can be unregistered. Close them under the gate so the
 // lifetime cannot finish before their cleanup, even on a failed Open.
-func (c *Capability) closeUnregistered(ctx context.Context, attached clientport.ProfileClient) {
+func (c *Capability) closeUnregistered(ctx context.Context, attached client.ProfileClient) {
 	if attached == nil || c.clients[attached].purpose != "" {
 		return
 	}

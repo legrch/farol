@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Retained holds a result its caller has proven, with or without its output, to
@@ -17,7 +17,7 @@ import (
 // workspace/root/physical identity/cwd stay fixed. Current
 // session/task/epoch/participant/turn and host/build/generations may differ
 // only under the existing current READ owner's coherent authority.
-func (c *Capability) Retained(result processdomain.Completion, state processdomain.State, current capability.ProcessReader, workspace client.ObservationWorkspace) (capability.RetainedProcess, error) {
+func (c *Capability) Retained(result process.Completion, state process.State, current capability.ProcessReader, workspace client.ObservationWorkspace) (capability.RetainedProcess, error) {
 	result = result.Clone()
 	guard, err := newGuard(result.Scope, result.Intent.Seal.Full, current, workspace, c.d.Clock())
 	if err != nil {
@@ -30,8 +30,8 @@ func (c *Capability) Retained(result processdomain.Completion, state processdoma
 // no live command or child and cannot probe an old process, execute, admit,
 // renew, settle, publish, acknowledge, cancel or retry anything.
 type retained struct {
-	result    processdomain.Completion
-	state     processdomain.State
+	result    process.Completion
+	state     process.State
 	current   observationGuard
 	workspace client.ObservationWorkspace
 }
@@ -40,7 +40,7 @@ type retained struct {
 // result held whole, after current READ preflight, fresh physical observation
 // outside owner gates, and current-authority recheck before disclosure. It never
 // consults native state.
-func (o *retained) Read(ctx context.Context, handle string, asked processdomain.Window) (*processdomain.Reading, error) {
+func (o *retained) Read(ctx context.Context, handle string, asked process.Window) (*process.Reading, error) {
 	if ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -54,8 +54,8 @@ func (o *retained) Read(ctx context.Context, handle string, asked processdomain.
 
 // Select refuses a request that names no part of this result, and answers the
 // window in the positions of its bytes.
-func (o *retained) Select(handle string, asked processdomain.Window) (processdomain.Window, error) {
-	var none processdomain.Window
+func (o *retained) Select(handle string, asked process.Window) (process.Window, error) {
+	var none process.Window
 	observed := o.result.Observation
 	if handle == "" || handle != observed.Handle {
 		return none, fail("PROCESS_HANDLE_MISMATCH", false)
@@ -72,8 +72,8 @@ func (o *retained) Select(handle string, asked processdomain.Window) (processdom
 
 // Answer discloses one selected window of each stream under the current
 // authority.
-func (o *retained) Answer(ctx context.Context, window processdomain.Window, stdout, stderr []byte) (*processdomain.Reading, error) {
-	var response *processdomain.Reading
+func (o *retained) Answer(ctx context.Context, window process.Window, stdout, stderr []byte) (*process.Reading, error) {
+	var response *process.Reading
 	err := withObservedWorkspace(ctx, o.workspace, o.result.Intent.Seal, o.withAuthority, func() error {
 		out := o.result.Observation
 		out.Stdout, out.Stderr = stdout, stderr
@@ -83,7 +83,7 @@ func (o *retained) Answer(ctx context.Context, window processdomain.Window, stdo
 			code := *out.ExitCode
 			out.ExitCode = &code
 		}
-		response = &processdomain.Reading{State: o.state, Observation: out}
+		response = &process.Reading{State: o.state, Observation: out}
 		return nil
 	})
 	if err != nil {

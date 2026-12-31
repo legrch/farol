@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // ApplyCommand is one command of the computer's owner as the desktop asks it, with
@@ -29,8 +29,8 @@ type ApplyResult struct {
 	Verified    *connector.AuthorityVerified
 	// Found is what a check of a Codex proved, once that is saved, and Failed why it
 	// proved nothing, whatever became of the record of that.
-	Found  *domain.Checked
-	Failed domain.CodexCode
+	Found  *settings.Checked
+	Failed settings.CodexCode
 }
 
 // Apply reads one command of the owner and makes its change under Change.

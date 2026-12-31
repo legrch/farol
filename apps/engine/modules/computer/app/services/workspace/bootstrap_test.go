@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -503,8 +503,8 @@ func TestBootstrapMapsEveryInstructionVariantAndCompleteness(t *testing.T) {
 		}
 	}
 	request.RelativeDirectory = "../outside"
-	var failure *workspacedomain.Failure
-	if out, err := c.Bootstrap(context.Background(), request); out != nil || !errors.As(workspacedomain.Disclosed(err), &failure) || failure.Code != "COMPUTER_PATH_INVALID" {
+	var failure *workspace.Failure
+	if out, err := c.Bootstrap(context.Background(), request); out != nil || !errors.As(workspace.Disclosed(err), &failure) || failure.Code != "COMPUTER_PATH_INVALID" {
 		t.Fatal(out, err)
 	}
 }

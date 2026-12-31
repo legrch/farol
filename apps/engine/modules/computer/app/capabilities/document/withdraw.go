@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -52,7 +52,7 @@ func (w withdrawn) Publish(ctx context.Context, saved *document.Object, measured
 		return false, err
 	}
 	facts := documentFacts(saved, now, measured)
-	published, err := d.dependencies.Root.Publish(ctx, operation, func(ctx context.Context) (*rules.Prepared, error) {
+	published, err := d.dependencies.Root.Publish(ctx, operation, func(ctx context.Context) (*publication.Prepared, error) {
 		return d.prepare(ctx, w, derived.Approval, facts, strconv.FormatUint(saved.Count("revision"), 10))
 	})
 	if err != nil {
@@ -71,7 +71,7 @@ func (w withdrawn) Publish(ctx context.Context, saved *document.Object, measured
 
 // prepare refuses the approval of another owner or Computer before the owner of
 // the tasks is asked for it.
-func (d *Capability) prepare(ctx context.Context, w withdrawn, approval authority.Approval, facts *peer.DocumentFacts, revision string) (*rules.Prepared, error) {
+func (d *Capability) prepare(ctx context.Context, w withdrawn, approval authority.Approval, facts *peer.DocumentFacts, revision string) (*publication.Prepared, error) {
 	identity := d.dependencies.Root.Identity()
 	if approval.OwnerID != identity.OwnerID || approval.ComputerID != identity.ComputerID {
 		return nil, errApprovalInvalid
@@ -80,5 +80,5 @@ func (d *Capability) prepare(ctx context.Context, w withdrawn, approval authorit
 	if err != nil {
 		return nil, err
 	}
-	return &rules.Prepared{Approval: approval, Task: carried, Fence: w.fence, ExpectedRevision: w.revision, SettingsRevision: revision, Renewable: true}, nil
+	return &publication.Prepared{Approval: approval, Task: carried, Fence: w.fence, ExpectedRevision: w.revision, SettingsRevision: revision, Renewable: true}, nil
 }

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -144,7 +144,7 @@ func TestInvalidClosedChangeCannotTouchJournalOrAnotherRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The queue admits this step: only its answer names another turn.
-	if _, err := applyOn(s, context.Background(), h, delta(binding, 2)); !errors.Is(err, domainlifecycle.Mismatch) {
+	if _, err := applyOn(s, context.Background(), h, delta(binding, 2)); !errors.Is(err, lifecycle.Mismatch) {
 		t.Fatal("crossed route", err)
 	}
 	after, err := s.queue.Snapshot(other.fixed.Identity())

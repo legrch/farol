@@ -21,7 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 // The codes are the desktop app's own words.
@@ -43,7 +43,7 @@ type Dependencies struct {
 	Previews capability.Previews
 	Settings peer.ConversationSettings
 	// Gate guards the record and what is known of it together.
-	Gate    domainowner.Gate
+	Gate    owner.Gate
 	Records repo.SavedConversationStore
 	// Shared is the one-shot operation whose conversation the record may miss.
 	Shared capability.Shared

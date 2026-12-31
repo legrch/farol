@@ -3,10 +3,10 @@ package mutation
 import (
 	"errors"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -48,7 +48,7 @@ func mutationOutcome(err error) (*envelope.Outcome, error) {
 // except an unknown mutation outcome; any other error is returned unchanged.
 func classifiedOutcome(err error) (*envelope.Outcome, error) {
 	var refusedMutation *mutationFailure
-	var refusedWorkspace *workspacedomain.Failure
+	var refusedWorkspace *workspace.Failure
 	var policy *authority.Failure
 	code := ""
 	switch {
@@ -91,7 +91,7 @@ func (f *mutationFailure) Error() string {
 
 // boundary is an engine's error as the adapter hands it on.
 func boundary(err error) error {
-	code, source := state.Disclosed(err)
+	code, source := mutation.Disclosed(err)
 	return &mutationFailure{Code: code, Source: source, Retry: "never"}
 }
 
@@ -111,20 +111,20 @@ func connectorFailure(err error) error {
 	if errors.As(err, &own) && own != nil {
 		return own
 	}
-	var attempt *service.Unsettled
+	var attempt *mutationsvc.Unsettled
 	if errors.As(err, &attempt) {
 		if attempt == nil {
 			return &unsettledError{}
 		}
 		return &unsettledError{Cause: connectorFailure(attempt.Cause)}
 	}
-	var marked *state.Boundary
+	var marked *mutation.Boundary
 	if errors.As(err, &marked) && marked != nil {
 		return boundary(marked.Err)
 	}
 	// One error can carry failures from both contracts.
 	var refusal *mutationFailure
-	var space *workspacedomain.Failure
+	var space *workspace.Failure
 	switch mutated, worked := errors.As(err, &refusal) && refusal != nil, errors.As(err, &space) && space != nil; {
 	case mutated && worked:
 		return errors.Join(refusal, space)
@@ -138,7 +138,7 @@ func connectorFailure(err error) error {
 
 // connectorAnswered is what one call of the operations tells: present is false
 // for an absent result, which stays absent without an error.
-func connectorAnswered(out *state.ConnectorOutcome, present bool, err error) (*state.ConnectorOutcome, error) {
+func connectorAnswered(out *mutation.ConnectorOutcome, present bool, err error) (*mutation.ConnectorOutcome, error) {
 	if err != nil {
 		mapped := connectorFailure(err)
 		// Admission can refuse a call before it enters the mutation engine.

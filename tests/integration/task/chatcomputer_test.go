@@ -19,21 +19,21 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
-	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
-	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -149,7 +149,7 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (br
 
 type chatComputerFixture struct {
 	ingress  *container.ChatIngress
-	service  *chatlifecycle.Capability
+	service  *lifecycle.Capability
 	records  *chatComputerJournal
 	physical *chatComputerPhysical
 }
@@ -169,7 +169,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 		t.Fatal(err)
 	}
 	records := &chatComputerJournal{}
-	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: chatcodec.Codec{}})
+	service, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func chatComputerInput(tools bool) wire.ChatCreate {
 // createTurn admits one turn of input, as chat.conversation.create does, and
 // answers its handle as the desktop sees it.
 func createTurn(ctx context.Context, chat *container.ChatIngress, operation string, input wire.ChatCreate) (*wire.ChatHandle, error) {
-	command := turnsvc.CreateCommand{OperationID: operation, SessionID: input.SessionId, Previous: input.PreviousHandle, Prompt: input.Prompt}
+	command := turn.CreateCommand{OperationID: operation, SessionID: input.SessionId, Previous: input.PreviousHandle, Prompt: input.Prompt}
 	// The members of the wire have the names of the fields of the command.
 	for from, to := range map[any]any{&input.Required: &command.Required, &input.Selection: &command.Selection, &input.Resolution: &command.Resolution} {
 		raw, err := json.Marshal(from)
@@ -223,36 +223,36 @@ func (h heldTurn) Send(ctx context.Context) error {
 }
 
 func (h heldTurn) Observe(ctx context.Context, deadline uint64) error {
-	_, err := h.turns.Service.Observe(ctx, turnsvc.ObserveCommand{Handle: h.id, DeadlineMillis: deadline})
+	_, err := h.turns.Service.Observe(ctx, turn.ObserveCommand{Handle: h.id, DeadlineMillis: deadline})
 	return err
 }
 
 func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
-	out, err := h.turns.Service.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: h.id})
+	out, err := h.turns.Service.ReadEvents(ctx, turn.ReadEventsQuery{Handle: h.id})
 	if err != nil {
 		return nil, err
 	}
 	return out.Frames, nil
 }
 
-func (h heldTurn) Result(ctx context.Context) (*domainconversation.Result, error) {
-	out, err := h.turns.Service.Read(ctx, turnsvc.ReadQuery{Handle: h.id})
+func (h heldTurn) Result(ctx context.Context) (*conversation.Result, error) {
+	out, err := h.turns.Service.Read(ctx, turn.ReadQuery{Handle: h.id})
 	if err != nil {
 		return nil, err
 	}
 	return &out.Result, nil
 }
 
-func (h heldTurn) State(ctx context.Context) (domainconversation.State, error) {
-	out, err := h.turns.Service.State(ctx, turnsvc.StateQuery{Handle: h.id})
+func (h heldTurn) State(ctx context.Context) (conversation.State, error) {
+	out, err := h.turns.Service.State(ctx, turn.StateQuery{Handle: h.id})
 	if err != nil {
-		return domainconversation.State{}, err
+		return conversation.State{}, err
 	}
 	return out.State, nil
 }
 
 func (h heldTurn) Acknowledge(ctx context.Context, resultID string) error {
-	_, err := h.turns.Service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: h.id, ResultID: resultID})
+	_, err := h.turns.Service.Acknowledge(ctx, turn.AcknowledgeCommand{Handle: h.id, ResultID: resultID})
 	return err
 }
 
@@ -329,7 +329,7 @@ func (f *chatComputerFixture) end(h heldTurn) error {
 	return nil
 }
 
-func (f *chatComputerFixture) finish(t *testing.T, h heldTurn) *domainconversation.Result {
+func (f *chatComputerFixture) finish(t *testing.T, h heldTurn) *conversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	if err := f.end(h); err != nil {
@@ -351,7 +351,7 @@ func (f *chatComputerFixture) finish(t *testing.T, h heldTurn) *domainconversati
 // Only native publication/Store persistence is doubled. Derive/Create, the
 // actual repository snapshot, execution lease and workspace service all run.
 type chatComputerStore struct {
-	*accessrepo.Repository
+	*access.Repository
 	approval   authority.Approval
 	clock      *computerClockFixture
 	revision   uint64
@@ -364,8 +364,8 @@ type chatComputerStore struct {
 }
 
 // StopStatus models a fresh store with no outstanding original Stop custody.
-func (s *chatComputerStore) StopStatus(context.Context) (accessrepo.StopState, error) {
-	return accessrepo.StopState{}, nil
+func (s *chatComputerStore) StopStatus(context.Context) (access.StopState, error) {
+	return access.StopState{}, nil
 }
 
 // StopRestricted is the connector Close view of the same fresh Stop custody.
@@ -374,24 +374,24 @@ func (s *chatComputerStore) StopRestricted(ctx context.Context) (bool, error) {
 	return state.Restricted, err
 }
 
-func (s *chatComputerStore) Status(context.Context) (accessrepo.Status, error) {
+func (s *chatComputerStore) Status(context.Context) (access.Status, error) {
 	if hook := s.onStatus; hook != nil {
 		s.onStatus = nil
 		hook()
 	}
 	if s.fault == "status-after" && s.admits > 0 {
-		return accessrepo.Status{}, errors.New("controlled status unavailable")
+		return access.Status{}, errors.New("controlled status unavailable")
 	}
-	return accessrepo.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: true}, nil
+	return access.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: true}, nil
 }
 
 func (*chatComputerStore) UpdateApproval(context.Context, uint64, authority.Approval) error {
 	return errors.New("unexpected publication")
 }
 
-func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(access.Status, *authority.Approval) error) error {
 	a := s.approval.Clone()
-	return inspect(accessrepo.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+	return inspect(access.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
 }
 
 func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
@@ -422,7 +422,7 @@ func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in autho
 	}
 	switch s.fault {
 	case "unknown":
-		return nil, &accessrepo.CommitFailure{Unknown: true}
+		return nil, &access.CommitFailure{Unknown: true}
 	case "nil":
 		return nil, nil
 	case "crossed":
@@ -448,7 +448,7 @@ func (f *chatComputerFixture) unpublished(t *testing.T) (*ComputerIngress, *chat
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	store := &chatComputerStore{Repository: accessrepo.New(), approval: approval, clock: clock, revision: 1}
+	store := &chatComputerStore{Repository: access.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
 	native := &computerWorkspaceFixture{}
 	ingress := withClaims(&ComputerIngress{store: store, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"})
@@ -542,7 +542,7 @@ func TestChatComputerAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
 	if err := shareChat(p.f.chat.ingress, p.ingress); err != nil {
 		t.Fatal(err)
 	}
-	admit := func(operation string, receipt wire.ComputerAuthorityPublication) (*intentdomain.Receipt, error) {
+	admit := func(operation string, receipt wire.ComputerAuthorityPublication) (*intent.Receipt, error) {
 		return p.ingress.Admit(context.Background(), operation, readIntentAdmission{Publication: receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}})
 	}
 	out, err := admit("admit-replaced", *replaced)
@@ -600,7 +600,7 @@ func TestCompositionRefusesAnUninitializedChatIngress(t *testing.T) {
 	if err := shareChat(f.ingress, computer); err != nil {
 		t.Fatal("a refused composition shared its Chat host", err)
 	}
-	if parentpeer.Bound(f.ingress.Peer(), f.ingress.Owner(), empty, envelope.ValidateValue, envelope.ValidID) {
+	if parent.Bound(f.ingress.Peer(), f.ingress.Owner(), empty, envelope.ValidateValue, envelope.ValidID) {
 		t.Fatal("empty Chat ingress named the profile identity")
 	}
 }
@@ -616,7 +616,7 @@ func TestCompositionRefusesAForeignChatHost(t *testing.T) {
 		computer, _, _, _ := f.computer(t)
 		peer, owner := computer.peer, computer.ownerID
 		edit(computer)
-		if err := shareChat(f.ingress, computer); !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
+		if err := shareChat(f.ingress, computer); !reflect.DeepEqual(err, workspace.Unavailable()) {
 			t.Fatal(name, err)
 		}
 		computer.peer, computer.ownerID = peer, owner
@@ -626,7 +626,7 @@ func TestCompositionRefusesAForeignChatHost(t *testing.T) {
 	}
 	computer, _, _, _ := f.computer(t)
 	for name, err := range map[string]error{"chat": shareChat(nil, computer), "computer": shareChat(f.ingress, &ComputerIngress{})} {
-		if !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
+		if !reflect.DeepEqual(err, workspace.Unavailable()) {
 			t.Error(name, err)
 		}
 	}

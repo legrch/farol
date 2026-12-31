@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -70,7 +70,7 @@ func (c *sendGuard) Authorize(ctx context.Context, current capability.SendCurren
 	}
 	b := c.original
 	scope := conversation.AccountScope(b)
-	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval domainaccount.Approval) error {
+	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval account.Approval) error {
 		if approval.PrincipalKey != c.selected {
 			return errSelectionCrossed
 		}

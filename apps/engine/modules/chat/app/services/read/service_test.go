@@ -11,12 +11,12 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	ledger "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
-	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
@@ -25,7 +25,7 @@ var (
 	ctx     = context.Background()
 	receipt = peer.ReadReceipt{TaskID: id, OperationID: "admission"}
 	capture = selection.Capture{Selection: selection.Selection{ModelID: "model"}}
-	running = rules.Turn{HandleID: "handle", Binding: domainturn.TurnBinding{TurnID: "turn"}}
+	running = read.Turn{HandleID: "handle", Binding: turn.TurnBinding{TurnID: "turn"}}
 	until   = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	errLost = errors.New("lost")
 	no      = failure.New(failure.Refused, "read_intent_no")
@@ -39,7 +39,7 @@ type slot struct {
 
 func (s *slot) Take() (*capability.Preview, error) {
 	if s.busy {
-		return nil, rules.ErrBusy
+		return nil, read.ErrBusy
 	}
 	s.busy = true
 	return s.held, nil
@@ -94,7 +94,7 @@ func (w *world) Read(_ context.Context, r peer.ReadReceipt, folder, path string)
 	}
 	return w.file, w.say("read")
 }
-func (w *world) Approve(_ context.Context, action string, r peer.ReadReceipt, principal string, seen domainapproval.AccountObservation) error {
+func (w *world) Approve(_ context.Context, action string, r peer.ReadReceipt, principal string, seen approval.AccountObservation) error {
 	if action != "approval" || r != receipt || principal != "key" || seen.PrincipalKey != "key" {
 		w.t.Error(action, r, principal, seen)
 	}
@@ -113,7 +113,7 @@ func (w *world) Resolve(_ context.Context, action string, r peer.ReadReceipt, di
 	}
 	return chosen, nil
 }
-func (w *world) Promote(_ context.Context, action string, r peer.ReadReceipt, c selection.Capture, prompt string) (rules.Turn, bool, error) {
+func (w *world) Promote(_ context.Context, action string, r peer.ReadReceipt, c selection.Capture, prompt string) (read.Turn, bool, error) {
 	if action != "send" || r != receipt || c != capture || prompt == "" {
 		w.t.Error(action, r, c, prompt)
 	}
@@ -134,14 +134,14 @@ type held struct {
 	*world
 }
 
-func (h held) Prepare(_ context.Context, named, shown string, kind ledger.Kind, workspace string, facts task.Facts, paths []string) (time.Time, []task.File, error) {
-	if named != id || shown != h.shown || kind != ledger.Readonly || workspace != "w" || facts.Build != "then" || paths != nil {
+func (h held) Prepare(_ context.Context, named, shown string, kind operation.Kind, workspace string, facts task.Facts, paths []string) (time.Time, []task.File, error) {
+	if named != id || shown != h.shown || kind != operation.Readonly || workspace != "w" || facts.Build != "then" || paths != nil {
 		h.t.Error(named, shown, kind, workspace, facts, paths)
 	}
 	return until, nil, h.say("hold")
 }
-func (h held) Current(_ context.Context, kind ledger.Kind, workspace, named, shown string, facts task.Facts) (string, task.Verdict, error) {
-	if kind != ledger.Readonly || workspace != "" || named != id || shown != id || facts.Build != "now" {
+func (h held) Current(_ context.Context, kind operation.Kind, workspace, named, shown string, facts task.Facts) (string, task.Verdict, error) {
+	if kind != operation.Readonly || workspace != "" || named != id || shown != id || facts.Build != "now" {
 		h.t.Error(kind, workspace, named, shown, facts)
 	}
 	return "", h.over, h.say("judge")
@@ -197,7 +197,7 @@ func (w *world) prepare() (*PrepareResult, error) {
 }
 
 func (w *world) approve() error {
-	_, err := w.service.Approve(ctx, ApproveCommand{OperationID: "approval", ID: id, PrincipalKey: "key", Seen: domainapproval.AccountObservation{PrincipalKey: "key"}})
+	_, err := w.service.Approve(ctx, ApproveCommand{OperationID: "approval", ID: id, PrincipalKey: "key", Seen: approval.AccountObservation{PrincipalKey: "key"}})
 	return err
 }
 
@@ -245,16 +245,16 @@ func TestAServiceNeedsAllItsPorts(t *testing.T) {
 func TestACommandDuringAnotherIsRefusedAtOnce(t *testing.T) {
 	w := approved(t)
 	w.during["promote"] = func() {
-		if _, err := w.prepare(); err != rules.ErrBusy {
+		if _, err := w.prepare(); err != read.ErrBusy {
 			t.Error("prepare", err)
 		}
-		if err := w.approve(); err != rules.ErrBusy {
+		if err := w.approve(); err != read.ErrBusy {
 			t.Error("approve", err)
 		}
-		if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != rules.ErrBusy {
+		if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != read.ErrBusy {
 			t.Error("discard", err)
 		}
-		if _, err := w.submit(true); err != rules.ErrBusy {
+		if _, err := w.submit(true); err != read.ErrBusy {
 			t.Error("submit", err)
 		}
 	}

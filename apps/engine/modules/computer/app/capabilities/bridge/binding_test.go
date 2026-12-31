@@ -4,14 +4,14 @@ import (
 	"sync"
 	"testing"
 
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // A session is named while it is held, and the name handed out is a copy.
 func TestTheBindingIsTheOpenSessions(t *testing.T) {
-	held := connectorwire.Binding{RuntimeID: "runtime"}
+	held := wire.Binding{RuntimeID: "runtime"}
 	s := New(Dependencies{State: &sync.Mutex{}})
-	if binding, open := s.Binding(); open || binding != (connectorwire.Binding{}) {
+	if binding, open := s.Binding(); open || binding != (wire.Binding{}) {
 		t.Fatal(binding, open)
 	}
 	s.current = &held

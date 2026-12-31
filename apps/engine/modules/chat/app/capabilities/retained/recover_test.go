@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	ledgerrules "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
 func recovered(t *testing.T, d *disk) (*Capability, capability.SavedRecovery) {
@@ -135,7 +135,7 @@ func TestRecoverThatFailsAfterSettingAside(t *testing.T) {
 func TestRecoverKeepsForReviewWhatASetAsideRecordHid(t *testing.T) {
 	d := written(stored())
 	d.failure = repo.ErrSavedConversationCorrupt
-	d.shared = shared(ledgerrules.Intended, "")
+	d.shared = shared(operation.Intended, "")
 	_, got := recovered(t, d)
 	if got != (capability.SavedRecovery{Known: told("review_required"), SetAside: true}) ||
 		d.record == nil || d.record.State != conversation.RecordUnresolved || d.record.OperationID != action {
@@ -188,10 +188,10 @@ func TestRecoverOpensTheFixtureOnlyWithItsOrigin(t *testing.T) {
 
 const earlier = "1a2b3c4d-5e6f-4a1b-8c2d-9e0f1a2b3c4d"
 
-func shared(phase ledgerrules.Phase, state ledgerrules.State) ledger {
-	held := ledgerrules.Record{ID: action, Kind: ledgerrules.Readonly, Phase: phase}
+func shared(phase operation.Phase, state operation.State) ledger {
+	held := operation.Record{ID: action, Kind: operation.Readonly, Phase: phase}
 	if state != "" {
-		held.Result, held.HasResult = ledgerrules.Result{State: state}, true
+		held.Result, held.HasResult = operation.Result{State: state}, true
 	}
 	return ledger{held: held, found: phase != ""}
 }
@@ -220,14 +220,14 @@ func TestRecoverKeepsForReviewWhatTheRecordMissed(t *testing.T) {
 		unsettled bool
 	}{
 		"none":               {ledger{}, false},
-		"prepared":           {shared(ledgerrules.Prepared, ""), false},
-		"intended":           {shared(ledgerrules.Intended, ""), true},
-		"completed":          {shared(ledgerrules.Retained, ledgerrules.Completed), true},
-		"unknown":            {shared(ledgerrules.Retained, ledgerrules.OutcomeUnknown), true},
-		"failed before send": {shared(ledgerrules.Retained, ledgerrules.FailedBeforeSubmit), false},
-		"signed out":         {shared(ledgerrules.Retained, ledgerrules.NotAuthenticated), false},
-		"acknowledged":       {shared(ledgerrules.Acknowledged, ledgerrules.Completed), false},
-		"discarded":          {shared(ledgerrules.Acknowledged, ""), false},
+		"prepared":           {shared(operation.Prepared, ""), false},
+		"intended":           {shared(operation.Intended, ""), true},
+		"completed":          {shared(operation.Retained, operation.Completed), true},
+		"unknown":            {shared(operation.Retained, operation.OutcomeUnknown), true},
+		"failed before send": {shared(operation.Retained, operation.FailedBeforeSubmit), false},
+		"signed out":         {shared(operation.Retained, operation.NotAuthenticated), false},
+		"acknowledged":       {shared(operation.Acknowledged, operation.Completed), false},
+		"discarded":          {shared(operation.Acknowledged, ""), false},
 	}
 	for kept, record := range records {
 		for held, row := range operations {
@@ -270,7 +270,7 @@ func TestRecoverWhenTheMissedOperationCannotBeKept(t *testing.T) {
 		"unproven":      {func(d *disk) { d.answer = repo.SavedConversationUnproven }, errUnconfirmed, 1},
 	} {
 		d := written(stored())
-		d.shared = shared(ledgerrules.Intended, "")
+		d.shared = shared(operation.Intended, "")
 		d.shared.held.ID = earlier
 		row.arrange(d)
 		service := started(t, d)

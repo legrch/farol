@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	folderrules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
@@ -80,8 +80,8 @@ func (s *Capability) request(step access.Step) (ApplyCommand, bool) {
 }
 
 // A changed device number is diagnostic only. Never log the folder path.
-func (s *Capability) report(drift folderrules.Drift) {
-	if drift == folderrules.Renumbered || drift == folderrules.Different {
+func (s *Capability) report(drift folder.Drift) {
+	if drift == folder.Renumbered || drift == folder.Different {
 		s.deps.Observed(`FAROL_WORKSPACE_ROOT_OBSERVED:{"drift":"` + string(drift) + `"}`)
 	}
 }

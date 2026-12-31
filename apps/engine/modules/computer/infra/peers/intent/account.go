@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 var errAccountUnavailable = errors.New("chat_account_unavailable")
@@ -28,7 +28,7 @@ func (a *account) Approve(ctx context.Context, approvalID string, revision uint6
 	if err != nil {
 		var refusal *conversation.AccountRefusal
 		if errors.As(err, &refusal) {
-			return intentdomain.Refusal(refusal.Code)
+			return intent.Refusal(refusal.Code)
 		}
 		return err
 	}

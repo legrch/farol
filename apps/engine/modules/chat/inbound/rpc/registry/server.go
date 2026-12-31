@@ -7,7 +7,7 @@ package registry
 
 import (
 	"connectrpc.com/connect/v2"
-	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -15,10 +15,10 @@ import (
 )
 
 // Server holds the one owner of the live tasks.
-type Server struct{ tasks *owner.Service }
+type Server struct{ tasks *registry.Service }
 
 // New returns the server over tasks.
-func New(tasks *owner.Service) *Server {
+func New(tasks *registry.Service) *Server {
 	return &Server{tasks}
 }
 

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	lifetimecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -154,7 +154,7 @@ func (s *shutting) Close(context.Context) error { close(s.shut); return nil }
 // released as joined.
 func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	directory, span := &working{}, &shutting{shut: make(chan struct{})}
-	shared := lifetimecap.New(directory, func() (capability.Profile, error) { return span, nil }, context.WithTimeout, time.Now)
+	shared := lifetime.New(directory, func() (capability.Profile, error) { return span, nil }, context.WithTimeout, time.Now)
 	s := served(task.HandoffRights{See: true})
 	s.parts = func() (*capability.HandoffParts, error) {
 		if _, err := shared.Open(); err != nil {

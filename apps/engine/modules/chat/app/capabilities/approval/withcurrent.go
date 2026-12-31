@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
 // WithCurrent checks the exact private grant under the same owner's Gate. Caller
@@ -16,9 +16,9 @@ import (
 // it must not reacquire an earlier gate. This cannot attest later provider work.
 // Callback errors are classified, never disclose callback/input content, and
 // imply no success. Recheck cancellation/current/time even after callback failure.
-func (g *grant) WithCurrent(ctx context.Context, scope account.Scope, approvalID string, observation domainapproval.AccountObservation, inspect func(account.Approval) error) error {
+func (g *grant) WithCurrent(ctx context.Context, scope account.Scope, approvalID string, observation approval.AccountObservation, inspect func(account.Approval) error) error {
 	if g == nil || g.owner == nil || g.owner.gate == nil || ctx == nil || inspect == nil || !validScope(scope) || !validID(approvalID) {
-		return domainapproval.Invalid
+		return approval.Invalid
 	}
 	s := g.owner
 	s.gate.Lock()
@@ -33,7 +33,7 @@ func (g *grant) WithCurrent(ctx context.Context, scope account.Scope, approvalID
 		return err
 	}
 	if observation.PrincipalKey != g.approval.PrincipalKey {
-		return domainapproval.Mismatch
+		return approval.Mismatch
 	}
 	if err := s.ready(ctx); err != nil {
 		return err
@@ -52,7 +52,7 @@ func (g *grant) WithCurrent(ctx context.Context, scope account.Scope, approvalID
 		return err
 	}
 	if callbackErr != nil {
-		return domainapproval.Unavailable
+		return approval.Unavailable
 	}
 	return nil
 }

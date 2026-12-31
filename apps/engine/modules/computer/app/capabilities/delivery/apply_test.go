@@ -15,8 +15,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
@@ -28,7 +28,7 @@ func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
 	pending := *f.store.snapshot.Pending
 	want := &capability.FolderOffer{Receipt: capability.FolderReceipt{ID: "receipt-1", Pending: pendingOf(pending)},
 		OperationID: pending.OperationID, WorkspaceID: pending.WorkspaceID, Phase: "completed", Retention: "durable",
-		Written: &rules.Written{RelativePath: "file.txt", Operation: "edit", Bytes: 12, Replacements: 1,
+		Written: &folder.Written{RelativePath: "file.txt", Operation: "edit", Bytes: 12, Replacements: 1,
 			BeforeSHA256: &pending.BeforeSHA256, AfterSHA256: strings.Repeat("b", 64)}}
 	if !reflect.DeepEqual(out, want) || f.outcomes.executes != 1 || f.store.saves != 1 {
 		t.Fatalf("%+v", out)
@@ -291,7 +291,7 @@ func TestAnEditIsSentOnceOfferedAndAcknowledged(t *testing.T) {
 		t.Fatal(err)
 	}
 	if offered.Phase != "completed" || offered.Retention != "durable" || offered.Written == nil || offered.Written.Bytes != 12 ||
-		offered.Receipt.ID == "" || len(port.sent) != 1 || port.sent[0].Operation.Edits[0] != (state.TextEdit{OldText: "old", NewText: "new"}) {
+		offered.Receipt.ID == "" || len(port.sent) != 1 || port.sent[0].Operation.Edits[0] != (mutation.TextEdit{OldText: "old", NewText: "new"}) {
 		t.Fatalf("%+v", offered)
 	}
 	observed, err := e.Observe(ctx, offered.Receipt.Pending)
@@ -314,20 +314,20 @@ func TestAnEditOfAnEndedRequestIsNotSent(t *testing.T) {
 		sent    int
 	}{
 		"before admission": {func(cancel context.CancelFunc, _ *Capability, _ *pended) { cancel() },
-			connector.RecordRefused, rules.CodeMutationFailed, 0},
+			connector.RecordRefused, folder.CodeMutationFailed, 0},
 		"while the publication is sought": {func(cancel context.CancelFunc, e *Capability, _ *pended) { sought(e, cancel) },
-			connector.RecordRefused, rules.CodeMutationFailed, 0},
+			connector.RecordRefused, folder.CodeMutationFailed, 0},
 		"a deadline on a stalled publication": {func(_ context.CancelFunc, e *Capability, _ *pended) { sought(e, func() {}) },
-			connector.RecordRefused, rules.CodeMutationFailed, 0},
+			connector.RecordRefused, folder.CodeMutationFailed, 0},
 		"before the pending publication": {func(cancel context.CancelFunc, _ *Capability, p *pended) {
 			p.loading = func(context.Context) { cancel() }
-		}, connector.RecordRefused, rules.CodeMutationFailed, 0},
+		}, connector.RecordRefused, folder.CodeMutationFailed, 0},
 		"during the pending publication": {func(cancel context.CancelFunc, _ *Capability, p *pended) {
 			p.saving = func(context.Context) { cancel() }
-		}, connector.RecordUnknown, rules.CodeMutationUnknown, 0},
+		}, connector.RecordUnknown, folder.CodeMutationUnknown, 0},
 		"after dispatch": {func(cancel context.CancelFunc, _ *Capability, p *pended) {
 			p.executing = func(context.Context) { cancel() }
-		}, connector.RecordUnknown, rules.CodeMutationUnknown, 1},
+		}, connector.RecordUnknown, folder.CodeMutationUnknown, 1},
 	} {
 		owner, hold, adapter, port := commands(t, "write")
 		id := previewed(t, owner)
@@ -338,7 +338,7 @@ func TestAnEditOfAnEndedRequestIsNotSent(t *testing.T) {
 		if len(port.sent) != one.sent || hold.released != 1 {
 			t.Error(name, "sent", len(port.sent), "released", hold.released)
 		}
-		answered(t, name+" again", applied(t, context.Background(), owner, id), connector.RecordRefused, rules.CodePreviewNotFound)
+		answered(t, name+" again", applied(t, context.Background(), owner, id), connector.RecordRefused, folder.CodePreviewNotFound)
 		if len(port.sent) != one.sent {
 			t.Error(name, "was sent again")
 		}
@@ -351,7 +351,7 @@ func TestAnEndedRequestLeavesTheDeliveryOwnerUsable(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	id := previewed(t, owner)
-	answered(t, "ended", applied(t, ended, owner, id), connector.RecordRefused, rules.CodeMutationFailed)
+	answered(t, "ended", applied(t, ended, owner, id), connector.RecordRefused, folder.CodeMutationFailed)
 	id = previewed(t, owner)
 	answered(t, "next", applied(t, context.Background(), owner, id), connector.RecordDone, "")
 	if len(port.sent) != 1 {
@@ -364,8 +364,8 @@ func TestAnEditOverAnUnreadRecordIsRefused(t *testing.T) {
 	owner, _, adapter, port := commands(t, "write")
 	port.unread = errors.New("SYNTHETIC_UNREAD")
 	revision := port.snapshot.Revision
-	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), connector.RecordRefused, rules.CodeMutationFailed)
-	if _, err := adapter.Observe(ctx, rules.Pending{}); !errors.Is(err, port.unread) || errors.Is(err, capability.EditUnsent) {
+	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), connector.RecordRefused, folder.CodeMutationFailed)
+	if _, err := adapter.Observe(ctx, folder.Pending{}); !errors.Is(err, port.unread) || errors.Is(err, capability.EditUnsent) {
 		t.Fatal("an observation proves nothing", err)
 	}
 	if len(port.sent) != 0 || port.snapshot.Revision != revision || port.snapshot.Pending != nil {
@@ -389,7 +389,7 @@ func TestAnEditWhoseLaterReadFailsIsRefused(t *testing.T) {
 		}
 	}
 	revision := port.snapshot.Revision
-	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), connector.RecordRefused, rules.CodeMutationFailed)
+	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), connector.RecordRefused, folder.CodeMutationFailed)
 	if reads != 2 || len(port.sent) != 0 || port.snapshot.Revision != revision || port.snapshot.Pending != nil {
 		t.Fatal("something was saved or sent", reads, port.sent, port.snapshot.Pending)
 	}

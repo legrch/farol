@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -74,11 +74,11 @@ type renewalApprovalObservationFixture struct {
 	failure error
 }
 
-func (s *renewalApprovalObservationFixture) WithOwnerApproval(ctx context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+func (s *renewalApprovalObservationFixture) WithOwnerApproval(ctx context.Context, inspect func(access.Status, *authority.Approval) error) error {
 	if s.failure != nil {
 		return s.failure
 	}
-	return inspect(accessrepo.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: false}, nil)
+	return inspect(access.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: false}, nil)
 }
 
 func renewalFixture(t *testing.T, renewable bool) (*computerConnector, *renewalStoreFixture, *connectorEndpointFixture, *wire.ComputerConnectorOpened) {
@@ -164,7 +164,7 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 		}
 		// The current slot still carries the binding and execution of the
 		// independently kept wire Open result.
-		if slot := connectorSlotHandle(t, s); connectorinfra.BindingToWire(slot.Binding()) != out.Endpoint.Binding || connectorinfra.ExecutionToWire(slot.Execution()) != out.Execution ||
+		if slot := connectorSlotHandle(t, s); connector.BindingToWire(slot.Binding()) != out.Endpoint.Binding || connector.ExecutionToWire(slot.Execution()) != out.Execution ||
 			s.root.receipt() != receipt || !reflect.DeepEqual(s.root.known().Approval, original) {
 			t.Fatal("renewal replaced host, participant or original publication")
 		}
@@ -304,7 +304,7 @@ func TestComputerRenewalUnknownCommitNeverRetry(t *testing.T) {
 			defer cancel()
 			switch fault {
 			case "lost-ack":
-				store.commitFailure = &accessrepo.CommitFailure{Unknown: true}
+				store.commitFailure = &access.CommitFailure{Unknown: true}
 			case "readback-mismatch":
 				store.afterUpdate = func() { store.revision++ }
 			}
@@ -412,11 +412,11 @@ func TestComputerRenewalWithdrawalBeforePublicationNeverExtendsConsent(t *testin
 					}
 					return nil // No fabricated Store refusal: final owner gate must stop publication.
 				}
-				var selected *publication.Renewal
+				var selected *publicationcap.Renewal
 				if scope == "connector" {
 					selected = connectorSlotHandle(t, s).Attachment().Renewal
 				}
-				if err := publication.For(s.root.root, selected).BeforeAdmission(ctx); err == nil || s.root.rootState().Unknown() || store.updates != 1 ||
+				if err := publicationcap.For(s.root.root, selected).BeforeAdmission(ctx); err == nil || s.root.rootState().Unknown() || store.updates != 1 ||
 					store.revision != revision || !reflect.DeepEqual(store.approval, previous) ||
 					s.root.known().RefreshCount != 0 || s.root.known().Current != nil {
 					t.Fatal("withdrawn/cancelled/stale consent published or became uncertain", err)
@@ -447,7 +447,7 @@ func TestComputerRenewalBackwardClockKeepsTypedReadRefusal(t *testing.T) {
 func TestComputerRenewalDoesNotChangeTypedReadRefusal(t *testing.T) {
 	_, store, endpoint, out := renewalFixture(t, true)
 	store.clock.now = store.approval.ExpiresAt
-	store.commitFailure = &accessrepo.CommitFailure{Unknown: true}
+	store.commitFailure = &access.CommitFailure{Unknown: true}
 	e := out.Execution
 	body := wire.ComputerReadRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "read", WorkspaceId: "work", RelativePath: "note.md"}
 	got := computerInvoke(t, endpoint.methods["computer.workspace.read"], body)
@@ -647,7 +647,7 @@ func (s *renewalDeadlineStore) remaining(ctx context.Context) time.Duration {
 	return 0
 }
 
-func (s *renewalDeadlineStore) WithOwnerApproval(ctx context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+func (s *renewalDeadlineStore) WithOwnerApproval(ctx context.Context, inspect func(access.Status, *authority.Approval) error) error {
 	s.reads = append(s.reads, s.remaining(ctx))
 	return s.renewalStoreFixture.WithOwnerApproval(ctx, inspect)
 }
@@ -688,7 +688,7 @@ func TestComputerRenewalKeepsBothFiveSecondBounds(t *testing.T) {
 }
 
 func renewalRefused(err error) bool {
-	var failure *workspacedomain.Failure
+	var failure *workspace.Failure
 	return errors.As(err, &failure) && failure.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 }
 
@@ -702,10 +702,10 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 			parts := connectorSlotHandle(t, s).Attachment()
 			other := *parts.Renewal
 			if attached == "foreign-publication" {
-				other.Publication = connectorwire.Publication{}
+				other.Publication = computerwire.Publication{}
 			}
-			publication.Session[*publication.Renewals]{Publications: s.root.root, Slot: func(held *publication.Renewals) *publication.Renewals { return held }}.
-				AttachRenewal(&publication.Renewals{Built: &other})
+			publicationcap.Session[*publicationcap.Renewals]{Publications: s.root.root, Slot: func(held *publicationcap.Renewals) *publicationcap.Renewals { return held }}.
+				AttachRenewal(&publicationcap.Renewals{Built: &other})
 			store.clock.now = store.approval.ExpiresAt
 			ctx := context.Background()
 			if lease, err := parts.Route.Admit(ctx, authority.List); lease != nil || err == nil || store.updates != 0 {
@@ -724,7 +724,7 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 
 // latestApproval is the approval in force on a record: the last renewal's, or
 // the published one.
-func latestApproval(known *publicationrules.Known) authority.Approval {
+func latestApproval(known *publication.Known) authority.Approval {
 	if known.Current != nil {
 		return *known.Current
 	}

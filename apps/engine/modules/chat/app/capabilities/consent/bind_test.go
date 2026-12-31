@@ -8,9 +8,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -23,7 +22,7 @@ type current struct {
 	snapshot error
 }
 
-func (c current) AccountSnapshot(context.Context) (domainapproval.AccountObservation, error) {
+func (c current) AccountSnapshot(context.Context) (approval.AccountObservation, error) {
 	*c.trace = append(*c.trace, "snapshot")
 	return observation, c.snapshot
 }
@@ -144,13 +143,13 @@ func TestBindAndAuthorizeRefuseWhatTheyCannotBind(t *testing.T) {
 // step first: a step is what happens while the owner's gate is not yet held.
 type chatOwner struct {
 	current
-	observed domainapproval.AccountObservation
+	observed approval.AccountObservation
 	steps    []func()
 	results  *[]error
 	answer   error
 }
 
-func (c chatOwner) AccountSnapshot(context.Context) (domainapproval.AccountObservation, error) {
+func (c chatOwner) AccountSnapshot(context.Context) (approval.AccountObservation, error) {
 	return c.observed, nil
 }
 
@@ -245,7 +244,7 @@ func TestConversationsKeepTheirOwnCapture(t *testing.T) {
 	clocks := map[string]*clock{"first": {now: 1}, "second": {now: 2}}
 	captured := map[string]capability.CapturedModel{}
 	for _, name := range []string{"first", "second"} {
-		model, err := shared.Capture(context.Background(), capability.CaptureModelCommand{Account: account, Capture: domainselection.Capture{Selection: selection.Selection{ModelID: name}}, Observation: observation, Clock: clocks[name]})
+		model, err := shared.Capture(context.Background(), capability.CaptureModelCommand{Account: account, Capture: selection.Capture{Selection: selection.Selection{ModelID: name}}, Observation: observation, Clock: clocks[name]})
 		if err != nil {
 			t.Fatal(name, err)
 		}

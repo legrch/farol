@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -31,7 +31,7 @@ type daemonFixture struct {
 	root, home string
 	host       client.CodexHost
 	daemon     *Daemon
-	inspection domain.Inspection
+	inspection codex.Inspection
 	inspected  int
 	// signed, where it is set, is the only file that has OpenAI's signature.
 	signed string
@@ -39,13 +39,13 @@ type daemonFixture struct {
 	during func()
 }
 
-func (f *daemonFixture) Inspect(_ context.Context, path string) domain.Inspection {
+func (f *daemonFixture) Inspect(_ context.Context, path string) codex.Inspection {
 	f.inspected++
 	if f.during != nil {
 		f.during()
 	}
 	if f.signed != "" && path != f.signed {
-		return domain.Inspection{Verified: true}
+		return codex.Inspection{Verified: true}
 	}
 	return f.inspection
 }
@@ -57,7 +57,7 @@ func standDaemon(t *testing.T) *daemonFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	f := &daemonFixture{t: t, root: root, home: filepath.Join(root, "h"), inspection: domain.Inspection{Verified: true, Trusted: true}}
+	f := &daemonFixture{t: t, root: root, home: filepath.Join(root, "h"), inspection: codex.Inspection{Verified: true, Trusted: true}}
 	f.daemon = NewDaemon(root, filepath.Join(root, "scratch"), f)
 	t.Cleanup(func() { f.closed() })
 	script := "#!/bin/sh\n" + `[ "$1 $2" = "app-server daemon" ] || exit 64` + "\n" + `echo "$3" >> "$0.asked"; env > "$0.environment"; . "$0.$3"` + "\n"
@@ -65,18 +65,18 @@ func standDaemon(t *testing.T) *daemonFixture {
 	sum := sha256.Sum256([]byte(script))
 	f.host = client.CodexHost{Executable: filepath.Join(root, "codex"), SHA256: hex.EncodeToString(sum[:]), Home: f.home}
 	f.write(filepath.Join(f.release(), "bin/codex"), "managed")
-	if err := os.Symlink(f.release(), filepath.Join(domain.DaemonPackage(f.home), "current")); err != nil {
+	if err := os.Symlink(f.release(), filepath.Join(codex.DaemonPackage(f.home), "current")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(domain.ControlSocket(f.home)), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(codex.ControlSocket(f.home)), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	listener, err := net.Listen("unix", domain.ControlSocket(f.home))
+	listener, err := net.Listen("unix", codex.ControlSocket(f.home))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	if err := os.Chmod(domain.ControlSocket(f.home), 0o700); err != nil {
+	if err := os.Chmod(codex.ControlSocket(f.home), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	f.does("version", f.after(`echo '{"status":"notRunning"}'`))
@@ -90,7 +90,7 @@ func (f *daemonFixture) after(before string) string {
 	return `if grep -qx start "$0.asked"; then ` + f.says("running") + `; else ` + before + `; fi`
 }
 
-func (f *daemonFixture) release() string { return domain.DaemonPackage(f.home) + "/releases/one" }
+func (f *daemonFixture) release() string { return codex.DaemonPackage(f.home) + "/releases/one" }
 
 func (f *daemonFixture) write(path, text string) {
 	f.t.Helper()
@@ -117,7 +117,7 @@ func (f *daemonFixture) does(verb, script string) { f.write(f.host.Executable+".
 
 func (f *daemonFixture) answer(status string) string {
 	return fmt.Sprintf(`{"status":"%s","backend":"pid","pid":7,"managedCodexPath":"%s/current/bin/codex","managedCodexVersion":"1","socketPath":"%s","appServerVersion":"1"}`,
-		status, domain.DaemonPackage(f.home), domain.ControlSocket(f.home))
+		status, codex.DaemonPackage(f.home), codex.ControlSocket(f.home))
 }
 
 func (f *daemonFixture) says(status string) string { return "echo '" + f.answer(status) + "'" }
@@ -127,13 +127,13 @@ func (f *daemonFixture) asked() string {
 	return strings.Join(strings.Fields(string(raw)), " ")
 }
 
-func (f *daemonFixture) ensure() (domain.Server, error) {
+func (f *daemonFixture) ensure() (codex.Server, error) {
 	return f.daemon.Ensure(context.Background(), f.host)
 }
 
 func (f *daemonFixture) refused(code string) {
 	f.t.Helper()
-	if server, err := f.ensure(); refusal(err).Code != code || server != (domain.Server{}) {
+	if server, err := f.ensure(); refusal(err).Code != code || server != (codex.Server{}) {
 		f.t.Error("want ", code, " answered ", server, err)
 	}
 }
@@ -191,7 +191,7 @@ func TestEnsureIsNotHeldByWhatKeepsThePipesAndCloseLeavesTheServer(t *testing.T)
 	if err != nil || syscall.Kill(server, 0) != nil {
 		t.Error("the server is gone: ", err)
 	}
-	f.refused(domain.DaemonUnavailable)
+	f.refused(codex.DaemonUnavailable)
 }
 
 func TestCloseEndsTheCommandThatRuns(t *testing.T) {
@@ -202,7 +202,7 @@ func TestCloseEndsTheCommandThatRuns(t *testing.T) {
 	f.reaches("version start")
 	began := time.Now()
 	f.closed()
-	if err := <-out; refusal(err).Code != domain.DaemonStartUnknown || time.Since(began) > 10*time.Second {
+	if err := <-out; refusal(err).Code != codex.DaemonStartUnknown || time.Since(began) > 10*time.Second {
 		t.Error(err, time.Since(began))
 	}
 }
@@ -236,7 +236,7 @@ func TestCloseSaysUnknownOfACommandItCannotJoinInTime(t *testing.T) {
 		t.Fatal(err, time.Since(began))
 	}
 	f.closed()
-	if err := <-out; refusal(err).Code != domain.DaemonStartUnknown {
+	if err := <-out; refusal(err).Code != codex.DaemonStartUnknown {
 		t.Fatal(err)
 	}
 }
@@ -260,9 +260,9 @@ func (f *daemonFixture) app() string {
 func TestEnsureGivesNoCommandToAReplacedExecutable(t *testing.T) {
 	const replace = `printf '#!/bin/sh\necho "$3" >> "$0.replacement"\n' > "$0.new"; chmod 700 "$0.new"; mv "$0.new" "$0"`
 	for name, tc := range map[string]struct{ version, start, code, asked string }{
-		"during version":          {replace + "; exit 1", "", domain.DaemonIdentityMismatch, "version"},
-		"during a stopped answer": {replace + `; echo '{"status":"stopped"}'`, "", domain.DaemonIdentityMismatch, "version"},
-		"during start":            {`echo '{"status":"stopped"}'`, replace, domain.DaemonStartUnknown, "version start"},
+		"during version":          {replace + "; exit 1", "", codex.DaemonIdentityMismatch, "version"},
+		"during a stopped answer": {replace + `; echo '{"status":"stopped"}'`, "", codex.DaemonIdentityMismatch, "version"},
+		"during start":            {`echo '{"status":"stopped"}'`, replace, codex.DaemonStartUnknown, "version start"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)
@@ -302,7 +302,7 @@ func TestADaemonCommandIsNotStartedUnderAReplacedName(t *testing.T) {
 const waits = `while [ ! -e "$0.go" ]; do sleep 0.01; done; `
 
 type answered struct {
-	server domain.Server
+	server codex.Server
 	found  bool
 	err    error
 }
@@ -352,10 +352,10 @@ func TestCloseEndsAFind(t *testing.T) {
 	began := time.Now()
 	f.closed()
 	// A cut look is the refusal that it is for an Ensure.
-	if got := <-find; got.found || refusal(got.err).Code != domain.DaemonStartUnknown || time.Since(began) > 10*time.Second {
+	if got := <-find; got.found || refusal(got.err).Code != codex.DaemonStartUnknown || time.Since(began) > 10*time.Second {
 		t.Error(got, time.Since(began))
 	}
-	if _, found, err := f.daemon.Find(context.Background(), f.host); found || refusal(err).Code != domain.DaemonUnavailable || f.asked() != "version" {
+	if _, found, err := f.daemon.Find(context.Background(), f.host); found || refusal(err).Code != codex.DaemonUnavailable || f.asked() != "version" {
 		t.Error(found, err, f.asked())
 	}
 }

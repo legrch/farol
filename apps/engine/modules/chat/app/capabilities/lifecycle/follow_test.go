@@ -11,9 +11,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -55,7 +55,7 @@ func TestConversationCanonicalFollowupAndIncrementalResult(t *testing.T) {
 	}
 	observeOK(t, c)
 	observeOK(t, c)
-	if _, err := c.Result(ctx); err != domainlifecycle.Unsettled {
+	if _, err := c.Result(ctx); err != lifecycle.Unsettled {
 		t.Fatalf("early result=%v", err)
 	}
 	early, err := c.Events(ctx, 0)
@@ -65,7 +65,7 @@ func TestConversationCanonicalFollowupAndIncrementalResult(t *testing.T) {
 	if len(early) != 4 || !strings.Contains(string(early[3].Data), "response.output_text.delta") || strings.Contains(string(early[3].Data), "response.completed") {
 		t.Fatalf("incremental frames=%+v", early)
 	}
-	if _, err := followOn(s, ctx, c, followInput()); err != domainlifecycle.Unsettled {
+	if _, err := followOn(s, ctx, c, followInput()); err != lifecycle.Unsettled {
 		t.Fatalf("unsettled follow=%v", err)
 	}
 	observeOK(t, c)
@@ -88,13 +88,13 @@ func TestConversationCanonicalFollowupAndIncrementalResult(t *testing.T) {
 	if len(b.sent) != 1 {
 		t.Fatal("reads redispatched")
 	}
-	if _, err := followOn(s, ctx, c, followInput()); err != domainlifecycle.Unsettled {
+	if _, err := followOn(s, ctx, c, followInput()); err != lifecycle.Unsettled {
 		t.Fatal("result read released slot")
 	}
 	if err := c.acknowledge(ctx, result.ResultID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := followOn(s, ctx, c, followInput()); err != domainlifecycle.Unsettled {
+	if _, err := followOn(s, ctx, c, followInput()); err != lifecycle.Unsettled {
 		t.Fatal("ACK without quiescence released")
 	}
 	observeOK(t, c)
@@ -108,7 +108,7 @@ func TestConversationCanonicalFollowupAndIncrementalResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if nextBinding.ConversationID != vector.Conversation || binding.ConversationID != "" || binding.ProviderState != domainbrowser.ProviderHome || nextBinding.ProviderState != domainbrowser.ProviderBound || nextBinding.Lease.SlotOrdinal != binding.Lease.SlotOrdinal || nextBinding.Lease.SlotGeneration != binding.Lease.SlotGeneration+1 {
+	if nextBinding.ConversationID != vector.Conversation || binding.ConversationID != "" || binding.ProviderState != browser.ProviderHome || nextBinding.ProviderState != browser.ProviderBound || nextBinding.Lease.SlotOrdinal != binding.Lease.SlotOrdinal || nextBinding.Lease.SlotGeneration != binding.Lease.SlotGeneration+1 {
 		t.Fatalf("follow binding=%+v", nextBinding)
 	}
 	b.events = observations(vector.Turns[1].User, vector.Turns[1].Reply, vector.Turns[1].Segments[0].Text)
@@ -148,7 +148,7 @@ func TestFollowBindingChangesRefuseBeforeSecondSend(t *testing.T) {
 			}
 			_, err = prepareOn(s, context.Background(), 100)
 			if fault == "conversation" {
-				if err != domainlifecycle.Unsettled {
+				if err != lifecycle.Unsettled {
 					t.Fatal("wrong conversation prepared")
 				}
 				return
@@ -157,7 +157,7 @@ func TestFollowBindingChangesRefuseBeforeSecondSend(t *testing.T) {
 				t.Fatal(err)
 			}
 			b.verifyFault = fault
-			if err := next.Send(context.Background(), 100); err != domainlifecycle.Unsettled {
+			if err := next.Send(context.Background(), 100); err != lifecycle.Unsettled {
 				t.Fatal("invalid follow witness accepted")
 			}
 			if len(b.sent) != 1 {
@@ -250,7 +250,7 @@ func TestFollowStateRequiresAcknowledgementSettlementAndCommittedRelease(t *test
 				t.Fatal(err)
 			}
 			assertFollowState(t, c, want)
-			if _, err := followOn(s, ctx, c, followInput()); err != domainlifecycle.Unsettled {
+			if _, err := followOn(s, ctx, c, followInput()); err != lifecycle.Unsettled {
 				t.Fatal("one prerequisite permitted Follow", err)
 			}
 			if _, err := applyOn(s, ctx, c.handle, second); err != nil {
@@ -259,7 +259,7 @@ func TestFollowStateRequiresAcknowledgementSettlementAndCommittedRelease(t *test
 			// Each transition commits separately, so both witnesses
 			// can be observed before the original release is committed.
 			assertFollowState(t, c, [5]bool{true, true, true, false, false})
-			if _, err := followOn(s, ctx, c, followInput()); err != domainlifecycle.Unsettled {
+			if _, err := followOn(s, ctx, c, followInput()); err != lifecycle.Unsettled {
 				t.Fatal("unreleased turn permitted Follow", err)
 			}
 			before, err := c.Result(ctx)
@@ -403,13 +403,13 @@ func TestFollowStateUnknownReleaseIsUnavailable(t *testing.T) {
 			j.hook = func(w repo.JournalWrite) {
 				if w.Entry.Kind == "release" {
 					called := false
-					if err := c.WithConversation(context.Background(), func(conversation.State) error { called = true; return nil }); !errors.Is(err, domainlifecycle.Busy) || called {
+					if err := c.WithConversation(context.Background(), func(conversation.State) error { called = true; return nil }); !errors.Is(err, lifecycle.Busy) || called {
 						t.Fatal("pending release published state", err)
 					}
 					j.fault = fault
 				}
 			}
-			if err := c.acknowledge(context.Background(), c.handle.fixed.OperationID); err != domainlifecycle.Unsettled {
+			if err := c.acknowledge(context.Background(), c.handle.fixed.OperationID); err != lifecycle.Unsettled {
 				t.Fatal("unknown release became known", err)
 			}
 			if c.handle.releasedRevision != 0 {
@@ -417,7 +417,7 @@ func TestFollowStateUnknownReleaseIsUnavailable(t *testing.T) {
 			}
 			before, writes, sends := ownerReadProbe(t, c), j.count(), len(b.sent)
 			called := false
-			if err := c.WithConversation(context.Background(), func(conversation.State) error { called = true; return nil }); err != domainlifecycle.Unsettled || called {
+			if err := c.WithConversation(context.Background(), func(conversation.State) error { called = true; return nil }); err != lifecycle.Unsettled || called {
 				t.Fatal("unknown owner published state", err)
 			}
 			assertOwnerReadUnchanged(t, c, before)
@@ -440,7 +440,7 @@ func TestFollowStateRequiresActualOutputCompletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFollowState(t, c, [5]bool{true, true, true, true, false})
-	if _, err := followOn(s, context.Background(), c, followInput()); err != domainlifecycle.Unsettled {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != lifecycle.Unsettled {
 		t.Fatal("domain completion substituted for actual output", err)
 	}
 }
@@ -471,7 +471,7 @@ func TestFollowStateToolCallAndUnknownOutcomeNeverReady(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFollowState(t, unknown, [5]bool{true, true, false, false, false})
-	if _, err := followOn(unknownOwner, context.Background(), unknown, followInput()); err != domainlifecycle.Unsettled {
+	if _, err := followOn(unknownOwner, context.Background(), unknown, followInput()); err != lifecycle.Unsettled {
 		t.Fatal("unknown outcome permitted Follow", err)
 	}
 }
@@ -480,7 +480,7 @@ func TestFollowStateReleasedRefusalIsNotCompleted(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	c, _ := createPrepared(t, s)
 	b.events = observations("user-1", "reply-1", "pear")
-	b.events[2].Kind = domainbrowser.Refused
+	b.events[2].Kind = browser.Refused
 	if err := c.Send(context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}
@@ -491,16 +491,16 @@ func TestFollowStateReleasedRefusalIsNotCompleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFollowState(t, c, [5]bool{true, true, true, true, false})
-	if _, err := followOn(s, context.Background(), c, followInput()); err != domainlifecycle.Unsettled {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != lifecycle.Unsettled {
 		t.Fatal("released refusal permitted Follow", err)
 	}
 }
 
 func TestFollowStateObservingAndFrozenOwner(t *testing.T) {
 	s, c, b, _, _ := followCompleted(t)
-	b.observeHook = func(domainbrowser.ObserveRequest) {
+	b.observeHook = func(browser.ObserveRequest) {
 		called := false
-		if err := c.WithConversation(context.Background(), func(conversation.State) error { called = true; return nil }); !errors.Is(err, domainlifecycle.Busy) || called {
+		if err := c.WithConversation(context.Background(), func(conversation.State) error { called = true; return nil }); !errors.Is(err, lifecycle.Busy) || called {
 			t.Fatal("observing handle published state", err)
 		}
 	}
@@ -513,7 +513,7 @@ func TestFollowStateObservingAndFrozenOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertFollowState(t, c, [5]bool{true, true, true, true, false})
-	if _, err := followOn(s, context.Background(), c, followInput()); err != domainlifecycle.Frozen {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != lifecycle.Frozen {
 		t.Fatal("frozen owner permitted Follow", err)
 	}
 	sentinel := errors.New("inspect failure")
@@ -534,7 +534,7 @@ func unqueuedFollow(t *testing.T, s *Capability, j *journalFixture, previous *li
 		}
 	}}
 	c, err := followOn(s, context.Background(), previous, in)
-	if c == nil || err != domainlifecycle.Unavailable {
+	if c == nil || err != lifecycle.Unavailable {
 		t.Fatal("the Follow was not left unqueued", c, err)
 	}
 	w.finish()
@@ -565,7 +565,7 @@ func TestFollowTakesThePlaceOfASuccessorThatWasNeverQueued(t *testing.T) {
 				t.Helper()
 				writes := j.count()
 				again, err := followOn(s, ctx, previous, in)
-				if again != lost || err != domainlifecycle.Unavailable || j.count() != writes {
+				if again != lost || err != lifecycle.Unavailable || j.count() != writes {
 					t.Fatal("exact retry of the unqueued Follow changed its answer", again == lost, err)
 				}
 			}
@@ -636,7 +636,7 @@ func TestFollowRefusesAnotherOwnersConversation(t *testing.T) {
 	s, b, _, _ := conversationOwner(t)
 	previous, next := completedFirst(t, s, b)
 	other, _, journal, _ := conversationOwner(t)
-	if c, err := followOn(other, context.Background(), previous, next); c != nil || err != domainlifecycle.Invalid || journal.count() != 0 {
+	if c, err := followOn(other, context.Background(), previous, next); c != nil || err != lifecycle.Invalid || journal.count() != 0 {
 		t.Fatal("another owner's conversation was followed", c, err)
 	}
 }
@@ -652,7 +652,7 @@ func TestFollowRefusesAConversationOfAnotherOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, previous := range map[string]capability.LiveConversation{"none": nil, "foreign": foreignLive{}, "absent": (*liveConversation)(nil), "another owner's": theirs} {
-		if live, err := s.Follow(ctx, previous, followInput()); live != nil || !errors.Is(err, domainlifecycle.Invalid) && !errors.Is(err, domainlifecycle.Mismatch) || len(j.writes) != 0 {
+		if live, err := s.Follow(ctx, previous, followInput()); live != nil || !errors.Is(err, lifecycle.Invalid) && !errors.Is(err, lifecycle.Mismatch) || len(j.writes) != 0 {
 			t.Fatal(name, live, err)
 		}
 	}

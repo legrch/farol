@@ -4,9 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -24,9 +24,9 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 	if err != nil {
 		return nil, err
 	}
-	var cmd service.SubmitCommand
+	var cmd readsvc.SubmitCommand
 	if err := s.mapping.Configure(in, &cmd); err != nil {
-		return nil, rules.ErrRefused
+		return nil, read.ErrRefused
 	}
 	// The digest is that of the model question alone. The lists keep their order
 	// in it.
@@ -39,7 +39,7 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 	s.mapping.Submit(in.GetFacts(), &cmd)
 	cmd.Saved, cmd.Confirmed = in.GetSaved(), in.GetConfirmed()
 	cmd.Digest = sha256.Sum256(raw)
-	cmd.Request = domainselection.ModelRequest{Harness: asked.Harness, Model: asked.Model, Effort: asked.Effort, RequestedMode: asked.Mode}
+	cmd.Request = selection.ModelRequest{Harness: asked.Harness, Model: asked.Model, Effort: asked.Effort, RequestedMode: asked.Mode}
 	out, err := s.reads.For(s.answerable).Submit(ctx, cmd)
 	if err != nil {
 		return nil, err
@@ -55,7 +55,7 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 
 // answerable judges a selection before there is a turn: the start that would
 // be answered for it, spelled as an answer is, fits the wire.
-func (s *Server) answerable(capture domainselection.Capture) bool {
+func (s *Server) answerable(capture selection.Capture) bool {
 	// A handle of the wire's shape stands for the turn.
 	sample := &chatv1.TurnHandle{HandleId: "h", Binding: &chatv1.TurnBinding{ProfileId: "p", BackendGeneration: "b", OwnerId: "o", SessionId: "s", TaskId: "t", TaskEpoch: 1, ParticipantId: "a", TurnId: "u", OperationId: "i", TurnGeneration: 1}}
 	data, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(s.mapping.Started(sample, capture))
@@ -63,7 +63,7 @@ func (s *Server) answerable(capture domainselection.Capture) bool {
 }
 
 // handle is the queued turn in the contract.
-func handle(turn rules.Turn) *chatv1.TurnHandle {
+func handle(turn read.Turn) *chatv1.TurnHandle {
 	b := turn.Binding
 	return &chatv1.TurnHandle{HandleId: turn.HandleID, Binding: &chatv1.TurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID,
 		TaskEpoch: b.TaskEpoch, ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: b.TurnGeneration}}

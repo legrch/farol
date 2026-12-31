@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	ledgerrules "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -50,7 +50,7 @@ func TestRemoveAnswersWhatTheStoreProved(t *testing.T) {
 func TestRemoveDismissesTheSharedOperationFirst(t *testing.T) {
 	ctx := context.Background()
 	d := written(stored())
-	d.shared = shared(ledgerrules.Intended, "")
+	d.shared = shared(operation.Intended, "")
 	service, _ := recovered(t, d)
 	if _, err := service.Remove(ctx); err != nil || d.record != nil || d.shared.dismissals != 1 {
 		t.Fatal(err, d.record, d.shared.dismissals)
@@ -89,7 +89,7 @@ func TestRemoveIsUnconfirmedWhereTheRecordOutlivesTheDismissal(t *testing.T) {
 	ctx := context.Background()
 	for _, answer := range []repo.SavedConversationWrite{repo.SavedConversationRefused, repo.SavedConversationUnproven} {
 		d := written(stored())
-		d.shared = shared(ledgerrules.Intended, "")
+		d.shared = shared(operation.Intended, "")
 		service, _ := recovered(t, d)
 		d.answer = answer
 		got, err := service.Remove(ctx)
@@ -110,8 +110,8 @@ func TestRemoveNamesTheOperationItDismissed(t *testing.T) {
 		held ledger
 		want string
 	}{
-		{shared(ledgerrules.Retained, ledgerrules.Completed), action},
-		{shared(ledgerrules.Prepared, ""), ""},
+		{shared(operation.Retained, operation.Completed), action},
+		{shared(operation.Prepared, ""), ""},
 		{ledger{}, ""},
 	} {
 		d := written(stored())
@@ -151,7 +151,7 @@ func TestResetRefusesBeforeEitherWrite(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			record := stored()
 			d := written(record)
-			d.shared = shared(ledgerrules.Intended, "")
+			d.shared = shared(operation.Intended, "")
 			s, _ := recovered(t, d)
 			before := s.known()
 			slot := &lane{busy: row.busy}

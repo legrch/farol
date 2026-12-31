@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 func TestPrepareOutcomes(t *testing.T) {
 	s, repo, _ := fixture(t)
-	if err := prepare(s, "x"); !errors.Is(err, domain.ErrDigest) {
+	if err := prepare(s, "x"); !errors.Is(err, lifecycle.ErrDigest) {
 		t.Fatal(err)
 	}
 	repo.sync = errDisk
@@ -32,7 +32,7 @@ func TestPrepareOutcomes(t *testing.T) {
 	if err := errors.Join(os.Mkdir(shells, 0o700), os.WriteFile(filepath.Join(shells, "shell-x"), nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	if err := prepare(s, a); !errors.Is(err, domain.ErrShell) || failure.Of(err) != failure.Refused {
+	if err := prepare(s, a); !errors.Is(err, lifecycle.ErrShell) || failure.Of(err) != failure.Refused {
 		t.Fatal(err)
 	}
 }
@@ -41,18 +41,18 @@ func TestPrepareOutcomes(t *testing.T) {
 func TestAStopDuringAPublicationRevokesWhatItPublished(t *testing.T) {
 	s, repo, _ := fixture(t)
 	repo.marking = func(name string) {
-		if name == domain.Prepared(a) {
+		if name == lifecycle.Prepared(a) {
 			stop(t, s)
 		}
 	}
 	err := prepare(s, a)
-	if !errors.Is(err, domain.ErrStopped) {
+	if !errors.Is(err, lifecycle.ErrStopped) {
 		t.Fatal(err)
 	}
 	if failure.Of(err) != failure.Unknown {
 		t.Fatal("something was written", err)
 	}
-	if revoked, err := repo.Marker(domain.Revoked(a)); !revoked || err != nil {
+	if revoked, err := repo.Marker(lifecycle.Revoked(a)); !revoked || err != nil {
 		t.Fatal(revoked, err)
 	}
 	if got := observe(t, s); !got.Stopping || !got.Unconfirmed {
@@ -74,10 +74,10 @@ func TestAStopBeforeTheFirstWriteLeavesNothingWritten(t *testing.T) {
 			}
 			when(repo, func() { stop(t, s) })
 			err := prepare(s, b)
-			if !errors.Is(err, domain.ErrStopped) || failure.Of(err) != failure.Refused {
+			if !errors.Is(err, lifecycle.ErrStopped) || failure.Of(err) != failure.Refused {
 				t.Fatal(err)
 			}
-			for _, marker := range []string{domain.Prepared(b), domain.Revoked(a)} {
+			for _, marker := range []string{lifecycle.Prepared(b), lifecycle.Revoked(a)} {
 				if there, err := repo.Marker(marker); there || err != nil {
 					t.Fatal("something was written", marker, err)
 				}
@@ -91,10 +91,10 @@ func TestAStopBeforeTheFirstWriteLeavesNothingWritten(t *testing.T) {
 	stop(t, s)
 	asked := current(s)
 	repo.locking = func() { stop(t, s) }
-	if err := s.ConfirmStop(ctx, asked); !errors.Is(err, domain.ErrStop) || failure.Of(err) != failure.Refused {
+	if err := s.ConfirmStop(ctx, asked); !errors.Is(err, lifecycle.ErrStop) || failure.Of(err) != failure.Refused {
 		t.Fatal(err)
 	}
-	if there, err := repo.Marker(domain.Revoked(a)); there || err != nil {
+	if there, err := repo.Marker(lifecycle.Revoked(a)); there || err != nil {
 		t.Fatal("an overtaken confirmation revoked", err)
 	}
 }
@@ -114,7 +114,7 @@ func TestAStopWinsOverAWaitingPreparation(t *testing.T) {
 	if err := s.Leave(ctx, member, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; !errors.Is(err, domain.ErrStopped) {
+	if err := <-done; !errors.Is(err, lifecycle.ErrStopped) {
 		t.Fatal(err)
 	}
 	if got := observe(t, s); !got.Stopping || !got.Unconfirmed {

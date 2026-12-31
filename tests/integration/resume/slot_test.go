@@ -7,18 +7,18 @@ import (
 	"testing"
 	"time"
 
-	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
-	owner := slotcap.New(&sync.Mutex{})
+	owner := slot.New(&sync.Mutex{})
 	hold := capability.StartSlot(owner)
 	if hold.Busy() {
 		t.Fatal("held")
@@ -44,7 +44,7 @@ type checked struct {
 }
 
 // checks are the real owners of the verifications over one slot.
-func checks(t *testing.T, tried *slotcap.Capability) []checked {
+func checks(t *testing.T, tried *slot.Capability) []checked {
 	t.Helper()
 	ctx := context.Background()
 	return []checked{
@@ -54,7 +54,7 @@ func checks(t *testing.T, tried *slotcap.Capability) []checked {
 			folders, _ := foldersOver(a)
 			a.reading = during
 			// The owner's click carries no connector fact of its own.
-			result, err := folders.Folders.Verify(ctx, rules.Facts{}, authority.Verification{WorkspaceID: workspaceID})
+			result, err := folders.Folders.Verify(ctx, folder.Facts{}, authority.Verification{WorkspaceID: workspaceID})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -118,7 +118,7 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 
 // A Stop blocks a hold across calls. Folder verification takes a single call.
 func TestAStopRefusesNewHoldsButAllowsFolderVerification(t *testing.T) {
-	seat := slotcap.New(&sync.Mutex{})
+	seat := slot.New(&sync.Mutex{})
 	stopped := seat.Stop()
 	seat.EndChecks()
 	if release, ok := seat.Hold(func() {}); ok || release != nil {
@@ -192,7 +192,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		}
 	}
 	check := &counted{ResumeFolders: folders}
-	again := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now,
+	again := resume.New(resume.Dependencies{Records: a.owner, Now: time.Now,
 		Checks: folderRecords, Connector: c, Folders: check, Desktop: a,
 		Authority: outer.reservation, Slot: outer.s,
 		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})

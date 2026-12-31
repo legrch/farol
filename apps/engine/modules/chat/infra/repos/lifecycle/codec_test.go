@@ -10,14 +10,14 @@ import (
 	"sync"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -34,15 +34,15 @@ type providerCodecBrowser struct {
 }
 
 func (*providerCodecBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
-	b := domainbrowser.Binding{ProviderState: domainbrowser.ProviderHome, Lease: r.Lease, ViewID: "fixture-view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}
+	b := browser.Binding{ProviderState: browser.ProviderHome, Lease: r.Lease, ViewID: "fixture-view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}
 	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
-		b.ProviderState, b.ConversationID = domainbrowser.ProviderBound, r.Target.ConversationID
+		b.ProviderState, b.ConversationID = browser.ProviderBound, r.Target.ConversationID
 	}
 	return &client.PrepareResponse{Binding: b, Saved: saved, Readiness: client.Ready}, nil
 }
-func (*providerCodecBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
-	return &domainbrowser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, IntentDigest: r.IntentDigest, EvidenceID: "fixture-verification-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, Observed: selection.Facts{
+func (*providerCodecBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, IntentDigest: r.IntentDigest, EvidenceID: "fixture-verification-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, Observed: selection.Facts{
 		ObservedAtMillis: 42,
 		Model:            selection.ControlFact{Value: "fixture-model", Literal: "Fixture model", Source: selection.FactPublicControl},
 		Effort:           selection.ControlFact{Value: "low", Literal: "Low", Source: selection.FactPublicControl},
@@ -52,27 +52,27 @@ func (b *providerCodecBrowser) Send(r client.SendRequest) (*client.SendResponse,
 	b.sends++
 	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
-func (*providerCodecBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
-	e := domainbrowser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Lease.Identity.OperationID}
+func (*providerCodecBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Lease.Identity.OperationID}
 	switch r.AfterSequence {
 	case 0:
-		e.Kind = domainbrowser.Accepted
-		if r.Binding.ProviderState == domainbrowser.ProviderHome {
+		e.Kind = browser.Accepted
+		if r.Binding.ProviderState == browser.ProviderHome {
 			e.ProviderConversationID = codecProviderCID
 		}
 	case 1:
-		e.Kind, e.ReplyID, e.SegmentID, e.Text = domainbrowser.AnswerDelta, "reply-"+r.Binding.Lease.Identity.OperationID, "fixture-segment", codecFixtureAnswer
+		e.Kind, e.ReplyID, e.SegmentID, e.Text = browser.AnswerDelta, "reply-"+r.Binding.Lease.Identity.OperationID, "fixture-segment", codecFixtureAnswer
 	case 2:
-		e.Kind, e.ReplyID = domainbrowser.Completed, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = browser.Completed, "reply-"+r.Binding.Lease.Identity.OperationID
 	case 3:
-		e.Kind, e.ReplyID = domainbrowser.Quiescent, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = browser.Quiescent, "reply-"+r.Binding.Lease.Identity.OperationID
 	default:
-		return &domainbrowser.ObserveResponse{}, nil
+		return &browser.ObserveResponse{}, nil
 	}
-	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{e}}, nil
+	return &browser.ObserveResponse{Events: []browser.Observation{e}}, nil
 }
 
-func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Capability, *providerCodecBrowser, capability.LiveConversation, conversation.Input) {
+func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *lifecyclecap.Capability, *providerCodecBrowser, capability.LiveConversation, conversation.Input) {
 	t.Helper()
 	ctx := context.Background()
 	p := &physicalFixture{}
@@ -82,7 +82,7 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Capabilit
 	}
 	tab := &providerCodecBrowser{}
 	routes := &pages{Browser: tab}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Capabilit
 		t.Fatal(err)
 	}
 	prepared, err := prepareOn(s, ctx, 100)
-	if err != nil || prepared == nil || prepared.ProviderState != domainbrowser.ProviderHome || prepared.ConversationID != "" {
+	if err != nil || prepared == nil || prepared.ProviderState != browser.ProviderHome || prepared.ConversationID != "" {
 		t.Fatal("new conversation did not prepare exact home", prepared, err)
 	}
 	if err := c.Send(ctx, 100); err != nil {
@@ -157,7 +157,7 @@ func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
 		t.Fatal(err)
 	}
 	prepared, err := prepareOn(s, ctx, 100)
-	if err != nil || prepared == nil || prepared.ProviderState != domainbrowser.ProviderBound || prepared.ConversationID != codecProviderCID {
+	if err != nil || prepared == nil || prepared.ProviderState != browser.ProviderBound || prepared.ConversationID != codecProviderCID {
 		t.Fatal("followup lost adopted CID", prepared, err)
 	}
 	if err := second.Send(ctx, 100); err != nil {
@@ -291,7 +291,7 @@ func assertInvalidProviderRecord(t *testing.T, changed record, limits Limits) {
 func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T) {
 	r, p, _, tab, c, _ := homeCodecOwner(t)
 	p.replaceFault = true
-	if err := c.Observe(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) {
+	if err := c.Observe(context.Background(), 100); !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatal("lost journal reply became known acceptance", err)
 	}
 	published := codecRoundtrip(t, r, p)
@@ -300,18 +300,18 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 		t.Fatal("lost reply discarded published CID")
 	}
 	replaces := p.replaces
-	if err := c.Send(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) || tab.sends != 1 || p.replaces != replaces {
+	if err := c.Send(context.Background(), 100); !errors.Is(err, lifecycle.Unsettled) || tab.sends != 1 || p.replaces != replaces {
 		t.Fatal("unknown acceptance retried effect/publication", err)
 	}
 	if err := c.WithConversation(context.Background(), func(conversation.State) error {
 		t.Fatal("unknown acceptance exposed known provider ownership")
 		return nil
-	}); !errors.Is(err, domainlifecycle.Unsettled) {
+	}); !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatal("unknown acceptance lost fence", err)
 	}
 }
 
-func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Capability, capability.ReadTurn, conversation.Input) {
+func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *lifecyclecap.Capability, capability.ReadTurn, conversation.Input) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
@@ -319,7 +319,7 @@ func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Cap
 		t.Fatal(err)
 	}
 	routes := &pages{Browser: &providerCodecBrowser{}}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +517,7 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -613,7 +613,7 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 	}
 	tab := &unsentCodecBrowser{unsent: true}
 	routes := &pages{Browser: tab}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -622,7 +622,7 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 	if _, err := createOn(s, ctx, input); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := s.PrepareNext(ctx, 100); !errors.Is(err, domainlifecycle.Unavailable) || out == nil {
+	if out, err := s.PrepareNext(ctx, 100); !errors.Is(err, lifecycle.Unavailable) || out == nil {
 		t.Fatal(out, err)
 	}
 	stored := codecRoundtrip(t, r, p)

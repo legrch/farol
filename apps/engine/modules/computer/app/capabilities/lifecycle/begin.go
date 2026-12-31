@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // Begin runs the core's own start over the launch root. drained is what the core
@@ -34,14 +34,14 @@ func (s *Capability) Begin(ctx context.Context, fresh, drained bool, start func(
 	}
 	lock, err := s.files.Lock(ctx, true, patience)
 	if err != nil {
-		return domain.Refused(err)
+		return lifecycle.Refused(err)
 	}
 	interrupted, err := s.fresh(ctx, start, stop)
 	if err = released(err, lock); err != nil {
-		s.with((*domain.State).Stale)
+		s.with((*lifecycle.State).Stale)
 		return err
 	}
-	s.with(func(*domain.State) { s.interrupted = interrupted })
+	s.with(func(*lifecycle.State) { s.interrupted = interrupted })
 	return nil
 }
 
@@ -50,10 +50,10 @@ func (s *Capability) fresh(ctx context.Context, start func(context.Context) erro
 	stop func(context.Context, bool) (bool, error)) (bool, error) {
 	for _, step := range []func() error{s.settled, s.inactive} {
 		if err := step(); err != nil {
-			return false, domain.Refused(err)
+			return false, lifecycle.Refused(err)
 		}
 	}
-	s.with((*domain.State).Fresh)
+	s.with((*lifecycle.State).Fresh)
 	// Nothing is written until the new owner holds the profile: a core started
 	// beside one that lives is refused here and has changed nothing.
 	if err := start(ctx); err != nil {
@@ -64,15 +64,15 @@ func (s *Capability) fresh(ctx context.Context, start func(context.Context) erro
 	// new owner has started by now, so a failure here proves nothing about it.
 	wrote := false
 	if err := s.revoke(&wrote); err != nil {
-		return false, domain.Doubtful(err)
+		return false, lifecycle.Doubtful(err)
 	}
 	if held, err := s.release(ctx, stop); held || err != nil {
 		// A held Stop has a shell command that is not proven over. Its marker
 		// stays as it is, where it fences every tool; history fences nothing.
-		return held, domain.Doubtful(err)
+		return held, lifecycle.Doubtful(err)
 	}
 	interrupted, err := s.history.Preserve(ctx)
-	return interrupted, domain.Doubtful(err)
+	return interrupted, lifecycle.Doubtful(err)
 }
 
 // release lets go of the original Stop of an earlier run. The lifetime is held
@@ -86,7 +86,7 @@ func (s *Capability) release(ctx context.Context, inherited func(context.Context
 	if err != nil {
 		return false, err
 	}
-	return inherited(ctx, domain.Proven(fenced))
+	return inherited(ctx, lifecycle.Proven(fenced))
 }
 
 // leaving is how long the start of a core waits for a member of a run that

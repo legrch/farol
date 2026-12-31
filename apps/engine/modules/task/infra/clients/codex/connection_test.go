@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 const standIn = "FAROL_STAND_IN_PROXY_SOCKET"
@@ -205,10 +205,10 @@ func (r *running) clean() {
 	}
 }
 
-func refusal(err error) domain.Failure {
-	var failed *domain.Failure
+func refusal(err error) codex.Failure {
+	var failed *codex.Failure
 	if !errors.As(err, &failed) {
-		return domain.Failure{Code: fmt.Sprint("another error: ", err)}
+		return codex.Failure{Code: fmt.Sprint("another error: ", err)}
 	}
 	return *failed
 }
@@ -233,11 +233,11 @@ func TestConnectionOnlyReadsProjectsAndOneThread(t *testing.T) {
 	}
 	attached := r.attach()
 	projects, err := attached.Projects(context.Background())
-	if err != nil || !reflect.DeepEqual(projects, []domain.Project{{ID: "one", Roots: []string{"/a"}}, {ID: "two"}}) {
+	if err != nil || !reflect.DeepEqual(projects, []codex.Project{{ID: "one", Roots: []string{"/a"}}, {ID: "two"}}) {
 		t.Error(projects, err)
 	}
 	thread, err := attached.Thread(context.Background(), "t")
-	if err != nil || thread != (domain.Thread{ID: "t", ProjectID: "one", Directory: "/a"}) {
+	if err != nil || thread != (codex.Thread{ID: "t", ProjectID: "one", Directory: "/a"}) {
 		t.Error(thread, err)
 	}
 	if err := attached.Same(context.Background()); err != nil {

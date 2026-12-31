@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -53,7 +53,7 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T) {
 	s, journal, _, endpoint, in := newConnectorFixture(t)
 	journal.clock.now = journal.approval.ExpiresAt.Add(time.Second)
-	var unpublished *connectordomain.Unpublished
+	var unpublished *connector.Unpublished
 	if opened, err := s.Open(context.Background(), "expired-open", in); opened != nil || !errors.As(err, &unpublished) {
 		t.Fatal("pure constructor refusal lost exact phase", opened, err)
 	}
@@ -254,7 +254,7 @@ type connectorRefusedReadFixture struct {
 	reads int
 }
 
-func (n *connectorRefusedReadFixture) Read(ctx context.Context, in computerclient.ReadRequest) (*computerclient.ReadResponse, error) {
+func (n *connectorRefusedReadFixture) Read(ctx context.Context, in client.ReadRequest) (*client.ReadResponse, error) {
 	n.reads++
 	return n.Settings.Read(ctx, in)
 }
@@ -315,7 +315,7 @@ func probeConnectorOpen(s *computerConnector, j *connectorJournalFixture) *conne
 	}
 	// The session test TestOpenRunsItsStepsInOrder pins that the publication
 	// runs after its slot is installed, startup uncertain.
-	j.onPublish = func(computerrepo.ConnectorLaunch) { p.log = append(p.log, "publish") }
+	j.onPublish = func(repo.ConnectorLaunch) { p.log = append(p.log, "publish") }
 	start := s.Dial
 	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		p.log = append(p.log, "start")
@@ -342,12 +342,12 @@ func (p *connectorOpenProbe) take() []string {
 }
 
 type connectorProbedTransport struct {
-	computerclient.ConnectorTransport
+	client.ConnectorTransport
 	probe    *connectorOpenProbe
-	endpoint *connectordomain.Endpoint // replaces the started endpoint when set
+	endpoint *connector.Endpoint // replaces the started endpoint when set
 }
 
-func (t connectorProbedTransport) Endpoint() connectordomain.Endpoint {
+func (t connectorProbedTransport) Endpoint() connector.Endpoint {
 	if t.endpoint != nil {
 		return *t.endpoint
 	}
@@ -375,7 +375,7 @@ func (t connectorProbedTransport) Close(ctx context.Context) error {
 // the next recovery checkpoint finds it unsettled. It is admitted past the
 // reservation, which the admissions of the owners respect.
 func connectorPendLedger(s *computerConnector) {
-	admitAttempt(writesLedger(s.mutations()), "raced-pending", new(writecap.Attempt))
+	admitAttempt(writesLedger(s.mutations()), "raced-pending", new(write.Attempt))
 }
 
 func connectorRecoveryReserved(s *computerConnector) bool {
@@ -383,7 +383,7 @@ func connectorRecoveryReserved(s *computerConnector) bool {
 }
 
 func connectorStoreUnavailable(err error) bool {
-	var store *workspacedomain.Failure
+	var store *workspace.Failure
 	return errors.As(err, &store) && store.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 }
 
@@ -616,7 +616,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			ctx := test.setup(t, s, j, p, &in)
 			out, err := s.Open(ctx, "refused-open", in)
 			class := "none"
-			var store *workspacedomain.Failure
+			var store *workspace.Failure
 			var coded *authority.Failure
 			switch {
 			case err == nil:

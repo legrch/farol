@@ -6,7 +6,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -43,5 +43,5 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // unavailable answers every failure alike: nothing was found out.
 func unavailable(error) (*envelope.Outcome, error) {
-	return &envelope.Outcome{Status: "unavailable", Code: app.ErrUnbounded.Error()}, nil
+	return &envelope.Outcome{Status: "unavailable", Code: discover.ErrUnbounded.Error()}, nil
 }

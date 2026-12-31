@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -47,7 +47,7 @@ type flight struct {
 	// starting is set before the start command: from then on a caller that does
 	// not see the end of the flight does not know whether a server was started.
 	starting atomic.Bool
-	server   domain.Server
+	server   codex.Server
 	// absent is a look that found that nothing runs, in a flight that may not
 	// start: it has neither a server nor an error.
 	absent bool
@@ -69,15 +69,15 @@ func NewDaemon(account, scratch string, signatures client.Signatures) *Daemon {
 // share waits for the one flight that runs, and begins it where none does. A
 // caller that may start does not take from a flight that may not that nothing
 // runs: it asks again. The answer says whether there is a server.
-func (d *Daemon) share(ctx context.Context, host client.CodexHost, starts bool) (domain.Server, bool, error) {
+func (d *Daemon) share(ctx context.Context, host client.CodexHost, starts bool) (codex.Server, bool, error) {
 	for {
 		if ctx.Err() != nil {
-			return domain.Server{}, false, failure(domain.DaemonUnavailable)
+			return codex.Server{}, false, failure(codex.DaemonUnavailable)
 		}
 		d.mu.Lock()
 		if d.life.Err() != nil {
 			d.mu.Unlock()
-			return domain.Server{}, false, failure(domain.DaemonUnavailable)
+			return codex.Server{}, false, failure(codex.DaemonUnavailable)
 		}
 		current := d.flight
 		if current == nil {
@@ -90,9 +90,9 @@ func (d *Daemon) share(ctx context.Context, host client.CodexHost, starts bool) 
 		case <-current.done:
 		case <-ctx.Done():
 			if current.host == host && current.starting.Load() {
-				return domain.Server{}, false, failure(domain.DaemonStartUnknown)
+				return codex.Server{}, false, failure(codex.DaemonStartUnknown)
 			}
-			return domain.Server{}, false, failure(domain.DaemonUnavailable)
+			return codex.Server{}, false, failure(codex.DaemonUnavailable)
 		}
 		if current.host == host && !(current.absent && starts) {
 			return current.server, !current.absent && current.err == nil, current.err
@@ -184,6 +184,6 @@ func (d *Daemon) command(ctx context.Context, host client.CodexHost, proven gitM
 type kept struct{ data []byte }
 
 func (k *kept) Write(p []byte) (int, error) {
-	k.data = append(k.data, p[:min(len(p), domain.DaemonOutput+1-len(k.data))]...)
+	k.data = append(k.data, p[:min(len(p), codex.DaemonOutput+1-len(k.data))]...)
 	return len(p), nil
 }

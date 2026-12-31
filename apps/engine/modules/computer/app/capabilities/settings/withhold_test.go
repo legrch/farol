@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // A change without an answer is compared with the saved document: what was saved
@@ -15,13 +15,13 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 	remove := removal.Rule
 	read := readOnly.Rule
 	writable := afterChange(t, verified(t), widening())
-	proven, err := rules.RecordHost(provenCodex(t), "2026-10-04T09:00:00.000Z")(verified(t))
+	proven, err := settings.RecordHost(provenCodex(t), "2026-10-04T09:00:00.000Z")(verified(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, row := range map[string]struct {
 		file   *document.Object
-		change rules.Change
+		change settings.Change
 		held   bool
 	}{
 		"a removal that was saved":        {afterChange(t, verified(t), removal), remove, false},
@@ -33,7 +33,7 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 		"a change that cannot be decided": {verified(t), func(*document.Object) (*document.Object, error) { return nil, errPort }, true},
 	} {
 		s, w := open(t, row.file)
-		inherit(t, s, []rules.Change{row.change}, false)
+		inherit(t, s, []settings.Change{row.change}, false)
 		got := s.Publish(t.Context(), Left{})
 		if err != nil || got.Withheld != row.held || w.served == row.held || !document.Same(w.file, row.file) {
 			t.Error(name, got, w.served, err)
@@ -48,7 +48,7 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 		"kept":  keep,
 	} {
 		s, w := open(t, verified(t))
-		inherit(t, s, []rules.Change{remove}, false)
+		inherit(t, s, []settings.Change{remove}, false)
 		if got := owned(t, s, command); got.Status != Done || got.Withheld || !w.served {
 			t.Error(name, got.Status, got.Code, got.Withheld, w.served)
 		}
@@ -56,7 +56,7 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 	// A file that cannot be read says nothing about the change.
 	s, w := open(t, verified(t))
 	s.unread, w.loads = true, 1
-	inherit(t, s, []rules.Change{remove}, false)
+	inherit(t, s, []settings.Change{remove}, false)
 	if got := s.Publish(t.Context(), Left{}); !got.Withheld || w.served {
 		t.Error("an unread file", got, err)
 	}

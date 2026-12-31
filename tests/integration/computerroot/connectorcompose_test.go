@@ -11,22 +11,22 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	taskport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -38,17 +38,17 @@ import (
 type connectorInputs struct {
 	ctx      context.Context
 	root     *publication.Capability
-	edits    func() writecap.Writer
-	commands func() commandcap.Writer
-	shell    func() computercapability.ShellSelection
-	handoff  func(capability.HandoffSlot) *handoffsvc.Service
-	journal  computerrepo.ConnectorJournal
+	edits    func() write.Writer
+	commands func() command.Writer
+	shell    func() computercapabilityport.ShellSelection
+	handoff  func(taskport.HandoffSlot) *handoff.Service
+	journal  repo.ConnectorJournal
 	clock    port.Clock
-	timers   computerclient.Timers
-	start    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error)
+	timers   client.Timers
+	start    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error)
 
 	held     *ComputerIngress
-	shared   accessrepo.Root
+	shared   access.Root
 	store    *settingsStoreFixture
 	publish  wire.ComputerAuthorityPublication
 	endpoint *connectorEndpointFixture
@@ -64,9 +64,9 @@ func connectorComposition(t *testing.T) *connectorInputs {
 	t.Cleanup(cancel)
 	endpoint := &connectorEndpointFixture{t: t}
 	return &connectorInputs{ctx: ctx, root: held.root, edits: held.lateEdits, commands: held.lateCommands, shell: held.lateShell,
-		handoff: func(capability.HandoffSlot) *handoffsvc.Service { return nil },
+		handoff: func(taskport.HandoffSlot) *handoff.Service { return nil },
 		journal: &connectorJournalFixture{settingsStoreFixture: store}, clock: store.clock, timers: systemclock.System{},
-		start: func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (computerclient.ConnectorTransport, error) {
+		start: func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (client.ConnectorTransport, error) {
 			endpoint.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: connectorFixtureToken}
 			endpoint.methods = methods
 			return endpoint, nil
@@ -108,56 +108,56 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 	} {
 		in := connectorComposition(t)
 		remove(in)
-		if c, err := in.compose(); c != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
+		if c, err := in.compose(); c != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
 			t.Fatal(name, "accepted", err)
 		}
 	}
 	// A composition with no owner at all gets the same refusal.
-	c, err := container.ComputerConnector(context.Background(), accessrepo.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil, nil, nil, nil)
-	if c != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
+	c, err := container.ComputerConnector(context.Background(), access.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil, nil, nil, nil)
+	if c != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
 		t.Fatal("no owner accepted", err)
 	}
 }
 
 // connectorRecords is a ledger of which no view can be read.
-type connectorRecords struct{ computerrepo.ConnectorLedger }
+type connectorRecords struct{ repo.ConnectorLedger }
 
-func (connectorRecords) Mutations() (computerrepo.Ledger[*writecap.Attempt], error) {
+func (connectorRecords) Mutations() (repo.Ledger[*write.Attempt], error) {
 	return nil, errors.New("no view")
 }
-func (connectorRecords) Processes() (computerrepo.Ledger[*commandcap.Attempt], error) {
+func (connectorRecords) Processes() (repo.Ledger[*command.Attempt], error) {
 	return nil, errors.New("no view")
 }
 
-func connectorShell(context.Context, computercapability.Execution, processdomain.ShellInput) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+func connectorShell(context.Context, computercapabilityport.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 	return nil, nil, nil
 }
 
 func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	in := connectorComposition(t)
-	edits, commands, shell := writecap.Writer{}, commandcap.Writer{}, computercapability.ShellSelection(nil)
-	in.edits = func() writecap.Writer { return edits }
-	in.commands = func() commandcap.Writer { return commands }
-	in.shell = func() computercapability.ShellSelection { return shell }
+	edits, commands, shell := write.Writer{}, command.Writer{}, computercapabilityport.ShellSelection(nil)
+	in.edits = func() write.Writer { return edits }
+	in.commands = func() command.Writer { return commands }
+	in.shell = func() computercapabilityport.ShellSelection { return shell }
 	c := in.composed(t)
 	// Edits takes the shell selection function, which reads the root when asked.
 	shell = connectorShell
-	if c.Edits().Ledger() != nil || c.Edits().Composition() != (computerclient.ConnectorComposition{}) {
+	if c.Edits().Ledger() != nil || c.Edits().Composition() != (client.ConnectorComposition{}) {
 		t.Fatal("no owner claimed a ledger", c.Edits().Composition())
 	}
 	records := connectorRecords{}
-	edits, commands = writecap.Writer{Records: records}, commandcap.Writer{Records: records}
-	if c.Edits().Ledger() != nil || c.Edits().Composition() != (computerclient.ConnectorComposition{Write: true, Shell: true, Foreign: true}) {
+	edits, commands = write.Writer{Records: records}, command.Writer{Records: records}
+	if c.Edits().Ledger() != nil || c.Edits().Composition() != (client.ConnectorComposition{Write: true, Shell: true, Foreign: true}) {
 		t.Fatal("another root's ledger", c.Edits().Ledger(), c.Edits().Composition())
 	}
 	edits.Joined = true
-	if c.Edits().Ledger() != records || c.Edits().Composition() != (computerclient.ConnectorComposition{Write: true, Shell: true}) {
+	if c.Edits().Ledger() != records || c.Edits().Composition() != (client.ConnectorComposition{Write: true, Shell: true}) {
 		t.Fatal("own ledger", c.Edits().Ledger(), c.Edits().Composition())
 	}
 	if c.Edits().Identity().OwnerID != in.held.ownerID {
 		t.Fatal("root facts", c.Edits().Identity())
 	}
-	if c.SettingsCurrent(context.Background(), connectorwire.Publication{}) == nil || c.WithApproval(context.Background(), connectorwire.Publication{}, nil) == nil {
+	if c.SettingsCurrent(context.Background(), computerwire.Publication{}) == nil || c.WithApproval(context.Background(), computerwire.Publication{}, nil) == nil {
 		t.Fatal("a publication without authority was accepted")
 	}
 	if got := c.Methods(); len(got) != 0 {
@@ -234,8 +234,8 @@ func TestAZeroConnectorHasNoCommands(t *testing.T) {
 
 func TestConnectorDrainRefusesAnUnreadableLedger(t *testing.T) {
 	in := connectorComposition(t)
-	commands := commandcap.Writer{}
-	in.commands = func() commandcap.Writer { return commands }
+	commands := command.Writer{}
+	in.commands = func() command.Writer { return commands }
 	c := in.composed(t)
 	if err := c.Commands().DrainProcesses(context.Background()); err != nil {
 		t.Fatal("nothing to drain", err)

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -39,7 +39,7 @@ func TestWhatCannotBeToldIsNotOffered(t *testing.T) {
 	badPath, badSource := candidate, candidate
 	badPath.Path, badSource.Source = "/a\xff", "elsewhere"
 	for name, found := range map[string]*answering{
-		"unbounded":    {err: app.ErrUnbounded},
+		"unbounded":    {err: discover.ErrUnbounded},
 		"failure":      {err: errors.New("anything")},
 		"not text":     {result: codex.Discovery{Candidates: []codex.Candidate{badPath}}},
 		"bad searched": {result: codex.Discovery{Searched: []string{"\xff"}}},

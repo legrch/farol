@@ -3,7 +3,7 @@ package access
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -17,7 +17,7 @@ func verified(state settings.State, id, build string) bool {
 // Computer verification. An explicit null means that check was withdrawn.
 func checked(d *document.Object, state settings.State, w snapshot.Workspace, build string) bool {
 	if w.AccessCheck != nil {
-		return rules.Checked(w, state.Computer.Generation, build)
+		return folder.Checked(w, state.Computer.Generation, build)
 	}
 	if w.RootIdentity == nil || !verified(state, w.WorkspaceID, build) {
 		return false
@@ -39,7 +39,7 @@ func receipt(step Step, before, after *document.Object, build string) bool {
 	generation := before.Count("computer.generation")
 	next := state.Computer.Generation
 	if next != generation && next != generation+1 || step.CheckID == "" || step.CheckID == was.Text("accessCheck.checkId") ||
-		w == nil || !rules.Checked(*w, next, build) || w.AccessCheck.CheckID != step.CheckID ||
+		w == nil || !folder.Checked(*w, next, build) || w.AccessCheck.CheckID != step.CheckID ||
 		step.Kind == "verify" && !verified(state, step.WorkspaceID, build) {
 		return false
 	}
@@ -49,7 +49,7 @@ func receipt(step Step, before, after *document.Object, build string) bool {
 	if !was.Flag("gitHistoryApproved") {
 		return now.At("gitMetadata") == nil
 	}
-	return was.At("gitMetadata") == nil && rules.Primary(was.Text("root"), w.GitMetadata)
+	return was.At("gitMetadata") == nil && folder.Primary(was.Text("root"), w.GitMetadata)
 }
 
 // Compare the saved choices against the existing settings rule for that

@@ -5,22 +5,22 @@ import (
 	"errors"
 	"testing"
 
-	chat "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // concluded is a labelled double of Chat's contract.
 type concluded struct {
-	answer chat.ConclusionResponse
+	answer continuity.ConclusionResponse
 	err    error
 }
 
-func (c concluded) Conclusion(context.Context, chat.ConclusionRequest) (*chat.ConclusionResponse, error) {
+func (c concluded) Conclusion(context.Context, continuity.ConclusionRequest) (*continuity.ConclusionResponse, error) {
 	return &c.answer, c.err
 }
 
 func TestTheFenceIsWhatChatConcluded(t *testing.T) {
-	kept := chat.ConclusionResponse{Concluded: true, Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED", Held: true}
+	kept := continuity.ConclusionResponse{Concluded: true, Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED", Held: true}
 	want := connector.FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED", Held: true}
 	if got := (&Peer{chat: concluded{answer: kept}}).Fence(); got == nil || *got != want {
 		t.Fatal(got)

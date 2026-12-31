@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -19,7 +19,7 @@ func TestAClassifiedRefusalCarriesOnlyTheSafePair(t *testing.T) {
 		{"policy", "unsafe_root", false},
 		{"target", "/private/path", false},
 	} {
-		out := reading.classified(nil, &workspacedomain.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: tc.stage, Reason: tc.reason})
+		out := reading.classified(nil, &workspace.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: tc.stage, Reason: tc.reason})
 		var result wire.ComputerReadRefusal
 		if out == nil || out.code != "WORKSPACE_PATH_REFUSED" || json.Unmarshal(out.data, &result) != nil || wire.Validate("ComputerReadRefusal", out.data) != nil {
 			t.Fatalf("invalid refusal: %+v", out)
@@ -34,12 +34,12 @@ func TestAClassifiedRefusalCarriesOnlyTheSafePair(t *testing.T) {
 }
 
 func TestOnlyADecidedFailureIsARefusal(t *testing.T) {
-	var absent *workspacedomain.Failure
+	var absent *workspace.Failure
 	for name, err := range map[string]error{
 		"another error":    errors.New("no answer"),
 		"no failure":       absent,
-		"may be repeated":  &workspacedomain.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"},
-		"outside the wire": &workspacedomain.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "elsewhere", Retry: "never"},
+		"may be repeated":  &workspace.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"},
+		"outside the wire": &workspace.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "elsewhere", Retry: "never"},
 	} {
 		if out := reading.classified(nil, err); out != nil {
 			t.Errorf("%s became %+v", name, out)

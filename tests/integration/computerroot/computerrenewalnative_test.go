@@ -22,10 +22,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -113,7 +113,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	// No production clock injection or selectable external test method is added.
 	start := time.Now().Truncate(time.Millisecond).Add(-72 * time.Hour)
 	clock := &renewalNativeClock{now: start}
-	store, err := accessrepo.Create(state, accessrepo.Binding{ProfileID: profileID, OwnerID: ownerID, ComputerID: computerID}, clock)
+	store, err := access.Create(state, access.Binding{ProfileID: profileID, OwnerID: ownerID, ComputerID: computerID}, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	j, err := accessrepo.NewConnectorJournal(store)
+	j, err := access.NewConnectorJournal(store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := mutationrepo.New(ctx, mutationrepo.Root{Path: state, Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: uint32(os.Geteuid())})
+	repo, err := mutation.New(ctx, mutation.Root{Path: state, Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: uint32(os.Geteuid())})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		}
 		current := connectorSlotHandle(t, s)
 		if !reflect.DeepEqual(root.known().Approval, originalApproval) || root.receipt() != *publication ||
-			connectorinfra.BindingToWire(current.Binding()) != opened.Endpoint.Binding || connectorinfra.ExecutionToWire(current.Execution()) != e {
+			connector.BindingToWire(current.Binding()) != opened.Endpoint.Binding || connector.ExecutionToWire(current.Execution()) != e {
 			t.Fatal("renewal replaced original identities")
 		}
 		read := wire.ComputerReadRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: id(fmt.Sprintf("read-%d", hours)), WorkspaceId: workspaceID, RelativePath: "sentinel.txt"}
@@ -312,7 +312,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 			t.Fatal("current Settings", hours, err)
 		}
 		if root.known().RefreshCount != refreshes+1 || !reflect.DeepEqual(root.known().Approval, originalApproval) ||
-			root.receipt() != *publication || connectorinfra.BindingToWire(connectorSlotHandle(t, s).Binding()) != opened.Endpoint.Binding {
+			root.receipt() != *publication || connector.BindingToWire(connectorSlotHandle(t, s).Binding()) != opened.Endpoint.Binding {
 			t.Fatal("subsequent reads renewed again or replaced original identities")
 		}
 		if hours == 12 {

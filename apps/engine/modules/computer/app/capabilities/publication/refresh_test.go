@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // One owner refresh claims one operation, publishes under the currentness
@@ -132,7 +132,7 @@ func TestRefreshClassifiesTheStoreOutcome(t *testing.T) {
 		}, want: errUnavailable, poison: true},
 		"replaced record": {edit: func(h *harness) {
 			h.afterRenew = func() {
-				h.svc.known = &rules.Known{Publication: h.svc.known.Publication, Approval: h.svc.known.Approval}
+				h.svc.known = &publication.Known{Publication: h.svc.known.Publication, Approval: h.svc.known.Approval}
 			}
 		}, want: errUnavailable, poison: true},
 	} {
@@ -566,8 +566,8 @@ func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
 				ctx = context.Background()
 			}
 			out, err := h.svc.refreshOnce(ctx, refreshCommand{}, nil)
-			var refusal *rules.Refusal
-			var uncertain *rules.Uncertain
+			var refusal *publication.Refusal
+			var uncertain *publication.Uncertain
 			if out != nil || !errors.Is(err, tc.cause) || errors.As(err, &refusal) != tc.typed || len(h.claimed) != tc.claimed ||
 				errors.As(err, &uncertain) != tc.unknown || h.svc.unknown != tc.unknown {
 				t.Fatal(out, err, h.claimed)
@@ -873,7 +873,7 @@ func TestRefreshPollEndingAfterItsClaimKeepsTheFailure(t *testing.T) {
 				<-h.ownerCtx.Done()
 			}
 			out, err := h.svc.refreshOnce(context.Background(), refreshCommand{Bound: pollBound}, nil)
-			var uncertain *rules.Uncertain
+			var uncertain *publication.Uncertain
 			if out != nil || !errors.Is(err, tc.cause) || errors.As(err, &uncertain) != tc.unknown || h.svc.unknown != tc.unknown || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.claimed)
 			}

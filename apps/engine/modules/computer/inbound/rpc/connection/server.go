@@ -12,7 +12,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -22,9 +22,9 @@ import (
 
 // Owner is the owner of the connection as the desktop reaches it.
 type Owner interface {
-	Start(context.Context, connectioncap.StartCommand) connectiondomain.Outcome
+	Start(context.Context, connectioncap.StartCommand) connection.Outcome
 	Stop(context.Context, connectioncap.StopCommand) *connectioncap.StopResult
-	Connect(context.Context, connectioncap.ConnectCommand) connectiondomain.Connected
+	Connect(context.Context, connectioncap.ConnectCommand) connection.Connected
 	Watch(context.Context, uint64) *connectioncap.WatchResult
 	Signal(context.Context, connectioncap.Event)
 	Launch(context.Context, connectioncap.LaunchCommand) (*connectioncap.LaunchResult, error)

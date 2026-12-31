@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
@@ -16,7 +16,7 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	w.disk[added] = chosen().Identity
 	picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()}))
 	expect(t, picked.Outcome, connector.RecordDone, "")
-	first := must[capability.AuthorityAdded](t)(s.Add(ctx, rules.Facts{}, authority.Addition{SelectionID: picked.SelectionID}))
+	first := must[capability.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID}))
 	expect(t, first.Outcome(), connector.RecordDone, "")
 	if s.NewlyAdded(folderA, s.addedGeneration) || s.NewlyAdded(first.WorkspaceID, s.addedGeneration+1) ||
 		!s.NewlyAdded(first.WorkspaceID, s.addedGeneration) || s.NewlyAdded(first.WorkspaceID, s.addedGeneration) {
@@ -25,7 +25,7 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	if first.WorkspaceID == "" {
 		t.Fatal("the folder is not named")
 	}
-	expect(t, must[capability.AuthorityAdded](t)(s.Add(ctx, rules.Facts{}, authority.Addition{SelectionID: picked.SelectionID})).Outcome(), connector.RecordRefused, rules.CodeSelection)
+	expect(t, must[capability.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: picked.SelectionID})).Outcome(), connector.RecordRefused, folder.CodeSelection)
 	// Approving it again names the same folder.
 	state, shown := s.state(ctx)
 	if saved := state.Folder(first.WorkspaceID); !shown || saved == nil || saved.Access != authority.ReadAccess {
@@ -33,26 +33,26 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	}
 	again := chosen()
 	again.Label = "Another label"
-	second := must[capability.AuthorityAdded](t)(s.Add(ctx, rules.Facts{}, authority.Addition{Picked: measured(again)}))
+	second := must[capability.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{Picked: measured(again)}))
 	if second.WorkspaceID != first.WorkspaceID {
 		t.Fatal(second.WorkspaceID, first.WorkspaceID)
 	}
 	// A second pick of an abandoned addition does not take that one up.
 	s.addedID = first.WorkspaceID
-	must[capability.AuthorityAdded](t)(s.Add(ctx, rules.Facts{}, authority.Addition{Picked: measured(again)}))
+	must[capability.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{Picked: measured(again)}))
 	if s.NewlyAdded(first.WorkspaceID, s.addedGeneration) {
 		t.Fatal("the second pick inherits the first addition")
 	}
 	w.disk[added] = authority.RootIdentity{Device: "1", Inode: "41"}
 	writes := w.called("add")
-	expect(t, must[capability.AuthorityAdded](t)(s.Add(ctx, rules.Facts{}, authority.Addition{Picked: measured(again)})).Outcome(), connector.RecordRefused, rules.CodeRootChanged)
+	expect(t, must[capability.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{Picked: measured(again)})).Outcome(), connector.RecordRefused, folder.CodeRootChanged)
 	if w.called("add") != writes {
 		t.Fatal("a replaced folder reached the writer")
 	}
 }
 
 // measured is what the desktop sends of a pick it made just now.
-func measured(p rules.Picked) *authority.Picked {
+func measured(p folder.Picked) *authority.Picked {
 	return &authority.Picked{Answer: string(p.Answer), Root: p.Root, Label: p.Label, Identity: p.Identity}
 }
 
@@ -63,12 +63,12 @@ func TestAnApprovalAnswersAsItsOwnerDid(t *testing.T) {
 	w, s := opened(t, "ready")
 	picked := chosen()
 	w.disk[added] = picked.Identity
-	approve := func(facts rules.Facts, asked authority.Addition) capability.AuthorityAdded {
+	approve := func(facts folder.Facts, asked authority.Addition) capability.AuthorityAdded {
 		return must[capability.AuthorityAdded](t)(s.Add(ctx, facts, asked))
 	}
 	pending := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: picked}))
 	held := authority.Addition{SelectionID: pending.SelectionID, Access: authority.WriteAccess}
-	first := approve(rules.Facts{}, held)
+	first := approve(folder.Facts{}, held)
 	if first.Status != connector.RecordDone || first.Code != "" || first.WorkspaceID == "" {
 		t.Fatalf("%+v", first)
 	}
@@ -80,12 +80,12 @@ func TestAnApprovalAnswersAsItsOwnerDid(t *testing.T) {
 		t.Fatalf("%+v", saved)
 	}
 	// What the desktop picked just now names the same folder.
-	again := approve(rules.Facts{}, authority.Addition{
+	again := approve(folder.Facts{}, authority.Addition{
 		Picked: &authority.Picked{Answer: string(picked.Answer), Root: picked.Root, Label: picked.Label, Identity: picked.Identity}})
 	if again.Status != connector.RecordDone || again.WorkspaceID != first.WorkspaceID || again.Revision != w.doc.Count("revision") {
 		t.Fatalf("%+v", again)
 	}
-	if none := approve(rules.Facts{}, authority.Addition{}); none.Status != connector.RecordRefused || none.Code != rules.CodeSelection {
+	if none := approve(folder.Facts{}, authority.Addition{}); none.Status != connector.RecordRefused || none.Code != folder.CodeSelection {
 		t.Fatalf("%+v", none)
 	}
 }

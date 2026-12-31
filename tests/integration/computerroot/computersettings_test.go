@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -25,9 +25,9 @@ type settingsStoreFixture struct {
 	after func()
 }
 
-func (s *settingsStoreFixture) WithOwnerApproval(ctx context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+func (s *settingsStoreFixture) WithOwnerApproval(ctx context.Context, inspect func(access.Status, *authority.Approval) error) error {
 	a := s.approval.Clone()
-	err := inspect(accessrepo.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+	err := inspect(access.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
 	if s.after != nil {
 		s.after()
 	}
@@ -47,7 +47,7 @@ func publishedSettingsFixture(t *testing.T, renewable bool) (*ComputerIngress, *
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
 		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repository: accessrepo.New(), approval: a.Clone(), clock: clock, revision: 4}}
+	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repository: access.New(), approval: a.Clone(), clock: clock, revision: 4}}
 	native := &workspacefixture.Settings{}
 	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
 	root := withClaims(&ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}})
@@ -305,13 +305,13 @@ func TestSettingsAuthorityRefusesAfterPoisonAndWithdrawal(t *testing.T) {
 // and approval a test scripts, and counts the reads.
 type leaseStoreFixture struct {
 	*settingsStoreFixture
-	status   accessrepo.Status
+	status   access.Status
 	approval *authority.Approval
 	entered  func()
 	reads    int
 }
 
-func (s *leaseStoreFixture) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+func (s *leaseStoreFixture) WithOwnerApproval(_ context.Context, inspect func(access.Status, *authority.Approval) error) error {
 	s.reads++
 	if s.entered != nil {
 		s.entered()
@@ -345,14 +345,14 @@ func leaseFixture(t *testing.T) (*ComputerIngress, *leaseStoreFixture, wire.Comp
 	root, store, _, request := publishedSettingsFixture(t, true)
 	approval := store.approval.Clone()
 	lease := &leaseStoreFixture{settingsStoreFixture: store, approval: &approval,
-		status: accessrepo.Status{Revision: store.revision, Generation: approval.Generation, ApprovalPresent: true}}
+		status: access.Status{Revision: store.revision, Generation: approval.Generation, ApprovalPresent: true}}
 	root.store = lease
 	return root, lease, request
 }
 
 func settingsUnavailable(err error) bool {
-	var failure *workspacedomain.Failure
-	return errors.As(err, &failure) && *failure == workspacedomain.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
+	var failure *workspace.Failure
+	return errors.As(err, &failure) && *failure == workspace.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
 }
 
 // P10d pin. The owner approval Store read is entered holding the approval
@@ -552,7 +552,7 @@ type settingsScriptedNative struct {
 	failure error
 }
 
-func (n *settingsScriptedNative) List(ctx context.Context, r computerclient.ListRequest) (*computerclient.ListResponse, error) {
+func (n *settingsScriptedNative) List(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 	out, err := n.Settings.List(ctx, r)
 	out.Entries = n.entries
 	if n.failure != nil {
@@ -567,7 +567,7 @@ func settingsRefused(out *envelope.Outcome, err error) bool {
 
 // settingsReadCall builds a fixture and calls the Settings listing through its
 // registered method.
-func settingsReadCall(t *testing.T, native computerclient.Files) (*ComputerIngress, *leaseStoreFixture, func(context.Context) (*envelope.Outcome, error)) {
+func settingsReadCall(t *testing.T, native client.Files) (*ComputerIngress, *leaseStoreFixture, func(context.Context) (*envelope.Outcome, error)) {
 	t.Helper()
 	root, store, request := leaseFixture(t)
 	root.native = native

@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
@@ -85,7 +85,7 @@ func TestOnlyAFirstWriteIsFinished(t *testing.T) {
 		bytes     func(*testing.T, stateFixture) []byte
 	}{
 		"an empty stop ledger": {stopJournal, func(t *testing.T, _ stateFixture) []byte {
-			raw, err := encodeStopLedger(testBinding, stop.StopLedger{Entries: []stop.StopEntry{}})
+			raw, err := encodeStopLedger(testBinding, journal.StopLedger{Entries: []journal.StopEntry{}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -94,7 +94,7 @@ func TestOnlyAFirstWriteIsFinished(t *testing.T) {
 		"a stop past its admission": {stopJournal, func(t *testing.T, f stateFixture) []byte {
 			r := admittedStop(t, f, 1)
 			entry, _ := f.store.stops.Find(r.OperationID)
-			entry.Phase = stop.StopEffectIntent
+			entry.Phase = journal.StopEffectIntent
 			if err := f.store.AdvanceStop(context.Background(), r.OperationID, entry); err != nil {
 				t.Fatal(err)
 			}

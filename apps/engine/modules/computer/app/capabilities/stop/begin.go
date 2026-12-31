@@ -3,7 +3,7 @@ package stop
 import (
 	"context"
 
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 // Begin produces the original durable stop_intent. Only first=true is a permit

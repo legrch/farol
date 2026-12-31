@@ -15,23 +15,23 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -42,7 +42,7 @@ import (
 type racing struct {
 	mu                         sync.Mutex
 	serving, running, changing bool
-	binding                    *connectorwire.Binding
+	binding                    *computerwire.Binding
 	crossed                    []string
 	// configuring runs while the client of a start is configured.
 	configuring func()
@@ -63,17 +63,17 @@ func (r *racing) Open(_ context.Context, asked capability.OpenRequest) (capabili
 	r.serves("open")
 	r.set(func() {
 		r.serving = true
-		r.binding = &connectorwire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
+		r.binding = &computerwire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
 			RuntimeID: asked.RuntimeID, ConnectorGeneration: "1"}
 	})
 	// Each launch has a contract of its own.
 	return capability.Opened{LaunchFile: "/controlled/launch.json", LaunchSHA256: asked.IntentDigest}, nil
 }
-func (r *racing) Binding() (connectorwire.Binding, bool) {
+func (r *racing) Binding() (computerwire.Binding, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.binding == nil {
-		return connectorwire.Binding{}, false
+		return computerwire.Binding{}, false
 	}
 	return *r.binding, true
 }
@@ -95,10 +95,10 @@ func (r *racing) Close(context.Context, capability.CloseOrder) (connector.Closur
 
 type racingTunnel struct{ *racing }
 
-func (racingTunnel) Probe(context.Context, tunneldomain.Selection) (*tunneldomain.Probed, error) {
+func (racingTunnel) Probe(context.Context, tunnel.Selection) (*tunnel.Probed, error) {
 	return nil, errSynthetic
 }
-func (racingTunnel) Verify(context.Context, tunneldomain.Executable) error { return nil }
+func (racingTunnel) Verify(context.Context, tunnel.Executable) error { return nil }
 func (r racingTunnel) Configure(context.Context, client.TunnelConfiguration) error {
 	r.serves("configure")
 	if r.configuring != nil {
@@ -120,10 +120,10 @@ func (r racingTunnel) Start(ctx context.Context, asked client.TunnelStart) (*cli
 }
 func (r racingTunnel) Stop() error { r.set(func() { r.running = false }); return nil }
 func (racingTunnel) Closing(bool)  {}
-func (r racingTunnel) State() tunneldomain.State {
+func (r racingTunnel) State() tunnel.State {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return tunneldomain.State{Running: r.running}
+	return tunnel.State{Running: r.running}
 }
 
 // The facts of a desktop with nothing under way, a key and an empty journal.
@@ -153,11 +153,11 @@ func (idleJournal) ForgetReleasedStop(context.Context) error { return nil }
 // around is both real owners over one settings file whose connector is stopped.
 type around struct {
 	*racing
-	saved   *owner.Capability
-	records *owner.Capability
+	saved   *settingscap.Capability
+	records *settingscap.Capability
 	changes *authoritycap.Capability
 	// reservation is the one holder of a change.
-	reservation *reservationcap.Capability
+	reservation *reservation.Capability
 	stops       lateStops
 }
 
@@ -172,7 +172,7 @@ func composed(t *testing.T) *around {
 			must(t, os.WriteFile(filepath.Join(root, "state", "config.json"), []byte(c.Text), 0o600))
 		}
 	}
-	file, err := store.Open(filepath.Join(root, "state"))
+	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
 	var ids sync.Mutex
 	named := 0
@@ -183,16 +183,16 @@ func composed(t *testing.T) *around {
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", named)
 	}
 	a := &around{racing: &racing{}}
-	a.saved = owner.New(owner.Dependencies{Documents: file, NewID: name, Tasks: unselected{}, Models: models,
+	a.saved = settingscap.New(settingscap.Dependencies{Documents: file, NewID: name, Tasks: unselected{}, Models: models,
 		Publication: func(ctx context.Context) (func(), string) {
 			return a.reservation.HoldPublication(ctx)
 		}})
 	_ = a.saved.Initialize(context.Background(), false)
 	must(t, err)
 
-	world, s, lifecycle := a.racing, slotcap.New(&sync.Mutex{}), launchRoot(t, root)
+	world, s, lifecycle := a.racing, slot.New(&sync.Mutex{}), launchRoot(t, root)
 	racer := racingTunnel{world}
-	a.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: world, Slot: s, Stops: idleJournal{}, Starts: &a.stops,
+	a.reservation = reservation.New(reservation.Dependencies{Desktop: world, Slot: s, Stops: idleJournal{}, Starts: &a.stops,
 		Records: a.saved})
 	a.changes = authoritycap.New(authoritycap.Dependencies{Records: a.saved, Stops: idleJournal{}, Continuity: world, Reservation: a.reservation,
 		Lifecycle: lifecycle, Starts: &a.stops, Session: world, Slot: s, Ended: func(bool) {},

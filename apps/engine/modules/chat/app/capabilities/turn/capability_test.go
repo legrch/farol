@@ -8,15 +8,15 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
+	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
@@ -101,15 +101,15 @@ func (p *page) PrepareNext(_ context.Context, deadline uint64) (*turn.TurnBindin
 	return &turn.TurnBinding{TurnID: p.next}, p.nextErr
 }
 
-func (*page) Create(context.Context, domainconversation.Input) (capability.LiveConversation, error) {
+func (*page) Create(context.Context, conversation.Input) (capability.LiveConversation, error) {
 	return nil, errStep
 }
 
-func (*page) CreateAuthorized(context.Context, domainconversation.Input, capability.SendAuthorization) (capability.LiveConversation, error) {
+func (*page) CreateAuthorized(context.Context, conversation.Input, capability.SendAuthorization) (capability.LiveConversation, error) {
 	return nil, errStep
 }
 
-func (*page) Follow(context.Context, capability.LiveConversation, domainconversation.Input) (capability.LiveConversation, error) {
+func (*page) Follow(context.Context, capability.LiveConversation, conversation.Input) (capability.LiveConversation, error) {
 	return nil, errStep
 }
 
@@ -122,7 +122,7 @@ type paged struct {
 
 func (l paged) Admission() (turn.TurnBinding, bool) { return turn.TurnBinding{TurnID: l.handle}, true }
 
-func (l paged) WithConversation(ctx context.Context, inspect func(domainconversation.State) error) error {
+func (l paged) WithConversation(ctx context.Context, inspect func(conversation.State) error) error {
 	p := l.page
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -136,7 +136,7 @@ func (l paged) WithConversation(ctx context.Context, inspect func(domainconversa
 	if p.at.Busy {
 		return capability.ErrBusy
 	}
-	state := domainconversation.State{HasResult: p.at.Ended, Unsent: p.at.Unsent, Released: p.at.Released}
+	state := conversation.State{HasResult: p.at.Ended, Unsent: p.at.Unsent, Released: p.at.Released}
 	if p.at.Unknown {
 		state.Phase = string(turn.Unknown)
 	}
@@ -244,25 +244,25 @@ func (u unmodelled) Bind(cmd capability.BindConversationCommand) (capability.Sen
 // unissued is a Send capability that no Chat owner stands behind.
 type unissued struct{}
 
-func (unissued) AccountSnapshot(context.Context) (domainapproval.AccountObservation, error) {
-	return domainapproval.AccountObservation{}, domainlifecycle.Invalid
+func (unissued) AccountSnapshot(context.Context) (approval.AccountObservation, error) {
+	return approval.AccountObservation{}, lifecycle.Invalid
 }
 
 func (unissued) WithCurrent(context.Context, func(turn.TurnBinding) error) error {
-	return domainlifecycle.Invalid
+	return lifecycle.Invalid
 }
 
 // refusing is a grant whose owner refuses it before any inspection: one it never
 // minted is invalid, and a copy of the one it retains is stale.
 type refusing struct{ refusal error }
 
-func (r refusing) WithCurrent(context.Context, domainaccount.Scope, string, domainapproval.AccountObservation, func(domainaccount.Approval) error) error {
+func (r refusing) WithCurrent(context.Context, account.Scope, string, approval.AccountObservation, func(account.Approval) error) error {
 	return r.refusal
 }
 
-func chatAccountAuthorizationInput() domainconversation.Input {
+func chatAccountAuthorizationInput() conversation.Input {
 	chosen := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Repeat("c", 64), ModelID: "controlled-model", Effort: "low", Mode: "standard"}
-	return domainconversation.Input{
+	return conversation.Input{
 		Binding:   turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1},
 		Required:  selection.RequiredControls{Model: true, Effort: true, Mode: true},
 		Selection: chosen, Prompt: "Controlled useful conversation",
@@ -270,19 +270,19 @@ func chatAccountAuthorizationInput() domainconversation.Input {
 	}
 }
 
-func chatAccountAuthorizationScope(b turn.TurnBinding) domainaccount.Scope {
-	return domainaccount.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+func chatAccountAuthorizationScope(b turn.TurnBinding) account.Scope {
+	return account.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
 }
 
-func chatAccountAuthorizationObservation() domainapproval.AccountObservation {
+func chatAccountAuthorizationObservation() approval.AccountObservation {
 	s := accountSnapshot()
-	return domainapproval.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
+	return approval.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
 }
 
-func chatAccountAuthorizationApproval(t *testing.T, scope domainaccount.Scope) (*client.ApprovedAccount, *approval.Capability, *accountClock) {
+func chatAccountAuthorizationApproval(t *testing.T, scope account.Scope) (*client.ApprovedAccount, *approvalcap.Capability, *accountClock) {
 	t.Helper()
 	clock := &accountClock{now: 1}
-	owner, err := approval.New(scope, &sync.Mutex{}, clock)
+	owner, err := approvalcap.New(scope, &sync.Mutex{}, clock)
 	if err != nil {
 		t.Fatal("account approval service", err)
 	}
@@ -296,7 +296,7 @@ func chatAccountAuthorizationApproval(t *testing.T, scope domainaccount.Scope) (
 	return &client.ApprovedAccount{Grant: grant, ApprovalID: approvalID}, owner, clock
 }
 
-func chatAccountAuthorizationCapture(t *testing.T, principal *client.ApprovedAccount, input domainconversation.Input) capability.SendAuthorization {
+func chatAccountAuthorizationCapture(t *testing.T, principal *client.ApprovedAccount, input conversation.Input) capability.SendAuthorization {
 	t.Helper()
 	a, err := guard(unmodelled{consent.New(model.Browser{})}, approved{account: *principal, model: "captured"}, input.Binding, input.Selection.AccountID)
 	if err != nil || a == nil {
@@ -305,7 +305,7 @@ func chatAccountAuthorizationCapture(t *testing.T, principal *client.ApprovedAcc
 	return a
 }
 
-func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input domainconversation.Input, a capability.SendAuthorization) capability.LiveConversation {
+func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input conversation.Input, a capability.SendAuthorization) capability.LiveConversation {
 	t.Helper()
 	ctx := context.Background()
 	// Capability factory only: this never constructs or executes a Computer read.
@@ -465,9 +465,9 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 			principal, owner, clock := chatAccountAuthorizationApproval(t, scope)
 			switch variant {
 			case "unminted-grant":
-				principal.Grant = refusing{domainapproval.Invalid}
+				principal.Grant = refusing{approval.Invalid}
 			case "copied-grant":
-				principal.Grant = refusing{domainapproval.Stale}
+				principal.Grant = refusing{approval.Stale}
 			case "selected-approval-id":
 				principal.ApprovalID = "unapproved"
 			case "selected-account":
@@ -580,7 +580,7 @@ func TestChatAccountAuthorizationRejectsCrossedStableLineage(t *testing.T) {
 			if err := h.Send(context.Background(), 10000); err != nil {
 				t.Fatal("known crossed-lineage settlement", err)
 			}
-			if calls != 1 || !errors.Is(refused, domainapproval.Unavailable) {
+			if calls != 1 || !errors.Is(refused, approval.Unavailable) {
 				t.Fatal("crossed live Chat callback did not refuse", calls, refused)
 			}
 			assertRefusedSend(t, f, h, input.Binding, 0)
@@ -625,7 +625,7 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 				next.Selection.AccountID = strings.Repeat("d", 64)
 				next.Resolution.Resolved = next.Selection
 				follow, err := f.follow(ctx, h, next)
-				if follow != nil || !errors.Is(err, domainlifecycle.Code("CHAT_LIFECYCLE_MISMATCH")) || err.Error() != "CHAT_LIFECYCLE_MISMATCH" || calls != 1 || f.physical.sends != 1 {
+				if follow != nil || !errors.Is(err, lifecycle.Code("CHAT_LIFECYCLE_MISMATCH")) || err.Error() != "CHAT_LIFECYCLE_MISMATCH" || calls != 1 || f.physical.sends != 1 {
 					t.Fatal("Follow accepted a changed requested account", follow, err)
 				}
 				return
@@ -706,7 +706,7 @@ func TestChatAccountAuthorizationRetainedSendCurrentCannotAuthorizeLaterTurn(t *
 	if err := retained.WithCurrent(ctx, func(turn.TurnBinding) error { inspected = true; return nil }); err == nil || inspected {
 		t.Fatal("expired capability reached live Chat inspection", err)
 	}
-	if snapshot, err := retained.AccountSnapshot(ctx); err == nil || snapshot != (domainapproval.AccountObservation{}) {
+	if snapshot, err := retained.AccountSnapshot(ctx); err == nil || snapshot != (approval.AccountObservation{}) {
 		t.Fatal("expired capability retained live account evidence", snapshot, err)
 	}
 	finishTurn(t, h)
@@ -791,7 +791,7 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	var log, authorized []string
 	f := newChatFixtureGate(t, ctx, &orderedGate{name: "chat", log: &log})
 	input := chatAccountAuthorizationInput()
-	owner, err := approval.New(chatAccountAuthorizationScope(input.Binding), &orderedGate{name: "account", log: &log}, &accountClock{now: 1})
+	owner, err := approvalcap.New(chatAccountAuthorizationScope(input.Binding), &orderedGate{name: "account", log: &log}, &accountClock{now: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

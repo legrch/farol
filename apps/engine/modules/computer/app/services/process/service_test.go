@@ -6,25 +6,25 @@ import (
 	"testing"
 	"time"
 
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
 // The use cases run over the real capability of the commands, one ledger double
 // and doubles of everything outside the module.
 type connectorHarness struct {
-	l        *commandfixture.Ledger[*commandcap.Attempt]
+	l        *commandfixture.Ledger[*command.Attempt]
 	c        *Service
 	d        Dependencies
-	commands *commandcap.Capability
+	commands *command.Capability
 	// owner is what the capability is built of; journal is read at each call.
-	owner   commandcap.Dependencies
+	owner   command.Dependencies
 	journal repo.ProcessJournal
 	slot    *commandfixture.Slot
 	owned   commandfixture.Owned
@@ -32,22 +32,22 @@ type connectorHarness struct {
 
 // records is the commands' view of the ledger double.
 type records struct {
-	l *commandfixture.Ledger[*commandcap.Attempt]
+	l *commandfixture.Ledger[*command.Attempt]
 }
 
-func (r records) Processes() (repo.Ledger[*commandcap.Attempt], error) { return r.l, nil }
+func (r records) Processes() (repo.Ledger[*command.Attempt], error) { return r.l, nil }
 
 func newConnectorHarness(t *testing.T) *connectorHarness {
 	t.Helper()
 	owned := commandfixture.NewOwned(t, nil, nil, false)
-	l := commandfixture.NewLedger[*commandcap.Attempt]()
+	l := commandfixture.NewLedger[*command.Attempt]()
 	h := &connectorHarness{l: l, journal: &commandfixture.Journal{}, owned: owned,
 		slot: &commandfixture.Slot{Id: 1, Served: commandfixture.Scope().Host, Live: true, Lease: commandfixture.ReadAuthority(owned.Clock, owned.Lease.Execution)}}
 	identity := func() client.ConnectorIdentity {
 		return client.ConnectorIdentity{OwnerID: "owner", ComputerID: "computer", ProfileID: "profile"}
 	}
 	slots := make(chan struct{}, 2)
-	h.owner = commandcap.Dependencies{Writer: func() commandcap.Writer { return commandcap.WriterOf(records{l}, h.journal) },
+	h.owner = command.Dependencies{Writer: func() command.Writer { return command.WriterOf(records{l}, h.journal) },
 		Identity: identity, Clock: func() port.Clock { return owned.Clock }, Timers: commandfixture.Timers{}, Codec: commandfixture.Measured{},
 		Lifetime: t.Context(), Slots: slots, Valid: identifier}
 	h.d = Dependencies{Engine: commandfixture.Engine(nil, owned.Clock), Identity: identity,
@@ -59,15 +59,15 @@ func newConnectorHarness(t *testing.T) *connectorHarness {
 
 // compose builds the commands and the operations over them again.
 func (h *connectorHarness) compose() {
-	h.commands = commandcap.New(h.owner)
+	h.commands = command.New(h.owner)
 	h.d.Commands = h.commands
 	h.c = New(h.d)
 }
 
 // stage inserts a finished record of operation with attempt p.
-func (h *connectorHarness) stage(operation string, p *commandcap.Attempt, settled bool) {
-	h.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) {
-		h.l.Records[operation] = &commandfixture.Record[*commandcap.Attempt]{Attempt: p, Settled: settled}
+func (h *connectorHarness) stage(operation string, p *command.Attempt, settled bool) {
+	h.l.With(func(repo.LedgerHeld[*command.Attempt]) {
+		h.l.Records[operation] = &commandfixture.Record[*command.Attempt]{Attempt: p, Settled: settled}
 	})
 }
 
@@ -114,7 +114,7 @@ func holding(t *testing.T, child capability.Process) held {
 // run takes one command of the harness's slot as far as a start does, through
 // the commands' own port: admitted, originated and dispatched once, with its
 // collector on child. It answers the attempt and what the run answered.
-func (h *connectorHarness) run(t *testing.T, operation string, full bool, child capability.Process, workspace client.ObservationWorkspace) (*commandcap.Attempt, error) {
+func (h *connectorHarness) run(t *testing.T, operation string, full bool, child capability.Process, workspace client.ObservationWorkspace) (*command.Attempt, error) {
 	t.Helper()
 	journal := h.journal
 	// A journal of the test that cannot reserve is lent one for this run.
@@ -132,9 +132,9 @@ func (h *connectorHarness) run(t *testing.T, operation string, full bool, child 
 }
 
 // facts is p as the ledger's rules read it, under the ledger gate.
-func (h *connectorHarness) facts(p *commandcap.Attempt) ledger.Process {
+func (h *connectorHarness) facts(p *command.Attempt) ledger.Process {
 	var out ledger.Process
-	h.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) { out = p.Process() })
+	h.l.With(func(repo.LedgerHeld[*command.Attempt]) { out = p.Process() })
 	return out
 }
 
@@ -182,7 +182,7 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	c := New(Dependencies{Valid: identifier})
 	ctx := context.Background()
 	slot := &commandfixture.Slot{Live: true, Served: commandfixture.Scope().Host}
-	if _, err := For(c, slot, selection(nil, nil, nil)).ForStart(confirmed).Start(ctx, StartCommand{OperationID: "op", CallID: "call", Input: processdomain.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+	if _, err := For(c, slot, selection(nil, nil, nil)).ForStart(confirmed).Start(ctx, StartCommand{OperationID: "op", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("start without ports")
 	}
 	if _, err := For(c, slot, nil).Read(ctx, ReadQuery{OperationID: "op"}); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
@@ -191,7 +191,7 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	if _, err := For(c, slot, nil).Cancel(ctx, CancelCommand{CancelOperationID: "c", OperationID: "op", Handle: "h"}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cancel without ports")
 	}
-	if err := commandcap.New(commandcap.Dependencies{Valid: identifier}).DrainProcesses(ctx); err != nil {
+	if err := command.New(command.Dependencies{Valid: identifier}).DrainProcesses(ctx); err != nil {
 		t.Fatal("drain without a ledger has nothing to do")
 	}
 }
@@ -205,14 +205,14 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
+	h.d.Observe = func(process.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
 	h.journal = nil
 	c := New(h.d)
 	if c.d.Commands.Ready() {
 		t.Fatal("ready without a journal")
 	}
 	handle := "h"
-	selected := func(context.Context, capability.Execution, processdomain.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	selected := func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	}
 	for name, tc := range map[string]struct {

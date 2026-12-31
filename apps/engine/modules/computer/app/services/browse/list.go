@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
@@ -32,7 +32,7 @@ type ListResult struct {
 // is, any other as Unread.
 func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 	if !s.d.Folders.Ready() {
-		return nil, &Unread{Cause: browsing.Unavailable()}
+		return nil, &Unread{Cause: browse.Unavailable()}
 	}
 	if err := s.d.Renew(ctx); err != nil {
 		return nil, err

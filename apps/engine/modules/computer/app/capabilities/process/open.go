@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Open captures one already selected operation and its original provenance
@@ -36,14 +36,14 @@ func (c *Capability) Open(start capability.ProcessStart) (capability.Process, er
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	return &live{lease: lease, background: start.Background, prepared: start.Prepared, connector: selected, reservations: start.Reservations, gate: gate, clock: clock,
-		intent: processdomain.Intent{OperationID: start.OperationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
+		intent: process.Intent{OperationID: start.OperationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
 }
 
 // Bind the original Computer selection to all original execution snapshots.
 // This wrapper never admits, renews or changes the captured execution deadline.
 type connectorExecution struct {
 	capability.Execution
-	selected processdomain.ConnectorScope
+	selected process.ConnectorScope
 	binding  authority.Binding
 	deadline time.Time
 }

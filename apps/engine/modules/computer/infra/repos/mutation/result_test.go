@@ -11,11 +11,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-func terminalFixture(t *testing.T, out, errout []byte) (*Repository, *memory, processdomain.Completion, domain.Identity, string) {
+func terminalFixture(t *testing.T, out, errout []byte) (*Repository, *memory, process.Completion, mutation.Identity, string) {
 	t.Helper()
 	r, m, scope, intent := processFixture()
 	v := terminalValue(out, errout)
@@ -28,15 +28,15 @@ func terminalFixture(t *testing.T, out, errout []byte) (*Repository, *memory, pr
 	}
 	return r, m, v, id, key
 }
-func publishTerminal(t *testing.T, r *Repository, v processdomain.Completion) string {
+func publishTerminal(t *testing.T, r *Repository, v process.Completion) string {
 	t.Helper()
 	published, err := r.PublishProcessTerminal(context.Background(), v)
-	if err != nil || !domain.SHA256(published) {
+	if err != nil || !mutation.SHA256(published) {
 		t.Fatal("publish terminal", published, err)
 	}
 	return published
 }
-func sameTerminal(t *testing.T, a, b *processdomain.Completion) {
+func sameTerminal(t *testing.T, a, b *process.Completion) {
 	t.Helper()
 	if a == nil || b == nil || a.Scope != b.Scope || a.Intent.Binding != b.Intent.Binding || a.Intent.Seal != b.Intent.Seal ||
 		a.Intent.OperationID != b.Intent.OperationID || !a.Intent.Deadline.Equal(b.Intent.Deadline) || !reflect.DeepEqual(terminalMetadata(a.Observation), terminalMetadata(b.Observation)) ||
@@ -50,8 +50,8 @@ func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
 		stdout, stderr int
 	}{
 		{"empty", 0, 0}, {"one-byte", 1, 0}, {"chunk-boundary", processOutputChunkBytes, 0},
-		{"above-64-KiB", 70001, 39001}, {"four-MiB-stdout", processdomain.MaximumOutput, 0},
-		{"four-MiB-stderr", 0, processdomain.MaximumOutput}, {"four-MiB-129-chunks", processdomain.MaximumOutput - 1, 1},
+		{"above-64-KiB", 70001, 39001}, {"four-MiB-stdout", process.MaximumOutput, 0},
+		{"four-MiB-stderr", 0, process.MaximumOutput}, {"four-MiB-129-chunks", process.MaximumOutput - 1, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			size := test.stdout + test.stderr
@@ -175,16 +175,16 @@ func TestProcessTerminalRequiresOriginalExactReservation(t *testing.T) {
 	}
 }
 func TestProcessTerminalChangedResultImmutableAndConcurrentDuplicates(t *testing.T) {
-	changes := map[string]func(*processdomain.Completion){
-		"handle":    func(v *processdomain.Completion) { v.Observation.Handle += "2" },
-		"exit":      func(v *processdomain.Completion) { *v.Observation.ExitCode = 9 },
-		"signal":    func(v *processdomain.Completion) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = 9 },
-		"stdout":    func(v *processdomain.Completion) { v.Observation.Stdout[0] ^= 1 },
-		"stderr":    func(v *processdomain.Completion) { v.Observation.Stderr[0] ^= 1 },
-		"limit":     func(v *processdomain.Completion) { v.Observation.OutputLimitReached = true },
-		"cancel":    func(v *processdomain.Completion) { v.Observation.CancelRequested = true },
-		"timeout":   func(v *processdomain.Completion) { v.Observation.TimedOut = true },
-		"authority": func(v *processdomain.Completion) { v.Observation.AuthorityLost = true },
+	changes := map[string]func(*process.Completion){
+		"handle":    func(v *process.Completion) { v.Observation.Handle += "2" },
+		"exit":      func(v *process.Completion) { *v.Observation.ExitCode = 9 },
+		"signal":    func(v *process.Completion) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = 9 },
+		"stdout":    func(v *process.Completion) { v.Observation.Stdout[0] ^= 1 },
+		"stderr":    func(v *process.Completion) { v.Observation.Stderr[0] ^= 1 },
+		"limit":     func(v *process.Completion) { v.Observation.OutputLimitReached = true },
+		"cancel":    func(v *process.Completion) { v.Observation.CancelRequested = true },
+		"timeout":   func(v *process.Completion) { v.Observation.TimedOut = true },
+		"authority": func(v *process.Completion) { v.Observation.AuthorityLost = true },
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {
@@ -220,7 +220,7 @@ func TestProcessTerminalChangedResultImmutableAndConcurrentDuplicates(t *testing
 		if first == "" {
 			first = d
 		}
-		if d != first || !domain.SHA256(d) {
+		if d != first || !mutation.SHA256(d) {
 			t.Fatal("concurrent digest mismatch")
 		}
 	}
@@ -572,7 +572,7 @@ func TestProcessTerminalInvalidAndEarlyRefusalZeroOutputIO(t *testing.T) {
 	_, err = r.LoadProcessTerminal(context.Background(), processIdentity(terminalValue(nil, nil).Scope, "op"))
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
 	r, m, _ := fixture()
-	_, err = r.LoadProcessTerminal(context.Background(), domain.Identity{})
+	_, err = r.LoadProcessTerminal(context.Background(), mutation.Identity{})
 	code(t, err, "WORKSPACE_MUTATION_STATE_INVALID")
 	if m.reads+m.creates+m.replaces+m.checks != 0 {
 		t.Fatal("invalid read identity IO")

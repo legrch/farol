@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/tests/support/role"
 )
 
@@ -50,7 +50,7 @@ func TestNativeRuntimeStartOpensItsOwnersInCustodyOrder(t *testing.T) {
 			if name == "fresh" {
 				started.StartupMode = "fresh"
 			} else {
-				started.CodexRead = &tasklaunch.Read{HostID: "codex", TrustedTemp: filepath.Join(started.Profile.Root, "tmp")}
+				started.CodexRead = &launch.Read{HostID: "codex", TrustedTemp: filepath.Join(started.Profile.Root, "tmp")}
 			}
 			probe := role.NewProbe(t, started.Profile.Root)
 			before := role.Descriptors()
@@ -89,7 +89,7 @@ func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testi
 		}
 	}
 	pending := func(t *testing.T, started role.Launch) {
-		write(t, recoverynative.PendingPath(started.Profile.Root), "{}", 0600)
+		write(t, recovery.PendingPath(started.Profile.Root), "{}", 0600)
 	}
 	fresh := func(started *role.Launch) { started.StartupMode = "fresh" }
 	loseClaim := func(t *testing.T, started role.Launch) func() {
@@ -161,7 +161,7 @@ func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testi
 		// a Settings step to recheck them and before the Codex read.
 		"profile-recheck-by-history": {fault: func(t *testing.T, started *role.Launch, probe *role.Probe) {
 			started.SettingsMutations = false
-			started.CodexRead = &tasklaunch.Read{HostID: "codex", TrustedTemp: filepath.Join(started.Profile.Root, "tmp")}
+			started.CodexRead = &launch.Read{HostID: "codex", TrustedTemp: filepath.Join(started.Profile.Root, "tmp")}
 			probe.On, probe.Act = "chat lifecycle", func() { chmod(t, *started, "task") }
 		}, want: "PROFILE_ROOT_REFUSED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim", "results", "chat/chat-results/chat-results.claim", "chat lifecycle", "chat/chat-lifecycle.json"}},
 		"claim-lost-during-settings": {fault: func(t *testing.T, started *role.Launch, probe *role.Probe) {

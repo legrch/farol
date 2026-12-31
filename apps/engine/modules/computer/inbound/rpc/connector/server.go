@@ -15,7 +15,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -27,21 +27,21 @@ import (
 
 // Session is the owner of the slots as a peer reaches it.
 type Session interface {
-	Health(context.Context, wire.Binding, string, *connection.Sample) (*sessioncap.HealthResult, error)
+	Health(context.Context, wire.Binding, string, *connection.Sample) (*session.HealthResult, error)
 	Polling(context.Context, wire.Binding, *uint64, *uint64, *uint64) (*client.ConnectorPolling, error)
-	ObserveVerification(context.Context, sessioncap.SlotHandle, wire.Binding) (wire.VerificationState, error)
+	ObserveVerification(context.Context, session.SlotHandle, wire.Binding) (wire.VerificationState, error)
 }
 
 // Server holds the session and the slot its socket belongs to.
 type Server struct {
 	session Session
 	// slot is nil for the desktop's own pipe.
-	slot sessioncap.SlotHandle
+	slot session.SlotHandle
 }
 
 // New returns the server of slot, or that of the desktop's own pipe where slot is
 // nil.
-func New(liveSession Session, slot sessioncap.SlotHandle) *Server {
+func New(liveSession Session, slot session.SlotHandle) *Server {
 	return &Server{session: liveSession, slot: slot}
 }
 

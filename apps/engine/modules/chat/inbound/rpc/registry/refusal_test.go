@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -15,7 +15,7 @@ func TestARefusalKeepsItsCodeAndCertainty(t *testing.T) {
 		err          error
 		status, code string
 	}{
-		{owner.ErrUnavailable, "refused", "TASK_STATE_UNAVAILABLE"},
+		{registry.ErrUnavailable, "refused", "TASK_STATE_UNAVAILABLE"},
 		{failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE"), "unavailable", "TASK_STATE_UNAVAILABLE"},
 		{failure.New(failure.Refused, "TASK_ROUTE_UNAVAILABLE"), "refused", "TASK_ROUTE_UNAVAILABLE"},
 		{failure.New(failure.Refused, "TASK_OPERATION_IN_PROGRESS"), "refused", "TASK_OPERATION_IN_PROGRESS"},

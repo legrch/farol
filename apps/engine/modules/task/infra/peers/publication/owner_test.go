@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
@@ -39,11 +39,11 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 		t.Fatal("an expired route is a way", got)
 	}
 	live := source.current
-	for name, change := range map[string]func(*publicationct.Current){
-		"withdrawing": func(c *publicationct.Current) { c.Withdrawing = true },
-		"withdrawn":   func(c *publicationct.Current) { c.Revision++ },
-		"unknown":     func(c *publicationct.Current) { c.Unknown = true },
-		"exhausted":   func(c *publicationct.Current) { c.Exhausted = true },
+	for name, change := range map[string]func(*publication.Current){
+		"withdrawing": func(c *publication.Current) { c.Withdrawing = true },
+		"withdrawn":   func(c *publication.Current) { c.Revision++ },
+		"unknown":     func(c *publication.Current) { c.Unknown = true },
+		"exhausted":   func(c *publication.Current) { c.Exhausted = true },
 	} {
 		source.current = live
 		change(&source.current)
@@ -52,7 +52,7 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 			t.Error(name, got, err, scratch.opens)
 		}
 	}
-	source.current = publicationct.Current{Revision: 4}
+	source.current = publication.Current{Revision: 4}
 	scratch.opens = 0
 	if got, err := way.Owner(ctx, binding); got != nil || err != task.ErrUnavailable || scratch.opens != 0 {
 		t.Fatal("a withdrawn route is a way", got, err, scratch.opens)
@@ -69,11 +69,11 @@ func TestTheWayThatOnlyStopsStandsBesideACurrentRoute(t *testing.T) {
 	}
 	s.seen(t)
 	live, err := s.way.Owner(ctx, s.binding)
-	if err != nil || codexclient.SelectedProfile(live.Selection).Selection.StopOnly {
+	if err != nil || codex.SelectedProfile(live.Selection).Selection.StopOnly {
 		t.Fatal(live, err)
 	}
 	stop, err := s.way.Stopping(ctx, s.binding)
-	if err != nil || !codexclient.SelectedProfile(stop.Selection).Selection.StopOnly || stop.Capabilities != (task.Capabilities{Cancel: true}) || stop.Selection.Binding() != s.binding {
+	if err != nil || !codex.SelectedProfile(stop.Selection).Selection.StopOnly || stop.Capabilities != (task.Capabilities{Cancel: true}) || stop.Selection.Binding() != s.binding {
 		t.Fatal(stop, err)
 	}
 	// What it is verified by is the selection that says so.
@@ -94,12 +94,12 @@ func TestAStopIsOfTheServerThatListensNow(t *testing.T) {
 	socket, replace := listening(t, "/s")
 	s := approved(t, true)
 	s.carried.Codex.Selection.SocketPath = socket
-	s.carried.Codex.Interrupt = codexclient.InterruptQualification{Selection: s.carried.Codex.Selection, Witness: interrupt(s.carried.Codex.Selection)}
+	s.carried.Codex.Interrupt = codex.InterruptQualification{Selection: s.carried.Codex.Selection, Witness: interrupt(s.carried.Codex.Selection)}
 	s.seen(t).withdrawn()
 	first := s.only(t, s.binding)
 	replace(true)
 	next := s.only(t, s.binding)
-	if got := codexclient.SelectedProfile(next.Selection).Selection.Server; got != codexclient.ServerOf(socket) || next.Selection == first.Selection {
+	if got := codex.SelectedProfile(next.Selection).Selection.Server; got != codex.ServerOf(socket) || next.Selection == first.Selection {
 		t.Fatal("not the server that listens", got)
 	}
 	if err := next.Authority.Recheck(ctx, s.binding); err != nil {

@@ -16,31 +16,31 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computerclientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	computerpeerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	taskclientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	taskpeerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
-	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -56,18 +56,18 @@ type ComputerIngress struct {
 	mu                 sync.Mutex
 	guard              struct{ mu sync.Mutex }
 
-	root       *publication.Capability
-	published  *publicationct.Contract
-	intents    *intentsvc.Service
-	operations *claimcap.Capability
+	root       *publicationcap.Capability
+	published  *publicationapi.Contract
+	intents    *intent.Service
+	operations *claim.Capability
 	claimLog   claimLog
 	route      *execution.Holder
-	typed      workspacerpc.Typed
+	typed      workspace.Typed
 
-	store               accessrepo.Held
-	native              computerclient.Files
-	clock               computerport.Clock
-	approvals           documentpeer.IntentClock
+	store               access.Held
+	native              computerclientport.Files
+	clock               port.Clock
+	approvals           computerpeerport.IntentClock
 	peer                wire.Context
 	ownerID, computerID string
 	taskCurrentSource   publicationpeer.Resolver
@@ -83,7 +83,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 	if err != nil {
 		panic(err)
 	}
-	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *claimcap.Capability { return root.operations })
+	root.intents, root.route, err = container.ComputerIntents(root.shared(), root.root, func() *claim.Capability { return root.operations })
 	if err != nil {
 		panic(err)
 	}
@@ -91,23 +91,23 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 }
 
 // shared is this root as its owners share it.
-func (s *ComputerIngress) shared() accessrepo.Root {
-	return accessrepo.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
-		Store: func() accessrepo.Held { return s.store }, Native: func() computerclient.Files { return s.native },
+func (s *ComputerIngress) shared() access.Root {
+	return access.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
+		Store: func() access.Held { return s.store }, Native: func() computerclientport.Files { return s.native },
 		Clock: s.publicationClock, Approvals: s.approvalClock, Identity: s.publicationIdentity, Claim: s.claim}
 }
 
 // publishOver gives the root its publication service over held.
-func (s *ComputerIngress) publishOver(held accessrepo.Root) (err error) {
+func (s *ComputerIngress) publishOver(held access.Root) (err error) {
 	s.root, s.operations, err = container.ComputerPublication(held)
-	s.published = publicationct.New(s.root)
+	s.published = publicationapi.New(s.root)
 	return err
 }
 
 // claim is the claim function composition hands to the root's owners; it keeps
 // what it claimed.
 func (s *ComputerIngress) claim(operation string) error {
-	_, err := s.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	_, err := s.operations.Claim(context.Background(), claim.ClaimCommand{OperationID: operation})
 	if err == nil {
 		s.claimLog.add(operation)
 	}
@@ -118,14 +118,14 @@ func (s *ComputerIngress) publicationIdentity() authority.PublicationIdentity {
 	return authority.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
 }
 
-func (s *ComputerIngress) publicationClock() computerport.Clock {
-	return cmp.Or(s.clock, computerport.Clock(accessrepo.Clock{}))
+func (s *ComputerIngress) publicationClock() port.Clock {
+	return cmp.Or(s.clock, port.Clock(access.Clock{}))
 }
 
 // approvalClock is the clock of the account approvals, the system's when none
 // was selected.
-func (s *ComputerIngress) approvalClock() documentpeer.IntentClock {
-	return cmp.Or(s.approvals, documentpeer.IntentClock(systemclock.System{}))
+func (s *ComputerIngress) approvalClock() computerpeerport.IntentClock {
+	return cmp.Or(s.approvals, computerpeerport.IntentClock(systemclock.System{}))
 }
 
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
@@ -154,19 +154,19 @@ type publishing struct {
 	withdrawn
 	SettingsRevision string
 	Approval         authority.Approval
-	Facts            *documentpeer.DocumentFacts
+	Facts            *computerpeerport.DocumentFacts
 	Renewable        bool
 }
 
 // Publish publishes an approval at this root, with what Task derives from its
 // facts, and answers with the receipt a window is shown.
 func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publishing) (*wire.ComputerAuthorityPublication, error) {
-	prepare := func(ctx context.Context) (*publicationrules.Prepared, error) {
+	prepare := func(ctx context.Context) (*publication.Prepared, error) {
 		carried, err := container.TaskCarrier(s.peer.ProfileId, s.taskCurrentSource).Carry(ctx, in.Facts, in.Approval)
 		if err != nil {
 			return nil, err
 		}
-		return &publicationrules.Prepared{Approval: in.Approval, Task: carried, Fence: in.Fence, ExpectedRevision: in.StoreRevision,
+		return &publication.Prepared{Approval: in.Approval, Task: carried, Fence: in.Fence, ExpectedRevision: in.StoreRevision,
 			SettingsRevision: in.SettingsRevision, Renewable: in.Renewable}, nil
 	}
 	out, err := s.root.Publish(ctx, operation, prepare)
@@ -178,7 +178,7 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 }
 
 // contract is this root's publication as Task reads it; no root has none.
-func (s *ComputerIngress) contract() *publicationct.Contract {
+func (s *ComputerIngress) contract() *publicationapi.Contract {
 	if s == nil {
 		return nil
 	}
@@ -200,10 +200,10 @@ type TaskProfile struct {
 	owner    string
 	chat     *container.ChatIngress
 	journal  *taskrepo.Profile
-	clients  *codexclient.ProfileClients
+	clients  *codex.ProfileClients
 	owners   map[string]repo.ProfileOwner
 	routes   map[task.CurrentBinding]*taskrepo.Route
-	original clientport.ProfileClient
+	original taskclientport.ProfileClient
 	// opened counts the clients that the lifetime asked for.
 	opened int
 	// build composes each turn over a client, so that a test can wrap either.
@@ -240,30 +240,30 @@ func (o observedOwner) Select(scope task.CurrentBinding) (repo.SelectedJournal, 
 
 type observedClients struct{ profile *TaskProfile }
 
-func (o observedClients) Open(selection clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+func (o observedClients) Open(selection taskclientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (taskclientport.ProfileClient, error) {
 	client, err := o.profile.clients.Open(selection, grant, dispatch)
 	o.profile.original = client
 	o.profile.opened++
 	return client, err
 }
 
-func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress, journal repo.AdmissionJournal, closeJournal func() error, clients *codexclient.ProfileClients) *TaskProfile {
+func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress, journal repo.AdmissionJournal, closeJournal func() error, clients *codex.ProfileClients) *TaskProfile {
 	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: clients}
 	p.owners = make(map[string]repo.ProfileOwner)
 	p.routes = make(map[task.CurrentBinding]*taskrepo.Route)
-	turns, err := turn.New(providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
+	turns, err := turn.New(provider.NewProgress, budget.New(time.Now, context.WithDeadline))
 	if err != nil {
 		panic(err)
 	}
 	p.build = turns.Build
-	p.Profile, err = profilecap.New(profilecap.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
-		Bound:   func() bool { return parentpeer.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
+	p.Profile, err = profile.New(profile.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
+		Bound:   func() bool { return parent.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
 		Journal: observedJournal{p.journal, p}, Clients: observedClients{p}, Gate: &p.gate, Closed: &p.closed,
-		Turns: handoffBuild(func(route repo.SelectedJournal, over clientport.ProfileClient, auth peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+		Turns: handoffBuild(func(route repo.SelectedJournal, over taskclientport.ProfileClient, auth taskpeerport.Authority, effects bool) (capability.HandoffTurn, error) {
 			return p.build(route, over, auth, effects)
 		}),
-		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
-		Missing: taskchild.Missing})
+		NewFlag: func() taskclientport.ProfileFlag { return &atomic.Bool{} },
+		Missing: child.Missing})
 	if err != nil {
 		panic(err)
 	}

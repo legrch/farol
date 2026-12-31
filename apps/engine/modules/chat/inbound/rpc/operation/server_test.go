@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	ledgercap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
@@ -42,13 +42,13 @@ func (silent) Println(...any) {}
 // restart.
 type host struct {
 	t       *testing.T
-	ledger  *ledger.Service
+	ledger  *operationsvc.Service
 	methods map[string]envelope.Method
 }
 
 // served are the methods over service, opened as boot does. chain runs around
 // each call.
-func served(t *testing.T, service *ledger.Service, chain ...connect.ServerInterceptor) map[string]envelope.Method {
+func served(t *testing.T, service *operationsvc.Service, chain ...connect.ServerInterceptor) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer(chain...)
 	New(service).Register(server)
@@ -70,7 +70,7 @@ func serve(t *testing.T, directory string) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := over(ledgercap.Dependencies{
+	service, err := over(ledger.Dependencies{
 		SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: repository, Lease: held, Clock: clock.System{}, Log: silent{},
 	})
 	if err != nil {
@@ -83,21 +83,21 @@ func serve(t *testing.T, directory string) host {
 // in process.
 func (h host) preview(id string) {
 	h.t.Helper()
-	if _, err := h.ledger.Prepare(context.Background(), ledger.PrepareCommand{ID: id, Kind: operation.Readonly}); err != nil {
+	if _, err := h.ledger.Prepare(context.Background(), operationsvc.PrepareCommand{ID: id, Kind: operation.Readonly}); err != nil {
 		h.t.Fatal(err)
 	}
 }
 
 func (h host) sent(id string) {
 	h.t.Helper()
-	if got, err := h.ledger.Intent(context.Background(), ledger.IntentCommand{ID: id}); err != nil || !got.Granted {
+	if got, err := h.ledger.Intent(context.Background(), operationsvc.IntentCommand{ID: id}); err != nil || !got.Granted {
 		h.t.Fatal(got, err)
 	}
 }
 
 func (h host) retained() {
 	h.t.Helper()
-	if _, err := h.ledger.Retain(context.Background(), ledger.RetainCommand{ID: one, Result: operation.Result{State: operation.Completed}}); err != nil {
+	if _, err := h.ledger.Retain(context.Background(), operationsvc.RetainCommand{ID: one, Result: operation.Result{State: operation.Completed}}); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -242,7 +242,7 @@ type ask struct {
 func (a ask) run(t *testing.T) recorded {
 	t.Helper()
 	held := a.ledger
-	service, err := over(ledgercap.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
+	service, err := over(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func (a ask) run(t *testing.T) recorded {
 		// An empty ledger is recovered, and the held one put in its place.
 		given := held
 		held = journals{}
-		if _, err := service.Recover(context.Background(), ledger.RecoverCommand{}); err != nil {
+		if _, err := service.Recover(context.Background(), operationsvc.RecoverCommand{}); err != nil {
 			t.Fatal(err)
 		}
 		held = given
@@ -394,12 +394,12 @@ func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
 	} {
 		for _, before := range []bool{false, true} {
 			held := journals{}
-			service, err := over(ledgercap.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
+			service, err := over(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if test.recovered {
-				if _, err := service.Recover(context.Background(), ledger.RecoverCommand{}); err != nil {
+				if _, err := service.Recover(context.Background(), operationsvc.RecoverCommand{}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -428,10 +428,10 @@ func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
 func savedObservation(context.Context, peer.Observation) error { return nil }
 
 // over is the service as boot builds it, over the ledger of these ports.
-func over(parts ledgercap.Dependencies) (*ledger.Service, error) {
-	journal, err := ledgercap.New(parts)
+func over(parts ledger.Dependencies) (*operationsvc.Service, error) {
+	journal, err := ledger.New(parts)
 	if err != nil {
 		return nil, err
 	}
-	return ledger.New(ledger.Dependencies{Ledger: journal})
+	return operationsvc.New(operationsvc.Dependencies{Ledger: journal})
 }

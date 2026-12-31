@@ -5,13 +5,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	domain "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 // Counters beyond the JSON number range cross the wire exactly.
 func TestBindingKeepsEveryFieldAndExactCounters(t *testing.T) {
-	got := shown[wire.ChatHandle](t, handle("handle", domain.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 18446744073709551615}))
+	got := shown[wire.ChatHandle](t, handle("handle", turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 18446744073709551615}))
 	want := wire.ChatHandle{HandleId: "handle", Binding: wire.ChatTurnBinding{ProfileId: "profile", BackendGeneration: "backend", OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", OperationId: "operation", TurnGeneration: "18446744073709551615"}}
 	if got != want {
 		t.Fatalf("%+v", got)

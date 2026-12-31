@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -16,7 +16,7 @@ import (
 func TestHandoffBuildFailureNeverRegistersClient(t *testing.T) {
 	for _, effects := range []bool{false, true} {
 		f := newHandoffFixture(t)
-		f.profile.d.Turns = buildFunc(func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+		f.profile.d.Turns = buildFunc(func(repo.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
 			if len(f.profile.clients) != 0 {
 				t.Fatal("provisional client visible")
 			}
@@ -39,7 +39,7 @@ func TestHandoffBuilderPanicClosesTheProvisionalClientAndUnlocks(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			f := newHandoffFixture(t)
 			fault := errors.New("builder panic")
-			f.profile.d.Turns = buildFunc(func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+			f.profile.d.Turns = buildFunc(func(repo.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
 				f.held()
 				panic(fault)
 			})
@@ -78,7 +78,7 @@ func TestHandoffBuilderPanicClosesTheProvisionalClientAndUnlocks(t *testing.T) {
 func TestHandoffGrantIsSealedBeforeOpeningTheClient(t *testing.T) {
 	f := newHandoffFixture(t)
 	scope := f.scope("task")
-	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) {
+	f.open = func(c client.ProfileClient) (client.ProfileClient, error) {
 		scope.Grant.Authority = &fixtureAuthority{f: f.fixture, recheck: task.ErrIdentity}
 		return c, nil
 	}
@@ -103,11 +103,11 @@ func TestHandoffNeverClosesARegisteredClientFromAnotherOpening(t *testing.T) {
 	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
 		t.Fatal(err)
 	}
-	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return f.opened[0], nil }
+	f.open = func(client.ProfileClient) (client.ProfileClient, error) { return f.opened[0], nil }
 	if err := f.profile.Read(context.Background(), f.scope("other"), nil); err != task.ErrUnavailable || f.opened[0].closes != 0 {
 		t.Fatal("a registered client was taken or closed", err, f.opened[0].closes)
 	}
-	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) { return c, errors.New("refused") }
+	f.open = func(c client.ProfileClient) (client.ProfileClient, error) { return c, errors.New("refused") }
 	if err := f.profile.Read(context.Background(), f.scope("third"), nil); err != task.ErrUnavailable || f.opened[len(f.opened)-1].closes != 1 {
 		t.Fatal("the client of a failed opening stayed open", err)
 	}
@@ -118,11 +118,11 @@ func TestHandoffNeverClosesARegisteredClientFromAnotherOpening(t *testing.T) {
 func TestHandoffKeepsTheFailedCloseForClose(t *testing.T) {
 	f := newHandoffFixture(t)
 	stuck := errors.New("client would not close")
-	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) {
+	f.open = func(c client.ProfileClient) (client.ProfileClient, error) {
 		c.(*fixtureClient).err = stuck
 		return c, nil
 	}
-	f.profile.d.Turns = buildFunc(func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+	f.profile.d.Turns = buildFunc(func(repo.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
 		return nil, task.ErrInvalid
 	})
 	if _, err := f.run(t, f.scope("task"), task.Create); err != task.ErrInvalid {

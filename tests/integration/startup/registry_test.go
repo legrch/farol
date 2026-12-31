@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -68,7 +68,7 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 			t.Fatal(opened.Status, opened.Code)
 		}
 		// The end of the run gives the live tasks up to the next one.
-		repository, err := registryrepo.New(state)
+		repository, err := registry.New(state)
 		if err != nil {
 			t.Fatal(err)
 		}

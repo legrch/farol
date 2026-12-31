@@ -5,20 +5,20 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 // ResolveCommand resolves one preview's model. Digest is that of the whole
 // request.
 type ResolveCommand struct {
 	OperationID string
-	Receipt     intentdomain.Receipt
+	Receipt     intent.Receipt
 	Digest      [32]byte
-	Request     intentdomain.Request
+	Request     intent.Request
 }
 
 // ResolveResult is the preview's one resolved selection.
-type ResolveResult struct{ Capture intentdomain.Capture }
+type ResolveResult struct{ Capture intent.Capture }
 
 // Resolve captures one detached selection for the approved account before
 // promotion. An exact replay returns it; a changed request conflicts.
@@ -27,44 +27,44 @@ func (r resolution) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveRe
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if ctx == nil || ctx.Err() != nil {
-		return nil, intentdomain.Refusal("read_intent_selection_invalid")
+		return nil, intent.Refusal("read_intent_selection_invalid")
 	}
 	c, err := s.lookup(cmd.Receipt)
 	if err != nil {
 		return nil, err
 	}
 	if c.withdrawn || c.account == nil || c.accountReceipt == nil {
-		return nil, intentdomain.Refusal("read_intent_account_not_approved")
+		return nil, intent.Refusal("read_intent_account_not_approved")
 	}
 	if c.modelCapture != nil {
 		if c.modelInput != cmd.Digest {
-			return nil, intentdomain.Refusal("read_intent_selection_conflict")
+			return nil, intent.Refusal("read_intent_selection_conflict")
 		}
 		return &ResolveResult{Capture: *c.modelCapture}, nil
 	}
 	if c.promoted != nil {
-		return nil, intentdomain.Refusal("read_intent_already_promoted")
+		return nil, intent.Refusal("read_intent_already_promoted")
 	}
 	if !s.deps.Root.Active(c.fence) {
-		return nil, intentdomain.Refusal("read_intent_authority_withdrawn")
+		return nil, intent.Refusal("read_intent_authority_withdrawn")
 	}
 	catalogue, err := r.catalogue()
 	if err != nil {
-		return nil, intentdomain.Refusal("read_intent_selection_invalid")
+		return nil, intent.Refusal("read_intent_selection_invalid")
 	}
 	capture, err := catalogue.Resolve(cmd.Request, c.accountReceipt.PrincipalKey)
 	if err != nil {
-		return nil, intentdomain.Refusal(err.Error())
+		return nil, intent.Refusal(err.Error())
 	}
 	if ctx.Err() != nil {
-		return nil, intentdomain.Refusal("read_intent_selection_expired")
+		return nil, intent.Refusal("read_intent_selection_expired")
 	}
 	if err = s.deps.Claim(cmd.OperationID); err != nil {
 		return nil, err
 	}
 	out := *capture
 	if !r.valid(out) {
-		return nil, intentdomain.Refusal("read_intent_selection_invalid")
+		return nil, intent.Refusal("read_intent_selection_invalid")
 	}
 	// Retain the detached output and canonical request digest, not another full
 	// configuration snapshot per preview. Wire arrays retain order in the digest.
@@ -87,7 +87,7 @@ type Resolver interface {
 type resolution struct {
 	service   *Service
 	catalogue func() (peer.IntentCatalogue, error)
-	valid     func(intentdomain.Capture) bool
+	valid     func(intent.Capture) bool
 }
 
 // Previews exposes the root's operations with per-call model resolution.
@@ -100,7 +100,7 @@ func (p Previews) Available() bool {
 
 // For binds the catalogue supplier and check to one resolution.
 // Both run under the effects gate.
-func (p Previews) For(catalogue func() (peer.IntentCatalogue, error), valid func(intentdomain.Capture) bool) Resolver {
+func (p Previews) For(catalogue func() (peer.IntentCatalogue, error), valid func(intent.Capture) bool) Resolver {
 	return resolution{p.Service, catalogue, valid}
 }
 

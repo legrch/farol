@@ -6,19 +6,19 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // StopCommand stops the connector. The end of its context bounds the waiting for
 // a start under way and for the members, never the halt.
-type StopCommand struct{ By connectiondomain.Stopper }
+type StopCommand struct{ By connection.Stopper }
 
 // StopResult is its answer: done only where the stop is confirmed and what By
 // asks to be saved is saved.
 type StopResult struct {
-	connectiondomain.Outcome
+	connection.Outcome
 	StopNumber uint64
 	revision   uint64
 }
@@ -45,14 +45,14 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 	s.stopping++
 	// This Stop speaks for itself, whatever an earlier answer still owed; only
 	// what the owner's Stop is owed stays his under Quit.
-	owners := command.By == connectiondomain.Owner || command.By == connectiondomain.Renewed || s.owed != nil && s.owed.owner
+	owners := command.By == connection.Owner || command.By == connection.Renewed || s.owed != nil && s.owed.owner
 	if owners {
 		s.ownerStops++
 	}
 	stopNumber := s.ownerStops
 	s.owed = nil
 	var pending *verdict
-	if command.By == connectiondomain.Owner || command.By == connectiondomain.Renewed || command.By == connectiondomain.Change {
+	if command.By == connection.Owner || command.By == connection.Renewed || command.By == connection.Change {
 		pending = &verdict{done: make(chan struct{}), until: ctx.Done(), started: started}
 		for start := range s.starts {
 			if start != keep {
@@ -79,7 +79,7 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 	}
 	// What its waiting came to does not hold the Stop back: the start under way
 	// is cancelled, and the halt waits for it again within its own bound.
-	if command.By == connectiondomain.Quit {
+	if command.By == connection.Quit {
 		_ = s.deps.Resume.Close(ctx)
 		s.deps.Starts.Signal(kept, capability.ConnectionClosed)
 	} else {
@@ -87,13 +87,13 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 		defer func() { s.deps.Resume.Stopped(saved) }()
 		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
 	}
-	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == connectiondomain.Owner || command.By == connectiondomain.Renewed || command.By == connectiondomain.Change,
-		Renewed: command.By == connectiondomain.Renewed, Change: command.By == connectiondomain.Change})
+	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == connection.Owner || command.By == connection.Renewed || command.By == connection.Change,
+		Renewed: command.By == connection.Renewed, Change: command.By == connection.Change})
 	result := &StopResult{Outcome: answered(halted.ConnectionAnswer), StopNumber: stopNumber}
 	if owners && halted.Status != Refused {
 		saved = connector.StopUnsaved
 	}
-	if command.By == connectiondomain.Change && halted.Status == Done {
+	if command.By == connection.Change && halted.Status == Done {
 		s.deps.Resume.Ended(live)
 	}
 	if halted.Left && owners {
@@ -104,7 +104,7 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 			saved = connector.StopSaved
 		}
 	}
-	if command.By == connectiondomain.Owner || command.By == connectiondomain.Renewed || command.By == connectiondomain.Change {
+	if command.By == connection.Owner || command.By == connection.Renewed || command.By == connection.Change {
 		s.mu.lock()
 		switch {
 		case halted.Code == client.TunnelEarlierClient:
@@ -117,7 +117,7 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 	}
 	// Quit records only the owner's Stop that was still owed: its own halt has
 	// now found the client gone.
-	if halted.Status != Done || command.By == connectiondomain.Quit && !owners {
+	if halted.Status != Done || command.By == connection.Quit && !owners {
 		return result
 	}
 	// The Stop is confirmed: a record that fails is no refusal any more.
@@ -135,7 +135,7 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 		if recorded.Code == string(connector.RefusedUnknown) {
 			code = connector.RefusedUnknown
 		}
-		result.Outcome = connectiondomain.Outcome{Status: Unknown, Code: string(code)}
+		result.Outcome = connection.Outcome{Status: Unknown, Code: string(code)}
 		return result
 	}
 	if recorded.Document != nil {
@@ -159,7 +159,7 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 // whose client died and whose session is still open, and one that a recovery or
 // the resume is giving back.
 func (s *Capability) live(ctx context.Context) bool {
-	if connectiondomain.Live(s.deps.Starts.State()) {
+	if connection.Live(s.deps.Starts.State()) {
 		return true
 	}
 	_, restoring := s.deps.Resume.View(ctx)
@@ -170,7 +170,7 @@ func (s *Capability) live(ctx context.Context) bool {
 // saved runtime of unknown outcome.
 func (s *Capability) clientEnded(ctx context.Context) bool {
 	current := s.deps.Records.Current(ctx)
-	return connectiondomain.ClientEnded(current, s.deps.Starts.State())
+	return connection.ClientEnded(current, s.deps.Starts.State())
 }
 
 // A Stop publishes its own result by closing done. A later Stop can finish
@@ -184,17 +184,17 @@ type verdict struct {
 
 // final runs after deregistration and release of the key reservation. The
 // lower start owner has already returned, so the halt can finish.
-func (s *Capability) final(mine *begun, out connectiondomain.Outcome) connectiondomain.Outcome {
+func (s *Capability) final(mine *begun, out connection.Outcome) connection.Outcome {
 	if mine.stop != nil {
 		out.Evidence = nil
-		if out.Status == Unknown && connectiondomain.Withdrawn(out.Code) && s.confirmed(mine.stop) {
-			return connectiondomain.Refused(connector.RefusedStart)
+		if out.Status == Unknown && connection.Withdrawn(out.Code) && s.confirmed(mine.stop) {
+			return connection.Refused(connector.RefusedStart)
 		}
 	}
 	if out.Gone && out.Status == Unknown {
 		out.Status = Refused
 	}
-	out.StopSettles = out.Status == Unknown && connectiondomain.Withdrawn(out.Code) && !s.deps.Starts.State().Unrecorded
+	out.StopSettles = out.Status == Unknown && connection.Withdrawn(out.Code) && !s.deps.Starts.State().Unrecorded
 	return out
 }
 

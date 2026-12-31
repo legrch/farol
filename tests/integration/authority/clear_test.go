@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -50,7 +50,7 @@ func TestAClearEndsAnApprovalUnderWay(t *testing.T) {
 				if a.listing = func() { clear(a) }; when == "once the settings were read" {
 					a.read, a.listing = a.listing, nil
 				}
-				if got := a.approve(); got.Outcome != (route.Outcome{Status: route.Refused, Code: domain.InputInvalid}) {
+				if got := a.approve(); got.Outcome != (route.Outcome{Status: route.Refused, Code: codex.InputInvalid}) {
 					t.Errorf("%+v", got)
 				}
 				if saved := a.records.Current(context.Background()).At("nativeHosts.taskRoute"); saved != nil {
@@ -78,7 +78,7 @@ func (r reading) Facts(ctx context.Context) (peer.RouteFacts, error) {
 
 // desktop is the wire's route of a change of the authority over these owners.
 func (a *approving) desktop() map[string]envelope.Method {
-	methods, err := invocation.Open(bind.Authority(a.changes, authoritysvc.New(authoritysvc.Dependencies{}), settingsrpc.New(a.saved).Shown, invocation.Claims()))
+	methods, err := invocation.Open(bind.Authority(a.changes, authority.New(authority.Dependencies{}), settings.New(a.saved).Shown, invocation.Claims()))
 	if err != nil {
 		panic(err)
 	}

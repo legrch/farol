@@ -11,21 +11,21 @@ import (
 	"os"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	policyapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
-	policycontract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
-	sourcecontract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	policynative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
+	policyapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
+	sourceapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 // This consumer-owned fixture adapter maps published policy DTOs, with explicit
 // Codex selection. Neither selection nor source eligibility is mocked here.
-type modelResolver struct{ rules *policycontract.Contract }
+type modelResolver struct{ rules *policyapi.Contract }
 
 func (r modelResolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capability.TaskSourceModelResolution, error) {
-	out, err := r.rules.Resolve(ctx, policycontract.Request{Config: raw, Selection: []byte(`{"harness":"codex"}`)})
+	out, err := r.rules.Resolve(ctx, policyapi.Request{Config: raw, Selection: []byte(`{"harness":"codex"}`)})
 	if err != nil {
 		return capability.TaskSourceModelResolution{}, err
 	}
@@ -36,9 +36,9 @@ func (r modelResolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (
 	}
 	return mapped, nil
 }
-func compose() *sourcecontract.Contract {
-	rules := policycontract.New(policyapp.New(policynative.JSONDecoder{}, policynative.SHA256Digester{}, []string{"codex"}))
-	return sourcecontract.New(sourceapp.New(settings.JSONDecoder{}, modelResolver{rules}))
+func compose() *sourceapi.Contract {
+	rules := policyapi.New(policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"}))
+	return sourceapi.New(sourcesvc.New(settings.JSONDecoder{}, modelResolver{rules}))
 }
 
 type request struct {
@@ -58,12 +58,12 @@ func serve(input io.Reader, output io.Writer) error {
 	for scanner.Scan() {
 		var in request
 		if err := json.Unmarshal(scanner.Bytes(), &in); err != nil || in.NowMillis == nil {
-			if err := encoder.Encode(failure{sourceapp.Invalid}); err != nil {
+			if err := encoder.Encode(failure{sourcesvc.Invalid}); err != nil {
 				return err
 			}
 			continue
 		}
-		out, err := contract.Resolve(context.Background(), sourcecontract.Request{Settings: []byte(in.Settings), NowMillis: *in.NowMillis})
+		out, err := contract.Resolve(context.Background(), sourceapi.Request{Settings: []byte(in.Settings), NowMillis: *in.NowMillis})
 		if err != nil {
 			if err := encoder.Encode(failure{err.Error()}); err != nil {
 				return err

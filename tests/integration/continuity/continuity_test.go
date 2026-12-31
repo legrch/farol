@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	chat "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
-	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
+	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 )
 
 const crashed = 7
@@ -33,7 +33,7 @@ var (
 // product is one process of the product over the store, ending itself after the
 // write it was told to, or never.
 type product struct {
-	*store.Store
+	*sessionrepo.Store
 	t         *testing.T
 	root      string
 	remaining int
@@ -166,9 +166,9 @@ func private(t *testing.T) string {
 	return root
 }
 
-func kept(t *testing.T, root string) *store.Store {
+func kept(t *testing.T, root string) *sessionrepo.Store {
 	t.Helper()
-	opened, err := store.New(filepath.Join(root, "context"), store.Defaults())
+	opened, err := sessionrepo.New(filepath.Join(root, "context"), sessionrepo.Defaults())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,10 +176,10 @@ func kept(t *testing.T, root string) *store.Store {
 }
 
 // begun is one process of the product over what root holds.
-func begun(t *testing.T, root string, remaining int) (*product, *chat.Capability) {
+func begun(t *testing.T, root string, remaining int) (*product, *continuity.Capability) {
 	t.Helper()
 	p := &product{Store: kept(t, root), t: t, root: root, remaining: remaining}
-	c := chat.New(chat.Dependencies{Store: p, Tasks: p, Traces: p, Fences: fences{p}, Clock: p, IDs: ids{},
-		Records: store.NewRecovery(root)})
+	c := continuity.New(continuity.Dependencies{Store: p, Tasks: p, Traces: p, Fences: fences{p}, Clock: p, IDs: ids{},
+		Records: sessionrepo.NewRecovery(root)})
 	return p, c
 }

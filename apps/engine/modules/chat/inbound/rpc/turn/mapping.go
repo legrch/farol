@@ -2,17 +2,17 @@ package turn
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	domain "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 )
 
 // handle is a turn in the contract.
-func handle(id string, b domain.TurnBinding) *chatv1.TurnHandle {
+func handle(id string, b turn.TurnBinding) *chatv1.TurnHandle {
 	return &chatv1.TurnHandle{HandleId: id, Binding: Binding(b)}
 }
 
 // Binding is the identity of a turn in the contract.
-func Binding(b domain.TurnBinding) *chatv1.TurnBinding {
+func Binding(b turn.TurnBinding) *chatv1.TurnBinding {
 	return &chatv1.TurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: b.TurnGeneration}
 }
 

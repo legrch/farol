@@ -11,9 +11,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
 
 const (
@@ -50,7 +50,7 @@ func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Refer
 		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	defer leave()
-	if b != c.selection.Binding || !ref.Complete(task.Codex) || !domain.Identifier(ref.ThreadID) || !domain.Identifier(ref.TurnID) {
+	if b != c.selection.Binding || !ref.Complete(task.Codex) || !codex.Identifier(ref.ThreadID) || !codex.Identifier(ref.TurnID) {
 		return task.TurnEvidence{}, task.ErrIdentity
 	}
 	// The message witness covers the order the items are asked in.
@@ -119,7 +119,7 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 			item, ok := object(r, "item")
 			id, haveID := str(item, "id")
 			kind, haveKind := str(item, "type")
-			if !equals(r, "turnId", ref.TurnID) || !ok || !haveID || !domain.Identifier(id) || ids[id] || !haveKind {
+			if !equals(r, "turnId", ref.TurnID) || !ok || !haveID || !codex.Identifier(id) || ids[id] || !haveKind {
 				return task.TurnEvidence{}, protocolError()
 			}
 			ids[id] = true
@@ -207,7 +207,7 @@ func itemEnded(item map[string]json.RawMessage) (completed, known bool) {
 
 // commandExit reads a stored command as execution events read an announced one.
 func commandExit(item map[string]json.RawMessage) task.ReportedCommand {
-	code, ok := providerevents.CommandExit(item)
+	code, ok := provider.CommandExit(item)
 	return task.ReportedCommand{ReportedExitCode: code, HasExitCode: ok}
 }
 

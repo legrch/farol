@@ -5,40 +5,40 @@ import (
 
 	"connectrpc.com/connect/v2"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
-	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
-	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
-	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	authorityrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/authority"
 	browserpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/browse"
 	connectionrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connection"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/custody"
-	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	hostrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/host"
-	launchrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/launch"
-	memberrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/launch"
+	lifecyclerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
 	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	tunnelrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/tunnel"
-	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -48,19 +48,19 @@ import (
 
 // Support is the support report, where this launch has a publisher of it. claim
 // spends the operation ID of a report.
-func Support(server *evidencerpc.Server, claim func(string) error) invocation.Group {
+func Support(server *evidence.Server, claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register:   server.Register,
 		Procedures: []string{computerv1connect.EvidenceServiceExportProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(server != nil, func() map[string]envelope.Method { return evidencerpc.Methods(opened, claim) })}
+			return []map[string]envelope.Method{envelope.When(server != nil, func() map[string]envelope.Method { return evidence.Methods(opened, claim) })}
 		},
 	}
 }
 
 // Settings is the settings document, where this launch has its owner. claim spends
 // an effect's operation ID in the document's own set.
-func Settings(area *settingscap.Capability, claim func(string) error) invocation.Group {
+func Settings(area *settings.Capability, claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { settingsrpc.New(area).Register(server) },
 		Procedures: []string{
@@ -77,7 +77,7 @@ func Settings(area *settingscap.Capability, claim func(string) error) invocation
 // Authority is the change of the Computer's authority and the holds that exclude
 // one, where this launch has their owner. An answer carries what state reads; claim
 // spends an effect's operation ID.
-func Authority(change *authoritycap.Capability, holds *authoritysvc.Service, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
+func Authority(change *authoritycap.Capability, holds *authority.Service, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { authorityrpc.New(change, holds, state).Register(server) },
 		Procedures: []string{
@@ -93,7 +93,7 @@ func Authority(change *authoritycap.Capability, holds *authoritysvc.Service, sta
 
 // Custody is the connector key, where this launch has its owner. Every answer carries what state reads; claim spends an effect's
 // operation ID.
-func Custody(keeper *custodyowner.Capability, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
+func Custody(keeper *custody.Capability, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { custodyrpc.New(keeper, state).Register(server) },
 		Procedures: []string{
@@ -109,7 +109,7 @@ func Custody(keeper *custodyowner.Capability, state func(context.Context) (*comp
 // Folders are the owner's folder commands, where this launch has their owner.
 // The answer of a command carries what state reads; claim spends an effect's
 // operation ID.
-func Folders(approved *foldercap.Capability, folders *foldersvc.Service, state func(context.Context) (*computerv1.SettingsState, error), admitted folderrpc.Admissions,
+func Folders(approved *foldercap.Capability, folders *folder.Service, state func(context.Context) (*computerv1.SettingsState, error), admitted folderrpc.Admissions,
 	claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { folderrpc.New(approved, folders, state, admitted).Register(server) },
@@ -140,7 +140,7 @@ func Folders(approved *foldercap.Capability, folders *foldersvc.Service, state f
 // Connection is the connector's life, where this launch has its owner. An answer
 // with the settings carries what state reads. The claim spends a command's
 // operation ID. A desktop that is gone abandons what a start waits for.
-func Connection(linked *connectioncap.Capability, state func(context.Context) (*computerv1.SettingsState, error),
+func Connection(linked *connection.Capability, state func(context.Context) (*computerv1.SettingsState, error),
 	claim func(string) error) invocation.Group {
 	abandon := func() { linked.Abandon(context.Background()) }
 	return invocation.Group{
@@ -161,7 +161,7 @@ func Connection(linked *connectioncap.Capability, state func(context.Context) (*
 
 // Browse is the owner's look into an approved folder. Every launch has it, and a
 // root without a publication refuses each call.
-func Browse(folders *browsesvc.Service) invocation.Group {
+func Browse(folders *browse.Service) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { browserpc.New(folders).Register(server) },
 		Procedures: []string{computerv1connect.BrowseServiceListSettingsProcedure},
@@ -172,7 +172,7 @@ func Browse(folders *browsesvc.Service) invocation.Group {
 }
 
 // Host is the facts the desktop pushes, where this launch has their owner.
-func Host(facts *hostcap.Capability) invocation.Group {
+func Host(facts *host.Capability) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { hostrpc.New(facts).Register(server) },
 		Procedures: []string{
@@ -187,21 +187,21 @@ func Host(facts *hostcap.Capability) invocation.Group {
 }
 
 // Launch is what the desktop asks of the launch root, where this launch has one.
-func Launch(lifetime *lifecyclecap.Capability, gate *fencecap.Capability) invocation.Group {
+func Launch(lifetime *lifecycle.Capability, gate *fence.Capability) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { launchrpc.New(lifetime, gate).Register(server) },
+		Register: func(server *connect.Server) { launch.New(lifetime, gate).Register(server) },
 		Procedures: []string{
 			computerv1connect.LaunchServiceObserveProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{launchrpc.Methods(opened)}
+			return []map[string]envelope.Method{launch.Methods(opened)}
 		},
 	}
 }
 
 // Tunnel is the connector's tunnel client as the desktop reads it. Every serve
 // has it, one without a launch too.
-func Tunnel(conduit *tunnelapp.Service, checker *tunnelcap.Capability) invocation.Group {
+func Tunnel(conduit *tunnel.Service, checker *tunnelcap.Capability) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { tunnelrpc.New(conduit, checker).Register(server) },
 		Procedures: []string{
@@ -218,8 +218,8 @@ func Tunnel(conduit *tunnelapp.Service, checker *tunnelcap.Capability) invocatio
 // the desktop's pipe and on those of the attached processes. Each kind has a
 // registry of its own, for the same methods mean another thing there. A launch
 // without a repository still has a log; log is never nil.
-func OperationsLog(log *operations.Capability) (auditrpc.Pipes, error) {
-	desktop, err := openLog(auditrpc.New(log, true),
+func OperationsLog(log *operations.Capability) (audit.Pipes, error) {
+	desktop, err := openLog(audit.New(log, true),
 		computerv1connect.AuditServiceAppendProcedure,
 		computerv1connect.AuditServiceLabelProcedure,
 		computerv1connect.AuditServiceSnapshotProcedure,
@@ -227,18 +227,18 @@ func OperationsLog(log *operations.Capability) (auditrpc.Pipes, error) {
 		computerv1connect.AuditServiceFlushProcedure,
 	)
 	if err != nil {
-		return auditrpc.Pipes{}, err
+		return audit.Pipes{}, err
 	}
-	attached, err := openLog(auditrpc.New(log, false),
+	attached, err := openLog(audit.New(log, false),
 		computerv1connect.AuditServiceAppendProcedure,
 		computerv1connect.AuditServiceLabelProcedure,
 		computerv1connect.AuditServiceLookupProcedure,
 		computerv1connect.AuditServiceFlushProcedure,
 	)
-	return auditrpc.Pipes{Owner: log, Desktop: desktop, Attached: attached}, err
+	return audit.Pipes{Owner: log, Desktop: desktop, Attached: attached}, err
 }
 
-func openLog(served *auditrpc.Server, procedures ...string) (map[string]rpc.Method, error) {
+func openLog(served *audit.Server, procedures ...string) (map[string]rpc.Method, error) {
 	server := connect.NewServer()
 	served.Register(server)
 	return rpc.Bind(server, invocation.Name, procedures...)
@@ -246,52 +246,52 @@ func openLog(served *auditrpc.Server, procedures ...string) (map[string]rpc.Meth
 
 // Connector is the session of the connector as the desktop observes it over
 // whatever slot is current, in a launch that has a connector.
-func Connector[A any](attached *sessioncap.Capability[A]) invocation.Group {
+func Connector[A any](attached *session.Capability[A]) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { connectorrpc.New(attached, nil).Register(server) },
+		Register: func(server *connect.Server) { connector.New(attached, nil).Register(server) },
 		Procedures: []string{
 			computerv1connect.ConnectorServiceHealthProcedure,
 			computerv1connect.ConnectorServicePollingProcedure,
 			computerv1connect.ConnectorServiceObserveVerificationProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(attached != nil, func() map[string]envelope.Method { return connectorrpc.Methods(opened) })}
+			return []map[string]envelope.Method{envelope.When(attached != nil, func() map[string]envelope.Method { return connector.Methods(opened) })}
 		},
 	}
 }
 
 // SlotConnector opens the verification of one connector slot on a registry of its
 // own, which lives as long as the slot.
-func SlotConnector[A any](attached *sessioncap.Capability[A], slot sessioncap.SlotHandle) (map[string]envelope.Method, error) {
+func SlotConnector[A any](attached *session.Capability[A], slot session.SlotHandle) (map[string]envelope.Method, error) {
 	return invocation.Open(invocation.Group{
-		Register: func(server *connect.Server) { connectorrpc.New(attached, slot).Register(server) },
+		Register: func(server *connect.Server) { connector.New(attached, slot).Register(server) },
 		Procedures: []string{
 			computerv1connect.ConnectorServiceObserveVerificationProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{connectorrpc.Methods(opened)}
+			return []map[string]envelope.Method{connector.Methods(opened)}
 		},
 	})
 }
 
 // Member opens the membership of one connection on a registry of its own, which
 // lives as long as the connection.
-func Member(membership memberrpc.Membership) (map[string]envelope.Method, error) {
+func Member(membership lifecyclerpc.Membership) (map[string]envelope.Method, error) {
 	return invocation.Open(invocation.Group{
-		Register: func(server *connect.Server) { memberrpc.New(membership).Register(server) },
+		Register: func(server *connect.Server) { lifecyclerpc.New(membership).Register(server) },
 		Procedures: []string{
 			computerv1connect.MemberServiceJoinProcedure,
 			computerv1connect.MemberServiceLeaveProcedure,
 			computerv1connect.MemberServiceObserveProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{memberrpc.Methods(opened)}
+			return []map[string]envelope.Method{lifecyclerpc.Methods(opened)}
 		},
 	})
 }
 
 // Mutation is the writes of one connector slot.
-func Mutation(owner func() *mutationsvc.Service, slot capability.Slot, check func(context.Context, wire.Execution) error) invocation.Group {
+func Mutation(owner func() *mutation.Service, slot capability.Slot, check func(context.Context, wire.Execution) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { mutationrpc.New(owner, slot, check).Register(server) },
 		Procedures: []string{
@@ -308,12 +308,12 @@ func Mutation(owner func() *mutationsvc.Service, slot capability.Slot, check fun
 
 // SlotMutation opens the writes of one slot on a registry of their own, which
 // lives as long as the slot.
-func SlotMutation(owner func() *mutationsvc.Service, slot capability.Slot, check func(context.Context, wire.Execution) error) (map[string]envelope.Method, error) {
+func SlotMutation(owner func() *mutation.Service, slot capability.Slot, check func(context.Context, wire.Execution) error) (map[string]envelope.Method, error) {
 	return invocation.Open(Mutation(owner, slot, check))
 }
 
 // Process is the commands of one connector slot over its selected shell.
-func Process(owner func() *processsvc.Service, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) invocation.Group {
+func Process(owner func() *process.Service, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { processrpc.New(owner, slot, check, selected).Register(server) },
 		Procedures: []string{
@@ -331,7 +331,7 @@ func Process(owner func() *processsvc.Service, slot capability.Slot, check func(
 
 // SlotProcess opens the commands of one slot on a registry of their own, which
 // lives as long as the slot.
-func SlotProcess(owner func() *processsvc.Service, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) (map[string]envelope.Method, error) {
+func SlotProcess(owner func() *process.Service, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) (map[string]envelope.Method, error) {
 	return invocation.Open(Process(owner, slot, check, selected))
 }
 
@@ -339,10 +339,10 @@ func SlotProcess(owner func() *processsvc.Service, slot capability.Slot, check f
 // listener, and opens the listed procedures for the desktop. A procedure that is
 // registered and not listed here is served nowhere. An interceptor given to the
 // server runs once around each call.
-func TypedCalls() (workspacerpc.Typed, error) {
+func TypedCalls() (workspace.Typed, error) {
 	server := connect.NewServer()
-	workspacerpc.New().Register(server)
-	opened, err := rpc.Bind(server, workspacerpc.OuterName,
+	workspace.New().Register(server)
+	opened, err := rpc.Bind(server, workspace.OuterName,
 		computerv1connect.WorkspaceServiceReadProcedure,
 		computerv1connect.WorkspaceServiceListProcedure,
 		computerv1connect.WorkspaceServiceSearchProcedure,
@@ -350,8 +350,8 @@ func TypedCalls() (workspacerpc.Typed, error) {
 		computerv1connect.WorkspaceServiceBootstrapProcedure,
 	)
 	if err != nil {
-		return workspacerpc.Typed{}, err
+		return workspace.Typed{}, err
 	}
-	return workspacerpc.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
-		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened)}, nil
+	return workspace.Typed{Read: workspace.Read(opened), List: workspace.List(opened), Search: workspace.Search(opened),
+		Catalogue: workspace.Catalogue(opened), Bootstrap: workspace.Bootstrap(opened)}, nil
 }

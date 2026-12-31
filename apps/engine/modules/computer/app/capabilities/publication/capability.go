@@ -52,7 +52,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Gate is one non-recursive lock. TryLock takes it only when it is free and
@@ -116,12 +116,12 @@ type Capability struct {
 	publicationUnknown func() error
 	native             func() bool
 
-	activation rules.Fence // guarded by fence
+	activation publication.Fence // guarded by fence
 	// Guarded by state. The admission bar mirrors Withdrawing for claims,
 	// which must never take the fence gate.
 	admissionBarred bool
 	unknown         bool
-	known           *rules.Known
+	known           *publication.Known
 	renewal         *Renewal
 	// Guarded by effects.
 	retiring bool
@@ -182,7 +182,7 @@ func (s *Capability) poison() {
 }
 
 // snapshot copies the record and the uncertainty under R.
-func (s *Capability) snapshot() (*rules.Known, bool) {
+func (s *Capability) snapshot() (*publication.Known, bool) {
 	s.state.Lock()
 	defer s.state.Unlock()
 	return s.known.Clone(), s.unknown
@@ -230,12 +230,12 @@ func (s *Capability) disclosed(claimed bool, err error) error {
 	s.state.Lock()
 	defer s.state.Unlock()
 	if s.unknown {
-		return &rules.Uncertain{Cause: err, Claimed: claimed}
+		return &publication.Uncertain{Cause: err, Claimed: claimed}
 	}
 	if claimed || failure.Marked(err) {
 		return err
 	}
-	return &rules.Refusal{Cause: err}
+	return &publication.Refusal{Cause: err}
 }
 
 // withRenewalCurrent runs inspect while one renewal, or the owner's own

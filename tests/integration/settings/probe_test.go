@@ -22,10 +22,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	probepeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/probe"
-	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	probect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
+	probeapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
+	probeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -91,7 +91,7 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 	directory := filepath.Join(c.base, "codex")
 	must(t, mkdir(directory))
 	path, digest := stand(t, directory)
-	client := probe.New(filepath.Join(directory, "scratch"))
+	client := probeclient.New(filepath.Join(directory, "scratch"))
 	proven, err := client.Probe(t.Context(), codex.Selected{Path: path, SHA256: digest})
 	must(t, err)
 	must(t, os.Remove(filepath.Join(directory, "started")))
@@ -102,7 +102,7 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 	tasks, d := &carrying{}, &desktop{t: t}
 	next := settingscap.New(settingscap.Dependencies{Documents: c.file, Held: c.file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d,
 		Delivery: true, WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer }, Now: time.Now,
-		Codex: probepeer.Codex{Task: probect.New(probesvc.New(probesvc.Dependencies{Probe: client}))}})
+		Codex: probepeer.Codex{Task: probeapi.New(probe.New(probe.Dependencies{Probe: client}))}})
 	next.Initialize(t.Context(), false)
 	next.Attach(documentcap.New(documentcap.Dependencies{Root: c.root,
 		Gate: &sync.Mutex{}, Tasks: tasks, NewID: envelope.NewID, Now: time.Now}))

@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // begin binds the original preview selection, refuses a changed current
@@ -23,7 +23,7 @@ func (s *owner) begin(ctx context.Context, selected capability.EditSelection, re
 		return nil, err
 	}
 	operationID := selected.OperationID
-	if !s.identity.Same(delivery.Identity{ProfileID: selected.ProfileID, OwnerID: selected.OwnerID, ComputerID: selected.ComputerID}) || selected.ComputerGeneration == 0 || selected.ComputerGeneration > state.MaxSafeInteger {
+	if !s.identity.Same(delivery.Identity{ProfileID: selected.ProfileID, OwnerID: selected.OwnerID, ComputerID: selected.ComputerID}) || selected.ComputerGeneration == 0 || selected.ComputerGeneration > mutation.MaxSafeInteger {
 		return nil, errInvalid
 	}
 	edit := request.Operation
@@ -69,7 +69,7 @@ func (s *owner) begin(ctx context.Context, selected capability.EditSelection, re
 // execute consumes the permit before Load or any outcome call, even on refusal.
 // It performs no native admission/journal work itself: one injected invocation
 // dispatches the captured original edit through the existing owner engine.
-func (s *owner) execute(ctx context.Context, permit *permit, publication wire.Publication) (*state.Outcome, error) {
+func (s *owner) execute(ctx context.Context, permit *permit, publication wire.Publication) (*mutation.Outcome, error) {
 	if permit == nil {
 		return nil, errConsumed
 	}
@@ -98,7 +98,7 @@ func (s *owner) execute(ctx context.Context, permit *permit, publication wire.Pu
 	}
 	// Only the publication of this edit's generation dispatches it, and the edit
 	// is made under that publication alone.
-	var out *state.Outcome
+	var out *mutation.Outcome
 	var callErr error
 	if selected := s.selection(a.binding); publication.Generation == strconv.FormatUint(selected.ComputerGeneration, 10) {
 		request.Authority = publication
@@ -124,5 +124,5 @@ func validateRequest(r capability.EditInput) error {
 	if !uuid.V4(r.WorkspaceID) {
 		return errInvalid
 	}
-	return state.ValidateInput(r.Operation)
+	return mutation.ValidateInput(r.Operation)
 }

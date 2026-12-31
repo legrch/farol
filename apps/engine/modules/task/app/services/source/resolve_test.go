@@ -13,10 +13,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	contract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
+	sourceapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
 const now int64 = 1791108000000
@@ -69,11 +69,11 @@ func raw(t *testing.T, v any) []byte {
 	return b
 }
 
-func resolve(t *testing.T, f map[string]any, clock int64) *app.ResolveResult {
+func resolve(t *testing.T, f map[string]any, clock int64) *sourcesvc.ResolveResult {
 	t.Helper()
 	input := raw(t, f)
 	copy := append([]byte(nil), input...)
-	out, e := service().Resolve(context.Background(), app.ResolveQuery{Settings: input, NowMillis: clock})
+	out, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: input, NowMillis: clock})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -86,23 +86,23 @@ func resolve(t *testing.T, f map[string]any, clock int64) *app.ResolveResult {
 // published is the answer as Task's contract sends it on.
 func published(t *testing.T, f map[string]any) []byte {
 	t.Helper()
-	out, err := contract.New(service()).Resolve(context.Background(), contract.Request{Settings: raw(t, f), NowMillis: now})
+	out, err := sourceapi.New(service()).Resolve(context.Background(), sourceapi.Request{Settings: raw(t, f), NowMillis: now})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return raw(t, out)
 }
 
-func absent(t *testing.T, o *app.ResolveResult) {
+func absent(t *testing.T, o *sourcesvc.ResolveResult) {
 	t.Helper()
-	if o.Status != app.Absent || o.Source != nil {
+	if o.Status != sourcesvc.Absent || o.Source != nil {
 		t.Fatalf("want absent: %+v", o)
 	}
 }
 
-func positive(t *testing.T, o *app.ResolveResult) {
+func positive(t *testing.T, o *sourcesvc.ResolveResult) {
 	t.Helper()
-	if o.Status != app.Available || o.Source == nil {
+	if o.Status != sourcesvc.Available || o.Source == nil {
 		t.Fatalf("want available: %+v", o)
 	}
 }
@@ -117,7 +117,7 @@ func TestEntireSourceShapeAndIndependentContract(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	want := &app.ResolveResult{Status: app.Available, Source: &source.CodexSource{
+	want := &sourcesvc.ResolveResult{Status: sourcesvc.Available, Source: &source.CodexSource{
 		ProjectID: projectID, WorkspaceID: workspaceID, Project: source.Root{Path: "/fixture/project", Device: "1", Inode: "100", GitCommonDirectory: "/fixture/project/.git"},
 		Writer:     source.Root{Path: "/fixture/writer", Device: "18446744073709551615", Inode: "9007199254740993", GitCommonDirectory: "/fixture/project/.git"},
 		ModelAlias: "preferred", Model: "fixture-model-v4", Effort: model.Selection.Effort, ConfigDigest: model.Selection.ConfigSHA256,
@@ -128,13 +128,13 @@ func TestEntireSourceShapeAndIndependentContract(t *testing.T) {
 	if !reflect.DeepEqual(out, want) {
 		t.Fatalf("source mismatch\n%s\nwant\n%s", raw(t, out), raw(t, want))
 	}
-	c, e := contract.New(service()).Resolve(context.Background(), contract.Request{Settings: raw(t, f), NowMillis: now})
+	c, e := sourceapi.New(service()).Resolve(context.Background(), sourceapi.Request{Settings: raw(t, f), NowMillis: now})
 	if e != nil {
 		t.Fatal(e)
 	}
 	// Its names match the answer's fields but for letter case, which decoding
 	// ignores, so every field has to arrive in its own place.
-	var arrived app.ResolveResult
+	var arrived sourcesvc.ResolveResult
 	if err := json.Unmarshal(raw(t, c), &arrived); err != nil || !reflect.DeepEqual(&arrived, want) {
 		t.Fatalf("contract mapping: %s", raw(t, c))
 	}
@@ -179,10 +179,10 @@ func TestOriginalRefusalVectors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := fixture(t)
 			set(f, tc.path, tc.value)
-			o, e := service().Resolve(context.Background(), app.ResolveQuery{Settings: raw(t, f), NowMillis: now})
+			o, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: raw(t, f), NowMillis: now})
 			if e == nil {
 				absent(t, o)
-			} else if failure, ok := e.(*app.Failure); !ok || failure.Code != app.Invalid {
+			} else if failure, ok := e.(*sourcesvc.Failure); !ok || failure.Code != sourcesvc.Invalid {
 				t.Fatal(e)
 			}
 		})
@@ -277,7 +277,7 @@ func TestOptionalFieldsAndSavedThreadReferences(t *testing.T) {
 			set(f, "nativeHosts.route.observeThreadId", tc.thread)
 		}
 		set(f, "nativeHosts.route.observeTurnId", tc.turn)
-		o, e := service().Resolve(context.Background(), app.ResolveQuery{Settings: raw(t, f), NowMillis: now})
+		o, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: raw(t, f), NowMillis: now})
 		if e == nil {
 			absent(t, o)
 		}
@@ -340,16 +340,16 @@ type resolveFunc func(context.Context, []byte) (capability.TaskSourceModelResolu
 
 func facts(t *testing.T) client.TaskCurrentSettingsFacts {
 	t.Helper()
-	f, e := (decoder.JSONDecoder{}).Decode([]byte(fixtureJSON))
+	f, e := (settings.JSONDecoder{}).Decode([]byte(fixtureJSON))
 	if e != nil {
 		t.Fatal(e)
 	}
 	return f
 }
 
-func errorCode(t *testing.T, o *app.ResolveResult, e error, want string) {
+func errorCode(t *testing.T, o *sourcesvc.ResolveResult, e error, want string) {
 	t.Helper()
-	f, ok := e.(*app.Failure)
+	f, ok := e.(*sourcesvc.Failure)
 	if o != nil || !ok || f.Code != want {
 		t.Fatalf("out=%+v error=%v want=%s", o, e, want)
 	}
@@ -358,29 +358,29 @@ func errorCode(t *testing.T, o *app.ResolveResult, e error, want string) {
 func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 	ctx := context.Background()
 	input := []byte(fixtureJSON)
-	for _, s := range []*app.Service{nil, app.New(nil, modelResolver()), app.New(decoder.JSONDecoder{}, nil)} {
-		o, e := s.Resolve(ctx, app.ResolveQuery{Settings: input, NowMillis: now})
-		errorCode(t, o, e, app.Unavailable)
+	for _, s := range []*sourcesvc.Service{nil, sourcesvc.New(nil, modelResolver()), sourcesvc.New(settings.JSONDecoder{}, nil)} {
+		o, e := s.Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+		errorCode(t, o, e, sourcesvc.Unavailable)
 	}
 	for _, clock := range []int64{-9007199254740992, 9007199254740992} {
-		o, e := service().Resolve(ctx, app.ResolveQuery{Settings: input, NowMillis: clock})
-		errorCode(t, o, e, app.Invalid)
+		o, e := service().Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: clock})
+		errorCode(t, o, e, sourcesvc.Invalid)
 	}
-	for _, b := range [][]byte{nil, []byte(`{"status":"settings-invalid","extra":true}`), []byte(`{"status":"settings-invalid","status":"settings-invalid"}`), bytes.Repeat([]byte(" "), app.MaxSnapshotBytes+1)} {
-		o, e := service().Resolve(ctx, app.ResolveQuery{Settings: b, NowMillis: now})
-		errorCode(t, o, e, app.Invalid)
+	for _, b := range [][]byte{nil, []byte(`{"status":"settings-invalid","extra":true}`), []byte(`{"status":"settings-invalid","status":"settings-invalid"}`), bytes.Repeat([]byte(" "), sourcesvc.MaxSnapshotBytes+1)} {
+		o, e := service().Resolve(ctx, sourcesvc.ResolveQuery{Settings: b, NowMillis: now})
+		errorCode(t, o, e, sourcesvc.Invalid)
 	}
-	o, e := service().Resolve(ctx, app.ResolveQuery{Settings: []byte(`{"status":"settings-invalid"}`), NowMillis: now})
+	o, e := service().Resolve(ctx, sourcesvc.ResolveQuery{Settings: []byte(`{"status":"settings-invalid"}`), NowMillis: now})
 	if e != nil {
 		t.Fatal(e)
 	}
 	absent(t, o)
-	o, e = service().Resolve(nil, app.ResolveQuery{Settings: input, NowMillis: now})
-	errorCode(t, o, e, app.Unavailable)
+	o, e = service().Resolve(nil, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+	errorCode(t, o, e, sourcesvc.Unavailable)
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	o, e = service().Resolve(canceled, app.ResolveQuery{Settings: input, NowMillis: now})
-	errorCode(t, o, e, app.Unavailable)
+	o, e = service().Resolve(canceled, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+	errorCode(t, o, e, sourcesvc.Unavailable)
 	for _, where := range []string{"decoder", "resolver"} {
 		t.Run(where, func(t *testing.T) {
 			c, cancel := context.WithCancel(ctx)
@@ -396,14 +396,14 @@ func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 				cancel()
 				return modelResolver().ResolveTaskSourceModel(c, b)
 			})
-			o, e := app.New(d, r).Resolve(c, app.ResolveQuery{Settings: input, NowMillis: now})
-			errorCode(t, o, e, app.Unavailable)
+			o, e := sourcesvc.New(d, r).Resolve(c, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+			errorCode(t, o, e, sourcesvc.Unavailable)
 		})
 	}
-	o, e = app.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) {
+	o, e = sourcesvc.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) {
 		return client.TaskCurrentSettingsFacts{}, errors.New("decoder")
-	}), modelResolver()).Resolve(ctx, app.ResolveQuery{Settings: input, NowMillis: now})
-	errorCode(t, o, e, app.Invalid)
+	}), modelResolver()).Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+	errorCode(t, o, e, sourcesvc.Invalid)
 	for _, status := range []string{"config-missing", "config-invalid", "harness-missing", "harness-unsupported", "model-missing", "selection-invalid", "unavailable", "future", "ready"} {
 		for _, withSelection := range []bool{false, true} {
 			t.Run(status+map[bool]string{true: " selection", false: " empty"}[withSelection], func(t *testing.T) {
@@ -414,7 +414,7 @@ func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 					}
 					return out, nil
 				})
-				o, e := app.New(decoder.JSONDecoder{}, r).Resolve(ctx, app.ResolveQuery{Settings: input, NowMillis: now})
+				o, e := sourcesvc.New(settings.JSONDecoder{}, r).Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
 				if status == "ready" && withSelection {
 					if e != nil {
 						t.Fatal(e)
@@ -426,7 +426,7 @@ func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 					}
 					absent(t, o)
 				} else {
-					errorCode(t, o, e, app.Unavailable)
+					errorCode(t, o, e, sourcesvc.Unavailable)
 				}
 			})
 		}
@@ -434,8 +434,8 @@ func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 	r := resolveFunc(func(context.Context, []byte) (capability.TaskSourceModelResolution, error) {
 		return capability.TaskSourceModelResolution{}, errors.New("resolver")
 	})
-	o, e = app.New(decoder.JSONDecoder{}, r).Resolve(ctx, app.ResolveQuery{Settings: input, NowMillis: now})
-	errorCode(t, o, e, app.Unavailable)
+	o, e = sourcesvc.New(settings.JSONDecoder{}, r).Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
+	errorCode(t, o, e, sourcesvc.Unavailable)
 	// Both ports may overwrite their owned byte copies. Caller bytes and decoded
 	// policy bytes must remain unchanged; result pointers must be independent.
 	f := facts(t)
@@ -447,7 +447,7 @@ func TestPortsCancellationFailuresAndAliasing(t *testing.T) {
 		return capability.TaskSourceModelResolution{Status: "ready", Selection: &source.Selection{Harness: "codex", ModelAlias: "preferred", Model: "fixture-model-v4", Effort: &effort, ConfigSHA256: sha("f")}}, nil
 	})
 	original := append([]byte(nil), input...)
-	o, e = app.New(d, r).Resolve(ctx, app.ResolveQuery{Settings: input, NowMillis: now})
+	o, e = sourcesvc.New(d, r).Resolve(ctx, sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -477,7 +477,7 @@ func TestInjectedMalformedPositiveFactsNeverPanic(t *testing.T) {
 				m = f.NativeHosts.Host
 			}
 			m[tc.key] = tc.value
-			o, e := app.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), app.ResolveQuery{Settings: []byte("x"), NowMillis: now})
+			o, e := sourcesvc.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: []byte("x"), NowMillis: now})
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -487,7 +487,7 @@ func TestInjectedMalformedPositiveFactsNeverPanic(t *testing.T) {
 	for _, path := range []string{"relative", "/a//b", "/a/../b", "/a/./b", "/a/", "/a\x00b", "/"} {
 		f := facts(t)
 		f.NativeHosts.Route["socketPath"] = path
-		o, e := app.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), app.ResolveQuery{Settings: nil, NowMillis: now})
+		o, e := sourcesvc.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: nil, NowMillis: now})
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -504,7 +504,7 @@ func TestConcurrentIndependentReads(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for range 8 {
-				out, e := s.Resolve(context.Background(), app.ResolveQuery{Settings: input, NowMillis: now})
+				out, e := s.Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: input, NowMillis: now})
 				if e != nil || out.Source == nil || out.Source.Model != "fixture-model-v4" {
 					t.Errorf("worker %d: %+v %v", i, out, e)
 					return
@@ -581,7 +581,7 @@ func TestMalformedInjectedWitnessesAndModelBindings(t *testing.T) {
 			f := facts(t)
 			root := map[string]any{"nativeHosts": map[string]any{"host": f.NativeHosts.Host, "route": f.NativeHosts.Route}}
 			set(root, tc.path, tc.value)
-			o, e := app.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), app.ResolveQuery{Settings: nil, NowMillis: now})
+			o, e := sourcesvc.New(decodeFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) { return f, nil }), modelResolver()).Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: nil, NowMillis: now})
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -607,8 +607,8 @@ func TestMalformedInjectedWitnessesAndModelBindings(t *testing.T) {
 				}
 				return capability.TaskSourceModelResolution{Status: "ready", Selection: s}, nil
 			})
-			o, e := app.New(decoder.JSONDecoder{}, r).Resolve(context.Background(), app.ResolveQuery{Settings: []byte(fixtureJSON), NowMillis: now})
-			errorCode(t, o, e, app.Unavailable)
+			o, e := sourcesvc.New(settings.JSONDecoder{}, r).Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: []byte(fixtureJSON), NowMillis: now})
+			errorCode(t, o, e, sourcesvc.Unavailable)
 		})
 	}
 	// A model may be valid policy while failing the old final wire ID format.
@@ -709,7 +709,7 @@ func TestRouteWriterWitnessReplacesStaleSavedPair(t *testing.T) {
 	}
 	bad := fixture(t)
 	set(bad, "nativeHosts.route.writerIdentity", map[string]any{"device": "x"})
-	o, e := service().Resolve(context.Background(), app.ResolveQuery{Settings: raw(t, bad), NowMillis: now})
+	o, e := service().Resolve(context.Background(), sourcesvc.ResolveQuery{Settings: raw(t, bad), NowMillis: now})
 	errorCode(t, o, e, "TASK_CURRENT_SOURCE_INVALID")
 	old := resolve(t, fixture(t), now)
 	positive(t, old)
@@ -870,9 +870,9 @@ func TestWithdrawnCommandsKeepOnlyThePreviousFolderSelection(t *testing.T) {
 		set(f, "setup.verified", nil)
 		return f
 	}
-	journal := func(f map[string]any) *app.ResolveResult {
+	journal := func(f map[string]any) *sourcesvc.ResolveResult {
 		t.Helper()
-		out, err := service().Resolve(t.Context(), app.ResolveQuery{Settings: raw(t, f), NowMillis: now, JournalOnly: true})
+		out, err := service().Resolve(t.Context(), sourcesvc.ResolveQuery{Settings: raw(t, f), NowMillis: now, JournalOnly: true})
 		if err != nil {
 			t.Fatal(err)
 		}

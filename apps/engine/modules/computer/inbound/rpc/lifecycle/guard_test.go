@@ -9,25 +9,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
-	launch "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Which rule holds for a call goes by its name, and by whether it settles.
 func TestTheClassesOfTheCalls(t *testing.T) {
-	for class, names := range map[app.Class][]string{
-		app.Recording: {"operation.log.append", "operation.log.labels", "operation.log.flush"},
-		app.Searching: {"computer.workspace.search"},
-		app.Class(0):  {"computer.workspace.edit", "computer.workspace.write", "computer.workspace.remove", "computer.process.start", "operation.log.lookup", "computer.workspace.read", "computer.process.cancel", "task.handoff.create"},
+	for class, names := range map[lifecycle.Class][]string{
+		lifecycle.Recording: {"operation.log.append", "operation.log.labels", "operation.log.flush"},
+		lifecycle.Searching: {"computer.workspace.search"},
+		lifecycle.Class(0):  {"computer.workspace.edit", "computer.workspace.write", "computer.workspace.remove", "computer.process.start", "operation.log.lookup", "computer.workspace.read", "computer.process.cancel", "task.handoff.create"},
 	} {
 		for _, name := range names {
-			settling := app.Settling
-			if class == app.Recording || class == app.Searching {
+			settling := lifecycle.Settling
+			if class == lifecycle.Recording || class == lifecycle.Searching {
 				settling = class
 			}
 			if got := classOf(name, envelope.Method{}); got != class {
@@ -67,7 +67,7 @@ func TestTheRestOfAMethodStays(t *testing.T) {
 }
 
 func TestAConnectionWithoutAServerServesNothing(t *testing.T) {
-	methods, end := Sessions(func() *app.Service { return app.New(app.Dependencies{Gate: &sync.Mutex{}}) },
+	methods, end := Sessions(func() *lifecycle.Service { return lifecycle.New(lifecycle.Dependencies{Gate: &sync.Mutex{}}) },
 		func(Membership) (map[string]envelope.Method, error) { return nil, errDisk })(map[string]envelope.Method{"computer.workspace.read": {}})
 	end()
 	if len(methods) != 0 {
@@ -83,7 +83,7 @@ func TestEveryToolCallRunsInsideTheFence(t *testing.T) {
 	c := p.connect(t)
 	expect(t, c.join(t, a), "ok")
 	done := c.hold(t)
-	if err := p.raise(); !errors.Is(err, execution.ErrBusy) {
+	if err := p.raise(); !errors.Is(err, fence.ErrBusy) {
 		t.Fatal("a phase was raised under an effect", err)
 	}
 	expect(t, done(), "ok")
@@ -265,11 +265,11 @@ func TestAStopOfAnotherOwnerEndsASearchUnderWay(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
 	c, answered := held(t, p.owners())
-	markerRepo, err := markers.New(p.root)
+	markerRepo, err := lifecyclerepo.New(p.root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := launch.New(markerRepo, p.fence)
+	other, err := lifecyclecap.New(markerRepo, p.fence)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestAStoppedSearchStillSaysThatTheFenceWasNotGivenUp(t *testing.T) {
 
 // unread is a root whose Stop marker cannot be read once a member joined.
 type unread struct {
-	*markers.Repo
+	*lifecyclerepo.Repo
 	lost *bool
 }
 
@@ -305,12 +305,12 @@ func (u unread) Marker(name string) (bool, error) {
 func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	markerRepo, err := markers.New(p.root)
+	markerRepo, err := lifecyclerepo.New(p.root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	lost := false
-	lifetime, err := launch.New(unread{markerRepo, &lost}, p.fence)
+	lifetime, err := lifecyclecap.New(unread{markerRepo, &lost}, p.fence)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 
 // waited admits only once it is let, so that something happens meanwhile.
 type waited struct {
-	*fence.Capability
+	*fencecap.Capability
 	asked, let chan struct{}
 }
 

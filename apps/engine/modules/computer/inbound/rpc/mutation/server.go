@@ -10,10 +10,10 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -28,7 +28,7 @@ const limit = 512 * 1024
 type Server struct {
 	// writes binds the root's current write operations to the slot; it is
 	// called once per request and what it returns is not kept.
-	writes func() service.Slotted
+	writes func() mutationsvc.Slotted
 	slot   capability.Slot
 	// check confirms that a request's execution still names the live slot.
 	check func(context.Context, wire.Execution) error
@@ -36,8 +36,8 @@ type Server struct {
 
 // New returns the server of slot. connector returns the write operations over
 // the root's current state.
-func New(connector func() *service.Service, slot capability.Slot, check func(context.Context, wire.Execution) error) *Server {
-	return &Server{writes: func() service.Slotted { return service.For(connector(), slot) }, slot: slot, check: check}
+func New(connector func() *mutationsvc.Service, slot capability.Slot, check func(context.Context, wire.Execution) error) *Server {
+	return &Server{writes: func() mutationsvc.Slotted { return mutationsvc.For(connector(), slot) }, slot: slot, check: check}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the
@@ -60,16 +60,16 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // mutate runs one effect once, after the check that the slot still is the live
 // one. A refused write is told why.
-func (s *Server) mutate(ctx context.Context, current *computerv1.ConnectorExecution, call, workspace string, op state.Operation) (*computerv1.ConnectorMutationResponse, error) {
+func (s *Server) mutate(ctx context.Context, current *computerv1.ConnectorExecution, call, workspace string, op mutation.Operation) (*computerv1.ConnectorMutationResponse, error) {
 	if err := s.check(ctx, execution(current)); err != nil {
 		return nil, err
 	}
-	command := service.ConnectorCommand{WorkspaceID: workspace, Operation: op}
+	command := mutationsvc.ConnectorCommand{WorkspaceID: workspace, Operation: op}
 	operation := invocation.Operation(ctx)
 	path, _ := target(op)
-	out, err := s.writes().Mutate(ctx, service.MutateCommand{OperationID: operation, CallID: call,
+	out, err := s.writes().Mutate(ctx, mutationsvc.MutateCommand{OperationID: operation, CallID: call,
 		Request: command})
-	var held *state.ConnectorOutcome
+	var held *mutation.ConnectorOutcome
 	if out != nil {
 		held = out.Response
 	}

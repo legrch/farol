@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,29 +16,29 @@ import (
 
 // owner answers both steps and records what reached it.
 type owner struct {
-	prepared     []app.PrepareCommand
-	acknowledged []app.AcknowledgeCommand
+	prepared     []retirement.PrepareCommand
+	acknowledged []retirement.AcknowledgeCommand
 	err          error
 	// published replaces the handoff ID of a publication.
 	published string
 }
 
-func (o *owner) Prepare(_ context.Context, cmd app.PrepareCommand) (*app.PrepareResult, error) {
+func (o *owner) Prepare(_ context.Context, cmd retirement.PrepareCommand) (*retirement.PrepareResult, error) {
 	o.prepared = append(o.prepared, cmd)
 	if o.err != nil {
 		return nil, o.err
 	}
-	out := &app.PrepareResult{}
+	out := &retirement.PrepareResult{}
 	out.Publication.HandoffID, out.Publication.ReceiptDigest = cmp.Or(o.published, cmd.HandoffID), [32]byte{1}
 	return out, nil
 }
 
-func (o *owner) Acknowledge(_ context.Context, cmd app.AcknowledgeCommand) (*app.AcknowledgeResult, error) {
+func (o *owner) Acknowledge(_ context.Context, cmd retirement.AcknowledgeCommand) (*retirement.AcknowledgeResult, error) {
 	o.acknowledged = append(o.acknowledged, cmd)
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &app.AcknowledgeResult{Digest: [32]byte{2}}, nil
+	return &retirement.AcknowledgeResult{Digest: [32]byte{2}}, nil
 }
 
 var exactDigest = "01" + strings.Repeat("0", 62)

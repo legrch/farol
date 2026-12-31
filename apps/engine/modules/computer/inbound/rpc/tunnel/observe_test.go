@@ -3,15 +3,15 @@ package tunnel
 import (
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 func TestAnObservationAsksForWhatItsBodyNames(t *testing.T) {
 	for body, want := range map[string]any{
-		`{}`: service.ObserveQuery{}, `{"next":true}`: service.ObserveQuery{Next: true}, `{"health":true,"next":false}`: service.ObserveQuery{Health: true},
-		`{"polling":true}`: service.ObserveQuery{Polling: true},
+		`{}`: tunnelsvc.ObserveQuery{}, `{"next":true}`: tunnelsvc.ObserveQuery{Next: true}, `{"health":true,"next":false}`: tunnelsvc.ObserveQuery{Health: true},
+		`{"polling":true}`: tunnelsvc.ObserveQuery{Polling: true},
 		// The check stands for itself: nothing else of the body counts.
 		`{"ready":"run","polling":true,"next":true,"health":true}`: asked("run"), `{"ready":""}`: asked(""),
 	} {

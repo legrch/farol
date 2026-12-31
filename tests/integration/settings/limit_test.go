@@ -18,7 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -28,7 +28,7 @@ func another(t *testing.T, base string, n int) (string, authority.RootIdentity) 
 	t.Helper()
 	root := filepath.Join(base, fmt.Sprint("folder", n))
 	must(t, os.Mkdir(root, 0o700))
-	identity, err := folderrepo.Roots{}.Identity(root)
+	identity, err := folder.Roots{}.Identity(root)
 	must(t, err)
 	return root, identity
 }

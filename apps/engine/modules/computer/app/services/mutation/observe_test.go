@@ -6,8 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestObserveReadsTheOriginalAttempt(t *testing.T) {
@@ -96,7 +95,7 @@ func TestObserveReadsTheRecordAfterARefusedRepeat(t *testing.T) {
 			// The later session has its own ledger over the same journal.
 			h.l.records = map[string]*mutationRecord{}
 			repeat := h.command("op")
-			repeat.CallID, repeat.Request.Operation = "later", domain.Write{RelativePath: other, Content: "new"}
+			repeat.CallID, repeat.Request.Operation = "later", mutation.Write{RelativePath: other, Content: "new"}
 			var unsettled *Unsettled
 			if _, err := For(h.c, h.slot).Mutate(ctx, repeat); !errors.As(err, &unsettled) {
 				t.Fatal("the repeat was not answered as an unsettled outcome", err)
@@ -141,14 +140,14 @@ func TestObservationRefusesAForeignIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := state.Identity{Scope: state.ScopeConnector, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	id := mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
 	called := false
 	inspect := func() error { called = true; return nil }
-	for _, change := range []func(*state.Identity){
-		func(v *state.Identity) { v.OwnerID = "other" },
-		func(v *state.Identity) { v.ProfileID = "other" },
-		func(v *state.Identity) { v.ComputerID = "other" },
-		func(v *state.Identity) { v.Scope = state.ScopeOwnerSettings },
+	for _, change := range []func(*mutation.Identity){
+		func(v *mutation.Identity) { v.OwnerID = "other" },
+		func(v *mutation.Identity) { v.ProfileID = "other" },
+		func(v *mutation.Identity) { v.ComputerID = "other" },
+		func(v *mutation.Identity) { v.Scope = mutation.ScopeOwnerSettings },
 	} {
 		foreign := id
 		change(&foreign)

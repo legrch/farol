@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Capture is INTERNAL retention of an already-owned connector
@@ -13,7 +13,7 @@ import (
 // result facts, including unverified cleanup after known supervisor exit, but no
 // admission, renewal, workspace probe or effect is allowed.
 // Root must serialize publication/cancel and retain its single publication attempt.
-func (s *live) Capture(ctx context.Context) (*processdomain.Completion, error) {
+func (s *live) Capture(ctx context.Context) (*process.Completion, error) {
 	if ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -28,7 +28,7 @@ func (s *live) Capture(ctx context.Context) (*processdomain.Completion, error) {
 	if err != nil {
 		return nil, err
 	}
-	var captured *processdomain.Observation
+	var captured *process.Observation
 	var stdout, stderr []byte
 	w := client.Window{}
 	for page := 0; page < maximumTerminalPages; page++ {
@@ -38,7 +38,7 @@ func (s *live) Capture(ctx context.Context) (*processdomain.Completion, error) {
 		observed, err := selected.child.Read(ctx, w)
 		if err != nil {
 			classified := boundary(err)
-			if classified.(*processdomain.Failure).Unknown {
+			if classified.(*process.Failure).Unknown {
 				return nil, s.terminalCaptureUnknown()
 			}
 			if ownerErr := s.ownedCaptureCurrent(ctx, selected); ownerErr != nil {
@@ -49,8 +49,8 @@ func (s *live) Capture(ctx context.Context) (*processdomain.Completion, error) {
 		if err := s.ownedCaptureCurrent(ctx, selected); err != nil {
 			return nil, err
 		}
-		if observed == nil || !observed.Answers(selected.handle, processdomain.Window(w)) || observed.Root != processdomain.RootExited ||
-			observed.Completed() == processdomain.Unknown {
+		if observed == nil || !observed.Answers(selected.handle, process.Window(w)) || observed.Root != process.RootExited ||
+			observed.Completed() == process.Unknown {
 			return nil, s.terminalCaptureUnknown()
 		}
 		if captured == nil {
@@ -70,7 +70,7 @@ func (s *live) Capture(ctx context.Context) (*processdomain.Completion, error) {
 			captured.Stdout, captured.Stderr = stdout, stderr
 			captured.StdoutOffset, captured.StderrOffset = 0, 0
 			captured.StdoutNext, captured.StderrNext = uint64(len(stdout)), uint64(len(stderr))
-			result := processdomain.Completion{Scope: selected.connector, Intent: selected.intent, Observation: *captured}
+			result := process.Completion{Scope: selected.connector, Intent: selected.intent, Observation: *captured}
 			if !result.Valid() {
 				return nil, s.terminalCaptureUnknown()
 			}
@@ -118,7 +118,7 @@ func (s *live) ownedCaptureCurrentLocked(ctx context.Context, selected *ownedSel
 // Bound both retained bytes and calls. Normal retained children return full
 // windows; smaller valid windows remain readable, but cannot force an unbounded
 // terminal capture loop under a clock-controlled authority implementation.
-const maximumTerminalPages = 2*(processdomain.MaximumOutput/processdomain.WindowBytes) + 2
+const maximumTerminalPages = 2*(process.MaximumOutput/process.WindowBytes) + 2
 
 func (s *live) terminalCaptureUnknown() error {
 	s.gate.Lock()

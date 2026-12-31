@@ -7,13 +7,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func TestWhatAChangeIsRefusedFor(t *testing.T) {
 	s, w := open(t, verified(t))
 	stale := uint64(9)
-	ruling := func(err error) rules.Change {
+	ruling := func(err error) settings.Change {
 		return func(*document.Object) (*document.Object, error) { return nil, err }
 	}
 	same := keep.Rule
@@ -27,7 +27,7 @@ func TestWhatAChangeIsRefusedFor(t *testing.T) {
 		code    string
 	}{
 		"not held":        {request.Change{Require: func(*document.Object) bool { return false }, Edit: same}, Refused, "SETTINGS_INPUT_INVALID"},
-		"the rule":        {request.Change{Rule: ruling(rules.FolderMissing)}, Refused, "WORKSPACE_NOT_FOUND"},
+		"the rule":        {request.Change{Rule: ruling(settings.FolderMissing)}, Refused, "WORKSPACE_NOT_FOUND"},
 		"no rule ruled":   {request.Change{Rule: ruling(errPort)}, Refused, "SETTINGS_UNAVAILABLE"},
 		"quit":            {request.Change{Rule: same, Closed: true}, Refused, "AUTHORITY_CHANGE_IN_PROGRESS"},
 		"not the answer":  {request.Change{Rule: same, Holds: func(_, _ *document.Object) bool { return false }}, Refused, "SETTINGS_UNAVAILABLE"},
@@ -62,15 +62,15 @@ func TestAHostCheckHoldsTheWithdrawnSourceUntilItIsSaved(t *testing.T) {
 // another file is none of the saved one: nothing is written or withdrawn.
 func TestAProvenCodexStaysOverACheckOfAnotherFile(t *testing.T) {
 	const now = "2026-10-04T10:00:00.000Z"
-	saved, err := rules.RecordHost(provenCodex(t), now)(verified(t))
+	saved, err := settings.RecordHost(provenCodex(t), now)(verified(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := rules.Host{ExecutablePath: "/y/codex", SelectedPath: "/y/codex", ExecutableSHA256: hex("d"), Version: "1.2.4",
+	other := settings.Host{ExecutablePath: "/y/codex", SelectedPath: "/y/codex", ExecutableSHA256: hex("d"), Version: "1.2.4",
 		Protocol: "codex-app-server/v2", SchemaSHA256: hex("b"), BuildID: hex("c")}
 	gone := other
 	gone.MissingPath = "/x/codex"
-	failed := request.Change{Rule: rules.OfSavedHost("/y/codex", "/y/codex", rules.HostFailed("unreachable", "")), SkipUnchanged: true, Host: true}
+	failed := request.Change{Rule: settings.OfSavedHost("/y/codex", "/y/codex", settings.HostFailed("unreachable", "")), SkipUnchanged: true, Host: true}
 	for name, row := range map[string]struct {
 		by      func(*testing.T, *Capability, request.Change, ...stated) Outcome
 		command request.Change
@@ -78,10 +78,10 @@ func TestAProvenCodexStaysOverACheckOfAnotherFile(t *testing.T) {
 		code    string
 		written bool
 	}{
-		"it proves less":            {owned, request.Change{Rule: rules.RecordHost(other, now), Host: true}, Refused, "CODEX_HOST_INCOMPATIBLE", false},
-		"the saved file is gone":    {owned, request.Change{Rule: rules.RecordHost(gone, now), Host: true}, Done, "", true},
+		"it proves less":            {owned, request.Change{Rule: settings.RecordHost(other, now), Host: true}, Refused, "CODEX_HOST_INCOMPATIBLE", false},
+		"the saved file is gone":    {owned, request.Change{Rule: settings.RecordHost(gone, now), Host: true}, Done, "", true},
 		"its check failed":          {change, failed, Done, "", false},
-		"the saved one's check did": {change, request.Change{Rule: rules.HostFailed("unreachable", ""), SkipUnchanged: true, Host: true}, Done, "", true},
+		"the saved one's check did": {change, request.Change{Rule: settings.HostFailed("unreachable", ""), SkipUnchanged: true, Host: true}, Done, "", true},
 	} {
 		s, w := open(t, saved)
 		w.served = true
@@ -247,7 +247,7 @@ func TestAdmissionKeepsTheDurableCheckOfASettlement(t *testing.T) {
 func TestProofKeepsTheAdmissionOfAFinish(t *testing.T) {
 	s, w := open(t, verified(t))
 	got := change(t, s, request.Change{
-		Rule:      rules.Journey("verify", true),
+		Rule:      settings.Journey("verify", true),
 		Finishing: true, Proof: func(*document.Object) bool { return true },
 		// The proof holds and the desktop's admission was closed.
 		Closed: true,
@@ -274,7 +274,7 @@ func TestFinishProofExpiresBeforeReplacement(t *testing.T) {
 	before := w.file
 	var checks []string
 	writer := request.Change{
-		Edit: rules.Journey("verify", true), Finishing: true,
+		Edit: settings.Journey("verify", true), Finishing: true,
 		Proof: func(*document.Object) bool {
 			checks = append(checks, "proof")
 			return len(checks) == 1

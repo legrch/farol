@@ -3,7 +3,7 @@ package access
 import (
 	"context"
 
-	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 // ValidateOriginalStopConnector is a read-only pre-effect check. It requires
@@ -17,12 +17,12 @@ func (s *Store) ValidateOriginalStopConnector(ctx context.Context, parentID, bui
 	}
 	entry, found := s.stops.Find(parentID)
 	if !found || s.activeStopID != parentID || s.stopWithdrawn ||
-		entry.Phase != stop.StopEffectIntent ||
+		entry.Phase != journal.StopEffectIntent ||
 		entry.Request.BuildID != buildID ||
 		entry.Request.BackendGeneration != backendGeneration ||
 		entry.Request.RuntimeID != runtimeID ||
 		entry.Request.ConnectorGeneration != connectorGeneration {
-		return stop.ErrStopRefused
+		return journal.ErrStopRefused
 	}
 	return nil
 }
@@ -39,12 +39,12 @@ func (s *Store) WithdrawOriginalStopParticipant(ctx context.Context, parentID, p
 	}
 	original, ok := s.stops.Find(parentID)
 	if !ok || s.activeStopID != parentID || s.stopWithdrawn ||
-		original.Phase != stop.StopEffectIntent || participantID == "" {
-		return stop.ErrStopRefused
+		original.Phase != journal.StopEffectIntent || participantID == "" {
+		return journal.ErrStopRefused
 	}
 	participant, ok := s.current.Participants[participantID]
 	if !ok || participant.Revoked || s.current.Revision == ^uint64(0) {
-		return stop.ErrStopRefused
+		return journal.ErrStopRefused
 	}
 	// Consume the in-memory original withdrawal BEFORE the first state effect.
 	// Failure of a native/Store receipt cannot be retried by a replacement UUID,
@@ -78,12 +78,12 @@ func (s *Store) WithdrawOriginalStopParticipant(ctx context.Context, parentID, p
 	// classification, so the connector owner would report it as a refusal.
 	if ctx.Err() != nil {
 		s.poisoned = true
-		return committedUnknown(stop.ErrStopUnknown)
+		return committedUnknown(journal.ErrStopUnknown)
 	}
 	for id := range revoked {
 		if !s.current.Participants[id].Revoked {
 			s.poisoned = true
-			return committedUnknown(stop.ErrStopUnknown)
+			return committedUnknown(journal.ErrStopUnknown)
 		}
 	}
 	return nil

@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 func TestConnectionListsEveryModel(t *testing.T) {
@@ -24,7 +24,7 @@ func TestConnectionListsEveryModel(t *testing.T) {
 	}
 	models, err := r.attach().Models(context.Background())
 	medium := "medium"
-	if err != nil || !reflect.DeepEqual(models, []domain.RuntimeModel{
+	if err != nil || !reflect.DeepEqual(models, []codex.RuntimeModel{
 		{ID: "a", Model: "model-a", DisplayName: "a", Hidden: true},
 		{ID: "b", Model: "model-b", DisplayName: "b", Default: true, SupportedEfforts: []string{"medium"}, DefaultEffort: &medium},
 	}) {
@@ -50,7 +50,7 @@ func TestConnectionRefusesAModelListThatIsNone(t *testing.T) {
 	} {
 		r := run(t, "")
 		r.said["model/list"] = said
-		if got, err := r.attach().Models(context.Background()); refusal(err).Code != domain.ProxyProtocolError || got != nil {
+		if got, err := r.attach().Models(context.Background()); refusal(err).Code != codex.ProxyProtocolError || got != nil {
 			t.Error(name, got, err)
 		}
 	}

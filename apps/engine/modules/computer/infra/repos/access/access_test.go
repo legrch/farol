@@ -21,7 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
@@ -178,7 +178,7 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 				} else {
 					p := admit(t, f)
 					binding := authority.Binding{Identity: p.Grant.Identity, ParticipantID: p.ParticipantID, TurnID: "turn"}
-					issuer, err := execution.New(f.store, &nativePublicationTask{binding: binding}, f.clock, connectordomain.ExecutionCeiling{Participant: *p, Approval: f.approval})
+					issuer, err := execution.New(f.store, &nativePublicationTask{binding: binding}, f.clock, connector.ExecutionCeiling{Participant: *p, Approval: f.approval})
 					if err != nil {
 						t.Fatal(err)
 					}

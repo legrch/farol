@@ -9,17 +9,17 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
-	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
-	domain "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	retained "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	conversationapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	"github.com/legrch/farol/tests/support/memoryresults"
 )
 
@@ -28,30 +28,30 @@ import (
 // ports. No external Responses endpoint is claimed.
 type runningBrowser struct{ tab }
 
-func (*runningBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
-	event := domainbrowser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
+func (*runningBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+	event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
 	switch r.AfterSequence {
 	case 0:
-		event.Kind = domainbrowser.Accepted
+		event.Kind = browser.Accepted
 		event.ProviderConversationID = "conversation"
 	case 1:
-		event.Kind = domainbrowser.AnswerDelta
+		event.Kind = browser.AnswerDelta
 		event.SegmentID = "before"
 		event.Text = "Inspecting fixture; "
 	case 2:
-		event.Kind = domainbrowser.AnswerDelta
+		event.Kind = browser.AnswerDelta
 		event.SegmentID = "after"
 		event.Text = "read result explained."
 	case 3:
-		event.Kind = domainbrowser.Completed
+		event.Kind = browser.Completed
 	case 4:
-		event.Kind = domainbrowser.Quiescent
+		event.Kind = browser.Quiescent
 	default:
-		return &domainbrowser.ObserveResponse{}, nil
+		return &browser.ObserveResponse{}, nil
 	}
-	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
+	return &browser.ObserveResponse{Events: []browser.Observation{event}}, nil
 }
-func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *trail, *memoryresults.Store, conversation.Input) {
+func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *trail, *memoryresults.Store, conversationapi.Input) {
 	t.Helper()
 	_, _, input := fixture(t)
 	input.Selection.ToolsEnabled = true
@@ -59,11 +59,11 @@ func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *trail
 	input.Selection.ConnectorGrantID = "fixture-grant"
 	input.Required.Connector = true
 	b, j := &runningBrowser{}, &trail{}
-	memory, err := memoryresults.New(context.Background(), chatRoot, domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, retained.TextLimits())
+	memory, err := memoryresults.New(context.Background(), chatRoot, journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *trail
 }
 
 // runningHandle is a turn that has been sent and has its first delta.
-func runningHandle(t *testing.T) (*conversation.Handle, *served, *runningBrowser, *trail, *memoryresults.Store, conversation.Binding) {
+func runningHandle(t *testing.T) (*conversationapi.Handle, *served, *runningBrowser, *trail, *memoryresults.Store, conversationapi.Binding) {
 	t.Helper()
 	s, b, j, m, i := runningFacade(t)
 	f, service, turns := turnsOver(t, s)
@@ -88,7 +88,7 @@ func runningHandle(t *testing.T) (*conversation.Handle, *served, *runningBrowser
 }
 func observeTurn(t *testing.T, service *served) {
 	t.Helper()
-	if _, err := service.Observe(context.Background(), turn.ObserveCommand{Handle: "handle", DeadlineMillis: 100}); err != nil {
+	if _, err := service.Observe(context.Background(), turnsvc.ObserveCommand{Handle: "handle", DeadlineMillis: 100}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -96,7 +96,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	h, service, b, j, m, bound := runningHandle(t)
 	ctx := context.Background()
 	events := func() ([]stream.Frame, error) {
-		out, err := service.ReadEvents(ctx, turn.ReadEventsQuery{Handle: "handle"})
+		out, err := service.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: "handle"})
 		if err != nil {
 			return nil, err
 		}
@@ -126,7 +126,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	for n := 0; n < 2; n++ {
 		observeTurn(t, service)
 	}
-	read, err := service.Read(ctx, turn.ReadQuery{Handle: "handle"})
+	read, err := service.Read(ctx, turnsvc.ReadQuery{Handle: "handle"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,12 +134,12 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	if !reply.Complete || reply.Text != "Inspecting fixture; read result explained." || reply.Binding != toRetainBinding(bound) || reply.ProviderConversationID != "conversation" || reply.ProviderUserTurnID != "user" || reply.ProviderReplyID != "reply" {
 		t.Fatalf("result=%+v %v", reply, err)
 	}
-	request := repo.RetainRequest{Binding: toRetainBinding(bound), Result: domain.Result{ID: reply.ResultID, Outcome: domain.Completed, Code: reply.Code}, Payload: []byte("changed bytes")}
+	request := repo.RetainRequest{Binding: toRetainBinding(bound), Result: turn.Result{ID: reply.ResultID, Outcome: turn.Completed, Code: reply.Code}, Payload: []byte("changed bytes")}
 	chosen := reply.Requested
 	observed := fixtureFacts(chosen).Projection()
-	request.Conversation = domainconversation.Retained{ProviderConversationID: reply.ProviderConversationID, ProviderUserTurnID: reply.ProviderUserTurnID, ProviderReplyID: reply.ProviderReplyID, Requested: chosen, Observed: observed, Complete: true,
-		Evidence: domainselection.Evidence{Requested: chosen, Admitted: chosen, Observed: observed, ResolutionSource: "unknown", AdmissionSource: "chat-policy", PinnedSource: "configured-pinned-scope", ObservationSource: "field-facts", EvidenceID: "witness"}}
-	if _, err := m.Retain(ctx, request); !errors.Is(err, retained.Conflict) {
+	request.Conversation = conversation.Retained{ProviderConversationID: reply.ProviderConversationID, ProviderUserTurnID: reply.ProviderUserTurnID, ProviderReplyID: reply.ProviderReplyID, Requested: chosen, Observed: observed, Complete: true,
+		Evidence: selection.Evidence{Requested: chosen, Admitted: chosen, Observed: observed, ResolutionSource: "unknown", AdmissionSource: "chat-policy", PinnedSource: "configured-pinned-scope", ObservationSource: "field-facts", EvidenceID: "witness"}}
+	if _, err := m.Retain(ctx, request); !errors.Is(err, result.Conflict) {
 		t.Fatalf("actual bytes were not retained: %v", err)
 	}
 	request.Payload = []byte(reply.Text)
@@ -152,7 +152,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 		t.Fatalf("frames=%d %v", len(frames), err)
 	}
 	for _, frame := range frames {
-		if _, err := service.AcknowledgeFrame(ctx, turn.AcknowledgeFrameCommand{Handle: "handle", Sequence: frame.Sequence}); err != nil {
+		if _, err := service.AcknowledgeFrame(ctx, turnsvc.AcknowledgeFrameCommand{Handle: "handle", Sequence: frame.Sequence}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -166,7 +166,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	observeTurn(t, service)
-	if _, err := service.Acknowledge(ctx, turn.AcknowledgeCommand{Handle: "handle", ResultID: reply.ResultID}); err != nil {
+	if _, err := service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: "handle", ResultID: reply.ResultID}); err != nil {
 		t.Fatal(err)
 	}
 	if effects != 1 || b.sends != 1 || j.revision == 0 {
@@ -174,10 +174,10 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	}
 }
 func TestAHandleWithoutATurnOwnsNoAdmission(t *testing.T) {
-	if _, err := (&conversation.Handle{}).Admission(); err == nil {
+	if _, err := (&conversationapi.Handle{}).Admission(); err == nil {
 		t.Fatal("forged admission")
 	}
 }
-func toRetainBinding(b conversation.Binding) domain.TurnBinding {
-	return domain.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+func toRetainBinding(b conversationapi.Binding) turn.TurnBinding {
+	return turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }

@@ -14,22 +14,22 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
-	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	bound "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
-	measure "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -40,7 +40,7 @@ const hungFolder = "00000000-0000-4000-8000-000000000001"
 
 // unmounted measures no folder until it is mounted again.
 type unmounted struct {
-	measure.Roots
+	folderrepo.Roots
 	entered, mounted, returned chan struct{}
 }
 
@@ -62,15 +62,15 @@ type quiet struct {
 	capability.AuthorityStarts
 	capability.ExecutionLifecycle
 	capability.OriginalStops
-	*owner.Capability
-	s *slotcap.Capability
+	*settingscap.Capability
+	s *slot.Capability
 }
 
-func (quiet) Facts() host.Facts              { return host.Facts{} }
-func (quiet) QuietForUpdate() (func(), bool) { return func() {}, true }
-func (quiet) Running() bool                  { return false }
-func (quiet) State() connector.Process       { return connector.Process{} }
-func (quiet) Binding() (bound.Binding, bool) { return bound.Binding{}, false }
+func (quiet) Facts() host.Facts                     { return host.Facts{} }
+func (quiet) QuietForUpdate() (func(), bool)        { return func() {}, true }
+func (quiet) Running() bool                         { return false }
+func (quiet) State() connector.Process              { return connector.Process{} }
+func (quiet) Binding() (computerwire.Binding, bool) { return computerwire.Binding{}, false }
 
 func (quiet) StopIdle(context.Context) (bool, error)           { return true, nil }
 func (quiet) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
@@ -88,14 +88,14 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	must(t, err)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
-	file, err := store.Open(state)
+	file, err := settingsrepo.Open(state)
 	must(t, err)
-	saved := owner.New(owner.Dependencies{Documents: file, History: first{},
+	saved := settingscap.New(settingscap.Dependencies{Documents: file, History: first{},
 		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
 	records := saved
-	measured, err := measure.Roots{}.Identity(root)
+	measured, err := folderrepo.Roots{}.Identity(root)
 	must(t, err)
 	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: hungFolder, Root: root, Label: "Work",
 		Home: home, Access: authority.ReadAccess, RootIdentity: &measured}))
@@ -104,10 +104,10 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	}
 
 	disk := unmounted{entered: make(chan struct{}, 1), mounted: make(chan struct{}), returned: make(chan struct{})}
-	s := slotcap.New(&sync.Mutex{})
+	s := slot.New(&sync.Mutex{})
 	// The bound of the folder reads ends when the test says so.
 	bounds := make(chan context.CancelFunc, 1)
-	folders := foldercap.New(foldercap.Dependencies{Records: records, Roots: disk, Connector: quiet{s: s}, Slot: s,
+	folders := folder.New(folder.Dependencies{Records: records, Roots: disk, Connector: quiet{s: s}, Slot: s,
 		BuildID: buildID, Home: home, Now: func() time.Time { return start }, NewID: profile.NewID,
 		WithTimeout: func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 			if limit != 20*time.Second {
@@ -120,8 +120,8 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	beside := quiet{Capability: records, s: s}
 	route, err := invocation.Open(bind.Authority(authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
 		Starts: beside, Session: beside, Slot: s,
-		Reservation: reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: s, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Folders: folders,
-		Commanded: func(context.Context, bool) {}}), authorityowner.New(authorityowner.Dependencies{Desktop: beside, Slot: s}), settingsrpc.New(saved).Shown, invocation.Claims()))
+		Reservation: reservation.New(reservation.Dependencies{Desktop: beside, Slot: s, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Folders: folders,
+		Commanded: func(context.Context, bool) {}}), authoritysvc.New(authoritysvc.Dependencies{Desktop: beside, Slot: s}), settingsrpc.New(saved).Shown, invocation.Claims()))
 	must(t, err)
 	operations := 0
 	change := func(command map[string]any, rest map[string]any) <-chan wire.ComputerAuthorityChanged {

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
@@ -38,7 +38,7 @@ func (a Agents) Facts(ctx context.Context) (publication.AgentFacts, error) {
 		return none, task.ErrUnavailable
 	}
 	var saved agentSaved
-	err := p.published.WithCurrent(ctx, func(held publicationct.Current) error {
+	err := p.published.WithCurrent(ctx, func(held publicationapi.Current) error {
 		agent := Selected(held.Carried).Agent
 		if err := readable(held, agent != nil); err != nil {
 			return err
@@ -47,7 +47,7 @@ func (a Agents) Facts(ctx context.Context) (publication.AgentFacts, error) {
 		saved.grant.ExpiresAt = held.ExpiresAt
 		return nil
 	})
-	if errors.Is(err, publicationct.ErrUnavailable) {
+	if errors.Is(err, publicationapi.ErrUnavailable) {
 		err = task.ErrUnavailable
 	}
 	if err != nil {

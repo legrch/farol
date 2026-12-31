@@ -15,25 +15,25 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // CPU fixtures around the real lifecycle service. No browser, filesystem journal,
 // provider account, connector, host operation or client compatibility is claimed.
 type conversationBrowser struct {
-	verifyHook func(*domainbrowser.SendVerification)
+	verifyHook func(*browser.SendVerification)
 	browserFixture
 	prepares                    []client.PrepareRequest
-	verifies                    []domainbrowser.VerifySendRequest
+	verifies                    []browser.VerifySendRequest
 	sent                        []client.SendRequest
-	events                      []domainbrowser.Observation
+	events                      []browser.Observation
 	verifyFault, sendReplyFault string
 	observeFault                string
 	prepareOther                bool
@@ -43,7 +43,7 @@ type conversationBrowser struct {
 	gone string
 	// unsent names the one command that no desktop is given.
 	unsent      string
-	observeHook func(domainbrowser.ObserveRequest)
+	observeHook func(browser.ObserveRequest)
 }
 
 func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
@@ -64,19 +64,19 @@ func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareR
 	if b.prepareOther {
 		cid = "other-conversation"
 	}
-	state, saved := domainbrowser.ProviderHome, false
+	state, saved := browser.ProviderHome, false
 	if r.Target.Mode == conversation.NewSaved {
 		cid = ""
 	} else {
-		state, saved = domainbrowser.ProviderBound, true
+		state, saved = browser.ProviderBound, true
 	}
 	readiness := client.Ready
 	if b.ownerRequired {
 		readiness = client.OwnerRequired
 	}
-	return &client.PrepareResponse{Saved: saved, Readiness: readiness, Binding: domainbrowser.Binding{ProviderState: state, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	return &client.PrepareResponse{Saved: saved, Readiness: readiness, Binding: browser.Binding{ProviderState: state, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
 }
-func (b *conversationBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
+func (b *conversationBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
 	b.verifies = append(b.verifies, r)
 	if b.unsent == "verify-send" {
 		return nil, client.ErrNotHandedOut
@@ -84,7 +84,7 @@ func (b *conversationBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*do
 	if b.gone == "verify-send" {
 		return nil, client.ErrPageGone
 	}
-	v := &domainbrowser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: fmt.Sprintf("verify-%d", len(b.verifies))}
+	v := &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: fmt.Sprintf("verify-%d", len(b.verifies))}
 	switch b.verifyFault {
 	case "account":
 		v.Pinned.AccountID = "other"
@@ -143,7 +143,7 @@ func (b *conversationBrowser) Send(r client.SendRequest) (*client.SendResponse, 
 	}
 	return reply, nil
 }
-func (b *conversationBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
+func (b *conversationBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
 	if b.unsent == "observe" {
 		return nil, client.ErrNotHandedOut
 	}
@@ -154,11 +154,11 @@ func (b *conversationBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbr
 		return nil, client.ErrPageGone
 	}
 	if r.AfterSequence >= uint64(len(b.events)) {
-		return &domainbrowser.ObserveResponse{}, nil
+		return &browser.ObserveResponse{}, nil
 	}
 	event := b.events[r.AfterSequence]
 	event.Binding = r.Binding
-	if event.Kind == domainbrowser.Accepted && r.Binding.ProviderState == domainbrowser.ProviderHome {
+	if event.Kind == browser.Accepted && r.Binding.ProviderState == browser.ProviderHome {
 		event.ProviderConversationID = "fixture-conversation"
 		if r.Binding.Lease.Identity.TaskID != "task-1" {
 			event.ProviderConversationID += "-" + r.Binding.Lease.Identity.TaskID
@@ -177,9 +177,9 @@ func (b *conversationBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbr
 	case "error":
 		return nil, errors.New("private observe diagnostic")
 	case "gap":
-		return &domainbrowser.ObserveResponse{Gap: true}, nil
+		return &browser.ObserveResponse{Gap: true}, nil
 	}
-	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
+	return &browser.ObserveResponse{Events: []browser.Observation{event}}, nil
 }
 func selected() selection.Selection {
 	return selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-cheap", Effort: "low", ToolsEnabled: true, ConnectorID: "fixture-connector", ConnectorGrantID: "fixture-grant"}
@@ -187,7 +187,7 @@ func selected() selection.Selection {
 func conversationOwner(t *testing.T) (*Capability, *conversationBrowser, *journalFixture, *resultFixture) {
 	t.Helper()
 	b, j, r := &conversationBrowser{}, &journalFixture{}, &resultFixture{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, Codec: codec.Codec{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func conversationOwner(t *testing.T) (*Capability, *conversationBrowser, *journa
 func input(n string) conversation.Input {
 	return conversation.Input{Required: selection.RequiredControls{Model: true, Effort: true, Connector: true}, Binding: route(n), Selection: selected(), Prompt: "fixture prompt " + n}
 }
-func createPrepared(t *testing.T, s *Capability) (*liveConversation, *domainbrowser.Binding) {
+func createPrepared(t *testing.T, s *Capability) (*liveConversation, *browser.Binding) {
 	t.Helper()
 	c, err := createOn(s, context.Background(), input("1"))
 	if err != nil {
@@ -208,8 +208,8 @@ func createPrepared(t *testing.T, s *Capability) (*liveConversation, *domainbrow
 	}
 	return c, binding
 }
-func observations(user, reply, text string) []domainbrowser.Observation {
-	return []domainbrowser.Observation{{Kind: domainbrowser.Accepted, UserTurnID: user}, {Kind: domainbrowser.AnswerDelta, UserTurnID: user, ReplyID: reply, SegmentID: "segment-" + reply, Text: text}, {Kind: domainbrowser.Completed, UserTurnID: user, ReplyID: reply}, {Kind: domainbrowser.Quiescent, UserTurnID: user, ReplyID: reply}}
+func observations(user, reply, text string) []browser.Observation {
+	return []browser.Observation{{Kind: browser.Accepted, UserTurnID: user}, {Kind: browser.AnswerDelta, UserTurnID: user, ReplyID: reply, SegmentID: "segment-" + reply, Text: text}, {Kind: browser.Completed, UserTurnID: user, ReplyID: reply}, {Kind: browser.Quiescent, UserTurnID: user, ReplyID: reply}}
 }
 func observeOK(t *testing.T, c *liveConversation) {
 	t.Helper()
@@ -248,7 +248,7 @@ func completedFirst(t *testing.T, s *Capability, b *conversationBrowser) (*liveC
 
 func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T) {
 	b, j := &conversationBrowser{}, &retirementJournal{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: OutputBytesLimit, Codec: codec.Codec{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,8 +266,8 @@ func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T)
 	if err := c.acknowledge(context.Background(), c.handle.fixed.OperationID); err != nil {
 		t.Fatal(err)
 	}
-	b.observeHook = func(domainbrowser.ObserveRequest) {
-		if _, err := retired(s, context.Background()); err != domainlifecycle.Busy {
+	b.observeHook = func(browser.ObserveRequest) {
+		if _, err := retired(s, context.Background()); err != lifecycle.Busy {
 			t.Fatalf("retirement during Observe=%v", err)
 		}
 	}
@@ -296,7 +296,7 @@ func TestPrivateBytesAndSelectionConflictBeforeEffects(t *testing.T) {
 	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, ctx, c.handle, "changed prompt", 100, i.Binding.OperationID); err != domainlifecycle.Mismatch {
+	if _, err := sendOn(s, ctx, c.handle, "changed prompt", 100, i.Binding.OperationID); err != lifecycle.Mismatch {
 		t.Fatalf("changed Send=%v", err)
 	}
 	if len(b.sent) != 0 || len(b.verifies) != 0 {
@@ -311,7 +311,7 @@ func TestMissingResolutionProofAndInvalidTranslationAreExplicit(t *testing.T) {
 	wrong := i
 	wrong.Resolution = selection.ModelResolution{RequestedAlias: "alias", RequestedExecutor: "farol", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "fixture"}
 	wrong.Resolution.Resolved.ModelID = "different"
-	if _, err := createOn(s, ctx, wrong); err != domainlifecycle.Invalid {
+	if _, err := createOn(s, ctx, wrong); err != lifecycle.Invalid {
 		t.Fatalf("crossed resolution=%v", err)
 	}
 	if len(b.prepares) != 0 || len(b.sent) != 0 {
@@ -373,15 +373,15 @@ func conversationBytePrefix(t *testing.T, s *Capability, tab *conversationBrowse
 	ctx := context.Background()
 	c, _ := createPrepared(t, s)
 	observed := new(int)
-	tab.observeHook = func(r domainbrowser.ObserveRequest) {
+	tab.observeHook = func(r browser.ObserveRequest) {
 		*observed++
 		if r.Limit != 1 || r.AfterSequence != uint64(*observed-1) {
 			t.Fatalf("unexpected observation request: %+v", r)
 		}
 	}
-	tab.events = []domainbrowser.Observation{
-		{Kind: domainbrowser.Accepted, UserTurnID: "byte-user"},
-		{Kind: domainbrowser.AnswerDelta, UserTurnID: "byte-user", ReplyID: "byte-reply", SegmentID: "prefix", Text: prefix},
+	tab.events = []browser.Observation{
+		{Kind: browser.Accepted, UserTurnID: "byte-user"},
+		{Kind: browser.AnswerDelta, UserTurnID: "byte-user", ReplyID: "byte-reply", SegmentID: "prefix", Text: prefix},
 	}
 	if err := c.Send(ctx, 100); err != nil {
 		t.Fatal(err)
@@ -400,7 +400,7 @@ func conversationBytePrefix(t *testing.T, s *Capability, tab *conversationBrowse
 			t.Fatal("prefix delivery published a terminal")
 		}
 	}
-	if result, err := c.Result(ctx); result != nil || !errors.Is(err, domainlifecycle.Unsettled) || retained.calls != 0 || len(retained.payload) != 0 {
+	if result, err := c.Result(ctx); result != nil || !errors.Is(err, lifecycle.Unsettled) || retained.calls != 0 || len(retained.payload) != 0 {
 		t.Fatalf("prefix became retained success: result=%+v err=%v retains=%d", result, err, retained.calls)
 	}
 	if err := c.WithConversation(ctx, func(state conversation.State) error {
@@ -434,9 +434,9 @@ func conversationByteDeltas(t *testing.T, frames []stream.Frame) string {
 
 func conversationByteAppend(tab *conversationBrowser, remainder string) {
 	tab.events = append(tab.events,
-		domainbrowser.Observation{Kind: domainbrowser.AnswerDelta, UserTurnID: "byte-user", ReplyID: "byte-reply", SegmentID: "remainder", Text: remainder},
-		domainbrowser.Observation{Kind: domainbrowser.Completed, UserTurnID: "byte-user", ReplyID: "byte-reply"},
-		domainbrowser.Observation{Kind: domainbrowser.Quiescent, UserTurnID: "byte-user", ReplyID: "byte-reply"},
+		browser.Observation{Kind: browser.AnswerDelta, UserTurnID: "byte-user", ReplyID: "byte-reply", SegmentID: "remainder", Text: remainder},
+		browser.Observation{Kind: browser.Completed, UserTurnID: "byte-user", ReplyID: "byte-reply"},
+		browser.Observation{Kind: browser.Quiescent, UserTurnID: "byte-user", ReplyID: "byte-reply"},
 	)
 }
 
@@ -458,7 +458,7 @@ func TestConversationOutputByteBoundaries(t *testing.T) {
 				if err != nil || conversationByteDeltas(t, frames) != text {
 					t.Fatalf("incremental output changed bytes: err=%v", err)
 				}
-				if result, err := c.Result(ctx); result != nil || !errors.Is(err, domainlifecycle.Unsettled) || retained.calls != 0 {
+				if result, err := c.Result(ctx); result != nil || !errors.Is(err, lifecycle.Unsettled) || retained.calls != 0 {
 					t.Fatal("full text without Completed became success")
 				}
 				var captured repo.RetainRequest
@@ -508,17 +508,17 @@ func conversationByteOverflow(t *testing.T, s *Capability, c *liveConversation, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Observe(ctx, 100); !errors.Is(err, domainlifecycle.Unsettled) {
+	if err := c.Observe(ctx, 100); !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatalf("overflow did not fence observation: %v", err)
 	}
-	if result, err := c.Result(ctx); result != nil || !errors.Is(err, domainlifecycle.Unsettled) {
+	if result, err := c.Result(ctx); result != nil || !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatalf("overflow exposed truncated success: result=%+v err=%v", result, err)
 	}
-	if frames, err := c.Events(ctx, 0); frames != nil || !errors.Is(err, domainlifecycle.Unsettled) {
+	if frames, err := c.Events(ctx, 0); frames != nil || !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatalf("overflow exposed a stream after owner fencing: frames=%d err=%v", len(frames), err)
 	}
 	called := false
-	if err := c.WithConversation(ctx, func(conversation.State) error { called = true; return nil }); !errors.Is(err, domainlifecycle.Unsettled) || called {
+	if err := c.WithConversation(ctx, func(conversation.State) error { called = true; return nil }); !errors.Is(err, lifecycle.Unsettled) || called {
 		t.Fatal("overflow granted a settled conversation projection")
 	}
 	if err := c.handle.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
@@ -529,29 +529,29 @@ func conversationByteOverflow(t *testing.T, s *Capability, c *liveConversation, 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if next, err := followOn(s, ctx, c, followInput()); next != nil || !errors.Is(err, domainlifecycle.Unsettled) {
+	if next, err := followOn(s, ctx, c, followInput()); next != nil || !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatalf("overflow granted Follow: conversation=%p err=%v", next, err)
 	}
-	if err := c.acknowledge(ctx, c.handle.fixed.OperationID); !errors.Is(err, domainlifecycle.Unsettled) {
+	if err := c.acknowledge(ctx, c.handle.fixed.OperationID); !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatalf("overflow granted result ACK: %v", err)
 	}
-	if ack, err := c.AcknowledgeFrame(ctx, early[len(early)-1].Sequence); ack != "" || !errors.Is(err, domainlifecycle.Unsettled) {
+	if ack, err := c.AcknowledgeFrame(ctx, early[len(early)-1].Sequence); ack != "" || !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatalf("overflow granted frame ACK: ack=%s err=%v", ack, err)
 	}
-	if err := c.Observe(ctx, 100); !errors.Is(err, domainlifecycle.Unsettled) {
+	if err := c.Observe(ctx, 100); !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatalf("overflow granted observation retry: %v", err)
 	}
-	if _, err := c.handle.transition(ctx, awaitOwner(before.Binding)); !errors.Is(err, domainlifecycle.Unsettled) {
+	if _, err := c.handle.transition(ctx, awaitOwner(before.Binding)); !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatalf("overflow granted an owner wait: %v", err)
 	}
-	if err := c.Send(ctx, 100); !errors.Is(err, domainlifecycle.Unsettled) {
+	if err := c.Send(ctx, 100); !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatalf("overflow granted replacement Send: %v", err)
 	}
-	if binding, err := prepareOn(s, ctx, 100); binding != nil || !errors.Is(err, domainlifecycle.Unsettled) {
+	if binding, err := prepareOn(s, ctx, 100); binding != nil || !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatalf("overflow granted Prepare: binding=%+v err=%v", binding, err)
 	}
 	for _, in := range []conversation.Input{input("1"), input("2")} {
-		if next, err := createOn(s, ctx, in); next != nil || !errors.Is(err, domainlifecycle.Unsettled) {
+		if next, err := createOn(s, ctx, in); next != nil || !errors.Is(err, lifecycle.Unsettled) {
 			t.Fatalf("overflow granted replay/replacement admission: conversation=%p err=%v", next, err)
 		}
 	}

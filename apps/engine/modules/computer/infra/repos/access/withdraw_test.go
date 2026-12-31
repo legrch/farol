@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 // NATIVE TESTS: NOT RUN in the bounded connector writer task. These use the
@@ -69,7 +69,7 @@ func TestNativeOriginalStopWithdrawalCancelledAfterCommitIsUnknown(t *testing.T)
 	owner := publishedOwner(t, f)
 	original := admittedStop(t, f, 1)
 	entry, _ := f.store.stops.Find(original.OperationID)
-	entry.Phase = stop.StopEffectIntent
+	entry.Phase = journal.StopEffectIntent
 	if err := f.store.AdvanceStop(context.Background(), original.OperationID, entry); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestNativeOriginalStopWithdrawalCancelledAfterCommitIsUnknown(t *testing.T)
 	err := owner.WithdrawOriginalStop(ctx, original.OperationID)
 	requireUnknownAtTheDesktop(t, err)
 	var first *authority.Failure
-	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || !errors.Is(err, stop.ErrStopUnknown) {
+	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || !errors.Is(err, journal.ErrStopUnknown) {
 		t.Fatal("missing publication code or Stop cause", err)
 	}
 	if !f.store.current.Participants[f.participant.ParticipantID].Revoked || !f.store.poisoned {

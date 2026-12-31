@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func TestAStopIsRefusedUntilItsIntentAndUnknownAfter(t *testing.T) {
@@ -33,8 +33,8 @@ func TestAStopIsRefusedUntilItsIntentAndUnknownAfter(t *testing.T) {
 	} {
 		s, w := open(t, verified(t))
 		d := w.file
-		command := rules.Selection{EffectID: "e", ExpectedRevision: row.revision, ExpectedDigest: rules.DocumentDigest(d),
-			ComputerGeneration: 1, ConnectorGeneration: 1, ConsentDigest: rules.ConsentDigest(d)}
+		command := settings.Selection{EffectID: "e", ExpectedRevision: row.revision, ExpectedDigest: settings.DocumentDigest(d),
+			ComputerGeneration: 1, ConnectorGeneration: 1, ConsentDigest: settings.ConsentDigest(d)}
 		writer := StopWriter{
 			Settings: s,
 			Rule:     stopped,

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -34,8 +34,8 @@ func TestCloseReportsMalformedRequestsToTheSession(t *testing.T) {
 			t.Fatal("malformed", string(request.Body), out)
 		}
 	}
-	malformed := app.CloseCommand{Malformed: true}
-	if !slices.Equal(o.commands, []app.CloseCommand{{}, malformed, malformed, malformed, malformed}) {
+	malformed := session.CloseCommand{Malformed: true}
+	if !slices.Equal(o.commands, []session.CloseCommand{{}, malformed, malformed, malformed, malformed}) {
 		t.Fatal("admission", o.commands)
 	}
 }

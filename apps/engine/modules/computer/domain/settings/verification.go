@@ -2,7 +2,7 @@ package settings
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
@@ -35,7 +35,7 @@ func Check(state State, cmd CheckCommand) (Delta, error) {
 	updated := *current
 	updated.AccessCheck = nil
 	if cmd.Success {
-		updated = rules.WithCheck(updated, snapshot.AccessCheck{
+		updated = folder.WithCheck(updated, snapshot.AccessCheck{
 			CheckID: cmd.CheckID, ComputerGeneration: cmd.ExpectedGeneration, BuildID: cmd.BuildID,
 			VerifiedAt: cmd.At, RootIdentity: cmd.RootIdentity, WritableByOthers: cmd.WritableByOthers,
 		})
@@ -135,15 +135,15 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 	if err := bindable(state.Computer, current); err != nil {
 		return Delta{}, err
 	}
-	updated := rules.WithCheck(*current, snapshot.AccessCheck{
+	updated := folder.WithCheck(*current, snapshot.AccessCheck{
 		CheckID: cmd.CheckID, ComputerGeneration: state.Computer.Generation, BuildID: cmd.BuildID,
 		VerifiedAt: cmd.CheckedAt, RootIdentity: cmd.RootIdentity, WritableByOthers: cmd.WritableByOthers,
 	})
 	if observed := cmd.GitMetadata; observed != nil {
 		// An existing grant already covers the first measurement of .git inside the root.
 		covered := current.GitHistoryApproved != nil && *current.GitHistoryApproved &&
-			current.GitMetadata == nil && rules.Primary(current.Root, observed.Value)
-		if !covered && !rules.SameLayout(current.GitMetadata, observed.Value) {
+			current.GitMetadata == nil && folder.Primary(current.Root, observed.Value)
+		if !covered && !folder.SameLayout(current.GitMetadata, observed.Value) {
 			updated.GitHistoryApproved = new(false)
 		}
 		updated.GitMetadata = copied(observed.Value)

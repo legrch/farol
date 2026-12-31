@@ -17,17 +17,17 @@ import (
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"golang.org/x/sys/unix"
 
-	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	admissionapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
@@ -67,7 +67,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	profile, backend := "disposable-profile", "actual-fixture-backend"
-	repo, err := chatrepo.New(ctx, chatrepo.Root{Path: records, ProfileID: profile, Device: uint64(js.Dev), Inode: uint64(js.Ino), OwnerUID: uint32(os.Geteuid())}, chatrepo.Limits{Bytes: 1024 * 1024, Records: 256})
+	repo, err := lifecyclerepo.New(ctx, lifecyclerepo.Root{Path: records, ProfileID: profile, Device: uint64(js.Dev), Inode: uint64(js.Ino), OwnerUID: uint32(os.Geteuid())}, lifecyclerepo.Limits{Bytes: 1024 * 1024, Records: 256})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner, err := chatlifecycle.New(ctx, domainjournal.Scope{ProfileID: profile, BackendGeneration: backend}, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: repo})
+	owner, err := lifecycle.New(ctx, journal.Scope{ProfileID: profile, BackendGeneration: backend}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: repo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,11 +86,11 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	if err != nil || handle == nil {
 		t.Fatalf("known Chat admission: %v", err)
 	}
-	admitted, err := admissioncap.New(handle)
+	admitted, err := admission.New(handle)
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := accessrepo.Create(state, accessrepo.Binding{ProfileID: profile, OwnerID: binding.OwnerID, ComputerID: "computer"}, accessrepo.Clock{})
+	store, err := access.Create(state, access.Binding{ProfileID: profile, OwnerID: binding.OwnerID, ComputerID: "computer"}, access.Clock{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,11 +107,11 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route, err := ComputerForChat(store, chatct.New(admitted), connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval}, filesystem.New(home))
+	route, err := ComputerForChat(store, admissionapi.New(admitted), connector.ExecutionCeiling{Participant: *participant, Approval: approval}, filesystem.New(home))
 	if err != nil {
 		t.Fatal(err)
 	}
-	methods := workspacerpc.RouteOf(route).Methods(wire.Context{ProfileId: profile, BackendGeneration: backend}, typedCalls())
+	methods := workspace.RouteOf(route).Methods(wire.Context{ProfileId: profile, BackendGeneration: backend}, typedCalls())
 	read := wire.ComputerReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: "7", ParticipantId: binding.ParticipantID, TurnId: binding.TurnID, Generation: "11", CallId: "read-note", WorkspaceId: "work", RelativePath: "note.md"}
 	invoke := func(method string, body any) *envelope.Outcome {
 		t.Helper()
@@ -126,11 +126,11 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	// opened and legacy protected names remain withheld.
 	probe := &computerv1.ReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: 7, ParticipantId: binding.ParticipantID,
 		TurnId: binding.TurnID, Generation: 11, CallId: "read-note", WorkspaceId: "work", RelativePath: "missing-diagnostic-fixture.md"}
-	if granted := workspacerpc.RouteOf(route).Authorize(ctx, probe); len(granted) != 64 {
+	if granted := workspace.RouteOf(route).Authorize(ctx, probe); len(granted) != 64 {
 		t.Fatalf("diagnostic authorization refused: %q", granted)
 	}
 	probe.RelativePath = ".env"
-	if denied := workspacerpc.RouteOf(route).Authorize(ctx, probe); denied != "" {
+	if denied := workspace.RouteOf(route).Authorize(ctx, probe); denied != "" {
 		t.Fatalf("protected diagnostic was authorized: %q", denied)
 	}
 	var decoded map[string]any

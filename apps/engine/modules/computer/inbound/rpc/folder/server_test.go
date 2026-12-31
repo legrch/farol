@@ -13,10 +13,9 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -30,15 +29,15 @@ type recorder struct {
 	calls    []any
 	bounded  bool
 	outcome  connector.Outcome
-	mutation *rules.Mutation
-	preview  *rules.Preview
+	mutation *folder.Mutation
+	preview  *folder.Preview
 	entries  []string
 	matches  []folder.Match
 	// full: no edit is admitted. held counts what the command runs under, asked how
 	// often one was asked for.
 	full               bool
 	held, under, asked int
-	facts              rules.Facts
+	facts              folder.Facts
 	// fails is what every command fails with, lost what a read of the state does.
 	fails, lost error
 	reads       int
@@ -72,33 +71,33 @@ func (a *recorder) Pick(ctx context.Context, c foldercap.PickCommand) (*folderca
 func (a *recorder) Check(ctx context.Context, c capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
 	return &capability.FolderCheckResult{Outcome: a.outcome}, a.note(ctx, c)
 }
-func (a *recorder) List(ctx context.Context, q service.ListQuery) (*service.ListResult, error) {
-	return &service.ListResult{Outcome: a.outcome, Entries: a.entries, Truncated: a.entries != nil}, a.note(ctx, q)
+func (a *recorder) List(ctx context.Context, q foldersvc.ListQuery) (*foldersvc.ListResult, error) {
+	return &foldersvc.ListResult{Outcome: a.outcome, Entries: a.entries, Truncated: a.entries != nil}, a.note(ctx, q)
 }
-func (a *recorder) Search(ctx context.Context, q service.SearchQuery) (*service.SearchResult, error) {
-	return &service.SearchResult{Outcome: a.outcome, Matches: a.matches, ScanLimited: a.matches != nil}, a.note(ctx, q)
+func (a *recorder) Search(ctx context.Context, q foldersvc.SearchQuery) (*foldersvc.SearchResult, error) {
+	return &foldersvc.SearchResult{Outcome: a.outcome, Matches: a.matches, ScanLimited: a.matches != nil}, a.note(ctx, q)
 }
-func (a *recorder) Prepare(ctx context.Context, c service.PrepareCommand) (*service.PrepareResult, error) {
-	return &service.PrepareResult{Outcome: a.outcome, Preview: a.preview, Root: "/root"}, a.note(ctx, c)
+func (a *recorder) Prepare(ctx context.Context, c foldersvc.PrepareCommand) (*foldersvc.PrepareResult, error) {
+	return &foldersvc.PrepareResult{Outcome: a.outcome, Preview: a.preview, Root: "/root"}, a.note(ctx, c)
 }
-func (a *recorder) Preview(ctx context.Context, c service.PreviewCommand) (*service.PreviewResult, error) {
-	return &service.PreviewResult{Outcome: a.outcome, Preview: a.preview}, a.note(ctx, c)
+func (a *recorder) Preview(ctx context.Context, c foldersvc.PreviewCommand) (*foldersvc.PreviewResult, error) {
+	return &foldersvc.PreviewResult{Outcome: a.outcome, Preview: a.preview}, a.note(ctx, c)
 }
-func (a *recorder) Cancel(ctx context.Context, c service.CancelCommand) (*service.CancelResult, error) {
-	return &service.CancelResult{Outcome: a.outcome}, a.note(ctx, c)
+func (a *recorder) Cancel(ctx context.Context, c foldersvc.CancelCommand) (*foldersvc.CancelResult, error) {
+	return &foldersvc.CancelResult{Outcome: a.outcome}, a.note(ctx, c)
 }
-func (a *recorder) Apply(ctx context.Context, c service.ApplyCommand) (*service.ApplyResult, error) {
-	return &service.ApplyResult{Outcome: a.outcome, Mutation: a.mutation}, a.note(ctx, c)
+func (a *recorder) Apply(ctx context.Context, c foldersvc.ApplyCommand) (*foldersvc.ApplyResult, error) {
+	return &foldersvc.ApplyResult{Outcome: a.outcome, Mutation: a.mutation}, a.note(ctx, c)
 }
-func (a *recorder) Observe(ctx context.Context, q service.ObserveQuery) (*service.ObserveResult, error) {
-	return &service.ObserveResult{Outcome: a.outcome, Mutation: a.mutation}, a.note(ctx, q)
+func (a *recorder) Observe(ctx context.Context, q foldersvc.ObserveQuery) (*foldersvc.ObserveResult, error) {
+	return &foldersvc.ObserveResult{Outcome: a.outcome, Mutation: a.mutation}, a.note(ctx, q)
 }
-func (a *recorder) Acknowledge(ctx context.Context, c service.AcknowledgeCommand) (*service.AcknowledgeResult, error) {
-	return &service.AcknowledgeResult{Outcome: a.outcome}, a.note(ctx, c)
+func (a *recorder) Acknowledge(ctx context.Context, c foldersvc.AcknowledgeCommand) (*foldersvc.AcknowledgeResult, error) {
+	return &foldersvc.AcknowledgeResult{Outcome: a.outcome}, a.note(ctx, c)
 }
 
 // told is what this process holds.
-var told = rules.Facts{Editing: true, Connecting: true}
+var told = folder.Facts{Editing: true, Connecting: true}
 
 // shownState is the state of every answer as the desktop reads it.
 const shownState = `"state":{"sequence":"4","served":"none"}`
@@ -127,7 +126,7 @@ func servedOver(t *testing.T, folders interface {
 		}
 		owner.reads++
 		return &computerv1.SettingsState{Sequence: "4", Served: "none"}, owner.lost
-	}, Admissions{Facts: func() rules.Facts { return owner.facts }, Enter: enter}).Register(server)
+	}, Admissions{Facts: func() folder.Facts { return owner.facts }, Enter: enter}).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		computerv1connect.FolderServiceDiscardProcedure, computerv1connect.FolderServicePickProcedure,
 		computerv1connect.FolderServiceCheckProcedure,
@@ -345,21 +344,21 @@ func TestEveryMethodAsksItsOwnCommand(t *testing.T) {
 			asked = append(asked, "pick")
 		case capability.FolderCheckCommand:
 			asked = append(asked, "check")
-		case service.ListQuery:
+		case foldersvc.ListQuery:
 			asked = append(asked, "list")
-		case service.SearchQuery:
+		case foldersvc.SearchQuery:
 			asked = append(asked, "search")
-		case service.PrepareCommand:
+		case foldersvc.PrepareCommand:
 			asked = append(asked, "prepare")
-		case service.PreviewCommand:
+		case foldersvc.PreviewCommand:
 			asked = append(asked, "preview")
-		case service.CancelCommand:
+		case foldersvc.CancelCommand:
 			asked = append(asked, "cancel")
-		case service.ApplyCommand:
+		case foldersvc.ApplyCommand:
 			asked = append(asked, "apply")
-		case service.ObserveQuery:
+		case foldersvc.ObserveQuery:
 			asked = append(asked, "observe")
-		case service.AcknowledgeCommand:
+		case foldersvc.AcknowledgeCommand:
 			asked = append(asked, "acknowledge")
 		}
 	}

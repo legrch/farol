@@ -5,12 +5,12 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // The open session comes before the last closed one, which keeps why it ended.
 func TestTheLastSessionIsTheOpenOrTheClosedOne(t *testing.T) {
-	open, closed := connectorwire.Binding{RuntimeID: "open"}, connectorwire.Binding{RuntimeID: "closed"}
+	open, closed := wire.Binding{RuntimeID: "open"}, wire.Binding{RuntimeID: "closed"}
 	s := New(Dependencies{State: &sync.Mutex{}})
 	if last := s.Last(); last != (connector.Session{}) {
 		t.Fatal(last)

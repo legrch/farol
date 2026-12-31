@@ -2,7 +2,7 @@ package start
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // checkStops checks the owner's holds and reports a released Stop to forget

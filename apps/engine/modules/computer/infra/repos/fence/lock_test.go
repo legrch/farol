@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 // TestMain also runs the test binary as the second process of a lock test: it
@@ -114,11 +114,11 @@ func TestAMutationLockOutlivesItsHolder(t *testing.T) {
 	ctx := context.Background()
 	repo := fixture(t)
 	kill := hold(t, repo, "mutation")
-	if _, err := repo.Mutation(ctx, 0); !errors.Is(err, domain.ErrHeld) {
+	if _, err := repo.Mutation(ctx, 0); !errors.Is(err, fence.ErrHeld) {
 		t.Fatal(err)
 	}
 	kill()
-	if _, err := repo.Mutation(ctx, 2*between); !errors.Is(err, domain.ErrHeld) {
+	if _, err := repo.Mutation(ctx, 2*between); !errors.Is(err, fence.ErrHeld) {
 		t.Fatal(err)
 	}
 	cancelled, cancel := context.WithCancel(ctx)
@@ -146,7 +146,7 @@ func TestMutationRefusesAnUnsafeRootAndAFailedSyncLeavesNoLock(t *testing.T) {
 	if err := os.Chmod(repo.root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.Mutation(context.Background(), 0); !errors.Is(err, domain.ErrUnsafe) {
+	if _, err := repo.Mutation(context.Background(), 0); !errors.Is(err, fence.ErrUnsafe) {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(repo.root, 0o700); err != nil {

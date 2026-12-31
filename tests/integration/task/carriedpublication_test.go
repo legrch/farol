@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 )
 
 // The digest of the approval and what the publication keeps for Task of a full
@@ -26,7 +26,7 @@ func TestPublicationKeepsItsBytesForAFullSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	carried := publicationpeer.Selected(p.ingress.known().Carried())
+	carried := publication.Selected(p.ingress.known().Carried())
 	got, err := json.MarshalIndent(map[string]any{"approvalDigest": published.ApprovalDigest, "codex": carried.Codex}, "", "  ")
 	if err != nil {
 		t.Fatal(err)

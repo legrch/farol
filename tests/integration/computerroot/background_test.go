@@ -13,23 +13,22 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	native "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 // The engine normally serves this entry point. The test binary runs the same
 // watchdog, with a disposable child and no app or provider.
 func TestMain(m *testing.M) {
-	if len(os.Args) == 2 && os.Args[1] == native.WatchdogCommand {
+	if len(os.Args) == 2 && os.Args[1] == processclient.WatchdogCommand {
 		if _, err := os.Stat("stall"); err == nil {
 			os.Exit(stalledWatchdog())
 		}
-		os.Exit(native.Watchdog(nil))
+		os.Exit(processclient.Watchdog(nil))
 	}
 	os.Exit(m.Run())
 }
@@ -128,7 +127,7 @@ func fullStart(cwd string) processsvc.StartCommand {
 // confirmedStart is an execution nothing has crossed.
 func confirmedStart(context.Context) error { return nil }
 
-func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) computercapability.ShellSelection {
+func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) capability.ShellSelection {
 	t.Helper()
 	return func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		var snapshot port.AccessSnapshot
@@ -136,7 +135,7 @@ func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalF
 		if err != nil {
 			return nil, nil, err
 		}
-		launch, err := native.Full(s.Lifetime, access.clock, snapshot, process.ShellInput{Command: "exec /bin/cat", KeepStdinOpen: true}, home, "/bin/bash", []string{"HOME=" + home, "PATH=/bin:/usr/bin"})
+		launch, err := processclient.Full(s.Lifetime, access.clock, snapshot, process.ShellInput{Command: "exec /bin/cat", KeepStdinOpen: true}, home, "/bin/bash", []string{"HOME=" + home, "PATH=/bin:/usr/bin"})
 		return launch, nil, err
 	}
 }

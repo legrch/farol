@@ -9,24 +9,24 @@ import (
 	"testing"
 	"time"
 
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 type scratchAt struct{ inode uint64 }
 
-func (s *scratchAt) Open(context.Context) (taskrepo.Scratch, error) {
+func (s *scratchAt) Open(context.Context) (repo.Scratch, error) {
 	if s.inode == 0 {
-		return taskrepo.Scratch{}, task.ErrUnavailable
+		return repo.Scratch{}, task.ErrUnavailable
 	}
-	return taskrepo.Scratch{Path: "/private/scratch", Device: 3, Inode: s.inode}, nil
+	return repo.Scratch{Path: "/private/scratch", Device: 3, Inode: s.inode}, nil
 }
 
 // agentCase is a publication an owner approved for agents, with one project of
@@ -35,7 +35,7 @@ type agentCase struct {
 	t         *testing.T
 	src       *scripted
 	settings  []byte
-	approval  approvalct.Response
+	approval  approval.Response
 	grants    *AgentGrants
 	candidate publication.Candidate
 	scratch   *scratchAt
@@ -78,11 +78,11 @@ func (c *agentCase) publish() {
 	carrier := Carrier{Join: joinFunc(func(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, error) {
 		return nil, nil
 	})}
-	carried, err := carrier.Carry(context.Background(), &sourcect.Facts{Settings: c.settings}, c.approval)
+	carried, err := carrier.Carry(context.Background(), &source.Facts{Settings: c.settings}, c.approval)
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	c.src.current = publicationct.Current{Published: true, Fence: "3", Revision: 3, Carried: carried, ExpiresAt: c.approval.ExpiresAt}
+	c.src.current = publicationapi.Current{Published: true, Fence: "3", Revision: 3, Carried: carried, ExpiresAt: c.approval.ExpiresAt}
 }
 
 func (c *agentCase) execute() (*capability.HandoffGrant, error) {
@@ -203,7 +203,7 @@ func TestEachChangedFactEndsALiveAgentGrant(t *testing.T) {
 		"workspace gone":      func(c *agentCase) { c.approval.Workspaces = nil; c.publish() },
 		"workspace read only": func(c *agentCase) { c.approval.Workspaces[0].Access = "read"; c.publish() },
 		"origin":              func(c *agentCase) { c.src.identity.OwnerID = "other" },
-		"withdrawn":           func(c *agentCase) { c.src.current = publicationct.Current{Revision: 4} },
+		"withdrawn":           func(c *agentCase) { c.src.current = publicationapi.Current{Revision: 4} },
 		"server replaced":     func(c *agentCase) { c.server(true) },
 		"server stopped":      func(c *agentCase) { c.server(false) },
 		"scratch replaced":    func(c *agentCase) { c.scratch.inode++ },
@@ -361,7 +361,7 @@ func TestEachChangedFactEndsAJournalGrant(t *testing.T) {
 		"computer generation": func(c *agentCase, _ task.Binding) { c.approval.Generation++; c.publish() },
 		"workspace gone":      func(c *agentCase, _ task.Binding) { c.approval.Workspaces = nil; c.publish() },
 		"origin":              func(c *agentCase, _ task.Binding) { c.src.identity.OwnerID = "other" },
-		"withdrawn":           func(c *agentCase, _ task.Binding) { c.src.current = publicationct.Current{Revision: 4} },
+		"withdrawn":           func(c *agentCase, _ task.Binding) { c.src.current = publicationapi.Current{Revision: 4} },
 		"window over":         func(c *agentCase, _ task.Binding) { c.now = c.now.Add(stopWindow) },
 		"folder replaced": func(_ *agentCase, b task.Binding) {
 			if err := os.Rename(b.Writer.Path, b.Writer.Path+"-was"); err != nil {

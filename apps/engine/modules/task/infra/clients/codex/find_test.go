@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 func TestFindStartsNothingWhereNothingRuns(t *testing.T) {
@@ -16,13 +16,13 @@ func TestFindStartsNothingWhereNothingRuns(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)
 			if version == "exit 1" {
-				if err := os.Remove(domain.ControlSocket(f.home)); err != nil {
+				if err := os.Remove(codex.ControlSocket(f.home)); err != nil {
 					t.Fatal(err)
 				}
 			}
 			f.does("version", version)
 			server, found, err := f.daemon.Find(context.Background(), f.host)
-			if server != (domain.Server{}) || found || err != nil || f.asked() != "version" {
+			if server != (codex.Server{}) || found || err != nil || f.asked() != "version" {
 				t.Error(server, found, err, f.asked())
 			}
 		})
@@ -37,9 +37,9 @@ func TestFindProvesARunningServerAsEnsureDoes(t *testing.T) {
 	if err != nil || ensureErr != nil || !found || server != ensured || f.asked() != "version version" {
 		t.Error(server, found, err, ensured, ensureErr, f.asked())
 	}
-	f.inspection = domain.Inspection{Verified: true, Team: "another"}
+	f.inspection = codex.Inspection{Verified: true, Team: "another"}
 	f.write(f.release()+"/bin/codex", "another")
-	if server, found, err := f.daemon.Find(context.Background(), f.host); found || server != (domain.Server{}) || refusal(err).Code != domain.DaemonIdentityMismatch {
+	if server, found, err := f.daemon.Find(context.Background(), f.host); found || server != (codex.Server{}) || refusal(err).Code != codex.DaemonIdentityMismatch {
 		t.Error(server, found, err)
 	}
 }
@@ -47,7 +47,7 @@ func TestFindProvesARunningServerAsEnsureDoes(t *testing.T) {
 func TestFindKeepsAnInconclusiveLookARefusal(t *testing.T) {
 	f := standDaemon(t)
 	f.does("version", "echo hello")
-	if _, found, err := f.daemon.Find(context.Background(), f.host); found || refusal(err).Code != domain.DaemonStartUnknown || f.asked() != "version" {
+	if _, found, err := f.daemon.Find(context.Background(), f.host); found || refusal(err).Code != codex.DaemonStartUnknown || f.asked() != "version" {
 		t.Error(found, err, f.asked())
 	}
 }
@@ -74,7 +74,7 @@ func TestAnEnsureThatSharedALookWithoutAServerStartsOne(t *testing.T) {
 func TestAnEnsureTakesAServerOrARefusalFromALook(t *testing.T) {
 	for name, tc := range map[string]struct{ status, code string }{
 		"a server":             {"running", ""},
-		"an inconclusive look": {"starting", domain.DaemonStartUnknown},
+		"an inconclusive look": {"starting", codex.DaemonStartUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)
@@ -97,7 +97,7 @@ func TestAnEnsureTakesAServerOrARefusalFromALook(t *testing.T) {
 func TestAFindSharesAStartingFlight(t *testing.T) {
 	for name, tc := range map[string]struct{ start, code, asked string }{
 		"that brings a server": {"", "", "version start version"},
-		"that fails":           {"exit 2", domain.DaemonUnavailable, "version start"},
+		"that fails":           {"exit 2", codex.DaemonUnavailable, "version start"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)
@@ -128,8 +128,8 @@ func TestFindTellsALeavingCallerWhetherAStartWasBegun(t *testing.T) {
 		shares      bool
 		code, asked string
 	}{
-		"its own look":   {false, domain.DaemonUnavailable, "version"},
-		"a shared start": {true, domain.DaemonStartUnknown, "version start"},
+		"its own look":   {false, codex.DaemonUnavailable, "version"},
+		"a shared start": {true, codex.DaemonStartUnknown, "version start"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)
@@ -163,7 +163,7 @@ func TestFindBeginsNothingForAContextThatHasEnded(t *testing.T) {
 	f := standDaemon(t)
 	ctx, leave := context.WithCancel(context.Background())
 	leave()
-	if _, found, err := f.daemon.Find(ctx, f.host); found || refusal(err).Code != domain.DaemonUnavailable {
+	if _, found, err := f.daemon.Find(ctx, f.host); found || refusal(err).Code != codex.DaemonUnavailable {
 		t.Error(found, err)
 	}
 	f.closed()

@@ -17,7 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -51,7 +51,7 @@ func beginOn(t *testing.T, launch nativeLaunch) *session {
 		if err := runtime.Close(); err != nil {
 			t.Error(err)
 		}
-		if _, err := link.Close(context.Background(), tunnelsvc.CloseCommand{}); err != nil {
+		if _, err := link.Close(context.Background(), tunnel.CloseCommand{}); err != nil {
 			t.Error(err)
 		}
 	})

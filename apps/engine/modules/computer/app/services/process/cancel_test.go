@@ -5,15 +5,15 @@ import (
 	"errors"
 	"testing"
 
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
 // cancelFixture is a settled command of the harness's slot whose collector has
 // ended.
-func cancelFixture(t *testing.T) (*connectorHarness, *commandcap.Attempt, CancelCommand) {
+func cancelFixture(t *testing.T) (*connectorHarness, *command.Attempt, CancelCommand) {
 	t.Helper()
 	h := newConnectorHarness(t)
 	f := commandfixture.NewOwned(t, nil, nil, true)
@@ -22,7 +22,7 @@ func cancelFixture(t *testing.T) (*connectorHarness, *commandcap.Attempt, Cancel
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.l.With(func(held repo.LedgerHeld[*commandcap.Attempt]) { held.Settle("operation", true) })
+	h.l.With(func(held repo.LedgerHeld[*command.Attempt]) { held.Settle("operation", true) })
 	child.verdict <- errors.New("collected")
 	<-p.CollectionDone()
 	return h, p, CancelCommand{CancelOperationID: "cancel", OperationID: "operation", Handle: "owned-child"}
@@ -40,7 +40,7 @@ func TestCancelControlsOnlyTheOriginalSlot(t *testing.T) {
 		t.Fatal("a replacement slot adopted the control handle")
 	}
 	out, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd)
-	if err != nil || out.Status != processdomain.CancelStatusRequested || len(h.l.Claims) != 1 || h.facts(p).Busy || h.facts(p).Unknown || !h.l.Records["operation"].Settled {
+	if err != nil || out.Status != process.CancelStatusRequested || len(h.l.Claims) != 1 || h.facts(p).Busy || h.facts(p).Unknown || !h.l.Records["operation"].Settled {
 		t.Fatal("current cancel", out, err)
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 var (
@@ -300,12 +300,12 @@ func (g *announcedGate) Lock() {
 // Snapshot copies the record and the uncertainty under R; a reader never holds the live record.
 func TestSnapshotCopiesUnderTheStateGate(t *testing.T) {
 	h := newHarness(t)
-	h.svc.known, h.svc.unknown = &rules.Known{Publication: wire.Publication{Fence: "1"}}, true
+	h.svc.known, h.svc.unknown = &publication.Known{Publication: wire.Publication{Fence: "1"}}, true
 	gate := &announcedGate{Mutex: &h.state, entering: make(chan struct{})}
 	h.svc.state = gate
 	h.state.Lock()
 	type read struct {
-		known   *rules.Known
+		known   *publication.Known
 		unknown bool
 	}
 	done := make(chan read, 1)

@@ -13,16 +13,16 @@ import (
 	"time"
 
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -83,11 +83,11 @@ func (f *deliveryUnderTest) apply(id string) (*capability.FolderOffer, error) {
 	return f.Apply(context.Background(), folderEdit(id))
 }
 
-func (f *deliveryUnderTest) observe(p rules.Pending) (*capability.FolderOffer, error) {
+func (f *deliveryUnderTest) observe(p folder.Pending) (*capability.FolderOffer, error) {
 	return f.Observe(context.Background(), p)
 }
 
-func (f *deliveryUnderTest) ack(id string, p rules.Pending) error {
+func (f *deliveryUnderTest) ack(id string, p folder.Pending) error {
 	return f.Acknowledge(context.Background(), capability.FolderReceipt{ID: id, Pending: p})
 }
 
@@ -103,7 +103,7 @@ func folderEdit(id string) capability.FolderEdit {
 }
 
 // pendingOf is the pending edit as the folder commands name it.
-func pendingOf(p delivery.Pending) rules.Pending { return shown(p, "", nil, 0).Receipt.Pending }
+func pendingOf(p delivery.Pending) folder.Pending { return shown(p, "", nil, 0).Receipt.Pending }
 
 func retained(s delivery.Identity) delivery.Pending {
 	r := request()
@@ -378,7 +378,7 @@ type cutObservation struct {
 	cancel *context.CancelFunc
 }
 
-func (o cutObservation) Observe(ctx context.Context, selected capability.EditSelection, request capability.EditObservation) (*state.Outcome, error) {
+func (o cutObservation) Observe(ctx context.Context, selected capability.EditSelection, request capability.EditObservation) (*mutation.Outcome, error) {
 	if cancel := *o.cancel; cancel != nil {
 		(*o.cancel)()
 		*o.cancel = nil
@@ -493,7 +493,7 @@ func (m *memory) Fence() {}
 func (m *memory) Room() error { return nil }
 
 // records is the folders' record over the owner of one document of the recorded rows.
-func records(t *testing.T, name string) (*app.Capability, *memory) {
+func records(t *testing.T, name string) (*settingscap.Capability, *memory) {
 	t.Helper()
 	raw, err := os.ReadFile("../../../../../../../tests/fixtures/folder-cases.json")
 	if err != nil {
@@ -515,7 +515,7 @@ func records(t *testing.T, name string) (*app.Capability, *memory) {
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := app.New(app.Dependencies{Documents: file, NewID: func() string { return folderA }})
+	owner := settingscap.New(settingscap.Dependencies{Documents: file, NewID: func() string { return folderA }})
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
@@ -531,7 +531,7 @@ func (noon) Now() time.Time { return time.UnixMilli(1791100800000) }
 // pended is the delivery owner's store and outcomes in memory.
 type pended struct {
 	snapshot delivery.Snapshot
-	out      *state.Outcome
+	out      *mutation.Outcome
 	sent     []capability.EditInput
 	// unread fails every read of the store while it is set.
 	unread error
@@ -565,17 +565,17 @@ func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery
 	return delivery.Saved{Publication: delivery.Committed, Readback: &readback}, nil
 }
 
-func (p *pended) Execute(ctx context.Context, s capability.EditSelection, r capability.EditInput) (*state.Outcome, error) {
+func (p *pended) Execute(ctx context.Context, s capability.EditSelection, r capability.EditInput) (*mutation.Outcome, error) {
 	p.sent = append(p.sent, r)
 	defer during(ctx, p.executing)
 	before := r.Operation.ExpectedSHA256
-	p.out = &state.Outcome{OperationID: s.OperationID, WorkspaceID: r.WorkspaceID, ComputerGeneration: s.ComputerGeneration,
-		Phase: "completed", Publication: "durable", Receipt: &state.EffectReceipt{Operation: "edit",
+	p.out = &mutation.Outcome{OperationID: s.OperationID, WorkspaceID: r.WorkspaceID, ComputerGeneration: s.ComputerGeneration,
+		Phase: "completed", Publication: "durable", Receipt: &mutation.EffectReceipt{Operation: "edit",
 			RelativePath: r.Operation.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}
 	return p.out, nil
 }
 
-func (p *pended) Observe(context.Context, capability.EditSelection, capability.EditObservation) (*state.Outcome, error) {
+func (p *pended) Observe(context.Context, capability.EditSelection, capability.EditObservation) (*mutation.Outcome, error) {
 	return p.out, nil
 }
 
@@ -638,7 +638,7 @@ func (picked) Snapshot(_ context.Context, s capability.FolderScope) (*capability
 
 // commands is the folder owner over the real writer of a recorded document and
 // the real delivery owner of its generation.
-func commands(t *testing.T, documentText string) (*service.Service, *held, *Capability, *pended) {
+func commands(t *testing.T, documentText string) (*foldersvc.Service, *held, *Capability, *pended) {
 	t.Helper()
 	kept, _ := records(t, documentText)
 	hold := &held{FolderRecords: kept}
@@ -649,29 +649,29 @@ func commands(t *testing.T, documentText string) (*service.Service, *held, *Capa
 	}
 	port.snapshot.Current.Generation = read.Computer.Generation
 	made := 0
-	owner := service.New(service.Dependencies{WithTimeout: context.WithTimeout, Records: hold,
+	owner := foldersvc.New(foldersvc.Dependencies{WithTimeout: context.WithTimeout, Records: hold,
 		Folders: foldercap.New(foldercap.Dependencies{}), Browser: picked{}, Edits: adapter, Now: noon{}.Now,
 		NewID: func() string { made++; return "00000000-0000-4000-8000-0000000000e" + strconv.Itoa(made) }})
 	return owner, hold, adapter, port
 }
 
-func previewed(t *testing.T, owner *service.Service) string {
+func previewed(t *testing.T, owner *foldersvc.Service) string {
 	t.Helper()
 	ctx := context.Background()
-	admitted, err := owner.Prepare(ctx, service.PrepareCommand{WorkspaceID: folderA})
+	admitted, err := owner.Prepare(ctx, foldersvc.PrepareCommand{WorkspaceID: folderA})
 	if err != nil || admitted.Status != connector.RecordDone {
 		t.Fatal(admitted, err)
 	}
-	shown, err := owner.Preview(ctx, service.PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen, Path: admitted.Root + "/a.txt"})
+	shown, err := owner.Preview(ctx, foldersvc.PreviewCommand{WorkspaceID: folderA, Answer: folder.PickChosen, Path: admitted.Root + "/a.txt"})
 	if err != nil || shown.Status != connector.RecordDone {
 		t.Fatal(shown, err)
 	}
 	return shown.Preview.OperationID
 }
 
-func applied(t *testing.T, ctx context.Context, owner *service.Service, id string) connector.Outcome {
+func applied(t *testing.T, ctx context.Context, owner *foldersvc.Service, id string) connector.Outcome {
 	t.Helper()
-	result, err := owner.Apply(ctx, service.ApplyCommand{OperationID: id, OldText: "a", NewText: "b"})
+	result, err := owner.Apply(ctx, foldersvc.ApplyCommand{OperationID: id, OldText: "a", NewText: "b"})
 	if err != nil {
 		t.Fatal(err)
 	}

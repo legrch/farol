@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -28,7 +28,7 @@ func following() invocation.Call[wire.TaskHandoffFollow, *taskv1.HandoffMutation
 	}
 }
 
-func follow(ctx context.Context, in *taskv1.HandoffFollow) handoffsvc.MessageCommand {
-	return handoffsvc.MessageCommand{OperationID: invocation.Operation(ctx), DeadlineMillis: in.GetDeadlineMillis(),
+func follow(ctx context.Context, in *taskv1.HandoffFollow) handoff.MessageCommand {
+	return handoff.MessageCommand{OperationID: invocation.Operation(ctx), DeadlineMillis: in.GetDeadlineMillis(),
 		TaskID: in.GetTaskId(), DispatchID: in.GetDispatchId(), Message: in.GetMessage()}
 }

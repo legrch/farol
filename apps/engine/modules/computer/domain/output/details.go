@@ -1,17 +1,17 @@
 package output
 
-import processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 
 // Details accepts only the original validated terminal result.
 // The caller supplies a command filtered before it entered any audit queue or store.
 // A missing filter is deliberately unavailable, never an unfiltered fallback.
-func Details(result processdomain.Completion, command CommandExcerpt, filter Filter, size Size) (processdomain.AuditDetails, bool) {
+func Details(result process.Completion, command CommandExcerpt, filter Filter, size Size) (process.AuditDetails, bool) {
 	if !result.Valid() {
-		return processdomain.AuditDetails{}, false
+		return process.AuditDetails{}, false
 	}
 	if result.Intent.Seal.Full {
 		unavailable := empty("unavailable", "filter_unavailable")
-		return processdomain.AuditDetails{Command: unavailable, Stdout: unavailable, Stderr: unavailable}, true
+		return process.AuditDetails{Command: unavailable, Stdout: unavailable, Stderr: unavailable}, true
 	}
 	o := result.Observation
 	return Project(Capture{

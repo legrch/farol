@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
@@ -22,21 +22,21 @@ func (s *Capability) Check(ctx context.Context, command capability.FolderCheckCo
 	}
 	state, shown := s.state(ctx)
 	if !shown {
-		return refuse(rules.CodeUnavailable)
+		return refuse(folder.CodeUnavailable)
 	}
 	generation := state.Computer.Generation
 	if command.Generation != nil && *command.Generation != generation {
-		return refuse(rules.CodeRootChanged)
+		return refuse(folder.CodeRootChanged)
 	}
 	w := state.Folder(command.WorkspaceID)
 	if w == nil {
-		return refuse(rules.CodeNotFound)
+		return refuse(folder.CodeNotFound)
 	}
 	evidence := state.Evidence(w)
 	if evidence == nil {
-		return refuse(rules.CodeUnverified)
+		return refuse(folder.CodeUnverified)
 	}
-	code, writable := rules.CodeNotFound, false
+	code, writable := folder.CodeNotFound, false
 	// Both measurements and the inspection share one bound.
 	waiting, stop := s.readBound(ctx)
 	defer stop()
@@ -44,22 +44,22 @@ func (s *Capability) Check(ctx context.Context, command capability.FolderCheckCo
 	case err == nil:
 		seen, found, lost, failed := s.inspect(ctx, waiting, generation, *w, measured)
 		if failed != nil {
-			return refuse(rules.CodeReadFailed)
+			return refuse(folder.CodeReadFailed)
 		}
 		if lost {
-			return &capability.FolderCheckResult{Outcome: connector.Uncertain(rules.Reads.Code(found))}, nil
+			return &capability.FolderCheckResult{Outcome: connector.Uncertain(folder.Reads.Code(found))}, nil
 		}
 		// The folder was not read, so its last check stands, as in Verify.
-		if rules.Unapproved(found) {
-			return refuse(rules.Reads.Code(found))
+		if folder.Unapproved(found) {
+			return refuse(folder.Reads.Code(found))
 		}
 		code, writable = found, seen.WritableByOthers
 	// Not measured is not gone: a recorded refusal would withdraw the evidence.
 	case !errors.Is(err, repo.RootGone):
-		return refuse(rules.CodeReadFailed)
+		return refuse(folder.CodeReadFailed)
 	}
-	if !rules.ValidCheck(command.CheckID, s.deps.BuildID, *w.RootIdentity) {
-		return refuse(rules.CodeInput)
+	if !folder.ValidCheck(command.CheckID, s.deps.BuildID, *w.RootIdentity) {
+		return refuse(folder.CodeInput)
 	}
 	kept, cancel := s.kept(ctx)
 	defer cancel()
@@ -73,7 +73,7 @@ func (s *Capability) Check(ctx context.Context, command capability.FolderCheckCo
 		return &capability.FolderCheckResult{Outcome: recorded.Outcome()}, nil
 	}
 	if code != "" {
-		return &capability.FolderCheckResult{Outcome: connector.Outcome{Status: connector.RecordDone, Code: rules.Reads.Code(code)}}, nil
+		return &capability.FolderCheckResult{Outcome: connector.Outcome{Status: connector.RecordDone, Code: folder.Reads.Code(code)}}, nil
 	}
 	return &capability.FolderCheckResult{Outcome: connector.Succeeded()}, nil
 }
@@ -91,17 +91,17 @@ func (s *Capability) inspect(ctx, bound context.Context, generation uint64, w sn
 	case errors.Is(err, errNotRead):
 		return seen, "", false, err
 	case err != nil:
-		var failure *rules.Failure
-		return seen, rules.Cause(err), !errors.As(err, &failure) || failure.Unknown, nil
+		var failure *folder.Failure
+		return seen, folder.Cause(err), !errors.As(err, &failure) || failure.Unknown, nil
 	}
 	current, shown := s.state(ctx)
 	if found == nil || found.Root != (capability.FolderRoot{Path: w.Root, Device: measured.Device, Inode: measured.Inode}) ||
 		!shown || current.Computer.Generation != generation {
-		return seen, rules.CodeRootChanged, false, nil
+		return seen, folder.CodeRootChanged, false, nil
 	}
 	switch after, err := s.identity(ctx, bound, w.Root); {
 	case errors.Is(err, repo.RootGone) || err == nil && after != measured:
-		return seen, rules.CodeRootChanged, false, nil
+		return seen, folder.CodeRootChanged, false, nil
 	case err != nil:
 		return seen, "", false, err
 	}

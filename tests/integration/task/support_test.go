@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -34,24 +34,24 @@ type computerWorkspaceFixture struct {
 	after func()
 }
 
-func (w *computerWorkspaceFixture) Read(context.Context, computerclient.ReadRequest) (*computerclient.ReadResponse, error) {
+func (w *computerWorkspaceFixture) Read(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &computerclient.ReadResponse{Text: "test", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+	return &client.ReadResponse{Text: "test", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 }
 
-func (w *computerWorkspaceFixture) List(_ context.Context, in computerclient.ListRequest) (*computerclient.ListResponse, error) {
+func (w *computerWorkspaceFixture) List(_ context.Context, in client.ListRequest) (*client.ListResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &computerclient.ListResponse{Binding: &computerclient.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}, nil
+	return &client.ListResponse{Binding: &client.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}, nil
 }
 
 // Preserve the same injected authority-change hook for discovery inspection.
-func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r computerclient.ListRequest) (*computerclient.DirectoryBinding, error) {
+func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
 	out, err := w.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -98,12 +98,12 @@ func writeHeld(m *sync.RWMutex) bool {
 	return true
 }
 
-func (w *computerWorkspaceFixture) Search(_ context.Context, in computerclient.SearchRequest) (*computerclient.SearchResponse, error) {
+func (w *computerWorkspaceFixture) Search(_ context.Context, in client.SearchRequest) (*client.SearchResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &computerclient.SearchResponse{Binding: &computerclient.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []computerclient.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []client.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
 }
 
 // taskSelection is the Task selection a publication record carries.
@@ -121,7 +121,7 @@ func (s *ComputerIngress) poison() {
 func (s *ComputerIngress) revoked() bool { return s.rootState().Unknown() }
 
 // known is the root's live publication record, nil without one.
-func (s *ComputerIngress) known() *publicationrules.Known { return s.rootState().Known() }
+func (s *ComputerIngress) known() *publication.Known { return s.rootState().Known() }
 
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
@@ -139,7 +139,7 @@ func (s *ComputerIngress) publish(receipt wire.ComputerAuthorityPublication, app
 	if known := s.known(); known != nil {
 		selected = known.Task
 	}
-	out, err := s.rootState().Publish(&s.store, publicationrules.Known{Publication: mapping.PublicationFromWire(receipt),
+	out, err := s.rootState().Publish(&s.store, publication.Known{Publication: mapping.PublicationFromWire(receipt),
 		Approval: approval, Task: selected, Renewable: renewable})
 	if err != nil {
 		panic(err)
@@ -185,7 +185,7 @@ func (l *claimLog) all() []string {
 // refusal, which an ID claimed before gets. A fresh ID is spent by the
 // question, so a test asks when it is done with the ID.
 func operationClaimed(root *ComputerIngress, operation string) bool {
-	_, err := root.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	_, err := root.operations.Claim(context.Background(), claim.ClaimCommand{OperationID: operation})
 	if err != nil && root.revoked() {
 		panic("a revoked root refuses every claim, so " + operation + " cannot be asked")
 	}

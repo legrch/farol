@@ -14,7 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 func (f *faults) Mutation(ctx context.Context, wait time.Duration) (repo.FenceLock, error) {
@@ -31,7 +31,7 @@ func TestARaiseThatMayHaveLandedIsUnknownAndOneThatDidNotIsRefused(t *testing.T)
 	if err := raise(s, "1", "t"); failure.Of(err) != failure.Refused || !errors.Is(err, errDisk) {
 		t.Fatal(err)
 	}
-	store.write = domain.Doubtful(errDisk)
+	store.write = fence.Doubtful(errDisk)
 	if err := raise(s, "1", "t"); failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestARaiseThatMayHaveLandedIsUnknownAndOneThatDidNotIsRefused(t *testing.T)
 	if err := raise(s, "1", "t"); failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
-	if err := admitted(t, s); !errors.Is(err, domain.ErrActive) {
+	if err := admitted(t, s); !errors.Is(err, fence.ErrActive) {
 		t.Fatal(err)
 	}
 }
@@ -50,7 +50,7 @@ func TestRaiseExcludesAnAdmittedEffect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrBusy) {
+	if err := raise(s, "1", "t"); !errors.Is(err, fence.ErrBusy) {
 		t.Fatal(err)
 	}
 	if err := held.Release(); err != nil {
@@ -78,14 +78,14 @@ func (c cancelled) Mutation(ctx context.Context, wait time.Duration) (repo.Fence
 // that is still admitted for a moment.
 func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
 	_, store, root := fixture(t)
-	left := filepath.Join(root, domain.Mutation)
+	left := filepath.Join(root, fence.Mutation)
 	if err := os.Mkdir(left, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	s := New(store, time.Now)
 	waiting, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
 	defer cancel()
-	command := domain.Operation{ID: "1", Task: "t"}
+	command := fence.Operation{ID: "1", Task: "t"}
 	started := time.Now()
 	if err := s.Raise(waiting, command); !errors.Is(err, context.DeadlineExceeded) || failure.Of(err) != failure.Refused || time.Since(started) > 5*time.Second {
 		t.Fatal(err)
@@ -131,7 +131,7 @@ func TestWhatTheNextStartFindsAfterAHolderDied(t *testing.T) {
 	if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || line != "held\n" {
 		t.Fatal(line, err)
 	}
-	if err := admitted(t, s); !errors.Is(err, domain.ErrActive) {
+	if err := admitted(t, s); !errors.Is(err, fence.ErrActive) {
 		t.Fatal("an effect ran beside the holder", err)
 	}
 	if err := child.Process.Kill(); err != nil {
@@ -141,7 +141,7 @@ func TestWhatTheNextStartFindsAfterAHolderDied(t *testing.T) {
 	if err := admitted(t, s); err != nil {
 		t.Fatal(err)
 	}
-	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrHeld) {
+	if err := raise(s, "1", "t"); !errors.Is(err, fence.ErrHeld) {
 		t.Fatal(err)
 	}
 	if _, err := s.Preserve(ctx); err != nil {

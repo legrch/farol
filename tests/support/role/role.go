@@ -29,8 +29,8 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -38,7 +38,7 @@ import (
 )
 
 // Launch is the trusted launch a runtime is composed from.
-type Launch = launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
+type Launch = computerlaunch.Launch[*tasklaunch.Read, *shell.Config]
 
 const (
 	// Generation, Host and Child name the first run over a profile.
@@ -134,7 +134,7 @@ func Next(launch Launch, number string) Launch {
 type Runtime struct {
 	launch     Launch
 	generation string
-	owner      launchcommand.Application[map[string]envelope.Method]
+	owner      computerlaunch.Application[map[string]envelope.Method]
 	methods    map[string]envelope.Method
 }
 

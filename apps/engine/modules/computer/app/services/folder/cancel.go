@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // CancelCommand drops the waiting preview.
@@ -18,7 +18,7 @@ func (s *Service) Cancel(_ context.Context, command CancelCommand) (*CancelResul
 	s.mu.lock()
 	defer s.mu.unlock()
 	if s.preview == nil || s.preview.OperationID != command.OperationID {
-		return &CancelResult{connector.Declined(rules.CodePreviewNotFound)}, nil
+		return &CancelResult{connector.Declined(folder.CodePreviewNotFound)}, nil
 	}
 	s.preview = nil
 	return &CancelResult{connector.Succeeded()}, nil

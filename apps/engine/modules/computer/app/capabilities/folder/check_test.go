@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -18,19 +18,19 @@ func TestARefusedCheckIsRecordedAndAnswered(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "ready")
 	expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordDone, "")
-	w.failed = &rules.Failure{Code: "WORKSPACE_PATH_REFUSED"}
-	expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordDone, rules.CodePathRefused)
+	w.failed = &folder.Failure{Code: "WORKSPACE_PATH_REFUSED"}
+	expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordDone, folder.CodePathRefused)
 	if w.called("check") != 2 {
 		t.Fatal(w.calls)
 	}
-	w.recorded["check"] = connector.Recorded{Status: connector.RecordUnknown, Code: rules.CodeWriteFailed}
-	expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordUnknown, rules.CodeWriteFailed)
+	w.recorded["check"] = connector.Recorded{Status: connector.RecordUnknown, Code: folder.CodeWriteFailed}
+	expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordUnknown, folder.CodeWriteFailed)
 
 	// The inspection can return the original identity after the path has
 	// already changed. No successful check can survive this substitution.
 	w, s = opened(t, "ready")
 	w.during = func() { w.disk["/farol-folders/a"] = authority.RootIdentity{Device: "1", Inode: "3"} }
-	expect(t, checkOf(t, s), connector.RecordDone, rules.CodeRootChanged)
+	expect(t, checkOf(t, s), connector.RecordDone, folder.CodeRootChanged)
 	state, shown := s.state(ctx)
 	if saved := state.Folder(folderA); !shown || saved == nil || saved.AccessCheck != nil || w.called("inspect") != 1 || w.called("check") != 1 {
 		t.Fatal(w.calls)
@@ -40,13 +40,13 @@ func TestARefusedCheckIsRecordedAndAnswered(t *testing.T) {
 func TestAFailedMeasurementRecordsNoCheck(t *testing.T) {
 	w, s := opened(t, "ready")
 	w.failing["/farol-folders/a"] = errors.New("SYNTHETIC_IO")
-	expect(t, must[*capability.FolderCheckResult](t)(s.Check(context.Background(), capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordRefused, rules.CodeReadFailed)
+	expect(t, must[*capability.FolderCheckResult](t)(s.Check(context.Background(), capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordRefused, folder.CodeReadFailed)
 	if len(w.calls) != 0 {
 		t.Fatal(w.calls)
 	}
 	w, s = opened(t, "ready")
 	w.during = func() { w.failing["/farol-folders/a"] = errors.New("SYNTHETIC_IO") }
-	expect(t, checkOf(t, s), connector.RecordRefused, rules.CodeReadFailed)
+	expect(t, checkOf(t, s), connector.RecordRefused, folder.CodeReadFailed)
 	if w.called("inspect") != 1 || w.writes() != 0 {
 		t.Fatal(w.calls)
 	}
@@ -57,13 +57,13 @@ func TestAFailedMeasurementRecordsNoCheck(t *testing.T) {
 func TestARefusedApprovalKeepsTheLastCheck(t *testing.T) {
 	ctx := context.Background()
 	for refused, shown := range map[string]string{
-		"COMPUTER_APPROVAL_NOT_FOUND": rules.CodeUnavailable, "AUTHORITY_EXPIRED": rules.CodeUnavailable, rules.CodePathExcluded: rules.CodePathExcluded,
+		"COMPUTER_APPROVAL_NOT_FOUND": folder.CodeUnavailable, "AUTHORITY_EXPIRED": folder.CodeUnavailable, folder.CodePathExcluded: folder.CodePathExcluded,
 	} {
 		w, s := opened(t, "ready")
 		expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordDone, "")
 		before := string(document.File(w.doc))
 		w.now = w.now.Add(time.Minute)
-		w.failed = &rules.Failure{Code: refused}
+		w.failed = &folder.Failure{Code: refused}
 		expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordRefused, shown)
 		if w.called("check") != 1 || string(document.File(w.doc)) != before {
 			t.Error(refused, w.calls)
@@ -77,7 +77,7 @@ func TestAHeldSaveIsSaidOverTheFoldersOwnCode(t *testing.T) {
 	const held = "SETTINGS_SAVED_ACCESS_HELD"
 	ctx := context.Background()
 	w, s := opened(t, "ready")
-	w.failed = &rules.Failure{Code: "WORKSPACE_PATH_REFUSED"}
+	w.failed = &folder.Failure{Code: "WORKSPACE_PATH_REFUSED"}
 	w.recorded["check"] = connector.Recorded{Status: connector.RecordDone, Code: held}
 	expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordDone, held)
 
@@ -95,7 +95,7 @@ func TestSubstitutionClearsInheritedCheck(t *testing.T) {
 		t.Fatal("missing check did not inherit the verification")
 	}
 	w.during = func() { w.disk[legacy.Text("root")] = authority.RootIdentity{Device: "1", Inode: "3"} }
-	expect(t, checkOf(t, s), connector.RecordDone, rules.CodeRootChanged)
+	expect(t, checkOf(t, s), connector.RecordDone, folder.CodeRootChanged)
 	saved := w.doc.List("computer.workspaces")[0].(*document.Object)
 	if check, present := saved.Member("accessCheck"); !present || check != nil || settings.Assess(w.doc, s.deps.BuildID).Folders {
 		t.Fatal("failed check must explicitly clear the inherited verification")
@@ -129,7 +129,7 @@ func TestOlderInspectionCannotClearANewerCheck(t *testing.T) {
 		t.Fatal(err, newer, result)
 	}
 	expect(t, newer.Outcome, connector.RecordDone, "")
-	expect(t, result.Outcome, connector.RecordRefused, rules.CodeRootChanged)
+	expect(t, result.Outcome, connector.RecordRefused, folder.CodeRootChanged)
 	if w.doc != saved {
 		t.Fatal("older check overwrote the newer receipt")
 	}
@@ -138,12 +138,12 @@ func TestOlderInspectionCannotClearANewerCheck(t *testing.T) {
 func TestWhatCannotBeChecked(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "ready")
-	for id, code := range map[string]string{"absent": rules.CodeNotFound, folderB: rules.CodeUnverified} {
+	for id, code := range map[string]string{"absent": folder.CodeNotFound, folderB: folder.CodeUnverified} {
 		expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: id})).Outcome, connector.RecordRefused, code)
 	}
-	expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA, CheckID: "x"})).Outcome, connector.RecordRefused, rules.CodeInput)
+	expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA, CheckID: "x"})).Outcome, connector.RecordRefused, folder.CodeInput)
 	w.doc = nil
-	expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordRefused, rules.CodeUnavailable)
+	expect(t, must[*capability.FolderCheckResult](t)(s.Check(ctx, capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordRefused, folder.CodeUnavailable)
 }
 
 // The guide's side judges the answer of a check; here is what it is told.
@@ -154,9 +154,9 @@ func TestGuideStopsOnARecordedFailedCheckAndNeverRepeatsAnUnknown(t *testing.T) 
 		return must[*capability.FolderCheckResult](t)(s.Check(context.Background(), command)).Outcome
 	}
 	expect(t, checked(), connector.RecordDone, "")
-	w.failed = &rules.Failure{Code: rules.CodePathRefused}
-	expect(t, checked(), connector.RecordDone, rules.CodePathRefused)
-	w.recorded["check"] = connector.Recorded{Status: connector.RecordUnknown, Code: rules.CodeWriteFailed}
+	w.failed = &folder.Failure{Code: folder.CodePathRefused}
+	expect(t, checked(), connector.RecordDone, folder.CodePathRefused)
+	w.recorded["check"] = connector.Recorded{Status: connector.RecordUnknown, Code: folder.CodeWriteFailed}
 	if got := checked(); got.Status != connector.RecordUnknown || w.called("check") != 3 {
 		t.Fatal(got, w.calls)
 	}
@@ -173,7 +173,7 @@ func TestGuideCheckFollowsTheApprovalAcrossSetupRevisions(t *testing.T) {
 	w.doc = w.doc.With("computer.generation", w.doc.Count("computer.generation")+1).With("revision", w.doc.Count("revision")+1)
 	w.failing["/farol-folders/a"] = context.Canceled
 	before := w.doc
-	expect(t, checked(), connector.RecordRefused, rules.CodeRootChanged)
+	expect(t, checked(), connector.RecordRefused, folder.CodeRootChanged)
 	if w.called("inspect") != 1 || w.called("check") != 1 || w.doc != before {
 		t.Fatal(w.calls)
 	}

@@ -3,7 +3,7 @@ package source
 import (
 	"context"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
@@ -18,14 +18,14 @@ func (f *Failure) Error() string { return f.Code }
 
 // resolver is what this contract asks of the source service.
 type resolver interface {
-	Resolve(context.Context, app.ResolveQuery) (*app.ResolveResult, error)
+	Resolve(context.Context, sourcesvc.ResolveQuery) (*sourcesvc.ResolveResult, error)
 }
 
 type Contract struct{ service resolver }
 
 func New(service resolver) *Contract {
 	// A nil service must stay absent so that Resolve refuses it.
-	if service == (*app.Service)(nil) {
+	if service == (*sourcesvc.Service)(nil) {
 		return &Contract{}
 	}
 	return &Contract{service: service}
@@ -33,30 +33,30 @@ func New(service resolver) *Contract {
 
 func (c *Contract) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
-		return nil, &Failure{Code: app.Unavailable}
+		return nil, &Failure{Code: sourcesvc.Unavailable}
 	}
-	if len(in.Settings) > app.MaxSnapshotBytes {
-		return nil, &Failure{Code: app.Invalid}
+	if len(in.Settings) > sourcesvc.MaxSnapshotBytes {
+		return nil, &Failure{Code: sourcesvc.Invalid}
 	}
-	out, err := c.service.Resolve(ctx, app.ResolveQuery{Settings: append([]byte(nil), in.Settings...), NowMillis: in.NowMillis, JournalOnly: in.JournalOnly})
+	out, err := c.service.Resolve(ctx, sourcesvc.ResolveQuery{Settings: append([]byte(nil), in.Settings...), NowMillis: in.NowMillis, JournalOnly: in.JournalOnly})
 	if ctx.Err() != nil {
-		return nil, &Failure{Code: app.Unavailable}
+		return nil, &Failure{Code: sourcesvc.Unavailable}
 	}
 	if err != nil {
-		if failure, ok := err.(*app.Failure); ok && failure.Code == app.Invalid {
-			return nil, &Failure{Code: app.Invalid}
+		if failure, ok := err.(*sourcesvc.Failure); ok && failure.Code == sourcesvc.Invalid {
+			return nil, &Failure{Code: sourcesvc.Invalid}
 		}
-		return nil, &Failure{Code: app.Unavailable}
+		return nil, &Failure{Code: sourcesvc.Unavailable}
 	}
-	if out == nil || (out.Status != app.Available && out.Status != app.Absent) || (out.Status == app.Available) != (out.Source != nil) {
-		return nil, &Failure{Code: app.Unavailable}
+	if out == nil || (out.Status != sourcesvc.Available && out.Status != sourcesvc.Absent) || (out.Status == sourcesvc.Available) != (out.Source != nil) {
+		return nil, &Failure{Code: sourcesvc.Unavailable}
 	}
 	response := &Response{Status: out.Status}
 	if out.Source != nil {
 		response.Source = mapSource(out.Source)
 	}
 	if ctx.Err() != nil {
-		return nil, &Failure{Code: app.Unavailable}
+		return nil, &Failure{Code: sourcesvc.Unavailable}
 	}
 	return response, nil
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
+	conversationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -100,7 +100,7 @@ func savedMethods(t *testing.T, records *shelf) map[string]envelope.Method {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := saved.New(saved.Dependencies{Saved: record})
+	service, err := conversationsvc.New(conversationsvc.Dependencies{Saved: record})
 	if err != nil {
 		t.Fatal(err)
 	}

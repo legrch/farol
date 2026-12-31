@@ -3,7 +3,7 @@ package registry
 import (
 	"context"
 
-	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -15,7 +15,7 @@ var draining = invocation.Call[wire.Empty, *chatv1.RegistryDrained]{
 
 // Drain ends new work and answers the last revision.
 func (s *Server) Drain(ctx context.Context, _ *chatv1.RegistryDrain) (*chatv1.RegistryDrained, error) {
-	result, err := s.tasks.Drain(ctx, owner.DrainCommand{})
+	result, err := s.tasks.Drain(ctx, registry.DrainCommand{})
 	if err != nil {
 		return nil, err
 	}

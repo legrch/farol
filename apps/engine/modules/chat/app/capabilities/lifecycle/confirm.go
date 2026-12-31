@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -23,13 +23,13 @@ import (
 // owner and is never repeated. Repeating Confirm after known writes does nothing.
 func (c *liveConversation) Confirm(ctx context.Context, live func() bool) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || live == nil {
-		return domainlifecycle.Invalid
+		return lifecycle.Invalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	if s.handles[h.fixed.OperationID] != h {
 		s.deps.Gate.Unlock()
-		return domainlifecycle.Mismatch
+		return lifecycle.Mismatch
 	}
 	if err := s.available(ctx); err != nil {
 		s.deps.Gate.Unlock()
@@ -95,13 +95,13 @@ func (s *Capability) stageWithdrawnPromotion(m *mutation) error {
 	before, err := s.queue.Snapshot(m.handle.fixed.Identity())
 	if err != nil {
 		s.unknown = true
-		return domainlifecycle.Unsettled
+		return lifecycle.Unsettled
 	}
 	candidate := s.queue.Clone()
 	after, err := candidate.Cancel(m.handle.fixed.Identity(), m.handle.fixed.OperationID)
 	if err != nil {
 		s.unknown = true
-		return domainlifecycle.Unsettled
+		return lifecycle.Unsettled
 	}
 	m.handle.closed = true
 	m.candidate = candidate

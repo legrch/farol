@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -258,7 +258,7 @@ func TestNativeBoundaryHoldsToTheMeasuredServer(t *testing.T) {
 	s, _ := pinnedScratchSelection(t)
 	ctx := context.Background()
 	s.Server = ServerOf(s.SocketPath)
-	if s.Server == (domain.ServerIdentity{}) {
+	if s.Server == (codex.ServerIdentity{}) {
 		t.Fatal("no server was measured")
 	}
 	if err := NativeBoundary().Verify(ctx, s); err != nil {

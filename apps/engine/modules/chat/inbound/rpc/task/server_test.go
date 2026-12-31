@@ -11,20 +11,20 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	ledgercap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
-	preparedcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
-	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	operationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	savedwire "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/conversation"
-	ledgerwire "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/conversation"
+	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
-	savedrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
+	conversationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
-	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -61,9 +61,9 @@ type later struct {
 func (l *later) Now() time.Time { return l.System.Now().Add(l.by) }
 
 // served are the methods over prepared, opened as boot does.
-func served(t *testing.T, ready *service.Service) map[string]envelope.Method {
+func served(t *testing.T, ready *task.Service) map[string]envelope.Method {
 	t.Helper()
-	mapping := Mapping{Record: ledgerwire.Message, Saved: savedwire.Message}
+	mapping := Mapping{Record: operationrpc.Message, Saved: conversation.Message}
 	server := connect.NewServer()
 	New(ready, mapping).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.TaskServiceRecoverProcedure, chatv1connect.TaskServiceCurrentProcedure,
@@ -82,7 +82,7 @@ type host struct {
 	t       *testing.T
 	state   string
 	clock   *later
-	ledger  *ledger.Service
+	ledger  *operationsvc.Service
 	methods map[string]envelope.Method
 }
 
@@ -113,22 +113,22 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal, err := ledgercap.New(ledgercap.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: silent{}})
+	journal, err := ledger.New(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := ledger.New(ledger.Dependencies{Ledger: journal})
+	owner, err := operationsvc.New(operationsvc.Dependencies{Ledger: journal})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := owner.Recover(ctx, ledger.RecoverCommand{Fresh: fresh}); err != nil {
+	if _, err := owner.Recover(ctx, operationsvc.RecoverCommand{Fresh: fresh}); err != nil {
 		t.Fatal(err)
 	}
-	copies, err := stagingrepo.New(state)
+	copies, err := staging.New(state)
 	if err != nil {
 		t.Fatal(err)
 	}
-	saves, err := savedrepo.New(state)
+	saves, err := conversationrepo.New(state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,11 +142,11 @@ func starting(t *testing.T, state string, fresh bool) host {
 		t.Fatal(err)
 	}
 	moved := &later{}
-	owned, err := preparedcap.New(preparedcap.Dependencies{Gate: &sync.Mutex{}, Ledger: journal, Saved: conversations, Files: copies, Clock: moved, Log: silent{}})
+	owned, err := prepared.New(prepared.Dependencies{Gate: &sync.Mutex{}, Ledger: journal, Saved: conversations, Files: copies, Clock: moved, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ready, err := service.New(service.Dependencies{Prepared: owned})
+	ready, err := task.New(task.Dependencies{Prepared: owned})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func (h host) failed(method, body, status, code string) {
 
 func (h host) record() operation.Record {
 	h.t.Helper()
-	read, err := h.ledger.Read(ctx, ledger.ReadQuery{})
+	read, err := h.ledger.Read(ctx, operationsvc.ReadQuery{})
 	if err != nil {
 		h.t.Fatal(err)
 	}

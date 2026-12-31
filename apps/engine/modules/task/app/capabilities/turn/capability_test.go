@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
@@ -403,7 +403,7 @@ func (c asClient) Observe(ctx context.Context, b task.Binding, at task.Reference
 }
 
 func shared() *Capability {
-	c, err := New(providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
+	c, err := New(provider.NewProgress, budget.New(time.Now, context.WithDeadline))
 	if err != nil {
 		panic(err)
 	}
@@ -477,7 +477,7 @@ func TestConstructorRequiresProgressAndBudgetOwners(t *testing.T) {
 		progress client.ProgressFactory
 		budget   capability.Budget
 	}{
-		{nil, within}, {providerclient.NewProgress, nil},
+		{nil, within}, {provider.NewProgress, nil},
 	} {
 		s, err := New(deps.progress, deps.budget)
 		if s != nil || !errors.Is(err, task.ErrUnavailable) {

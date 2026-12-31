@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 )
 
 // Another turn's write holds the preparation and the Send off ahead of any write
@@ -24,7 +24,7 @@ func TestAStepThatWorkInFlightHeldOffIsTakenLater(t *testing.T) {
 		before := j.count()
 		w := newOtherWriter(t, s, j)
 		w.start()
-		classedAs(t, step(), domainlifecycle.Busy, capability.ErrBusy)
+		classedAs(t, step(), lifecycle.Busy, capability.ErrBusy)
 		w.finish()
 		j.hook = nil
 		if j.count() != before+1 {
@@ -52,7 +52,7 @@ func TestAStepThatWorkInFlightHeldOffIsTakenLater(t *testing.T) {
 	s.deps.Gate.Lock()
 	s.pending = nil
 	s.deps.Gate.Unlock()
-	classedAs(t, held, domainlifecycle.Busy, capability.ErrBusy)
+	classedAs(t, held, lifecycle.Busy, capability.ErrBusy)
 	if len(b.sent) != 0 {
 		t.Fatal("the held Send reached the page")
 	}
@@ -70,16 +70,16 @@ func TestAReadThatWorkInFlightHeldOffIsBusy(t *testing.T) {
 	_, events := live.Events(ctx, 0)
 	calls := map[string]error{
 		"observe": live.Observe(ctx, 100), "result": result, "events": events,
-		"state": live.WithConversation(ctx, func(domainconversation.State) error { return nil }),
+		"state": live.WithConversation(ctx, func(conversation.State) error { return nil }),
 	}
 	_, frame := live.AcknowledgeFrame(ctx, 1)
 	acks := []error{live.acknowledge(ctx, "result"), frame}
 	w.finish()
 	for name, err := range calls {
-		if !errors.Is(err, domainlifecycle.Busy) {
+		if !errors.Is(err, lifecycle.Busy) {
 			t.Fatal("not held off", name, err)
 		}
-		classedAs(t, err, domainlifecycle.Busy, capability.ErrBusy)
+		classedAs(t, err, lifecycle.Busy, capability.ErrBusy)
 	}
 	for _, err := range acks {
 		if errors.Is(err, capability.ErrBusy) {
@@ -93,7 +93,7 @@ func TestAnAbsentConversationRefusesEveryCall(t *testing.T) {
 	_, result := live.Result(ctx)
 	_, events := live.Events(ctx, 0)
 	_, frame := live.AcknowledgeFrame(ctx, 1)
-	for _, err := range []error{live.Send(ctx, 100), live.Observe(ctx, 100), result, events, frame, live.acknowledge(ctx, "result"), live.WithConversation(ctx, func(domainconversation.State) error { return nil })} {
-		classedAs(t, err, domainlifecycle.Invalid, nil)
+	for _, err := range []error{live.Send(ctx, 100), live.Observe(ctx, 100), result, events, frame, live.acknowledge(ctx, "result"), live.WithConversation(ctx, func(conversation.State) error { return nil })} {
+		classedAs(t, err, lifecycle.Invalid, nil)
 	}
 }

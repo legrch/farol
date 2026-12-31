@@ -3,37 +3,37 @@ package fence
 import (
 	"context"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 // Raise fences execution for one operation. An unknown outcome counts as
 // raised. The wait for the right to raise ends with the caller's context, as
 // nothing is written yet; from then on the work is finished whatever the caller
 // does.
-func (s *Capability) Raise(ctx context.Context, operation domain.Operation) (err error) {
+func (s *Capability) Raise(ctx context.Context, operation fence.Operation) (err error) {
 	mutation, err := s.files.Mutation(ctx, s.patience)
 	if err != nil {
-		return domain.Refused(err)
+		return fence.Refused(err)
 	}
 	defer func() { err = released(err, mutation) }()
 	ctx = context.WithoutCancel(ctx)
-	record := domain.Record{Operation: operation, RaisedAt: s.now().UTC().Format("2006-01-02T15:04:05.000Z")}
+	record := fence.Record{Operation: operation, RaisedAt: s.now().UTC().Format("2006-01-02T15:04:05.000Z")}
 	if !record.Valid() {
-		return domain.ErrRecord
+		return fence.ErrRecord
 	}
-	lock, err := s.exclusive(ctx, domain.ErrActive)
+	lock, err := s.exclusive(ctx, fence.ErrActive)
 	if err != nil {
 		return err
 	}
 	defer func() { err = released(err, lock) }()
 	names, _, err := s.files.Entries()
 	if err != nil {
-		return domain.Refused(err)
+		return fence.Refused(err)
 	}
 	for _, name := range names {
-		if domain.Marked(name) {
-			return domain.ErrShell
+		if fence.Marked(name) {
+			return fence.ErrShell
 		}
 	}
-	return domain.Refused(s.files.Write(record))
+	return fence.Refused(s.files.Write(record))
 }

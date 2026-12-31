@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 func TestProjectsRefuseAListThatIsNone(t *testing.T) {
@@ -30,13 +30,13 @@ func TestProjectsRefuseAListThatIsNone(t *testing.T) {
 	} {
 		r := run(t, "")
 		r.said["project/list"] = page
-		if got, err := r.attach().Projects(context.Background()); refusal(err) != *domain.RefuseRoute(domain.ProjectCatalogue) || got != nil {
+		if got, err := r.attach().Projects(context.Background()); refusal(err) != *codex.RefuseRoute(codex.ProjectCatalogue) || got != nil {
 			t.Error(name, got, err)
 		}
 	}
 	r := run(t, "")
 	r.said["project/list"] = func(map[string]any) any { return []map[string]any{{"error": map[string]any{"code": 1}}} }
-	if _, err := r.attach().Projects(context.Background()); refusal(err).Code != domain.ProxyRPCError {
+	if _, err := r.attach().Projects(context.Background()); refusal(err).Code != codex.ProxyRPCError {
 		t.Error("refused: ", err)
 	}
 }

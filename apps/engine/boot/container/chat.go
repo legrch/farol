@@ -8,46 +8,45 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
-	handoffowner "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
-	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
+	historycap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	turnport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
-	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
-	historysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
-	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
-	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	chatretirement "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
-	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
-	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
-	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	conversationapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/exchange"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
-	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
-	contextrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
-	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/intent"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
@@ -61,20 +60,20 @@ type chatOwners struct {
 	browser          *exchange.Exchange
 	conversations    *ChatIngress
 	results          *result.Native
-	records          *chatrepo.Repository
-	lifecycle        *chatlifecycle.Capability
+	records          *lifecyclerepo.Repository
+	lifecycle        *lifecycle.Capability
 	handoffRepo      *handoffrepo.Repository
-	historyOrigin    *handoffowner.Origin
-	retirement       *chatretirement.Service
-	session          *chatsession.Service
-	historyAuthority *chathistory.Capability
-	history          *historysvc.Service
-	retiredArchive   *chatarchive.Service
+	historyOrigin    *handoffcap.Origin
+	retirement       *retirement.Service
+	session          *session.Service
+	historyAuthority *historycap.Capability
+	history          *history.Service
+	retiredArchive   *archive.Service
 	tabs             *registry.Service
-	operations       *chatoperation.Service
-	savedChat        *chatsaved.Service
-	prepared         *chattask.Service
-	reads            *chatread.Service
+	operations       *operation.Service
+	savedChat        *conversation.Service
+	prepared         *task.Service
+	reads            *read.Service
 	contexts         *continuity.Capability
 }
 
@@ -87,10 +86,10 @@ func (r *container) chat() *chatOwners {
 // one owner, the service over it and the published turns over it. Peer, Owner and
 // Facade are what they were built with.
 type ChatIngress struct {
-	*conversation.Turns
+	*conversationapi.Turns
 	peer    wire.Context
 	owner   string
-	Facade  *conversation.Facade
+	Facade  *conversationapi.Facade
 	Live    *turncap.Capability
 	Service *turn.Service
 }
@@ -108,7 +107,7 @@ func newChat(lifetime context.Context, r *container, stores *storageArea) *chatA
 // retirement, the browser, the lifecycle, the live turns and history.
 type chatArea struct {
 	lifetime context.Context
-	launch   launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
+	launch   computerlaunch.Launch[*tasklaunch.Read, *shell.Config]
 	scope    journal.Scope
 	peer     wire.Context
 	stores   *storageArea
@@ -118,11 +117,11 @@ type chatArea struct {
 	freeze  func(context.Context) (repo.CleanRetirement, error)
 	release func() error
 	// The handoff owner and its binding, set by the handoff step.
-	handoffs *handoffowner.Capability
+	handoffs *handoffcap.Capability
 	binding  handoff.Binding
 
-	sessions    assembly.Once[*chatsession.Service]
-	retirements assembly.Once[*chatretirement.Service]
+	sessions    assembly.Once[*session.Service]
+	retirements assembly.Once[*retirement.Service]
 	exchanges   assembly.Lazy[*exchange.Exchange]
 	physicals   assembly.Lazy[*browser.Adapter]
 	ingresses   assembly.Lazy[*ChatIngress]
@@ -130,9 +129,9 @@ type chatArea struct {
 
 // session is the one close of this fresh session. Only a fresh session serves
 // it, so another start never reaches its absent claim.
-func (a *chatArea) session() *chatsession.Service {
-	return a.sessions.Get(func() *chatsession.Service {
-		return chatsession.New(chatsession.Dependencies{Gate: new(sync.Mutex), Claim: a.owned.fresh, Drain: a.drain,
+func (a *chatArea) session() *session.Service {
+	return a.sessions.Get(func() *session.Service {
+		return session.New(session.Dependencies{Gate: new(sync.Mutex), Claim: a.owned.fresh, Drain: a.drain,
 			// The mutation journal is read later in the start, before anything is served.
 			Interrupted: func() bool { return a.owned.computer().historicalProcessUnknown }})
 	})
@@ -143,9 +142,9 @@ func (a *chatArea) session() *chatsession.Service {
 // ACK, terminal and successor policy. No journal projection is promoted to a
 // proof here. Completed Chat turns require exact durable results, explicit
 // delivery ACK, and independently confirmed browser settlement.
-func (a *chatArea) retirement() *chatretirement.Service {
-	return a.retirements.Get(func() *chatretirement.Service {
-		return chatretirement.New(chatretirement.Dependencies{Gate: new(sync.Mutex), Owner: a.handoffs, Binding: a.binding, Freeze: a.freeze, Release: a.release})
+func (a *chatArea) retirement() *retirement.Service {
+	return a.retirements.Get(func() *retirement.Service {
+		return retirement.New(retirement.Dependencies{Gate: new(sync.Mutex), Owner: a.handoffs, Binding: a.binding, Freeze: a.freeze, Release: a.release})
 	})
 }
 
@@ -181,8 +180,8 @@ func (a *chatArea) openResults(ctx context.Context) (*result.Native, error) {
 
 // startLifecycle starts Chat's lifecycle capability, which opens the journal it
 // was given.
-func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Adapter) (*chatlifecycle.Capability, error) {
-	return chatlifecycle.New(ctx, a.scope, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: a.owned.chat().records, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: chatcodec.Codec{}})
+func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Adapter) (*lifecycle.Capability, error) {
+	return lifecycle.New(ctx, a.scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: a.owned.chat().records, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 }
 
 // conversations are the live turns over the started lifecycle.
@@ -200,22 +199,22 @@ func (a *chatArea) openHistory() error {
 	return handoff.SelectHistory(handoff.HistorySelection{
 		Retiring: owned.chat().retirement != nil, Fresh: owned.fresh != nil, StoreMode: handoff.StoreMode(a.launch.StoreMode),
 		Authority: func() (err error) {
-			owned.chat().historyAuthority, err = chathistory.New(a.lifetime, capability.HistoryReadScope{ProfileID: a.scope.ProfileID, BackendGeneration: a.scope.BackendGeneration, OwnerID: a.launch.OwnerID}, &sync.Mutex{}, func() error {
+			owned.chat().historyAuthority, err = historycap.New(a.lifetime, capability.HistoryReadScope{ProfileID: a.scope.ProfileID, BackendGeneration: a.scope.BackendGeneration, OwnerID: a.launch.OwnerID}, &sync.Mutex{}, func() error {
 				_, _, err := qualified.Roots()
 				return err
 			})
 			return err
 		},
 		Empty: func() (err error) {
-			owned.chat().history, err = historysvc.NewEmpty(historysvc.Dependencies{Scope: a.scope, Authority: owned.chat().historyAuthority})
+			owned.chat().history, err = history.NewEmpty(history.Dependencies{Scope: a.scope, Authority: owned.chat().historyAuthority})
 			return err
 		},
 		Recorded: func() (err error) {
-			owned.chat().history, err = historysvc.New(historysvc.Dependencies{Origin: owned.chat().historyOrigin, Authority: owned.chat().historyAuthority, Results: owned.chat().results, ResultBytesLimit: chatlifecycle.OutputBytesLimit})
+			owned.chat().history, err = history.New(history.Dependencies{Origin: owned.chat().historyOrigin, Authority: owned.chat().historyAuthority, Results: owned.chat().results, ResultBytesLimit: lifecycle.OutputBytesLimit})
 			return err
 		},
 		Archive: func() (err error) {
-			owned.chat().retiredArchive, err = chatarchive.New(a.scope, chatarchive.Dependencies{Authority: owned.chat().historyAuthority, Store: result.NewRetiredArchive(result.RetiredRootOf(a.launch.Profile, a.scope.ProfileID, chat.OwnerUID))})
+			owned.chat().retiredArchive, err = archive.New(a.scope, archive.Dependencies{Authority: owned.chat().historyAuthority, Store: result.NewRetiredArchive(result.RetiredRootOf(a.launch.Profile, a.scope.ProfileID, chat.OwnerUID))})
 			return err
 		},
 	})
@@ -230,12 +229,12 @@ func (c *ChatIngress) Owner() string { return c.owner }
 // NewChatIngress builds the published facade and the owner of the live turns over
 // the same lifecycle, so that the handles of one belong to the other, and the
 // service over that owner.
-func NewChatIngress(chat *chatlifecycle.Capability, peer wire.Context, holder string) (*ChatIngress, error) {
+func NewChatIngress(chat *lifecycle.Capability, peer wire.Context, holder string) (*ChatIngress, error) {
 	live, err := turncap.New(turncap.Dependencies{
 		Conversations: chat,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: holder,
 		Resolver: selection.New(),
-		Owners:   approval.Owners{Gate: func() domainowner.Gate { return &sync.Mutex{} }},
+		Owners:   approval.Owners{Gate: func() owner.Gate { return &sync.Mutex{} }},
 		Consent:  consent.New(model.Browser{}),
 		Clock:    systemclock.System{}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{},
 	})
@@ -246,39 +245,39 @@ func NewChatIngress(chat *chatlifecycle.Capability, peer wire.Context, holder st
 	if err != nil {
 		return nil, err
 	}
-	facade := conversation.New(chat)
-	return &ChatIngress{Turns: conversation.NewTurns(live), peer: peer, owner: holder, Facade: facade, Live: live, Service: turns}, nil
+	facade := conversationapi.New(chat)
+	return &ChatIngress{Turns: conversationapi.NewTurns(live), peer: peer, owner: holder, Facade: facade, Live: live, Service: turns}, nil
 }
 
 // IntentChat is one Chat facade as the read intents promote into it.
-func IntentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {
-	return intentpeer.New(facade, retain, func() conversation.AccountGate { return &sync.Mutex{} })
+func IntentChat(facade *conversationapi.Facade, retain intentpeer.Retain) *intentpeer.Chat {
+	return intentpeer.New(facade, retain, func() conversationapi.AccountGate { return &sync.Mutex{} })
 }
 
 // ShareChat installs the one Chat facade and turn registry the read intents
 // promote into, before the first read admission: promotion and subsequent Follow
 // must retain the original facade identity.
-func ShareChat(chat *ChatIngress, held accessrepo.Root, intents *intentsvc.Service) error {
-	if err := connectorrpc.Owned(chat != nil, intents != nil); err != nil {
+func ShareChat(chat *ChatIngress, held access.Root, intents *intent.Service) error {
+	if err := connector.Owned(chat != nil, intents != nil); err != nil {
 		return err
 	}
-	host := connectorrpc.ChatHost{Facade: chat.Facade != nil, Peer: chat.Peer(), Owner: chat.Owner()}
+	host := connector.ChatHost{Facade: chat.Facade != nil, Peer: chat.Peer(), Owner: chat.Owner()}
 	identity := held.Identity()
-	err := host.Serves(workspacerpc.Peer(identity.ProfileID, identity.BackendGeneration), identity.OwnerID)
+	err := host.Serves(workspace.Peer(identity.ProfileID, identity.BackendGeneration), identity.OwnerID)
 	if err != nil {
 		return err
 	}
-	return intentsvc.Share(intents, IntentChat(chat.Facade, intentpeer.Register(chat)))
+	return intent.Share(intents, IntentChat(chat.Facade, intentpeer.Register(chat)))
 }
 
 // Contexts is what one launch keeps of the context of task conversations. It is
 // the only one that opens the context store. A launch without a state directory
 // has no store: nothing is recovered and nothing is concluded of the fence.
-func Contexts(state func(func(string) error) error, fences func(directory string) (turnport.ContextFences, error)) (*continuity.Capability, error) {
+func Contexts(state func(func(string) error) error, fences func(directory string) (client.ContextFences, error)) (*continuity.Capability, error) {
 	var recovery *continuity.Capability
 	err := state(func(directory string) error {
 		// The name the desktop app's store had: an old profile opens.
-		store, err := contextrepo.New(contextrepo.Folder(directory), contextrepo.Defaults())
+		store, err := sessionrepo.New(sessionrepo.Folder(directory), sessionrepo.Defaults())
 		if err != nil {
 			return err
 		}
@@ -288,7 +287,7 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 		}
 		recovery = continuity.New(continuity.Dependencies{
 			Store: store, Tasks: store, Traces: store, Fences: root,
-			Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Records: contextrepo.NewRecovery(directory)})
+			Clock: clock.System{}, IDs: sessionrepo.IDs{}, Records: sessionrepo.NewRecovery(directory)})
 		return nil
 	})
 	return recovery, err
@@ -298,7 +297,7 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 func (a *storageArea) openJournal(ctx context.Context, chats *chatArea) error {
 	return handoff.SelectJournal(a.owned.fresh != nil, a.launch.HostLifetimeID,
 		func() (err error) {
-			a.owned.chat().records, err = chatrepo.New(ctx, chatrepo.RootOf(a.chat), chatrepo.Defaults())
+			a.owned.chat().records, err = lifecyclerepo.New(ctx, lifecyclerepo.RootOf(a.chat), lifecyclerepo.Defaults())
 			return err
 		},
 		func() error { return a.openHandoff(ctx, chats) })
@@ -315,14 +314,14 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 	if err != nil {
 		return err
 	}
-	holder, err := handoffowner.New(a.owned.chat().handoffRepo)
+	holder, err := handoffcap.New(a.owned.chat().handoffRepo)
 	if err != nil {
 		return err
 	}
 	binding := handoff.Binding{ProfileID: roots.ProfileID, BackendGeneration: a.generation, BuildID: a.buildID, HostLifetimeID: a.launch.HostLifetimeID, ChildLaunchID: a.launch.ChildLaunchID, ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
 	chats.handoffs, chats.binding = holder, binding
 	a.owned.chat().retirement = chats.retirement()
-	opening := &chatrepo.Opening{Root: chatrepo.RootOf(a.chat), Limits: chatrepo.Defaults()}
+	opening := &lifecyclerepo.Opening{Root: lifecyclerepo.RootOf(a.chat), Limits: lifecyclerepo.Defaults()}
 	opened, err := holder.Open(ctx, opening, envelope.NewID, handoff.Start{Mode: handoff.StoreMode(a.launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed})
 	if err != nil {
 		return err

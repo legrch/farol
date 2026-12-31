@@ -3,7 +3,7 @@ package command
 import (
 	"testing"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
@@ -57,11 +57,11 @@ func TestControlClaimsNothingOnAReservedLedger(t *testing.T) {
 
 func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
 	h, p := cancelFixture(t)
-	refused := func() *processdomain.Failure {
+	refused := func() *process.Failure {
 		_, err := h.capability().Control("operation", "owned-child", h.slot)
 		return commandfixture.FailureOf(t, err)
 	}
-	result := processdomain.Completion{Scope: commandfixture.Scope(), Intent: processdomain.Intent{OperationID: "operation"}}
+	result := process.Completion{Scope: commandfixture.Scope(), Intent: process.Intent{OperationID: "operation"}}
 	editAttempt(p, func(f *staged) { f.Result, f.Publication = &result, "digest" })
 	if f := refused(); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.Claims) != 0 {
 		t.Fatal("an invalid retained result was controlled", f)

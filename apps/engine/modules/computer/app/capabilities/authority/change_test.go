@@ -10,14 +10,14 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
-	grant "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -275,15 +275,17 @@ const (
 func published(w *world, text string) func(context.Context) (connector.Recorded, error) {
 	const folder = "00000000-0000-4000-8000-000000000001"
 	rules := map[string]func(settings.State) (settings.Delta, error){
-		removal:  func(s settings.State) (settings.Delta, error) { return settings.Remove(s, folder) },
-		readOnly: func(s settings.State) (settings.Delta, error) { return settings.SetAccess(s, folder, grant.ReadAccess) },
-		noShell:  func(s settings.State) (settings.Delta, error) { return settings.SetCommands(s, grant.NoCommands) },
-		noGit:    func(s settings.State) (settings.Delta, error) { return settings.SetHistory(s, folder, false) },
+		removal: func(s settings.State) (settings.Delta, error) { return settings.Remove(s, folder) },
+		readOnly: func(s settings.State) (settings.Delta, error) {
+			return settings.SetAccess(s, folder, authority.ReadAccess)
+		},
+		noShell: func(s settings.State) (settings.Delta, error) { return settings.SetCommands(s, authority.NoCommands) },
+		noGit:   func(s settings.State) (settings.Delta, error) { return settings.SetHistory(s, folder, false) },
 		writable: func(s settings.State) (settings.Delta, error) {
-			return settings.SetAccess(s, folder, grant.WriteAccess)
+			return settings.SetAccess(s, folder, authority.WriteAccess)
 		},
 		shell: func(s settings.State) (settings.Delta, error) {
-			return settings.SetCommands(s, grant.WorkspaceCommands)
+			return settings.SetCommands(s, authority.WorkspaceCommands)
 		},
 	}
 	return func(ctx context.Context) (connector.Recorded, error) {
@@ -605,7 +607,7 @@ func (around) Facts() host.Facts                                  { return host.
 // end of the change, but for the one that a verification of a folder is.
 func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 	for kind, admitted := range map[string]bool{"computer.rename": false, "computer.verify-workspace": true} {
-		targetSlot, seen := slotcap.New(&sync.Mutex{}), map[string]bool{}
+		targetSlot, seen := slot.New(&sync.Mutex{}), map[string]bool{}
 		check := func(at string) {
 			release, ok := targetSlot.Check()
 			if ok {

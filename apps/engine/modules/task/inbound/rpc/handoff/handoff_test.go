@@ -22,18 +22,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
-	lifetimecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
-	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -50,7 +49,7 @@ func (selection) Follows() bool           { return true }
 type server struct {
 	mu    sync.Mutex
 	sent  int
-	turns map[string]clientport.Observation
+	turns map[string]client.Observation
 	// named has, per turn a send started, the message ID it opens with.
 	named   map[string]string
 	steered []string
@@ -63,7 +62,7 @@ type server struct {
 }
 
 func scripting() *server {
-	return &server{turns: map[string]clientport.Observation{}, named: map[string]string{}, until: map[string]time.Time{}}
+	return &server{turns: map[string]client.Observation{}, named: map[string]string{}, until: map[string]time.Time{}}
 }
 
 // end completes a running turn.
@@ -76,7 +75,7 @@ func (s *server) end(turnID, result string) {
 }
 
 type providerStub struct {
-	clientport.ProfileClient // Evidence, which no test here reads
+	client.ProfileClient // Evidence, which no test here reads
 	*server
 	dispatch func(context.Context, task.Intent) error
 	closed   atomic.Int32
@@ -87,7 +86,7 @@ func (c *providerStub) Close(context.Context) error { c.closed.Add(1); return ni
 func (c *providerStub) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
 }
-func (c *providerStub) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c *providerStub) DispatchObserved(ctx context.Context, d client.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if err := c.dispatch(ctx, d.Intent); err != nil {
 		return task.Receipt{}, err
 	}
@@ -98,7 +97,7 @@ func (c *providerStub) DispatchObserved(ctx context.Context, d clientport.Dispat
 	switch i.Action {
 	case task.Create, task.Continue:
 		at.ThreadID, at.TurnID = "thread-"+i.TaskID, "turn-"+i.OperationID
-		c.turns[at.TurnID] = clientport.Observation{Reference: at, Lifecycle: task.Running}
+		c.turns[at.TurnID] = client.Observation{Reference: at, Lifecycle: task.Running}
 		c.named[at.TurnID] = i.OperationID
 		if c.lost {
 			return task.Receipt{State: task.Uncertain}, record(task.Reference{ThreadID: at.ThreadID})
@@ -112,7 +111,7 @@ func (c *providerStub) DispatchObserved(ctx context.Context, d clientport.Dispat
 	}
 	return task.Receipt{State: task.Known, Reference: at, Lifecycle: task.Running, CancelRequested: i.Action == task.Cancel}, record(at)
 }
-func (c *providerStub) Observe(ctx context.Context, _ task.Binding, at task.Reference) (clientport.Observation, error) {
+func (c *providerStub) Observe(ctx context.Context, _ task.Binding, at task.Reference) (client.Observation, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.until["observe"], _ = ctx.Deadline()
@@ -197,7 +196,7 @@ func (a *approved) Head(context.Context, task.Root) (string, error) {
 	return head, nil
 }
 func (a *approved) Now() time.Time { return time.Now() }
-func (a *approved) Open(_ clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+func (a *approved) Open(_ client.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (client.ProfileClient, error) {
 	c := &providerStub{server: a.server, dispatch: dispatch}
 	a.clients = append(a.clients, c)
 	return c, nil
@@ -245,7 +244,7 @@ func (e *engine) project() string {
 // turns is what composition hands the lifetime.
 func turns(t *testing.T) *turn.Capability {
 	t.Helper()
-	made, err := turn.New(providerclient.NewProgress, deadlines())
+	made, err := turn.New(provider.NewProgress, deadlines())
 	if err != nil {
 		t.Error(err)
 	}
@@ -263,12 +262,12 @@ func running(t *testing.T) *engine {
 		Capabilities: task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true},
 	}}
 	var kept *taskrepo.Profile
-	e.shared = lifetimecap.New(nil, func() (capability.Profile, error) {
+	e.shared = lifetime.New(nil, func() (capability.Profile, error) {
 		e.opens++
 		kept = journal(t)
-		made, err := profilecap.New(profilecap.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
+		made, err := profile.New(profile.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 			Bound: func() bool { return true }, Journal: kept, Clients: e.publication, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Turns: turns(t),
-			NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
+			NewFlag: func() client.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
 		if err != nil {
 			return nil, err
 		}
@@ -302,9 +301,9 @@ func running(t *testing.T) *engine {
 			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span,
 				Access: may, Observation: looks, Projects: e.publication, Effects: changes}, err
 		}})
-	e.methods = methods(handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
+	e.methods = methods(handoff.New(handoff.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
 		Clock: e.publication, WithDeadline: context.WithDeadline,
-		Slot: capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}}))
+		Slot: capability.HandoffSlot{Project: func(context.Context, publication.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })
 	return e
 }

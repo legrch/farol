@@ -7,12 +7,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // connectorService is one attempt of a connector's edit.
 type connectorService struct {
-	selected state.Selection
+	selected mutation.Selection
 	engine   *engine
 }
 
@@ -20,7 +20,7 @@ type connectorService struct {
 // engine, including the last check before native publication and disclosure.
 type connectorMutationLease struct {
 	capability.Execution
-	selected state.Selection
+	selected mutation.Selection
 }
 
 func (l *connectorMutationLease) WithSnapshot(ctx context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
@@ -56,7 +56,7 @@ func (s *connectorService) Check(ctx context.Context, edit folder.Edit) error {
 	return err
 }
 
-func (s *connectorService) Execute(ctx context.Context, edit folder.Edit) (*state.ConnectorOutcome, error) {
+func (s *connectorService) Execute(ctx context.Context, edit folder.Edit) (*mutation.ConnectorOutcome, error) {
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
@@ -99,15 +99,15 @@ func (s *connectorService) Observer(current capability.CurrentMutationObservatio
 	return reader, nil
 }
 
-func connectorResponse(binding state.Binding, out *state.Outcome) *state.ConnectorOutcome {
-	return &state.ConnectorOutcome{Outcome: *out, RelativePath: binding.RelativePath, Origin: binding.Connector}
+func connectorResponse(binding mutation.Binding, out *mutation.Outcome) *mutation.ConnectorOutcome {
+	return &mutation.ConnectorOutcome{Outcome: *out, RelativePath: binding.RelativePath, Origin: binding.Connector}
 }
 
 // connectorObserver reads retained metadata under current read authority. It
 // has no executor, payload, Admit, Save or native mutation path. The response
 // retains the journal's ORIGINAL origin, even under a later connector lifetime.
 type connectorObserver struct {
-	owner    state.Owner
+	owner    mutation.Owner
 	records  ownerRecords
 	current  capability.CurrentMutationObservation
 	retained *engine
@@ -116,7 +116,7 @@ type connectorObserver struct {
 // newConnectorObserver is for a cold owner without a retained attempt. Root must
 // use the original attempt's Observer when that attempt exists: a disk reload
 // must never upgrade its lost acknowledgement or memory-only publication.
-func newConnectorObserver(owner state.Owner, records ownerRecords, current capability.CurrentMutationObservation) (*connectorObserver, error) {
+func newConnectorObserver(owner mutation.Owner, records ownerRecords, current capability.CurrentMutationObservation) (*connectorObserver, error) {
 	if !owner.Valid() || records == nil || current == nil {
 		return nil, invalid()
 	}
@@ -152,8 +152,8 @@ func (s *connectorObserver) authorized(ctx context.Context, workspaceID, relativ
 	return inspected
 }
 
-func (s *connectorObserver) Observe(ctx context.Context, workspaceID, relativePath string) (*state.ConnectorOutcome, error) {
-	if s == nil || s.records == nil || s.current == nil || !state.Identifier(workspaceID, 120) || !state.RelativePath(relativePath) {
+func (s *connectorObserver) Observe(ctx context.Context, workspaceID, relativePath string) (*mutation.ConnectorOutcome, error) {
+	if s == nil || s.records == nil || s.current == nil || !mutation.Identifier(workspaceID, 120) || !mutation.RelativePath(relativePath) {
 		return nil, invalid()
 	}
 	if err := s.authorized(ctx, workspaceID, relativePath, nil); err != nil {
@@ -169,7 +169,7 @@ func (s *connectorObserver) Observe(ctx context.Context, workspaceID, relativePa
 			return nil, storeUnavailable()
 		}
 	}
-	var response *state.ConnectorOutcome
+	var response *mutation.ConnectorOutcome
 	err = s.authorized(ctx, workspaceID, relativePath, func() error {
 		record, publication, err := s.retained.inspect(record)
 		if err != nil {
@@ -179,13 +179,13 @@ func (s *connectorObserver) Observe(ctx context.Context, workspaceID, relativePa
 			return authority.Fail("COMPUTER_MUTATION_OPERATION_NOT_FOUND", "operation-store")
 		}
 		b := record.Binding()
-		if _, err := state.Restore(b, record.Phase(), record.Receipt(), record.Failure()); err != nil {
+		if _, err := mutation.Restore(b, record.Phase(), record.Receipt(), record.Failure()); err != nil {
 			return storeUnavailable()
 		}
 		if b.Identity != s.owner.Identity() || b.WorkspaceID != workspaceID || b.RelativePath != relativePath {
 			return authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
 		}
-		response = connectorResponse(b, state.OutcomeOf(record, publication))
+		response = connectorResponse(b, mutation.OutcomeOf(record, publication))
 		return nil
 	})
 	if err != nil {

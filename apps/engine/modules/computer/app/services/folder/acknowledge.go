@@ -6,12 +6,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // AcknowledgeCommand says the owner saw the outcome.
 type AcknowledgeCommand struct {
-	Facts       rules.Facts
+	Facts       folder.Facts
 	OperationID string
 }
 
@@ -28,18 +28,18 @@ func (s *Service) Acknowledge(ctx context.Context, command AcknowledgeCommand) (
 	}
 	// A request that has ended clears nothing.
 	if ctx.Err() != nil {
-		return &AcknowledgeResult{connector.Declined(rules.CodeResultPending)}, nil
+		return &AcknowledgeResult{connector.Declined(folder.CodeResultPending)}, nil
 	}
 	if held.Backend == "" {
 		record, err := s.deps.Journal.Read(ctx, held)
 		// A request that ended during the read clears nothing either. A record
 		// that cannot be read is cleared as the desktop cleared it.
 		if ctx.Err() != nil {
-			return &AcknowledgeResult{connector.Declined(rules.CodeResultPending)}, nil
+			return &AcknowledgeResult{connector.Declined(folder.CodeResultPending)}, nil
 		}
-		if err == nil && record != nil && rules.Unsettled(record.Phase) {
+		if err == nil && record != nil && folder.Unsettled(record.Phase) {
 			if marked, _ := s.marked(ctx, held.WorkspaceID); !marked {
-				return &AcknowledgeResult{connector.Declined(rules.CodeResultPending)}, nil
+				return &AcknowledgeResult{connector.Declined(folder.CodeResultPending)}, nil
 			}
 		}
 		kept, cancel := s.kept(ctx)
@@ -50,13 +50,13 @@ func (s *Service) Acknowledge(ctx context.Context, command AcknowledgeCommand) (
 	receipt, offered := s.receipts[held.OperationID]
 	s.mu.unlock()
 	if !offered {
-		return &AcknowledgeResult{connector.Uncertain(rules.CodeMutationUnknown)}, nil
+		return &AcknowledgeResult{connector.Uncertain(folder.CodeMutationUnknown)}, nil
 	}
 	switch err := s.deps.Edits.Acknowledge(ctx, receipt); {
 	case errors.Is(err, capability.EditUnsent):
-		return &AcknowledgeResult{connector.Declined(rules.CodeResultPending)}, nil
+		return &AcknowledgeResult{connector.Declined(folder.CodeResultPending)}, nil
 	case err != nil:
-		return &AcknowledgeResult{connector.Uncertain(rules.CodeMutationUnknown)}, nil
+		return &AcknowledgeResult{connector.Uncertain(folder.CodeMutationUnknown)}, nil
 	}
 	s.mu.lock()
 	delete(s.receipts, held.OperationID)

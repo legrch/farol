@@ -5,14 +5,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // A host change that was not saved hides in memory what the file still proves.
 // The proven Codex is judged as the file has it.
 func TestAProvenCodexStaysWhereAFailedSaveHidIt(t *testing.T) {
 	const now = "2026-10-04T10:00:00.000Z"
-	saved, err := rules.RecordHost(provenCodex(t), now)(verified(t))
+	saved, err := settings.RecordHost(provenCodex(t), now)(verified(t))
 	if err != nil {
 		t.Fatal(err)
 	}

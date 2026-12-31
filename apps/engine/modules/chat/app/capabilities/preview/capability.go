@@ -4,21 +4,21 @@ package preview
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 // Capability holds the read-only preview of one running core.
 type Capability struct {
 	// gate guards the fields below. It is never held over a port, so that a Send
 	// that waits for the page holds nobody up.
-	gate domainowner.Gate
+	gate owner.Gate
 	held *capability.Preview
 	// busy: a command that asks a port is under way.
 	busy bool
 }
 
 // New holds no preview. The gate is dedicated to it.
-func New(gate domainowner.Gate) *Capability {
+func New(gate owner.Gate) *Capability {
 	return &Capability{gate: gate}
 }
 

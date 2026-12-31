@@ -4,14 +4,14 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 var _ capability.IntentRoot = (*Capability)(nil)
 
 // WithCurrent holds fence then state over one inspection. The inspector
 // takes neither gate and performs no IO.
-func (s *Capability) WithCurrent(_ context.Context, inspect func(rules.Current) error) error {
+func (s *Capability) WithCurrent(_ context.Context, inspect func(publication.Current) error) error {
 	if s == nil {
 		return errDependencies
 	}
@@ -22,6 +22,6 @@ func (s *Capability) WithCurrent(_ context.Context, inspect func(rules.Current) 
 	defer s.fence.Unlock()
 	s.state.Lock()
 	defer s.state.Unlock()
-	return inspect(rules.Current{Revision: s.activation.Revision, Active: s.activation.Active, Exhausted: s.activation.Exhausted,
+	return inspect(publication.Current{Revision: s.activation.Revision, Active: s.activation.Active, Exhausted: s.activation.Exhausted,
 		Withdrawing: s.activation.Withdrawing, Unknown: s.unknown, Known: s.known.Clone()})
 }

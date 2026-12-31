@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -34,7 +34,7 @@ func TestComputerRenewalRetainedMutationFirstAfterExpiry(t *testing.T) {
 			case "already-unknown":
 				s.root.rootState().Cross()
 			case "renewal-lost-ack":
-				store.commitFailure = &accessrepo.CommitFailure{Unknown: true}
+				store.commitFailure = &access.CommitFailure{Unknown: true}
 			}
 			read := wire.ComputerConnectorMutationRead{Execution: in.Execution, CallId: "first-after-expiry", OperationId: "original-write", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
 			out := connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read)

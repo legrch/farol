@@ -6,17 +6,17 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 func TestAnOutcomeIsAcknowledgedOverItsReceipt(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "pending")
 	ask := AcknowledgeCommand{OperationID: pendedA}
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, connector.RecordUnknown, rules.CodeMutationUnknown)
+	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, connector.RecordUnknown, folder.CodeMutationUnknown)
 	w.offered = &capability.FolderOffer{OperationID: pendedA}
-	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA})).Outcome, connector.RecordUnknown, rules.CodeInProgress)
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, connector.RecordUnknown, rules.CodeMutationUnknown)
+	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA})).Outcome, connector.RecordUnknown, folder.CodeInProgress)
+	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, connector.RecordUnknown, folder.CodeMutationUnknown)
 	if w.called("ack") != 0 {
 		t.Fatal(w.calls)
 	}
@@ -35,7 +35,7 @@ func TestTheHistoricalRecordIsCleared(t *testing.T) {
 	ctx := context.Background()
 	_, s := opened(t, "legacy")
 	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, connector.RecordDone, "")
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, connector.RecordRefused, rules.CodeNotPending)
+	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, connector.RecordRefused, folder.CodeNotPending)
 }
 
 // The request can end while the record is read for an acknowledgement.
@@ -43,7 +43,7 @@ func TestARequestThatEndsDuringTheReadClearsNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	w, s := opened(t, "legacy")
 	w.reading = cancel
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, connector.RecordRefused, rules.CodeResultPending)
+	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, connector.RecordRefused, folder.CodeResultPending)
 	if w.called("journal") != 1 || w.called("clear") != 0 {
 		t.Fatal(w.calls)
 	}

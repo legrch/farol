@@ -3,7 +3,7 @@ package task
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -15,7 +15,7 @@ var submitting = invocation.Call[wire.ChatTaskSubmit, *chatv1.TaskSubmitted]{
 
 // Submit is the call a Send of attachments waits for.
 func (s *Server) Submit(ctx context.Context, in *chatv1.TaskSubmit) (*chatv1.TaskSubmitted, error) {
-	answer, err := s.tasks.Submit(ctx, service.SubmitCommand{ID: in.GetOperationId(), Facts: facts(in.GetFacts()), Saved: in.GetSaved()})
+	answer, err := s.tasks.Submit(ctx, task.SubmitCommand{ID: in.GetOperationId(), Facts: facts(in.GetFacts()), Saved: in.GetSaved()})
 	if err != nil {
 		return nil, err
 	}

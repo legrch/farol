@@ -11,7 +11,7 @@ import (
 	"slices"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 func fixture(t *testing.T) *Repo {
@@ -32,7 +32,7 @@ func fixture(t *testing.T) *Repo {
 
 func TestNewTakesAnAbsoluteRoot(t *testing.T) {
 	for _, root := range []string{"", "relative", "/a\x00b"} {
-		if _, err := New(root); !errors.Is(err, domain.ErrRoot) {
+		if _, err := New(root); !errors.Is(err, lifecycle.ErrRoot) {
 			t.Errorf("%q: %v", root, err)
 		}
 	}
@@ -46,7 +46,7 @@ func TestEnsureRefusesARootOthersReachOrReachedThroughALink(t *testing.T) {
 	if err := os.Chmod(repo.root, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Ensure(); !errors.Is(err, domain.ErrUnsafe) {
+	if err := repo.Ensure(); !errors.Is(err, lifecycle.ErrUnsafe) {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(repo.root, 0o700); err != nil {
@@ -60,7 +60,7 @@ func TestEnsureRefusesARootOthersReachOrReachedThroughALink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := through.Ensure(); !errors.Is(err, domain.ErrUnsafe) {
+	if err := through.Ensure(); !errors.Is(err, lifecycle.ErrUnsafe) {
 		t.Fatal(err)
 	}
 }

@@ -18,13 +18,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
@@ -38,9 +38,9 @@ type taskHandoffFixture struct {
 
 // handoffBuild stands for the turns of composition, so that a test can wrap the
 // client of each.
-type handoffBuild func(repo.SelectedJournal, clientport.ProfileClient, peerport.Authority, bool) (capability.HandoffTurn, error)
+type handoffBuild func(repo.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error)
 
-func (b handoffBuild) Build(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+func (b handoffBuild) Build(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
 	return b(route, over, authority, effects)
 }
 
@@ -297,7 +297,7 @@ type taskHandoffBoundary struct{}
 // of them is called under the profile lock.
 type taskHandoffOrder struct {
 	repo.AdmissionJournal
-	peerport.Authority
+	peer.Authority
 	t      *testing.T
 	f      *taskHandoffFixture
 	calls  []string
@@ -528,7 +528,7 @@ func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 // taskHandoffProvider replaces the qualification or the dispatch of the concrete
 // client the handoff composes its turn over.
 type taskHandoffProvider struct {
-	clientport.ProfileClient
+	client.ProfileClient
 	// support runs first and names the context the concrete client qualifies in.
 	support func(context.Context) (context.Context, error)
 	// qualify is told of each entry of Supports, and returns what is told of its
@@ -551,7 +551,7 @@ func (p taskHandoffProvider) Supports(ctx context.Context, b task.Binding) (capa
 	return p.ProfileClient.Supports(ctx, b)
 }
 
-func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if p.dispatch != nil {
 		return p.dispatch(ctx, progress)
 	}
@@ -560,7 +560,7 @@ func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d clientport.
 
 func (f *taskHandoffFixture) provider(wrapped taskHandoffProvider) {
 	build := f.profile.build
-	f.profile.build = func(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+	f.profile.build = func(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
 		wrapped.ProfileClient = over
 		return build(route, wrapped, authority, effects)
 	}
@@ -719,7 +719,7 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 			settlement := time.Now().Add(20 * time.Second).Truncate(time.Millisecond)
 			expiry := &taskHandoffExpiry{end: settlement.Add(-2 * time.Second), over: make(chan struct{})}
 			budgets := budget.New(expiry.now, expiry.within)
-			limited, err := turn.New(providerclient.NewProgress, budgets)
+			limited, err := turn.New(provider.NewProgress, budgets)
 			if err != nil {
 				t.Fatal(err)
 			}

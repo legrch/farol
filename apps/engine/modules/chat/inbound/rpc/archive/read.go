@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -12,15 +12,15 @@ import (
 
 var reading = invocation.Call[wire.ChatArchiveReadRequest, *chatv1.ArchiveReply]{
 	Response: "ChatArchiveReply",
-	Ended:    func(*wire.ChatArchiveReadRequest) error { return app.Unavailable },
+	Ended:    func(*wire.ChatArchiveReadRequest) error { return archive.Unavailable },
 }
 
 func (s *Server) Read(ctx context.Context, in *chatv1.ArchiveReadRequest) (*chatv1.ArchiveReply, error) {
 	digest, ok := decodeDigest(in.GetDigest())
 	if !ok {
-		return nil, app.Invalid
+		return nil, archive.Invalid
 	}
-	reply, err := s.archive.Read(ctx, app.ReadQuery{Key: in.GetKey(), Digest: digest})
+	reply, err := s.archive.Read(ctx, archive.ReadQuery{Key: in.GetKey(), Digest: digest})
 	if err != nil {
 		return nil, err
 	}

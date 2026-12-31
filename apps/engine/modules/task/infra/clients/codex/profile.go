@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -50,7 +50,7 @@ func (s ProfileSelection) Interrupts() bool {
 }
 
 // SelectedProfile returns the concrete selection behind a retained one.
-func SelectedProfile(selection clientport.ProfileSelection) ProfileSelection {
+func SelectedProfile(selection client.ProfileSelection) ProfileSelection {
 	original, _ := selection.(ProfileSelection)
 	return original
 }
@@ -85,7 +85,7 @@ func NewNative() *Native {
 
 // Open hands out the original client itself as the handle, and no handle at all
 // rather than a typed nil one.
-func (c *ProfileClients) Open(selection clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+func (c *ProfileClients) Open(selection client.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (client.ProfileClient, error) {
 	cl, err := c.New(SelectedProfile(selection), grant, dispatch)
 	if cl == nil {
 		return nil, err
@@ -107,6 +107,6 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (peer.Authority, error
 
 // ProfileCurrent pairs the sealed selection of an authority with the
 // construction of that authority, so the two cannot name different grants.
-func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (peer.Authority, error)) {
+func ProfileCurrent(o SelectionAuthorityOptions) (client.ProfileSelection, func() (peer.Authority, error)) {
 	return o.Selected.Profile(), ProfileAuthority(o)
 }

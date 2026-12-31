@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Authorize holds a full command's control to current, independent of the
@@ -17,5 +17,5 @@ func (c *Capability) Authorize(ctx context.Context, current capability.ProcessRe
 		return fail("PROCESS_UNAVAILABLE", false)
 	}
 	guard := observationGuard{current: current, binding: binding, deadline: deadline, connector: scope, clock: c.d.Clock()}
-	return guard.withAuthority(ctx, processdomain.Seal{Full: true, Write: true}, inspect)
+	return guard.withAuthority(ctx, process.Seal{Full: true, Write: true}, inspect)
 }

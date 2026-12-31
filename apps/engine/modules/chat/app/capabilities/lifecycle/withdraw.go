@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -15,13 +15,13 @@ import (
 // writes cannot authorize a cancellation or acknowledgement retry.
 func (h *handle) Withdraw(ctx context.Context) error {
 	if h == nil || h.owner == nil || ctx == nil {
-		return domainlifecycle.Invalid
+		return lifecycle.Invalid
 	}
 	s := h.owner
 	s.deps.Gate.Lock()
 	if s.handles[h.fixed.OperationID] != h {
 		s.deps.Gate.Unlock()
-		return domainlifecycle.Mismatch
+		return lifecycle.Mismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		s.deps.Gate.Unlock()
@@ -38,7 +38,7 @@ func (h *handle) Withdraw(ctx context.Context) error {
 		if known {
 			return nil
 		}
-		return domainlifecycle.Unsettled
+		return lifecycle.Unsettled
 	}
 	if h.closed || !before.Bare() {
 		s.deps.Gate.Unlock()
@@ -70,7 +70,7 @@ func (s *Capability) stageReadWithdrawalACK(m *mutation) error {
 	after, err := candidate.Acknowledge(m.handle.fixed.Identity(), m.entry.After.Result.ID)
 	if err != nil {
 		s.unknown = true
-		return domainlifecycle.Unsettled
+		return lifecycle.Unsettled
 	}
 	m.candidate = candidate
 	m.entry = repo.JournalEntry{Binding: m.handle.fixed, Kind: journal.Acknowledge, Before: m.entry.After, After: after, Closed: true}

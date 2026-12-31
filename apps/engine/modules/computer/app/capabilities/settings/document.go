@@ -3,7 +3,7 @@ package settings
 import (
 	"time"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // stamp is a moment as the saved settings spell it.

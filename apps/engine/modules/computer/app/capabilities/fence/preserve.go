@@ -3,7 +3,7 @@ package fence
 import (
 	"context"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 // Preserve preserves the markers of interrupted commands as history, for a fresh
@@ -16,20 +16,20 @@ import (
 func (s *Capability) Preserve(ctx context.Context) (bool, error) {
 	_, present, err := s.files.Entries()
 	if err != nil {
-		return false, domain.Refused(err)
+		return false, fence.Refused(err)
 	}
 	held, err := s.files.Held()
 	if err != nil {
-		return false, domain.Refused(err)
+		return false, fence.Refused(err)
 	}
 	if !present && !held {
 		return false, nil
 	}
-	lock, err := s.exclusive(ctx, domain.ErrBusy)
+	lock, err := s.exclusive(ctx, fence.ErrBusy)
 	if err != nil {
 		return false, err
 	}
-	interrupted, err := false, domain.Refused(s.files.Reclaim())
+	interrupted, err := false, fence.Refused(s.files.Reclaim())
 	if err == nil && present {
 		interrupted, err = s.archive()
 	}
@@ -43,7 +43,7 @@ func (s *Capability) Preserve(ctx context.Context) (bool, error) {
 func (s *Capability) archive() (bool, error) {
 	names, _, err := s.files.Entries()
 	if err != nil {
-		return false, domain.Refused(err)
+		return false, fence.Refused(err)
 	}
 	found, moved := false, false
 	for _, name := range names {
@@ -58,7 +58,7 @@ func (s *Capability) archive() (bool, error) {
 }
 
 func (s *Capability) preserve(name string) (interrupted, moved bool, err error) {
-	move, interrupted, err := domain.Archive(name)
+	move, interrupted, err := fence.Archive(name)
 	if err != nil || !interrupted {
 		return false, false, err
 	}
@@ -68,18 +68,18 @@ func (s *Capability) preserve(name string) (interrupted, moved bool, err error) 
 	if !move {
 		return true, false, nil
 	}
-	taken, err := s.files.Exists(domain.History(name))
+	taken, err := s.files.Exists(fence.History(name))
 	if err != nil {
 		return false, false, err
 	}
 	if taken {
-		return false, false, domain.ErrShell
+		return false, false, fence.ErrShell
 	}
-	if err := s.files.Rename(name, domain.History(name)); err != nil {
+	if err := s.files.Rename(name, fence.History(name)); err != nil {
 		return false, false, err
 	}
 	if err := s.files.Sync(); err != nil {
-		return false, true, domain.Doubtful(err)
+		return false, true, fence.Doubtful(err)
 	}
 	return true, true, nil
 }

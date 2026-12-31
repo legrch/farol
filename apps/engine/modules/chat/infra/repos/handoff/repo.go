@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -171,7 +171,7 @@ func (r *Repository) Close() error {
 
 // Guard is dedicated policy serialization; it is distinct from the repository
 // IO mutex and from the actual retiring lifecycle owner's gate.
-func (r *Repository) Guard() domainowner.Gate {
+func (r *Repository) Guard() owner.Gate {
 	if r == nil || r.owner == nil {
 		return nil
 	}

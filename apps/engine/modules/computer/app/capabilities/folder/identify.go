@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // Identify is the automatic resume's measurement of a saved root: bounded, and
@@ -12,7 +12,7 @@ import (
 // failure. Unlike a command it ends with its caller, so that a Quit does not wait
 // for it: the measurement decides nothing by itself.
 func (s *Capability) Identify(ctx context.Context, root string) (identity authority.RootIdentity, notRead bool, err error) {
-	waiting, stop := s.deps.WithTimeout(ctx, rules.ReadLimit)
+	waiting, stop := s.deps.WithTimeout(ctx, folder.ReadLimit)
 	defer stop()
 	found, err := s.identity(ctx, waiting, root)
 	switch {

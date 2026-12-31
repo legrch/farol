@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
 
 type eventRoute struct {
@@ -50,7 +50,7 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 		}
 		turnID, _ = str(turn, "id")
 	}
-	if !domain.Identifier(turnID) {
+	if !codex.Identifier(turnID) {
 		return protocolError()
 	}
 	if route.dispatch.Intent.Action == task.Continue && turnID == route.dispatch.Intent.Expected.TurnID {
@@ -99,14 +99,14 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 		return protocolError()
 	}
 	route.sequence++
-	selected := providerevents.CodexEventSelection{Binding: c.selection.Binding, RunID: route.dispatch.Intent.TaskID, DispatchID: route.dispatch.Intent.OperationID, StreamID: route.stream, Generation: route.generation, Reference: task.Reference{ThreadID: route.ref.ThreadID, TurnID: turnID}}
+	selected := provider.CodexEventSelection{Binding: c.selection.Binding, RunID: route.dispatch.Intent.TaskID, DispatchID: route.dispatch.Intent.OperationID, StreamID: route.stream, Generation: route.generation, Reference: task.Reference{ThreadID: route.ref.ThreadID, TurnID: turnID}}
 	granted := func(_ context.Context, b task.Binding) error {
 		if err := c.recheck(checks, b); err != nil {
 			return err
 		}
 		return checks.Err() // An answer after the budget is no grant.
 	}
-	mapper, err := providerevents.NewCodexEvents(selected, granted, func(ctx context.Context, e task.ExecutionEvent) error {
+	mapper, err := provider.NewCodexEvents(selected, granted, func(ctx context.Context, e task.ExecutionEvent) error {
 		if !route.ref.Complete(task.Codex) {
 			if len(route.queued) >= task.EventCapacity {
 				return task.ErrUnavailable
@@ -146,7 +146,7 @@ func (c *Client) steerNotification(m map[string]json.RawMessage) error {
 	threadID, _ := str(params, "threadId")
 	turn, ok := object(params, "turn")
 	id, haveID := str(turn, "id")
-	if !ok || !haveID || !domain.Identifier(id) {
+	if !ok || !haveID || !codex.Identifier(id) {
 		if witness != nil && threadID == witness.ref.ThreadID {
 			return protocolError()
 		}

@@ -3,7 +3,7 @@ package settings_test
 import (
 	"context"
 
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -21,10 +21,10 @@ func (d *desktop) routed(input []byte, revision *uint64, now string) run {
 	if err != nil {
 		return nil
 	}
-	return func(ctx context.Context) (settingscap.Outcome, error) {
+	return func(ctx context.Context) (settings.Outcome, error) {
 		result := d.service.Route(ctx, route, revision, now)
 		if err != nil {
-			return settingscap.Outcome{}, err
+			return settings.Outcome{}, err
 		}
 		return result, nil
 	}

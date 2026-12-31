@@ -29,26 +29,26 @@ import (
 	"testing"
 	"time"
 
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	routect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
-	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
-	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	routeapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
+	policypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/source"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	policyapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
-	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
+	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/route"
 )
 
 var (
-	taskModels = modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	models     = documentpeer.Models{Policy: modelct.New(taskModels)}
+	taskModels = policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
+	models     = policypeer.Models{Policy: policyapi.New(taskModels)}
 )
 
 // approving is one owner with a folder, a project beside it in the same
@@ -59,7 +59,7 @@ type approving struct {
 	root, folder, project string
 	executable, home      string
 	folderID, projectID   string
-	contract              *routect.Contract
+	contract              *routeapi.Contract
 	routes                *route.Service
 	mu                    sync.Mutex
 	methods               []string
@@ -79,9 +79,9 @@ func approves(t *testing.T) *approving {
 	a.install()
 	a.listen()
 	a.configure()
-	a.contract = routect.New(a.saved, a.changes)
-	a.routes = route.New(route.Dependencies{Settings: reading{routepeer.Settings{Contract: a.contract}, a}, Decoder: decoder.JSONDecoder{}, Models: modelapp.Models{Policy: taskModels},
-		Folders: codex.Folders{}, Probe: probe.New(filepath.Join(root, "scratch")), Connections: codex.NewConnections(filepath.Join(root, "scratch")),
+	a.contract = routeapi.New(a.saved, a.changes)
+	a.routes = route.New(route.Dependencies{Settings: reading{routepeer.Settings{Contract: a.contract}, a}, Decoder: settingsclient.JSONDecoder{}, Models: policy.Models{Policy: taskModels},
+		Folders: codexclient.Folders{}, Probe: probe.New(filepath.Join(root, "scratch")), Connections: codexclient.NewConnections(filepath.Join(root, "scratch")),
 		Home: a.home, Now: time.Now, WithTimeout: context.WithTimeout})
 	return a
 }
@@ -136,7 +136,7 @@ esac
 // and is seen in the methods.
 func (a *approving) listen() {
 	a.t.Helper()
-	path := domain.ControlSocket(a.home)
+	path := codex.ControlSocket(a.home)
 	must(a.t, os.MkdirAll(filepath.Dir(path), 0o700))
 	listener, err := net.Listen("unix", path)
 	must(a.t, err)
@@ -239,7 +239,7 @@ func (a *approving) configure() {
 	raw, err := os.ReadFile(a.executable)
 	must(a.t, err)
 	sum := sha256.Sum256(raw)
-	proved, err := probe.New(filepath.Join(a.root, "scratch")).Probe(ctx, domain.Selected{Path: a.executable, SHA256: hex.EncodeToString(sum[:])})
+	proved, err := probe.New(filepath.Join(a.root, "scratch")).Probe(ctx, codex.Selected{Path: a.executable, SHA256: hex.EncodeToString(sum[:])})
 	must(a.t, err)
 	of := func(status map[string]any) map[string]any {
 		status["executablePath"], status["executableSha256"], status["baseSchemaSha256"], status["status"] = proved.Path, proved.SHA256, proved.SchemaSHA256, "supported"
@@ -247,7 +247,7 @@ func (a *approving) configure() {
 	}
 	evidence := object(a.t, map[string]any{
 		"handoff":  of(map[string]any{"contract": map[string]any{"version": proved.Version, "protocol": proved.Protocol, "schemaSha256": proved.Handoff.SchemaSHA256, "projectBoundCreateStatus": true}}),
-		"followup": of(map[string]any{"contract": map[string]any{"kind": domain.FollowupKind, "protocol": proved.Protocol, "baseSchemaSha256": proved.Handoff.SchemaSHA256, "schemaSha256": proved.Followup.SchemaSHA256}})})
+		"followup": of(map[string]any{"contract": map[string]any{"kind": codex.FollowupKind, "protocol": proved.Protocol, "baseSchemaSha256": proved.Handoff.SchemaSHA256, "schemaSha256": proved.Followup.SchemaSHA256}})})
 	var stat syscall.Stat_t
 	must(a.t, syscall.Lstat(a.folder, &stat))
 	a.edit(func(d *document.Object) (*document.Object, error) {
@@ -269,14 +269,14 @@ func (a *approving) configure() {
 func (a *approving) edit(change settings.Change) {
 	a.t.Helper()
 	made := a.saved.Change(context.Background(), request.Change{Edit: change})
-	if made.Status != owner.Done {
+	if made.Status != settingscap.Done {
 		a.t.Fatal("the settings were not changed: ", made)
 	}
 }
 
 func (a *approving) approve() *route.ApproveResult {
 	a.t.Helper()
-	got, err := a.routes.Approve(context.Background(), route.ApproveCommand{Choice: domain.Choice{WorkspaceID: a.folderID, ProjectID: a.projectID, ThreadID: id("04"), Sandbox: domain.ReadOnly}})
+	got, err := a.routes.Approve(context.Background(), route.ApproveCommand{Choice: codex.Choice{WorkspaceID: a.folderID, ProjectID: a.projectID, ThreadID: id("04"), Sandbox: codex.ReadOnly}})
 	must(a.t, err)
 	return got
 }
@@ -286,7 +286,7 @@ func (a *approving) source() *source.ResolveResult {
 	a.t.Helper()
 	facts, err := a.contract.Facts(context.Background())
 	must(a.t, err)
-	got, err := source.New(decoder.JSONDecoder{}, modelapp.Models{Policy: taskModels}).Resolve(context.Background(), source.ResolveQuery{Settings: facts.Settings, NowMillis: time.Now().UnixMilli()})
+	got, err := source.New(settingsclient.JSONDecoder{}, policy.Models{Policy: taskModels}).Resolve(context.Background(), source.ResolveQuery{Settings: facts.Settings, NowMillis: time.Now().UnixMilli()})
 	must(a.t, err)
 	return got
 }
@@ -307,7 +307,7 @@ func TestAnApprovedRouteIsATaskSourceUntilItIsRevoked(t *testing.T) {
 	}
 	saved := a.records.Current(context.Background()).At("nativeHosts.taskRoute")
 	if saved.Text("projectRoot") != a.project || saved.Text("projectId") != a.projectID || saved.Text("observeThreadId") != id("04") || saved.Text("gitCommonDirectory") != a.project+"/.git" ||
-		saved.Text("socketPath") != domain.ControlSocket(a.home) || saved.Text("expectedCodexHome") != a.home || saved.Text("execution.sandbox") != "read-only" || saved.Text("execution.approvalPolicy") != "on-request" {
+		saved.Text("socketPath") != codex.ControlSocket(a.home) || saved.Text("expectedCodexHome") != a.home || saved.Text("execution.sandbox") != "read-only" || saved.Text("execution.approvalPolicy") != "on-request" {
 		t.Error(string(document.Compact(saved)))
 	}
 	for range 2 {
@@ -341,7 +341,7 @@ func TestExcludedFolderRefusesTheRouteBeforeAnyProviderCall(t *testing.T) {
 	started := filepath.Join(a.root, "started")
 	before, err := os.ReadFile(started)
 	must(t, err)
-	want := route.Outcome{Status: route.Refused, Code: domain.RouteRefused, Detail: `This agent cannot keep the excluded folder "customers" private.`}
+	want := route.Outcome{Status: route.Refused, Code: codex.RouteRefused, Detail: `This agent cannot keep the excluded folder "customers" private.`}
 	if got := a.approve(); got.Outcome != want {
 		t.Fatal(got)
 	}
@@ -368,19 +368,19 @@ func TestWhatChangedWhileCodexWasAskedIsNeverApproved(t *testing.T) {
 			a.edit(func(d *document.Object) (*document.Object, error) {
 				return d.With("revision", d.Count("revision")+1).With("computer.name", "Another name"), nil
 			})
-		}, route.Outcome{Status: route.Refused, Code: domain.InputInvalid}},
-		"the folders": {moved("computer.generation"), route.Outcome{Status: route.Refused, Code: domain.InputInvalid}},
-		"the host":    {moved("nativeHosts.generation"), route.Outcome{Status: route.Refused, Code: domain.InputInvalid}},
+		}, route.Outcome{Status: route.Refused, Code: codex.InputInvalid}},
+		"the folders": {moved("computer.generation"), route.Outcome{Status: route.Refused, Code: codex.InputInvalid}},
+		"the host":    {moved("nativeHosts.generation"), route.Outcome{Status: route.Refused, Code: codex.InputInvalid}},
 		"the executable": {func(a *approving) { a.write(a.executable, "#!/bin/sh\nexit 1\n", 0o700) },
-			route.Outcome{Status: route.Refused, Code: domain.RouteUnavailable}},
+			route.Outcome{Status: route.Refused, Code: codex.RouteUnavailable}},
 		"a replacement folder with the same Git history": {func(a *approving) {
 			must(a.t, os.Rename(a.folder, a.folder+".old"))
 			a.repository()
-		}, route.Outcome{Status: route.Refused, Code: domain.RouteRefused, Detail: domain.WorkspaceIdentity}},
+		}, route.Outcome{Status: route.Refused, Code: codex.RouteRefused, Detail: codex.WorkspaceIdentity}},
 		"the approved folder": {func(a *approving) {
 			must(a.t, os.Rename(a.folder, a.folder+".old"))
 			must(a.t, os.Symlink(a.folder+".old", a.folder))
-		}, route.Outcome{Status: route.Refused, Code: domain.RouteRefused, Detail: domain.WorkspaceIdentity}},
+		}, route.Outcome{Status: route.Refused, Code: codex.RouteRefused, Detail: codex.WorkspaceIdentity}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := approves(t)

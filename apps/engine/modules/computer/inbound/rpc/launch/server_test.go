@@ -16,10 +16,10 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
-	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -43,7 +43,7 @@ func methodsOf(t *testing.T, lifetime Lifetime, raised Fence) map[string]envelop
 
 // product is the owners of one launch root as the core composes them.
 type product struct {
-	lifetime *lifetimes.Capability
+	lifetime *lifecycle.Capability
 	fence    *fence.Capability
 }
 
@@ -56,16 +56,16 @@ func compose(t *testing.T) *product {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := files.New(root)
+	store, err := fencerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := markers.New(root)
+	repo, err := lifecyclerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	raised := fence.New(store, time.Now)
-	lifetime, err := lifetimes.New(repo, raised)
+	lifetime, err := lifecycle.New(repo, raised)
 	if err != nil {
 		t.Fatal(err)
 	}

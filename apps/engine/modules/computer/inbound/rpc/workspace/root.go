@@ -3,7 +3,7 @@ package workspace
 import (
 	"slices"
 
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -13,7 +13,7 @@ import (
 func Composable(backend wire.Context, ownerID, computerID string, present ...bool) error {
 	identified := profile.ValidID(ownerID) && profile.ValidID(computerID) && profile.ValidID(backend.ProfileId) && profile.ValidID(backend.BackendGeneration)
 	if slices.Contains(present, false) || !identified {
-		return workspacedomain.Unavailable()
+		return workspace.Unavailable()
 	}
 	return nil
 }

@@ -9,8 +9,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -74,10 +74,10 @@ func TestShapes(t *testing.T) {
 var sessionBinding = wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
 
 // codecOpened is a report the wire schema accepts.
-func codecOpened() domain.Opened {
-	return domain.Opened{
-		Endpoint: domain.Endpoint{Binding: mapping.BindingFromWire(sessionBinding), SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)},
-		Execution: connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant",
+func codecOpened() connector.Opened {
+	return connector.Opened{
+		Endpoint: connector.Endpoint{Binding: mapping.BindingFromWire(sessionBinding), SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)},
+		Execution: computerwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant",
 			TurnID: "turn", Generation: "3"},
 		AdmissionOperationID: "admission", Commands: "workspace",
 	}
@@ -110,7 +110,7 @@ func TestCodecValidatesTheHostEdgeShapes(t *testing.T) {
 			t.Fatalf("a connection with commands %q was refused", level)
 		}
 	}
-	if codec.ValidOpened(domain.Opened{}) || codec.ValidEndpoint(domain.Endpoint{}) {
+	if codec.ValidOpened(connector.Opened{}) || codec.ValidEndpoint(connector.Endpoint{}) {
 		t.Fatal("an empty shape passed the schema")
 	}
 }

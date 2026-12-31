@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -56,7 +56,7 @@ func (h *handle) transition(ctx context.Context, next step) (*turn.Snapshot, err
 		after, err := next.apply(q, h.fixed.Identity())
 		// Only the handle's own turn is journaled; the candidate is dropped.
 		if err == nil && after.Identity != h.fixed.Identity() {
-			err = domainlifecycle.Mismatch
+			err = lifecycle.Mismatch
 		}
 		return repo.JournalEntry{Binding: h.fixed, Kind: next.kind, Before: before, After: after, Quiescence: next.quiescence, Closed: h.closed}, err
 	})

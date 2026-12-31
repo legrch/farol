@@ -7,7 +7,7 @@ import (
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
 type code string
@@ -34,7 +34,7 @@ const (
 // canonical taskPolicyIdentity bytes are digested only after selection
 // validation. Inputs must not be concurrently mutated during the
 // call. The returned value retains no input maps, slices or pointers.
-func resolve(policy domainselection.TaskPolicy, requested domainselection.ModelRequest, profiles []domainselection.BrowserProfile, accountID string) (*domainselection.Capture, error) {
+func resolve(policy selection.TaskPolicy, requested selection.ModelRequest, profiles []selection.BrowserProfile, accountID string) (*selection.Capture, error) {
 	if !validPolicy(policy) {
 		return nil, configInvalid
 	}
@@ -68,7 +68,7 @@ func resolve(policy domainselection.TaskPolicy, requested domainselection.ModelR
 	if !exists {
 		return nil, modelMissing
 	}
-	var selected *domainselection.BrowserProfile
+	var selected *selection.BrowserProfile
 	for n := range profiles {
 		p := &profiles[n]
 		if p.Executor == executor && p.RuntimeModel == model.Model {
@@ -102,23 +102,23 @@ func resolve(policy domainselection.TaskPolicy, requested domainselection.ModelR
 	if effort == "" {
 		return nil, effortUnsupported
 	}
-	chosen := domainselection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Clone(accountID), ModelID: strings.Clone(p.ModelID), Effort: strings.Clone(effort), Mode: strings.Clone(p.Mode)}
+	chosen := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: strings.Clone(accountID), ModelID: strings.Clone(p.ModelID), Effort: strings.Clone(effort), Mode: strings.Clone(p.Mode)}
 	if !chosen.Valid() || !p.Required.Valid(chosen) {
 		return nil, profileInvalid
 	}
-	identity, err := domainselection.CanonicalTaskPolicy(policy)
+	identity, err := selection.CanonicalTaskPolicy(policy)
 	if err != nil {
 		return nil, configInvalid
 	}
-	resolution := domainselection.ModelResolution{RequestedAlias: strings.Clone(alias), RequestedExecutor: strings.Clone(executor), RequestedEffort: strings.Clone(fallback(requested.Effort, "")), RequestedMode: strings.Clone(fallback(requested.RequestedMode, "")), Resolved: chosen, TranslationID: strings.Clone(p.ID)}
+	resolution := selection.ModelResolution{RequestedAlias: strings.Clone(alias), RequestedExecutor: strings.Clone(executor), RequestedEffort: strings.Clone(fallback(requested.Effort, "")), RequestedMode: strings.Clone(fallback(requested.RequestedMode, "")), Resolved: chosen, TranslationID: strings.Clone(p.ID)}
 	resolution.ConfigSHA256 = hexdigest.Of(identity)
 	if !resolution.Valid(chosen) {
 		return nil, digestUnavailable
 	}
-	return &domainselection.Capture{Selection: chosen, Resolution: resolution, Required: p.Required}, nil
+	return &selection.Capture{Selection: chosen, Resolution: resolution, Required: p.Required}, nil
 }
 
-func validPolicy(p domainselection.TaskPolicy) bool {
+func validPolicy(p selection.TaskPolicy) bool {
 	if !taskName(p.DefaultHarness) || len(p.Harnesses) < 1 || len(p.Harnesses) > 16 {
 		return false
 	}
@@ -141,7 +141,7 @@ func validPolicy(p domainselection.TaskPolicy) bool {
 	return true
 }
 
-func validProfile(p domainselection.BrowserProfile) bool {
+func validProfile(p selection.BrowserProfile) bool {
 	if !opaque.Valid(p.ID) || !taskName(p.Executor) || !runtimeModel(p.RuntimeModel) || !opaque.Valid(p.ModelID) || !profileMode(p.Mode) || !p.Required.Model || p.Required.Mode != (p.Mode != "") || len(p.Efforts) == 0 {
 		return false
 	}

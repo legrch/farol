@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -20,7 +20,7 @@ type Listening interface {
 
 // Transport presents a listener as the endpoint of its binding.
 type Transport struct {
-	binding connectorwire.Binding
+	binding computerwire.Binding
 	Listening
 }
 
@@ -43,10 +43,10 @@ func transportOf(binding wire.ComputerConnectorBinding, listening Listening) Tra
 }
 
 // Endpoint of a failed start is the zero endpoint, which no Open accepts.
-func (t Transport) Endpoint() domain.Endpoint {
+func (t Transport) Endpoint() connector.Endpoint {
 	path, token := t.Address()
 	if path == "" {
-		return domain.Endpoint{}
+		return connector.Endpoint{}
 	}
-	return domain.Endpoint{Binding: t.binding, SocketPath: path, Token: token}
+	return connector.Endpoint{Binding: t.binding, SocketPath: path, Token: token}
 }

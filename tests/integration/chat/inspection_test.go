@@ -15,7 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 )
 
 type terminalStreams struct {
@@ -152,8 +152,8 @@ func TestTerminalCommandRefusesBeforeProfileEffects(t *testing.T) {
 				// A row past the flags claims descriptor 3, which this process
 				// does not inherit: the composed command takes a stand-in.
 				dependencies := container.ChatInspection(boot.BuildID)
-				dependencies.Confirmation = func() (inspectioncommand.Confirmation, error) { return unreadConfirmation{t}, nil }
-				code = inspectioncommand.NewTerminal(dependencies).Run(r.args, terminalInput{streams}, terminalOutput{streams}, &diagnostics)
+				dependencies.Confirmation = func() (inspection.Confirmation, error) { return unreadConfirmation{t}, nil }
+				code = inspection.NewTerminal(dependencies).Run(r.args, terminalInput{streams}, terminalOutput{streams}, &diagnostics)
 			}
 			if code != r.code || (streams.reads != 0) != r.read || diagnostics.String() != r.diagnostics || streams.writes != 0 || streams.closedIn != 0 || streams.closedOut != 0 {
 				t.Fatalf("exit %d, reads %d, writes %d, closed %d/%d, diagnostics %q", code, streams.reads, streams.writes, streams.closedIn, streams.closedOut, diagnostics.String())

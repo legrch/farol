@@ -6,7 +6,7 @@ import (
 	"errors"
 	"os"
 
-	transition "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
@@ -20,17 +20,17 @@ const transitionMaxBytes = 256 * 1024
 const journalMarker = "J"
 
 type journalDocument struct {
-	Schema     int                `json:"schema"`
-	ProfileID  string             `json:"profileId"`
-	OwnerID    string             `json:"ownerId"`
-	ComputerID string             `json:"computerId"`
-	Entries    []transition.Entry `json:"entries"`
+	Schema     int             `json:"schema"`
+	ProfileID  string          `json:"profileId"`
+	OwnerID    string          `json:"ownerId"`
+	ComputerID string          `json:"computerId"`
+	Entries    []journal.Entry `json:"entries"`
 }
 
 // Schema-1 remains byte-for-byte canonical for historical entries. A linked
 // child upgraded the entire document to schema-2 in its SINGLE C4 WAL append;
 // earlier entries retain their original absent link fields.
-func journalSchema(value transition.Journal) int {
+func journalSchema(value journal.Journal) int {
 	for _, entry := range value.Entries {
 		if entry.Parent != nil {
 			return 2
@@ -39,7 +39,7 @@ func journalSchema(value transition.Journal) int {
 	return 1
 }
 
-func encodeJournal(binding Binding, value transition.Journal) ([]byte, error) {
+func encodeJournal(binding Binding, value journal.Journal) ([]byte, error) {
 	if !value.Valid() {
 		return nil, unavailable()
 	}
@@ -49,8 +49,8 @@ func encodeJournal(binding Binding, value transition.Journal) ([]byte, error) {
 	}
 	return append(raw, '\n'), nil
 }
-func decodeJournal(binding Binding, raw []byte) (transition.Journal, error) {
-	out := transition.Journal{}
+func decodeJournal(binding Binding, raw []byte) (journal.Journal, error) {
+	out := journal.Journal{}
 	if len(raw) == 0 || len(raw) > transitionMaxBytes {
 		return out, unavailable()
 	}
@@ -62,15 +62,15 @@ func decodeJournal(binding Binding, raw []byte) (transition.Journal, error) {
 	}
 	// Own publication always uses a unique canonical JSON encoding. This also
 	// rejects duplicate fields, alternative numeric spellings and trailing data.
-	out = transition.Journal{Entries: doc.Entries}
+	out = journal.Journal{Entries: doc.Entries}
 	// A prior schema-1 reader may never invent a parent certificate, while a
 	// schema-2 reader must not accept a silently downgraded/unlinked document.
 	if doc.Schema != journalSchema(out) {
-		return transition.Journal{}, unavailable()
+		return journal.Journal{}, unavailable()
 	}
 	expected, err := encodeJournal(binding, out)
 	if err != nil || !bytes.Equal(expected, raw) {
-		return transition.Journal{}, unavailable()
+		return journal.Journal{}, unavailable()
 	}
 	return out, nil
 }

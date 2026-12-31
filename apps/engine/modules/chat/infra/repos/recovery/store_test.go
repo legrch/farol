@@ -13,7 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 )
 
 // A failed store returns a nil owner, never a typed nil the service would
@@ -64,15 +64,15 @@ func TestAdaptersPassQualifiedRootsToTheStore(t *testing.T) {
 	if err := owner.Close(); err != nil {
 		t.Fatal(err)
 	}
-	var refused *handoffrepo.Failure
-	if _, err := open(crossed); !errors.As(err, &refused) || refused.Code != handoffrepo.Refused {
+	var refused *handoff.Failure
+	if _, err := open(crossed); !errors.As(err, &refused) || refused.Code != handoff.Refused {
 		t.Fatalf("a crossed root = %v", err)
 	}
 }
 
 func TestHandoffRootsBindTheSelectedParentAndChat(t *testing.T) {
 	roots := handoffRoots(recovery.RecoveryProfile{ProfileID: "p1", Root: "/p", Device: 1, Inode: 2}, recovery.RecoveryRoot{Path: "/p/chat", Device: 1, Inode: 4, OwnerUID: 501})
-	want := handoffrepo.Roots{ProfileID: "p1", Parent: handoffrepo.Root{Path: "/p", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}}, Chat: handoffrepo.Root{Path: "/p/chat", Identity: journal.Root{Device: 1, Inode: 4, OwnerUID: 501}}}
+	want := handoff.Roots{ProfileID: "p1", Parent: handoff.Root{Path: "/p", Identity: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}}, Chat: handoff.Root{Path: "/p/chat", Identity: journal.Root{Device: 1, Inode: 4, OwnerUID: 501}}}
 	if roots != want {
 		t.Fatalf("roots = %+v", roots)
 	}

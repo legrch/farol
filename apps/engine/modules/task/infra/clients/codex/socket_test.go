@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -235,7 +235,7 @@ func TestControlSocketFollowsOnlyCodexsLink(t *testing.T) {
 }
 
 func TestAttachReachesTheSocketBehindCodexsLink(t *testing.T) {
-	codes := map[error]string{errAlias: domain.SocketAlias, errSocket: domain.SocketInvalid, fs.ErrNotExist: domain.SocketNotFound}
+	codes := map[error]string{errAlias: codex.SocketAlias, errSocket: codex.SocketInvalid, fs.ErrNotExist: codex.SocketNotFound}
 	for name, tc := range codexLinkCases {
 		t.Run(name, func(t *testing.T) {
 			r := run(t, "")
@@ -262,7 +262,7 @@ func TestAttachReachesTheSocketBehindCodexsLink(t *testing.T) {
 			if err := os.Rename(l.temporary+"/n", l.target); err != nil {
 				t.Fatal(err)
 			}
-			if err := attached.Same(context.Background()); refusal(err).Code != domain.SocketInvalid {
+			if err := attached.Same(context.Background()); refusal(err).Code != codex.SocketInvalid {
 				t.Error("another server: ", err)
 			}
 		})
@@ -331,11 +331,11 @@ func TestEnsureProvesTheSocketBehindCodexsLink(t *testing.T) {
 	for name, tc := range codexLinkCases {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)
-			l := linked(t, domain.ControlSocket(f.home))
+			l := linked(t, codex.ControlSocket(f.home))
 			f.daemon.sockets.temporary = l.temporary
 			tc.change(t, l, &f.daemon.sockets)
 			if tc.want != nil {
-				f.refused(domain.DaemonIdentityMismatch)
+				f.refused(codex.DaemonIdentityMismatch)
 				return
 			}
 			server, err := f.ensure()
@@ -351,7 +351,7 @@ func TestServerOfNamesTheListeningSocket(t *testing.T) {
 	path := standSocket(t)
 	node := socketNode(t, path)
 	first := ServerOf(path)
-	if first != (domain.ServerIdentity{Device: node.device, Inode: node.inode, Made: node.made}) || node.made == 0 {
+	if first != (codex.ServerIdentity{Device: node.device, Inode: node.inode, Made: node.made}) || node.made == 0 {
 		t.Fatal(first)
 	}
 	// The same inode with a socket that was made at another time is another server.
@@ -369,18 +369,18 @@ func TestServerOfNamesTheListeningSocket(t *testing.T) {
 	if err := os.Rename(path, path+".o"); err != nil {
 		t.Fatal(err)
 	}
-	if got := ServerOf(path); got != (domain.ServerIdentity{}) {
+	if got := ServerOf(path); got != (codex.ServerIdentity{}) {
 		t.Error("a server without a socket: ", got)
 	}
 	listenAt(t, path)
-	if got := ServerOf(path); got == (domain.ServerIdentity{}) || got == first {
+	if got := ServerOf(path); got == (codex.ServerIdentity{}) || got == first {
 		t.Error("the replaced server: ", got)
 	}
 	file := filepath.Join(filepath.Dir(path), "f")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := ServerOf(file); got != (domain.ServerIdentity{}) {
+	if got := ServerOf(file); got != (codex.ServerIdentity{}) {
 		t.Error("a file is no server: ", got)
 	}
 }

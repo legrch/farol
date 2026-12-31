@@ -15,8 +15,8 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	fence "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/id"
 	"golang.org/x/sys/unix"
@@ -39,9 +39,9 @@ func Root(stateDirectory string) string {
 // New takes the launch root.
 func New(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) || strings.ContainsRune(root, 0) {
-		return nil, domain.ErrRoot
+		return nil, lifecycle.ErrRoot
 	}
-	return &Repo{root: root, directory: filepath.Join(root, domain.Directory), sync: unix.Fsync, close: unix.Close}, nil
+	return &Repo{root: root, directory: filepath.Join(root, lifecycle.Directory), sync: unix.Fsync, close: unix.Close}, nil
 }
 
 func kind(info unix.Stat_t) uint32 {
@@ -64,7 +64,7 @@ func (r *Repo) Ensure() error {
 			return err
 		}
 		if kind(info) != unix.S_IFDIR || !descriptor.Owned(info) || !canonical(name) {
-			return domain.ErrUnsafe
+			return lifecycle.ErrUnsafe
 		}
 	}
 	return nil
@@ -90,7 +90,7 @@ func (r *Repo) change(flags int, step func(dir int) (bool, error)) error {
 		return err
 	})
 	if changed {
-		return domain.Doubtful(err)
+		return lifecycle.Doubtful(err)
 	}
 	return err
 }
@@ -122,7 +122,7 @@ func (r *Repo) Fenced() ([]string, error) {
 }
 
 func (r *Repo) Sync() error {
-	return domain.Doubtful(r.in(unix.O_NOFOLLOW, func(dir int) error { return r.sync(dir) }))
+	return lifecycle.Doubtful(r.in(unix.O_NOFOLLOW, func(dir int) error { return r.sync(dir) }))
 }
 
 // Identity is a random version 4 identity, as the member markers are named.

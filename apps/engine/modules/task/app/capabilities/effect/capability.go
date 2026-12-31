@@ -7,15 +7,15 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Dependencies are the ports of one profile lifetime. Origin is that lifetime's.
 type Dependencies struct {
-	Origin   codexdomain.ProfileOrigin
+	Origin   codex.ProfileOrigin
 	Journal  repo.ProfileJournal
 	Lifetime capability.Profile
 	// Access says what a party may be told and change now.
@@ -24,8 +24,8 @@ type Dependencies struct {
 	Observation capability.HandoffObservation
 	// Projects finds the project of a create.
 	Projects  capability.AgentProjects
-	Revisions clientport.Revisions
-	IDs       clientport.IDs
+	Revisions client.Revisions
+	IDs       client.IDs
 	Clock     clock.Clock
 	Budget    capability.Budget
 	// Launched is called after every launch that had a grant.
@@ -35,7 +35,7 @@ type Dependencies struct {
 type Capability struct{ d Dependencies }
 
 func New(d Dependencies) (*Capability, error) {
-	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Projects == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Budget == nil || d.Launched == nil {
+	if d.Origin == (codex.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Projects == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Budget == nil || d.Launched == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Capability{d: d}, nil

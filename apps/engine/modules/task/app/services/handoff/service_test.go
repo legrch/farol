@@ -17,8 +17,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
-	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -72,7 +72,7 @@ func (e *engine) slot(caller capability.HandoffCaller) capability.HandoffSlot {
 			return func(context.Context) bool { return false }
 		}}
 	if e.Project != nil {
-		slot.Project = func(ctx context.Context, project projectdomain.AgentProject) (bool, error) {
+		slot.Project = func(ctx context.Context, project publication.AgentProject) (bool, error) {
 			return e.Project(ctx, project)
 		}
 	}
@@ -160,12 +160,12 @@ func following(taskID, dispatchID, operation string) MessageCommand {
 }
 
 // owner is the service of the owner over the same run.
-func (e *engine) owner(ways capability.HandoffOwners) *ownersvc.Service {
-	return ownersvc.New(ownersvc.Dependencies{Run: &handofffixture.Run{Parts: &e.parts}, Ways: ways, Budget: handofffixture.Deadlines(), Clock: e})
+func (e *engine) owner(ways capability.HandoffOwners) *owner.Service {
+	return owner.New(owner.Dependencies{Run: &handofffixture.Run{Parts: &e.parts}, Ways: ways, Budget: handofffixture.Deadlines(), Clock: e})
 }
 
-func pressing(taskID, operation string) ownersvc.StopCommand {
-	return ownersvc.StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: "op"}
+func pressing(taskID, operation string) owner.StopCommand {
+	return owner.StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: "op"}
 }
 
 const named = "t-0123456789abcdef01234567"
@@ -200,7 +200,7 @@ func (r *recorded) ask(caller capability.HandoffCaller) error {
 }
 
 // Offers is what a catalogue asks of each listed project.
-func (r *recorded) Offers(_ context.Context, by capability.HandoffParty, _ projectdomain.Candidate) (bool, error) {
+func (r *recorded) Offers(_ context.Context, by capability.HandoffParty, _ publication.Candidate) (bool, error) {
 	err := r.ask(by.Caller)
 	return err == nil, err
 }
@@ -311,7 +311,7 @@ func (s *slotted) lease(kind string) capability.HandoffLease {
 }
 
 func (s *slotted) slot() capability.HandoffSlot {
-	return capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: s.lease("read"), Write: s.lease("write"), Published: func(context.Context) error {
+	return capability.HandoffSlot{Project: func(context.Context, publication.AgentProject) (bool, error) { return true, nil }, Read: s.lease("read"), Write: s.lease("write"), Published: func(context.Context) error {
 		if s.withdrawn.Load() {
 			return task.ErrState
 		}

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestSourceOnlyInvalidSelectionIsInert(t *testing.T) {
@@ -62,7 +62,7 @@ func TestTokenAndIdentifierShapes(t *testing.T) {
 	if !modelName("gpt-5.1_x/y") || modelName("gpt 5") || modelName("gpt:5") {
 		t.Fatal("modelName")
 	}
-	if !domain.Identifier("proj_1-A") || domain.Identifier("") || domain.Identifier("a.b") || domain.Identifier(strings.Repeat("a", 121)) {
+	if !codex.Identifier("proj_1-A") || codex.Identifier("") || codex.Identifier("a.b") || codex.Identifier(strings.Repeat("a", 121)) {
 		t.Fatal("providerID")
 	}
 	if !canonical("/a/b") || canonical("/") || canonical("a/b") || canonical("/a/../b") || canonical("/a/") {

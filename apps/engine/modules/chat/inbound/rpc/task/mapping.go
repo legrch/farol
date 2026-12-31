@@ -1,7 +1,7 @@
 package task
 
 import (
-	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -31,11 +31,11 @@ func facts(in *chatv1.TaskFacts) task.Facts {
 }
 
 // PrepareRead and SubmitRead apply the same desktop facts to both read commands.
-func PrepareRead(in *chatv1.TaskFacts, cmd *readsvc.PrepareCommand) {
+func PrepareRead(in *chatv1.TaskFacts, cmd *read.PrepareCommand) {
 	cmd.Facts = facts(in)
 }
 
-func SubmitRead(in *chatv1.TaskFacts, cmd *readsvc.SubmitCommand) {
+func SubmitRead(in *chatv1.TaskFacts, cmd *read.SubmitCommand) {
 	cmd.Facts = facts(in)
 }
 

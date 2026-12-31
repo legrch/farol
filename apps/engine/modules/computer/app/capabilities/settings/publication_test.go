@@ -3,7 +3,7 @@ package settings
 import (
 	"testing"
 
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // Any other write leaves the access that is served alone while a measurement is
@@ -21,7 +21,7 @@ func TestAnUnrelatedWriteWithdrawsNothingForAMeasurement(t *testing.T) {
 		}
 		// So does the record of an edit under way.
 		behind(s, "b")
-		if got := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending()}); got.Publication != rules.DocumentCommitted {
+		if got := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending()}); got.Publication != settings.DocumentCommitted {
 			t.Fatal(name, got.Publication)
 		}
 		if order := w.order(); order != "lease save amend" {

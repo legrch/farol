@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
@@ -103,7 +103,7 @@ type documented struct {
 	effects sync.Mutex
 	*root
 	*Capability
-	owner     *publication.Capability
+	owner     *publicationcap.Capability
 	at        time.Time
 	facts     []*peer.DocumentFacts
 	approvals []authority.Approval
@@ -113,9 +113,9 @@ type documented struct {
 }
 
 // state is the root's state as a currentness check reads it.
-func (d *documented) state(t *testing.T) (state rules.Current) {
+func (d *documented) state(t *testing.T) (state publication.Current) {
 	t.Helper()
-	if err := d.owner.WithCurrent(t.Context(), func(held rules.Current) error {
+	if err := d.owner.WithCurrent(t.Context(), func(held publication.Current) error {
 		state = held
 		return nil
 	}); err != nil {
@@ -142,15 +142,15 @@ func newDocumented(t *testing.T) *documented {
 	t.Helper()
 	d := &documented{root: &root{status: repo.ApprovalStatus{Revision: 7}}, at: time.UnixMilli(1000)}
 	d.identity = authority.PublicationIdentity{OwnerID: "owner-desktop", ComputerID: documentComputer}
-	owner, err := publication.New(publication.Dependencies{Effects: &d.effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
+	owner, err := publicationcap.New(publicationcap.Dependencies{Effects: &d.effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State:  &sync.Mutex{},
-		Claims: func(publication.Gate, func() bool) (func(string) error, error) { return d.claim, nil },
+		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) { return d.claim, nil },
 		Store:  d.root, Codec: d.root,
 		Identity: func() authority.PublicationIdentity { return d.identity },
 		Clock:    func() port.Clock { return d.root }, Timers: systemclock.System{},
 		NewID:              func() (string, error) { return "renewal", nil },
 		Unavailable:        func() error { return errUnavailable },
-		PublicationUnknown: rules.Unknown,
+		PublicationUnknown: publication.Unknown,
 		Native:             func() bool { return true }})
 	if err != nil {
 		t.Fatal(err)

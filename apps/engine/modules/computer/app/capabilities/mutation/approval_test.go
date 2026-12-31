@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestOwnerMutationApprovalGuardsBeforeAdmissionAndPublication(t *testing.T) {
@@ -58,10 +58,10 @@ func TestOwnerMutationApprovalGuardsBeforeAdmissionAndPublication(t *testing.T) 
 				if stage == "after admission" && f.native.calls != 0 {
 					t.Fatal("missed pre-dispatch guard")
 				}
-				if stage == "native guard" && f.store.record.Phase() != state.Failed {
+				if stage == "native guard" && f.store.record.Phase() != mutation.Failed {
 					t.Fatal("guard refusal lost")
 				}
-				if stage == "disclosure" && f.store.record.Phase() != state.Completed {
+				if stage == "disclosure" && f.store.record.Phase() != mutation.Completed {
 					t.Fatal("lost known completion")
 				}
 				calls := f.native.calls

@@ -3,15 +3,15 @@ package handoff
 import (
 	"context"
 
-	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
 // Acknowledge returns a durable ACK head digest for the initiating host to retain
 // before terminal observation. It is never inferred from receipt publication.
-func (s *Capability) Acknowledge(ctx context.Context, ack domainhandoff.ACK) ([32]byte, error) {
+func (s *Capability) Acknowledge(ctx context.Context, ack handoff.ACK) ([32]byte, error) {
 	a := ack
 	if s == nil || s.guard == nil {
-		return [32]byte{}, domainhandoff.Invalid
+		return [32]byte{}, handoff.Invalid
 	}
 	s.guard.Lock()
 	defer s.guard.Unlock()

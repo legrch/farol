@@ -7,17 +7,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // ReadQuery reads one connector process's output window.
 type ReadQuery struct {
 	OperationID, Handle string
-	Window              processdomain.Window
+	Window              process.Window
 }
 
 // ReadResult is one output window.
-type ReadResult struct{ Reading *processdomain.Reading }
+type ReadResult struct{ Reading *process.Reading }
 
 // Read observes the original attempt through a fresh READ lease, or the
 // stored original result when this root holds no record of the operation.
@@ -115,11 +115,11 @@ func (c *Service) stored(ctx context.Context, found *capability.FoundCommand, qu
 	// A request that names no part of this result does not reach the store.
 	window, err := reader.Select(query.Handle, query.Window)
 	if err != nil {
-		return nil, processdomain.Refused(err)
+		return nil, process.Refused(err)
 	}
 	published := facts.Observation
-	stdout := processdomain.WindowChunks("stdout", kept.Stdout, published.StdoutBytes, window.StdoutOffset)
-	stderr := processdomain.WindowChunks("stderr", kept.Stderr, published.StderrBytes, window.StderrOffset)
+	stdout := process.WindowChunks("stdout", kept.Stdout, published.StdoutBytes, window.StdoutOffset)
+	stderr := process.WindowChunks("stderr", kept.Stderr, published.StderrBytes, window.StderrOffset)
 	chosen := slices.Concat(stdout, stderr)
 	loaded, err := found.Journal.LoadProcessOutput(ctx, mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
 		OwnerID: facts.Scope.OwnerID, ProfileID: facts.Scope.Host.ProfileID, ComputerID: facts.Scope.ComputerID}, kept.Publication, chosen)
@@ -129,8 +129,8 @@ func (c *Service) stored(ctx context.Context, found *capability.FoundCommand, qu
 	if err != nil || len(loaded) != len(chosen) {
 		return nil, uncertain()
 	}
-	out, outHeld := processdomain.WindowOf(stdout, loaded[:len(stdout)], published.StdoutBytes, window.StdoutOffset)
-	errs, errsHeld := processdomain.WindowOf(stderr, loaded[len(stdout):], published.StderrBytes, window.StderrOffset)
+	out, outHeld := process.WindowOf(stdout, loaded[:len(stdout)], published.StdoutBytes, window.StdoutOffset)
+	errs, errsHeld := process.WindowOf(stderr, loaded[len(stdout):], published.StderrBytes, window.StderrOffset)
 	if !outHeld || !errsHeld {
 		return nil, uncertain()
 	}
@@ -139,12 +139,12 @@ func (c *Service) stored(ctx context.Context, found *capability.FoundCommand, qu
 
 // observed maps one engine read to its answer. Facts that do not
 // allow the state they are answered with are an unknown outcome.
-func observed(out *processdomain.Reading, err error) (*ReadResult, error) {
+func observed(out *process.Reading, err error) (*ReadResult, error) {
 	if err != nil {
-		return nil, processdomain.Refused(err)
+		return nil, process.Refused(err)
 	}
 	if out == nil {
-		return nil, &processdomain.Failure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true}
+		return nil, &process.Failure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true}
 	}
 	if !out.Observation.Consistent(out.State) {
 		return nil, uncertain()
@@ -154,8 +154,8 @@ func observed(out *processdomain.Reading, err error) (*ReadResult, error) {
 
 // ObserveOver observes the physical workspace of one original seal through the
 // native observer open builds over that workspace's identity.
-func ObserveOver[W client.ObservationWorkspace](open func(client.ObservedWorkspace) (W, error)) func(processdomain.Seal) (client.ObservationWorkspace, error) {
-	return func(seal processdomain.Seal) (client.ObservationWorkspace, error) {
+func ObserveOver[W client.ObservationWorkspace](open func(client.ObservedWorkspace) (W, error)) func(process.Seal) (client.ObservationWorkspace, error) {
+	return func(seal process.Seal) (client.ObservationWorkspace, error) {
 		return open(client.ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
 	}
 }

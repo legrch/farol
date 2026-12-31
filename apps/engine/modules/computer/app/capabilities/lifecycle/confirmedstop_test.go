@@ -10,8 +10,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
 
 type noHistory struct{}
@@ -26,7 +26,7 @@ func lifetimes(t *testing.T) (first, second *Capability) {
 		t.Fatal(err)
 	}
 	owner := func() *Capability {
-		files, err := markers.New(filepath.Join(root, "launch"))
+		files, err := lifecyclerepo.New(filepath.Join(root, "launch"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,7 +65,7 @@ func TestAConfirmationIsOfTheAskersOwnStop(t *testing.T) {
 		t.Fatal(first)
 	}
 	// A preparation asked before this Stop is refused under its code.
-	if err := owner.Prepare(ctx, "b"+digest[1:], seen); !errors.Is(err, domain.ErrStopped) {
+	if err := owner.Prepare(ctx, "b"+digest[1:], seen); !errors.Is(err, lifecycle.ErrStopped) {
 		t.Fatal(err)
 	}
 	if pending, err := owner.HasUnconfirmedStop(ctx); err != nil || !pending {

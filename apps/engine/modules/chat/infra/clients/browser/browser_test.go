@@ -8,21 +8,21 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // Strict CPU Exchange around the actual adapter/owner. It does not implement a
@@ -103,8 +103,8 @@ func leaseFixture() browser.Lease {
 func bindingFixture() browser.Binding {
 	return browser.Binding{ProviderState: browser.ProviderBound, Lease: leaseFixture(), ViewID: "view", ViewGeneration: 9007199254740997, DocumentGeneration: 9007199254740999, ConversationID: "conversation"}
 }
-func selectionFixture() domainselection.Selection {
-	return domainselection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}
+func selectionFixture() selection.Selection {
+	return selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}
 }
 func adapterFixture(t *testing.T) (*Adapter, *exchangeFixture, *clockFixture) {
 	t.Helper()
@@ -120,7 +120,7 @@ const deadline = 1000000
 const digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 func verifyFixture() browser.VerifySendRequest {
-	return browser.VerifySendRequest{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: bindingFixture(), Requested: selectionFixture(), PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: digest, DeadlineMillis: deadline}
+	return browser.VerifySendRequest{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: bindingFixture(), Requested: selectionFixture(), PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: digest, DeadlineMillis: deadline}
 }
 func sendFixture() client.SendRequest {
 	r := verifyFixture()
@@ -129,7 +129,7 @@ func sendFixture() client.SendRequest {
 func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.T) {
 	a, e, _ := adapterFixture(t)
 	chosen := selectionFixture()
-	prepare := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: chosen, Resolution: domainselection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: chosen, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
+	prepare := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: chosen, Resolution: selection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: chosen, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
 	reply, err := a.Prepare(prepare)
 	if err != nil || reply.Binding.Lease != prepare.Lease || !reply.Saved {
 		t.Fatalf("prepare=%+v %v", reply, err)
@@ -358,7 +358,7 @@ func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
 				}
 				return reply, nil
 			}
-			r := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}, DeadlineMillis: deadline}
+			r := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}, DeadlineMillis: deadline}
 			if result, err := a.Prepare(r); result != nil || err != Unsettled {
 				t.Fatal("crossed preparation accepted")
 			}
@@ -471,7 +471,7 @@ func (*resultFixture) Read(context.Context, repo.ResultRead) (*repo.RetainReques
 }
 func (*resultFixture) Fence(context.Context) error { panic("unused fixture capability") }
 
-func serviceFixture(t *testing.T) (*lifecycle.Capability, *exchangeFixture, *resultFixture, conversation.Input) {
+func serviceFixture(t *testing.T) (*lifecyclecap.Capability, *exchangeFixture, *resultFixture, conversation.Input) {
 	t.Helper()
 	a, e, _ := adapterFixture(t)
 	retained := &resultFixture{}
@@ -479,15 +479,15 @@ func serviceFixture(t *testing.T) (*lifecycle.Capability, *exchangeFixture, *res
 	return s, e, retained, i
 }
 
-func ownerOver(t *testing.T, b client.Browser, written *journalFixture, retained *resultFixture) (*lifecycle.Capability, conversation.Input) {
+func ownerOver(t *testing.T, b client.Browser, written *journalFixture, retained *resultFixture) (*lifecyclecap.Capability, conversation.Input) {
 	t.Helper()
 	routes := &pages{Browser: b}
-	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: written, Browser: routes, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	s, err := lifecyclecap.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: written, Browser: routes, Results: retained, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	pagesOf[s] = routes
-	i := conversation.Input{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 17, ParticipantID: "participant", TurnID: "turn-1", OperationID: "operation-1", TurnGeneration: 1}, Selection: selectionFixture(), Prompt: "fixture input"}
+	i := conversation.Input{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 17, ParticipantID: "participant", TurnID: "turn-1", OperationID: "operation-1", TurnGeneration: 1}, Selection: selectionFixture(), Prompt: "fixture input"}
 	return s, i
 }
 func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *testing.T) {
@@ -607,7 +607,7 @@ func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
 			if moment == "prepare" {
 				expire()
 				out, err := s.PrepareNext(ctx, deadline)
-				if !errors.Is(err, domainlifecycle.Unavailable) || out == nil || *out != i.Binding || len(e.calls) != 0 {
+				if !errors.Is(err, lifecycle.Unavailable) || out == nil || *out != i.Binding || len(e.calls) != 0 {
 					t.Fatal(out, err, len(e.calls))
 				}
 				if result, err := c.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" {
@@ -627,7 +627,7 @@ func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
 			if _, err := prepareOn(s, ctx, deadline); err != nil {
 				t.Fatal(err)
 			}
-			wantErr, wantCode, wantCalls, wantSends := error(domainlifecycle.Unavailable), "SEND_NOT_SENT", 2, 0
+			wantErr, wantCode, wantCalls, wantSends := error(lifecycle.Unavailable), "SEND_NOT_SENT", 2, 0
 			switch moment {
 			case "verify":
 				expire()
@@ -750,24 +750,24 @@ func exchangeFacts(s bridge.Selection) bridge.SelectionFacts {
 	return bridge.SelectionFacts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
 }
 
-func portFacts(s domainselection.Selection) domainselection.Facts {
-	known := func(v string) domainselection.ControlFact {
+func portFacts(s selection.Selection) selection.Facts {
+	known := func(v string) selection.ControlFact {
 		if v == "" {
-			return domainselection.ControlFact{}
+			return selection.ControlFact{}
 		}
-		return domainselection.ControlFact{Value: v, Literal: "visible-" + v, Source: domainselection.FactPublicControl}
+		return selection.ControlFact{Value: v, Literal: "visible-" + v, Source: selection.FactPublicControl}
 	}
-	return domainselection.Facts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
+	return selection.Facts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
 }
 
 // Real pure approval and adapter, injected exchange only: no boot/live approval.
 func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
-	approved := domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 10, ExpiresAtMillis: 60000}
+	approved := approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 10, ExpiresAtMillis: 60000}
 	for _, variant := range []string{"matching", "changed", "omitted"} {
 		t.Run(variant, func(t *testing.T) {
 			a, e, clock := adapterFixture(t)
 			scope := account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
-			owner, err := approval.New(scope, &sync.Mutex{}, clock)
+			owner, err := approvalcap.New(scope, &sync.Mutex{}, clock)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -842,9 +842,9 @@ func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error
 	return reply, err
 }
 
-var pagesOf = map[*lifecycle.Capability]*pages{}
+var pagesOf = map[*lifecyclecap.Capability]*pages{}
 
-func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
 	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}
@@ -852,11 +852,11 @@ func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*
 	return &page, nil
 }
 
-func createOn(s *lifecycle.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
+func createOn(s *lifecyclecap.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Create(ctx, input)
 }
 
-func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
+func followOn(s *lifecyclecap.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Follow(ctx, previous, input)
 }
 

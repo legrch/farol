@@ -15,7 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 // patience is how long a raise waits for another one.
@@ -67,16 +67,16 @@ func New(files repo.Fence, now func() time.Time) *Capability {
 // changed classifies a failure by whether anything had already changed.
 func changed(err error, done bool) error {
 	if done {
-		return domain.Doubtful(err)
+		return fence.Doubtful(err)
 	}
-	return domain.Refused(err)
+	return fence.Refused(err)
 }
 
 // released reports a lock that could not be given up: the change under it may
 // stand, so nothing about it is claimed.
 func released(err error, lock repo.FenceLock) error {
 	if failed := lock.Release(); failed != nil {
-		return domain.Doubtful(errors.Join(err, failed))
+		return fence.Doubtful(errors.Join(err, failed))
 	}
 	return err
 }
@@ -87,10 +87,10 @@ func (s *Capability) exclusive(ctx context.Context, why error) (repo.FenceLock, 
 	defer s.clear(ctx, why)()
 	lock, busy, err := s.files.Admission(ctx, true)
 	if err != nil {
-		return nil, domain.Refused(err)
+		return nil, fence.Refused(err)
 	}
 	if busy {
-		return nil, domain.ErrBusy
+		return nil, fence.ErrBusy
 	}
 	return lock, nil
 }
@@ -106,7 +106,7 @@ func (s *Capability) remove(names []string) error {
 		}
 	}
 	if removed {
-		return domain.Doubtful(s.files.Sync())
+		return fence.Doubtful(s.files.Sync())
 	}
 	return nil
 }
@@ -133,7 +133,7 @@ func (s *Capability) join(ctx context.Context, end func(error)) (*reader, error)
 		select {
 		case <-ahead.Done():
 		case <-ctx.Done():
-			return nil, domain.Refused(ctx.Err())
+			return nil, fence.Refused(ctx.Err())
 		}
 	}
 }

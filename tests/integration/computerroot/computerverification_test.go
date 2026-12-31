@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -25,7 +25,7 @@ type verificationFailedNative struct {
 	code string
 }
 
-func (n *verificationFailedNative) Inspect(ctx context.Context, request computerclient.ListRequest) (*computerclient.DirectoryBinding, error) {
+func (n *verificationFailedNative) Inspect(ctx context.Context, request client.ListRequest) (*client.DirectoryBinding, error) {
 	if !n.fail {
 		return n.Settings.Inspect(ctx, request)
 	}

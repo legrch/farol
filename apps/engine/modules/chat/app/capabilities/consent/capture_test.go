@@ -7,23 +7,23 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
 var (
-	approved    = domainaccount.Approval{ApprovalID: "approval", Revision: 1, PrincipalKey: "principal"}
-	observation = domainapproval.AccountObservation{PrincipalKey: "principal", ObservedAtMillis: 1, ExpiresAtMillis: 100}
+	approved    = account.Approval{ApprovalID: "approval", Revision: 1, PrincipalKey: "principal"}
+	observation = approval.AccountObservation{PrincipalKey: "principal", ObservedAtMillis: 1, ExpiresAtMillis: 100}
 )
 
 type grant struct {
 	trace    *[]string
-	approval domainaccount.Approval
+	approval account.Approval
 	refuse   error
 }
 
-func (g grant) WithCurrent(_ context.Context, _ domainaccount.Scope, _ string, _ domainapproval.AccountObservation, inspect func(domainaccount.Approval) error) error {
+func (g grant) WithCurrent(_ context.Context, _ account.Scope, _ string, _ approval.AccountObservation, inspect func(account.Approval) error) error {
 	*g.trace = append(*g.trace, "account+")
 	defer func() { *g.trace = append(*g.trace, "account-") }()
 	if g.refuse != nil {
@@ -50,13 +50,13 @@ type models struct {
 	expires uint64
 	// observed lists the observation of every correlation, rechecked the
 	// selection behind every final check.
-	observed  []domainapproval.AccountObservation
+	observed  []approval.AccountObservation
 	rechecked []string
 }
 
 var errExpired = errors.New("expired observation")
 
-func (m *models) Correlate(capture selection.Capture, _ domainaccount.Approval, observed domainapproval.AccountObservation, _ uint64) (client.BrowserModel, error) {
+func (m *models) Correlate(capture selection.Capture, _ account.Approval, observed approval.AccountObservation, _ uint64) (client.BrowserModel, error) {
 	*m.trace = append(*m.trace, "correlate")
 	m.observed = append(m.observed, observed)
 	if m.refuse != nil || m.empty {

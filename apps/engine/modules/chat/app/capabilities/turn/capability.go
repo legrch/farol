@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -44,10 +44,10 @@ type Dependencies struct {
 	NewID func() (string, error)
 	// Gate guards the registry and the spent operations. An admission holds it
 	// from its claim to its entry; no step of a turn that is there does.
-	Gate domainowner.Gate
+	Gate owner.Gate
 	// Pages guards the sends; it is never held over a page step, and never
 	// together with Gate.
-	Pages domainowner.Gate
+	Pages owner.Gate
 }
 
 // Capability holds live conversations only and drives them to their Send and their
@@ -187,7 +187,7 @@ func (c *Capability) admit(ctx context.Context, asked capability.NewTurn, accoun
 		next.model = old.model
 		previous = old.live
 	}
-	input := domainconversation.Input{Required: asked.Required, Binding: next.binding, Selection: asked.Selection, Resolution: asked.Resolution, Prompt: asked.Prompt}
+	input := conversation.Input{Required: asked.Required, Binding: next.binding, Selection: asked.Selection, Resolution: asked.Resolution, Prompt: asked.Prompt}
 	var err error
 	switch {
 	case previous != nil:

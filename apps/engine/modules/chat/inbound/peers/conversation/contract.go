@@ -7,8 +7,8 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
@@ -42,7 +42,7 @@ func failure(err error) error {
 		return nil
 	}
 	code := "CHAT_CONVERSATION_UNAVAILABLE"
-	var l domainlifecycle.Code
+	var l lifecycle.Code
 	var t turn.Code
 	var o output.Code
 	var s stream.Code
@@ -77,8 +77,8 @@ func New(service conversations) *Facade {
 	return &Facade{service: service}
 }
 
-func toInput(i Input) domainconversation.Input {
-	return domainconversation.Input{Required: toRequired(i.Required), Binding: toBinding(i.Binding), Selection: toSelection(i.Selection), Resolution: toResolution(i.Resolution), Prompt: i.Prompt}
+func toInput(i Input) conversation.Input {
+	return conversation.Input{Required: toRequired(i.Required), Binding: toBinding(i.Binding), Selection: toSelection(i.Selection), Resolution: toResolution(i.Resolution), Prompt: i.Prompt}
 }
 func toBinding(b Binding) turn.TurnBinding {
 	return turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
@@ -93,7 +93,7 @@ func toSelection(s Selection) selection.Selection {
 // BusyCode is the Failure code with which StageReadIntent and Confirm say that
 // work in flight holds them off. Both answer it before they write or change
 // anything.
-const BusyCode = string(domainlifecycle.Busy)
+const BusyCode = string(lifecycle.Busy)
 
 // Confirm queues a staged turn and holds Chat's writer until live answers: true
 // publishes the turn, false cancels it before any preparation could reserve it.
@@ -101,7 +101,7 @@ const BusyCode = string(domainlifecycle.Busy)
 // Confirm may be repeated; every other error is unknown and it is not.
 func (h *Handle) Confirm(ctx context.Context, live func() bool) error {
 	if h == nil || h.current == nil {
-		return failure(domainlifecycle.Invalid)
+		return failure(lifecycle.Invalid)
 	}
 	return failure(h.current.Confirm(ctx, live))
 }

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	log "github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -25,8 +25,8 @@ func TestTheCommandCarriesTheDesktopsFacts(t *testing.T) {
 		got.Facts.Tasks.Waiting != 2 || got.Facts.Tasks.Failed != 1 {
 		t.Fatalf("%+v", got)
 	}
-	counters := log.Counters{UnmappedCodes: 1, WriteFailures: 2, DroppedEntries: 3, UnrecordedUncertainEntries: 4, RejectedMetadata: 5,
-		RecentRejections: []log.Rejection{{Kind: "general.update", Issues: []log.Issue{{Path: "target", Code: "custom"}}}}}
+	counters := audit.Counters{UnmappedCodes: 1, WriteFailures: 2, DroppedEntries: 3, UnrecordedUncertainEntries: 4, RejectedMetadata: 5,
+		RecentRejections: []audit.Rejection{{Kind: "general.update", Issues: []audit.Issue{{Path: "target", Code: "custom"}}}}}
 	if !reflect.DeepEqual(got.Counters, counters) || len(got.Active) != 1 {
 		t.Fatalf("%+v %v", got.Counters, got.Active)
 	}

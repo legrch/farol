@@ -8,11 +8,11 @@ import (
 
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-var connectorReadOrigin = state.ConnectorOrigin{BuildID: "original-build", BackendGeneration: "original-backend", RuntimeID: "original-runtime", ConnectorGeneration: 9007199254740993,
-	SessionID: "original-session", TaskID: "original-task", TaskEpoch: 1, ParticipantID: "original-participant", TurnID: "original-turn", CallID: "original-call", Generation: 1, Operation: state.WriteKind}
+var connectorReadOrigin = mutation.ConnectorOrigin{BuildID: "original-build", BackendGeneration: "original-backend", RuntimeID: "original-runtime", ConnectorGeneration: 9007199254740993,
+	SessionID: "original-session", TaskID: "original-task", TaskEpoch: 1, ParticipantID: "original-participant", TurnID: "original-turn", CallID: "original-call", Generation: 1, Operation: mutation.WriteKind}
 
 // Real connector/execution/read policy with injected journal, clock and endpoint.
 // The journal holds one completed write that this root has no record of, so
@@ -21,13 +21,13 @@ var connectorReadOrigin = state.ConnectorOrigin{BuildID: "original-build", Backe
 func connectorMutationReaderFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal) {
 	t.Helper()
 	s, access, journal, _, _ := connectorMutationFixture(t)
-	id := state.Identity{Scope: state.ScopeConnector, OperationID: "original", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
-	prepared, err := state.NewPrepared(state.Binding{Identity: id, WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 1,
+	id := mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "original", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	prepared, err := mutation.NewPrepared(mutation.Binding{Identity: id, WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 1,
 		Connector: connectorReadOrigin, RequestDigest: strings.Repeat("a", 64)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	completed, err := prepared.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("b", 64)})
+	completed, err := prepared.Complete(mutation.Receipt{Operation: mutation.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("b", 64)})
 	if err != nil {
 		t.Fatal(err)
 	}

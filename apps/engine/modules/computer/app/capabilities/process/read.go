@@ -5,14 +5,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Read reads one window of the live child's output under the current READ
 // authority of current, over the fresh physical observation of workspace. It
 // shares the sticky unknown, cancel and cleanup fences, and cannot select a
 // replacement child, restore an operation or start another attempt.
-func (s *live) Read(ctx context.Context, current capability.ProcessReader, workspace client.ObservationWorkspace, handle string, window processdomain.Window) (*processdomain.Reading, error) {
+func (s *live) Read(ctx context.Context, current capability.ProcessReader, workspace client.ObservationWorkspace, handle string, window process.Window) (*process.Reading, error) {
 	guard, err := newGuard(s.connector, s.intent.Seal.Full, current, workspace, s.clock)
 	if err != nil {
 		return nil, err
@@ -38,7 +38,7 @@ func (s *live) over(guard observationGuard, workspace client.ObservationWorkspac
 
 // Both readers retain the SAME child and sticky fences. The guard is selected
 // internally by the service/observer, never supplied in a request body.
-func (s *live) read(ctx context.Context, requested string, asked processdomain.Window, current func(context.Context, func() error) error) (*processdomain.Reading, error) {
+func (s *live) read(ctx context.Context, requested string, asked process.Window, current func(context.Context, func() error) error) (*process.Reading, error) {
 	s.gate.Lock()
 	child, handle := s.child, s.handle
 	s.gate.Unlock()
@@ -60,7 +60,7 @@ func (s *live) read(ctx context.Context, requested string, asked processdomain.W
 	observed, err := child.Read(ctx, client.Window(asked))
 	if err != nil {
 		classified := boundary(err)
-		if failure, ok := classified.(*processdomain.Failure); ok && failure.Unknown {
+		if failure, ok := classified.(*process.Failure); ok && failure.Unknown {
 			s.gate.Lock()
 			s.uncertain = true
 			s.gate.Unlock()
@@ -86,12 +86,12 @@ func (s *live) read(ctx context.Context, requested string, asked processdomain.W
 		s.uncertain = true
 	}
 	s.gate.Unlock()
-	var response *processdomain.Reading
+	var response *process.Reading
 	// Final response construction observes sticky state while under the current
 	// authority gates. No native IO or authority-owner mutation occurs here.
 	err = current(ctx, func() error {
 		s.gate.Lock()
-		response = &processdomain.Reading{State: out.Live(s.uncertain), Observation: out}
+		response = &process.Reading{State: out.Live(s.uncertain), Observation: out}
 		s.gate.Unlock()
 		return nil
 	})
@@ -99,7 +99,7 @@ func (s *live) read(ctx context.Context, requested string, asked processdomain.W
 		return nil, err
 	}
 	s.gate.Lock()
-	if (response.State == processdomain.Terminal || response.State == processdomain.Exited) && !s.uncertain {
+	if (response.State == process.Terminal || response.State == process.Exited) && !s.uncertain {
 		s.terminal = true
 	}
 	s.gate.Unlock()

@@ -16,8 +16,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
@@ -31,7 +31,7 @@ import (
 // reachable through the exported runtime and are not claimed here.
 
 // nativeLaunch is the trusted launch the runtime composes.
-type nativeLaunch = launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
+type nativeLaunch = computerlaunch.Launch[*tasklaunch.Read, *shell.Config]
 
 func fixtureID(t *testing.T) string {
 	t.Helper()

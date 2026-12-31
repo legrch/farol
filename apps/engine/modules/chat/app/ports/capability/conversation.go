@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -31,9 +31,9 @@ type LiveConversation interface {
 	// served again; after client.ErrNotHandedOut nothing was read.
 	Observe(ctx context.Context, deadline uint64) error
 	// WithConversation inspects the live state. ErrBusy: it was not inspected.
-	WithConversation(ctx context.Context, inspect func(domainconversation.State) error) error
+	WithConversation(ctx context.Context, inspect func(conversation.State) error) error
 	// Result reads the result of an ended turn. ErrBusy: it was not read.
-	Result(context.Context) (*domainconversation.Result, error)
+	Result(context.Context) (*conversation.Result, error)
 	// Events reads the frames that follow after. ErrBusy: none were read.
 	Events(ctx context.Context, after uint64) ([]stream.Frame, error)
 	// AcknowledgeResult checks the original recipient before delivery.
@@ -49,12 +49,12 @@ type LiveConversation interface {
 // conversation a turn may still have been written.
 type Conversations interface {
 	// Create admits the first turn of a new conversation, with no Send guard.
-	Create(context.Context, domainconversation.Input) (LiveConversation, error)
+	Create(context.Context, conversation.Input) (LiveConversation, error)
 	// CreateAuthorized does so under the guard of its every Send.
-	CreateAuthorized(context.Context, domainconversation.Input, SendAuthorization) (LiveConversation, error)
+	CreateAuthorized(context.Context, conversation.Input, SendAuthorization) (LiveConversation, error)
 	// Follow admits the turn after previous, which keeps the guard of previous. A
 	// previous turn of another owner is refused.
-	Follow(ctx context.Context, previous LiveConversation, input domainconversation.Input) (LiveConversation, error)
+	Follow(ctx context.Context, previous LiveConversation, input conversation.Input) (LiveConversation, error)
 	// PrepareNext gives the oldest queued turn a page and names it. With
 	// client.ErrNotHandedOut the named turn has ended: no page was asked for it.
 	// ErrFull and ErrBusy name no turn: nothing was reserved. After any other error
@@ -76,7 +76,7 @@ type ReadTurn interface {
 	// Stage binds input and the Send guard to the turn, and writes nothing: after
 	// an error there is no staged turn and the bare one stands. An exact repeat
 	// returns the same turn.
-	Stage(ctx context.Context, input domainconversation.Input, authorization SendAuthorization) (StagedTurn, error)
+	Stage(ctx context.Context, input conversation.Input, authorization SendAuthorization) (StagedTurn, error)
 	// Withdraw cancels and acknowledges a turn that was never staged. After an
 	// error a write may have been made, and it is not repeated as a new
 	// cancellation; a repeat after a known withdrawal only observes it.

@@ -18,12 +18,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Results, owners, clocks and physical roots are explicit in-memory doubles.
 // There is no Service, Child, admission, repository, native IO or process here.
-func retainedFixture(stdout, stderr []byte) (processdomain.Completion, *connectorReadDouble, *startedExecution, *observedWorkspace, *clock) {
+func retainedFixture(stdout, stderr []byte) (process.Completion, *connectorReadDouble, *startedExecution, *observedWorkspace, *clock) {
 	c := &clock{now: time.UnixMilli(1900000060000)}
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	root := authority.RootIdentity{Device: "1", Inode: "2"}
@@ -33,9 +32,9 @@ func retainedFixture(stdout, stderr []byte) (processdomain.Completion, *connecto
 		a: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", RootIdentity: root, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read}, Commands: authority.NoCommands, Network: authority.NoNetwork, ExpiresAt: policy.ExpiresAt}}
 	current, read := connectorReadSelectionDouble(c, original)
 	code := 4
-	result := processdomain.Completion{Scope: connectorScopeDouble(),
-		Intent: processdomain.Intent{OperationID: "original-operation", Binding: binding, Deadline: c.now.Add(-time.Minute), Seal: processdomain.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code/subdir", RootIdentity: root}},
-		Observation: processdomain.Observation{Handle: "retained-handle", Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
+	result := process.Completion{Scope: connectorScopeDouble(),
+		Intent: process.Intent{OperationID: "original-operation", Binding: binding, Deadline: c.now.Add(-time.Minute), Seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code/subdir", RootIdentity: root}},
+		Observation: process.Observation{Handle: "retained-handle", Root: process.RootExited, Waited: true, ExitCode: &code, GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
 			Stdout: stdout, Stderr: stderr, StdoutNext: uint64(len(stdout)), StderrNext: uint64(len(stderr)), StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr)),
 			OutputLimitReached: true, CancelRequested: true, TimedOut: true, AuthorityLost: true}}
 	workspace := &observedWorkspace{value: &client.ObservedWorkspace{WorkspaceID: "code", Root: "/workspace/code", RootIdentity: root}, e: read}
@@ -62,7 +61,7 @@ func TestRetainedObserverCopiedBoundedWindows(t *testing.T) {
 				var gotOut, gotErr []byte
 				for {
 					out, err := o.page(context.Background(), request)
-					if err != nil || out == nil || out.State != processdomain.Terminal || !out.Observation.Answers(request.Handle, processdomain.Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}) || !before.Observation.SameEnd(out.Observation) {
+					if err != nil || out == nil || out.State != process.Terminal || !out.Observation.Answers(request.Handle, process.Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}) || !before.Observation.SameEnd(out.Observation) {
 						t.Fatal("invalid retained window", out, err)
 					}
 					gotOut, gotErr = append(gotOut, out.Observation.Stdout...), append(gotErr, out.Observation.Stderr...)
@@ -382,9 +381,9 @@ func TestRetainedConnectionAcrossRenewal(t *testing.T) {
 
 func TestFullRetainedTailAndAbsolutePositions(t *testing.T) {
 	result, current, e, _, clock := retainedFixture(append([]byte("abc"), bytes.Repeat([]byte("x"), windowBytes)...), nil)
-	result.Intent.Seal = processdomain.Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
+	result.Intent.Seal = process.Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
 	fullGrant(e)
-	result.Observation.Supervisor = processdomain.SupervisorExited
+	result.Observation.Supervisor = process.SupervisorExited
 	result.Observation.StdoutDropped = MaximumOutput + 1
 	reader, err := newRetainedObserver(result, current, nil, clock)
 	if err != nil {
@@ -434,7 +433,7 @@ func TestFullRetainedReadAndAuditAfterWithdrawal(t *testing.T) {
 	}
 }
 
-func newRetainedObserver(result processdomain.Completion, current capability.ProcessReader, workspace client.ObservationWorkspace, clock port.Clock) (*retained, error) {
+func newRetainedObserver(result process.Completion, current capability.ProcessReader, workspace client.ObservationWorkspace, clock port.Clock) (*retained, error) {
 	out, err := New(Dependencies{Clock: func() port.Clock { return clock }}).Retained(result, result.State(), current, workspace)
 	if err != nil {
 		return nil, err
@@ -442,7 +441,7 @@ func newRetainedObserver(result processdomain.Completion, current capability.Pro
 	return out.(*retained), nil
 }
 
-func (o *retained) page(ctx context.Context, request outputCommand) (*processdomain.Reading, error) {
+func (o *retained) page(ctx context.Context, request outputCommand) (*process.Reading, error) {
 	return o.Read(ctx, request.Handle, request.window())
 }
 
@@ -490,7 +489,7 @@ func (a *retainedAfterSnapshot) WithSnapshot(ctx context.Context, id string, ins
 // measured stands for the adapter's codec where only an ordinary size matters.
 type measured struct{}
 
-func (measured) Size(details processdomain.AuditDetails) (int, error) {
+func (measured) Size(details process.AuditDetails) (int, error) {
 	encoded, err := json.Marshal(details)
 	return len(encoded), err
 }

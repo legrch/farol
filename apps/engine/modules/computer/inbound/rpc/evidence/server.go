@@ -9,7 +9,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -18,7 +18,7 @@ import (
 
 // Publisher writes one report.
 type Publisher interface {
-	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
+	Publish(context.Context, evidence.PublishCommand) (*evidence.PublishResult, error)
 }
 
 // Where is the server of a launch that composed one: it needs the settings owner

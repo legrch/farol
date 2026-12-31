@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Acknowledged answers the receipt of the publication in force now, only where it
@@ -17,7 +17,7 @@ func (s *Capability) Acknowledged(ctx context.Context, generation uint64) (wire.
 		return wire.Publication{}, s.disclosed(false, s.unavailable())
 	}
 	var found wire.Publication
-	err := s.WithCurrent(ctx, func(held rules.Current) error {
+	err := s.WithCurrent(ctx, func(held publication.Current) error {
 		p := held.Known
 		if held.Unknown || held.Exhausted || held.Withdrawing || p == nil || p.Publication.Fence != strconv.FormatUint(held.Revision, 10) ||
 			p.Approval.Generation != generation {

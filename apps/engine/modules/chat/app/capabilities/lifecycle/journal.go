@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -30,18 +30,18 @@ type mutation struct {
 // in flight, retaining coherent global queue/slot ownership without partial merge.
 func (s *Capability) stage(ctx context.Context, h *handle, closing bool, derive func(*turn.Queue, turn.Snapshot) (repo.JournalEntry, error)) (*mutation, error) {
 	if s == nil || ctx == nil || h == nil || h.owner != s {
-		return nil, domainlifecycle.Invalid
+		return nil, lifecycle.Invalid
 	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if s.handles[h.fixed.OperationID] != h {
-		return nil, domainlifecycle.Mismatch
+		return nil, lifecycle.Mismatch
 	}
 	// Refused ahead of any closure: an Enqueue here would reserve and Send the
 	// turn past its check, and a Cancel would settle what its consumer holds.
 	if h.staged != nil {
 		if s.unknown {
-			return nil, domainlifecycle.Unsettled
+			return nil, lifecycle.Unsettled
 		}
 		return nil, turn.Transition
 	}
@@ -56,16 +56,16 @@ func (s *Capability) stage(ctx context.Context, h *handle, closing bool, derive 
 		if closing {
 			h.closed = true
 			s.unknown = true
-			return nil, domainlifecycle.Unsettled
+			return nil, lifecycle.Unsettled
 		}
-		return nil, domainlifecycle.Busy
+		return nil, lifecycle.Busy
 	}
 	if closing && s.pending != nil && ctx.Value(rereadKey{}) != h {
 		h.closed = true
 		s.unknown = true
 		// Pointer plus monotonic closure invalidates the exact candidate even at
 		// counter saturation. No late success may publish it or re-open the route.
-		return nil, domainlifecycle.Unsettled
+		return nil, lifecycle.Unsettled
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err
@@ -83,7 +83,7 @@ func (s *Capability) stage(ctx context.Context, h *handle, closing bool, derive 
 		return nil, turn.Transition
 	}
 	if s.frozen && !entry.Kind.Settles() {
-		return nil, domainlifecycle.Frozen
+		return nil, lifecycle.Frozen
 	}
 	if closing {
 		h.closed = true
@@ -113,7 +113,7 @@ func (s *Capability) commit(ctx context.Context, m *mutation, publish bool) erro
 		if (m.entry.Kind != journal.Finish && m.entry.Kind != journal.SendSettled) || !m.entry.After.HasResult || m.entry.After.Result != m.retained.Result || m.entry.Binding != m.retained.Binding {
 			s.unknown = true
 			s.deps.Gate.Unlock()
-			return domainlifecycle.Unsettled
+			return lifecycle.Unsettled
 		}
 		m.entry.ResultPublication = m.retained.Publication
 	}
@@ -131,12 +131,12 @@ func (s *Capability) commit(ctx context.Context, m *mutation, publish bool) erro
 	}
 	if err != nil || receipt == nil || receipt.Write != write || s.revision != at {
 		s.unknown = true
-		return domainlifecycle.Unsettled
+		return lifecycle.Unsettled
 	}
 	s.revision, s.queue = write.Revision, m.candidate
 	if s.revision == math.MaxUint64 || s.fence == math.MaxUint64 {
 		s.unknown = true
-		return domainlifecycle.Unsettled
+		return lifecycle.Unsettled
 	}
 	if publish {
 		switch m.entry.Kind {
@@ -153,7 +153,7 @@ func (s *Capability) commit(ctx context.Context, m *mutation, publish bool) erro
 			}
 			if m.undoes {
 				// Nothing will start it, as if its queueing had been refused.
-				m.handle.unqueued, m.handle.prompt = domainlifecycle.Unavailable, ""
+				m.handle.unqueued, m.handle.prompt = lifecycle.Unavailable, ""
 			}
 			if m.frames != nil {
 				m.handle.prompt, m.handle.frames = "", m.frames
@@ -199,7 +199,7 @@ func (s *Capability) commit(ctx context.Context, m *mutation, publish bool) erro
 func (s *Capability) current(ctx context.Context, m *mutation) error {
 	if ctx.Err() != nil {
 		s.unknown = true
-		return domainlifecycle.Cancelled
+		return lifecycle.Cancelled
 	}
 	// Admission alone starts with an empty slot. Every later write must
 	// still own the original handle, even after an unlocked call.
@@ -210,7 +210,7 @@ func (s *Capability) current(ctx context.Context, m *mutation) error {
 	if s.unknown || s.pending != m || s.fence != m.fence || s.revision == math.MaxUint64 ||
 		m.handle.owner != s || m.handle.fixed != m.entry.Binding || s.handles[m.entry.Binding.OperationID] != want {
 		s.unknown = true
-		return domainlifecycle.Unsettled
+		return lifecycle.Unsettled
 	}
 	return nil
 }
@@ -221,7 +221,7 @@ func (s *Capability) fail(m *mutation) error {
 	if s.pending == m {
 		s.unknown = true
 	}
-	return domainlifecycle.Unsettled
+	return lifecycle.Unsettled
 }
 
 func (s *Capability) effectCurrent(ctx context.Context, m *mutation) error {
@@ -243,7 +243,7 @@ func (s *Capability) settle(ctx context.Context, m *mutation, derive func(*turn.
 	if err != nil {
 		s.unknown = true
 		s.deps.Gate.Unlock()
-		return domainlifecycle.Unsettled
+		return lifecycle.Unsettled
 	}
 	m.candidate, m.entry = candidate, entry
 	if entry.Closed {

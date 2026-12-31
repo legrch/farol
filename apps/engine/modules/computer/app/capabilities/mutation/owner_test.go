@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Pure injected approval, clock, repository and native observations. No host
@@ -49,7 +49,7 @@ type ownerDigest struct{}
 func (ownerDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
 
 func (ownerDigest) Digest(in client.MutationDigestInput) (string, error) {
-	if v, ok := in.Operation.(state.Write); ok && v.Content == "different" {
+	if v, ok := in.Operation.(mutation.Write); ok && v.Content == "different" {
 		return strings.Repeat("b", 64), nil
 	}
 	return strings.Repeat("a", 64), nil
@@ -57,7 +57,7 @@ func (ownerDigest) Digest(in client.MutationDigestInput) (string, error) {
 
 type ownerFixture struct {
 	service  *ownerService
-	selected state.SettingsSelection
+	selected mutation.SettingsSelection
 	source   *ownerSource
 	clock    *testClock
 	store    *testStore
@@ -76,12 +76,12 @@ func newOwnerFixture(t *testing.T) ownerFixture {
 		Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 	}}
 	store, native := &testStore{lease: marker}, &testNative{lease: marker}
-	selected := state.SettingsSelection{OperationID: "operation", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer", ComputerGeneration: 7}
+	selected := mutation.SettingsSelection{OperationID: "operation", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer", ComputerGeneration: 7}
 	svc, err := newOwnerExecution(context.Background(), selected, source, store, native, ownerDigest{}, &sync.Mutex{}, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ownerFixture{svc, selected, source, clock, store, native, command{WorkspaceID: "work", Operation: state.Write{RelativePath: "note.md", Content: "new"}}}
+	return ownerFixture{svc, selected, source, clock, store, native, command{WorkspaceID: "work", Operation: mutation.Write{RelativePath: "note.md", Content: "new"}}}
 }
 
 func (f ownerFixture) restart(t *testing.T) *ownerService {
@@ -103,7 +103,7 @@ func TestOwnerMutationUsesOneEngineAndExactOwnerIdentity(t *testing.T) {
 		out.Receipt.AfterSHA256 = "corrupt caller copy"
 	}
 	b := f.store.record.Binding()
-	if b.Identity != f.selected.Identity() || b.Identity.Scope != state.ScopeOwnerSettings || b.Identity.TaskID != "" || b.Identity.SessionID != "" || b.Identity.ParticipantID != "" || b.ComputerGeneration != 7 || f.native.calls != 1 || f.store.admissions != 1 || f.store.saves != 1 {
+	if b.Identity != f.selected.Identity() || b.Identity.Scope != mutation.ScopeOwnerSettings || b.Identity.TaskID != "" || b.Identity.SessionID != "" || b.Identity.ParticipantID != "" || b.ComputerGeneration != 7 || f.native.calls != 1 || f.store.admissions != 1 || f.store.saves != 1 {
 		t.Fatalf("not one exact owner attempt: %#v", b)
 	}
 	out, err := f.restart(t).execute(context.Background(), f.request.WorkspaceID, f.request.Operation)
@@ -113,9 +113,9 @@ func TestOwnerMutationUsesOneEngineAndExactOwnerIdentity(t *testing.T) {
 }
 
 func TestOwnerMutationConstructorAndRequestsCannotMintAuthority(t *testing.T) {
-	for _, change := range []func(*state.SettingsSelection){
-		func(s *state.SettingsSelection) { s.OwnerID = "other" }, func(s *state.SettingsSelection) { s.ComputerID = "other" }, func(s *state.SettingsSelection) { s.ComputerGeneration++ },
-		func(s *state.SettingsSelection) { s.ProfileID = "" }, func(s *state.SettingsSelection) { s.OperationID = "" }, func(s *state.SettingsSelection) { s.ComputerGeneration = state.MaxSafeInteger + 1 },
+	for _, change := range []func(*mutation.SettingsSelection){
+		func(s *mutation.SettingsSelection) { s.OwnerID = "other" }, func(s *mutation.SettingsSelection) { s.ComputerID = "other" }, func(s *mutation.SettingsSelection) { s.ComputerGeneration++ },
+		func(s *mutation.SettingsSelection) { s.ProfileID = "" }, func(s *mutation.SettingsSelection) { s.OperationID = "" }, func(s *mutation.SettingsSelection) { s.ComputerGeneration = mutation.MaxSafeInteger + 1 },
 	} {
 		f := newOwnerFixture(t)
 		change(&f.selected)
@@ -124,7 +124,7 @@ func TestOwnerMutationConstructorAndRequestsCannotMintAuthority(t *testing.T) {
 			t.Fatal("unbound constructor admitted")
 		}
 	}
-	for _, r := range []command{{}, {WorkspaceID: "work", Operation: state.Write{RelativePath: "../escape", Content: "new"}}, {WorkspaceID: "other", Operation: state.Write{RelativePath: "note.md", Content: "new"}}} {
+	for _, r := range []command{{}, {WorkspaceID: "work", Operation: mutation.Write{RelativePath: "../escape", Content: "new"}}, {WorkspaceID: "other", Operation: mutation.Write{RelativePath: "note.md", Content: "new"}}} {
 		f := newOwnerFixture(t)
 		out, err := f.service.execute(context.Background(), r.WorkspaceID, r.Operation)
 		if out != nil || err == nil || f.store.admissions != 0 || f.native.calls != 0 {
@@ -183,7 +183,7 @@ func TestOwnerMutationChangedGenerationOrPayloadConflictsWithoutNewEffect(t *tes
 				f.selected.ComputerGeneration++
 				f.source.approval.Generation++
 			case "payload":
-				f.request.Operation = state.Write{RelativePath: "note.md", Content: "different"}
+				f.request.Operation = mutation.Write{RelativePath: "note.md", Content: "different"}
 			case "workspace":
 				f.request.WorkspaceID = "other"
 				f.source.approval.Workspaces[0].WorkspaceID = "other"
@@ -213,7 +213,7 @@ func TestOwnerObservationAfterRevocationIsReadOnlyAndExact(t *testing.T) {
 		}
 		out.Receipt.RelativePath = "other"
 	}
-	for _, change := range []func(*state.SettingsSelection){func(s *state.SettingsSelection) { s.ProfileID = "other" }, func(s *state.SettingsSelection) { s.ComputerID = "other" }, func(s *state.SettingsSelection) { s.OwnerID = "other" }, func(s *state.SettingsSelection) { s.OperationID = "other" }, func(s *state.SettingsSelection) { s.ComputerGeneration++ }} {
+	for _, change := range []func(*mutation.SettingsSelection){func(s *mutation.SettingsSelection) { s.ProfileID = "other" }, func(s *mutation.SettingsSelection) { s.ComputerID = "other" }, func(s *mutation.SettingsSelection) { s.OwnerID = "other" }, func(s *mutation.SettingsSelection) { s.OperationID = "other" }, func(s *mutation.SettingsSelection) { s.ComputerGeneration++ }} {
 		x := f.selected
 		change(&x)
 		o, _ := newOwnerObserver(x, f.store)
@@ -264,7 +264,7 @@ func TestOwnerCancellationAtGateSkipsLoad(t *testing.T) {
 
 type cancellingRecords struct{ cancel context.CancelFunc }
 
-func (r cancellingRecords) Load(context.Context, state.Identity) (*state.State, error) {
+func (r cancellingRecords) Load(context.Context, mutation.Identity) (*mutation.State, error) {
 	r.cancel()
 	return nil, context.Canceled
 }
@@ -286,8 +286,8 @@ func TestOwnerObservationMissingPreparedCorruptAndLaterPeerCompletion(t *testing
 	observer, _ := newOwnerObserver(f.selected, f.store)
 	_, err := observer.observe(context.Background(), asked("work", "note.md"))
 	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_NOT_FOUND")
-	b := state.Binding{Identity: f.selected.Identity(), ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64)}
-	prepared, _ := state.NewPrepared(b)
+	b := mutation.Binding{Identity: f.selected.Identity(), ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64)}
+	prepared, _ := mutation.NewPrepared(b)
 	f.store.record = prepared
 	out, err := f.service.execute(context.Background(), f.request.WorkspaceID, f.request.Operation)
 	if err != nil || out.Phase != "outcome_unknown" {
@@ -298,13 +298,13 @@ func TestOwnerObservationMissingPreparedCorruptAndLaterPeerCompletion(t *testing
 	if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Publication != "durable" {
 		t.Fatalf("lost prepared observation: %#v %v", out, err)
 	}
-	terminal, _ := prepared.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
+	terminal, _ := prepared.Complete(mutation.Receipt{Operation: mutation.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
 	f.store.record = terminal
 	out, err = observe(context.Background(), f.service, "work", "note.md")
 	if err != nil || out.Phase != "completed" {
 		t.Fatalf("%#v %v", out, err)
 	}
-	f.store.record = &state.State{}
+	f.store.record = &mutation.State{}
 	_, err = observer.observe(context.Background(), asked("work", "note.md"))
 	requireCode(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
 	if f.native.calls != 0 || f.store.saves != 0 || f.store.admissions != 1 {
@@ -335,12 +335,12 @@ func TestOwnerMutationEditPreimageAndUncertaintyStayBound(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f := newOwnerFixture(t)
 			hash := strings.Repeat("b", 64)
-			f.request.Operation = state.Edit{RelativePath: "note.md", Edits: []state.TextEdit{{OldText: "old", NewText: "new"}}, ExpectedSHA256: hash}
+			f.request.Operation = mutation.Edit{RelativePath: "note.md", Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}, ExpectedSHA256: hash}
 			f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
 				if err := r.BeforePublish(ctx); err != nil {
 					return nil, err
 				}
-				op, ok := r.Operation.(state.Edit)
+				op, ok := r.Operation.(mutation.Edit)
 				if !ok || op.ExpectedSHA256 != hash || len(op.Edits) != 1 || op.Edits[0].OldText != "old" {
 					t.Fatal("edit correlation lost")
 				}
@@ -381,23 +381,23 @@ func TestOwnerMutationEditPreimageAndUncertaintyStayBound(t *testing.T) {
 }
 
 func TestOwnerObservationPathMustMatchEveryPhaseAndPublication(t *testing.T) {
-	for _, phase := range []state.Phase{state.Prepared, state.Failed, state.OutcomeUnknown, state.Completed} {
+	for _, phase := range []mutation.Phase{mutation.Prepared, mutation.Failed, mutation.OutcomeUnknown, mutation.Completed} {
 		for _, publication := range []string{"durable", "memory_only"} {
 			t.Run(string(phase)+"/"+publication, func(t *testing.T) {
 				f := newOwnerFixture(t)
-				b := state.Binding{Identity: f.selected.Identity(), WorkspaceID: "work", ComputerGeneration: 7, RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64)}
-				prepared, err := state.NewPrepared(b)
+				b := mutation.Binding{Identity: f.selected.Identity(), WorkspaceID: "work", ComputerGeneration: 7, RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64)}
+				prepared, err := mutation.NewPrepared(b)
 				if err != nil {
 					t.Fatal(err)
 				}
 				record := prepared
 				switch phase {
-				case state.Failed:
-					record, err = prepared.Refuse(state.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"})
-				case state.OutcomeUnknown:
-					record, err = prepared.Refuse(state.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
-				case state.Completed:
-					record, err = prepared.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", AfterSHA256: strings.Repeat("b", 64)})
+				case mutation.Failed:
+					record, err = prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"})
+				case mutation.OutcomeUnknown:
+					record, err = prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
+				case mutation.Completed:
+					record, err = prepared.Complete(mutation.Receipt{Operation: mutation.WriteKind, RelativePath: "note.md", AfterSHA256: strings.Repeat("b", 64)})
 				}
 				if err != nil {
 					t.Fatal(err)
@@ -438,15 +438,15 @@ func TestFilePolicyOwnerMutationDescriptorAndSeal(t *testing.T) {
 	}
 	_, err := f.service.execute(context.Background(), f.request.WorkspaceID, f.request.Operation)
 	requireCode(t, err, "AUTHORITY_COMPUTER_MISMATCH")
-	if f.native.calls != 1 || f.store.record.Phase() != state.Failed {
+	if f.native.calls != 1 || f.store.record.Phase() != mutation.Failed {
 		t.Fatal("owner policy change admitted old effect")
 	}
 }
 
 func TestOwnerInspectionRejectsChangedRequestDigest(t *testing.T) {
 	f := newOwnerFixture(t)
-	b := state.Binding{Identity: f.selected.Identity(), ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64)}
-	prepared, err := state.NewPrepared(b)
+	b := mutation.Binding{Identity: f.selected.Identity(), ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64)}
+	prepared, err := mutation.NewPrepared(b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -456,11 +456,11 @@ func TestOwnerInspectionRejectsChangedRequestDigest(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	b.RequestDigest = strings.Repeat("b", 64)
-	other, err := state.NewPrepared(b)
+	other, err := mutation.NewPrepared(b)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.store.record, err = other.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
+	f.store.record, err = other.Complete(mutation.Receipt{Operation: mutation.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +484,7 @@ func asked(workspace, path string) repo.SettingsObservation {
 }
 
 // observe reads what the engine of a settings edit retained.
-func observe(ctx context.Context, s *ownerService, workspace, path string) (*state.Outcome, error) {
+func observe(ctx context.Context, s *ownerService, workspace, path string) (*mutation.Outcome, error) {
 	return s.Observer().(*ownerObserver).observe(ctx, asked(workspace, path))
 }
 
@@ -516,7 +516,7 @@ func TestSettingsObserverHoldsNoEditText(t *testing.T) {
 		t.Fatalf("%#v", got)
 	}
 	service := &ownerService{}
-	if out, err := service.Execute(context.Background(), "work", state.Edit{RelativePath: "note.md", Edits: []state.TextEdit{{OldText: "old", NewText: "new"}}}); out != nil || err == nil {
+	if out, err := service.Execute(context.Background(), "work", mutation.Edit{RelativePath: "note.md", Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}); out != nil || err == nil {
 		t.Fatal("an engine without a selection executed", out, err)
 	}
 }
@@ -526,7 +526,7 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 	hash := strings.Repeat("b", 64)
 	receipt := &client.MutationReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 3, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("c", 64)}
 	f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
-		want := state.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []state.TextEdit{{OldText: "old", NewText: "new"}}}
+		want := mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
 		if !reflect.DeepEqual(r.Operation, want) {
 			t.Error("another edit", r.Operation)
 		}
@@ -542,7 +542,7 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	edit := state.Edit{RelativePath: "note.md", ExpectedSHA256: hash, Edits: []state.TextEdit{{OldText: "old", NewText: "new"}}}
+	edit := mutation.Edit{RelativePath: "note.md", ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
 	out, err := execution.Execute(context.Background(), "work", edit)
 	if err != nil || out.OperationID != "owner-operation" || out.ComputerGeneration != 7 || out.Phase != "completed" || out.Receipt.Replacements != 1 || f.store.record.Binding().Identity.TaskID != "" {
 		t.Fatalf("%#v %v", out, err)
@@ -571,13 +571,13 @@ func TestSettingsDisclosesARecordedFailure(t *testing.T) {
 	f.native.run = func(context.Context, client.MutationRequest) (*client.MutationReceipt, error) {
 		return nil, authority.Fail("WORKSPACE_MUTATION_CONFLICT", "native-workspace")
 	}
-	edit := state.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []state.TextEdit{{OldText: "old", NewText: "new"}}}
+	edit := mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
 	out, err := f.service.Execute(context.Background(), "work", edit)
-	if err != nil || out == nil || out.Phase != "failed" || *out.Failure != (state.OutcomeFailure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"}) {
+	if err != nil || out == nil || out.Phase != "failed" || *out.Failure != (mutation.OutcomeFailure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"}) {
 		t.Fatalf("%+v %v", out, err)
 	}
 	// A record that is only prepared has an unknown outcome.
-	prepared, err := state.NewPrepared(f.store.record.Binding())
+	prepared, err := mutation.NewPrepared(f.store.record.Binding())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -587,7 +587,7 @@ func TestSettingsDisclosesARecordedFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err = observer.Observe(context.Background(), repo.SettingsObservation{Workspace: "work", Path: "note.md"})
-	if err != nil || out == nil || out.Phase != "outcome_unknown" || *out.Failure != (state.OutcomeFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}) {
+	if err != nil || out == nil || out.Phase != "outcome_unknown" || *out.Failure != (mutation.OutcomeFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}) {
 		t.Fatalf("%+v %v", out, err)
 	}
 }
@@ -599,26 +599,26 @@ func TestSettingsOutcomeKeepsEveryFactOfTheEngine(t *testing.T) {
 			t.Fatal(name, out, err)
 		}
 	}
-	if out, err := settingsOutcome(&state.Outcome{}, authority.Fail("AUTHORITY_EXPIRED", "computer-approval")); out != nil || !errors.As(err, &failure) || *failure != (authority.Failure{Code: "AUTHORITY_EXPIRED", Source: "computer-approval", Retry: "never"}) {
+	if out, err := settingsOutcome(&mutation.Outcome{}, authority.Fail("AUTHORITY_EXPIRED", "computer-approval")); out != nil || !errors.As(err, &failure) || *failure != (authority.Failure{Code: "AUTHORITY_EXPIRED", Source: "computer-approval", Retry: "never"}) {
 		t.Fatal("classified", out, err)
 	}
 	// An answer is told to the edits as the engine gave it.
 	before := strings.Repeat("a", 64)
-	receipt := state.EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}
-	completed := &state.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable", Receipt: &receipt}
+	receipt := mutation.EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}
+	completed := &mutation.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable", Receipt: &receipt}
 	got, err := settingsOutcome(completed, nil)
 	if err != nil || got != completed {
 		t.Fatalf("completed %+v %v", got, err)
 	}
-	asked := state.Asked{OperationID: "op", WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3}
-	got, err = settingsOutcome(&state.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "failed", Publication: "memory_only",
-		Failure: &state.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
-	if err != nil || !got.Answers(asked) || *got.Failure != (state.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}) {
+	asked := mutation.Asked{OperationID: "op", WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3}
+	got, err = settingsOutcome(&mutation.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "failed", Publication: "memory_only",
+		Failure: &mutation.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
+	if err != nil || !got.Answers(asked) || *got.Failure != (mutation.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}) {
 		t.Fatalf("failed %+v %v", got, err)
 	}
 	// A receipt beside a failure is no completion.
-	got, err = settingsOutcome(&state.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
-		Receipt: &receipt, Failure: &state.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
+	got, err = settingsOutcome(&mutation.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
+		Receipt: &receipt, Failure: &mutation.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
 	if err != nil || got.Answers(asked) {
 		t.Fatalf("a receipt beside a failure: %+v %v", got, err)
 	}

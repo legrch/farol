@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -195,7 +195,7 @@ func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 			}
 		}
 	}
-	if e.ItemID != "" && !domain.Identifier(e.ItemID) {
+	if e.ItemID != "" && !codex.Identifier(e.ItemID) {
 		return e, task.ErrInvalid
 	}
 	// Item/turn facts have a stable identity independent of their evidence values:

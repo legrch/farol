@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // live is one command from its start to the capture of its end.
@@ -18,11 +18,11 @@ type live struct {
 	lease                                                  capability.Execution
 	background                                             capability.Execution
 	prepared                                               client.Prepared
-	connector                                              processdomain.ConnectorScope
+	connector                                              process.ConnectorScope
 	reservations                                           repo.ProcessReservation
 	gate                                                   gate.Gate
 	clock                                                  port.Clock
-	intent                                                 processdomain.Intent
+	intent                                                 process.Intent
 	pending, started, uncertain, terminal, cancelAttempted bool
 	handle                                                 string
 	child                                                  client.Child
@@ -118,7 +118,7 @@ func (s *live) check(ctx context.Context, lease capability.Execution, disclose f
 	})
 	if err != nil {
 		var known *authority.Failure
-		var local *processdomain.Failure
+		var local *process.Failure
 		if errors.As(err, &known) || errors.As(err, &local) {
 			return err
 		}

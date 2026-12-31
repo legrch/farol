@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 // recorded is a labelled double of the fence capability.
@@ -15,7 +15,7 @@ type recorded struct {
 	err  error
 }
 
-func (r *recorded) Raise(_ context.Context, operation domain.Operation) error {
+func (r *recorded) Raise(_ context.Context, operation fence.Operation) error {
 	r.said = append(r.said, []any{"raise", operation})
 	return r.err
 }
@@ -30,7 +30,7 @@ func (r *recorded) Release(_ context.Context, taskID string) error {
 	return r.err
 }
 
-func (r *recorded) Reconcile(_ context.Context, unresolved []domain.Operation) error {
+func (r *recorded) Reconcile(_ context.Context, unresolved []fence.Operation) error {
 	r.said = append(r.said, []any{"reconcile", unresolved})
 	return r.err
 }
@@ -42,7 +42,7 @@ func (r *recorded) Standing(context.Context) (bool, error) {
 
 func TestEveryCallReachesTheOwnerAndKeepsItsError(t *testing.T) {
 	ctx := context.Background()
-	for _, failed := range []error{nil, domain.ErrBusy} {
+	for _, failed := range []error{nil, fence.ErrBusy} {
 		owner := &recorded{err: failed}
 		c := &Contract{owner: owner}
 		phase := Phase{OperationID: "op", TaskID: "task"}
@@ -59,9 +59,9 @@ func TestEveryCallReachesTheOwnerAndKeepsItsError(t *testing.T) {
 				t.Fatal(err, failed)
 			}
 		}
-		operation := domain.Operation{ID: "op", Task: "task"}
+		operation := fence.Operation{ID: "op", Task: "task"}
 		want := []any{[]any{"raise", operation}, []any{"lower", "op"}, []any{"release", "task"},
-			[]any{"reconcile", []domain.Operation{operation}}, []any{"standing"}}
+			[]any{"reconcile", []fence.Operation{operation}}, []any{"standing"}}
 		if !reflect.DeepEqual(owner.said, want) {
 			t.Fatal(owner.said)
 		}

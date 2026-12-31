@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 )
 
 func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
@@ -35,13 +35,13 @@ func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			flags := flag.NewFlagSet("controlled-launch", flag.ContinueOnError)
-			var host, temp tasklaunch.Flag
+			var host, temp launch.Flag
 			flags.Var(&host, "codex-read-host", "")
 			flags.Var(&temp, "codex-read-temp", "")
 			if err := flags.Parse(test.args); err != nil {
 				t.Fatal(err)
 			}
-			selected, err := tasklaunch.Decode(host, temp, test.native)
+			selected, err := launch.Decode(host, temp, test.native)
 			if (err == nil) != test.valid {
 				t.Fatal(selected, err)
 			}
@@ -51,7 +51,7 @@ func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
 				}
 				return
 			}
-			if selected == nil || *selected != (tasklaunch.Read{
+			if selected == nil || *selected != (launch.Read{
 				HostID: "codex", TrustedTemp: "/app/tmp",
 			}) {
 				t.Fatal("exact trusted pair changed", selected)

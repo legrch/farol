@@ -3,7 +3,7 @@ package task
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -18,7 +18,7 @@ var preparing = invocation.Call[wire.ChatTaskPrepare, *chatv1.TaskPrepared]{
 // Prepare is the one call that takes the selected paths. It runs beside the
 // other methods, so that none of them waits for a disk.
 func (s *Server) Prepare(ctx context.Context, in *chatv1.TaskPrepare) (*chatv1.TaskPrepared, error) {
-	command := service.PrepareCommand{
+	command := task.PrepareCommand{
 		ID: in.GetOperationId(), Kind: operation.Kind(in.GetKind()),
 		Workspace: in.GetWorkspaceId(), Shown: in.GetShownId(), Facts: facts(in.GetFacts()),
 	}

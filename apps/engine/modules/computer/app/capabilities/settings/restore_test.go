@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // A command of the owner is refused while the authority is held, so the file and
@@ -50,7 +50,7 @@ func held(t *testing.T) (s *Capability, w *world, reading, let chan struct{}) {
 	return s, w, reading, let
 }
 
-func inherit(t *testing.T, s *Capability, changes []rules.Change, unknown bool) {
+func inherit(t *testing.T, s *Capability, changes []settings.Change, unknown bool) {
 	t.Helper()
 	s.Withhold(t.Context(), changes, unknown)
 }

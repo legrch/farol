@@ -3,7 +3,7 @@ package intent
 import (
 	"context"
 
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -35,7 +35,7 @@ func (c *Contract) Promote(ctx context.Context, request PromoteRequest) (*Promot
 		return nil, errAbsent
 	}
 	in := captured(request.Capture)
-	out, err := c.owner.Promote(ctx, app.PromoteCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt),
+	out, err := c.owner.Promote(ctx, intentsvc.PromoteCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt),
 		Promotion: intent.Promotion{Selection: in.Selection, Resolution: in.Resolution, Required: in.Required, Prompt: request.Prompt}})
 	if err != nil {
 		return nil, classified(err)

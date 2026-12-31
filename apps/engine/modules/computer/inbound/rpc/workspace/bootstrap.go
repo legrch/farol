@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
@@ -17,7 +17,7 @@ import (
 
 var bootstrapping = operation[wire.ComputerBootstrapRequest, *computerv1.BootstrapResponse]{
 	name: "Bootstrap", invalid: "invalid_bootstrap_request", departed: "transport", staying: true, envelope: correlated,
-	refusal: func(request *wire.ComputerBootstrapRequest, decided *workspacedomain.Failure) any {
+	refusal: func(request *wire.ComputerBootstrapRequest, decided *workspace.Failure) any {
 		return wire.ComputerBootstrapRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
 	result: bootstrapResult,
@@ -37,7 +37,7 @@ func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (
 	}
 	out, err := service.Bootstrap(ctx, workspacesvc.BootstrapQuery{WorkspaceID: in.GetWorkspaceId(), RelativeDirectory: in.GetRelativeDirectory()})
 	if err != nil {
-		return nil, call.failed(workspacedomain.Disclosed(err))
+		return nil, call.failed(workspace.Disclosed(err))
 	}
 	root, err := approvedRoot(out.ApprovedRoot)
 	if err != nil || len(out.Instructions) > 33 || !written(out.Root, out.Scope, out.Coverage, out.Consistency, out.Precedence) {
@@ -77,7 +77,7 @@ func instruction(entry workspacesvc.Instruction) (*computerv1.Instruction, error
 			return &computerv1.Instruction{Outcome: &computerv1.Instruction_Unavailable{Unavailable: &computerv1.InstructionUnavailable{RelativePath: entry.RelativePath, Code: entry.Code}}}, nil
 		}
 	default:
-		return nil, workspacedomain.ContractInvalid()
+		return nil, workspace.ContractInvalid()
 	}
 	return nil, errInvalid
 }

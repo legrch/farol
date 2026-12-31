@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	taskdomain "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Profile adapts one qualified Task journal to the profile lifetime. Retire
@@ -38,7 +38,7 @@ func (p *Profile) RejectUnstarted(ctx context.Context, before repo.Snapshot) err
 	return p.Journal.RejectUnstarted(ctx, before)
 }
 
-func (p *Profile) Release(ctx context.Context, owner string, target taskdomain.Release, at uint64) (uint64, error) {
+func (p *Profile) Release(ctx context.Context, owner string, target task.Release, at uint64) (uint64, error) {
 	return p.Journal.Release(ctx, owner, target, at)
 }
 
@@ -60,7 +60,7 @@ func (p *Profile) Close() error {
 // profileOwner is comparable, so its identity is that of the original Owner.
 type profileOwner struct{ owner *Owner }
 
-func (o profileOwner) Select(b taskdomain.CurrentBinding) (repo.SelectedJournal, error) {
+func (o profileOwner) Select(b task.CurrentBinding) (repo.SelectedJournal, error) {
 	route, err := o.owner.Select(b)
 	if err != nil {
 		return nil, err

@@ -22,7 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 // The failures this capability decides; a step the rules refuse fails with the
@@ -47,7 +47,7 @@ var (
 type Dependencies struct {
 	SaveObservation peer.SaveObservation
 	// Gate protects each journal change. A call to Computer runs outside it.
-	Gate    domainowner.Gate
+	Gate    owner.Gate
 	Records repo.Operations
 	// Lease excludes other processes.
 	Lease client.Lease

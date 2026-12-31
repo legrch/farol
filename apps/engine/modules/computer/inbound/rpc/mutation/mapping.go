@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -16,12 +16,12 @@ import (
 
 var errResultCrossed = errors.New("connector_mutation_result_crossed")
 
-func execution(in *computerv1.ConnectorExecution) connectorwire.Execution {
-	return connectorwire.Execution{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
+func execution(in *computerv1.ConnectorExecution) computerwire.Execution {
+	return computerwire.Execution{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
 		ParticipantID: in.GetParticipantId(), TurnID: in.GetTurnId(), Generation: in.GetGeneration()}
 }
 
-func executionMessage(held connectorwire.Execution) *computerv1.ConnectorExecution {
+func executionMessage(held computerwire.Execution) *computerv1.ConnectorExecution {
 	return &computerv1.ConnectorExecution{OwnerId: held.OwnerID, SessionId: held.SessionID, TaskId: held.TaskID, TaskEpoch: held.TaskEpoch,
 		ParticipantId: held.ParticipantID, TurnId: held.TurnID, Generation: held.Generation}
 }
@@ -32,14 +32,14 @@ func text(held string) string {
 }
 
 // target is the operation's relative path and kind.
-func target(op state.Operation) (string, state.Kind) {
+func target(op mutation.Operation) (string, mutation.Kind) {
 	switch v := op.(type) {
-	case state.Write:
-		return v.RelativePath, state.WriteKind
-	case state.Edit:
-		return v.RelativePath, state.EditKind
-	case state.Remove:
-		return v.RelativePath, state.RemoveKind
+	case mutation.Write:
+		return v.RelativePath, mutation.WriteKind
+	case mutation.Edit:
+		return v.RelativePath, mutation.EditKind
+	case mutation.Remove:
+		return v.RelativePath, mutation.RemoveKind
 	default:
 		return "", ""
 	}
@@ -50,20 +50,20 @@ func target(op state.Operation) (string, state.Kind) {
 // particular, reconnect may read an older result but cannot rewrite its
 // host/call provenance. A result crossed with its request is an error. A nil
 // input is a read.
-func MutationResult(slot capability.Slot, call, operation, workspace, path string, input state.Operation, out *state.ConnectorOutcome) (*computerv1.ConnectorMutationResponse, error) {
+func MutationResult(slot capability.Slot, call, operation, workspace, path string, input mutation.Operation, out *mutation.ConnectorOutcome) (*computerv1.ConnectorMutationResponse, error) {
 	invalid := func() (*computerv1.ConnectorMutationResponse, error) {
 		return nil, errResultCrossed
 	}
-	if slot == nil || out == nil || out.OperationID != operation || out.WorkspaceID != workspace || out.RelativePath != path || out.ComputerGeneration > state.MaxSafeInteger {
+	if slot == nil || out == nil || out.OperationID != operation || out.WorkspaceID != workspace || out.RelativePath != path || out.ComputerGeneration > mutation.MaxSafeInteger {
 		return invalid()
 	}
 	o := out.Origin
-	if o.ConnectorGeneration == 0 || o.TaskEpoch == 0 || o.TaskEpoch > state.MaxSafeInteger || o.Generation == 0 || o.Generation > state.MaxSafeInteger {
+	if o.ConnectorGeneration == 0 || o.TaskEpoch == 0 || o.TaskEpoch > mutation.MaxSafeInteger || o.Generation == 0 || o.Generation > mutation.MaxSafeInteger {
 		return invalid()
 	}
 	current := slot.Execution()
-	binding := connectorwire.Binding{BuildID: o.BuildID, ProfileID: slot.Binding().ProfileID, BackendGeneration: o.BackendGeneration, RuntimeID: o.RuntimeID, ConnectorGeneration: envelope.Decimal(o.ConnectorGeneration)}
-	original := connectorwire.Execution{OwnerID: current.OwnerID, SessionID: o.SessionID, TaskID: o.TaskID, TaskEpoch: envelope.Decimal(o.TaskEpoch), ParticipantID: o.ParticipantID, TurnID: o.TurnID, Generation: envelope.Decimal(o.Generation)}
+	binding := computerwire.Binding{BuildID: o.BuildID, ProfileID: slot.Binding().ProfileID, BackendGeneration: o.BackendGeneration, RuntimeID: o.RuntimeID, ConnectorGeneration: envelope.Decimal(o.ConnectorGeneration)}
+	original := computerwire.Execution{OwnerID: current.OwnerID, SessionID: o.SessionID, TaskID: o.TaskID, TaskEpoch: envelope.Decimal(o.TaskEpoch), ParticipantID: o.ParticipantID, TurnID: o.TurnID, Generation: envelope.Decimal(o.Generation)}
 	var before *string
 	if input != nil {
 		_, kind := target(input)
@@ -71,11 +71,11 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 			return invalid()
 		}
 		switch v := input.(type) {
-		case state.Write:
+		case mutation.Write:
 			before = v.ExpectedSHA256
-		case state.Edit:
+		case mutation.Edit:
 			before = &v.ExpectedSHA256
-		case state.Remove:
+		case mutation.Remove:
 			before = &v.ExpectedSHA256
 		default:
 			return invalid()
@@ -84,7 +84,7 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 	origin := &computerv1.ConnectorMutationOrigin{
 		Binding: &computerv1.ConnectorBinding{BuildId: text(binding.BuildID), ProfileId: text(binding.ProfileID), BackendGeneration: text(binding.BackendGeneration),
 			RuntimeId: text(binding.RuntimeID), ConnectorGeneration: binding.ConnectorGeneration},
-		Execution: executionMessage(connectorwire.Execution{OwnerID: text(original.OwnerID), SessionID: text(original.SessionID), TaskID: text(original.TaskID), TaskEpoch: original.TaskEpoch,
+		Execution: executionMessage(computerwire.Execution{OwnerID: text(original.OwnerID), SessionID: text(original.SessionID), TaskID: text(original.TaskID), TaskEpoch: original.TaskEpoch,
 			ParticipantID: text(original.ParticipantID), TurnID: text(original.TurnID), Generation: original.Generation}),
 		CallId: text(o.CallID), Operation: text(string(o.Operation)),
 	}

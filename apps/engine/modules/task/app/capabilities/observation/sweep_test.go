@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -141,7 +141,7 @@ func TestAMissingCodexEndsTheLook(t *testing.T) {
 	run, _, _ := handofffixture.Elsewhere(t)
 	e := &engine{run}
 	w := e.Ways()
-	missing := &codexdomain.Failure{Code: codexdomain.DaemonUnavailable}
+	missing := &codex.Failure{Code: codex.DaemonUnavailable}
 	w.Missing = func(task.Binding) error { return missing }
 	if _, err := e.Observation.Sweep(context.Background(), "", nil); !errors.Is(err, missing) || w.Looks() != 1 {
 		t.Fatal(err, w.Looks())

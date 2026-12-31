@@ -10,14 +10,14 @@ import (
 	"time"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
+	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/tests/support/files"
 )
 
@@ -32,7 +32,7 @@ func (c *clock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
 
 type guard struct {
 	gate    sync.Mutex
-	host    connectordomain.Host
+	host    connector.Host
 	current bool
 	err     error
 	check   func()
@@ -40,7 +40,7 @@ type guard struct {
 
 // WithConnectorCurrent, like the real guard, reads a done request as not
 // current once it holds its gate.
-func (g *guard) WithConnectorCurrent(c context.Context, host connectordomain.Host, cb func(bool) error) error {
+func (g *guard) WithConnectorCurrent(c context.Context, host connector.Host, cb func(bool) error) error {
 	g.gate.Lock()
 	defer g.gate.Unlock()
 	if g.check != nil {
@@ -158,7 +158,7 @@ func (j *journal) change(fn func(*journal)) { j.gate.Lock(); defer j.gate.Unlock
 
 type fixture struct {
 	root    *rootFixture
-	owner   *connector.Capability
+	owner   *connectorcap.Capability
 	journal *journal
 	guard   *guard
 	clock   *clock
@@ -172,13 +172,13 @@ func newFixture(t *testing.T) fixture {
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
 		Capabilities: []authority.Capability{authority.Read, authority.List, authority.Write, authority.Shell}, Network: authority.NoNetwork, Commands: authority.WorkspaceCommands, ExpiresAt: c.Now().Add(time.Hour)}
-	l := repo.ConnectorLaunch{Host: connectordomain.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: "digest", ConnectorGeneration: 7},
+	l := repo.ConnectorLaunch{Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: "digest", ConnectorGeneration: 7},
 		Admission: authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "root-session", TaskID: "root-work-scope", TaskEpoch: 11}, AuthorityID: "root-authority", ComputerID: a.ComputerID, ComputerGeneration: a.Generation,
 			Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess, Paths: []string{"README.md"}}}, Capabilities: append([]authority.Capability(nil), a.Capabilities...), Network: a.Network, Commands: a.Commands, ExpiresAt: c.Now().Add(time.Second)}},
 		Participant: authority.ParticipantAdmission{ParticipantID: "root-participant", Role: authority.Main, MutationOwnership: authority.TaskOwnership}, TurnCorrelation: "root-correlation", Approval: a}
 	j := &journal{clock: c, approval: a.Clone(), revision: 1}
 	g := &guard{host: l.Host, current: true}
-	s, err := connector.New(&sync.Mutex{}, j, g, c, l)
+	s, err := connectorcap.New(&sync.Mutex{}, j, g, c, l)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func newFixture(t *testing.T) fixture {
 
 func TestAConnectorNeedsItsJournal(t *testing.T) {
 	f := newFixture(t)
-	if out, err := connector.New(&sync.Mutex{}, nil, f.guard, f.clock, f.launch); out != nil || err == nil {
+	if out, err := connectorcap.New(&sync.Mutex{}, nil, f.guard, f.clock, f.launch); out != nil || err == nil {
 		t.Fatal("constructed without a journal", err)
 	}
 }
@@ -203,7 +203,7 @@ func refused(t *testing.T, err error) {
 // This fixture models trusted-root composition only. The connector production
 // service owns neither this issuer nor sibling application-service dependencies.
 type rootFixture struct {
-	owner   *connector.Capability
+	owner   *connectorcap.Capability
 	journal repo.ConnectorJournal
 	clock   port.Clock
 	issuer  *execution.Capability
@@ -224,7 +224,7 @@ func (r *rootFixture) compose(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.binding = *binding
-	r.issuer, err = execution.New(r.journal, r.owner, r.clock, connectordomain.ExecutionCeiling{Participant: ceiling.Participant, Approval: ceiling.Approval})
+	r.issuer, err = execution.New(r.journal, r.owner, r.clock, connector.ExecutionCeiling{Participant: ceiling.Participant, Approval: ceiling.Approval})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestReconstructedOwnerDoesNotRestorePersistedLiveness(t *testing.T) {
 		if conflict {
 			l.Admission.TaskEpoch++
 		}
-		other, err := connector.New(&sync.Mutex{}, f.journal, f.guard, f.clock, l)
+		other, err := connectorcap.New(&sync.Mutex{}, f.journal, f.guard, f.clock, l)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -553,18 +553,18 @@ func TestAccessBeforeOwnerGateAndDisclosureSerializesWithdrawal(t *testing.T) {
 
 func TestMissingGuardAndCancelledPublicationFailClosed(t *testing.T) {
 	f := newFixture(t)
-	for _, makeOwner := range []func() (*connector.Capability, error){
-		func() (*connector.Capability, error) {
-			return connector.New(nil, f.journal, f.guard, f.clock, f.launch)
+	for _, makeOwner := range []func() (*connectorcap.Capability, error){
+		func() (*connectorcap.Capability, error) {
+			return connectorcap.New(nil, f.journal, f.guard, f.clock, f.launch)
 		},
-		func() (*connector.Capability, error) {
-			return connector.New(&sync.Mutex{}, nil, f.guard, f.clock, f.launch)
+		func() (*connectorcap.Capability, error) {
+			return connectorcap.New(&sync.Mutex{}, nil, f.guard, f.clock, f.launch)
 		},
-		func() (*connector.Capability, error) {
-			return connector.New(&sync.Mutex{}, f.journal, nil, f.clock, f.launch)
+		func() (*connectorcap.Capability, error) {
+			return connectorcap.New(&sync.Mutex{}, f.journal, nil, f.clock, f.launch)
 		},
-		func() (*connector.Capability, error) {
-			return connector.New(&sync.Mutex{}, f.journal, f.guard, nil, f.launch)
+		func() (*connectorcap.Capability, error) {
+			return connectorcap.New(&sync.Mutex{}, f.journal, f.guard, nil, f.launch)
 		},
 	} {
 		s, err := makeOwner()
@@ -582,9 +582,9 @@ func TestMissingGuardAndCancelledPublicationFailClosed(t *testing.T) {
 	}
 }
 
-type guardFunc func(context.Context, connectordomain.Host, func(bool) error) error
+type guardFunc func(context.Context, connector.Host, func(bool) error) error
 
-func (f guardFunc) WithConnectorCurrent(c context.Context, h connectordomain.Host, cb func(bool) error) error {
+func (f guardFunc) WithConnectorCurrent(c context.Context, h connector.Host, cb func(bool) error) error {
 	return f(c, h, cb)
 }
 
@@ -593,7 +593,7 @@ func TestBrokenGuardCallbacksFailClosedWithoutDuplicateInspection(t *testing.T) 
 		t.Run(kind, func(t *testing.T) {
 			f := newFixture(t)
 			var broken atomic.Bool
-			g := guardFunc(func(_ context.Context, _ connectordomain.Host, cb func(bool) error) error {
+			g := guardFunc(func(_ context.Context, _ connector.Host, cb func(bool) error) error {
 				if !broken.Load() {
 					return cb(true)
 				}
@@ -612,7 +612,7 @@ func TestBrokenGuardCallbacksFailClosedWithoutDuplicateInspection(t *testing.T) 
 					return errors.New("guard failed after callback")
 				}
 			})
-			s, err := connector.New(&sync.Mutex{}, f.journal, g, f.clock, f.launch)
+			s, err := connectorcap.New(&sync.Mutex{}, f.journal, g, f.clock, f.launch)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -680,7 +680,7 @@ func (g *observedGate) Unlock() { g.held.Store(false); g.mutex.Unlock() }
 func TestInjectedGateProtectsInspectionAndReleasesBeforeJournalCalls(t *testing.T) {
 	f := newFixture(t)
 	gate := &observedGate{}
-	owner, err := connector.New(gate, f.journal, f.guard, f.clock, f.launch)
+	owner, err := connectorcap.New(gate, f.journal, f.guard, f.clock, f.launch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -808,7 +808,7 @@ func TestCancelledPublicationUnderTheGuardStaysClosed(t *testing.T) {
 func TestWithCurrentInspectsOnceUnderTheOwnerAndHostGates(t *testing.T) {
 	f := newFixture(t)
 	gate := &sync.Mutex{}
-	s, err := connector.New(gate, f.journal, f.guard, f.clock, f.launch)
+	s, err := connectorcap.New(gate, f.journal, f.guard, f.clock, f.launch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -845,7 +845,7 @@ func TestWithCurrentRefusesAnAbsentCallbackOrOwner(t *testing.T) {
 	f := newFixture(t)
 	publish(t, f)
 	refused(t, f.owner.WithCurrent(ctx, nil))
-	var missing *connector.Capability
+	var missing *connectorcap.Capability
 	refused(t, missing.WithCurrent(ctx, func(*authority.Binding) error { t.Fatal("inspected"); return nil }))
 	if _, err := f.owner.Reconnect(ctx); err != nil {
 		t.Fatal("a refused call withdrew the owner", err)
@@ -856,7 +856,7 @@ func TestWithCurrentRefusesAnAbsentCallbackOrOwner(t *testing.T) {
 // over a missing Capability as over a pending one.
 func TestBorrowedOwnerDisclosesNothingOnRefusal(t *testing.T) {
 	f := newFixture(t)
-	for name, service := range map[string]*connector.Capability{"missing": nil, "pending": f.owner} {
+	for name, service := range map[string]*connectorcap.Capability{"missing": nil, "pending": f.owner} {
 		t.Run(name, func(t *testing.T) {
 			b := service
 			ceiling, err := b.ExecutionCeiling(ctx)
@@ -870,7 +870,7 @@ func TestBorrowedOwnerDisclosesNothingOnRefusal(t *testing.T) {
 			refused(t, b.WithCurrent(ctx, nil))
 		})
 	}
-	var absent *connector.Capability
+	var absent *connectorcap.Capability
 	refused(t, absent.WithCurrent(ctx, func(*authority.Binding) error { t.Fatal("inspected"); return nil }))
 	refused(t, absent.Publish(ctx))
 	refused(t, absent.Resume(ctx))
@@ -905,8 +905,8 @@ func TestRefusedOwnerOperationsAnswerNoResult(t *testing.T) {
 	}
 }
 
-type slotOwner struct{ owner *connector.Capability }
+type slotOwner struct{ owner *connectorcap.Capability }
 
-func ownerSession() connector.Session[*slotOwner] {
-	return connector.Session[*slotOwner]{Owner: func(p *slotOwner) *connector.Capability { return p.owner }, Unavailable: func() error { return errors.New("unavailable") }}
+func ownerSession() connectorcap.Session[*slotOwner] {
+	return connectorcap.Session[*slotOwner]{Owner: func(p *slotOwner) *connectorcap.Capability { return p.owner }, Unavailable: func() error { return errors.New("unavailable") }}
 }

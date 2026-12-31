@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestRestoredPendingObserverOnlyAndOriginalGeneration(t *testing.T) {
@@ -117,7 +117,7 @@ func TestPreparedObserveCannotOfferPrematureACK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.out = &state.Outcome{OperationID: fixtureID("op"), WorkspaceID: fixtureID("workspace"), ComputerGeneration: 7, Phase: "prepared", Publication: "durable"}
+	o.out = &mutation.Outcome{OperationID: fixtureID("op"), WorkspaceID: fixtureID("workspace"), ComputerGeneration: 7, Phase: "prepared", Publication: "durable"}
 	_, err = restored.offer(context.Background(), p.Binding())
 	requireError(t, err, errNotReady)
 	o.out = completed(p.Binding())
@@ -154,7 +154,7 @@ func TestMalformedOutcomeCannotOfferOrClear(t *testing.T) {
 			case "kind":
 				o.out.Receipt.Operation = "write"
 			case "shape":
-				o.out.Failure = &state.OutcomeFailure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
+				o.out.Failure = &mutation.OutcomeFailure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
 			}
 			_, err := s.execute(context.Background(), p, reserved(p))
 			requireError(t, err, errInvalid)

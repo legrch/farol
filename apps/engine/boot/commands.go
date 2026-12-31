@@ -4,16 +4,16 @@ import (
 	"io"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
-	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/evidence"
-	hostcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/host"
-	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	servercommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
-	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
-	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
-	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/evidence"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/host"
+	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/pkg/envelope"
@@ -27,35 +27,35 @@ import (
 // another stream signature is a plain forwarding function that passes the same
 // values on; no stream is wrapped.
 func commandTable() (command.Table, error) {
-	inspected := func() inspectioncommand.Dependencies { return container.ChatInspection(BuildID) }
+	inspected := func() inspection.Dependencies { return container.ChatInspection(BuildID) }
 	return command.New(
 		deferred(launcher.New, container.ReleaseLauncher),
-		deferred(inspectioncommand.NewTerminal, inspected),
-		deferred(evidencecommand.New, container.SupportReport),
-		command.Command{Name: servercommand.Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+		deferred(inspection.NewTerminal, inspected),
+		deferred(evidence.New, container.SupportReport),
+		command.Command{Name: server.Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 			service, err := container.ComputerServer()
 			if err != nil {
 				return 1
 			}
-			return servercommand.New(service).Run(args, in, out, diagnostics)
+			return server.New(service).Run(args, in, out, diagnostics)
 		}},
-		deferred(hostcommand.New, func() *run.Service { return container.ComputerHost(BuildID) }),
+		deferred(host.New, func() *run.Service { return container.ComputerHost(BuildID) }),
 		// The leader of the tunnel client's process group. It owns its own
 		// pipes and descriptors.
-		command.Command{Name: tunnelinfra.AnchorCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
-			return tunnelinfra.Anchor(args)
+		command.Command{Name: tunnel.AnchorCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+			return tunnel.Anchor(args)
 		}},
 		// The leader of one confined command's process group. It speaks only on
 		// its own channel to the engine.
-		command.Command{Name: processinfra.WatchdogCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
-			return processinfra.Watchdog(args)
+		command.Command{Name: process.WatchdogCommand, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
+			return process.Watchdog(args)
 		}},
 		// The supervisor and the first stage of a fenced Linux command. They
 		// read their own pipes and refuse any parent but this same binary.
 		command.Command{Name: fenceinfra.Command, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
 			return fenceinfra.Run(args)
 		}},
-		launchcommand.New(launchcommand.Dependencies[tasklaunch.Flag, *tasklaunch.Flag, *tasklaunch.Read, *shellinfra.Config]{DecodeRead: tasklaunch.Decode, DecodeShell: decodeShellLaunch, ShellLimit: shellinfra.LaunchMaximumBytes, Computer: settingsrepo.SavedComputer, Identifier: envelope.ValidID, Refuse: refuse, Serve: serve}),
+		computerlaunch.New(computerlaunch.Dependencies[tasklaunch.Flag, *tasklaunch.Flag, *tasklaunch.Read, *shell.Config]{DecodeRead: tasklaunch.Decode, DecodeShell: decodeShellLaunch, ShellLimit: shell.LaunchMaximumBytes, Computer: settings.SavedComputer, Identifier: envelope.ValidID, Refuse: refuse, Serve: serve}),
 	)
 }
 
@@ -73,7 +73,7 @@ func deferred[D any](build func(D) command.Command, root func() D) command.Comma
 
 // decodeShellLaunch decodes the inherited Shell metadata against what the host
 // already fixed about this child.
-func decodeShellLaunch(raw []byte, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]) (*shellinfra.Config, error) {
-	return shellinfra.DecodeLaunch(raw, shellinfra.Launch{BuildID: BuildID, HostLifetimeID: launch.HostLifetimeID,
+func decodeShellLaunch(raw []byte, launch computerlaunch.Launch[*tasklaunch.Read, *shell.Config]) (*shell.Config, error) {
+	return shell.DecodeLaunch(raw, shell.Launch{BuildID: BuildID, HostLifetimeID: launch.HostLifetimeID,
 		ChildLaunchID: launch.ChildLaunchID, Home: launch.Home, SettingsMutations: launch.SettingsMutations}, envelope.ValidID)
 }

@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Session is the root's publication as the connector session asks for it: the
@@ -38,7 +38,7 @@ func (s Session[A]) SettingsCurrent(ctx context.Context, record wire.Publication
 		return err
 	}
 	// A historical lease alone cannot authorize a refresh.
-	return s.Publications.WithCurrent(ctx, func(held rules.Current) error {
+	return s.Publications.WithCurrent(ctx, func(held publication.Current) error {
 		if !held.Matches(record) || ctx.Err() != nil {
 			return s.Publications.unavailable()
 		}

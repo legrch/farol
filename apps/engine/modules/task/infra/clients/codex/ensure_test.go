@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 func TestEnsureStartsOnlyWhatDoesNotRunAndProvesIt(t *testing.T) {
@@ -31,12 +31,12 @@ func TestEnsureStartsOnlyWhatDoesNotRunAndProvesIt(t *testing.T) {
 			f.does("start", f.says(tc.start))
 			server, err := f.ensure()
 			var socket syscall.Stat_t
-			if err := syscall.Lstat(domain.ControlSocket(f.home), &socket); err != nil {
+			if err := syscall.Lstat(codex.ControlSocket(f.home), &socket); err != nil {
 				t.Fatal(err)
 			}
 			sum := sha256.Sum256([]byte("managed"))
-			want := domain.Server{Socket: domain.ControlSocket(f.home), ManagedPath: f.release() + "/bin/codex", ManagedDigest: hex.EncodeToString(sum[:]),
-				Version: "1", ServerIdentity: domain.ServerIdentity{Device: uint64(socket.Dev), Inode: uint64(socket.Ino), Made: socketNode(t, domain.ControlSocket(f.home)).made}}
+			want := codex.Server{Socket: codex.ControlSocket(f.home), ManagedPath: f.release() + "/bin/codex", ManagedDigest: hex.EncodeToString(sum[:]),
+				Version: "1", ServerIdentity: codex.ServerIdentity{Device: uint64(socket.Dev), Inode: uint64(socket.Ino), Made: socketNode(t, codex.ControlSocket(f.home)).made}}
 			if err != nil || server != want || f.asked() != tc.asked {
 				t.Error(server, err, f.asked())
 			}
@@ -48,7 +48,7 @@ func TestEnsureRunsOneFlightAndALeavingCallerEndsOnlyItsWaiting(t *testing.T) {
 	f := standDaemon(t)
 	f.does("start", `while [ ! -e "$0.go" ]; do sleep 0.01; done`+"\n"+f.says("started"))
 	type answer struct {
-		server domain.Server
+		server codex.Server
 		err    error
 	}
 	ask := func(ctx context.Context, host client.CodexHost) <-chan answer {
@@ -68,14 +68,14 @@ func TestEnsureRunsOneFlightAndALeavingCallerEndsOnlyItsWaiting(t *testing.T) {
 	another := ask(context.Background(), other)
 	time.Sleep(100 * time.Millisecond)
 	leave()
-	if got := <-leaving; refusal(got.err).Code != domain.DaemonStartUnknown {
+	if got := <-leaving; refusal(got.err).Code != codex.DaemonStartUnknown {
 		t.Error("the one that left: ", got)
 	}
 	f.write(f.host.Executable+".go", "")
 	if got := <-staying; got.err != nil || got.server.Version != "1" {
 		t.Error("the one that stayed: ", got)
 	}
-	if got := <-another; refusal(got.err).Code != domain.DaemonIdentityMismatch {
+	if got := <-another; refusal(got.err).Code != codex.DaemonIdentityMismatch {
 		t.Error("another host: ", got)
 	}
 	if f.asked() != "version start version" {
@@ -87,7 +87,7 @@ func TestEnsureBeginsNothingForAContextThatHasEnded(t *testing.T) {
 	f := standDaemon(t)
 	ctx, leave := context.WithCancel(context.Background())
 	leave()
-	if _, err := f.daemon.Ensure(ctx, f.host); refusal(err).Code != domain.DaemonUnavailable {
+	if _, err := f.daemon.Ensure(ctx, f.host); refusal(err).Code != codex.DaemonUnavailable {
 		t.Error(err)
 	}
 	time.Sleep(300 * time.Millisecond)
@@ -100,8 +100,8 @@ func TestEnsureBeginsNothingForAContextThatHasEnded(t *testing.T) {
 func TestEnsureTellsALeavingCallerWhetherAStartWasBegun(t *testing.T) {
 	const held = `while [ ! -e "$0.go" ]; do sleep 0.01; done`
 	for name, tc := range map[string]struct{ version, start, asked, code string }{
-		"during version": {held, "", "version", domain.DaemonUnavailable},
-		"during start":   {`echo '{"status":"stopped"}'`, held, "version start", domain.DaemonStartUnknown},
+		"during version": {held, "", "version", codex.DaemonUnavailable},
+		"during start":   {`echo '{"status":"stopped"}'`, held, "version start", codex.DaemonStartUnknown},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := standDaemon(t)

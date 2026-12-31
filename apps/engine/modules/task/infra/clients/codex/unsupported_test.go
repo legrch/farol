@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestNativeBoundaryIsUnavailableOffDarwinAndLinux(t *testing.T) {
@@ -29,7 +29,7 @@ func TestNativeBoundaryIsUnavailableOffDarwinAndLinux(t *testing.T) {
 	if _, err := NewConnections("").Attach(context.Background(), client.CodexHost{}); err == nil {
 		t.Fatal("attached")
 	}
-	if server := ServerOf("/"); server != (domain.ServerIdentity{}) {
+	if server := ServerOf("/"); server != (codex.ServerIdentity{}) {
 		t.Fatal("measured", server)
 	}
 }

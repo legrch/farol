@@ -6,28 +6,28 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	sessionrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/session"
+	chatport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/session"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/fence"
-	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	fencect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
-	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
-	memberrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
-	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	computerclientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	fenceapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
+	lifecyclerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
-	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -40,19 +40,19 @@ import (
 // context owner raises and every member's call is admitted by, and the one
 // lifetime.
 type launchOwners struct {
-	fence    *fencecap.Capability
+	fence    *fence.Capability
 	lifetime *lifecyclecap.Capability
 	// root is the lifetime as the members ask it; a launch without a state
 	// directory has none.
 	root capability.LaunchRoot
 }
 
-func newExecutionFence(directory string) (*fencecap.Capability, error) {
+func newExecutionFence(directory string) (*fence.Capability, error) {
 	files, err := fencerepo.New(lifecyclerepo.Root(directory))
 	if err != nil {
 		return nil, err
 	}
-	return fencecap.New(files, time.Now), nil
+	return fence.New(files, time.Now), nil
 }
 
 func newLaunchOwners(directory string) (launchOwners, error) {
@@ -78,38 +78,38 @@ func (r *container) openLaunchRoot(directory string) (err error) {
 
 // fences is the launch root's fence as the context owner raises it. A launch
 // without a state directory builds no context owner and never asks.
-func (l launchOwners) fences(string) (client.ContextFences, error) {
-	return fencepeer.New(fencect.New(l.fence)), nil
+func (l launchOwners) fences(string) (chatport.ContextFences, error) {
+	return fencepeer.New(fenceapi.New(l.fence)), nil
 }
 
 // members admits the connections of the connector to the launch root. A launch
 // without a state directory has the owners of no root, which admit none.
 func (l launchOwners) members() socket.Sessions {
-	return memberrpc.Sessions(func() *lifecyclesvc.Service {
-		return lifecyclesvc.New(lifecyclesvc.Dependencies{
+	return lifecyclerpc.Sessions(func() *lifecycle.Service {
+		return lifecycle.New(lifecycle.Dependencies{
 			Gate: &sync.Mutex{}, Root: l.root, Fence: l.fence, Timers: systemclock.System{}})
 	}, bind.Member)
 }
 
 // publishedMethods is the modules' closed list of what a connector's socket may serve.
 func publishedMethods() (socket.Published, error) {
-	return socket.Publish(connectorrpc.Published(), auditrpc.Published(), handoffrpc.Published())
+	return socket.Publish(connector.Published(), audit.Published(), handoff.Published())
 }
 
 // DialConnector starts connector endpoints whose every connection is a member.
-func DialConnector(members socket.Sessions) (func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), error) {
+func DialConnector(members socket.Sessions) (func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclientport.ConnectorTransport, error), error) {
 	published, err := publishedMethods()
 	if err != nil {
 		return nil, err
 	}
-	return connectorinfra.Transports(connectorrpc.Listen(published, members)), nil
+	return connectorclient.Transports(connector.Listen(published, members)), nil
 }
 
 // storageArea is what one start keeps on disk: the profile roots and the owners
 // over them.
 type storageArea struct {
 	buildID, generation string
-	launch              launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
+	launch              computerlaunch.Launch[*tasklaunch.Read, *shell.Config]
 	owned               *container
 	// computer and chat are the profile roots the start verified; a fresh
 	// session replaces chat.
@@ -121,14 +121,14 @@ func (a *storageArea) peer() wire.Context {
 }
 
 // binding is who the Access Store belongs to.
-func (a *storageArea) binding() accessrepo.Binding {
-	return accessrepo.Binding{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID, ComputerID: a.launch.ComputerID}
+func (a *storageArea) binding() access.Binding {
+	return access.Binding{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID, ComputerID: a.launch.ComputerID}
 }
 
 // typed are the methods of the typed contracts, as far as this launch has their
 // services.
 func (r *container) typed() (map[string]envelope.Method, error) {
-	claim, state := r.computer().settingsClaim, settingsrpc.New(r.computer().settings).Shown
+	claim, state := r.computer().settingsClaim, settings.New(r.computer().settings).Shown
 	return invocation.Open(
 		bind.Chat(bind.ChatServices{
 			Archive: r.chat().retiredArchive, History: r.chat().history, Operations: r.chat().operations, Saved: r.chat().savedChat,
@@ -150,18 +150,18 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		bind.Authority(r.computer().authority, r.computer().holds, state, claim),
 		bind.Connection(r.computer().connection, state, claim),
 		bind.Connector(r.computer().connector.Service),
-		bind.Support(evidencerpc.Where(r.computer().settings, r.computer().support), claim),
+		bind.Support(evidence.Where(r.computer().settings, r.computer().support), claim),
 	)
 }
 
 // Methods is the runtime's whole method set, offered only while it is open and
 // holds every owner the set needs.
 func (r *container) Methods() (map[string]envelope.Method, error) {
-	return launchcommand.Offer(r, (*container).ready, (*container).methods)
+	return computerlaunch.Offer(r, (*container).ready, (*container).methods)
 }
 
 func (r *container) ready() bool {
-	return launchcommand.Ready(r.lifetime.Closed(), r.computer().ingress != nil, r.chat().browser != nil, r.chat().conversations != nil)
+	return computerlaunch.Ready(r.lifetime.Closed(), r.computer().ingress != nil, r.chat().browser != nil, r.chat().conversations != nil)
 }
 
 func (r *container) methods() (map[string]envelope.Method, error) {
@@ -171,12 +171,12 @@ func (r *container) methods() (map[string]envelope.Method, error) {
 	}
 	// Every set is conflict-checked against every other. The owner engine is reachable
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
-	merged, err := launchcommand.Merge(envelope.Merge, typed,
+	merged, err := computerlaunch.Merge(envelope.Merge, typed,
 		r.computer().ingress.Methods(),
 		r.computer().connector.Methods())
 	if err != nil {
 		return nil, err
 	}
-	admitted := sessionrpc.Admitted(r.chat().session, r.lifetime.Closed)
-	return envelope.GuardWhen(r.fresh != nil, merged, admitted, sessionrpc.Unconfirmed), nil
+	admitted := session.Admitted(r.chat().session, r.lifetime.Closed)
+	return envelope.GuardWhen(r.fresh != nil, merged, admitted, session.Unconfirmed), nil
 }

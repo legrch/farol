@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
@@ -14,7 +14,7 @@ import (
 
 var cataloguing = operation[wire.ComputerCatalogueRequest, *computerv1.CatalogueResponse]{
 	name: "Catalogue", invalid: "invalid_catalogue_request", departed: "transport", staying: true, envelope: correlated,
-	refusal: func(request *wire.ComputerCatalogueRequest, decided *workspacedomain.Failure) any {
+	refusal: func(request *wire.ComputerCatalogueRequest, decided *workspace.Failure) any {
 		return wire.ComputerCatalogueRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
 	result: catalogueResult,
@@ -33,7 +33,7 @@ func (*Server) Catalogue(ctx context.Context, in *computerv1.CatalogueRequest) (
 	}
 	out, err := service.Catalogue(ctx, workspacesvc.CatalogueQuery{})
 	if err != nil {
-		return nil, call.failed(workspacedomain.Disclosed(err))
+		return nil, call.failed(workspace.Disclosed(err))
 	}
 	if len(out.Workspaces) > 32 || !written(out.Consistency, out.Next) {
 		return nil, errInvalid
@@ -56,7 +56,7 @@ func (*Server) Catalogue(ctx context.Context, in *computerv1.CatalogueRequest) (
 
 // publishedRefusal is the refusal as the module boundary admits it.
 func publishedRefusal(in workspacesvc.CatalogueRefusal) workspacesvc.CatalogueRefusal {
-	out := workspacedomain.DisclosedRefusal(in.Code, in.Source, in.Stage, in.Reason)
+	out := workspace.DisclosedRefusal(in.Code, in.Source, in.Stage, in.Reason)
 	return workspacesvc.CatalogueRefusal{Code: out.Code, Source: out.Source, Stage: out.Stage, Reason: out.Reason}
 }
 

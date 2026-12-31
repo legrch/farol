@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 )
 
 // CPU composition evidence: real connector admission and lease, and a
@@ -22,12 +22,12 @@ import (
 // No filesystem, watchdog, process, package or live connector is exercised.
 type shellNeverQualified struct{}
 
-func (shellNeverQualified) Qualify(context.Context, nativeprocess.Command) error {
+func (shellNeverQualified) Qualify(context.Context, processclient.Command) error {
 	return errors.New("CPU fixture cannot launch")
 }
 
 // askShellLease reads the lease as the shell selection does.
-func askShellLease(ctx context.Context, lease computercapability.Execution) error {
+func askShellLease(ctx context.Context, lease capability.Execution) error {
 	return lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(port.AccessSnapshot) error { return nil })
 }
 
@@ -37,7 +37,7 @@ func askShellLease(ctx context.Context, lease computercapability.Execution) erro
 func TestConnectorShellSelectionReservesNothingOutsideOwnerLocks(t *testing.T) {
 	s, access, journal, native := rootScopedShellFixture(t)
 	calls := 0
-	selection := func(ctx context.Context, lease computercapability.Execution, request connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
+	selection := func(ctx context.Context, lease capability.Execution, request connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 		calls++
 		if !native.unlocked() {
 			t.Fatal("selection under an owner lock")
@@ -45,13 +45,13 @@ func TestConnectorShellSelectionReservesNothingOutsideOwnerLocks(t *testing.T) {
 		if err := askShellLease(ctx, lease); err != nil {
 			return nil, nil, err
 		}
-		command := nativeprocess.Command{WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"},
+		command := processclient.Command{WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"},
 			Executable: "/bin/bash", ExecutableSHA256: strings.Repeat("a", 64)}
-		preparer, err := nativeprocess.NewPreparer("shell-runtime", command, shellNeverQualified{}, s.Clock)
+		preparer, err := processclient.NewPreparer("shell-runtime", command, shellNeverQualified{}, s.Clock)
 		if err != nil {
 			return nil, nil, err
 		}
-		prepared, err := preparer.Prepare(ctx, processdomain.Invocation{RuntimeID: "shell-runtime", SessionID: lease.Binding().SessionID, ModelID: "chatgpt",
+		prepared, err := preparer.Prepare(ctx, process.Invocation{RuntimeID: "shell-runtime", SessionID: lease.Binding().SessionID, ModelID: "chatgpt",
 			AdmissionID: "admission", Arguments: []string{"-c", request.Command}})
 		if err != nil {
 			return nil, nil, err
@@ -71,7 +71,7 @@ func TestConnectorShellSelectionReservesNothingOutsideOwnerLocks(t *testing.T) {
 		t.Fatal("selection refused, dispatched or reserved", err)
 	}
 	// The connector calls it: a refusal after the same steps leaves nothing.
-	refusing := func(ctx context.Context, lease computercapability.Execution, request connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
+	refusing := func(ctx context.Context, lease capability.Execution, request connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 		if _, _, err := selection(ctx, lease, request); err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +167,7 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 }
 
 // startQualifiedShell starts one shell process on slot for current.
-func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current connectorwire.Execution, operation, call string, request connectorShellRequest, selectLaunch computercapability.ShellSelection) (*processsvc.StartResult, error) {
+func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current wire.Execution, operation, call string, request connectorShellRequest, selectLaunch capability.ShellSelection) (*processsvc.StartResult, error) {
 	on := processsvc.For(s.Runs(), s.SlotPort(slot), selectLaunch)
 	start := on.ForStart(func(ctx context.Context) error { return s.Confirm(slot)(ctx, current) })
 	out, err := start.Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call, Input: request})

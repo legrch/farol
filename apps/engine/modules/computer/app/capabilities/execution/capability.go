@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Capability belongs to trusted composition and issues leases under one sealed
@@ -28,7 +28,7 @@ import (
 type Capability struct {
 	access  repo.AccessRepository
 	tasks   peer.CurrentTaskAdmission
-	ceiling connectordomain.ExecutionCeiling
+	ceiling connector.ExecutionCeiling
 
 	// Sealed is a route's own approval ceiling, kept only to explain a refusal
 	// it already made; it never admits, renews or widens anything.
@@ -46,7 +46,7 @@ type Capability struct {
 var _ capability.IntentIssuer = (*Capability)(nil)
 
 // New returns an issuer over its own copy of seal.
-func New(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, clock port.Clock, seal connectordomain.ExecutionCeiling) (*Capability, error) {
+func New(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, clock port.Clock, seal connector.ExecutionCeiling) (*Capability, error) {
 	if access == nil || tasks == nil || clock == nil {
 		return nil, unavailable()
 	}
@@ -56,7 +56,7 @@ func New(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, clock po
 }
 
 // NewRoute builds a route over existing consumer ports.
-func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, seal connectordomain.ExecutionCeiling, native client.Workspace, clock port.Clock) (*Capability, error) {
+func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, seal connector.ExecutionCeiling, native client.Workspace, clock port.Clock) (*Capability, error) {
 	if native == nil {
 		return nil, unavailable()
 	}
@@ -70,7 +70,7 @@ func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, s
 
 // Issue is New behind the issuer port, over the ceiling's two parts.
 func Issue(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, clock port.Clock, participant authority.Participant, approval authority.Approval) (capability.IntentIssuer, error) {
-	c, err := New(access, tasks, clock, connectordomain.ExecutionCeiling{Participant: participant, Approval: approval})
+	c, err := New(access, tasks, clock, connector.ExecutionCeiling{Participant: participant, Approval: approval})
 	if err != nil {
 		return nil, err
 	}

@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -26,14 +26,14 @@ type Dependencies struct {
 	// Bound reports that composition still joins this owner, backend and Chat.
 	Bound   func() bool
 	Journal repo.ProfileJournal
-	Clients clientport.ProfileClients
+	Clients client.ProfileClients
 	// Gate serializes retained state. Production supplies a mutex.
 	Gate   gate.Gate
-	Closed clientport.ProfileFlag
+	Closed client.ProfileFlag
 	// Turns composes each turn over a client of the lifetime.
 	Turns capability.HandoffTurns
 	// NewFlag returns a fresh atomic flag for one handoff operation.
-	NewFlag func() clientport.ProfileFlag
+	NewFlag func() client.ProfileFlag
 	// Missing reports an absent port, a typed nil included.
 	Missing func(any) bool
 }
@@ -44,7 +44,7 @@ type Dependencies struct {
 type Capability struct {
 	d         Dependencies
 	tasks     map[string]*owned
-	clients   map[clientport.ProfileClient]registration
+	clients   map[client.ProfileClient]registration
 	routes    []repo.SelectedJournal
 	closeDone chan struct{}
 	closeErr  error
@@ -64,7 +64,7 @@ var _ capability.Profile = (*Capability)(nil)
 
 type owned struct {
 	owner     repo.ProfileOwner
-	selection clientport.ProfileSelection
+	selection client.ProfileSelection
 	turns     map[task.CurrentBinding]turn
 	served    *served
 }
@@ -75,7 +75,7 @@ type served struct {
 	operation string
 	// sent says a write of it passed its last check: what follows records what
 	// was sent, and only the grant is asked for that.
-	sent clientport.ProfileFlag
+	sent client.ProfileFlag
 	// The effect client is pinned to one exact run.
 	active *bound
 	// spent is the latest epoch of a turn that was forgotten.
@@ -96,7 +96,7 @@ func New(d Dependencies) (*Capability, error) {
 	if d.Turns == nil || d.NewFlag == nil {
 		return nil, task.ErrUnavailable
 	}
-	return &Capability{d: d, tasks: make(map[string]*owned), clients: make(map[clientport.ProfileClient]registration), closeDone: make(chan struct{}),
+	return &Capability{d: d, tasks: make(map[string]*owned), clients: make(map[client.ProfileClient]registration), closeDone: make(chan struct{}),
 		callers: make(map[string]capability.HandoffCaller), turnstile: make(chan struct{}, 1), evidence: make(chan struct{}, 1)}, nil
 }
 

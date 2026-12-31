@@ -9,10 +9,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	computer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 )
 
@@ -31,30 +31,30 @@ type recorded struct {
 	err  error
 }
 
-func (r *recorded) Admit(_ context.Context, in computer.AdmitRequest) (*computer.AdmitResponse, error) {
+func (r *recorded) Admit(_ context.Context, in intent.AdmitRequest) (*intent.AdmitResponse, error) {
 	r.said = in
-	return &computer.AdmitResponse{Receipt: computer.Receipt(receipt)}, r.err
+	return &intent.AdmitResponse{Receipt: intent.Receipt(receipt)}, r.err
 }
-func (r *recorded) Approve(_ context.Context, in computer.ApproveRequest) (*computer.ApproveResponse, error) {
+func (r *recorded) Approve(_ context.Context, in intent.ApproveRequest) (*intent.ApproveResponse, error) {
 	r.said = in
-	return &computer.ApproveResponse{}, r.err
+	return &intent.ApproveResponse{}, r.err
 }
-func (r *recorded) Resolve(_ context.Context, in computer.ResolveRequest) (*computer.ResolveResponse, error) {
+func (r *recorded) Resolve(_ context.Context, in intent.ResolveRequest) (*intent.ResolveResponse, error) {
 	out, err := in.Select("key")
 	if err != nil {
 		return nil, err
 	}
 	in.Select = nil
 	r.said = in
-	return &computer.ResolveResponse{Capture: *out}, r.err
+	return &intent.ResolveResponse{Capture: *out}, r.err
 }
-func (r *recorded) Promote(_ context.Context, in computer.PromoteRequest) (*computer.PromoteResponse, error) {
+func (r *recorded) Promote(_ context.Context, in intent.PromoteRequest) (*intent.PromoteResponse, error) {
 	r.said = in
-	return &computer.PromoteResponse{HandleID: "handle", Binding: computer.Binding{TaskID: "t", TaskEpoch: 1}}, r.err
+	return &intent.PromoteResponse{HandleID: "handle", Binding: intent.Binding{TaskID: "t", TaskEpoch: 1}}, r.err
 }
-func (r *recorded) Withdraw(_ context.Context, in computer.WithdrawRequest) (*computer.WithdrawResponse, error) {
+func (r *recorded) Withdraw(_ context.Context, in intent.WithdrawRequest) (*intent.WithdrawResponse, error) {
 	r.said = in
-	return &computer.WithdrawResponse{}, r.err
+	return &intent.WithdrawResponse{}, r.err
 }
 
 func calls(p *Peer) map[string]func() error {
@@ -66,7 +66,7 @@ func calls(p *Peer) map[string]func() error {
 	}
 	return map[string]func() error{
 		"admit": func() error {
-			got, err := p.Admit(ctx, peer.ReadAdmission{OperationID: "a", Publication: domainread.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", Workspace: "w", Digest: "d"})
+			got, err := p.Admit(ctx, peer.ReadAdmission{OperationID: "a", Publication: read.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", Workspace: "w", Digest: "d"})
 			if err == nil && got != receipt {
 				return errors.New("crossed receipt")
 			}
@@ -84,7 +84,7 @@ func calls(p *Peer) map[string]func() error {
 		},
 		"promote": func() error {
 			got, busy, err := p.Promote(ctx, "d", receipt, capture, "prompt")
-			if err == nil && (busy || got != domainread.Turn{HandleID: "handle", Binding: domainturn.TurnBinding{TaskID: "t", TaskEpoch: 1}}) {
+			if err == nil && (busy || got != read.Turn{HandleID: "handle", Binding: turn.TurnBinding{TaskID: "t", TaskEpoch: 1}}) {
 				return errors.New("crossed turn")
 			}
 			return err
@@ -95,13 +95,13 @@ func calls(p *Peer) map[string]func() error {
 
 func TestEveryCallReachesComputerWholeAndKeepsItsError(t *testing.T) {
 	owner := &recorded{}
-	same := computer.Receipt(receipt)
+	same := intent.Receipt(receipt)
 	want := map[string]any{
-		"admit":    computer.AdmitRequest{OperationID: "a", Publication: computer.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceID: "w", Digest: "d"},
-		"approve":  computer.ApproveRequest{OperationID: "b", Receipt: same, ConfirmedPrincipalKey: "key", State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: 1, ExpiresAtMillis: 2},
-		"resolve":  computer.ResolveRequest{OperationID: "c", Receipt: same, Digest: [32]byte{1}},
-		"promote":  computer.PromoteRequest{OperationID: "d", Receipt: same, Capture: given(capture), Prompt: "prompt"},
-		"withdraw": computer.WithdrawRequest{OperationID: "e", Receipt: same},
+		"admit":    intent.AdmitRequest{OperationID: "a", Publication: intent.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceID: "w", Digest: "d"},
+		"approve":  intent.ApproveRequest{OperationID: "b", Receipt: same, ConfirmedPrincipalKey: "key", State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: 1, ExpiresAtMillis: 2},
+		"resolve":  intent.ResolveRequest{OperationID: "c", Receipt: same, Digest: [32]byte{1}},
+		"promote":  intent.PromoteRequest{OperationID: "d", Receipt: same, Capture: given(capture), Prompt: "prompt"},
+		"withdraw": intent.WithdrawRequest{OperationID: "e", Receipt: same},
 	}
 	for name, call := range calls(New(owner, nil, nil)) {
 		owner.err = nil

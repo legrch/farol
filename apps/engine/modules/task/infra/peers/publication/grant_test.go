@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
@@ -76,8 +76,8 @@ func granting(policy string) (*scripted, *Selection) {
 		Access: "write", VerifiedWorkspaceID: "workspace", VerifiedComputerGeneration: 6,
 	})
 	carried := &Selection{Codex: snapshot}
-	return &scripted{identity: publicationct.Identity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"},
-		current: publicationct.Current{Published: true, Fence: "3", Revision: 3, Carried: carried}}, carried
+	return &scripted{identity: publicationapi.Identity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"},
+		current: publicationapi.Current{Published: true, Fence: "3", Revision: 3, Carried: carried}}, carried
 }
 
 func grants(source *scripted) (Grants, *directory, *verified) {
@@ -115,7 +115,7 @@ func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
 		t.Fatal("a changed publication kept the grant")
 	}
 	carried.Codex.Selection.Binding.Model = "model"
-	source.current = publicationct.Current{Revision: 4}
+	source.current = publicationapi.Current{Revision: 4}
 	if err := grant.Authority.Recheck(ctx, binding); err == nil {
 		t.Fatal("a withdrawn publication kept the grant")
 	}
@@ -136,7 +136,7 @@ func TestAnIdenticalRepublicationGrantsTheSameSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	same := *carried.Codex
-	source.current = publicationct.Current{Published: true, Fence: "4", Revision: 4, Carried: &Selection{Codex: &same}}
+	source.current = publicationapi.Current{Published: true, Fence: "4", Revision: 4, Carried: &Selection{Codex: &same}}
 	again, err := g.Current(ctx)
 	if err != nil || again.Selection != first.Selection {
 		t.Fatal("a republication changed the selection", err)
@@ -146,7 +146,7 @@ func TestAnIdenticalRepublicationGrantsTheSameSelection(t *testing.T) {
 	}
 	changed := same
 	changed.Selection.SocketPath = "/fixture/other-socket"
-	source.current = publicationct.Current{Published: true, Fence: "5", Revision: 5, Carried: &Selection{Codex: &changed}}
+	source.current = publicationapi.Current{Published: true, Fence: "5", Revision: 5, Carried: &Selection{Codex: &changed}}
 	other, err := g.Current(ctx)
 	if err != nil || other.Selection == first.Selection {
 		t.Fatal("a changed publication kept the selection", err)

@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
@@ -94,8 +94,8 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	h := newConnectorHarness(t)
 	stored := &commandfixture.Stored{}
 	h.journal = stored
-	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
-	h.l.Records["operation"] = &commandfixture.Record[*commandcap.Attempt]{Settled: true, Rested: true}
+	h.d.Observe = func(process.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
+	h.l.Records["operation"] = &commandfixture.Record[*command.Attempt]{Settled: true, Rested: true}
 	c := New(h.d)
 	_, err := For(c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Handle: "h"})
 	if f := commandfixture.FailureOf(t, err); f.Code != "PROCESS_RESULT_UNAVAILABLE" || len(stored.Loads) != 1 {
@@ -115,13 +115,13 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	live.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) {
-		live.l.Records["operation"] = &commandfixture.Record[*commandcap.Attempt]{Settled: true, Rested: true}
+	live.l.With(func(repo.LedgerHeld[*command.Attempt]) {
+		live.l.Records["operation"] = &commandfixture.Record[*command.Attempt]{Settled: true, Rested: true}
 	})
 	if err := read.Reader.Check(context.Background()); err != nil {
 		t.Fatal("resting broke a read", err)
 	}
-	live.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) { delete(live.l.Records, "operation") })
+	live.l.With(func(repo.LedgerHeld[*command.Attempt]) { delete(live.l.Records, "operation") })
 	live.admit(t, "operation", "participant", false).Refuse(errors.New("another owner"))
 	if f := commandfixture.FailureOf(t, read.Reader.Check(context.Background())); f.Code != "PROCESS_OUTCOME_UNKNOWN" {
 		t.Fatal("another owner passed", f)
@@ -147,7 +147,7 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 	if _, err := h.c.cold(context.Background(), lease, query, missing()); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cold read without an observer")
 	}
-	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("replaced") }
+	h.d.Observe = func(process.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("replaced") }
 	stored := &commandfixture.Stored{}
 	h.journal = stored
 	found := missing()
@@ -172,7 +172,7 @@ func TestColdLegacyResultIsPrivateToChatGPT(t *testing.T) {
 	h := newConnectorHarness(t)
 	result := storedResult()
 	h.journal = &commandfixture.Stored{Result: &result}
-	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) {
+	h.d.Observe = func(process.Seal) (client.ObservationWorkspace, error) {
 		t.Fatal("opened a foreign workspace")
 		return nil, nil
 	}
@@ -184,37 +184,37 @@ func TestColdLegacyResultIsPrivateToChatGPT(t *testing.T) {
 }
 
 // storedResult is one completed command of the original connector.
-func storedResult() processdomain.Completion {
+func storedResult() process.Completion {
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	root := authority.RootIdentity{Device: "1", Inode: "2"}
 	code := 4
-	return processdomain.Completion{Scope: commandfixture.Scope(),
-		Intent: processdomain.Intent{OperationID: "original-operation", Binding: binding, Deadline: time.UnixMilli(1900000000000), Seal: processdomain.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code/subdir", RootIdentity: root}},
-		Observation: processdomain.Observation{Handle: "retained-handle", Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
+	return process.Completion{Scope: commandfixture.Scope(),
+		Intent: process.Intent{OperationID: "original-operation", Binding: binding, Deadline: time.UnixMilli(1900000000000), Seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code/subdir", RootIdentity: root}},
+		Observation: process.Observation{Handle: "retained-handle", Root: process.RootExited, Waited: true, ExitCode: &code, GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
 			OutputLimitReached: true, CancelRequested: true, TimedOut: true, AuthorityLost: true}}
 }
 
 // Facts that do not allow the state keep the refusal the caller always had.
 func TestObservedRefusesFactsThatContradictTheState(t *testing.T) {
 	code := 0
-	running := processdomain.Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}
+	running := process.Observation{Root: process.RootRunning, GroupCleanup: process.CleanupPending, DescendantCleanup: process.CleanupPending}
 	waited := running
 	waited.Waited = true
-	ended := processdomain.Observation{Supervisor: processdomain.SupervisorExited, Root: processdomain.RootExited, Waited: true, ExitCode: &code, OutputDrained: true,
-		GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified}
-	for name, out := range map[string]processdomain.Reading{
-		"waited while running":         {State: processdomain.Running, Observation: waited},
-		"terminal while running":       {State: processdomain.Terminal, Observation: running},
-		"running after the end":        {State: processdomain.Running, Observation: ended},
-		"terminal without the proof":   {State: processdomain.Terminal, Observation: ended},
-		"unknown over a contradiction": {State: processdomain.Unknown, Observation: waited},
+	ended := process.Observation{Supervisor: process.SupervisorExited, Root: process.RootExited, Waited: true, ExitCode: &code, OutputDrained: true,
+		GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupUnverified}
+	for name, out := range map[string]process.Reading{
+		"waited while running":         {State: process.Running, Observation: waited},
+		"terminal while running":       {State: process.Terminal, Observation: running},
+		"running after the end":        {State: process.Running, Observation: ended},
+		"terminal without the proof":   {State: process.Terminal, Observation: ended},
+		"unknown over a contradiction": {State: process.Unknown, Observation: waited},
 	} {
 		result, err := observed(&out, nil)
 		if f := commandfixture.FailureOf(t, err); result != nil || f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
 			t.Error(name, result, f)
 		}
 	}
-	if _, err := observed(&processdomain.Reading{State: processdomain.Exited, Observation: ended}, nil); err != nil {
+	if _, err := observed(&process.Reading{State: process.Exited, Observation: ended}, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -223,8 +223,8 @@ func TestObservedMapsAnEmptyReadAsUnknown(t *testing.T) {
 	if _, err := observed(nil, nil); commandfixture.FailureOf(t, err).Code != "PROCESS_OBSERVATION_UNKNOWN" {
 		t.Fatal("empty read")
 	}
-	out, err := observed(&processdomain.Reading{State: processdomain.Running, Observation: processdomain.Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}}, nil)
-	if err != nil || out.Reading.State != processdomain.Running {
+	out, err := observed(&process.Reading{State: process.Running, Observation: process.Observation{Root: process.RootRunning, GroupCleanup: process.CleanupPending, DescendantCleanup: process.CleanupPending}}, nil)
+	if err != nil || out.Reading.State != process.Running {
 		t.Fatal("read result lost")
 	}
 }
@@ -239,7 +239,7 @@ func TestObserverOpensOverTheSealsWorkspace(t *testing.T) {
 	observe := ObserveOver(func(original client.ObservedWorkspace) (*observedFake, error) {
 		return &observedFake{original: original}, refusal
 	})
-	out, err := observe(processdomain.Seal{WorkspaceID: "work", Root: "/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}})
+	out, err := observe(process.Seal{WorkspaceID: "work", Root: "/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}})
 	got := out.(*observedFake).original
 	if err != refusal || got.WorkspaceID != "work" || got.Root != "/work" || got.RootIdentity != (authority.RootIdentity{Device: "1", Inode: "2"}) {
 		t.Fatal(got, err)
@@ -253,11 +253,11 @@ type storedOutputDouble struct {
 	loads  int
 }
 
-func (s *storedOutputDouble) PublishProcessTerminal(context.Context, processdomain.Completion) (string, error) {
+func (s *storedOutputDouble) PublishProcessTerminal(context.Context, process.Completion) (string, error) {
 	return strings.Repeat("c", 64), nil
 }
 
-func (s *storedOutputDouble) LoadProcessOutput(context.Context, mutation.Identity, string, []processdomain.OutputChunk) ([][]byte, error) {
+func (s *storedOutputDouble) LoadProcessOutput(context.Context, mutation.Identity, string, []process.OutputChunk) ([][]byte, error) {
 	s.loads++
 	return [][]byte{s.stored}, nil
 }
@@ -282,7 +282,7 @@ func TestStoredReadRefusesAlteredJournalBytes(t *testing.T) {
 		// The release of the output follows the publication on its own.
 		for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
 			released := false
-			h.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) { released = p.Process().Released })
+			h.l.With(func(repo.LedgerHeld[*command.Attempt]) { released = p.Process().Released })
 			if released {
 				break
 			}

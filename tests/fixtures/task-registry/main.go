@@ -26,20 +26,20 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	stored "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
-	repository "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
+	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/pkg/clock"
@@ -60,11 +60,11 @@ func has(folder, name string) bool {
 
 // holding is the live tasks' repository whose saves the folder of faults holds.
 type holding struct {
-	chatrepo.Registry
+	repo.Registry
 	folder string
 }
 
-func (h holding) Own(ctx context.Context) (chatrepo.Owned, bool, error) {
+func (h holding) Own(ctx context.Context) (repo.Owned, bool, error) {
 	owned, busy, err := h.Registry.Own(ctx)
 	if owned == nil {
 		return owned, busy, err
@@ -73,11 +73,11 @@ func (h holding) Own(ctx context.Context) (chatrepo.Owned, bool, error) {
 }
 
 type waiting struct {
-	chatrepo.Owned
+	repo.Owned
 	folder string
 }
 
-func (w waiting) Save(ctx context.Context, state stored.Stored, at time.Time, hold chatrepo.Hold) error {
+func (w waiting) Save(ctx context.Context, state conversation.Stored, at time.Time, hold repo.Hold) error {
 	for has(w.folder, "hold") {
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -89,13 +89,13 @@ type alone struct{}
 
 func (alone) Withdraw(context.Context) (peer.DocumentPublisher, error) { return alone{}, nil }
 func (alone) Hold(context.Context) error                               { return nil }
-func (alone) Publish(context.Context, *document.Object, *domain.Controls) (bool, error) {
+func (alone) Publish(context.Context, *document.Object, *settings.Controls) (bool, error) {
 	return true, nil
 }
-func (alone) Amend(context.Context, *document.Object, *domain.Controls) (bool, error) {
+func (alone) Amend(context.Context, *document.Object, *settings.Controls) (bool, error) {
 	return false, nil
 }
-func (alone) Served() domain.Served { return domain.Served{Kind: domain.ServedNone} }
+func (alone) Served() settings.Served { return settings.Served{Kind: settings.ServedNone} }
 func (alone) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
 	return false, nil
 }
@@ -121,7 +121,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 // operationsLog is the operations log of a state directory. No process runs
 // here whose end it could read.
 func operationsLog(ctx context.Context, directory, generation string) (auditrpc.Pipes, error) {
-	served := auditcap.New(auditcap.Dependencies{Clock: accessrepo.Clock{}, Limits: audit.Kept,
+	served := auditcap.New(auditcap.Dependencies{Clock: access.Clock{}, Limits: audit.Kept,
 		Generation: generation, Gate: &sync.Mutex{}, Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)})
 	return bind.OperationsLog(operations.New(ctx, operations.Dependencies{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
 }
@@ -145,7 +145,7 @@ func held(methods map[string]envelope.Method, folder string) map[string]envelope
 // compose is the server and the one step that closes what it serves. Without a
 // state directory nothing has a file, as in `farol serve`.
 func compose(ctx context.Context, profile, directory string, set faultSettings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
-	parts := owner.Dependencies{Now: clock.System{}.Now, NewID: id.Random{}.New, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
+	parts := registry.Dependencies{Now: clock.System{}.Now, NewID: id.Random{}.New, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
 	state := func(build func(string) error) error {
 		if directory == "" {
 			return nil
@@ -153,7 +153,7 @@ func compose(ctx context.Context, profile, directory string, set faultSettings, 
 		return build(directory)
 	}
 	err := state(func(directory string) (err error) {
-		files, err := repository.New(directory)
+		files, err := registryrepo.New(directory)
 		if err != nil {
 			return err
 		}
@@ -169,9 +169,9 @@ func compose(ctx context.Context, profile, directory string, set faultSettings, 
 	if err != nil {
 		return nil, nil, err
 	}
-	tasks := owner.New(parts)
+	tasks := registry.New(parts)
 	var closing lifetime.Step = func() error {
-		_, err := tasks.Close(context.Background(), owner.CloseCommand{})
+		_, err := tasks.Close(context.Background(), registry.CloseCommand{})
 		return err
 	}
 	var documents, logged map[string]envelope.Method

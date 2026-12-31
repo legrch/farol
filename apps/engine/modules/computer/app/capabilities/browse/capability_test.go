@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/tests/support/files"
 )
 
@@ -735,7 +735,7 @@ func reads(b *Capability, scope capability.FolderScope) []error {
 func failures(t *testing.T, b *Capability, scope capability.FolderScope, code string, unknown bool) {
 	t.Helper()
 	for i, err := range reads(b, scope) {
-		var failure *rules.Failure
+		var failure *folder.Failure
 		if !errors.As(err, &failure) || failure.Code != code || failure.Unknown != unknown {
 			t.Error(i, err)
 		}
@@ -761,11 +761,11 @@ func TestARefusalKeepsItsCodeAndTheRestIsUnknown(t *testing.T) {
 	// A reading of this disk always answers what it was asked, so the check of
 	// every method is asked directly.
 	if asked(scope, "other", scope.RelativePath) || asked(scope, scope.WorkspaceID, "other") || !asked(scope, scope.WorkspaceID, scope.RelativePath) ||
-		crossed.Code != rules.CodeReadFailed || !crossed.Unknown {
+		crossed.Code != folder.CodeReadFailed || !crossed.Unknown {
 		t.Fatal("a crossed reply would pass")
 	}
-	failures(t, composed(published{err: errors.New("lost")}, disk{}), scope, rules.CodeReadFailed, true)
-	failures(t, composed(published{err: &rules.Failure{Code: "AUTHORITY_EXPIRED"}}, disk{}), scope, "AUTHORITY_EXPIRED", false)
+	failures(t, composed(published{err: errors.New("lost")}, disk{}), scope, folder.CodeReadFailed, true)
+	failures(t, composed(published{err: &folder.Failure{Code: "AUTHORITY_EXPIRED"}}, disk{}), scope, "AUTHORITY_EXPIRED", false)
 	failures(t, New(Dependencies{}), scope, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", false)
 }
 
@@ -786,7 +786,7 @@ func TestAReadDisclosesOnlyAllowlistedFailures(t *testing.T) {
 	failures(t, over(disk{err: authority.Fail("WORKSPACE_NOT_FOUND", "synthetic")}), scope, "WORKSPACE_HELPER_FAILED", false)
 	inside := scope
 	inside.RelativePath = "a"
-	failures(t, over(disk{excluded: "/root/a"}), inside, rules.CodePathExcluded, false)
+	failures(t, over(disk{excluded: "/root/a"}), inside, folder.CodePathExcluded, false)
 }
 
 func (f *fixture) parts() client.Folders { return f.native }

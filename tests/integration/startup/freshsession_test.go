@@ -15,15 +15,15 @@ import (
 	"testing"
 	"time"
 
-	chatjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
-	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
-	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	computerlifecycle "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
@@ -230,7 +230,7 @@ func TestFreshSessionTakesTheLaunchRootBeforeItCreatesAnything(t *testing.T) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	markers, err := lifecyclerepo.New(root)
+	markers, err := computerlifecycle.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +415,7 @@ func TestFreshAdmissionRejectsContradictionsWithoutChangingHistory(t *testing.T)
 		"previous-drain": func(l *role.Launch) { l.PreviousHostDrainConfirmed = true },
 		"missing-host":   func(l *role.Launch) { l.HostLifetimeID = "" },
 		"missing-child":  func(l *role.Launch) { l.ChildLaunchID = "" },
-		"codex-read":     func(l *role.Launch) { l.CodexRead = &tasklaunch.Read{} },
+		"codex-read":     func(l *role.Launch) { l.CodexRead = &launch.Read{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			abandoned := abandonedRun(t)
@@ -465,17 +465,17 @@ func TestFreshSessionRefusesBesideThreeOrdinaryOwnersOfOneProcess(t *testing.T) 
 	}
 	root := profile.Root{Path: chat, ProfileID: "profile", Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: st.Uid, Mode: uint32(st.Mode)}
 	ctx := context.Background()
-	handoffs, err := handoffrepo.New(ctx, handoffrepo.RootsOf(profile.Binding{ProfileID: "profile", Root: parent, Device: uint64(up.Dev), Inode: uint64(up.Ino)}, root))
+	handoffs, err := handoff.New(ctx, handoff.RootsOf(profile.Binding{ProfileID: "profile", Root: parent, Device: uint64(up.Dev), Inode: uint64(up.Ino)}, root))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer handoffs.Close()
-	records, err := chatrepo.New(ctx, chatrepo.Root{Path: chat, ProfileID: "profile", Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}, chatrepo.Limits{Bytes: 1048576, Records: 4096})
+	records, err := chatlifecycle.New(ctx, chatlifecycle.Root{Path: chat, ProfileID: "profile", Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}, chatlifecycle.Limits{Bytes: 1048576, Records: 4096})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer records.Close()
-	results, err := result.NewNative(ctx, ctx, result.Root{Path: chat, ProfileID: "profile", Identity: chatjournal.Root{Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}}, chatjournal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, result.TextLimits(), "create")
+	results, err := result.NewNative(ctx, ctx, result.Root{Path: chat, ProfileID: "profile", Identity: journal.Root{Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}}, journal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, result.TextLimits(), "create")
 	if err != nil {
 		t.Fatal(err)
 	}

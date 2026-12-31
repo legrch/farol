@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
-	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -37,8 +37,8 @@ func submitted(t *testing.T, owner *owned, body wire.ChatReadonlySubmit) wire.Ch
 }
 
 func TestASendIsTakenWholeAndAnswersItsTurn(t *testing.T) {
-	running := domainread.Turn{HandleID: "handle", Binding: domainturn.TurnBinding{ProfileID: "p", BackendGeneration: "b", OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 1, ParticipantID: "a", TurnID: "u", OperationID: "i", TurnGeneration: 2}}
-	owner := &owned{sent: service.SubmitResult{Started: &service.Started{Turn: running, Capture: captured()}}}
+	running := read.Turn{HandleID: "handle", Binding: turn.TurnBinding{ProfileID: "p", BackendGeneration: "b", OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 1, ParticipantID: "a", TurnID: "u", OperationID: "i", TurnGeneration: 2}}
+	owner := &owned{sent: readsvc.SubmitResult{Started: &readsvc.Started{Turn: running, Capture: captured()}}}
 	answer := submitted(t, owner, sending())
 	if answer.Dropped || answer.Code != nil || answer.Started.Handle.HandleId != "handle" || answer.Started.Handle.Binding.TurnGeneration != "2" || answer.Started.Selection.AccountId != key {
 		t.Fatal(answer)
@@ -50,7 +50,7 @@ func TestASendIsTakenWholeAndAnswersItsTurn(t *testing.T) {
 	if out := call(t, owner, "submit", "send", sending()); string(out.Data) != want {
 		t.Fatal(string(out.Data))
 	}
-	got := owner.said.(service.SubmitCommand)
+	got := owner.said.(readsvc.SubmitCommand)
 	if got.OperationID != "send" || got.ID != id || !got.Saved || !got.Confirmed || got.Facts != (task.Facts{Build: "build"}) || got.Policy.DefaultHarness != "h" || *got.Request.Model != "alias" || got.Request.Effort != nil {
 		t.Fatal(got)
 	}
@@ -84,11 +84,11 @@ func TestTheDigestIsThatOfTheWholeModelQuestion(t *testing.T) {
 		t.Helper()
 		body := asking()
 		change(&body)
-		owner := &owned{sent: service.SubmitResult{Code: "CHATGPT_TASK_PREVIEW_EXPIRED"}}
+		owner := &owned{sent: readsvc.SubmitResult{Code: "CHATGPT_TASK_PREVIEW_EXPIRED"}}
 		if out := call(t, owner, "submit", operation, body); out.Status != "ok" {
 			t.Fatal(out)
 		}
-		return owner.said.(service.SubmitCommand).Digest
+		return owner.said.(readsvc.SubmitCommand).Digest
 	}
 	asked := digest("send", func(*wire.ChatReadonlySubmit) {})
 	for name, change := range map[string]func(*wire.ChatReadonlySubmit){
@@ -124,7 +124,7 @@ func TestTheDigestIsThatOfTheWholeModelQuestion(t *testing.T) {
 }
 
 func TestARefusedSendNamesItsReason(t *testing.T) {
-	owner := &owned{sent: service.SubmitResult{Code: "CHATGPT_TASK_PREVIEW_EXPIRED", Dropped: true}}
+	owner := &owned{sent: readsvc.SubmitResult{Code: "CHATGPT_TASK_PREVIEW_EXPIRED", Dropped: true}}
 	if answer := submitted(t, owner, sending()); answer.Started != nil || !answer.Dropped || *answer.Code != "CHATGPT_TASK_PREVIEW_EXPIRED" {
 		t.Fatal(answer)
 	}

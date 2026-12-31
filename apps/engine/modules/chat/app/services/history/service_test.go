@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -23,7 +23,7 @@ import (
 type memoryStore struct {
 	guard sync.Mutex
 	// gate replaces the guard the owner is built with.
-	gate  domainowner.Gate
+	gate  owner.Gate
 	head  handoff.Head
 	calls int
 }
@@ -37,7 +37,7 @@ func (*memoryStore) HistoryFind(context.Context, repo.HistoryAnchor, string, han
 	return nil, handoff.Refused
 }
 
-func (m *memoryStore) Guard() domainowner.Gate {
+func (m *memoryStore) Guard() owner.Gate {
 	if m.gate != nil {
 		return m.gate
 	}
@@ -329,9 +329,9 @@ func historyFixture(t *testing.T) (*Service, *historyStore, *historyAuthority, *
 	next, p := succeed(t, store, receipt)
 	store.match = repo.HistoryMatch{Anchor: next.origin.Anchor(), Origin: p, PreviousRevision: receipt.Write.PreviousRevision, Turn: receipt.Write.Turns[0]}
 	a := &historyAuthority{scope: capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "generation-2", OwnerID: "owner"}, active: true, revision: 1}
-	chosen := domainselection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
-	facts := (domainselection.Facts{Model: domainselection.ControlFact{Value: "model", Literal: "Model", Source: domainselection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
-	metadata := conversation.Retained{ProviderConversationID: "provider-conversation", ProviderUserTurnID: "provider-user", ProviderReplyID: "provider-reply", Requested: chosen, Observed: facts, Complete: true, Evidence: domainselection.Evidence{Requested: chosen, Admitted: chosen, Observed: facts, PinnedSource: "configured-pinned-scope", ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", EvidenceID: "verified"}}
+	chosen := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
+	facts := (selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
+	metadata := conversation.Retained{ProviderConversationID: "provider-conversation", ProviderUserTurnID: "provider-user", ProviderReplyID: "provider-reply", Requested: chosen, Observed: facts, Complete: true, Evidence: selection.Evidence{Requested: chosen, Admitted: chosen, Observed: facts, PinnedSource: "configured-pinned-scope", ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", EvidenceID: "verified"}}
 	v := store.match.Turn
 	results := &historyResults{want: repo.ResultRead{Binding: v.Binding, Result: v.Snapshot.Result, Publication: v.ResultPublication}, value: repo.RetainRequest{Binding: v.Binding, Result: v.Snapshot.Result, Conversation: metadata, Payload: []byte("Retained answer ☀")}}
 	r, err := New(Dependencies{Origin: next.origin, Authority: a, Results: results, ResultBytesLimit: 8192})
@@ -439,7 +439,7 @@ func TestHistoryReadOriginCannotOutliveNextRetirementPublication(t *testing.T) {
 // then current authority changes before the waiting caller owns the service gate.
 // This avoids timing sleeps while reproducing that exact scheduling boundary.
 type historyWaitGate struct {
-	inner     domainowner.Gate
+	inner     owner.Gate
 	calls, at int
 	revoke    func()
 }

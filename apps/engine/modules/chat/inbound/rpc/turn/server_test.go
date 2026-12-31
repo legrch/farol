@@ -18,28 +18,28 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
+	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
-	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
-	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	conversationapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
-	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -56,12 +56,12 @@ import (
 
 // newTurns composes the live turns and the service over them as boot does, but
 // over a fixed account clock and what a test chooses.
-func newTurns(service *chatlifecycle.Capability, peer wire.Context, holder string, choose ...func(*turncap.Dependencies)) (*turncap.Capability, *turnsvc.Service, error) {
+func newTurns(service *lifecycle.Capability, peer wire.Context, holder string, choose ...func(*turncap.Dependencies)) (*turncap.Capability, *turnsvc.Service, error) {
 	parts := turncap.Dependencies{
 		Conversations: service,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: holder,
-		Resolver: selection.New(),
-		Owners:   approval.Owners{Gate: func() domainowner.Gate { return &sync.Mutex{} }},
+		Resolver: selectioncap.New(),
+		Owners:   approvalcap.Owners{Gate: func() owner.Gate { return &sync.Mutex{} }},
 		Consent:  consent.New(model.Browser{}),
 		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{},
 	}
@@ -224,8 +224,8 @@ type chatFixture struct {
 	methods  map[string]envelope.Method
 	turns    *turnsvc.Service
 	live     *turncap.Capability
-	facade   *conversation.Facade
-	shared   *conversation.Turns
+	facade   *conversationapi.Facade
+	shared   *conversationapi.Turns
 	records  *chatJournal
 	physical *chatPhysical
 	// minted holds every identity the service asked for.
@@ -236,7 +236,7 @@ type chatFixture struct {
 // the turns.
 type held struct {
 	ID      string
-	Binding domainturn.TurnBinding
+	Binding turn.TurnBinding
 	turns   *turnsvc.Service
 	live    *turncap.Capability
 }
@@ -259,7 +259,7 @@ func (h held) Events(ctx context.Context, after uint64) ([]stream.Frame, error) 
 	return out.Frames, nil
 }
 
-func (h held) Result(ctx context.Context) (*domainconversation.Result, error) {
+func (h held) Result(ctx context.Context) (*conversation.Result, error) {
 	out, err := h.turns.Read(ctx, turnsvc.ReadQuery{Handle: h.ID})
 	if err != nil {
 		return nil, err
@@ -267,10 +267,10 @@ func (h held) Result(ctx context.Context) (*domainconversation.Result, error) {
 	return &out.Result, nil
 }
 
-func (h held) State(ctx context.Context) (domainconversation.State, error) {
+func (h held) State(ctx context.Context) (conversation.State, error) {
 	out, err := h.turns.State(ctx, turnsvc.StateQuery{Handle: h.ID})
 	if err != nil {
-		return domainconversation.State{}, err
+		return conversation.State{}, err
 	}
 	return out.State, nil
 }
@@ -295,15 +295,15 @@ func (f *chatFixture) get(id string) (held, error) {
 }
 
 // staged is a turn that the contract admits beside the wire and does not queue.
-func (f *chatFixture) staged(t *testing.T, input conversation.Input) *conversation.Handle {
+func (f *chatFixture) staged(t *testing.T, input conversationapi.Input) *conversationapi.Handle {
 	t.Helper()
 	ctx := context.Background()
 	admitted, err := f.facade.AdmitReadIntent(ctx, input.Binding, strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal(err)
 	}
-	live, err := f.facade.StageReadIntent(ctx, admitted, input, func(ctx context.Context, current *conversation.SendCurrent) error {
-		return current.WithCurrent(ctx, func(*conversation.Binding) error { return nil })
+	live, err := f.facade.StageReadIntent(ctx, admitted, input, func(ctx context.Context, current *conversationapi.SendCurrent) error {
+		return current.WithCurrent(ctx, func(*conversationapi.Binding) error { return nil })
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -337,7 +337,7 @@ func newChatFixture(t *testing.T, choose ...func(*turncap.Dependencies)) *chatFi
 	return newChatFixtureGate(t, ctx, &sync.Mutex{}, choose...)
 }
 
-func newChatFixtureGate(t *testing.T, ctx context.Context, holder domainowner.Gate, choose ...func(*turncap.Dependencies)) *chatFixture {
+func newChatFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, choose ...func(*turncap.Dependencies)) *chatFixture {
 	t.Helper()
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	physical := &chatPhysical{}
@@ -350,7 +350,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, holder domainowner.Ga
 		t.Fatal(err)
 	}
 	records := &chatJournal{}
-	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: holder, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	service, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: holder, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,9 +367,9 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, holder domainowner.Ga
 	if err != nil {
 		t.Fatal(err)
 	}
-	facade := conversation.New(service)
+	facade := conversationapi.New(service)
 	opened, methods := served(t, turns)
-	return &chatFixture{opened: opened, methods: methods, turns: turns, live: live, minted: minted, facade: facade, shared: conversation.NewTurns(live), records: records, physical: physical}
+	return &chatFixture{opened: opened, methods: methods, turns: turns, live: live, minted: minted, facade: facade, shared: conversationapi.NewTurns(live), records: records, physical: physical}
 }
 
 func chatInput(tools bool) wire.ChatCreate {
@@ -422,7 +422,7 @@ func (f *chatFixture) admitted(t *testing.T, operation string, input wire.ChatCr
 	return actual
 }
 
-func (f *chatFixture) finish(t *testing.T, h held) *domainconversation.Result {
+func (f *chatFixture) finish(t *testing.T, h held) *conversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for n := 0; n < 2; n++ {
@@ -490,10 +490,10 @@ func (r *recordedConsent) Capture(ctx context.Context, cmd capability.CaptureMod
 // consentCapture is what these tests read of a capture that consent made. The
 // type itself is private to it.
 type consentCapture interface {
-	Approval() domainaccount.Approval
-	Observation() domainapproval.AccountObservation
+	Approval() account.Approval
+	Observation() approval.AccountObservation
 	Original() client.BrowserModel
-	Dispatch(domainaccount.Approval, domainapproval.AccountObservation) (func() error, error)
+	Dispatch(account.Approval, approval.AccountObservation) (func() error, error)
 }
 
 // capture is the n-th capture of the starts, counted from the first.
@@ -516,7 +516,7 @@ func newChatStartFixture(t *testing.T, choose ...func(*turncap.Dependencies)) *c
 	return newChatStartFixtureGate(t, ctx, &sync.Mutex{}, choose...)
 }
 
-func newChatStartFixtureGate(t *testing.T, ctx context.Context, holder domainowner.Gate, choose ...func(*turncap.Dependencies)) *chatStartFixture {
+func newChatStartFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, choose ...func(*turncap.Dependencies)) *chatStartFixture {
 	t.Helper()
 	f := &chatStartFixture{clock: &accountClock{now: 1}, consents: &recordedConsent{}}
 	choose = append(choose, func(d *turncap.Dependencies) {
@@ -682,7 +682,7 @@ func shown[Shown any](t *testing.T, message proto.Message) Shown {
 }
 
 // picked is a selection of the wire as the domain holds it.
-func picked(t *testing.T, w wire.BrowserSelection) domainselection.Selection {
+func picked(t *testing.T, w wire.BrowserSelection) selection.Selection {
 	t.Helper()
 	message := &chatv1.TurnSelection{}
 	if err := contract(w, message); err != nil {
@@ -691,7 +691,7 @@ func picked(t *testing.T, w wire.BrowserSelection) domainselection.Selection {
 	return chosen(message)
 }
 
-func publishedResolution(t *testing.T, w wire.BrowserResolution) domainselection.ModelResolution {
+func publishedResolution(t *testing.T, w wire.BrowserResolution) selection.ModelResolution {
 	t.Helper()
 	message := &chatv1.TurnResolution{}
 	if err := contract(w, message); err != nil {
@@ -701,21 +701,21 @@ func publishedResolution(t *testing.T, w wire.BrowserResolution) domainselection
 }
 
 // published is a turn that the contract admits beside the wire.
-func published(t *testing.T, b conversation.Binding) conversation.Input {
+func published(t *testing.T, b conversationapi.Binding) conversationapi.Input {
 	t.Helper()
 	w := chatInput(false)
-	return conversation.Input{Binding: b, Required: conversation.RequiredControls{Model: true, Effort: true, Mode: true}, Selection: conversation.Selection(picked(t, w.Selection)), Resolution: beside(publishedResolution(t, w.Resolution)), Prompt: w.Prompt}
+	return conversationapi.Input{Binding: b, Required: conversationapi.RequiredControls{Model: true, Effort: true, Mode: true}, Selection: conversationapi.Selection(picked(t, w.Selection)), Resolution: beside(publishedResolution(t, w.Resolution)), Prompt: w.Prompt}
 }
 
-func beside(r domainselection.ModelResolution) conversation.ModelResolution {
-	return conversation.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: conversation.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
+func beside(r selection.ModelResolution) conversationapi.ModelResolution {
+	return conversationapi.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: conversationapi.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
 }
 
-func contracted(b domainturn.TurnBinding) conversation.Binding {
-	return conversation.Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+func contracted(b turn.TurnBinding) conversationapi.Binding {
+	return conversationapi.Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }
 
-func finishTurn(t *testing.T, h held) *domainconversation.Result {
+func finishTurn(t *testing.T, h held) *conversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for range 4 {
@@ -743,7 +743,7 @@ func finishTurn(t *testing.T, h held) *domainconversation.Result {
 	return r
 }
 
-func assertRefusedSend(t *testing.T, f *chatFixture, h held, binding domainturn.TurnBinding, sends int) {
+func assertRefusedSend(t *testing.T, f *chatFixture, h held, binding turn.TurnBinding, sends int) {
 	t.Helper()
 	ctx := context.Background()
 	r, err := h.Result(ctx)

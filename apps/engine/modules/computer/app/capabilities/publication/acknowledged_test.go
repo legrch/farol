@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
@@ -37,8 +37,8 @@ func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
 		h := newLeasing(t)
 		asked, generation := change(h)
 		out, err := h.svc.Acknowledged(asked, generation)
-		var refusal *rules.Refusal
-		var uncertain *rules.Uncertain
+		var refusal *publication.Refusal
+		var uncertain *publication.Uncertain
 		if out != (wire.Publication{}) || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") ||
 			errors.As(err, &uncertain) != (name == "unknown") || h.ownerReads != 0 {
 			t.Error(name, out, err)

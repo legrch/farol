@@ -13,8 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -30,11 +30,11 @@ func TestLateObservationCancellationCannotPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.observeHook = func(browser.ObserveRequest) {
-		if _, err := cancelOn(s, context.Background(), c.handle, c.handle.fixed.OperationID); err != domainlifecycle.Unsettled {
+		if _, err := cancelOn(s, context.Background(), c.handle, c.handle.fixed.OperationID); err != lifecycle.Unsettled {
 			t.Fatalf("cancel=%v", err)
 		}
 	}
-	if err := c.Observe(context.Background(), 100); err != domainlifecycle.Unsettled {
+	if err := c.Observe(context.Background(), 100); err != lifecycle.Unsettled {
 		t.Fatal("late observation published")
 	}
 	if c.handle.output.Accepted || c.handle.frames.Snapshot().LastSequence != 0 || len(b.sent) != 1 {
@@ -53,7 +53,7 @@ func TestCancelledObservationLeavesAnotherWriterAndCursorAlone(t *testing.T) {
 	}
 	err := c.Observe(ctx, 100)
 	w.finish()
-	if err != domainlifecycle.Cancelled || s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted || c.handle.frames.Snapshot().LastSequence != 0 {
+	if err != lifecycle.Cancelled || s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted || c.handle.frames.Snapshot().LastSequence != 0 {
 		t.Fatalf("Observe=%v unknown=%v cursor=%d", err, s.unknown, c.handle.sourceSequence)
 	}
 	b.observeHook = nil
@@ -74,7 +74,7 @@ func TestObservationMismatchNeverRebindsOrResends(t *testing.T) {
 			}
 			observeOK(t, c)
 			b.observeFault = fault
-			if err := c.Observe(context.Background(), 100); err != domainlifecycle.Unsettled {
+			if err := c.Observe(context.Background(), 100); err != lifecycle.Unsettled {
 				t.Fatalf("Observe=%v", err)
 			}
 			if c.handle.output.Text() != "" || len(b.sent) != 1 {
@@ -190,7 +190,7 @@ func TestObservationDuringAnotherWriteTakesTheEventOnce(t *testing.T) {
 						}}
 					}
 				}
-				want, taken := domainlifecycle.Busy, uint64(step)
+				want, taken := lifecycle.Busy, uint64(step)
 				if moment == "after-write" {
 					// The event is already written, so it is published.
 					want, taken = "", taken+1
@@ -244,7 +244,7 @@ func TestObservationRepeatsOnlyTheReleaseThatFoundTheJournalBusy(t *testing.T) {
 			w.start()
 		}
 	}}
-	if err := c.Observe(ctx, 100); !errors.Is(err, domainlifecycle.Busy) {
+	if err := c.Observe(ctx, 100); !errors.Is(err, lifecycle.Busy) {
 		t.Fatalf("Observe with a busy release = %v", err)
 	}
 	if s.unknown || c.handle.sourceSequence != 3 || c.handle.releasedRevision != 0 {
@@ -281,7 +281,7 @@ func TestObservationOfAMovedTurnIsBusyAndTakesNothing(t *testing.T) {
 		s.queue = moved
 	}
 	writes := j.count()
-	if err := c.Observe(context.Background(), 100); !errors.Is(err, domainlifecycle.Busy) {
+	if err := c.Observe(context.Background(), 100); !errors.Is(err, lifecycle.Busy) {
 		t.Fatalf("Observe of a moved turn = %v", err)
 	}
 	if s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted || j.count() != writes {
@@ -300,14 +300,14 @@ func TestUnconfirmedObservationWriteStaysUnknown(t *testing.T) {
 			}
 			j.fault = "error"
 			writes := j.count()
-			if err := c.Observe(context.Background(), 100); err != domainlifecycle.Unsettled {
+			if err := c.Observe(context.Background(), 100); err != lifecycle.Unsettled {
 				t.Fatalf("Observe with a lost write = %v", err)
 			}
 			if !s.unknown || c.handle.sourceSequence != uint64(step) || j.count() != writes+1 {
 				t.Fatal("lost write became known", s.unknown, c.handle.sourceSequence)
 			}
 			j.fault = ""
-			if _, err := admitOn(s, context.Background(), route("other"), intentDigest); err != domainlifecycle.Unsettled {
+			if _, err := admitOn(s, context.Background(), route("other"), intentDigest); err != lifecycle.Unsettled {
 				t.Fatalf("admission after a lost write = %v", err)
 			}
 		})
@@ -316,7 +316,7 @@ func TestUnconfirmedObservationWriteStaysUnknown(t *testing.T) {
 
 // onceGate runs once after the owner first lets its gate go.
 type onceGate struct {
-	domainowner.Gate
+	owner.Gate
 	once func()
 }
 
@@ -340,7 +340,7 @@ func TestAPageThatIsGoneDuringAReadKeepsWhatIsKnown(t *testing.T) {
 	}
 	writes := j.count()
 	b.gone = "observe"
-	if err := c.Observe(context.Background(), 100); err != domainlifecycle.Unsettled {
+	if err := c.Observe(context.Background(), 100); err != lifecycle.Unsettled {
 		t.Fatalf("Observe=%v", err)
 	}
 	after, err := s.queue.Snapshot(c.handle.fixed.Identity())
@@ -362,7 +362,7 @@ func observationCannotPublishToAReplacementHandle(t *testing.T) {
 		replacement := *c.handle
 		s.handles[replacement.fixed.OperationID] = &replacement
 	}
-	if err := c.Observe(context.Background(), 100); err != domainlifecycle.Mismatch {
+	if err := c.Observe(context.Background(), 100); err != lifecycle.Mismatch {
 		t.Fatal(err)
 	}
 	if s.unknown || c.handle.sourceSequence != 0 || j.count() != writes {
@@ -625,7 +625,7 @@ func TestAcceptedIdentityFailuresCannotPublishProviderOwnership(t *testing.T) {
 				b.events[0].SegmentID = "s"
 				b.events[0].Text = "text"
 			}
-			if err := c.Observe(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) {
+			if err := c.Observe(context.Background(), 100); !errors.Is(err, lifecycle.Unsettled) {
 				t.Fatal("false accepted result", err)
 			}
 			if c.providerID != "" || s.providerOwners["fixture-conversation"] == c.handle.fixed {

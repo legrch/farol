@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
-	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	deliverycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -22,13 +22,13 @@ import (
 const deliveryOperation = "00000000-0000-4000-8000-000000000003"
 
 type deliveryStoreFixture struct {
-	value        deliverydomain.Snapshot
+	value        delivery.Snapshot
 	reads, saves int
 	saveFault    string
-	beforeSave   func(deliverydomain.Change)
+	beforeSave   func(delivery.Change)
 }
 
-func copyDeliverySnapshot(v deliverydomain.Snapshot) deliverydomain.Snapshot {
+func copyDeliverySnapshot(v delivery.Snapshot) delivery.Snapshot {
 	if v.Pending != nil {
 		p := *v.Pending
 		v.Pending = &p
@@ -36,34 +36,34 @@ func copyDeliverySnapshot(v deliverydomain.Snapshot) deliverydomain.Snapshot {
 	return v
 }
 
-func (s *deliveryStoreFixture) Load(context.Context) (deliverydomain.Snapshot, error) {
+func (s *deliveryStoreFixture) Load(context.Context) (delivery.Snapshot, error) {
 	s.reads++
 	return copyDeliverySnapshot(s.value), nil
 }
 
-func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c deliverydomain.Change) (deliverydomain.Saved, error) {
+func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c delivery.Change) (delivery.Saved, error) {
 	s.saves++
 	if s.beforeSave != nil {
 		s.beforeSave(c)
 	}
 	if !reflect.DeepEqual(s.value, c.Expected) || s.saveFault == "before" {
-		return deliverydomain.Saved{Publication: deliverydomain.NotWritten}, nil
+		return delivery.Saved{Publication: delivery.NotWritten}, nil
 	}
 	s.value.Revision++
 	s.value.Pending = c.Next
 	s.value.VerificationInvalidated = s.value.VerificationInvalidated || c.InvalidateVerification
 	s.value = copyDeliverySnapshot(s.value)
 	if s.saveFault == "after" {
-		return deliverydomain.Saved{Publication: deliverydomain.Unknown}, errors.New("lost publication")
+		return delivery.Saved{Publication: delivery.Unknown}, errors.New("lost publication")
 	}
 	copy := copyDeliverySnapshot(s.value)
-	return deliverydomain.Saved{Publication: deliverydomain.Committed, Readback: &copy}, nil
+	return delivery.Saved{Publication: delivery.Committed, Readback: &copy}, nil
 }
 
 // deliveryRoot is the composed delivery owner over its mutation owner. The
 // folder commands reach it in process: it has no wire route of its own.
 type deliveryRoot struct {
-	owner     *delivery.Capability
+	owner     *deliverycap.Capability
 	mutations *SettingsMutationIngress
 }
 
@@ -95,7 +95,7 @@ func offerOf(offer *capability.FolderOffer, err error) (capability.FolderOffer, 
 }
 
 // pendingOf is a stored pending edit as the folder commands name it.
-func pendingOf(p deliverydomain.Pending) folder.Pending {
+func pendingOf(p delivery.Pending) folder.Pending {
 	return folder.Pending{Backend: p.Backend, OperationID: p.OperationID, ProfileID: p.ProfileID, WorkspaceID: p.WorkspaceID,
 		RelativePath: p.RelativePath, BeforeSHA256: p.BeforeSHA256, SubmittedAt: p.SubmittedAt, ComputerGeneration: p.ComputerGeneration}
 }
@@ -121,7 +121,7 @@ func deliveryFixture(t *testing.T) (deliveryRoot, *deliveryStoreFixture, *chatMu
 	m.computer.clock.(*computerClockFixture).now = time.Now().Truncate(time.Millisecond)
 	a.approval.ExpiresAt = m.computer.clock.Now().Add(time.Hour)
 	in.Publication = m.computer.approve(a.approval)
-	store := &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 8, Current: deliverydomain.Identity{ProfileID: m.computer.peer.ProfileId, OwnerID: m.computer.ownerID, ComputerID: m.computer.computerID, Generation: 3}}}
+	store := &deliveryStoreFixture{value: delivery.Snapshot{Revision: 8, Current: delivery.Identity{ProfileID: m.computer.peer.ProfileId, OwnerID: m.computer.ownerID, ComputerID: m.computer.computerID, Generation: 3}}}
 	root, err := composeDelivery(m, store)
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +132,7 @@ func deliveryFixture(t *testing.T) (deliveryRoot, *deliveryStoreFixture, *chatMu
 func TestSettingsDeliveryRootApplyThenExactACK(t *testing.T) {
 	s, store, j, n, in := deliveryFixture(t)
 	ctx := context.Background()
-	store.beforeSave = func(c deliverydomain.Change) {
+	store.beforeSave = func(c delivery.Change) {
 		if c.Next != nil && (n.calls != 0 || j.admits != 0) {
 			t.Fatal("effect preceded durable pending")
 		}
@@ -285,14 +285,14 @@ func deliveryRecord(s *SettingsMutationIngress) ledgerOperation {
 	return record
 }
 
-func deliveryPendingFixture(store *deliveryStoreFixture, in wire.ComputerSettingsEditRequest) deliverydomain.Pending {
-	return deliverydomain.Pending{Backend: "go-owner-v2", OperationID: deliveryOperation, ProfileID: store.value.Current.ProfileID, WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath, ComputerGeneration: 3, BeforeSHA256: in.ExpectedSHA256, SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
+func deliveryPendingFixture(store *deliveryStoreFixture, in wire.ComputerSettingsEditRequest) delivery.Pending {
+	return delivery.Pending{Backend: "go-owner-v2", OperationID: deliveryOperation, ProfileID: store.value.Current.ProfileID, WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath, ComputerGeneration: 3, BeforeSHA256: in.ExpectedSHA256, SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
 }
 
 func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
 	s, store, j, n, _ := deliveryFixture(t)
 	rootless := withLedger(&SettingsMutationIngress{})
-	*rootless.held = mutationcap.Dependencies{}
+	*rootless.held = mutation.Dependencies{}
 	for name, attempt := range map[string]struct {
 		mutations   *SettingsMutationIngress
 		store       repo.DeliveryStore

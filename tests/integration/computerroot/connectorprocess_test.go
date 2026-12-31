@@ -14,22 +14,21 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	capability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -71,7 +70,7 @@ func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlo
 }
 
 func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, running string) (*startedProcess, error) {
-	var selected computercapability.ShellSelection
+	var selected capability.ShellSelection
 	if selectLaunch != nil {
 		selected = func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 			return selectLaunch(ctx, lease)
@@ -189,25 +188,25 @@ func (j *storedProcessJournalDouble) LoadProcessTerminal(context.Context, mutati
 	return nil, nil
 }
 
-func (j *connectorProcessJournalDouble) ConnectorProcessReservation(scope process.ConnectorScope) (computerrepo.ProcessReservation, error) {
+func (j *connectorProcessJournalDouble) ConnectorProcessReservation(scope process.ConnectorScope) (repo.ProcessReservation, error) {
 	j.selections++
 	j.scope = scope
 	return j, nil
 }
 
-func (j *connectorProcessJournalDouble) Reserve(_ context.Context, intent process.Intent) (*computerrepo.ProcessReceipt, error) {
+func (j *connectorProcessJournalDouble) Reserve(_ context.Context, intent process.Intent) (*repo.ProcessReceipt, error) {
 	j.reserves++
 	j.intent = intent
 	if j.reserveFail {
 		return nil, errors.New("controlled lost reservation ACK")
 	}
 	if j.rebound {
-		return nil, errors.Join(errors.New("controlled binding mismatch"), computerrepo.ErrOperationRecorded)
+		return nil, errors.Join(errors.New("controlled binding mismatch"), repo.ErrOperationRecorded)
 	}
 	if j.recorded {
-		return &computerrepo.ProcessReceipt{Status: computerrepo.Existing, Intent: intent}, nil
+		return &repo.ProcessReceipt{Status: repo.Existing, Intent: intent}, nil
 	}
-	return &computerrepo.ProcessReceipt{Status: computerrepo.Reserved, Intent: intent}, nil
+	return &repo.ProcessReceipt{Status: repo.Reserved, Intent: intent}, nil
 }
 
 type connectorProcessNativeDouble struct {
@@ -370,7 +369,7 @@ func connectorProcessFixture(t *testing.T, stored ...*storedProcessJournalDouble
 	t.Cleanup(func() {
 		s.Cancel()
 		var waits []<-chan struct{}
-		heldLedger(s.mutations(), func(held computerrepo.LedgerHeld[*commandcap.Attempt]) {
+		heldLedger(s.mutations(), func(held repo.LedgerHeld[*command.Attempt]) {
 			for _, attempt := range held.Attempts() {
 				if attempt.CollectionDone() != nil {
 					waits = append(waits, attempt.CollectionDone())
@@ -491,7 +490,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 			case "no-record":
 				start.OperationID = "absent"
 			case "file-record":
-				endAttempt(writesLedger(s.mutations()), "file", new(writecap.Attempt), settled)
+				endAttempt(writesLedger(s.mutations()), "file", new(write.Attempt), settled)
 				start.OperationID = "file"
 			}
 			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
@@ -573,7 +572,7 @@ func TestConnectorProcessRootRecordedOperationStaysObservable(t *testing.T) {
 			if out != nil || !errors.As(err, &refused) || !refused.Unknown || native.spawns != 0 {
 				t.Fatal("a recorded operation was started again", out, err)
 			}
-			if disposition, err := s.mutations().Capability.RecoveryDisposition(context.Background(), false); err != nil || disposition != ledgerdomain.SettledLedger {
+			if disposition, err := s.mutations().Capability.RecoveryDisposition(context.Background(), false); err != nil || disposition != ledger.SettledLedger {
 				t.Fatal("an attempt that started nothing held a new connection", disposition, err)
 			}
 			read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processWindow{Handle: "original-handle"})
@@ -745,7 +744,7 @@ func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
 func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
 	t.Helper()
 	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations()}
-	claims, err := claimcap.New(claimcap.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspacedomain.Unavailable})
+	claims, err := claim.New(claim.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}

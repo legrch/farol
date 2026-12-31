@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
-	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/id"
 	promotions "github.com/legrch/farol/pkg/lease"
@@ -241,7 +241,7 @@ func reconciliationUnsaved(t *testing.T, name string, task conversation.Tab, set
 // as a run composes it.
 func composed(t *testing.T, directory string) (*Service, Dependencies) {
 	t.Helper()
-	repository, err := registryrepo.New(directory)
+	repository, err := registry.New(directory)
 	if err != nil {
 		t.Fatal(err)
 	}

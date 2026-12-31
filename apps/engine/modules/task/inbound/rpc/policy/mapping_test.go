@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	native "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
+	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 )
 
@@ -22,7 +22,7 @@ func described(owner Owner, config, catalogue, harness string) (*view, error) {
 	if err != nil {
 		return nil, err
 	}
-	result, err := owner.Describe(context.Background(), app.DescribeQuery{Config: []byte(config), Catalogue: []byte(catalogue), Harness: harness})
+	result, err := owner.Describe(context.Background(), policy.DescribeQuery{Config: []byte(config), Catalogue: []byte(catalogue), Harness: harness})
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +35,7 @@ func described(owner Owner, config, catalogue, harness string) (*view, error) {
 }
 
 func newOwner() Owner {
-	return app.NewCatalogue(app.New(native.JSONDecoder{}, native.SHA256Digester{}, []string{"codex"}), native.JSONDecoder{})
+	return policy.NewCatalogue(policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"}), policyclient.JSONDecoder{})
 }
 
 func describe(t *testing.T, config, catalogue string) *view {
@@ -135,7 +135,7 @@ func TestCatalogueEmptyAndEffortCases(t *testing.T) {
 }
 
 type cancellingCatalogue struct {
-	native.JSONDecoder
+	policyclient.JSONDecoder
 	cancel context.CancelFunc
 }
 
@@ -149,17 +149,17 @@ func TestCatalogueCancellationAndFailures(t *testing.T) {
 	cancel()
 	request := &taskv1.ModelCatalogueRequest{Config: []byte(catalogueConfig), Catalogue: []byte(catalogueReady), Harness: "codex"}
 	ctxAfter, cancelAfter := context.WithCancel(context.Background())
-	after := app.NewCatalogue(app.New(native.JSONDecoder{}, nil, nil), cancellingCatalogue{cancel: cancelAfter})
+	after := policy.NewCatalogue(policy.New(policyclient.JSONDecoder{}, nil, nil), cancellingCatalogue{cancel: cancelAfter})
 	for i, tt := range []struct {
 		owner Owner
 		ctx   context.Context
-	}{{newOwner(), ctx}, {after, ctxAfter}, {app.NewCatalogue(nil, native.JSONDecoder{}), context.Background()}, {app.NewCatalogue(app.New(native.JSONDecoder{}, nil, nil), nil), context.Background()}, {(*app.Service)(nil), context.Background()}} {
+	}{{newOwner(), ctx}, {after, ctxAfter}, {policy.NewCatalogue(nil, policyclient.JSONDecoder{}), context.Background()}, {policy.NewCatalogue(policy.New(policyclient.JSONDecoder{}, nil, nil), nil), context.Background()}, {(*policy.Service)(nil), context.Background()}} {
 		if out, err := New(tt.owner).Describe(tt.ctx, request); out != nil || err == nil {
 			t.Fatalf("%d: unexpected %v %v", i, out, err)
 		}
 	}
 	for _, bad := range [][2]string{{"Bad", catalogueReady}, {"codex", `null`}} {
-		var failure *app.CatalogueFailure
+		var failure *policy.CatalogueFailure
 		if out, err := described(newOwner(), catalogueConfig, bad[1], bad[0]); out != nil || !errors.As(err, &failure) || failure.Code != "TASK_MODEL_CATALOGUE_INVALID" {
 			t.Fatalf("unexpected invalid %v %v", out, err)
 		}
@@ -167,19 +167,19 @@ func TestCatalogueCancellationAndFailures(t *testing.T) {
 }
 
 func TestACatalogueOfNoStateIsNotSpelled(t *testing.T) {
-	if raw, err := json.Marshal(viewed(&app.DescribeResult{})); err == nil || !errors.Is(err, errStatus) {
+	if raw, err := json.Marshal(viewed(&policy.DescribeResult{})); err == nil || !errors.Is(err, errStatus) {
 		t.Fatalf("%s %v", raw, err)
 	}
 }
 
 func TestCatalogueDoesNotChangeResolution(t *testing.T) {
-	service := app.New(native.JSONDecoder{}, native.SHA256Digester{}, []string{"codex"})
-	query := app.ResolveQuery{Config: []byte(catalogueConfig), Selection: []byte(`{}`)}
+	service := policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
+	query := policy.ResolveQuery{Config: []byte(catalogueConfig), Selection: []byte(`{}`)}
 	before, err := service.Resolve(context.Background(), query)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.NewCatalogue(service, native.JSONDecoder{}).Describe(context.Background(), app.DescribeQuery{Config: []byte(catalogueConfig), Harness: "codex", Catalogue: []byte(catalogueReady)}); err != nil {
+	if _, err := policy.NewCatalogue(service, policyclient.JSONDecoder{}).Describe(context.Background(), policy.DescribeQuery{Config: []byte(catalogueConfig), Harness: "codex", Catalogue: []byte(catalogueReady)}); err != nil {
 		t.Fatal(err)
 	}
 	after, err := service.Resolve(context.Background(), query)
@@ -188,7 +188,7 @@ func TestCatalogueDoesNotChangeResolution(t *testing.T) {
 	}
 	a, _ := json.Marshal(before)
 	b, _ := json.Marshal(after)
-	if string(a) != string(b) || after.Status != app.Ready {
+	if string(a) != string(b) || after.Status != policy.Ready {
 		t.Fatalf("resolution changed %s %s", a, b)
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 func TestAReconcileRaisesBeforeItRemoves(t *testing.T) {
@@ -14,25 +14,25 @@ func TestAReconcileRaisesBeforeItRemoves(t *testing.T) {
 	if err := raise(s, "stale", "t"); err != nil {
 		t.Fatal(err)
 	}
-	wanted := []domain.Operation{{ID: "1", Task: "t"}, {ID: "2", Task: "t"}}
+	wanted := []fence.Operation{{ID: "1", Task: "t"}, {ID: "2", Task: "t"}}
 	for writes, kind := range []failure.Kind{failure.Refused, failure.Unknown} {
 		repo.write, repo.writes = errDisk, writes
 		if err := s.Reconcile(ctx, wanted); failure.Of(err) != kind {
 			t.Fatal(writes, err)
 		}
-		if _, entry := repo.Inspect(domain.Name("stale")); entry != domain.Raised {
+		if _, entry := repo.Inspect(fence.Name("stale")); entry != fence.Raised {
 			t.Fatal("removed before the raises", entry)
 		}
 	}
 	repo.write = nil
-	twice := append(wanted, domain.Operation{ID: "1", Task: "other"})
+	twice := append(wanted, fence.Operation{ID: "1", Task: "other"})
 	if err := s.Reconcile(ctx, twice); err != nil {
 		t.Fatal(err)
 	}
-	if record, _ := repo.Inspect(domain.Name("1")); record.Task != "other" {
+	if record, _ := repo.Inspect(fence.Name("1")); record.Task != "other" {
 		t.Fatal("the last naming of an operation does not count", record)
 	}
-	if _, entry := repo.Inspect(domain.Name("stale")); entry != domain.Gone {
+	if _, entry := repo.Inspect(fence.Name("stale")); entry != fence.Gone {
 		t.Fatal(entry)
 	}
 }

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 )
 
 func TestSemanticRedrawEqualBlocksAndChangedCommittedBlock(t *testing.T) {
@@ -18,7 +18,7 @@ func TestSemanticRedrawEqualBlocksAndChangedCommittedBlock(t *testing.T) {
 	other.SegmentID = "second"
 	changed := first
 	changed.Text = "changed"
-	b.events = []domainbrowser.Observation{b.events[0], first, first, other, changed}
+	b.events = []browser.Observation{b.events[0], first, first, other, changed}
 	if err := c.Send(context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestSemanticRedrawEqualBlocksAndChangedCommittedBlock(t *testing.T) {
 	if deltas != 2 || c.handle.output.Text() != "samesame" {
 		t.Fatal("text identity dedup lost repeated paragraph")
 	}
-	if err := c.Observe(context.Background(), 100); err != domainlifecycle.Unsettled {
+	if err := c.Observe(context.Background(), 100); err != lifecycle.Unsettled {
 		t.Fatal("mutated committed output published")
 	}
 	if len(b.sent) != 1 {

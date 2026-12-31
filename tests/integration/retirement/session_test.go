@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
@@ -17,7 +17,7 @@ import (
 // one attempt only for a well formed request with an operation identity, and
 // keeps it when the drain is unconfirmed.
 func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
-	service := chatsession.New(chatsession.Dependencies{
+	service := session.New(session.Dependencies{
 		Gate: new(sync.Mutex), Claim: &fresh.Session{}, Interrupted: func() bool { return true },
 		Drain: func(context.Context) error { t.Fatal("unheld claim reached drain"); return nil },
 	})

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 var errProcessSafetyUnconfirmed = errors.New("FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED")
@@ -72,7 +72,7 @@ func newHistoryQualifier(ctx context.Context, selection SettledSelection) (*hist
 	if ctx == nil || ctx.Err() != nil {
 		return nil, unavailable()
 	}
-	if !domain.Identifier(selection.OwnerID, 160) || !domain.Identifier(selection.ProfileID, 160) || !domain.Identifier(selection.ComputerID, 160) {
+	if !mutation.Identifier(selection.OwnerID, 160) || !mutation.Identifier(selection.ProfileID, 160) || !mutation.Identifier(selection.ComputerID, 160) {
 		return nil, preservedRefusal()
 	}
 	return &historyQualifier{
@@ -109,7 +109,7 @@ func (q *historyQualifier) decoded(key string, raw []byte) (func() error, error)
 	if q.ctx.Err() != nil {
 		return nil, unavailable()
 	}
-	var identity domain.Identity
+	var identity mutation.Identity
 	var retiredKey string
 	keep := func() error { return nil }
 	// Each decoder below requires the exact canonical line, so the version and

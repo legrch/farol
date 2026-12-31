@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -16,7 +16,7 @@ func TestOwnedNeedsEveryOwner(t *testing.T) {
 	if err := Owned(true, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := Owned(true, false); !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
+	if err := Owned(true, false); !reflect.DeepEqual(err, workspace.Unavailable()) {
 		t.Fatal(err)
 	}
 }
@@ -30,14 +30,14 @@ func TestChatHostServesOnlyItsOwnRoot(t *testing.T) {
 	blind, foreign, stranger := complete, complete, complete
 	blind.Facade, foreign.Peer.BackendGeneration, stranger.Owner = false, "other", "other"
 	for name, host := range map[string]ChatHost{"facade": blind, "peer": foreign, "owner": stranger} {
-		if err := host.Serves(peer, "owner"); !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
+		if err := host.Serves(peer, "owner"); !reflect.DeepEqual(err, workspace.Unavailable()) {
 			t.Fatal(name, err)
 		}
 	}
 }
 
 func TestCompositionFailureDoesNotPublishTheCause(t *testing.T) {
-	if CompositionFailure(nil) != nil || !reflect.DeepEqual(CompositionFailure(errors.New("journal")), workspacedomain.Unavailable()) {
+	if CompositionFailure(nil) != nil || !reflect.DeepEqual(CompositionFailure(errors.New("journal")), workspace.Unavailable()) {
 		t.Fatal("unexpected refusal")
 	}
 }

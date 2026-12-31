@@ -6,12 +6,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // methods stands for the socket methods of a slot, which the root only carries.
@@ -52,7 +52,7 @@ type fixture struct {
 	publications *publication.Capability
 	journal      *journal
 	gates        []*gate
-	writer       writecap.Writer
+	writer       write.Writer
 }
 
 type store struct{ repo.PublicationStore }
@@ -95,7 +95,7 @@ func (f *fixture) dependencies() Dependencies[methods] {
 	return Dependencies[methods]{Publications: f.publications, Lifetime: context.Background(),
 		Journal: func() repo.ConnectorJournal { return f.journal },
 		Clock:   func() port.Clock { return clock{} },
-		Edits:   func() writecap.Writer { return f.writer },
+		Edits:   func() write.Writer { return f.writer },
 		Gate: func() publication.Gate {
 			g := &gate{}
 			f.gates = append(f.gates, g)
@@ -106,7 +106,7 @@ func (f *fixture) dependencies() Dependencies[methods] {
 
 func TestNewAsksNothingOfItsDependencies(t *testing.T) {
 	c := New(Dependencies[methods]{})
-	parts, _ := New(newFixture(t).dependencies()).Guard(connector.Host{}, connectorwire.Publication{}, 1)
+	parts, _ := New(newFixture(t).dependencies()).Guard(connector.Host{}, wire.Publication{}, 1)
 	if c == nil || parts.Owner != nil || parts.Route != nil || parts.Methods != nil || parts.Built != nil || parts.Renewal != nil {
 		t.Fatal("parts written before their port", parts)
 	}
