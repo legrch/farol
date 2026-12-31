@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // The Settings authority needs a native workspace before it judges the
@@ -15,7 +16,7 @@ func TestSourceNeedsItsNativeBeforeThePublication(t *testing.T) {
 	complete := Source{Root: h.svc, Native: struct{ store.Workspace }{}}
 	unmounted := complete
 	unmounted.Native = nil
-	var refusal *Refusal
+	var refusal *rules.Refusal
 	if lease, err := unmounted.Approval(t.Context(), leasePublication); lease != nil || err != errUnavailable {
 		t.Fatal("native", lease, err)
 	}

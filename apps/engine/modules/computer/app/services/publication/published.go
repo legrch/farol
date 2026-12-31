@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // PublishedQuery names the Computer generation a publication is asked for.
@@ -22,7 +23,7 @@ func (s *Service) Published(ctx context.Context, q PublishedQuery) (*PublishedRe
 		return nil, s.disclosed(false, s.unavailable())
 	}
 	var found wire.Publication
-	err := Borrow(s).WithCurrent(ctx, func(held Current) error {
+	err := Borrow(s).WithCurrent(ctx, func(held rules.Current) error {
 		p := held.Known
 		if held.Unknown || held.Exhausted || held.Withdrawing || p == nil || p.Publication.Fence != strconv.FormatUint(held.Revision, 10) ||
 			p.Approval.Generation != q.Generation {

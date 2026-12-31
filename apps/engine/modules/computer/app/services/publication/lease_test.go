@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 var leasePublication = wire.Publication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3"}
@@ -29,7 +30,7 @@ func newLeasing(t *testing.T) *leasing {
 	h.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Capabilities: []authority.Capability{authority.List}, ExpiresAt: time.UnixMilli(1900000000000)}
 	h.svc.activation.Revision = 1
-	h.svc.known = &Known{Publication: leasePublication, Approval: h.approval.Clone()}
+	h.svc.known = &rules.Known{Publication: leasePublication, Approval: h.approval.Clone()}
 	h.owner = func(int) (repo.ApprovalStatus, *authority.Approval) { return h.status, &h.approval }
 	return h
 }
@@ -66,7 +67,7 @@ func TestLeaseIsTakenOnlyForTheCurrentReceipt(t *testing.T) {
 			ctx, publication := take(h)
 			out, err := h.svc.Lease(ctx, LeaseQuery{Publication: publication})
 			// Only an unknown root keeps its refusal untyped.
-			var refusal *Refusal
+			var refusal *rules.Refusal
 			if out != nil || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") || h.ownerReads != 0 {
 				t.Fatal("lease taken", out, err)
 			}

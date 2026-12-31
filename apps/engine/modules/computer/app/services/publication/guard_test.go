@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 var (
@@ -20,7 +21,7 @@ var (
 func guarded(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
-	h.svc.activation.Revision, h.svc.known = 1, &Known{Publication: guardPublication}
+	h.svc.activation.Revision, h.svc.known = 1, &rules.Known{Publication: guardPublication}
 	return h
 }
 

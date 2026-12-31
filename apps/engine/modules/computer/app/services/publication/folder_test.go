@@ -20,6 +20,7 @@ import (
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -115,8 +116,8 @@ func (p *publishing) publish(t *testing.T, generation uint64, life time.Duration
 		approval.ExcludedPaths = append(approval.ExcludedPaths, authority.Exclusion{WorkspaceID: folderA, Path: filepath.Join(work, path),
 			RestrictionSource: authority.ComputerApprovalSource})
 	}
-	if _, err = (publicationsvc.Publisher{Root: p.Root, Prepare: func(context.Context) (*publicationsvc.Prepared, error) {
-		return &publicationsvc.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
+	if _, err = (publicationsvc.Publisher{Root: p.Root, Prepare: func(context.Context) (*publicationrules.Prepared, error) {
+		return &publicationrules.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
 			ExpectedRevision: fmt.Sprint(withdrawn.StoreRevision), SettingsRevision: "8", Renewable: true}, nil
 	}}).Publish(ctx, publicationsvc.PublishCommand{OperationID: fmt.Sprintf("publish-%d", p.operation)}); err != nil {
 		t.Fatal(err)

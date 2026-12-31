@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 func TestBorrowedReadsTheRootUnderTheCallersGates(t *testing.T) {
@@ -17,7 +18,7 @@ func TestBorrowedReadsTheRootUnderTheCallersGates(t *testing.T) {
 	if _, _, ok := root.Known(); ok || root.Unknown() || root.Retiring() {
 		t.Fatal("empty root")
 	}
-	h.svc.known = &Known{Publication: wire.Publication{Fence: "4"}, Approval: authority.Approval{OwnerID: "owner", Capabilities: []authority.Capability{authority.Read}}}
+	h.svc.known = &rules.Known{Publication: wire.Publication{Fence: "4"}, Approval: authority.Approval{OwnerID: "owner", Capabilities: []authority.Capability{authority.Read}}}
 	h.svc.unknown, h.svc.retiring = true, true
 	publication, approval, ok := root.Known()
 	unknown, retiring := root.Unknown(), root.Retiring()
@@ -68,10 +69,10 @@ func TestBorrowedPoisonsItsService(t *testing.T) {
 func TestWithCurrentInspectsUnderTheFenceAndStateGates(t *testing.T) {
 	h := newHarness(t)
 	h.svc.activation.Revision, h.svc.activation.Active, h.svc.activation.Exhausted, h.svc.unknown = 3, true, true, true
-	h.svc.known = &Known{Publication: wire.Publication{Fence: "3"}, RefreshCount: 2}
-	var seen Current
+	h.svc.known = &rules.Known{Publication: wire.Publication{Fence: "3"}, RefreshCount: 2}
+	var seen rules.Current
 	var fence, state bool
-	if err := Borrow(h.svc).WithCurrent(context.Background(), func(c Current) error {
+	if err := Borrow(h.svc).WithCurrent(context.Background(), func(c rules.Current) error {
 		seen, fence, state = c, mutexHeld(&h.fence), mutexHeld(&h.state)
 		return nil
 	}); err != nil {
@@ -82,7 +83,7 @@ func TestWithCurrentInspectsUnderTheFenceAndStateGates(t *testing.T) {
 		t.Fatal(seen, fence, state)
 	}
 	refused := errors.New("refused")
-	if err := Borrow(h.svc).WithCurrent(context.Background(), func(Current) error { return refused }); !errors.Is(err, refused) {
+	if err := Borrow(h.svc).WithCurrent(context.Background(), func(rules.Current) error { return refused }); !errors.Is(err, refused) {
 		t.Fatal(err)
 	}
 	if err := Borrow(h.svc).WithCurrent(context.Background(), nil); !errors.Is(err, errUnavailable) {

@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Renewals are the renewal scopes of one connector slot: the one its route was
@@ -42,8 +43,8 @@ func (s Session[A]) SettingsCurrent(ctx context.Context, publication wire.Public
 		return err
 	}
 	// A historical lease alone cannot authorize a refresh.
-	return Borrow(s.Publications).WithCurrent(ctx, func(held Current) error {
-		if !held.matches(publication) || ctx.Err() != nil {
+	return Borrow(s.Publications).WithCurrent(ctx, func(held rules.Current) error {
+		if !held.Matches(publication) || ctx.Err() != nil {
 			return s.Publications.unavailable()
 		}
 		return nil

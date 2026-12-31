@@ -1,6 +1,10 @@
 package publication
 
-import "context"
+import (
+	"context"
+
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+)
 
 // SnapshotQuery reads the root state under the root state gate.
 type SnapshotQuery struct{}
@@ -8,7 +12,7 @@ type SnapshotQuery struct{}
 // SnapshotResult is a copy of the record, nil without one, and the root's
 // uncertainty.
 type SnapshotResult struct {
-	Known   *Known
+	Known   *rules.Known
 	Unknown bool
 }
 
@@ -16,5 +20,5 @@ type SnapshotResult struct {
 func (s *Service) Snapshot(_ context.Context, _ SnapshotQuery) (*SnapshotResult, error) {
 	s.state.Lock()
 	defer s.state.Unlock()
-	return &SnapshotResult{Known: s.knownCopy(), Unknown: s.unknown}, nil
+	return &SnapshotResult{Known: s.known.Clone(), Unknown: s.unknown}, nil
 }

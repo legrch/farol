@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // announcedGate announces the first Lock before it blocks.
@@ -18,10 +19,15 @@ type announcedGate struct {
 	once     sync.Once
 }
 
+func (g *announcedGate) Lock() {
+	g.once.Do(func() { close(g.entering) })
+	g.Mutex.Lock()
+}
+
 // Snapshot copies the record and the uncertainty under R; a reader never holds the live record.
 func TestSnapshotCopiesUnderTheStateGate(t *testing.T) {
 	h := newHarness(t)
-	h.svc.known, h.svc.unknown = &Known{Publication: wire.Publication{Fence: "1"}}, true
+	h.svc.known, h.svc.unknown = &rules.Known{Publication: wire.Publication{Fence: "1"}}, true
 	gate := &announcedGate{Mutex: &h.state, entering: make(chan struct{})}
 	h.svc.state = gate
 	h.state.Lock()
@@ -52,17 +58,17 @@ func TestSnapshotCopiesUnderTheStateGate(t *testing.T) {
 // Every read of the record is a copy of its renewed approval too: a reader
 // that changes what it was handed changes nothing in the root.
 func TestReadersCannotChangeTheRenewedApproval(t *testing.T) {
-	for name, read := range map[string]func(*testing.T, *harness) *Known{
-		"snapshot": func(t *testing.T, h *harness) *Known {
+	for name, read := range map[string]func(*testing.T, *harness) *rules.Known{
+		"snapshot": func(t *testing.T, h *harness) *rules.Known {
 			out, err := h.svc.Snapshot(context.Background(), SnapshotQuery{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			return out.Known
 		},
-		"current": func(t *testing.T, h *harness) *Known {
-			var known *Known
-			if err := Borrow(h.svc).WithCurrent(context.Background(), func(c Current) error {
+		"current": func(t *testing.T, h *harness) *rules.Known {
+			var known *rules.Known
+			if err := Borrow(h.svc).WithCurrent(context.Background(), func(c rules.Current) error {
 				known = c.Known
 				return nil
 			}); err != nil {
@@ -70,7 +76,7 @@ func TestReadersCannotChangeTheRenewedApproval(t *testing.T) {
 			}
 			return known
 		},
-		"held": func(t *testing.T, h *harness) *Known {
+		"held": func(t *testing.T, h *harness) *rules.Known {
 			h.state.Lock()
 			defer h.state.Unlock()
 			out, err := h.svc.Held(context.Background(), HeldQuery{State: true, Known: true})

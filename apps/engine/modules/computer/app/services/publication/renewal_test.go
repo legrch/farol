@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 var renewalNow = time.UnixMilli(1_700_000_000_000)
@@ -30,7 +31,7 @@ func renewable(t *testing.T) *harness {
 	h.now = renewalNow
 	h.identity = authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 	stored := renewalApproval(renewalNow.Add(time.Minute))
-	h.svc.known = &Known{Publication: wire.Publication{Fence: "1", PublishOperationID: "publication"}, Approval: stored.Clone(), Renewable: true}
+	h.svc.known = &rules.Known{Publication: wire.Publication{Fence: "1", PublishOperationID: "publication"}, Approval: stored.Clone(), Renewable: true}
 	h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
 		if read == 1 {
 			copy := stored.Clone()
@@ -95,7 +96,7 @@ func TestCallbacksReportUncertaintyWithoutRetry(t *testing.T) {
 		if attached {
 			renew = Attached(root)
 		}
-		var uncertain *Uncertain
+		var uncertain *rules.Uncertain
 		if err := renew(t.Context()); !errors.As(err, &uncertain) {
 			t.Fatal(attached, err)
 		}

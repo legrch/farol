@@ -445,11 +445,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Prepared"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
       "detail": "No other production package uses Publisher"
     },
     {

@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -723,7 +724,7 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 
 // latestApproval is the approval in force on a record: the last renewal's, or
 // the published one.
-func latestApproval(known *publication.Known) authority.Approval {
+func latestApproval(known *publicationrules.Known) authority.Approval {
 	if known.Current != nil {
 		return *known.Current
 	}

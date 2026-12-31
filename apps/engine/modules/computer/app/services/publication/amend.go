@@ -24,7 +24,7 @@ func (a Amendment) Amend(ctx context.Context, cmd AmendCommand) (*AmendResult, e
 		return nil, s.unavailable()
 	}
 	s.state.Lock()
-	held := s.knownCopy()
+	held := s.known.Clone()
 	s.state.Unlock()
 	if held == nil || held.Publication != cmd.Publication {
 		return &AmendResult{}, nil

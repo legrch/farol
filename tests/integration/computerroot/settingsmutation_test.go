@@ -26,6 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
@@ -450,10 +451,10 @@ func (s *ComputerIngress) poison() {
 func (s *ComputerIngress) revoked() bool { return s.rootState().Unknown() }
 
 // known is the root's live publication record, nil without one.
-func (s *ComputerIngress) known() *publication.Known { return s.rootState().Known() }
+func (s *ComputerIngress) known() *publicationrules.Known { return s.rootState().Known() }
 
 // setKnown replaces the root's publication record.
-func (s *ComputerIngress) setKnown(known *publication.Known) { s.rootState().SetKnown(known) }
+func (s *ComputerIngress) setKnown(known *publicationrules.Known) { s.rootState().SetKnown(known) }
 
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
@@ -466,7 +467,7 @@ func (s *ComputerIngress) attachedRenewal() *publication.Renewal { return s.root
 // withKnown installs a publication record on a literal root, as Publish
 // does.
 func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
-	root.setKnown(&publication.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
+	root.setKnown(&publicationrules.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
 	return root
 }
 

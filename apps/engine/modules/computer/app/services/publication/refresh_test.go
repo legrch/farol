@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // One owner refresh claims one operation, publishes under the currentness
@@ -30,7 +31,7 @@ func TestRefreshRenewsTheOwnersPublication(t *testing.T) {
 		t.Fatal("publication", h.claimed, h.renewed, h.published)
 	}
 	if h.svc.known != record || record.Current == nil || !record.Current.ExpiresAt.Equal(want) || record.RefreshCount != 1 ||
-		!record.currentApproval().ExpiresAt.Equal(want) || !record.Approval.ExpiresAt.Equal(renewalNow.Add(time.Minute)) || h.svc.unknown {
+		!record.Expiry().Equal(want) || !record.Approval.ExpiresAt.Equal(renewalNow.Add(time.Minute)) || h.svc.unknown {
 		t.Fatal("record", record)
 	}
 	if h.ownerReads != 2 || len(h.ownerHeld) != 2 || !h.ownerHeld[0] || !h.ownerHeld[1] {
@@ -130,7 +131,9 @@ func TestRefreshClassifiesTheStoreOutcome(t *testing.T) {
 			}
 		}, want: errUnavailable, poison: true},
 		"replaced record": {edit: func(h *harness) {
-			h.afterRenew = func() { h.svc.known = &Known{Publication: h.svc.known.Publication, Approval: h.svc.known.Approval} }
+			h.afterRenew = func() {
+				h.svc.known = &rules.Known{Publication: h.svc.known.Publication, Approval: h.svc.known.Approval}
+			}
 		}, want: errUnavailable, poison: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -597,8 +600,8 @@ func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
 				ctx = context.Background()
 			}
 			out, err := h.svc.Refresh(ctx, RefreshCommand{})
-			var refusal *Refusal
-			var uncertain *Uncertain
+			var refusal *rules.Refusal
+			var uncertain *rules.Uncertain
 			if out != nil || !errors.Is(err, tc.cause) || errors.As(err, &refusal) != tc.typed || len(h.claimed) != tc.claimed ||
 				errors.As(err, &uncertain) != tc.unknown || h.svc.unknown != tc.unknown {
 				t.Fatal(out, err, h.claimed)
@@ -904,7 +907,7 @@ func TestRefreshPollEndingAfterItsClaimKeepsTheFailure(t *testing.T) {
 				<-h.ownerCtx.Done()
 			}
 			out, err := h.svc.Refresh(context.Background(), RefreshCommand{Bound: pollBound})
-			var uncertain *Uncertain
+			var uncertain *rules.Uncertain
 			if out != nil || !errors.Is(err, tc.cause) || errors.As(err, &uncertain) != tc.unknown || h.svc.unknown != tc.unknown || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.claimed)
 			}

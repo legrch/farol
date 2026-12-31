@@ -9,6 +9,7 @@ import (
 	"time"
 
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // ErrUnavailable reports that no completed inspection was made.
@@ -41,7 +42,7 @@ type Current struct {
 
 // owner is the root's publication state.
 type owner interface {
-	WithCurrent(context.Context, func(app.Current) error) error
+	WithCurrent(context.Context, func(rules.Current) error) error
 	Identity(context.Context, app.IdentityQuery) (*app.IdentityResult, error)
 }
 
@@ -73,7 +74,7 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(Current) error)
 	}
 	calls := 0
 	var inspected error
-	err := c.owner.WithCurrent(ctx, func(held app.Current) error {
+	err := c.owner.WithCurrent(ctx, func(held rules.Current) error {
 		if calls++; calls != 1 {
 			return ErrUnavailable
 		}

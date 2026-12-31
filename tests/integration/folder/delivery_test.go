@@ -24,6 +24,7 @@ import (
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -112,7 +113,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }), Codec: connectorinfra.Digest{},
 		Identity: identity, Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
-		Unavailable: workspacedomain.Unavailable, PublicationUnknown: publicationsvc.PublicationUnknown})
+		Unavailable: workspacedomain.Unavailable, PublicationUnknown: publicationrules.Unknown})
 	must(t, err)
 
 	var found syscall.Stat_t
@@ -141,8 +142,8 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(found.Dev), Inode: fmt.Sprint(found.Ino)}}},
 		Capabilities: []authority.Capability{authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.UnixMilli(time.Now().Add(time.Hour).UnixMilli())}
-	_, err = (publicationsvc.Publisher{Root: root, Prepare: func(context.Context) (*publicationsvc.Prepared, error) {
-		return &publicationsvc.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
+	_, err = (publicationsvc.Publisher{Root: root, Prepare: func(context.Context) (*publicationrules.Prepared, error) {
+		return &publicationrules.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
 			ExpectedRevision: fmt.Sprint(withdrawn.StoreRevision), SettingsRevision: fmt.Sprint(before.Revision), Renewable: true}, nil
 	}}).Publish(ctx, publicationsvc.PublishCommand{OperationID: "publish"})
 	must(t, err)

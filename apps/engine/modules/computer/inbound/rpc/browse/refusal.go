@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -18,7 +18,7 @@ const codeUnavailable = "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 // error: what the call did is then not known.
 func refusal(err error) (*envelope.Outcome, error) {
 	// Checked first: a classified cause must not make an unknown root known.
-	var uncertain *publicationsvc.Uncertain
+	var uncertain *publicationrules.Uncertain
 	if errors.As(err, &uncertain) {
 		return nil, err
 	}
@@ -28,7 +28,7 @@ func refusal(err error) (*envelope.Outcome, error) {
 		return refused(code)
 	}
 	out, unclassified := envelope.Result(nil, err)
-	var unclaimed *publicationsvc.Refusal
+	var unclaimed *publicationrules.Refusal
 	if unclassified != nil && errors.As(err, &unclaimed) {
 		return refused(codeUnavailable)
 	}

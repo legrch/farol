@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // LeaseQuery names the receipt one Settings call reads under.
@@ -38,14 +39,6 @@ func (s *Service) lease(ctx context.Context, publication wire.Publication) (*lea
 		return nil, s.disclosed(false, s.unavailable())
 	}
 	return &lease{root: s, publication: publication, approval: p.Approval}, nil
-}
-
-// matches checks the receipt under the borrowed fence and state gates.
-// Settings needs no active Chat admission.
-func (held Current) matches(publication wire.Publication) bool {
-	return !held.Unknown && !held.Exhausted && !held.Withdrawing && held.Revision != 0 &&
-		publication.Fence == strconv.FormatUint(held.Revision, 10) &&
-		held.Known != nil && held.Known.Publication == publication
 }
 
 // lease is the fixed Settings lease over one current publication. One Settings
@@ -85,14 +78,14 @@ func (l *lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 	}
 	return s.store.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, current *authority.Approval) error {
 		// Access owner -> activation -> root state, matching the existing join.
-		return Borrow(s).WithCurrent(ctx, func(held Current) error {
+		return Borrow(s).WithCurrent(ctx, func(held rules.Current) error {
 			identity := s.identity()
-			if !held.matches(l.publication) ||
+			if !held.Matches(l.publication) ||
 				!status.ApprovalPresent || status.Revision < published || current == nil ||
 				current.OwnerID != identity.OwnerID || current.ComputerID != identity.ComputerID ||
 				status.Generation != l.approval.Generation ||
 				!authority.SameApprovalPolicy(*current, l.approval) ||
-				!current.ExpiresAt.Equal(held.Known.currentApproval().ExpiresAt) || ctx.Err() != nil {
+				!current.ExpiresAt.Equal(held.Known.Expiry()) || ctx.Err() != nil {
 				return s.unavailable()
 			}
 			if status.Revision < held.Known.RefreshCount {

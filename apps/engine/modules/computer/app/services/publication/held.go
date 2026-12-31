@@ -1,6 +1,10 @@
 package publication
 
-import "context"
+import (
+	"context"
+
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+)
 
 // HeldQuery names the gates the caller holds: Fence (F), State (R) and
 // Effects (E). Known asks for a copy of the record; it needs State.
@@ -16,7 +20,7 @@ type HeldResult struct {
 	Revision          uint64
 	Active, Exhausted bool
 	Unknown           bool
-	Known             *Known
+	Known             *rules.Known
 	Retiring          bool
 }
 
@@ -32,7 +36,7 @@ func (s *Service) Held(_ context.Context, q HeldQuery) (*HeldResult, error) {
 	if q.State {
 		out.Unknown = s.unknown
 		if q.Known {
-			out.Known = s.knownCopy()
+			out.Known = s.known.Clone()
 		}
 	}
 	if q.Effects {

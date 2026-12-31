@@ -3,7 +3,6 @@ package task_test
 import (
 	"context"
 	"encoding/json"
-	rootstate "github.com/legrch/farol/tests/support/publication"
 	"strings"
 	"sync"
 	"testing"
@@ -15,11 +14,13 @@ import (
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/mapping"
+	rootstate "github.com/legrch/farol/tests/support/publication"
 )
 
 // Aggregate port doubles only: real Computer policy/leases and transport run,
@@ -129,10 +130,10 @@ func (s *ComputerIngress) poison() {
 func (s *ComputerIngress) revoked() bool { return s.rootState().Unknown() }
 
 // known is the root's live publication record, nil without one.
-func (s *ComputerIngress) known() *publication.Known { return s.rootState().Known() }
+func (s *ComputerIngress) known() *publicationrules.Known { return s.rootState().Known() }
 
 // setKnown replaces the root's publication record.
-func (s *ComputerIngress) setKnown(known *publication.Known) { s.rootState().SetKnown(known) }
+func (s *ComputerIngress) setKnown(known *publicationrules.Known) { s.rootState().SetKnown(known) }
 
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
@@ -145,7 +146,7 @@ func (s *ComputerIngress) task() *taskSelection { return s.known().Task.(*taskSe
 // withKnown installs a publication record on a literal root, as Publish
 // does.
 func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
-	root.setKnown(&publication.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
+	root.setKnown(&publicationrules.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
 	return root
 }
 

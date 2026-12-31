@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // The claim set is built over the State gate itself and reads the
@@ -46,7 +47,7 @@ func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
 	h.fence.Lock()
 	h.state.Lock()
 	h.svc.activation.Revision, h.svc.activation.Active, h.svc.activation.Exhausted, h.svc.unknown, h.svc.retiring = 4, true, true, true, true
-	h.svc.known = &Known{Publication: wire.Publication{Fence: "4"}, RefreshCount: 2}
+	h.svc.known = &rules.Known{Publication: wire.Publication{Fence: "4"}, RefreshCount: 2}
 	held := func(q HeldQuery) HeldResult {
 		out, err := h.svc.Held(context.Background(), q)
 		if err != nil {

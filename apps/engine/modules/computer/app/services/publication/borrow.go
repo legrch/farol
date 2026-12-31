@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Identity reads the identity for the same root as WithCurrent.
@@ -29,7 +30,7 @@ var _ capability.IntentRoot = borrowed{}
 
 // WithCurrent holds fence then state over one inspection. The inspector
 // takes neither gate and performs no IO.
-func (b borrowed) WithCurrent(_ context.Context, inspect func(Current) error) error {
+func (b borrowed) WithCurrent(_ context.Context, inspect func(rules.Current) error) error {
 	s := b.s
 	if s == nil {
 		return errDependencies
@@ -41,8 +42,8 @@ func (b borrowed) WithCurrent(_ context.Context, inspect func(Current) error) er
 	defer s.fence.Unlock()
 	s.state.Lock()
 	defer s.state.Unlock()
-	return inspect(Current{Revision: s.activation.Revision, Active: s.activation.Active, Exhausted: s.activation.Exhausted,
-		Withdrawing: s.activation.Withdrawing, Unknown: s.unknown, Known: s.knownCopy()})
+	return inspect(rules.Current{Revision: s.activation.Revision, Active: s.activation.Active, Exhausted: s.activation.Exhausted,
+		Withdrawing: s.activation.Withdrawing, Unknown: s.unknown, Known: s.known.Clone()})
 }
 
 func (b borrowed) held(q HeldQuery) HeldResult {

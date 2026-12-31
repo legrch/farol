@@ -2,12 +2,11 @@ package publication
 
 import (
 	"context"
-	"errors"
 	"math"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // PublishCommand names the operation that may claim this publication once.
@@ -86,7 +85,7 @@ func (p Publisher) Publish(ctx context.Context, cmd PublishCommand) (*PublishRes
 	}
 	identity := wire.Publication{Fence: in.Fence, StoreRevision: strconv.FormatUint(status.Revision, 10), SettingsRevision: in.SettingsRevision,
 		Generation: strconv.FormatUint(approval.Generation, 10), ApprovalDigest: digest, PublishOperationID: cmd.OperationID}
-	known := &Known{Publication: identity, Approval: approval.Clone(), Task: in.Task, Renewable: in.Renewable}
+	known := &rules.Known{Publication: identity, Approval: approval.Clone(), Task: in.Task, Renewable: in.Renewable}
 	commit := committing{root: s, install: func() { s.known = known; s.published(fence) }}
 	if _, err := commit.Commit(ctx, CommitCommand{Fence: fence}); err != nil {
 		return nil, s.publicationUnknown()
@@ -99,23 +98,5 @@ func (p Publisher) Publish(ctx context.Context, cmd PublishCommand) (*PublishRes
 // before reading the fence. Its error is returned unchanged.
 type Publisher struct {
 	Root    *Service
-	Prepare func(context.Context) (*Prepared, error)
-}
-
-var errPublicationUnknown = errors.New("COMPUTER_PUBLICATION_UNKNOWN")
-
-// PublicationUnknown is the outcome of a publication whose Store effect may
-// have happened, as composition gives it to the Service.
-func PublicationUnknown() error { return errPublicationUnknown }
-
-// Prepared is one validated publication request: the parsed approval, the
-// opaque Task selection derived for it, the exact decimal fence and expected
-// Store revision as requested, the Settings revision and the standing
-// renewal consent.
-type Prepared struct {
-	Approval                authority.Approval
-	Task                    any
-	Fence, ExpectedRevision string
-	SettingsRevision        string
-	Renewable               bool
+	Prepare func(context.Context) (*rules.Prepared, error)
 }

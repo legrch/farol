@@ -30,6 +30,7 @@ import (
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -377,8 +378,8 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: workspace, Root: a.root, Access: authority.ReadAccess, RootIdentity: a.measured}},
 		Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.UnixMilli(time.Now().Add(time.Minute).UnixMilli())}
-	if _, err := (publicationapp.Publisher{Root: root, Prepare: func(context.Context) (*publicationapp.Prepared, error) {
-		return &publicationapp.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
+	if _, err := (publicationapp.Publisher{Root: root, Prepare: func(context.Context) (*publicationrules.Prepared, error) {
+		return &publicationrules.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
 			ExpectedRevision: fmt.Sprint(withdrawn.StoreRevision), SettingsRevision: "1", Renewable: true}, nil
 	}}).Publish(ctx, publicationapp.PublishCommand{OperationID: "publish"}); err != nil {
 		t.Fatal(err)

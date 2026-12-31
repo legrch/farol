@@ -1,6 +1,10 @@
 package publication
 
-import "context"
+import (
+	"context"
+
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+)
 
 // Fixture is a test seam over one Service for the boot tests that predate
 // this package and read or set the root state directly. It takes no gate,
@@ -29,10 +33,10 @@ func (f Fixture) SetUnknown(unknown bool) { f.s.unknown = unknown }
 
 // Known is the live record, nil without one. Tests may read and set its
 // fields as they set the record's fields before it moved.
-func (f Fixture) Known() *Known { return f.s.known }
+func (f Fixture) Known() *rules.Known { return f.s.known }
 
 // SetKnown replaces the live record.
-func (f Fixture) SetKnown(known *Known) { f.s.known = known }
+func (f Fixture) SetKnown(known *rules.Known) { f.s.known = known }
 
 // Renewal is the attached renewal.
 func (f Fixture) Renewal() *Renewal { return f.s.renewal }

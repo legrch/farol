@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -123,7 +124,7 @@ func (w withdrawn) Publish(ctx context.Context, saved *document.Object, measured
 		return false, err
 	}
 	facts := documentFacts(saved, now, measured)
-	publisher := Publisher{Root: d.Root, Prepare: func(ctx context.Context) (*Prepared, error) {
+	publisher := Publisher{Root: d.Root, Prepare: func(ctx context.Context) (*rules.Prepared, error) {
 		return d.prepare(ctx, w, derived.Approval, facts, strconv.FormatUint(saved.Count("revision"), 10))
 	}}
 	out, err := publisher.Publish(ctx, PublishCommand{OperationID: operation})
@@ -143,7 +144,7 @@ func (w withdrawn) Publish(ctx context.Context, saved *document.Object, measured
 
 // prepare refuses the approval of another owner or Computer before the owner of
 // the tasks is asked for it.
-func (d *Documents) prepare(ctx context.Context, w withdrawn, approval authority.Approval, facts *peer.DocumentFacts, revision string) (*Prepared, error) {
+func (d *Documents) prepare(ctx context.Context, w withdrawn, approval authority.Approval, facts *peer.DocumentFacts, revision string) (*rules.Prepared, error) {
 	identity := d.Root.identity()
 	if approval.OwnerID != identity.OwnerID || approval.ComputerID != identity.ComputerID {
 		return nil, errApprovalInvalid
@@ -152,7 +153,7 @@ func (d *Documents) prepare(ctx context.Context, w withdrawn, approval authority
 	if err != nil {
 		return nil, err
 	}
-	return &Prepared{Approval: approval, Task: carried, Fence: w.fence, ExpectedRevision: w.revision, SettingsRevision: revision, Renewable: true}, nil
+	return &rules.Prepared{Approval: approval, Task: carried, Fence: w.fence, ExpectedRevision: w.revision, SettingsRevision: revision, Renewable: true}, nil
 }
 
 // documentFacts is what a publication of saved says beside its approval.

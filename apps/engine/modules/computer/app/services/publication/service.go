@@ -44,7 +44,6 @@ package publication
 
 import (
 	"errors"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -53,7 +52,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Gate is one non-recursive lock. TryLock takes it only when it is free and
@@ -109,45 +108,6 @@ type Dependencies struct {
 	PublicationUnknown func() error
 }
 
-// Known is one acknowledged publication: its receipt identity, the published
-// approval, the opaque selection Task's publication peer derived for it, the
-// standing renewal consent and the renewal state. The Service only stores the
-// selection and hands it back. The Service keeps the record; every reader
-// gets a shallow copy.
-type Known struct {
-	Publication  wire.Publication
-	Approval     authority.Approval
-	Task         any
-	Renewable    bool
-	Current      *authority.Approval
-	RefreshCount uint64
-}
-
-// currentApproval is the latest acknowledged approval: the last renewal's,
-// or the published one.
-func (k *Known) currentApproval() authority.Approval {
-	if k.Current != nil {
-		return k.Current.Clone()
-	}
-	return k.Approval.Clone()
-}
-
-// Expiry is when the latest acknowledged approval ends, zero without a record.
-func (k *Known) Expiry() time.Time {
-	if k == nil {
-		return time.Time{}
-	}
-	return k.currentApproval().ExpiresAt
-}
-
-// Carried is the selection the record carries, nil without a record.
-func (k *Known) Carried() any {
-	if k == nil {
-		return nil
-	}
-	return k.Task
-}
-
 // Renewal joins one live connector slot to the publication it renews: the
 // slot's owner admission, the publication and host the slot is bound to and
 // its execution ceiling. Its pointer identity is the attached renewal.
@@ -175,16 +135,19 @@ type Service struct {
 	unavailable        func() error
 	publicationUnknown func() error
 
-	activation publication.Fence // guarded by fence
+	activation rules.Fence // guarded by fence
 	// Guarded by state. The admission bar mirrors Withdrawing for claims,
 	// which must never take the fence gate.
 	admissionBarred bool
 	unknown         bool
-	known           *Known
+	known           *rules.Known
 	renewal         *Renewal
 	// Guarded by effects.
 	retiring bool
 }
+
+// revoked is read by the claim set with the State gate held.
+func (s *Service) revoked() bool { return s.unknown }
 
 // errDependencies reports a Service constructed without a required port.
 var errDependencies = errors.New("publication: missing dependency")

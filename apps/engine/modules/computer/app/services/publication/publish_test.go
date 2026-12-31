@@ -10,13 +10,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 type selection struct{ name string }
 
 // publishable withdraws the fence once and scripts a Store that accepts
 // the expected revision 4 for generation 3.
-func publishable(t *testing.T) (*harness, func(context.Context) (*Prepared, error)) {
+func publishable(t *testing.T) (*harness, func(context.Context) (*rules.Prepared, error)) {
 	t.Helper()
 	h := newHarness(t)
 	if _, err := h.svc.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
@@ -24,8 +25,8 @@ func publishable(t *testing.T) (*harness, func(context.Context) (*Prepared, erro
 	}
 	h.status = repo.ApprovalStatus{Revision: 5, Generation: 3, ApprovalPresent: true}
 	task := &selection{name: "task"}
-	return h, func(context.Context) (*Prepared, error) {
-		return &Prepared{Approval: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3}, Task: task, Fence: "1",
+	return h, func(context.Context) (*rules.Prepared, error) {
+		return &rules.Prepared{Approval: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3}, Task: task, Fence: "1",
 			ExpectedRevision: "4", SettingsRevision: "9", Renewable: true}, nil
 	}
 }
@@ -62,27 +63,29 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 	for name, tc := range map[string]struct {
 		ctx     context.Context
 		edit    func(*harness)
-		prepare func(func(context.Context) (*Prepared, error)) func(context.Context) (*Prepared, error)
+		prepare func(func(context.Context) (*rules.Prepared, error)) func(context.Context) (*rules.Prepared, error)
 		want    func(error) bool
 		called  bool
 	}{
 		"retiring":    {edit: func(h *harness) { h.svc.retiring = true }, want: unavailable},
 		"nil context": {ctx: nil, want: unavailable},
 		"cancelled":   {ctx: cancelled, want: unavailable},
-		"no prepare": {prepare: func(func(context.Context) (*Prepared, error)) func(context.Context) (*Prepared, error) { return nil },
+		"no prepare": {prepare: func(func(context.Context) (*rules.Prepared, error)) func(context.Context) (*rules.Prepared, error) {
+			return nil
+		},
 			want: unavailable},
-		"prepare refusal": {prepare: func(func(context.Context) (*Prepared, error)) func(context.Context) (*Prepared, error) {
-			return func(context.Context) (*Prepared, error) { return nil, failed }
+		"prepare refusal": {prepare: func(func(context.Context) (*rules.Prepared, error)) func(context.Context) (*rules.Prepared, error) {
+			return func(context.Context) (*rules.Prepared, error) { return nil, failed }
 		}, want: func(err error) bool { return errors.Is(err, failed) }, called: true},
-		"nil prepared": {prepare: func(func(context.Context) (*Prepared, error)) func(context.Context) (*Prepared, error) {
-			return func(context.Context) (*Prepared, error) { return nil, nil }
+		"nil prepared": {prepare: func(func(context.Context) (*rules.Prepared, error)) func(context.Context) (*rules.Prepared, error) {
+			return func(context.Context) (*rules.Prepared, error) { return nil, nil }
 		}, want: unavailable, called: true},
-		"cancelled in prepare": {ctx: during, prepare: edit(func(*Prepared) { stop() }), want: unavailable, called: true},
-		"fence":                {prepare: edit(func(p *Prepared) { p.Fence = "x" }), want: syntax, called: true},
-		"revision":             {prepare: edit(func(p *Prepared) { p.ExpectedRevision = "-1" }), want: syntax, called: true},
-		"not withdrawn":        {prepare: edit(func(p *Prepared) { p.Fence = "2" }), want: unavailable, called: true},
+		"cancelled in prepare": {ctx: during, prepare: edit(func(*rules.Prepared) { stop() }), want: unavailable, called: true},
+		"fence":                {prepare: edit(func(p *rules.Prepared) { p.Fence = "x" }), want: syntax, called: true},
+		"revision":             {prepare: edit(func(p *rules.Prepared) { p.ExpectedRevision = "-1" }), want: syntax, called: true},
+		"not withdrawn":        {prepare: edit(func(p *rules.Prepared) { p.Fence = "2" }), want: unavailable, called: true},
 		"active":               {edit: func(h *harness) { h.svc.activation.Active = true }, want: unavailable, called: true},
-		"republished": {edit: func(h *harness) { h.svc.known = &Known{Publication: wire.Publication{Fence: "1"}} },
+		"republished": {edit: func(h *harness) { h.svc.known = &rules.Known{Publication: wire.Publication{Fence: "1"}} },
 			want: unavailable, called: true},
 		"claim": {edit: func(h *harness) { h.refuse = errStatus }, want: func(err error) bool { return errors.Is(err, errStatus) }, called: true},
 	} {
@@ -95,9 +98,9 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 				prepare = tc.prepare(prepare)
 			}
 			called, held := false, false
-			var wrapped func(context.Context) (*Prepared, error)
+			var wrapped func(context.Context) (*rules.Prepared, error)
 			if prepare != nil {
-				wrapped = func(ctx context.Context) (*Prepared, error) {
+				wrapped = func(ctx context.Context) (*rules.Prepared, error) {
 					called, held = true, mutexHeld(&h.effects)
 					return prepare(ctx)
 				}
@@ -125,9 +128,9 @@ func syntax(err error) bool {
 	return errors.As(err, &e)
 }
 
-func edit(change func(*Prepared)) func(func(context.Context) (*Prepared, error)) func(context.Context) (*Prepared, error) {
-	return func(prepare func(context.Context) (*Prepared, error)) func(context.Context) (*Prepared, error) {
-		return func(ctx context.Context) (*Prepared, error) {
+func edit(change func(*rules.Prepared)) func(func(context.Context) (*rules.Prepared, error)) func(context.Context) (*rules.Prepared, error) {
+	return func(prepare func(context.Context) (*rules.Prepared, error)) func(context.Context) (*rules.Prepared, error) {
+		return func(ctx context.Context) (*rules.Prepared, error) {
 			p, err := prepare(ctx)
 			change(p)
 			return p, err
@@ -184,7 +187,7 @@ func TestPublishOutcomeUnknownStaysUnknown(t *testing.T) {
 			}
 			h.updateErr, h.statusErr = nil, nil
 			fence := h.svc.activation.Revision
-			again := edit(func(p *Prepared) { p.Fence = strconv.FormatUint(fence, 10) })(prepare)
+			again := edit(func(p *rules.Prepared) { p.Fence = strconv.FormatUint(fence, 10) })(prepare)
 			out, err := (Publisher{Root: h.svc, Prepare: again}).Publish(context.Background(), PublishCommand{OperationID: "again"})
 			if out != nil || !errors.Is(err, errUnavailable) || !h.svc.unknown || h.svc.known != nil || len(h.updates) != 1 || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.updates, h.claimed)
@@ -201,7 +204,7 @@ func TestPublishOutcomeUnknownStaysUnknown(t *testing.T) {
 func TestPublishNeverConfirmsAWrappedRevision(t *testing.T) {
 	h, prepare := publishable(t)
 	h.status.Revision = 0
-	wrapped := edit(func(p *Prepared) { p.ExpectedRevision = "18446744073709551615" })(prepare)
+	wrapped := edit(func(p *rules.Prepared) { p.ExpectedRevision = "18446744073709551615" })(prepare)
 	out, err := (Publisher{Root: h.svc, Prepare: wrapped}).Publish(context.Background(), PublishCommand{OperationID: "op"})
 	if out != nil || !errors.Is(err, errPubUnknown) || !h.svc.unknown || h.svc.known != nil {
 		t.Fatal(out, err, h.svc.unknown)

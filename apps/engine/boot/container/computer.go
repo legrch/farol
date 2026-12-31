@@ -34,6 +34,7 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
@@ -290,7 +291,7 @@ func ComputerPublication(held rootinfra.Root) (root *publication.Service, operat
 		},
 		Store: heldStore(held), Codec: connectorinfra.Digest{}, Identity: held.Identity,
 		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacedomain.Unavailable,
-		PublicationUnknown: publication.PublicationUnknown})
+		PublicationUnknown: publicationrules.Unknown})
 	return root, operations, err
 }
 

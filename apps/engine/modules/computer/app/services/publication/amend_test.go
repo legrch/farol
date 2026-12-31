@@ -19,7 +19,7 @@ func TestAmendReplacesOnlyTheCarriedSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := h.svc.knownCopy()
+	before := h.svc.known.Clone()
 	selected := func(context.Context, authority.Approval) (any, error) {
 		if mutexHeld(&h.state) || mutexHeld(&h.fence) {
 			t.Fatal("selection ran under a root gate")

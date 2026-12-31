@@ -11,9 +11,9 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
@@ -295,7 +295,7 @@ func TestSettingsAuthorityNeedsNative(t *testing.T) {
 				request.Publication.Fence = "2"
 			}
 			lease, err := root.settingsAuthority(context.Background(), request.Publication)
-			var refusal *publication.Refusal
+			var refusal *publicationrules.Refusal
 			if lease != nil || err == nil || errors.As(err, &refusal) != (missing == "receipt") {
 				t.Fatal(lease, err)
 			}

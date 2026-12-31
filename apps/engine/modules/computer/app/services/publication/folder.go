@@ -2,10 +2,8 @@ package publication
 
 import (
 	"context"
-	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -15,21 +13,6 @@ import (
 type Folders struct{ Root *Service }
 
 var _ capability.FolderPublication = Folders{}
-
-// refused is a failure of the publication owner in the folder commands' form.
-// Only its Refusal proves that nothing happened; anything else stays as it is,
-// which leaves the read or the edit unknown.
-func refused(err error) error {
-	var refusal *Refusal
-	if !errors.As(err, &refusal) {
-		return err
-	}
-	var classified *authority.Failure
-	if errors.As(err, &classified) {
-		return &rules.Failure{Code: classified.Code}
-	}
-	return unpublished()
-}
 
 func unpublished() *rules.Failure {
 	return &rules.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}
@@ -42,7 +25,7 @@ func (f Folders) Published(ctx context.Context, generation uint64) (wire.Publica
 	}
 	found, err := f.Root.Published(ctx, PublishedQuery{Generation: generation})
 	if err != nil {
-		return wire.Publication{}, refused(err)
+		return wire.Publication{}, rules.Unpublished(err)
 	}
 	return found.Publication, nil
 }
@@ -53,7 +36,7 @@ func (f Folders) Renew(ctx context.Context) error {
 		return unpublished()
 	}
 	if _, err := f.Root.Refresh(ctx, RefreshCommand{Attached: true}); err != nil {
-		return refused(err)
+		return rules.Unpublished(err)
 	}
 	return nil
 }
@@ -65,7 +48,7 @@ func (f Folders) Lease(ctx context.Context, publication wire.Publication) (capab
 	}
 	leased, err := f.Root.lease(ctx, publication)
 	if err != nil {
-		return nil, refused(err)
+		return nil, rules.Unpublished(err)
 	}
 	return leased, nil
 }

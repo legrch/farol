@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/pkg/clock"
 )
 
@@ -62,8 +63,8 @@ func publish(t *testing.T, service *app.Service) {
 			t.Fatal(err)
 		}
 	}
-	publisher := app.Publisher{Root: service, Prepare: func(context.Context) (*app.Prepared, error) {
-		return &app.Prepared{Task: "carried", Fence: "3", ExpectedRevision: "0"}, nil
+	publisher := app.Publisher{Root: service, Prepare: func(context.Context) (*rules.Prepared, error) {
+		return &rules.Prepared{Task: "carried", Fence: "3", ExpectedRevision: "0"}, nil
 	}}
 	if _, err := publisher.Publish(ctx, app.PublishCommand{OperationID: "publication"}); err != nil {
 		t.Fatal(err)
@@ -95,7 +96,7 @@ func TestCurrentProjectsEveryFactOfTheRoot(t *testing.T) {
 	if got := current(t, c); got != (Current{Active: true, Published: true, Fence: "3", Revision: 3, Carried: "carried"}) {
 		t.Fatalf("published %+v", got)
 	}
-	absent := New(broken{calls: 1, held: app.Current{Unknown: true, Exhausted: true, Revision: 3}})
+	absent := New(broken{calls: 1, held: rules.Current{Unknown: true, Exhausted: true, Revision: 3}})
 	if got := current(t, absent); got != (Current{Unknown: true, Exhausted: true, Revision: 3}) {
 		t.Fatalf("absent %+v", got)
 	}
@@ -155,12 +156,12 @@ func TestWithdrawalWaitsForTheInspectionAndTheNextCheckSeesIt(t *testing.T) {
 // broken is an owner that does not keep the one-callback promise.
 type broken struct {
 	calls  int
-	held   app.Current
+	held   rules.Current
 	ignore bool
 	failed error
 }
 
-func (o broken) WithCurrent(_ context.Context, inspect func(app.Current) error) error {
+func (o broken) WithCurrent(_ context.Context, inspect func(rules.Current) error) error {
 	for range o.calls {
 		if err := inspect(o.held); err != nil && !o.ignore {
 			return err
@@ -272,7 +273,7 @@ func TestCarriedReadsTheHeldSelection(t *testing.T) {
 type failedRead struct{}
 
 func (failedRead) Held(context.Context, app.HeldQuery) (*app.HeldResult, error) {
-	return &app.HeldResult{Known: &app.Known{Task: "stale"}}, ErrUnavailable
+	return &app.HeldResult{Known: &rules.Known{Task: "stale"}}, ErrUnavailable
 }
 
 func TestCarriedDropsTheAnswerOfAFailedRead(t *testing.T) {
@@ -331,8 +332,8 @@ func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
 	}
 	ctx := context.Background()
 	c := New(app.Borrow(service))
-	publisher := app.Publisher{Root: service, Prepare: func(context.Context) (*app.Prepared, error) {
-		return &app.Prepared{Approval: approval, Fence: "1", ExpectedRevision: "0", Renewable: true}, nil
+	publisher := app.Publisher{Root: service, Prepare: func(context.Context) (*rules.Prepared, error) {
+		return &rules.Prepared{Approval: approval, Fence: "1", ExpectedRevision: "0", Renewable: true}, nil
 	}}
 	if _, err := service.Withdraw(ctx, app.WithdrawCommand{}); err != nil {
 		t.Fatal(err)
