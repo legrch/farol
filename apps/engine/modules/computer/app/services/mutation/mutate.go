@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -34,7 +35,7 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	request := cmd.Request
 	edit, err := folder.NewEdit(request.WorkspaceID, request.Operation)
 	if err != nil {
-		return nil, &mutation.Boundary{Err: err}
+		return nil, &domain.MutationBoundary{Err: err}
 	}
 	// Without a digester nothing can measure the request, nor run it.
 	var digester client.MutationDigester
@@ -79,15 +80,15 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		// No mutation intent, journal write or native execution has been
 		// entered. Keep the one-shot refusal without blocking ordinary clean
 		// retirement.
-		err = &mutation.Boundary{Err: err}
+		err = &domain.MutationBoundary{Err: err}
 		attempt.Finish(nil, err, true)
 		return nil, err
 	}
 	out, err := engine.Execute(ctx, edit)
 	if err == nil && out == nil {
-		err = &mutation.Boundary{}
+		err = &domain.MutationBoundary{}
 	} else if err != nil {
-		err = &mutation.Boundary{Err: err}
+		err = &domain.MutationBoundary{Err: err}
 	}
 	attempt.Finish(engine, err, settled(out, err))
 	if err != nil {

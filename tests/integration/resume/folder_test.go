@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -577,7 +578,7 @@ type losing struct {
 func (l losing) Inspect(ctx context.Context, scope capability.FolderScope) (*capability.FolderInspection, error) {
 	if *l.left > 0 {
 		*l.left--
-		return nil, &folder.Failure{Code: folder.CodeReadFailed, Unknown: true}
+		return nil, &domain.FolderFailure{Code: folder.CodeReadFailed, Unknown: true}
 	}
 	return l.browser.Inspect(ctx, scope)
 }

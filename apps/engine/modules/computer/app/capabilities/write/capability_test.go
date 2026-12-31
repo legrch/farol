@@ -9,9 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestWriterOfKeepsEveryOwner(t *testing.T) {
@@ -135,8 +134,8 @@ func (h editHeld) Len() int { return len(h.ledger.records) }
 
 func requireCode(t *testing.T, err error, code string) {
 	t.Helper()
-	var marked *mutation.Boundary
-	var failure *authority.Failure
+	var marked *domain.MutationBoundary
+	var failure *domain.AuthorityFailure
 	if !errors.As(err, &marked) || !errors.As(marked.Err, &failure) || failure.Code != code {
 		t.Fatalf("got %v; want %s", err, code)
 	}

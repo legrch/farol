@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
 )
@@ -91,7 +92,7 @@ func TestCatalogueReportsRefusedWorkspaceBesideUsableOne(t *testing.T) {
 	s, n, r := twoWorkspaceCatalogue(t)
 	n.list = func(q client.ListRequest) (*client.ListResponse, error) {
 		if q.Workspace.WorkspaceID == "second" {
-			return nil, &authority.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "root", Reason: "unsafe_root"}
+			return nil, &domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "root", Reason: "unsafe_root"}
 		}
 		return &client.ListResponse{Binding: &client.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot, WritableByOthers: true}}, nil
 	}
@@ -115,7 +116,7 @@ func TestCatalogueRefusalWithoutSafeDiagnosticDropsStageAndReason(t *testing.T) 
 	s, n, r := twoWorkspaceCatalogue(t)
 	n.list = func(q client.ListRequest) (*client.ListResponse, error) {
 		if q.Workspace.WorkspaceID == "second" {
-			return nil, &authority.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "root", Reason: "/Users/private/path"}
+			return nil, &domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "root", Reason: "/Users/private/path"}
 		}
 		return &client.ListResponse{Binding: &client.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot}}, nil
 	}

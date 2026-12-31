@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -101,7 +102,7 @@ func (s leased) withAuthority(ctx context.Context, caller caller, inspect func(*
 		return inspect(&p, &a)
 	})
 	if err != nil {
-		var classified *authority.Failure
+		var classified *domain.AuthorityFailure
 		if errors.As(err, &classified) {
 			return err
 		}
@@ -214,7 +215,7 @@ func cancelled(ctx context.Context) error {
 }
 
 func nativeFailure(err error) error {
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if errors.As(err, &failure) && failure != nil {
 		return authority.Fail(failure.Code, "native-workspace")
 	}
@@ -232,8 +233,8 @@ func contractInvalid(code string) error {
 }
 
 func nativeReadFailure(err error) error {
-	out := nativeFailure(err).(*authority.Failure)
-	var classified *authority.Failure
+	out := nativeFailure(err).(*domain.AuthorityFailure)
+	var classified *domain.AuthorityFailure
 	if errors.As(err, &classified) && classified != nil && classified.Code == "WORKSPACE_PATH_REFUSED" && classified.Source == "native-workspace" && authority.SafeWorkspaceReadDiagnostic(classified.Stage, classified.Reason) {
 		out.Stage, out.Reason = classified.Stage, classified.Reason
 	}

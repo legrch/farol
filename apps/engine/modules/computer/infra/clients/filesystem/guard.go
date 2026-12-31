@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // A malformed/late guard cannot replay the publication callback or turn a lost
@@ -58,6 +58,6 @@ func samePublicationFailure(err, result error) bool {
 	if errors.Is(err, result) {
 		return true
 	}
-	var actual, expected *authority.Failure
+	var actual, expected *domain.AuthorityFailure
 	return errors.As(err, &actual) && errors.As(result, &expected) && *actual == *expected
 }

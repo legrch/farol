@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -148,7 +149,7 @@ const (
 )
 
 func code(err error) string {
-	var failure *folder.Failure
+	var failure *domain.FolderFailure
 	if !errors.As(err, &failure) {
 		return fmt.Sprint(err)
 	}
@@ -200,7 +201,7 @@ func TestAFolderIsReadUnderThePublicationOfItsGeneration(t *testing.T) {
 // refusal reports the proof that nothing happened, on which an edit is told as
 // unsent.
 func refusal(err error) bool {
-	var failure *folder.Failure
+	var failure *domain.FolderFailure
 	return errors.As(err, &failure) && !failure.Unknown
 }
 

@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -14,7 +15,7 @@ import (
 
 var cataloguing = operation[wire.ComputerCatalogueRequest, *computerv1.CatalogueResponse]{
 	name: "Catalogue", invalid: "invalid_catalogue_request", departed: "transport", staying: true, envelope: correlated,
-	refusal: func(request *wire.ComputerCatalogueRequest, decided *workspace.Failure) any {
+	refusal: func(request *wire.ComputerCatalogueRequest, decided *domain.WorkspaceFailure) any {
 		return wire.ComputerCatalogueRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
 	result: catalogueResult,

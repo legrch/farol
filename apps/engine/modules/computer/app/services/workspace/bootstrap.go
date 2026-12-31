@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -60,7 +61,7 @@ func (s leased) Bootstrap(ctx context.Context, request BootstrapQuery) (*Bootstr
 			read, err := s.Read(ctx, ReadQuery{WorkspaceID: request.WorkspaceID, RelativePath: path})
 			var instruction Instruction
 			if err != nil {
-				var failure *authority.Failure
+				var failure *domain.AuthorityFailure
 				if !errors.As(err, &failure) {
 					return nil, err
 				}

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
@@ -184,7 +185,7 @@ func TestEnvironmentWithoutApprovedGitSettingsReadsNoHome(t *testing.T) {
 
 func TestScopesRefuseWhatTheSeatbeltRouteRefuses(t *testing.T) {
 	stale := func(err error) bool {
-		var failure *authority.Failure
+		var failure *domain.AuthorityFailure
 		return errors.As(err, &failure) && failure.Code == "PROCESS_PREPARATION_WORKSPACE_STALE"
 	}
 	for name, test := range map[string]struct {

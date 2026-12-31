@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -160,7 +160,7 @@ func (s *searchScan) checkpoint() error {
 
 // unreadable reports a file that the account cannot open, a gap in the scan.
 func (s *searchScan) unreadable(err error) bool {
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if !errors.As(err, &failure) || failure.Reason != permissionDenied {
 		return false
 	}
@@ -173,7 +173,7 @@ func (s *searchScan) unreadable(err error) bool {
 // result then says that the scan has a gap and holds nothing from it. What a
 // request names itself is still refused.
 func (s *searchScan) gap(err error) bool {
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if !errors.As(err, &failure) {
 		return false
 	}

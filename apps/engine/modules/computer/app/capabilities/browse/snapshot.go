@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
 )
@@ -148,7 +149,7 @@ func fullSnapshot(r *client.ReadResponse) bool {
 }
 
 func snapshotNativeFailure(err error) error {
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if errors.As(err, &f) && f != nil && f.Source == "native-workspace" {
 		switch f.Code {
 		case "WORKSPACE_INVALID_REQUEST", "WORKSPACE_POLICY_TOO_LARGE", "WORKSPACE_REQUEST_CANCELLED",

@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -177,7 +178,7 @@ func execute(ctx context.Context, s *connectorService, c command) (*mutation.Con
 
 func requireCode(t *testing.T, err error, code string) {
 	t.Helper()
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if !errors.As(err, &f) || f.Code != code {
 		t.Fatalf("got %v; want %s", err, code)
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -110,7 +111,7 @@ func TestConnectorShellSelectionReservesNothingOutsideOwnerLocks(t *testing.T) {
 				access.PutApproval(access.approval)
 			}
 			err = askShellLease(ctx, lease)
-			var denied *authority.Failure
+			var denied *domain.AuthorityFailure
 			if !errors.As(err, &denied) || denied.Code != code {
 				t.Fatal("stale lease answered", err)
 			}

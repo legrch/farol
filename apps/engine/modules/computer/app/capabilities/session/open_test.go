@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -347,7 +348,7 @@ func (h *harness) openWith(cmd connector.OpenCommand) (*openResult, error) {
 }
 
 func unknownPublication(err error) bool {
-	var first *authority.Failure
+	var first *domain.AuthorityFailure
 	return kernel.Of(err) == kernel.Unknown && errors.As(err, &first) && first.Code == "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN"
 }
 
@@ -463,7 +464,7 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 			h.calls.take()
 			before := len(h.service.recentOpens)
 			out, err := h.service.Open(ctx, cmd)
-			var unpublished *connector.Unpublished
+			var unpublished *domain.UnpublishedError
 			if out != (connector.Opened{}) || !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) {
 				t.Fatal(out, err)
 			}
@@ -480,7 +481,7 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 // Every refusal after the claim and before the participant is written is a
 // plain refusal that consumed the claim and one attempt and published
 // nothing. A guard built before it is closed exactly once. Every one says
-// Unpublished, and the failure of the publication itself does not.
+// UnpublishedError, and the failure of the publication itself does not.
 func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 	cause := errors.New("cause")
 	for _, test := range []struct {
@@ -512,7 +513,7 @@ func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 			if out != nil || err == nil || test.err != nil && !errors.Is(err, test.err) || unknownPublication(err) {
 				t.Fatal(out, err)
 			}
-			var unpublished *connector.Unpublished
+			var unpublished *domain.UnpublishedError
 			if errors.As(err, &unpublished) != (test.name != "publish") {
 				t.Fatal("what was published", err)
 			}

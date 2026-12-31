@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
 )
@@ -118,7 +119,7 @@ func fixture(t *testing.T) (leased, *authorities, *approvals, *native, *testCloc
 
 func expectFailure(t *testing.T, err error, code, source string) {
 	t.Helper()
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if !errors.As(err, &f) || f.Code != code || f.Source != source || f.Retry != "never" {
 		t.Fatalf("got %v, want %s from %s", err, code, source)
 	}

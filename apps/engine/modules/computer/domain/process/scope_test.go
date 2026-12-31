@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -39,7 +40,7 @@ func TestReadableNamesWhatDiffers(t *testing.T) {
 		started, read, binding := scopes()
 		change(&read, &binding)
 		err := started.Readable(read, binding)
-		var denied *authority.Failure
+		var denied *domain.AuthorityFailure
 		var local *Failure
 		got := ""
 		switch {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspaceapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -37,13 +38,13 @@ func TestRouteFailureStaysInTheWorkspaceVocabulary(t *testing.T) {
 		{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "approval-refresh", "authority-store"},
 		{"AUTHORITY_EXPIRED", "task-grant", "task-grant"},
 	} {
-		var failure *workspace.Failure
+		var failure *domain.WorkspaceFailure
 		if !errors.As(RouteFailure(authority.Fail(tc.code, tc.source)), &failure) || failure.Code != tc.code || failure.Source != tc.wantSource || failure.Retry != "never" {
 			t.Fatal(tc, failure)
 		}
 	}
 	withdrawn := RouteFailure(authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "connector-owner"))
-	var failure, unavailable *workspace.Failure
+	var failure, unavailable *domain.WorkspaceFailure
 	if !errors.As(withdrawn, &failure) || !errors.As(workspace.Unavailable(), &unavailable) || *failure != *unavailable {
 		t.Fatal("connector withdrawal", withdrawn)
 	}
@@ -92,8 +93,8 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	refusal = nil
 	methods = Selected(wire.Context{}, typed, func() (*execution.Capability, error) { return &execution.Capability{}, nil })
 	for _, name := range []string{"read", "list", "search", "catalogue", "bootstrap"} {
-		var unavailable *workspace.Failure
-		if out, err := methods["computer.workspace."+name].Handle(context.Background(), envelope.Request{}); out != nil || !errors.As(err, &unavailable) || *unavailable != *workspace.Unavailable().(*workspace.Failure) {
+		var unavailable *domain.WorkspaceFailure
+		if out, err := methods["computer.workspace."+name].Handle(context.Background(), envelope.Request{}); out != nil || !errors.As(err, &unavailable) || *unavailable != *workspace.Unavailable().(*domain.WorkspaceFailure) {
 			t.Fatal("the call did not ask the selected route", name, out, err)
 		}
 	}

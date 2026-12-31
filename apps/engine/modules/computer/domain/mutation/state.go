@@ -1,6 +1,9 @@
 package mutation
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+)
 
 const ScopeOwnerSettings = "owner-settings"
 const ScopeConnector = "external-connector"
@@ -256,12 +259,6 @@ func (r State) Recover(expected Binding) (Recovery, error) {
 	return nil, stateError("WORKSPACE_MUTATION_STATE_INVALID")
 }
 
-// StateError is internal repository policy. A future app maps storage errors to
-// COMPUTER_MUTATION_STORE_UNAVAILABLE; raw diagnostics never cross contracts.
-type StateError struct{ Code string }
-
-func (e *StateError) Error() string { return e.Code }
-
 func stateError(code string) error {
-	return &StateError{Code: code}
+	return &domain.MutationStateError{Code: code}
 }

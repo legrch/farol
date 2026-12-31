@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -67,7 +68,7 @@ func TestLeaseIsTakenOnlyForTheCurrentReceipt(t *testing.T) {
 			ctx, record := take(h)
 			out, err := h.svc.Lease(ctx, record)
 			// Only an unknown root keeps its refusal untyped.
-			var refusal *publication.Refusal
+			var refusal *domain.PublicationRefusal
 			if out != nil || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") || h.ownerReads != 0 {
 				t.Fatal("lease taken", out, err)
 			}

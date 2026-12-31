@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -383,7 +384,7 @@ func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 	if envelope.ValidateValue("ComputerSettingsEditRequest", in) != nil {
 		t.Fatal("fixture must cross closed wire validation")
 	}
-	var classified *authority.Failure
+	var classified *domain.AuthorityFailure
 	if _, err := s.edit(context.Background(), "invalid-edit", in); !errors.As(err, &classified) || classified.Code != "COMPUTER_INVALID_REQUEST" {
 		t.Fatal("missing classified pure refusal", err)
 	}
@@ -697,7 +698,7 @@ func TestSettingsMutationLedgerCeilingRefusesBeforeClaim(t *testing.T) {
 	}
 	claims, admits, saves, calls := operationClaims(s.computer), journal.admits, journal.saves, native.calls
 	out, err := s.edit(context.Background(), "over-ceiling", in)
-	var classified *authority.Failure
+	var classified *domain.AuthorityFailure
 	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" || errors.As(err, &classified) {
 		t.Fatal("full ledger did not return the Settings ceiling refusal", out, err)
 	}
@@ -729,8 +730,8 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := s.edit(context.Background(), "preclaimed", in)
-	var failure *workspace.Failure
-	if out != nil || !errors.As(err, &failure) || *failure != *workspace.Unavailable().(*workspace.Failure) {
+	var failure *domain.WorkspaceFailure
+	if out != nil || !errors.As(err, &failure) || *failure != *workspace.Unavailable().(*domain.WorkspaceFailure) {
 		t.Fatal("preclaimed edit did not return the claim refusal", out, err)
 	}
 	record, ok := ledgerRecord(s, "preclaimed")
@@ -806,7 +807,7 @@ func TestSettingsMutationBoundsKeepTheirSideOfRenewal(t *testing.T) {
 			claims := operationClaims(s.computer)
 			test.change(&in)
 			out, err := s.edit(context.Background(), "bounded", in)
-			var failure *authority.Failure
+			var failure *domain.AuthorityFailure
 			if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_INVALID_REQUEST" {
 				t.Fatal("bound not classified", out, err)
 			}

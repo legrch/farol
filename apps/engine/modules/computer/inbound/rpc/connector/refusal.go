@@ -3,7 +3,7 @@ package connector
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -23,11 +23,11 @@ func refusal(err error) (*envelope.Outcome, error) {
 func observationRefusal(err error) (*envelope.Outcome, error) {
 	// Checked first: a classified cause must not make this call's own renewal known.
 	// A root that was unknown before refused the call before it wrote anything.
-	var uncertain *publication.Uncertain
+	var uncertain *domain.PublicationUncertain
 	if errors.As(err, &uncertain) && uncertain.Claimed {
 		return nil, err
 	}
-	var refusedWorkspace *workspace.Failure
+	var refusedWorkspace *domain.WorkspaceFailure
 	if errors.As(err, &refusedWorkspace) {
 		return &envelope.Outcome{Status: "refused", Code: refusedWorkspace.Code}, nil
 	}

@@ -5,7 +5,7 @@ package authority
 import (
 	"time"
 
-	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 type Capability string
@@ -175,15 +175,6 @@ type NativeHost struct {
 	Policy
 }
 
-// Failure is classified and never authorizes automatic retry. Adapters preserve
-// only allowlisted error codes, never raw native diagnostics or private paths.
-type Failure struct {
-	Code, Source, Retry, Stage, Reason, DiagnosticBinding string
-	// Excluded says that an exclusion refuses the path, and not that no approved
-	// folder holds it. Both carry AUTHORITY_PATH_DENIED.
-	Excluded bool
-}
-
 // SafeWorkspaceReadDiagnostic admits only path-free native diagnostic pairs.
 func SafeWorkspaceReadDiagnostic(stage, reason string) bool {
 	switch stage {
@@ -199,53 +190,18 @@ func SafeWorkspaceReadDiagnostic(stage, reason string) bool {
 	return false
 }
 
-func (f *Failure) Error() string {
-	return f.Code + " (" + f.Source + ")"
+func Fail(code, source string) *domain.AuthorityFailure {
+	return &domain.AuthorityFailure{Code: code, Source: source, Retry: "never"}
 }
 
-func Fail(code, source string) *Failure {
-	return &Failure{Code: code, Source: source, Retry: "never"}
-}
-
-func excluded(source string) *Failure {
+func excluded(source string) *domain.AuthorityFailure {
 	refusal := Fail("AUTHORITY_PATH_DENIED", source)
 	refusal.Excluded = true
 	return refusal
 }
 
-func fail(code string, source Source) *Failure {
+func fail(code string, source Source) *domain.AuthorityFailure {
 	return Fail(code, string(source))
-}
-
-// Kind classifies the failure as a clean refusal, except for the closed set of
-// codes whose meaning is an unknown or unconfirmed effect; a nil receiver is
-// Unknown. It never authorizes retry: Retry stays "never".
-func (f *Failure) Kind() kernel.Kind {
-	if f == nil || unknownEffectCode(f.Code) {
-		return kernel.Unknown
-	}
-	return kernel.Refused
-}
-
-// unknownEffectCode is closed: each code says the effect may have happened or
-// could not be confirmed, so it is never a refusal (AGENTS.md, ADR-0002 section 9).
-func unknownEffectCode(code string) bool {
-	switch code {
-	case "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
-		// A connector publication may have taken effect but could not be confirmed.
-		"COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN":
-		return true
-	}
-	return false
-}
-
-// FailureCode is the stable machine code the desktop boundary reports; a nil
-// receiver has none.
-func (f *Failure) FailureCode() string {
-	if f == nil {
-		return ""
-	}
-	return f.Code
 }
 
 // Clone returns an independent snapshot suitable for retaining across a yield.

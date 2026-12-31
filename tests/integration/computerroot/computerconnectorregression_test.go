@@ -13,9 +13,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -53,7 +53,7 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T) {
 	s, journal, _, endpoint, in := newConnectorFixture(t)
 	journal.clock.now = journal.approval.ExpiresAt.Add(time.Second)
-	var unpublished *connector.Unpublished
+	var unpublished *domain.UnpublishedError
 	if opened, err := s.Open(context.Background(), "expired-open", in); opened != nil || !errors.As(err, &unpublished) {
 		t.Fatal("pure constructor refusal lost exact phase", opened, err)
 	}
@@ -114,7 +114,7 @@ func TestComputerConnectorFailedReadbackAfterAdmitIsUnknownWithItsCause(t *testi
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown || !errors.Is(err, readback) {
 		t.Fatal("failed readback was not unknown with its cause", out, err)
 	}
-	var coded *authority.Failure
+	var coded *domain.AuthorityFailure
 	if !errors.As(err, &coded) || coded.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
 		t.Fatal("missing publication code", err)
 	}
@@ -160,7 +160,7 @@ func TestComputerConnectorCancelAfterPublicationIsUnknownButBeforeIsRefused(t *t
 	if out != nil || err == nil || failure.Of(err) != failure.Unknown {
 		t.Fatal("cancelled Open after publication was not unknown", out, err)
 	}
-	var cancelled *authority.Failure
+	var cancelled *domain.AuthorityFailure
 	if !errors.As(err, &cancelled) || !hasCode(err, "WORKSPACE_REQUEST_CANCELLED") || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 		t.Fatal("publication code or cancellation cause missing", err)
 	}
@@ -233,7 +233,7 @@ func TestComputerConnectorPartialStartFailureClosesItsTransportOnce(t *testing.T
 }
 
 func hasCode(err error, code string) bool {
-	if f, ok := err.(*authority.Failure); ok && f.Code == code {
+	if f, ok := err.(*domain.AuthorityFailure); ok && f.Code == code {
 		return true
 	}
 	switch wrapped := err.(type) {
@@ -383,7 +383,7 @@ func connectorRecoveryReserved(s *computerConnector) bool {
 }
 
 func connectorStoreUnavailable(err error) bool {
-	var store *workspace.Failure
+	var store *domain.WorkspaceFailure
 	return errors.As(err, &store) && store.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 }
 
@@ -394,7 +394,7 @@ func routeStoreUnavailable(err error) bool {
 		return false
 	}
 	return slices.ContainsFunc(failures.Unwrap(), func(cause error) bool {
-		var store *authority.Failure
+		var store *domain.AuthorityFailure
 		return errors.As(cause, &store) && store.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 	})
 }
@@ -628,8 +628,8 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			ctx := test.setup(t, s, j, p, &in)
 			out, err := s.Open(ctx, "refused-open", in)
 			class := "none"
-			var store *workspace.Failure
-			var coded *authority.Failure
+			var store *domain.WorkspaceFailure
+			var coded *domain.AuthorityFailure
 			switch {
 			case err == nil:
 			case hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN"):

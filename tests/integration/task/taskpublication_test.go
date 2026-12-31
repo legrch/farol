@@ -21,13 +21,14 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	computerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain"
+	taskdomain "github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -290,7 +291,7 @@ func TestTaskPublicationCopiesCallerMetadataAndPoisonsUnknownCommit(t *testing.T
 	if err == nil {
 		t.Fatal("controlled lost storage ACK accepted")
 	}
-	if _, err = p.read(); !errors.Is(err, domain.ErrUnknown) {
+	if _, err = p.read(); !errors.Is(err, taskdomain.ErrUnknown) {
 		t.Fatal("unknown publication restored current authority", err)
 	}
 }
@@ -464,7 +465,7 @@ func TestRootPublicationPoisonAfterUnknownCommit(t *testing.T) {
 	if err := p.ingress.root.Refresh(ctx); err == nil {
 		t.Fatal("poisoned renewal currentness")
 	}
-	if _, err := p.read(); !errors.Is(err, domain.ErrUnknown) {
+	if _, err := p.read(); !errors.Is(err, taskdomain.ErrUnknown) {
 		t.Fatal("poisoned Task source", err)
 	}
 	if operationClaims(p.ingress) != claims {
@@ -510,7 +511,7 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 	close(store.release)
 	current := <-published
 	got := <-waiting
-	var refused *workspace.Failure
+	var refused *computerdomain.WorkspaceFailure
 	if current == nil || got.out != nil || failure.Of(got.err) != failure.Refused || !errors.As(got.err, &refused) || !reflect.DeepEqual(error(refused), workspace.Unavailable()) || operationClaimed(p.ingress, "admit-old") || p.ingress.rootState().Active() {
 		t.Fatal("old receipt after the publication", current, got.out, got.err)
 	}
@@ -811,12 +812,12 @@ func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
 		"task source": {edit: func(t *testing.T, p *taskPublicationFixture, r *publishing) {
 			r.Facts = p.sourceFacts(t, &p.metadata)
 			r.Facts.NowMillis = 9007199254740992
-		}, want: domain.ErrUnavailable},
+		}, want: taskdomain.ErrUnavailable},
 		"codex selection": {edit: func(t *testing.T, p *taskPublicationFixture, r *publishing) {
 			metadata := p.metadata
 			metadata.VerifiedWorkspaceID = "other"
 			r.Facts = p.sourceFacts(t, &metadata)
-		}, want: domain.ErrUnavailable, resolved: true},
+		}, want: taskdomain.ErrUnavailable, resolved: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newTaskPublicationFixture(t)
@@ -978,7 +979,7 @@ func TestTaskPublicationJoinRefusesEachBrokenFact(t *testing.T) {
 				t.Fatal("unedited pair refused", err)
 			}
 			change(&m, &grant)
-			if got, err := publishedJoin(p, &m, grant); !errors.Is(err, domain.ErrUnavailable) || got != nil {
+			if got, err := publishedJoin(p, &m, grant); !errors.Is(err, taskdomain.ErrUnavailable) || got != nil {
 				t.Fatal("broken fact joined", got, err)
 			}
 		})
@@ -1054,7 +1055,7 @@ func TestTaskPublicationReadRefusesAbsentCallersAndRoutes(t *testing.T) {
 			return err
 		},
 	} {
-		if err := read(); err != domain.ErrUnavailable {
+		if err := read(); err != taskdomain.ErrUnavailable {
 			t.Fatal(name, err)
 		}
 	}

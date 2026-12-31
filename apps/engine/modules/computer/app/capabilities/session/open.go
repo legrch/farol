@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -15,7 +16,7 @@ import (
 // Open opens the one connector slot of this backend lifetime.
 //
 // Before the first possible participant publication every failure is a
-// refusal, told as Unpublished: the admitted attempt first retires the
+// refusal, told as UnpublishedError: the admitted attempt first retires the
 // closed origin's owner stop presentation and consumes a recovery origin,
 // even when it is refused; a refusal before the operation claim consumes
 // neither the claim nor the attempt window, and every later one has consumed
@@ -31,7 +32,7 @@ func (s *Capability[A]) Open(ctx context.Context, cmd connector.OpenCommand) (co
 	published := false
 	opened, err := s.open(ctx, cmd, &published)
 	if err != nil && !published {
-		return connector.Opened{}, &connector.Unpublished{Cause: err}
+		return connector.Opened{}, &domain.UnpublishedError{Cause: err}
 	}
 	return opened, err
 }

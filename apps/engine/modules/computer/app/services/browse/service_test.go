@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
 )
@@ -58,7 +59,7 @@ func newFixture() *fixture {
 
 func assertFailure(t *testing.T, result *ListResult, err error, code string) {
 	t.Helper()
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if result != nil || !errors.As(err, &failure) || failure == nil || failure.Code != code {
 		t.Fatalf("result=%+v error=%v, want %s", result, err, code)
 	}

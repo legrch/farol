@@ -172,22 +172,8 @@ func classifyOpen(fault StartFault) StartOutcome {
 	return StartOutcome{Refusal: domain.ErrConnectorStart}
 }
 
-// OpenError says how an open ended without a session.
-type OpenError struct {
-	// Code is the failure's own code, empty when it has none.
-	Code string
-	// Classified: the backend answered that it published nothing.
-	Classified bool
-	// Unknown: the session may have been published.
-	Unknown bool
-}
-
-func (e *OpenError) Error() string {
-	return "connector open: " + e.Code
-}
-
-// Fault is the open's end as the start rule classifies it.
-func (e *OpenError) Fault() StartFault {
+// FaultOf is the open's end as the start rule classifies it.
+func FaultOf(e *domain.OpenError) StartFault {
 	return StartFault{Stage: StageOpen, Code: e.Code, Classified: e.Classified, Unknown: e.Unknown}
 }
 

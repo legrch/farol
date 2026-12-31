@@ -26,6 +26,7 @@ import (
 	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -1007,7 +1008,7 @@ func connectorGateResultOf(t *testing.T, name string, done <-chan connectorGateR
 // as status "unknown", code "owner_outcome_unknown".
 func connectorGateRequireUnavailable(t *testing.T, name string, r connectorGateResult) {
 	t.Helper()
-	var failure *workspace.Failure
+	var failure *domain.WorkspaceFailure
 	if r.out != nil || !errors.As(r.err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || failure.Source != "authority-store" || failure.Retry != "never" {
 		t.Fatalf("%s: outcome %+v err %v, want the store-unavailable failure and no outcome", name, r.out, r.err)
 	}
@@ -1488,7 +1489,7 @@ func connectorGateBlocked(n int) bool {
 }
 
 func connectorGateClass(r connectorGateResult) string {
-	var failure *workspace.Failure
+	var failure *domain.WorkspaceFailure
 	switch {
 	case r.out == nil && errors.As(r.err, &failure):
 		return "failure " + failure.Code

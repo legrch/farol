@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func refreshFixture() (Approval, Approval, ApprovalRefreshBinding, ApprovalRefreshWitness, time.Time) {
@@ -45,7 +47,7 @@ func TestOwnerApprovalRefreshRequiresOwnerOnlyBinding(t *testing.T) {
 
 func expectRefreshError(t *testing.T, plan *ApprovalRefreshPlan, err error, code string) {
 	t.Helper()
-	var f *Failure
+	var f *domain.AuthorityFailure
 	if plan != nil || !errors.As(err, &f) || f.Code != code || f.Retry != "never" {
 		t.Fatalf("plan=%+v error=%v wanted code=%s, retry never", plan, err, code)
 	}
@@ -287,7 +289,7 @@ func TestCurrentLifetimeDeadlineReproducesTheTwelveHourCeiling(t *testing.T) {
 					t.Fatal(d, e)
 				}
 			} else {
-				var f *Failure
+				var f *domain.AuthorityFailure
 				if !errors.As(e, &f) || f.Code != "AUTHORITY_EXPIRED" || f.Source != "task-admission" {
 					t.Fatal(d, e)
 				}
@@ -317,7 +319,7 @@ func TestRenewingApprovalDoesNotRenewOriginalExecution(t *testing.T) {
 			if lease.Check(deadline.Add(-time.Nanosecond)) != nil {
 				t.Fatal("lease cut short")
 			}
-			var f *Failure
+			var f *domain.AuthorityFailure
 			if !errors.As(lease.Check(deadline), &f) || f.Code != "AUTHORITY_EXPIRED" {
 				t.Fatal("original lease must expire")
 			}

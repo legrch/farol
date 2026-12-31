@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -485,7 +486,7 @@ func (n *contextNative) Inspect(ctx context.Context, r client.ListRequest) (*cli
 }
 func expectContextFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	var f *workspace.Failure
+	var f *domain.WorkspaceFailure
 	if !errors.As(workspace.Disclosed(err), &f) || f.Code != code || f.Retry != "never" {
 		t.Fatalf("want %s/never, got %v", code, err)
 	}
@@ -623,7 +624,7 @@ func TestNativeConnectorJournalReadbackFailureAfterAdmitIsUnknown(t *testing.T) 
 	if kernel.Of(err) != kernel.Unknown {
 		t.Fatal("failed readback after a committed Admit is not unknown", err)
 	}
-	var first *authority.Failure
+	var first *domain.AuthorityFailure
 	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || first.Retry != "never" {
 		t.Fatal("missing publication code", err)
 	}
@@ -638,7 +639,7 @@ func TestNativeConnectorJournalReadbackFailureAfterAdmitIsUnknown(t *testing.T) 
 
 // hasFailureCode walks every branch of err for an authority failure with code.
 func hasFailureCode(err error, code string) bool {
-	if f, ok := err.(*authority.Failure); ok && f.Code == code {
+	if f, ok := err.(*domain.AuthorityFailure); ok && f.Code == code {
 		return true
 	}
 	switch wrapped := err.(type) {

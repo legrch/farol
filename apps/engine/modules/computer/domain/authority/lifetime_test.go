@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestReissueUsesCurrentApprovalAndChangesOnlyTime(t *testing.T) {
@@ -78,7 +80,7 @@ func TestReissueRefusesRevokedPolicyAndInvalidTime(t *testing.T) {
 			if g != nil {
 				t.Fatal("issued refused grant")
 			}
-			f, ok := err.(*Failure)
+			f, ok := err.(*domain.AuthorityFailure)
 			if !ok || f.Code != test.code || f.Retry != "never" {
 				t.Fatalf("got %v", err)
 			}

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -48,7 +48,7 @@ func ProcessOutcome(err error) *envelope.Outcome {
 		}
 		return &envelope.Outcome{Status: status, Code: local.Code, NativeRefusalReason: nativeRefusalReason(local.Code, local.NativeRefusalReason)}
 	}
-	var denied *authority.Failure
+	var denied *domain.AuthorityFailure
 	if errors.As(err, &denied) {
 		return &envelope.Outcome{Status: "refused", Code: denied.Code}
 	}

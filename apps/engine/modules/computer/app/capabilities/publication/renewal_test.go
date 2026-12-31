@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -148,7 +149,7 @@ func TestCallbacksReportUncertaintyWithoutRetry(t *testing.T) {
 		if attached {
 			renew = root.Refresh
 		}
-		var uncertain *publication.Uncertain
+		var uncertain *domain.PublicationUncertain
 		if err := renew(t.Context()); !errors.As(err, &uncertain) {
 			t.Fatal(attached, err)
 		}

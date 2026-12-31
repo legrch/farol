@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -69,9 +70,9 @@ func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 		}
 		out, err := observer.Observe(ctx, request.WorkspaceID, request.RelativePath)
 		if err != nil {
-			out, err = nil, &mutation.Boundary{Err: err}
+			out, err = nil, &domain.MutationBoundary{Err: err}
 		} else if out == nil {
-			err = &mutation.Boundary{}
+			err = &domain.MutationBoundary{}
 		}
 		if !exists {
 			appeared := false

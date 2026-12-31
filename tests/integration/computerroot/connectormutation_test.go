@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"
@@ -323,7 +324,7 @@ func TestConnectorMutationRootColdReadRefusesNewPendingOrSettingsAttempt(t *test
 		if pending {
 			code = "COMPUTER_MUTATION_IN_PROGRESS"
 		}
-		var classified *authority.Failure
+		var classified *domain.AuthorityFailure
 		if out != nil || !errors.As(err, &classified) || classified.Code != code || journal.admits != 1 || journal.loads != 1 || native.calls != 1 {
 			t.Fatal("cold observation ignored a new ledger owner", out, err, code)
 		}
@@ -360,10 +361,10 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	}
 	claims, admits, calls := operationClaims(s.root), journal.admits, native.calls
 	out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "over-ceiling", "over-call", connectorWriteFixture())
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	var unsettled *connectorMutationUnsettled
 	if out != nil || !errors.As(err, &failure) || errors.As(err, &unsettled) ||
-		*failure != (authority.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+		*failure != (domain.AuthorityFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
 		t.Fatal("full ledger did not return the connector mutation ceiling result", out, err)
 	}
 	if ledgerSize(s.mutations()) != 4096 || operationClaims(s.root) != claims || journal.admits != admits || native.calls != calls {

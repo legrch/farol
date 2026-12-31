@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
@@ -134,7 +135,7 @@ func TestNativeOutputCannotDiscloseAfterGrantRevocation(t *testing.T) {
 	if out != nil {
 		t.Fatal("revoked native result disclosed")
 	}
-	var failure *workspace.Failure
+	var failure *domain.WorkspaceFailure
 	if !errors.As(workspace.Disclosed(err), &failure) || failure.Code != "COMPUTER_PARTICIPANT_NOT_FOUND" || failure.Retry != "never" {
 		t.Fatalf("wrong revocation %v", err)
 	}

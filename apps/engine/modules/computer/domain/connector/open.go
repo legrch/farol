@@ -24,14 +24,3 @@ func (c OpenCommand) Shaped() bool {
 		ValidDigest(c.LaunchDigest) &&
 		(c.RecoveryFrom == nil || c.RecoveryFrom.Valid())
 }
-
-// Unpublished is the failure of an Open which published nothing: every one
-// before the first possible participant publication, and no other. It says
-// nothing of an earlier Open, whose slot may be what refused this one.
-type Unpublished struct{ Cause error }
-
-func (e *Unpublished) Error() string {
-	return e.Cause.Error()
-}
-
-func (e *Unpublished) Unwrap() error { return e.Cause }

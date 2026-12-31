@@ -17,9 +17,9 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -38,22 +38,22 @@ func naming(fields string) string { return strings.TrimSuffix(identityBody, "}")
 // unused answers every use case that a double does not serve.
 type unused struct{}
 
-func (unused) AuthorizeReadDiagnostic(context.Context, workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error) {
+func (unused) AuthorizeReadDiagnostic(context.Context, workspace.AuthorizeReadDiagnosticQuery) (*workspace.AuthorizeReadDiagnosticResult, error) {
 	panic("unexpected diagnostic")
 }
-func (unused) Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+func (unused) Read(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error) {
 	panic("unexpected read")
 }
-func (unused) List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+func (unused) List(context.Context, workspace.ListQuery) (*workspace.ListResult, error) {
 	panic("unexpected list")
 }
-func (unused) Search(context.Context, workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+func (unused) Search(context.Context, workspace.SearchQuery) (*workspace.SearchResult, error) {
 	panic("unexpected search")
 }
-func (unused) Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
+func (unused) Catalogue(context.Context, workspace.CatalogueQuery) (*workspace.CatalogueResult, error) {
 	panic("unexpected catalogue")
 }
-func (unused) Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
+func (unused) Bootstrap(context.Context, workspace.BootstrapQuery) (*workspace.BootstrapResult, error) {
 	panic("unexpected bootstrap")
 }
 
@@ -62,10 +62,10 @@ type useCases struct {
 	unused
 	calls     int
 	entered   func()
-	list      func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
-	search    func(workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error)
-	catalogue func(workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
-	bootstrap func(workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error)
+	list      func(workspace.ListQuery) (*workspace.ListResult, error)
+	search    func(workspace.SearchQuery) (*workspace.SearchResult, error)
+	catalogue func(workspace.CatalogueQuery) (*workspace.CatalogueResult, error)
+	bootstrap func(workspace.BootstrapQuery) (*workspace.BootstrapResult, error)
 }
 
 func (u *useCases) enter() {
@@ -75,22 +75,22 @@ func (u *useCases) enter() {
 	}
 }
 
-func (u *useCases) List(_ context.Context, query workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+func (u *useCases) List(_ context.Context, query workspace.ListQuery) (*workspace.ListResult, error) {
 	u.enter()
 	return u.list(query)
 }
 
-func (u *useCases) Search(_ context.Context, query workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+func (u *useCases) Search(_ context.Context, query workspace.SearchQuery) (*workspace.SearchResult, error) {
 	u.enter()
 	return u.search(query)
 }
 
-func (u *useCases) Catalogue(_ context.Context, query workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
+func (u *useCases) Catalogue(_ context.Context, query workspace.CatalogueQuery) (*workspace.CatalogueResult, error) {
 	u.enter()
 	return u.catalogue(query)
 }
 
-func (u *useCases) Bootstrap(_ context.Context, query workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
+func (u *useCases) Bootstrap(_ context.Context, query workspace.BootstrapQuery) (*workspace.BootstrapResult, error) {
 	u.enter()
 	return u.bootstrap(query)
 }
@@ -101,10 +101,10 @@ type answers func(*useCases)
 // failing answers with err.
 func failing(err error) answers {
 	return func(u *useCases) {
-		u.list = func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error) { return nil, err }
-		u.search = func(workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) { return nil, err }
-		u.catalogue = func(workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) { return nil, err }
-		u.bootstrap = func(workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) { return nil, err }
+		u.list = func(workspace.ListQuery) (*workspace.ListResult, error) { return nil, err }
+		u.search = func(workspace.SearchQuery) (*workspace.SearchResult, error) { return nil, err }
+		u.catalogue = func(workspace.CatalogueQuery) (*workspace.CatalogueResult, error) { return nil, err }
+		u.bootstrap = func(workspace.BootstrapQuery) (*workspace.BootstrapResult, error) { return nil, err }
 	}
 }
 
@@ -270,13 +270,13 @@ func foreignBodies(whole string) map[string]string {
 }
 
 func refuses(code, source string) func() error {
-	return func() error { return &workspace.Failure{Code: code, Source: source, Retry: "never"} }
+	return func() error { return &domain.WorkspaceFailure{Code: code, Source: source, Retry: "never"} }
 }
 
 // exchanges are what every method meets beside its own answers. whole is its
 // request and plain an answer it passes on.
 func exchanges(whole string, plain answers) map[string]exchange {
-	refusedPath := &authority.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "policy", Reason: "policy_denied", DiagnosticBinding: strings.Repeat("c", 64)}
+	refusedPath := &domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "policy", Reason: "policy_denied", DiagnosticBinding: strings.Repeat("c", 64)}
 	cases := map[string]exchange{
 		"cancelled before":               {leaves: leavesBefore},
 		"cancelled at admission":         {leaves: leavesAtAdmission, admissions: 1, calls: 1},
@@ -295,7 +295,7 @@ func exchanges(whole string, plain answers) map[string]exchange {
 		"admission unknown":                     {admit: func() error { return errors.New("no answer") }, admissions: 1},
 		"admission fails in another vocabulary": {admit: func() error { return failure.New(failure.Refused, "elsewhere") }, admissions: 1},
 		"admission that may be repeated": {admit: func() error {
-			return &workspace.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"}
+			return &domain.WorkspaceFailure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"}
 		}, admissions: 1},
 		"admission outside the wire": {admit: refuses("AUTHORITY_TASK_MISMATCH", "a private source"), admissions: 1},
 	}
@@ -541,7 +541,7 @@ func TestACallThatEndsWhileItsMethodRunsKeepsTheMethodsAnswer(t *testing.T) {
 				}
 				use := &useCases{entered: entered}
 				failing(context.Canceled)(use)
-				reads := &readUse{answer: func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+				reads := &readUse{answer: func(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error) {
 					entered()
 					return nil, context.Canceled
 				}}
@@ -581,11 +581,11 @@ func TestATypedCallIsRepliedToOnceAndHidesNoPanic(t *testing.T) {
 		for _, how := range []string{"answered", "refused", "panicked"} {
 			t.Run(call.name+" "+how, func(t *testing.T) {
 				use := &useCases{}
-				lists(func(*workspacesvc.ListResult) {})(use)
-				finds(func(*workspacesvc.SearchResult) {})(use)
-				catalogues(func(*workspacesvc.CatalogueResult) {})(use)
-				bootstraps(func(*workspacesvc.BootstrapResult) {})(use)
-				reads := &readUse{answer: gives(func(*workspacesvc.ReadResult) {})}
+				lists(func(*workspace.ListResult) {})(use)
+				finds(func(*workspace.SearchResult) {})(use)
+				catalogues(func(*workspace.CatalogueResult) {})(use)
+				bootstraps(func(*workspace.BootstrapResult) {})(use)
+				reads := &readUse{answer: gives(func(*workspace.ReadResult) {})}
 				method := call.serve(opened(t))(func(context.Context) (workspaces, error) {
 					switch {
 					case how == "panicked":

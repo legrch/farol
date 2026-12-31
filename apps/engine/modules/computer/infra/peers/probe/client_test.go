@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 )
@@ -60,15 +61,15 @@ func TestACheckThatFoundNothingIsAClosedFailureBesideItsRefusal(t *testing.T) {
 	incompatible := &probe.Failure{Code: "CODEX_HOST_INCOMPATIBLE", Check: "LACKING", Version: "1.2.3"}
 	for name, row := range map[string]struct {
 		said *task
-		want settings.CodexFailure
+		want domain.CodexFailure
 	}{
-		"refused":  {&task{answer: &probe.Response{Refused: refusal, Failed: incompatible}}, settings.CodexFailure{Code: settings.CodexIncompatible, Version: "1.2.3"}},
-		"unsafe":   {&task{fails: &probe.Failure{Code: "CODEX_HOST_EXECUTABLE_UNSAFE", Version: "1"}}, settings.CodexFailure{Code: settings.CodexUnsafe}},
-		"stale":    {&task{fails: &probe.Failure{Code: "CODEX_HOST_DISCOVERY_CANDIDATE_STALE"}}, settings.CodexFailure{Code: settings.CodexStale}},
-		"no file":  {&task{fails: &probe.Failure{Code: "CODEX_HOST_SELECTION_INVALID"}}, settings.CodexFailure{Code: settings.CodexSelection}},
-		"new code": {&task{fails: &probe.Failure{Code: "/a/path"}}, settings.CodexFailure{Code: settings.CodexFailed}},
-		"failed":   {&task{fails: errors.New("/a/path")}, settings.CodexFailure{Code: settings.CodexFailed}},
-		"nothing":  {&task{}, settings.CodexFailure{Code: settings.CodexFailed}},
+		"refused":  {&task{answer: &probe.Response{Refused: refusal, Failed: incompatible}}, domain.CodexFailure{Code: domain.CodexIncompatible, Version: "1.2.3"}},
+		"unsafe":   {&task{fails: &probe.Failure{Code: "CODEX_HOST_EXECUTABLE_UNSAFE", Version: "1"}}, domain.CodexFailure{Code: domain.CodexUnsafe}},
+		"stale":    {&task{fails: &probe.Failure{Code: "CODEX_HOST_DISCOVERY_CANDIDATE_STALE"}}, domain.CodexFailure{Code: domain.CodexStale}},
+		"no file":  {&task{fails: &probe.Failure{Code: "CODEX_HOST_SELECTION_INVALID"}}, domain.CodexFailure{Code: domain.CodexSelection}},
+		"new code": {&task{fails: &probe.Failure{Code: "/a/path"}}, domain.CodexFailure{Code: domain.CodexFailed}},
+		"failed":   {&task{fails: errors.New("/a/path")}, domain.CodexFailure{Code: domain.CodexFailed}},
+		"nothing":  {&task{}, domain.CodexFailure{Code: domain.CodexFailed}},
 	} {
 		found, refused, err := Client{Task: row.said}.Check(t.Context(), pick)
 		if settings.FailureOf(err) != row.want || err.Error() != string(row.want.Code) || !reflect.DeepEqual(found, settings.Checked{}) ||

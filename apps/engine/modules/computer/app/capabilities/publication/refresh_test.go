@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -64,7 +65,7 @@ func TestRefreshRefusesBeforeTheClaim(t *testing.T) {
 		"stored absent": {edit: func(h *harness) {
 			h.owner = func(int) (repo.ApprovalStatus, *authority.Approval) { return repo.ApprovalStatus{}, nil }
 		}, want: func(err error) bool {
-			var f *authority.Failure
+			var f *domain.AuthorityFailure
 			return errors.As(err, &f) && *f == *missing
 		}},
 		"generation": {edit: func(h *harness) { h.svc.known.Approval.Generation = 4 }, want: unavailable},
@@ -512,7 +513,7 @@ func TestRefreshRecordsTheRenewalUnderTheRootGates(t *testing.T) {
 
 // A refresh refused before its claim is typed as one, keeping its cause; after
 // the claim or over an unknown effect it is not, and on an unknown root it is
-// Uncertain, whatever its cause is classified as.
+// PublicationUncertain, whatever its cause is classified as.
 func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
 	taken := errors.New("claim taken")
 	unconfirmed := authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "connector-owner")
@@ -565,8 +566,8 @@ func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
 				ctx = context.Background()
 			}
 			out, err := h.svc.refreshOnce(ctx, refreshCommand{}, nil)
-			var refusal *publication.Refusal
-			var uncertain *publication.Uncertain
+			var refusal *domain.PublicationRefusal
+			var uncertain *domain.PublicationUncertain
 			if out != nil || !errors.Is(err, tc.cause) || errors.As(err, &refusal) != tc.typed || len(h.claimed) != tc.claimed ||
 				errors.As(err, &uncertain) != tc.unknown || h.svc.unknown != tc.unknown {
 				t.Fatal(out, err, h.claimed)
@@ -872,7 +873,7 @@ func TestRefreshPollEndingAfterItsClaimKeepsTheFailure(t *testing.T) {
 				<-h.ownerCtx.Done()
 			}
 			out, err := h.svc.refreshOnce(context.Background(), refreshCommand{Bound: pollBound}, nil)
-			var uncertain *publication.Uncertain
+			var uncertain *domain.PublicationUncertain
 			if out != nil || !errors.Is(err, tc.cause) || errors.As(err, &uncertain) != tc.unknown || h.svc.unknown != tc.unknown || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.claimed)
 			}

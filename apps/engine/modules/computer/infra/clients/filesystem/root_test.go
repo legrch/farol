@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"golang.org/x/sys/unix"
 )
 
@@ -240,7 +240,7 @@ func TestWorkspaceRootOwnedByAnotherUserIsStillRefused(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var failure *authority.Failure
+			var failure *domain.AuthorityFailure
 			err := call()
 			if !errors.As(err, &failure) || failure.Code != "WORKSPACE_PATH_REFUSED" || failure.Stage != "root" || failure.Reason != "unsafe_root" {
 				t.Fatalf("foreign-owned root accepted or misclassified: %v", err)

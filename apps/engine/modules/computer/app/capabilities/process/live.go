@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -117,7 +118,7 @@ func (s *live) check(ctx context.Context, lease capability.Execution, disclose f
 		return inspected
 	})
 	if err != nil {
-		var known *authority.Failure
+		var known *domain.AuthorityFailure
 		var local *process.Failure
 		if errors.As(err, &known) || errors.As(err, &local) {
 			return err

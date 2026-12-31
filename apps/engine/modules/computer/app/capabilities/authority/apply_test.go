@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -269,7 +270,7 @@ func (p *program) Check(_ context.Context, choice settings.CodexChoice) (capabil
 	}
 	out := p.answer
 	out.Report = func(context.Context) { p.calls = append(p.calls, "report") }
-	if out.Failed == settings.CodexStale {
+	if out.Failed == domain.CodexStale {
 		return out, nil
 	}
 	out.Apply = func(ctx context.Context) (connector.Recorded, error) {
@@ -420,7 +421,7 @@ func TestOnlyAFoundCodexIsTheOwnersWrite(t *testing.T) {
 		t.Fatal(w.marked, w.commanded)
 	}
 	s, w, p = running(t)
-	p.answer = capability.CodexChecked{Failed: settings.CodexUnsafe}
+	p.answer = capability.CodexChecked{Failed: domain.CodexUnsafe}
 	if asks(t, s, checking()); w.marked != nil || len(w.commanded) != 2 || !slices.Equal(p.calls, []string{"report", "apply"}) {
 		t.Fatal(w.marked, w.commanded, p.calls)
 	}
@@ -430,16 +431,16 @@ func TestOnlyAFoundCodexIsTheOwnersWrite(t *testing.T) {
 // other is admitted and recorded, and its code is told whatever became of that.
 func TestAFailedCheckIsAnsweredWithItsCode(t *testing.T) {
 	for name, row := range map[string]struct {
-		code      settings.CodexCode
+		code      domain.CodexCode
 		unchanged bool
 		recorded  connector.RecordStatus
 		status    Status
 		asked     bool
 	}{
-		"stale":        {settings.CodexStale, false, connector.RecordDone, Done, false},
-		"another file": {settings.CodexUnsafe, true, connector.RecordDone, Done, false},
-		"the saved":    {settings.CodexUnsafe, false, connector.RecordDone, Done, true},
-		"not recorded": {settings.CodexIncompatible, false, connector.RecordUnknown, Unknown, true},
+		"stale":        {domain.CodexStale, false, connector.RecordDone, Done, false},
+		"another file": {domain.CodexUnsafe, true, connector.RecordDone, Done, false},
+		"the saved":    {domain.CodexUnsafe, false, connector.RecordDone, Done, true},
+		"not recorded": {domain.CodexIncompatible, false, connector.RecordUnknown, Unknown, true},
 	} {
 		s, w, p := running(t)
 		p.answer, p.unchanged, p.recorded = capability.CodexChecked{Failed: row.code}, row.unchanged, connector.Recorded{Status: row.recorded}

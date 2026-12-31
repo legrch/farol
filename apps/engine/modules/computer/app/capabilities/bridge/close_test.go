@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -35,7 +36,7 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	if binding, open := s.Binding(); !open || binding != want {
 		t.Fatal(binding, open)
 	}
-	if _, err := s.Open(ctx, startRequest("second", "second")); openFailure(t, err) != (connector.OpenError{Code: codeBusy}) || p.count("publish") != 1 {
+	if _, err := s.Open(ctx, startRequest("second", "second")); openFailure(t, err) != (domain.OpenError{Code: codeBusy}) || p.count("publish") != 1 {
 		t.Fatal("a second open beside the first", err)
 	}
 	if last := s.Last(); last != (connector.Session{Binding: want, Open: true}) {
@@ -68,7 +69,7 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	other := want
 	other.RuntimeID = "another"
 	recovery.RecoveryFrom = &other
-	if _, err := s.Open(ctx, recovery); openFailure(t, err) != (connector.OpenError{Code: codeRecovery}) || p.count("publish") != 1 {
+	if _, err := s.Open(ctx, recovery); openFailure(t, err) != (domain.OpenError{Code: codeRecovery}) || p.count("publish") != 1 {
 		t.Fatal("a recovery of another session", err)
 	}
 	recovery.RecoveryFrom = &want
@@ -119,7 +120,7 @@ func TestTheOwnersStopIsTheWayOutOfAnUnknownOpenOrClose(t *testing.T) {
 			if _, err := s.Close(ctx, owner); !errors.Is(err, errCloseUnconfirmed) {
 				t.Fatal(name, "let go of", err)
 			}
-			if _, err := s.Open(ctx, startRequest("held", "second")); openFailure(t, err) != (connector.OpenError{Code: codeBusy}) {
+			if _, err := s.Open(ctx, startRequest("held", "second")); openFailure(t, err) != (domain.OpenError{Code: codeBusy}) {
 				t.Fatal(name, err)
 			}
 		}
@@ -195,7 +196,7 @@ func TestAnUnacknowledgedRevocationIsReadAgainByTheNextOpen(t *testing.T) {
 	if closure, err := s.Close(ctx, capability.CloseOrder{Ended: connector.EndedByOwner}); err != nil || closure.Closed {
 		t.Fatal("the owner's Stop", closure, err)
 	}
-	if _, err := s.Open(ctx, startRequest("held", "third")); openFailure(t, err) != (connector.OpenError{Code: codeRefused}) {
+	if _, err := s.Open(ctx, startRequest("held", "third")); openFailure(t, err) != (domain.OpenError{Code: codeRefused}) {
 		t.Fatal("over a participant still read", err)
 	}
 	p.live = false

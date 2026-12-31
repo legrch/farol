@@ -3,7 +3,7 @@ package process
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // NativeRefusalReason contains safe pre-start policy/measurement classes only.
@@ -71,7 +71,7 @@ func Preparation(err, deadline, cancelled error) error {
 	code, unsure := "PROCESS_PREPARATION_UNAVAILABLE", false
 	var reason NativeRefusalReason
 	var service *Failure
-	var denied *authority.Failure
+	var denied *domain.AuthorityFailure
 	var native *NativeFailure
 	switch {
 	case errors.As(err, &service) && service != nil:
@@ -113,7 +113,7 @@ func Preparation(err, deadline, cancelled error) error {
 // Refused maps one engine call's error to a process Failure: an authority
 // refusal keeps its closed code as a refusal.
 func Refused(err error) error {
-	if denied, ok := Classify(err).(*authority.Failure); ok {
+	if denied, ok := Classify(err).(*domain.AuthorityFailure); ok {
 		return &Failure{Code: denied.Code}
 	}
 	return Classify(err)
@@ -123,7 +123,7 @@ func Refused(err error) error {
 // authority refusal with a closed code keep their meaning, and anything else is an unknown, unavailable process.
 func Classify(err error) error {
 	var local *Failure
-	var native *authority.Failure
+	var native *domain.AuthorityFailure
 	if errors.As(err, &local) {
 		return local
 	}

@@ -91,12 +91,12 @@ func TestAFailureIsRecordedAsItsKind(t *testing.T) {
 	held := rich(t)
 	for _, row := range []struct {
 		err         error
-		code        CodexCode
+		code        domain.CodexCode
 		unsupported bool
 	}{
-		{&CodexFailure{Code: CodexIncompatible, Version: "1.2.3"}, CodexIncompatible, true},
-		{&CodexFailure{Code: CodexUnsafe}, CodexUnsafe, false},
-		{errors.New("/a/path"), CodexFailed, false},
+		{&domain.CodexFailure{Code: domain.CodexIncompatible, Version: "1.2.3"}, domain.CodexIncompatible, true},
+		{&domain.CodexFailure{Code: domain.CodexUnsafe}, domain.CodexUnsafe, false},
+		{errors.New("/a/path"), domain.CodexFailed, false},
 	} {
 		failed := FailureOf(row.err)
 		if failed.Code != row.code || failed.Error() != string(row.code) {
@@ -106,7 +106,7 @@ func TestAFailureIsRecordedAsItsKind(t *testing.T) {
 		if row.unsupported {
 			kind, version = "unsupported", failed.Version
 		}
-		got, want := made(t, failed.Recorded(), held), made(t, HostFailed(kind, version), held)
+		got, want := made(t, RecordedOf(failed), held), made(t, HostFailed(kind, version), held)
 		if string(document.Compact(got)) != string(document.Compact(want)) {
 			t.Error(row.code, string(document.Compact(got)))
 		}

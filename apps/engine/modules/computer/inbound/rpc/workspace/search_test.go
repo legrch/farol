@@ -10,11 +10,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
@@ -25,10 +25,10 @@ import (
 var searchBody = naming(`"workspaceId":"workspace","relativePath":"folder","pattern":"<a> & 🌊"`)
 
 // finds answers with what fill adds to a plain answer.
-func finds(fill func(*workspacesvc.SearchResult)) answers {
+func finds(fill func(*workspace.SearchResult)) answers {
 	return func(u *useCases) {
-		u.search = func(workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
-			out := &workspacesvc.SearchResult{}
+		u.search = func(workspace.SearchQuery) (*workspace.SearchResult, error) {
+			out := &workspace.SearchResult{}
 			fill(out)
 			return out, nil
 		}
@@ -36,33 +36,33 @@ func finds(fill func(*workspacesvc.SearchResult)) answers {
 }
 
 func searchExchanges() map[string]exchange {
-	matches := func(found ...workspacesvc.SearchMatch) answers {
-		return finds(func(out *workspacesvc.SearchResult) { out.Matches = found })
+	matches := func(found ...workspace.SearchMatch) answers {
+		return finds(func(out *workspace.SearchResult) { out.Matches = found })
 	}
-	at := func(path string) answers { return matches(workspacesvc.SearchMatch{Path: path, Line: 1, Text: "text"}) }
+	at := func(path string) answers { return matches(workspace.SearchMatch{Path: path, Line: 1, Text: "text"}) }
 	says := func(text string) answers {
-		return matches(workspacesvc.SearchMatch{Path: "folder/file", Line: 1, Text: text})
+		return matches(workspace.SearchMatch{Path: "folder/file", Line: 1, Text: text})
 	}
 	many := func(count int, path, text string) answers {
-		found := make([]workspacesvc.SearchMatch, count)
+		found := make([]workspace.SearchMatch, count)
 		for i := range found {
-			found[i] = workspacesvc.SearchMatch{Path: "folder/" + path, Line: uint64(i + 1), Text: text}
+			found[i] = workspace.SearchMatch{Path: "folder/" + path, Line: uint64(i + 1), Text: text}
 		}
 		return matches(found...)
 	}
 	plain := at("folder/file")
 	given := map[string]answers{
 		"matches": matches(
-			workspacesvc.SearchMatch{Path: "folder/日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\t<a> & \"b\"\u2028", Truncated: true},
-			workspacesvc.SearchMatch{Path: "folder", Line: 1},
-			workspacesvc.SearchMatch{Path: "folder", Line: 1},
+			workspace.SearchMatch{Path: "folder/日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\t<a> & \"b\"\u2028", Truncated: true},
+			workspace.SearchMatch{Path: "folder", Line: 1},
+			workspace.SearchMatch{Path: "folder", Line: 1},
 		),
 		"no matches":    matches(),
-		"an empty list": matches([]workspacesvc.SearchMatch{}...),
-		"limited": finds(func(out *workspacesvc.SearchResult) {
-			out.Matches, out.ResultLimited = []workspacesvc.SearchMatch{{Path: "folder/file", Line: 2, Text: "text"}}, true
+		"an empty list": matches([]workspace.SearchMatch{}...),
+		"limited": finds(func(out *workspace.SearchResult) {
+			out.Matches, out.ResultLimited = []workspace.SearchMatch{{Path: "folder/file", Line: 2, Text: "text"}}, true
 		}),
-		"scan limited": finds(func(out *workspacesvc.SearchResult) {
+		"scan limited": finds(func(out *workspace.SearchResult) {
 			out.ScanLimited, out.Unshown = true, folder.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}
 		}),
 		"the most matches":      many(100, "file", "text"),
@@ -84,13 +84,13 @@ func searchExchanges() map[string]exchange {
 		"path with a control":    at("folder/a\tb"),
 		"path over its bound":    at("folder/" + strings.Repeat("x", 4090)),
 		"path outside UTF-8":     at("folder/\xff"),
-		"no line":                matches(workspacesvc.SearchMatch{Path: "folder/file"}),
-		"line past its range":    matches(workspacesvc.SearchMatch{Path: "folder/file", Line: 9007199254740992}),
+		"no line":                matches(workspace.SearchMatch{Path: "folder/file"}),
+		"line past its range":    matches(workspace.SearchMatch{Path: "folder/file", Line: 9007199254740992}),
 		"text over its bound":    says(strings.Repeat("x", 501)),
 		"text of two lines":      says("bad\nline"),
 		"text with a delete":     says("bad\x7ftext"),
 		"text outside UTF-8":     says("\xff"),
-		"broken after a match":   matches(workspacesvc.SearchMatch{Path: "folder/file", Line: 1}, workspacesvc.SearchMatch{Path: "folder/file"}),
+		"broken after a match":   matches(workspace.SearchMatch{Path: "folder/file", Line: 1}, workspace.SearchMatch{Path: "folder/file"}),
 	}
 	return joined(exchanges(searchBody, plain), answered(searchBody, given),
 		answered(naming(`"workspaceId":"workspace","relativePath":".","pattern":"x"`), map[string]answers{
@@ -111,14 +111,14 @@ func TestSearchGivesTheRecordedAnswers(t *testing.T) {
 
 // The use case is asked for exactly what the body named.
 func TestSearchAsksTheUseCaseForTheWholeRequest(t *testing.T) {
-	var asked workspacesvc.SearchQuery
-	use := &useCases{search: func(query workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+	var asked workspace.SearchQuery
+	use := &useCases{search: func(query workspace.SearchQuery) (*workspace.SearchResult, error) {
 		asked = query
 		return nil, errors.New("asked")
 	}}
 	over(Search(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(searchBody)})
-	if want := (workspacesvc.SearchQuery{WorkspaceID: "workspace", RelativePath: "folder", Pattern: "<a> & 🌊"}); asked != want {
+	if want := (workspace.SearchQuery{WorkspaceID: "workspace", RelativePath: "folder", Pattern: "<a> & 🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
@@ -179,13 +179,13 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *memory
 		}
 		admitted, err := issuer.Admit(ctx, authority.Search)
 		if err != nil {
-			var f *authority.Failure
+			var f *domain.AuthorityFailure
 			if errors.As(err, &f) {
-				return nil, &workspace.Failure{Code: f.Code, Source: f.Source, Retry: "never"}
+				return nil, &domain.WorkspaceFailure{Code: f.Code, Source: f.Source, Retry: "never"}
 			}
 			return nil, err
 		}
-		service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{Workspace: native, Clock: fake.Clock{At: now}}), admitted)
+		service, err := workspace.For(workspace.New(workspace.Deps{Workspace: native, Clock: fake.Clock{At: now}}), admitted)
 		if err != nil {
 			return nil, err
 		}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -17,7 +18,7 @@ func TestAfterPublicationNeverLeavesARefusal(t *testing.T) {
 	}
 	cancelled := authority.Fail("WORKSPACE_REQUEST_CANCELLED", "connector-owner")
 	err := AfterPublication(cancelled)
-	var first *authority.Failure
+	var first *domain.AuthorityFailure
 	if kernel.Of(err) != kernel.Unknown || !errors.Is(err, cancelled) || !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || first.Source != "connector-owner" {
 		t.Fatal("refusal after publication stayed a refusal", err)
 	}
@@ -33,7 +34,7 @@ func TestAfterPublicationNeverLeavesARefusal(t *testing.T) {
 func TestUnconfirmedKeepsItsCauseAndIsUnknown(t *testing.T) {
 	refused := authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "connector-owner")
 	err := Unconfirmed(refused)
-	var first *authority.Failure
+	var first *domain.AuthorityFailure
 	if kernel.Of(err) != kernel.Unknown || !errors.Is(err, refused) || !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
 		t.Fatal("unconfirmed publication", err)
 	}

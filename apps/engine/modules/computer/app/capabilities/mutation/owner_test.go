@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -593,13 +594,13 @@ func TestSettingsDisclosesARecordedFailure(t *testing.T) {
 }
 
 func TestSettingsOutcomeKeepsEveryFactOfTheEngine(t *testing.T) {
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	for name, err := range map[string]error{"lost": errors.New("lost"), "absent": nil} {
-		if out, err := settingsOutcome(nil, err); out != nil || !errors.As(err, &failure) || *failure != (authority.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+		if out, err := settingsOutcome(nil, err); out != nil || !errors.As(err, &failure) || *failure != (domain.AuthorityFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
 			t.Fatal(name, out, err)
 		}
 	}
-	if out, err := settingsOutcome(&mutation.Outcome{}, authority.Fail("AUTHORITY_EXPIRED", "computer-approval")); out != nil || !errors.As(err, &failure) || *failure != (authority.Failure{Code: "AUTHORITY_EXPIRED", Source: "computer-approval", Retry: "never"}) {
+	if out, err := settingsOutcome(&mutation.Outcome{}, authority.Fail("AUTHORITY_EXPIRED", "computer-approval")); out != nil || !errors.As(err, &failure) || *failure != (domain.AuthorityFailure{Code: "AUTHORITY_EXPIRED", Source: "computer-approval", Retry: "never"}) {
 		t.Fatal("classified", out, err)
 	}
 	// An answer is told to the edits as the engine gave it.

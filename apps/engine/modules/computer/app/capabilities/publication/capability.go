@@ -51,6 +51,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
@@ -220,9 +221,9 @@ func (s *Capability) commit(fence uint64, activate bool, install func()) error {
 var errCrossed = errors.New("publication: fence crossed")
 
 // disclosed types the failure of one call. Every failure of an unknown root is
-// Uncertain, and one that claimed and wrote nothing is a Refusal. A failure
-// after the claim on a known root, and a cause that reports an unknown effect,
-// keep their own classification. It takes R.
+// PublicationUncertain, and one that claimed and wrote nothing is a
+// PublicationRefusal. A failure after the claim on a known root, and a cause
+// that reports an unknown effect, keep their own classification. It takes R.
 func (s *Capability) disclosed(claimed bool, err error) error {
 	if err == nil {
 		return nil
@@ -230,12 +231,12 @@ func (s *Capability) disclosed(claimed bool, err error) error {
 	s.state.Lock()
 	defer s.state.Unlock()
 	if s.unknown {
-		return &publication.Uncertain{Cause: err, Claimed: claimed}
+		return &domain.PublicationUncertain{Cause: err, Claimed: claimed}
 	}
 	if claimed || failure.Marked(err) {
 		return err
 	}
-	return &publication.Refusal{Cause: err}
+	return &domain.PublicationRefusal{Cause: err}
 }
 
 // withRenewalCurrent runs inspect while one renewal, or the owner's own

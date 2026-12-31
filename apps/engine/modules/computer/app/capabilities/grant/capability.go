@@ -9,6 +9,7 @@ import (
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -39,7 +40,7 @@ func New(d Deps) (*Capability, error) {
 	return &Capability{store: d.Store, profileID: d.ProfileID, clock: d.Clock}, nil
 }
 
-func unavailable() *authority.Failure {
+func unavailable() *domain.AuthorityFailure {
 	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 }
 

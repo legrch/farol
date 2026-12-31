@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -115,7 +116,7 @@ func unknown(source string) error {
 }
 
 func classify(err error) error {
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if errors.As(err, &f) {
 		return authority.Fail(f.Code, f.Source)
 	}

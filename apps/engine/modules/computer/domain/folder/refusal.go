@@ -8,8 +8,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // The codes of the folder commands, as the desktop has always spelled them.
@@ -40,15 +39,6 @@ const (
 	CodeMutationFailed  = "WORKSPACE_MUTATION_FAILED"
 	CodeMutationUnknown = "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"
 )
-
-// Failure is a lower owner's refusal of a read, with its own code. Unknown says
-// the call may not have reached its end.
-type Failure struct {
-	Code    string
-	Unknown bool
-}
-
-func (f *Failure) Error() string { return f.Code }
 
 // Table maps a lower owner's code to the one the renderer knows: a kept code
 // stands for itself, a renamed one for its new name and any other for the
@@ -159,7 +149,7 @@ func Withdraws(code string) bool {
 
 // Cause is the code a failed inspection or list is judged by.
 func Cause(err error) string {
-	var failure *Failure
+	var failure *domain.FolderFailure
 	if errors.As(err, &failure) {
 		return Causes.Code(failure.Code)
 	}
@@ -169,7 +159,7 @@ func Cause(err error) string {
 // Disclosed is the code of a failed search or snapshot: only a refusal names
 // its own.
 func Disclosed(err error) string {
-	var failure *Failure
+	var failure *domain.FolderFailure
 	if errors.As(err, &failure) && !failure.Unknown {
 		return failure.Code
 	}
@@ -177,16 +167,16 @@ func Disclosed(err error) string {
 }
 
 // Unpublished is a failure of the publication owner in the folder commands'
-// form. Only its Refusal proves that nothing happened; anything else stays as it
+// form. Only its PublicationRefusal proves that nothing happened; anything else stays as it
 // is, which leaves the read or the edit unknown.
 func Unpublished(err error) error {
-	var refusal *publication.Refusal
+	var refusal *domain.PublicationRefusal
 	if !errors.As(err, &refusal) {
 		return err
 	}
-	var classified *authority.Failure
+	var classified *domain.AuthorityFailure
 	if errors.As(err, &classified) {
-		return &Failure{Code: classified.Code}
+		return &domain.FolderFailure{Code: classified.Code}
 	}
-	return &Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}
+	return &domain.FolderFailure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}
 }

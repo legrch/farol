@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // A retirement over a settled ledger is clean; an unsettled record keeps the
@@ -22,8 +22,8 @@ func TestRetireKeepsAnUnknownOutcomeUnderItsCode(t *testing.T) {
 	if _, _, err := open.AdmitEdit(context.Background(), "edit", settingsEdit); err != nil {
 		t.Fatal(err)
 	}
-	var failure *authority.Failure
-	if err := open.Retire(context.Background()); !errors.As(err, &failure) || *failure != (authority.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+	var failure *domain.AuthorityFailure
+	if err := open.Retire(context.Background()); !errors.As(err, &failure) || *failure != (domain.AuthorityFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
 		t.Fatal(err)
 	}
 }

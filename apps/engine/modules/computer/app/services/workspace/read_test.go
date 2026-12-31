@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -67,7 +68,7 @@ func (c capturedBinding) BindReadDiagnostic(r client.ReadRequest, value client.R
 func TestReadDiagnosticRechecksAuthorityBeforeDisclosure(t *testing.T) {
 	for _, revoked := range []bool{false, true} {
 		s, _, approval, n, _, r := fixture(t)
-		n.err = &authority.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "target", Reason: "link_not_supported"}
+		n.err = &domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "target", Reason: "link_not_supported"}
 		if revoked {
 			n.hook = func() { approval.a.Capabilities = nil }
 		}
@@ -77,12 +78,12 @@ func TestReadDiagnosticRechecksAuthorityBeforeDisclosure(t *testing.T) {
 		}
 		if revoked {
 			expectFailure(t, err, "AUTHORITY_CAPABILITY_DENIED", "computer-policy")
-			var failure *authority.Failure
+			var failure *domain.AuthorityFailure
 			if !errors.As(err, &failure) || failure.Stage != "" || failure.Reason != "" {
 				t.Fatalf("revoked diagnostic leaked: %v", err)
 			}
 		} else {
-			var failure *authority.Failure
+			var failure *domain.AuthorityFailure
 			if !errors.As(err, &failure) || failure.Code != "WORKSPACE_PATH_REFUSED" || failure.Stage != "target" || failure.Reason != "link_not_supported" {
 				t.Fatalf("diagnostic lost: %v", err)
 			}
@@ -92,10 +93,10 @@ func TestReadDiagnosticRechecksAuthorityBeforeDisclosure(t *testing.T) {
 
 func TestReadDiagnosticBindingFailurePreservesOriginalRefusal(t *testing.T) {
 	s, _, _, n, _, request := fixture(t)
-	n.err = &authority.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "target", Reason: "link_not_supported"}
+	n.err = &domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "target", Reason: "link_not_supported"}
 	n.bindErr = errors.New("private binding failure")
 	result, err := s.Read(context.Background(), request)
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if result != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_PATH_REFUSED" || failure.Retry != "never" || failure.Stage != "" || failure.Reason != "" || failure.DiagnosticBinding != "" {
 		t.Fatalf("original refusal changed or unbound detail leaked: %+v", failure)
 	}
@@ -136,7 +137,7 @@ func TestNativeRefusalsRemainOneShot(t *testing.T) {
 			t.Fatal("disclosed/retried")
 		}
 		code := "WORKSPACE_HELPER_FAILED"
-		if _, ok := nativeErr.(*authority.Failure); ok {
+		if _, ok := nativeErr.(*domain.AuthorityFailure); ok {
 			code = "WORKSPACE_ROOT_CHANGED"
 		}
 		expectFailure(t, err, code, "native-workspace")

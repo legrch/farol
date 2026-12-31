@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func binding() Binding {
@@ -22,7 +24,7 @@ func receipt() Receipt {
 }
 func expectState(t *testing.T, err error, code string) {
 	t.Helper()
-	var e *StateError
+	var e *domain.MutationStateError
 	if !errors.As(err, &e) || e.Code != code {
 		t.Fatalf("got %v, want %s", err, code)
 	}

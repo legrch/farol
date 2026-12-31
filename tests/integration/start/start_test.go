@@ -27,6 +27,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -348,11 +349,11 @@ func (s session) Open(_ context.Context, asked capability.OpenRequest) (capabili
 	switch how := d.note("open", detail); how {
 	case "":
 	case "refused":
-		return capability.Opened{}, &connector.OpenError{Code: "connector_open_refused_before_publication", Classified: true}
+		return capability.Opened{}, &domain.OpenError{Code: "connector_open_refused_before_publication", Classified: true}
 	case "lost":
-		return capability.Opened{}, &connector.OpenError{Code: "connector_open_unconfirmed", Unknown: true}
+		return capability.Opened{}, &domain.OpenError{Code: "connector_open_unconfirmed", Unknown: true}
 	default:
-		return capability.Opened{}, &connector.OpenError{Code: how}
+		return capability.Opened{}, &domain.OpenError{Code: how}
 	}
 	d.binding = &identity.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "successor",
 		RuntimeID: asked.RuntimeID, ConnectorGeneration: "1"}

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -57,7 +57,7 @@ func TestMutationDirectoryPureFailedOpenClassification(t *testing.T) {
 			walk := mutationWalk{fs: directoryProbeFS{fakeMutationFS: f, probeErr: tc.probeErr}}
 			defer walk.close()
 			fd, err := walk.add(parent, "child")
-			var failure *authority.Failure
+			var failure *domain.AuthorityFailure
 			if !errors.As(err, &failure) || failure.Code != tc.code || failure.Retry != "never" {
 				t.Fatalf("got %v; want %s/never", err, tc.code)
 			}
@@ -87,7 +87,7 @@ func TestMutationDirectoryPureSymlinkRefusalHasNoEffects(t *testing.T) {
 				return nil
 			}
 			receipt, err := m.Mutate(context.Background(), request)
-			var failure *authority.Failure
+			var failure *domain.AuthorityFailure
 			if !errors.As(err, &failure) || failure.Code != "WORKSPACE_PATH_REFUSED" || failure.Retry != "never" {
 				t.Fatalf("got %v; want WORKSPACE_PATH_REFUSED/never", err)
 			}

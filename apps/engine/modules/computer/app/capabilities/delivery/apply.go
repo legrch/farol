@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -35,7 +36,7 @@ func (d *Capability) Apply(ctx context.Context, edit capability.FolderEdit) (*ca
 func (d *Capability) published(ctx context.Context, generation uint64) (identity.Publication, error) {
 	found, err := d.dependencies.Publication.Acknowledged(ctx, generation)
 	err = folder.Unpublished(err)
-	var refusal *folder.Failure
+	var refusal *domain.FolderFailure
 	if errors.As(err, &refusal) && !refusal.Unknown {
 		err = fmt.Errorf("%w: %w", capability.EditUnsent, err)
 	}
