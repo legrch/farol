@@ -30,9 +30,16 @@ const frameLimit = 4096
 // Quit receipt and just before app.exit. Only these bytes are recognized.
 var quitFrame = []byte(`{"schema":"farol.desktop-quit/1","drained":true}`)
 
-// quitExitGrace bounds how long a drained desktop may stay alive inside its
-// exit teardown. Electron 44 can hang there forever (2026-11-23,
-// uv_thread_join); the drain already recorded that nothing is left to lose.
+// unconfirmedQuitFrame is the desktop's exact announcement that it now calls
+// Electron's exit after a Quit that was not both drained and recorded: what was
+// left is not confirmed.
+var unconfirmedQuitFrame = []byte(`{"schema":"farol.desktop-quit/1","drained":false}`)
+
+// quitExitGrace bounds how long a desktop that sent either frame may stay alive
+// inside its exit teardown. Electron 44 can hang there forever (2026-11-23,
+// uv_thread_join). The kill is allowed because the desktop had already decided
+// to end: after a drained Quit nothing is left to lose; otherwise the kill
+// touches no run marker, and the next start checks what was left.
 var quitExitGrace = 20 * time.Second
 
 type identity struct {
@@ -173,7 +180,8 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, dia
 	killed := false
 	// announced: the desktop sent the exact drained-Quit frame. A desktop that
 	// then ends itself by SIGKILL, to skip a teardown that can hang, finished
-	// the same drained Quit as the watchdog's kill would have.
+	// the same drained Quit as the watchdog's kill would have. The unconfirmed
+	// frame arms the same watchdog but never sets this.
 	announced := false
 	for {
 		select {
@@ -184,13 +192,13 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, dia
 				frames = nil
 				break
 			}
-			if bytes.Equal(line, quitFrame) {
+			if drained := bytes.Equal(line, quitFrame); drained || bytes.Equal(line, unconfirmedQuitFrame) {
 				// No diagnostic write here: a blocked stderr must never delay
 				// the watchdog on this sole event loop.
 				if !exited && quitAt.IsZero() {
 					quitAt = time.Now()
 				}
-				announced = true
+				announced = announced || drained
 				break
 			}
 			frames = nil
@@ -236,8 +244,9 @@ func hold(command *exec.Cmd, desktop identity, queue int, metadata *os.File, dia
 					}
 					// An accepted drained Quit ended by SIGKILL (the watchdog's, or the
 					// desktop's own hard exit) is a clean desktop exit: report code 0
-					// so the packaged teardown contract sees the same receipt.
-					if (killed || announced) && killedByWatchdog(command) {
+					// so the packaged teardown contract sees the same receipt. A kill
+					// after the unconfirmed frame alone is not clean.
+					if announced && killedByWatchdog(command) {
 						status = 0
 					}
 				}
@@ -307,9 +316,9 @@ func exactLines(data []byte, atEOF bool) (int, []byte, error) {
 }
 
 // readExitFrames reads the frames already in flight when the desktop's exit is
-// observed, bounded by limit. Like the live path, the first line that is not the
-// exact drained-Quit frame closes admission: a quit frame after it is never
-// honored. accepted is true only for the quit frame read before any such line.
+// observed, bounded by limit. Like the live path, the first line that is neither
+// exact Quit frame closes admission: a quit frame after it is never honored.
+// accepted is true only for the drained frame read before any such line.
 func readExitFrames(frames <-chan []byte, limit time.Duration) (accepted, refused bool) {
 	grace := time.After(limit)
 	for {
@@ -318,10 +327,12 @@ func readExitFrames(frames <-chan []byte, limit time.Duration) (accepted, refuse
 			if !ok {
 				return accepted, refused
 			}
-			if !bytes.Equal(line, quitFrame) {
+			switch {
+			case bytes.Equal(line, quitFrame):
+				accepted = true
+			case !bytes.Equal(line, unconfirmedQuitFrame):
 				return accepted, true
 			}
-			accepted = true
 		case <-grace:
 			return accepted, refused
 		}

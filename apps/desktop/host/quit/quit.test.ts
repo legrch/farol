@@ -101,8 +101,8 @@ async function fixture(
     },
     trace: () => null,
     drained,
-    announce: () => {
-      log.push("announce");
+    announce: (drained) => {
+      log.push(drained ? "announce" : "announce-unconfirmed");
       return options.announce ?? true;
     },
     drainedExit: mark("drained-exit"),

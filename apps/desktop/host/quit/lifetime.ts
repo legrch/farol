@@ -20,18 +20,25 @@ export function launcherListens(): boolean {
 export const DRAINED_QUIT_FRAME =
   '{"schema":"farol.desktop-quit/1","drained":true}\n';
 
-/** Tells the launcher that this Quit drained, just before `app.exit`. If the
- * process then hangs in Electron's exit teardown, the launcher, which owns
- * the unreaped child, ends it after a short grace. Without its pipe nothing is
- * sent and nothing changes. */
-export function announceDrainedQuit(
+/** The exact announcement of an exit whose Quit is not confirmed (Go
+ * `unconfirmedQuitFrame`). */
+export const UNCONFIRMED_QUIT_FRAME =
+  '{"schema":"farol.desktop-quit/1","drained":false}\n';
+
+/** Tells the launcher that the desktop now ends itself, just before that. If
+ * the process then hangs in Electron's exit teardown, the launcher, which owns
+ * the unreaped child, ends it after a short grace. Only a drained Quit ended
+ * that way counts as a clean exit. Without the launcher's pipe nothing is sent
+ * and nothing changes. */
+export function announceQuit(
+  drained: boolean,
   write: (fd: number, frame: string) => void = (fd, frame) => {
     writeSync(fd, frame);
   },
 ): boolean {
   try {
     if (!launcherListens()) return false;
-    write(LAUNCHER_PIPE, DRAINED_QUIT_FRAME);
+    write(LAUNCHER_PIPE, drained ? DRAINED_QUIT_FRAME : UNCONFIRMED_QUIT_FRAME);
     return true;
   } catch {
     return false;

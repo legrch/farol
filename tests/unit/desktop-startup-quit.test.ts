@@ -571,7 +571,7 @@ function fixture(
       compiledGoResources: null,
       compiledGoShell: null,
     },
-    parts: { announceDrainedQuit: () => false },
+    parts: { announceQuit: () => false },
     embeddedBrowserEnabled: () => false,
     environment: {
       buildIdentity: { buildId: "build", product: "Farol" },

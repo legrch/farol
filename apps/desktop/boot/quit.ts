@@ -31,7 +31,7 @@ export function armQuit(
     selectedVisibleTestPlacement: done.selectedVisibleTestPlacement,
     trace: cells.quit.trace.get,
     drained: cells.quit.drained,
-    announce: () => parts.announceDrainedQuit(),
+    announce: (drained) => parts.announceQuit(drained),
     drainedExit: () => e2eDrainedExitObservation()?.(),
     disposeMenuBar: () => cells.quit.menuBar.get()?.(),
     startup,
