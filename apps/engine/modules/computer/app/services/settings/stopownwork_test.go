@@ -123,6 +123,20 @@ func TestNothingIsPublishedOnceTheRestoresAreStopped(t *testing.T) {
 	}
 }
 
+// A Restore asked for after the stop answers that the approval is still owed
+// and reaches no publisher.
+func TestARestoreAfterTheStopPublishesNothing(t *testing.T) {
+	s, w := open(t, verified(t))
+	unreadBack(t, s, w, 1)
+	if _, err := s.StopOwnWork(t.Context(), StopOwnWorkCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Restore(t.Context(), RestoreCommand{})
+	if err != nil || !got.Owed || got.Served.Kind != settings.ServedNone || w.publications != 0 || w.order() != "" {
+		t.Fatal("published after the stop", got, err, w.publications)
+	}
+}
+
 // A runtime that retires gives the program up. Once that is answered nothing is
 // measured, amended or shown any more, and no later publication starts one.
 func TestTheEndOfTheServiceEndsTheCheck(t *testing.T) {

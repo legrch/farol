@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
@@ -17,33 +18,43 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 			s.mutations().dependencies.Repository = publisher
 			start := processWireStarted(t, s)
 			p := s.mutations().fixture().Records()[start.OperationId].Process
-			entered, release := make(chan struct{}), make(chan struct{})
-			held := func() { close(entered); <-release }
+			entered, proceed := make(chan struct{}), make(chan struct{})
+			release := sync.OnceFunc(func() { close(proceed) })
+			held := func() { close(entered); <-proceed }
 			slot := connectorSlotHandle(t, s)
 			// finished is the outcome of the original owner of the attempt.
-			finished := make(chan error, 1)
+			var finished <-chan error
 			signals := 0
 			if busy == "capture" {
-				publisher.after = held
+				// The first terminal read is held before it returns, so no
+				// publication has been attempted yet.
+				child.afterRead = sync.OnceFunc(held)
 				child.terminal = true
 				done := processCollectionDone(s, start.OperationId)
 				close(child.completed)
-				go func() { <-done; finished <- p.CollectionErr() }()
+				finished = beside(func() error { <-done; return p.CollectionErr() })
 			} else {
 				child.cancelIO, signals = held, 1
-				go func() {
+				finished = beside(func() error {
 					_, err := s.cancelProcess(context.Background(), slot, "cancel-held", start.OperationId, start.Handle)
-					finished <- err
-				}()
+					return err
+				})
 			}
-			<-entered
+			t.Cleanup(func() {
+				release()
+				awaitEnded(t, finished)
+			})
+			awaitHeld(t, entered, finished)
 			out, err := s.cancelProcess(context.Background(), slot, "cancel-busy", start.OperationId, start.Handle)
 			var failure *processct.Failure
 			if out != nil || !errors.As(err, &failure) || failure.Outcome != "refused" || child.cancels != signals {
 				t.Error("unadmitted control became unknown or reached the child", out, err)
 			}
-			close(release)
-			if err := <-finished; err != nil {
+			if operationClaimed(s.root, "cancel-busy") {
+				t.Error("a refused control took a claim")
+			}
+			release()
+			if err := awaitEnded(t, finished); err != nil {
 				t.Fatal("busy refusal disturbed the original owner", err)
 			}
 			s.mutations().fixture().Gate().Lock()

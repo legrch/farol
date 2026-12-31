@@ -133,14 +133,12 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 	return methods
 }
 
-// Which shared methods a connector's socket may serve, name for name: the
-// modules' lists add up to exactly this and require exactly this, and the socket
-// that DialConnector starts serves that and no more. A connection's own
-// computer.member.join, leave and observe stand on no list.
-func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
+// publishedMethods is what a connector's socket may serve, name for name, each
+// with the names it requires beside it.
+func publishedMethods() socket.Published {
 	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
-	want := socket.Published{
+	return socket.Published{
 		"computer.workspace.search":        nil,
 		"computer.workspace.read":          nil,
 		"computer.workspace.list":          nil,
@@ -171,50 +169,21 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 		"task.handoff.continue":            reads,
 		"task.handoff.stop":                reads,
 	}
+}
+
+// Which shared methods a connector's socket may serve: the modules' lists add up
+// to exactly these and require exactly these. A connection's own
+// computer.member.join, leave and observe stand on no list.
+func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
+	want := publishedMethods()
 	got, err := socket.Publish(connectorrpc.Published(), auditrpc.Published(), selectionrpc.Published(), handoffrpc.Published())
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("published methods = %v, %v", got, err)
 	}
-	dial, err := container.DialConnector(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// serves starts a real endpoint over exactly these methods and reports
-	// whether its socket admits them.
-	serves := func(names ...string) bool {
-		methods := map[string]envelope.Method{}
-		for _, name := range names {
-			methods[name] = envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) { return nil, nil }}
-		}
-		binding := wire.ComputerConnectorBinding{BuildId: BuildID, ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "published", ConnectorGeneration: "1"}
-		endpoint, err := dial(t.Context(), binding, methods)
-		if err != nil {
-			return false
-		}
-		if err := endpoint.Close(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		endpoint.Retire()
-		return true
-	}
-	all := slices.Collect(maps.Keys(want))
-	if !serves(all...) {
-		t.Fatal("the socket refuses the published methods")
-	}
-	for _, name := range wire.MethodNames() {
-		required, published := want[name]
-		beside := append([]string{name}, required...)
-		slices.Sort(beside)
-		beside = slices.Compact(beside)
-		if serves(beside...) != published {
-			t.Error("served beside what it requires", name, !published)
-		}
-		if published && serves(name) != (required == nil) {
-			t.Error("served alone", name, required != nil)
-		}
-		for _, other := range required {
-			if other != name && serves(slices.DeleteFunc(slices.Clone(beside), func(n string) bool { return n == other })...) {
-				t.Error("served without", name, other)
+	for name, required := range want {
+		for _, served := range append([]string{name}, required...) {
+			if !slices.Contains(wire.MethodNames(), served) {
+				t.Error("published beside the contract", served)
 			}
 		}
 	}

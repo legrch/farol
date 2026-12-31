@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -589,18 +590,21 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 	}
 	// capturing and captured hold the publication of the cancel-capturing case.
 	capturing, captured := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(captured) })
 	for _, tc := range []struct {
 		name    string
 		started bool
 		// publisher configures a publisher that stands before the start.
 		publisher func(*testing.T, *connectorProcessPublisherDouble)
 		prepare   func(*computerConnector, *connectorProcessJournalDouble, *processWireNative)
-		request   func(*computerConnector) (method, operation string, body any)
-		want      envelope.Outcome
-		claimed   bool
-		reserves  int
-		spawns    int // -1 for none despite a reservation
-		cancels   int
+		// hold leaves an owner held while the request is made.
+		hold     func(*testing.T, *computerConnector, *processWireNative)
+		request  func(*computerConnector) (method, operation string, body any)
+		want     envelope.Outcome
+		claimed  bool
+		reserves int
+		spawns   int // -1 for none despite a reservation
+		cancels  int
 	}{
 		{name: "start-effectless", request: func(s *computerConnector) (string, string, any) {
 			return "computer.process.start", "", processWireStart(t, s)
@@ -675,12 +679,18 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 		}, request: cancel, want: refused("PROCESS_UNAVAILABLE"), reserves: 1},
 		{name: "cancel-capturing", started: true, publisher: func(t *testing.T, p *connectorProcessPublisherDouble) {
 			p.after = func() { close(capturing); <-captured }
-			t.Cleanup(func() { close(captured) })
-		}, prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, n *processWireNative) {
+		}, hold: func(t *testing.T, s *computerConnector, n *processWireNative) {
 			// The collector holds the capture while its publication is held.
 			n.terminal = true
+			done := processCollectionDone(s, "wire-process")
+			p := s.mutations().fixture().Records()["wire-process"].Process
 			close(n.completed)
-			<-capturing
+			finished := beside(func() error { <-done; return p.CollectionErr() })
+			t.Cleanup(func() {
+				release()
+				awaitEnded(t, finished)
+			})
+			awaitHeld(t, capturing, finished)
 		}, request: cancel, want: refused("PROCESS_UNAVAILABLE"), reserves: 1},
 		{name: "cancel-unknown", started: true, prepare: loseCancel, request: cancel, want: unknown, reserves: 1, cancels: 1},
 		{name: "cancel-unacknowledged-publication", started: true, publisher: func(_ *testing.T, p *connectorProcessPublisherDouble) {
@@ -715,6 +725,9 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 			}
 			if tc.prepare != nil {
 				tc.prepare(s, journal, n)
+			}
+			if tc.hold != nil {
+				tc.hold(t, s, n)
 			}
 			method, operation, body := tc.request(s)
 			connectorExactOutcome(t, tc.name, connectorMutationInvoke(t, s, method, operation, body), tc.want)

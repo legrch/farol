@@ -9,12 +9,16 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
 
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -380,6 +384,20 @@ func shownState(t *testing.T, runtime *role.Runtime) wire.SettingsDocumentState 
 		wire.SettingsDocumentNext{After: "0", DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(time.Second).UnixMilli()))}))
 }
 
+// restored waits until no restore of the settings is under way. A restore that
+// was admitted beside a caller is a goroutine of StartRestore from before that
+// caller was answered until what came of it is shown.
+func restored(t *testing.T) {
+	t.Helper()
+	admitting := runtime.FuncForPC(reflect.ValueOf((*settingssvc.Service).StartRestore).Pointer()).Name()
+	stacks := make([]byte, 1<<22)
+	for deadline := time.Now().Add(10 * time.Second); bytes.Contains(stacks[:runtime.Stack(stacks, true)], []byte(admitting)); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("a restore did not end")
+		}
+	}
+}
+
 // Retirement closes the publication before it quiets the document. An owed
 // approval must not be tried in between: a publication that is refused there
 // would lose the writer.
@@ -392,12 +410,17 @@ func TestNativeRetirementPublishesNoOwedApproval(t *testing.T) {
 	probe := role.NewProbe(t, launch.Profile.Root)
 	probe.Cancel = "settings freeze"
 	out, err := runtime.Ask(probe, "core.retirement.prepare", "prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
-	if err != nil || out == nil || out.Status != "unknown" {
+	// The publication is closed by then and the document is not yet quieted:
+	// the step between the two is the one cut off.
+	if err != nil || out == nil || out.Status != "unknown" || out.Code != "NATIVE_RETIREMENT_UNKNOWN" || out.Data != nil {
 		t.Fatal("the retirement was not cut off", out, err)
+	}
+	if !slices.Contains(probe.Trace, "settings freeze") {
+		t.Fatal("the retirement did not reach the settings freeze", probe.Trace)
 	}
 	// Asking for the state is what starts an owed publication.
 	shownState(t, runtime)
-	time.Sleep(200 * time.Millisecond)
+	restored(t)
 	shown := shownState(t, runtime)
 	if shown.Served != "none" || shown.Error != nil {
 		t.Fatal("tried in the gap of a retirement", shown.Served, shown.Error)
