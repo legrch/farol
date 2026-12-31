@@ -22,7 +22,7 @@ func RouteOf(route *execution.Route) Route { return Route{route: route} }
 // RouteFailure is a route's refusal in the workspace vocabulary. An unclassified
 // error stays itself.
 func RouteFailure(err error) error {
-	err = execution.RouteRefusal(err)
+	err = authority.RouteRefusal(err)
 	var failure *authority.Failure
 	if !errors.As(err, &failure) || failure == nil {
 		return err

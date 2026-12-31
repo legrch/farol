@@ -3,7 +3,6 @@ package execution
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -93,28 +92,13 @@ func (s *Service) withCurrent(ctx context.Context, expected *authority.Binding, 
 	return snapshotResult
 }
 
-// A full approval produces an empty participant when no writer is composed.
-func folderless(a authority.Approval, p authority.Participant) bool {
-	if p.Grant.Policy.NoAccess() && p.MutationOwnership == authority.NoOwnership {
-		return a.NoAccess() || a.WithoutFolders()
-	}
-	return a.WithoutFolders() && p.Grant.Policy.WithoutFolders() && p.MutationOwnership == authority.TaskOwnership
-}
-
 func (s *Service) admit(ctx context.Context, kind authority.Capability, catalogue bool) (*Lease, error) {
 	var out *Lease
 	err := s.withCurrent(ctx, nil, func(binding authority.Binding, snapshot port.AccessSnapshot) error {
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
-		emptyCatalogue := catalogue && folderless(a, p)
-		required := kind
-		if kind == capability.FullObservation {
-			if p.Grant.Commands != authority.FullCommands || a.Commands != authority.FullCommands {
-				return authority.Fail("AUTHORITY_COMMAND_DENIED", "task-grant")
-			}
-			required = authority.Shell
-		}
-		if !emptyCatalogue && (!slices.Contains(p.Grant.Capabilities, required) || kind == authority.NetworkUse) {
-			return authority.Fail("AUTHORITY_CAPABILITY_DENIED", "task-grant")
+		emptyCatalogue := catalogue && authority.Folderless(a, p)
+		if _, err := authority.RequiredCapability(kind, capability.FullObservation, p.Grant, a, emptyCatalogue); err != nil {
+			return err
 		}
 		now := s.clock.Now()
 		g := p.Grant
@@ -126,15 +110,7 @@ func (s *Service) admit(ctx context.Context, kind authority.Capability, catalogu
 		// Derive validates current permission through the existing mechanism. Keep
 		// the sealed inherited restrictions/provenance; change time alone.
 		p.Grant.ExpiresAt = outer.ExpiresAt
-		lifetime := authority.OrdinaryExecutionLifetime
-		if kind == authority.Verify {
-			lifetime = authority.VerificationExecutionLifetime
-		} else if kind == authority.Shell && g.Commands == authority.FullCommands {
-			lifetime = authority.FullExecutionLifetime
-		} else if kind == authority.Shell && a.FilePolicy == authority.RootScopedFiles {
-			lifetime = authority.ProcessExecutionLifetime
-		}
-		fixed, err := authority.Lease(p, a, now, lifetime)
+		fixed, err := authority.Lease(p, a, now, authority.ExecutionLifetime(kind, g, a))
 		if err != nil {
 			return err
 		}

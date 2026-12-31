@@ -28,23 +28,6 @@ func TestRouteRefusesMissingParts(t *testing.T) {
 	}
 }
 
-func TestRouteRefusalNamesWhatAnOperationMayHear(t *testing.T) {
-	cause := errors.New("unclassified")
-	if RouteRefusal(cause) != cause || RouteRefusal(nil) != nil {
-		t.Fatal("unclassified failure was reclassified")
-	}
-	for _, tc := range []struct{ code, source, wantSource string }{
-		{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "approval-refresh", "authority-store"},
-		{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "connector-owner", "authority-store"},
-		{"AUTHORITY_EXPIRED", "connector-owner", "connector-owner"},
-		{"AUTHORITY_EXPIRED", "task-grant", "task-grant"},
-	} {
-		if err := RouteRefusal(authority.Fail(tc.code, tc.source)); !reflect.DeepEqual(err, error(authority.Fail(tc.code, tc.wantSource))) {
-			t.Fatal(tc, err)
-		}
-	}
-}
-
 // The pre-admission join refuses before the issuer is reached, and a route
 // over another workspace keeps the original unchanged.
 func TestRouteAdmissionJoinsFirstAndOverCopies(t *testing.T) {

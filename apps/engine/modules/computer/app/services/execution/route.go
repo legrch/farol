@@ -2,7 +2,6 @@ package execution
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -40,23 +39,6 @@ func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, s
 	return &Route{Issuer: issuer, Sealed: seal.Approval.Clone(), Workspace: native, Clock: clock}, nil
 }
 
-// RouteRefusal is a route's refusal in the words of an operation on it. No
-// unclassified error establishes an absent owner or replay.
-func RouteRefusal(err error) error {
-	var failure *authority.Failure
-	if !errors.As(err, &failure) || failure == nil {
-		return err
-	}
-	if failure.Source == "approval-refresh" {
-		return authority.Fail(failure.Code, "authority-store")
-	}
-	// Connector lifetime withdrawal is an unavailable current authority.
-	if failure.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && failure.Source == "connector-owner" {
-		return unavailable()
-	}
-	return authority.Fail(failure.Code, failure.Source)
-}
-
 // Over is a copy of the route as it is now with another workspace.
 func (r *Route) Over(native store.Workspace) *Route {
 	selected := *r
@@ -86,7 +68,7 @@ func (r *Route) SelectCatalogue(ctx context.Context, expected authority.Binding)
 
 func expect(lease *Lease, err error, expected authority.Binding) (*Lease, error) {
 	if err != nil {
-		return nil, RouteRefusal(err)
+		return nil, authority.RouteRefusal(err)
 	}
 	if lease.Binding() != expected {
 		return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
