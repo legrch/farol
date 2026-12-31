@@ -16,8 +16,6 @@ import (
 	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -419,17 +417,14 @@ func TestConnectorProcessWirePreservesPreparationAcrossAllWrappers(t *testing.T)
 	for _, tc := range connectorPreparationCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			s, journal, native, _ := processWireFixtureWithPolicy(t, authority.RootScopedFiles)
-			f := newShellFactoryFixture(t)
-			f.factory.seam.Clock, f.factory.seam.Lifetime = s.Clock, s.Lifetime
-			f.factory.seam.Scratch = func(context.Context) (shellinfra.Scratch, error) {
-				return shellinfra.Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
-			}
 			preparations := 0
-			f.factory.seam.Prepare = func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, processdomain.Invocation) (client.Selected, error) {
+			native.selection = func(ctx context.Context, lease computercapability.Execution, _ connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
+				if err := askShellLease(ctx, lease); err != nil {
+					return nil, nil, err
+				}
 				preparations++
-				return nil, tc.err
+				return nil, nil, tc.err
 			}
-			native.selection = f.factory.seam.Factory().Select
 			out := connectorMutationInvoke(t, s, "computer.process.start", "preparation-operation", processWireStart(t, s))
 			status := "refused"
 			if tc.outcome == "outcome_unknown" {

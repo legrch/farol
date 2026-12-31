@@ -62,18 +62,41 @@ func TestFencedFactoryPinsTheMeasuredHost(t *testing.T) {
 	}
 }
 
-// admitted is a lease over one snapshot.
+// admitted is a lease over one snapshot. With a ceiling it also refuses as the
+// real lease does: an ended context, a revocation, an approval that changed
+// since the admission and a passed deadline.
 type admitted struct {
 	capability.Execution
 	snapshot port.AccessSnapshot
 	deadline time.Time
+	clock    port.Clock
+	ceiling  *authority.Approval
+	revoked  bool
+	// reading, when set, holds true while a snapshot callback runs.
+	reading *bool
 }
 
 func (a admitted) Deadline() time.Time { return a.deadline }
 func (a admitted) Binding() authority.Binding {
 	return authority.Binding{Identity: a.snapshot.Participant.Grant.Identity, ParticipantID: a.snapshot.Participant.ParticipantID}
 }
-func (a admitted) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+func (a admitted) WithSnapshot(ctx context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+	if a.ceiling != nil {
+		switch {
+		case ctx.Err() != nil:
+			return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
+		case a.revoked:
+			return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "connector-owner")
+		case !authority.SameApprovalPolicy(*a.snapshot.Approval, *a.ceiling):
+			return authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
+		case a.clock.Now().After(a.deadline):
+			return authority.Fail("AUTHORITY_EXPIRED", "computer-policy")
+		}
+	}
+	if a.reading != nil {
+		*a.reading = true
+		defer func() { *a.reading = false }()
+	}
 	return inspect(a.snapshot)
 }
 
