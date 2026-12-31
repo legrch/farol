@@ -18,7 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
@@ -251,7 +250,7 @@ func retirementStorageFixtureAs(t *testing.T, mutations, desktopLayout bool, own
 		t.Fatal(err)
 	}
 	if mutations {
-		withDeliveryStore(t, runtime, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
+		withDeliveryStore(t, runtime, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: deliverydomain.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
 	}
 	t.Cleanup(func() {
 		if err := runtime.Close(); err != nil {

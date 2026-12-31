@@ -4,15 +4,17 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // The actual delivery app, desktop mapping, root composition and existing owner
@@ -39,23 +41,23 @@ func (s *deliveryStoreFixture) Load(context.Context) (deliverydomain.Snapshot, e
 	return copyDeliverySnapshot(s.value), nil
 }
 
-func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c deliverydomain.Change) (delivery.SaveResult, error) {
+func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c deliverydomain.Change) (deliverydomain.Saved, error) {
 	s.saves++
 	if s.beforeSave != nil {
 		s.beforeSave(c)
 	}
 	if !reflect.DeepEqual(s.value, c.Expected) || s.saveFault == "before" {
-		return delivery.SaveResult{Publication: deliverydomain.NotWritten}, nil
+		return deliverydomain.Saved{Publication: deliverydomain.NotWritten}, nil
 	}
 	s.value.Revision++
 	s.value.Pending = c.Next
 	s.value.VerificationInvalidated = s.value.VerificationInvalidated || c.InvalidateVerification
 	s.value = copyDeliverySnapshot(s.value)
 	if s.saveFault == "after" {
-		return delivery.SaveResult{Publication: deliverydomain.Unknown}, errors.New("lost publication")
+		return deliverydomain.Saved{Publication: deliverydomain.Unknown}, errors.New("lost publication")
 	}
 	copy := copyDeliverySnapshot(s.value)
-	return delivery.SaveResult{Publication: deliverydomain.Committed, Readback: &copy}, nil
+	return deliverydomain.Saved{Publication: deliverydomain.Committed, Readback: &copy}, nil
 }
 
 // deliveryRoot is the composed delivery owner over its mutation owner. The
@@ -65,45 +67,48 @@ type deliveryRoot struct {
 	mutations *SettingsMutationIngress
 }
 
-func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (delivery.Offer, error) {
-	edits := make([]state.TextEdit, len(in.Edits))
-	for i, edit := range in.Edits {
-		edits[i] = state.TextEdit{OldText: edit.OldText, NewText: edit.NewText}
-	}
-	out, err := s.owner.Apply(ctx, delivery.ApplyCommand{OperationID: operation, WorkspaceID: in.WorkspaceId,
-		Publication: mapping.PublicationFromWire(in.Publication),
-		Operation:   delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
+// apply asks the delivery for one edit at the generation of the request's
+// publication, which the delivery reads itself.
+func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (capability.FolderOffer, error) {
+	generation, err := strconv.ParseUint(in.Publication.Generation, 10, 64)
 	if err != nil {
-		return delivery.Offer{}, err
+		return capability.FolderOffer{}, err
 	}
-	return out.Offer, nil
+	return offerOf(s.owner.Apply(ctx, capability.FolderEdit{OperationID: operation, Generation: generation, WorkspaceID: in.WorkspaceId,
+		RelativePath: in.RelativePath, BeforeSHA256: in.ExpectedSHA256, OldText: in.Edits[0].OldText, NewText: in.Edits[0].NewText}))
 }
 
-func (s deliveryRoot) observe(ctx context.Context, pending delivery.Pending) (delivery.Offer, error) {
-	out, err := s.owner.Observe(ctx, delivery.ObserveCommand{Pending: pending})
+func (s deliveryRoot) observe(ctx context.Context, pending folder.Pending) (capability.FolderOffer, error) {
+	return offerOf(s.owner.Observe(ctx, pending))
+}
+
+func (s deliveryRoot) acknowledge(ctx context.Context, receipt string, pending folder.Pending) error {
+	return s.owner.Acknowledge(ctx, capability.FolderReceipt{ID: receipt, Pending: pending})
+}
+
+// offerOf is the offer of a call, the zero one of a refused one.
+func offerOf(offer *capability.FolderOffer, err error) (capability.FolderOffer, error) {
 	if err != nil {
-		return delivery.Offer{}, err
+		return capability.FolderOffer{}, err
 	}
-	return out.Offer, nil
+	return *offer, nil
 }
 
-func (s deliveryRoot) acknowledge(ctx context.Context, receipt string, pending delivery.Pending) error {
-	_, err := s.owner.Acknowledge(ctx, delivery.AcknowledgeCommand{ReceiptID: receipt, Pending: pending})
-	return err
+// pendingOf is a stored pending edit as the folder commands name it.
+func pendingOf(p deliverydomain.Pending) folder.Pending {
+	return folder.Pending{Backend: p.Backend, OperationID: p.OperationID, ProfileID: p.ProfileID, WorkspaceID: p.WorkspaceID,
+		RelativePath: p.RelativePath, BeforeSHA256: p.BeforeSHA256, SubmittedAt: p.SubmittedAt, ComputerGeneration: p.ComputerGeneration}
 }
 
-func (s deliveryRoot) freeze(ctx context.Context) error {
-	_, err := s.owner.FreezeForRetirement(ctx, delivery.FreezeForRetirementCommand{})
-	return err
-}
+func (s deliveryRoot) freeze(ctx context.Context) error { return s.owner.FreezeForRetirement(ctx) }
 
-func composeDelivery(mutations *SettingsMutationIngress, store delivery.Store) (deliveryRoot, error) {
-	owner, err := newSettingsDelivery(mutations, store)
+func composeDelivery(mutations *SettingsMutationIngress, store repo.DeliveryStore) (deliveryRoot, error) {
+	owner, err := newSettingsDelivery(mutations, store, mutations.computer.root)
 	return deliveryRoot{owner, mutations}, err
 }
 
 // offered is an offer that carries an outcome and the ID to acknowledge it.
-func offered(o delivery.Offer) bool { return o.Outcome != nil && o.ReceiptID != "" }
+func offered(o capability.FolderOffer) bool { return o.Phase != "" && o.Receipt.ID != "" }
 
 func deliveryFixture(t *testing.T) (deliveryRoot, *deliveryStoreFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerSettingsEditRequest) {
 	t.Helper()
@@ -116,7 +121,7 @@ func deliveryFixture(t *testing.T) (deliveryRoot, *deliveryStoreFixture, *chatMu
 	m.computer.clock.(*computerClockFixture).now = time.Now().Truncate(time.Millisecond)
 	a.approval.ExpiresAt = m.computer.clock.Now().Add(time.Hour)
 	m.computer.known().Approval = a.approval.Clone()
-	store := &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 8, Current: delivery.Identity{ProfileID: m.computer.peer.ProfileId, OwnerID: m.computer.ownerID, ComputerID: m.computer.computerID, Generation: 3}}}
+	store := &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 8, Current: deliverydomain.Identity{ProfileID: m.computer.peer.ProfileId, OwnerID: m.computer.ownerID, ComputerID: m.computer.computerID, Generation: 3}}}
 	root, err := composeDelivery(m, store)
 	if err != nil {
 		t.Fatal(err)
@@ -133,8 +138,8 @@ func TestSettingsDeliveryRootApplyThenExactACK(t *testing.T) {
 		}
 	}
 	out, err := s.apply(ctx, deliveryOperation, in)
-	if err != nil || !offered(out) || out.Outcome.Phase != "completed" || out.Retention != delivery.Retention(1) {
-		t.Fatalf("apply %+v result=%+v err=%v native=%d engine=%+v", out, out.Outcome, err, n.calls, s.mutations.fixture().Records()[deliveryOperation])
+	if err != nil || !offered(out) || out.Phase != "completed" || out.Retention != "durable" {
+		t.Fatalf("apply %+v result=%+v err=%v native=%d engine=%+v", out, out.Written, err, n.calls, s.mutations.fixture().Records()[deliveryOperation])
 	}
 	if store.saves != 1 || store.value.Pending == nil || n.calls != 1 || j.admits != 1 || j.saves != 1 {
 		t.Fatal("wrong effect/publication count")
@@ -142,20 +147,20 @@ func TestSettingsDeliveryRootApplyThenExactACK(t *testing.T) {
 	if _, err = s.apply(ctx, deliveryOperation, in); err == nil || n.calls != 1 {
 		t.Fatal("duplicate Apply")
 	}
-	observation, err := s.observe(ctx, out.Pending)
+	observation, err := s.observe(ctx, out.Receipt.Pending)
 	if err != nil || !reflect.DeepEqual(out, observation) || n.calls != 1 {
 		t.Fatal("result changed or executed again")
 	}
-	if err = s.acknowledge(ctx, "other", out.Pending); err == nil {
+	if err = s.acknowledge(ctx, "other", out.Receipt.Pending); err == nil {
 		t.Fatal("forged receipt")
 	}
-	crossed := out.Pending
+	crossed := out.Receipt.Pending
 	crossed.SubmittedAt = "2026-10-04T00:00:00Z"
-	if err = s.acknowledge(ctx, out.ReceiptID, crossed); err == nil {
+	if err = s.acknowledge(ctx, out.Receipt.ID, crossed); err == nil {
 		t.Fatal("crossed pending")
 	}
 	for i := 0; i < 2; i++ {
-		if err := s.acknowledge(ctx, out.ReceiptID, out.Pending); err != nil {
+		if err := s.acknowledge(ctx, out.Receipt.ID, out.Receipt.Pending); err != nil {
 			t.Fatal("ack", err)
 		}
 	}
@@ -167,11 +172,11 @@ func TestSettingsDeliveryRootApplyThenExactACK(t *testing.T) {
 	if _, err = s.apply(ctx, deliveryOperation, in); err == nil || err.Error() != "settings_delivery_attempt_consumed" {
 		t.Fatalf("Apply after ACK: %v", err)
 	}
-	replayed, err := s.observe(ctx, out.Pending)
-	if err != nil || replayed.ReceiptID != out.ReceiptID {
+	replayed, err := s.observe(ctx, out.Receipt.Pending)
+	if err != nil || replayed.Receipt.ID != out.Receipt.ID {
 		t.Fatalf("observation after ACK %+v %v", replayed, err)
 	}
-	if err := s.acknowledge(ctx, out.ReceiptID, out.Pending); err != nil {
+	if err := s.acknowledge(ctx, out.Receipt.ID, out.Receipt.Pending); err != nil {
 		t.Fatalf("ack replay after observation %v", err)
 	}
 	if store.value.Pending != nil || store.saves != 2 || n.calls != 1 || j.admits != 1 {
@@ -200,14 +205,14 @@ func TestSettingsDeliveryRootRestoredOriginalGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := restarted.observe(context.Background(), out.Pending)
-	if err != nil || !offered(got) || got.Outcome.ComputerGeneration != 3 || got.Outcome.Phase != "completed" || got.ReceiptID == out.ReceiptID {
+	got, err := restarted.observe(context.Background(), out.Receipt.Pending)
+	if err != nil || !offered(got) || got.Receipt.Pending.ComputerGeneration != 3 || got.Phase != "completed" || got.Receipt.ID == out.Receipt.ID {
 		t.Fatalf("rejoin %+v %v", got, err)
 	}
-	if err = restarted.acknowledge(context.Background(), out.ReceiptID, out.Pending); err == nil {
+	if err = restarted.acknowledge(context.Background(), out.Receipt.ID, out.Receipt.Pending); err == nil {
 		t.Fatal("previous lifetime receipt accepted")
 	}
-	if err = restarted.acknowledge(context.Background(), got.ReceiptID, got.Pending); err != nil {
+	if err = restarted.acknowledge(context.Background(), got.Receipt.ID, got.Receipt.Pending); err != nil {
 		t.Fatal(err)
 	}
 	if n.calls != 1 || j.admits != 1 || j.saves != 1 || store.value.Pending != nil {
@@ -227,20 +232,20 @@ func TestSettingsDeliveryRootPublicationAndEffectUnknownStayFenced(t *testing.T)
 			}
 			out, err := s.apply(context.Background(), deliveryOperation, in)
 			if stage == "pending" {
-				if err == nil || out.ReceiptID != "" || n.calls != 0 {
+				if err == nil || out.Receipt.ID != "" || n.calls != 0 {
 					t.Fatal("lost pending dispatched")
 				}
 			} else {
 				if err != nil || !offered(out) {
 					t.Fatalf("apply %+v err=%v native=%d engine=%+v", out, err, n.calls, s.mutations.fixture().Records()[deliveryOperation])
 				}
-				if stage == "result" && (!store.value.VerificationInvalidated || out.Retention != delivery.Retention(2)) {
+				if stage == "result" && (!store.value.VerificationInvalidated || out.Retention != "memory_only") {
 					t.Fatal("unknown offered without invalidation")
 				}
 				if stage == "ack" {
 					store.saveFault = "after"
 				}
-				err = s.acknowledge(context.Background(), out.ReceiptID, out.Pending)
+				err = s.acknowledge(context.Background(), out.Receipt.ID, out.Receipt.Pending)
 				if stage == "ack" && err == nil {
 					t.Fatal("lost ACK upgraded")
 				}
@@ -265,8 +270,8 @@ func TestSettingsDeliveryRootRestoredMissingRecordNeverExecutes(t *testing.T) {
 	s, store, _, n, in := deliveryFixture(t)
 	pending := deliveryPendingFixture(store, in)
 	store.value.Pending = &pending
-	out, err := s.observe(context.Background(), pending)
-	if err != nil || out.Outcome.Phase != "outcome_unknown" || !store.value.VerificationInvalidated || n.calls != 0 {
+	out, err := s.observe(context.Background(), pendingOf(pending))
+	if err != nil || out.Phase != "outcome_unknown" || !store.value.VerificationInvalidated || n.calls != 0 {
 		t.Fatalf("missing record %+v %v", out, err)
 	}
 	if err = s.freeze(context.Background()); err == nil {
@@ -274,8 +279,8 @@ func TestSettingsDeliveryRootRestoredMissingRecordNeverExecutes(t *testing.T) {
 	}
 }
 
-func deliveryPendingFixture(store *deliveryStoreFixture, in wire.ComputerSettingsEditRequest) delivery.Pending {
-	return delivery.Pending{Backend: "go-owner-v2", OperationID: deliveryOperation, ProfileID: store.value.Current.ProfileID, WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath, ComputerGeneration: 3, BeforeSHA256: in.ExpectedSHA256, SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
+func deliveryPendingFixture(store *deliveryStoreFixture, in wire.ComputerSettingsEditRequest) deliverydomain.Pending {
+	return deliverydomain.Pending{Backend: "go-owner-v2", OperationID: deliveryOperation, ProfileID: store.value.Current.ProfileID, WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath, ComputerGeneration: 3, BeforeSHA256: in.ExpectedSHA256, SubmittedAt: "2026-10-04T00:00:00.123456789Z"}
 }
 
 func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
@@ -283,14 +288,16 @@ func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
 	rootless := withLedger(&SettingsMutationIngress{}, nil)
 	*rootless.held = mutationsvc.Root{}
 	for name, attempt := range map[string]struct {
-		mutations *SettingsMutationIngress
-		store     delivery.Store
+		mutations   *SettingsMutationIngress
+		store       repo.DeliveryStore
+		publication capability.FolderPublication
 	}{
-		"mutations": {nil, store},
-		"computer":  {rootless, store},
-		"store":     {s.mutations, nil},
+		"mutations":   {nil, store, s.mutations.computer.root},
+		"computer":    {rootless, store, s.mutations.computer.root},
+		"store":       {s.mutations, nil, s.mutations.computer.root},
+		"publication": {s.mutations, store, nil},
 	} {
-		if owner, err := newSettingsDelivery(attempt.mutations, attempt.store); owner != nil || err == nil || err.Error() != "settings_delivery_invalid" {
+		if owner, err := newSettingsDelivery(attempt.mutations, attempt.store, attempt.publication); owner != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 			t.Fatalf("%s: %v %v", name, owner, err)
 		}
 	}

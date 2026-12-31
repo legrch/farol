@@ -17,6 +17,7 @@ import (
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -252,7 +253,13 @@ func TestWhatTheOwnerCannotSayStaysUnknown(t *testing.T) {
 	ctx := context.Background()
 	p := publisher(t)
 	p.publish(t, 7, time.Hour)
-	dispatched := delivery.Folders{Delivery: &delivery.Capability{}, Publication: p.Capability}
+	// No edit of this test reaches the other ports.
+	dispatched, err := delivery.New(delivery.DeliveryDependencies{Gate: &sync.Mutex{}, Store: struct{ repo.DeliveryStore }{},
+		Outcomes: struct{ capability.SettingsEdits }{}, Publication: p.Capability, Clock: struct{ port.Clock }{},
+		NewID: func() (string, error) { return "", nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
 	edit := capability.FolderEdit{OperationID: edited, Generation: 6, WorkspaceID: folderA}
 	if _, err := dispatched.Apply(ctx, edit); !errors.Is(err, capability.EditUnsent) {
 		t.Fatal("refused before anything was saved", err)

@@ -23,7 +23,6 @@ import (
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
@@ -451,7 +450,7 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 			t.Fatal("fresh history observation missing or promoted to cleanup", status, err)
 		}
 		generation := n + 2
-		withDeliveryStore(t, r, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: uint64(generation)}}})
+		withDeliveryStore(t, r, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: deliverydomain.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: uint64(generation)}}})
 		publication := nativeSettingsPublication(t, r, workspace, generation)
 		name := fmt.Sprintf("new-canary-%d.txt", n)
 		if err := os.WriteFile(filepath.Join(workspace, name), []byte("before"), 0600); err != nil {
@@ -461,14 +460,14 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 		request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: name, ExpectedSHA256: hex.EncodeToString(hash[:]), Edits: []wire.ComputerTextEdit{{OldText: "before", NewText: "after"}}}
 		owner := deliveryRoot{owner: r.computer().settingsDelivery}
 		out, err := owner.apply(context.Background(), fmt.Sprintf("00000000-0000-4000-8000-%012d", n+1000), request)
-		if err != nil || !offered(out) || out.Outcome.Phase != "completed" || out.Outcome.Publication != "durable" {
+		if err != nil || !offered(out) || out.Phase != "completed" || out.Retention != "durable" {
 			t.Fatalf("fresh real mutation receipt unavailable: %+v %v", out, err)
 		}
 		data, err := os.ReadFile(filepath.Join(workspace, name))
 		if err != nil || string(data) != "after" {
 			t.Fatal("new file edit did not execute exactly once", err)
 		}
-		if err := owner.acknowledge(context.Background(), out.ReceiptID, out.Pending); err != nil {
+		if err := owner.acknowledge(context.Background(), out.Receipt.ID, out.Receipt.Pending); err != nil {
 			t.Fatal("current delivery ACK unconfirmed", err)
 		}
 		closed := nativeSettingsCall(t, r, "core.fresh.close", "close-current", wire.CoreFreshClose{})
@@ -575,7 +574,7 @@ func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 	}
 	claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
 	dropped := false
-	withDeliveryStore(t, r, claimDroppingStore{&deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}, func() {
+	withDeliveryStore(t, r, claimDroppingStore{&deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: deliverydomain.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}, func() {
 		if !dropped {
 			dropped = true
 			if err := os.Rename(claim, claim+".retained"); err != nil {

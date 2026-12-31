@@ -16,10 +16,12 @@ import (
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
@@ -118,15 +120,16 @@ func (o *writeOwner) Retire() error {
 }
 
 // Delivery composes pending edit delivery over this sole mutation owner, which
-// the runtime exposes instead of the raw edit methods. A nil owner and one
-// without its root hold no clock, and are refused.
-func (o *writeOwner) Delivery(store computerdelivery.Store) (*computerdelivery.Capability, error) {
+// the runtime exposes instead of the raw edit methods. An edit is dispatched
+// under publication. A nil owner and one without its root hold no clock, and
+// are refused.
+func (o *writeOwner) Delivery(store computerrepo.DeliveryStore, publication computercapability.FolderPublication) (*computerdelivery.Capability, error) {
 	o = o.own()
 	id, clock := o.Held()
 	return computerdelivery.New(computerdelivery.DeliveryDependencies{
-		Identity: computerdelivery.IdentityOf(id),
-		Gate:     new(sync.Mutex), ServiceGate: new(sync.Mutex),
-		Store: store, Outcomes: o.Edits(), Clock: clock, NewID: envelope.NewID})
+		Identity: deliverydomain.IdentityOf(id),
+		Gate:     new(sync.Mutex),
+		Store:    store, Outcomes: o.Edits(), Publication: publication, Clock: clock, NewID: envelope.NewID})
 }
 
 // handoffGroup is the methods of the handoff for one connector slot, where the launch

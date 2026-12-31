@@ -51,7 +51,7 @@ type writeOwner interface {
 	EditWriter(mutationsvc.RootID) mutationsvc.Writer
 	CommandWriter() commandcap.Writer
 	Joined(mutationsvc.RootID) bool
-	Delivery(delivery.Store) (*delivery.Capability, error)
+	Delivery(repo.DeliveryStore, computercapability.FolderPublication) (*delivery.Capability, error)
 	Retire() error
 }
 
@@ -76,13 +76,13 @@ func (s *SettingsMutationIngress) owned() writeOwner {
 }
 
 // edit makes one edit through the owner itself, in the values of a delivery.
-func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*delivery.Outcome, error) {
+func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*state.Outcome, error) {
 	edits := make([]state.TextEdit, len(in.Edits))
 	for i, v := range in.Edits {
 		edits[i] = state.TextEdit{OldText: v.OldText, NewText: v.NewText}
 	}
 	return s.owned().Edits().Execute(ctx, computercapability.EditSelection{OperationID: operation}, computercapability.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
-		Operation: delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
+		Operation: state.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 }
 
 // settingsReading names one original edit as its delivery reads it.
@@ -91,14 +91,14 @@ type settingsReading struct {
 	computercapability.EditObservation
 }
 
-func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReading) (*delivery.Outcome, error) {
+func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReading) (*state.Outcome, error) {
 	return s.owned().Edits().Observe(ctx, in.EditSelection, in.EditObservation)
 }
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
-func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Capability, error) {
-	return mutations.owned().Delivery(store)
+func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.DeliveryStore, publication computercapability.FolderPublication) (*delivery.Capability, error) {
+	return mutations.owned().Delivery(store, publication)
 }
 
 // Real root/app/contract and framed Server with injected journal and native
@@ -305,7 +305,7 @@ func TestSettingsMutationWithdrawalWhileNativeGuardWaits(t *testing.T) {
 	defer release()
 	s.dependencies.Native = held
 	type answer struct {
-		offer delivery.Offer
+		offer computercapability.FolderOffer
 		err   error
 	}
 	edit := make(chan answer, 1)
@@ -324,7 +324,7 @@ func TestSettingsMutationWithdrawalWhileNativeGuardWaits(t *testing.T) {
 	release()
 	select {
 	case late := <-edit:
-		if late.err == nil && (late.offer.Outcome == nil || late.offer.Outcome.Phase == "completed") {
+		if late.err == nil && (late.offer.Phase == "" || late.offer.Phase == "completed") {
 			t.Fatalf("late mutation disclosed success %+v", late.offer)
 		}
 	case <-time.After(5 * time.Second):

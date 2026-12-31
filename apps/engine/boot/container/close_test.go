@@ -41,7 +41,6 @@ import (
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -335,7 +334,7 @@ func TestNativeRuntimeCloseReleasesEveryOwnerInOrder(t *testing.T) {
 }
 
 func currentDeliveryStore(launch NativeLaunch) *deliveryStoreFixture {
-	return &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
+	return &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: deliverydomain.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
 }
 
 func chatJournalBytes(t *testing.T, launch NativeLaunch) []byte {

@@ -49,6 +49,7 @@ import (
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
 )
@@ -242,12 +243,17 @@ func (r *container) openSettings(ctx context.Context, area *settingsArea) error 
 // before anything is saved.
 func (r *container) startFolders(area *settingsArea, directory string) error {
 	settingssvc.BindShell(area.writer, r.computer().connector.shellRefusal)
-	edits, err := computerdelivery.NewFolders(r.computer().mutations, settingssvc.Deliveries{Settings: area.writer,
-		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, r.computer().ingress.root)
-	if err != nil {
+	// Without a mutation owner the delivery stays nil, which takes no edit.
+	var edits *computerdelivery.Capability
+	composeEdits := desktoplifetime.Owned(r.computer().mutations, func(mutations *writeOwner) (err error) {
+		edits, err = mutations.Delivery(settingssvc.Deliveries{Settings: area.writer,
+			Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, r.computer().ingress.root)
+		return err
+	})
+	if err := composeEdits(); err != nil {
 		return err
 	}
-	r.computer().settingsDelivery = edits.Delivery
+	r.computer().settingsDelivery = edits
 	owners := newAuthority(r, directory, area.launch.Home, area.writer)
 	records, browser := settingssvc.Folders{Settings: area.writer}, r.computer().ingress.browsing
 	owners.folders = foldercap.New(foldercap.Dependencies{

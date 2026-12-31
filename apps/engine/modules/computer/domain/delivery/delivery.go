@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -118,4 +119,9 @@ const (
 type Saved struct {
 	Publication Publication
 	Readback    *Snapshot // Required only for Committed: exact durable readback.
+}
+
+// IdentityOf names the delivery owner before the store supplies a generation.
+func IdentityOf(root authority.PublicationIdentity) Identity {
+	return Identity{OwnerID: root.OwnerID, ProfileID: root.ProfileID, ComputerID: root.ComputerID}
 }

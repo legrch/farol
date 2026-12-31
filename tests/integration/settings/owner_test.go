@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -127,7 +126,7 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 		t.Fatal("observe", err)
 	}
 	// The store has nothing behind it: a load or a save would panic.
-	if out, err := absent.Delivery(&exchangeStore{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
+	if out, err := absent.Delivery(&exchangeStore{}, &exchangePublication{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("delivery", out, err)
 	}
 }
@@ -190,7 +189,7 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner.Root = mutationsvc.Root{Writes: owner.Writes}
-	if out, err := owner.Delivery(&exchangeStore{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
+	if out, err := owner.Delivery(&exchangeStore{}, &exchangePublication{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("rootless delivery", out, err)
 	}
 	// The refused composition reached no engine, and its store has nothing behind
@@ -200,7 +199,11 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 	}
 }
 
-type exchangeStore struct{ delivery.Store }
+type exchangeStore struct{ repo.DeliveryStore }
+
+type exchangePublication struct {
+	computercapability.FolderPublication
+}
 
 // The edits read the write owners at each call: an owner that lost its digester
 // after they were composed refuses before it renews, admits or claims anything.
@@ -252,7 +255,7 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := complete.Delivery(&exchangeStore{}); out == nil || err != nil {
+	if out, err := complete.Delivery(&exchangeStore{}, &exchangePublication{}); out == nil || err != nil {
 		t.Fatal("delivery", out, err)
 	}
 }

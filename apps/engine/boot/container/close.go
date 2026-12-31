@@ -13,7 +13,6 @@ import (
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
@@ -84,7 +83,7 @@ func (r *container) freezeForRetirement(ctx context.Context) (repo.CleanRetireme
 	// Close the reader before any retirement IO. This releases its gate before
 	// Capture takes the handoff gate; no reverse lock ordering.
 	chats.historyAuthority.Close()
-	if _, err := computers.settingsDelivery.FreezeForRetirement(ctx, delivery.FreezeForRetirementCommand{}); err != nil {
+	if err := computers.settingsDelivery.FreezeForRetirement(ctx); err != nil {
 		return nil, err
 	}
 	commands := computers.connector.Commands()

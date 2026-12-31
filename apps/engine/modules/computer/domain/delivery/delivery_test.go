@@ -3,6 +3,8 @@ package delivery
 import (
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 const (
@@ -125,5 +127,12 @@ func TestSnapshotAfterAReplacement(t *testing.T) {
 	read.VerificationInvalidated = true
 	if !read.After(nil, false, nil).VerificationInvalidated {
 		t.Fatal("an invalidation is withdrawn")
+	}
+}
+
+func TestIdentityOfLeavesGenerationToTheStore(t *testing.T) {
+	id := IdentityOf(authority.PublicationIdentity{ProfileID: "p", OwnerID: "o", ComputerID: "c"})
+	if id != (Identity{OwnerID: "o", ProfileID: "p", ComputerID: "c"}) {
+		t.Fatal(id)
 	}
 }

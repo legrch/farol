@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -148,7 +147,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	must(t, err)
 
 	published := root
-	edits, err := deliverysvc.NewFolders(mutations, slots, published)
+	edits, err := mutations.Delivery(slots, published)
 	must(t, err)
 
 	browser := browsecap.New(browsecap.Dependencies{Publication: published, Native: func() computerstore.Folders { return native },

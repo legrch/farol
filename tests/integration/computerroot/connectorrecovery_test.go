@@ -13,11 +13,11 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -633,7 +633,7 @@ func settingsEditWaitsInRefresh() bool {
 }
 
 type settingsEditOutcome struct {
-	out *delivery.Outcome
+	out *state.Outcome
 	err error
 }
 

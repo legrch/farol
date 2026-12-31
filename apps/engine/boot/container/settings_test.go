@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -341,23 +343,23 @@ func (s *deliveryStoreFixture) Load(context.Context) (deliverydomain.Snapshot, e
 	return copyDeliverySnapshot(s.value), nil
 }
 
-func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c deliverydomain.Change) (delivery.SaveResult, error) {
+func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c deliverydomain.Change) (deliverydomain.Saved, error) {
 	s.saves++
 	if s.beforeSave != nil {
 		s.beforeSave(c)
 	}
 	if !reflect.DeepEqual(s.value, c.Expected) || s.saveFault == "before" {
-		return delivery.SaveResult{Publication: deliverydomain.NotWritten}, nil
+		return deliverydomain.Saved{Publication: deliverydomain.NotWritten}, nil
 	}
 	s.value.Revision++
 	s.value.Pending = c.Next
 	s.value.VerificationInvalidated = s.value.VerificationInvalidated || c.InvalidateVerification
 	s.value = copyDeliverySnapshot(s.value)
 	if s.saveFault == "after" {
-		return delivery.SaveResult{Publication: deliverydomain.Unknown}, errors.New("lost publication")
+		return deliverydomain.Saved{Publication: deliverydomain.Unknown}, errors.New("lost publication")
 	}
 	copy := copyDeliverySnapshot(s.value)
-	return delivery.SaveResult{Publication: deliverydomain.Committed, Readback: &copy}, nil
+	return deliverydomain.Saved{Publication: deliverydomain.Committed, Readback: &copy}, nil
 }
 
 // deliveryRoot is the composed delivery owner over its mutation owner. The
@@ -367,35 +369,41 @@ type deliveryRoot struct {
 	mutations *SettingsMutationIngress
 }
 
-func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (delivery.Offer, error) {
-	edits := make([]state.TextEdit, len(in.Edits))
-	for i, edit := range in.Edits {
-		edits[i] = state.TextEdit{OldText: edit.OldText, NewText: edit.NewText}
-	}
-	out, err := s.owner.Apply(ctx, delivery.ApplyCommand{OperationID: operation, WorkspaceID: in.WorkspaceId,
-		Publication: mapping.PublicationFromWire(in.Publication),
-		Operation:   delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
+// apply asks the delivery for one edit at the generation of the request's
+// publication, which the delivery reads itself.
+func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (computercapability.FolderOffer, error) {
+	generation, err := strconv.ParseUint(in.Publication.Generation, 10, 64)
 	if err != nil {
-		return delivery.Offer{}, err
+		return computercapability.FolderOffer{}, err
 	}
-	return out.Offer, nil
+	return offerOf(s.owner.Apply(ctx, computercapability.FolderEdit{OperationID: operation, Generation: generation, WorkspaceID: in.WorkspaceId,
+		RelativePath: in.RelativePath, BeforeSHA256: in.ExpectedSHA256, OldText: in.Edits[0].OldText, NewText: in.Edits[0].NewText}))
 }
 
-func (s deliveryRoot) observe(ctx context.Context, pending delivery.Pending) (delivery.Offer, error) {
-	out, err := s.owner.Observe(ctx, delivery.ObserveCommand{Pending: pending})
-	if err != nil {
-		return delivery.Offer{}, err
-	}
-	return out.Offer, nil
+func (s deliveryRoot) observe(ctx context.Context, pending folder.Pending) (computercapability.FolderOffer, error) {
+	return offerOf(s.owner.Observe(ctx, pending))
 }
 
-func (s deliveryRoot) acknowledge(ctx context.Context, receipt string, pending delivery.Pending) error {
-	_, err := s.owner.Acknowledge(ctx, delivery.AcknowledgeCommand{ReceiptID: receipt, Pending: pending})
-	return err
+func (s deliveryRoot) acknowledge(ctx context.Context, receipt string, pending folder.Pending) error {
+	return s.owner.Acknowledge(ctx, computercapability.FolderReceipt{ID: receipt, Pending: pending})
+}
+
+// offerOf is the offer of a call, the zero one of a refused one.
+func offerOf(offer *computercapability.FolderOffer, err error) (computercapability.FolderOffer, error) {
+	if err != nil {
+		return computercapability.FolderOffer{}, err
+	}
+	return *offer, nil
+}
+
+// pendingOf is a stored pending edit as the folder commands name it.
+func pendingOf(p deliverydomain.Pending) folder.Pending {
+	return folder.Pending{Backend: p.Backend, OperationID: p.OperationID, ProfileID: p.ProfileID, WorkspaceID: p.WorkspaceID,
+		RelativePath: p.RelativePath, BeforeSHA256: p.BeforeSHA256, SubmittedAt: p.SubmittedAt, ComputerGeneration: p.ComputerGeneration}
 }
 
 // offered is an offer that carries an outcome and the ID to acknowledge it.
-func offered(o delivery.Offer) bool { return o.Outcome != nil && o.ReceiptID != "" }
+func offered(o computercapability.FolderOffer) bool { return o.Phase != "" && o.Receipt.ID != "" }
 
 // deliveryLoadFault answers every Load with one failure.
 type deliveryLoadFault struct {
@@ -410,9 +418,9 @@ func (s deliveryLoadFault) Load(context.Context) (deliverydomain.Snapshot, error
 
 // withDeliveryStore recomposes a runtime's still unused delivery owner over a
 // controlled store: the fixtures have no desktop Settings responder.
-func withDeliveryStore(t *testing.T, runtime *container, store delivery.Store) {
+func withDeliveryStore(t *testing.T, runtime *container, store repo.DeliveryStore) {
 	t.Helper()
-	owner, err := newSettingsDelivery(viewMutations(runtime.computer().mutations), store)
+	owner, err := newSettingsDelivery(viewMutations(runtime.computer().mutations), store, runtime.computer().ingress.root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,19 +458,19 @@ func (s *SettingsMutationIngress) owned() *writeOwner {
 }
 
 // edit makes one edit through the owner itself, in the values of a delivery.
-func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*delivery.Outcome, error) {
+func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*state.Outcome, error) {
 	edits := make([]state.TextEdit, len(in.Edits))
 	for i, v := range in.Edits {
 		edits[i] = state.TextEdit{OldText: v.OldText, NewText: v.NewText}
 	}
 	return s.owned().Edits().Execute(ctx, computercapability.EditSelection{OperationID: operation}, computercapability.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
-		Operation: delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
+		Operation: state.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 }
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
-func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Capability, error) {
-	return mutations.owned().Delivery(store)
+func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.DeliveryStore, publication computercapability.FolderPublication) (*delivery.Capability, error) {
+	return mutations.owned().Delivery(store, publication)
 }
 
 // Ledger and claim-set reads and writes for the operation pins below. Each
@@ -595,14 +603,14 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	}
 	hash := sha256.Sum256([]byte(original))
 	request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", ExpectedSHA256: hex.EncodeToString(hash[:]), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
-	store := &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
+	store := &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: deliverydomain.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
 	withDeliveryStore(t, runtime, store)
 	out, err := deliveryRoot{owner: runtime.computer().settingsDelivery}.apply(context.Background(), deliveryOperation, request)
 	if err != nil || !offered(out) {
 		t.Fatalf("edit: %+v %v", out, err)
 	}
-	completed := out.Outcome
-	if completed.Phase != "completed" || completed.Publication != "durable" || completed.Receipt == nil {
+	completed := out
+	if completed.Phase != "completed" || completed.Retention != "durable" || completed.Written == nil {
 		t.Fatalf("edit result: %+v", completed)
 	}
 	after, err := os.ReadFile(target)
@@ -610,7 +618,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 		t.Fatal("native edit did not publish exact text", err)
 	}
 	mutatedHash := sha256.Sum256(after)
-	if completed.Receipt.AfterSHA256 != hex.EncodeToString(mutatedHash[:]) || completed.Receipt.BeforeSHA256 == nil || *completed.Receipt.BeforeSHA256 != request.ExpectedSHA256 {
+	if completed.Written.AfterSHA256 != hex.EncodeToString(mutatedHash[:]) || completed.Written.BeforeSHA256 == nil || *completed.Written.BeforeSHA256 != request.ExpectedSHA256 {
 		t.Fatal("receipt not actual bytes")
 	}
 	afterChat, err := os.ReadFile(filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"))
@@ -637,16 +645,16 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	// Restore the actual saved pending fixture into the distinct delivery owner.
 	withDeliveryStore(t, next, store)
 	restored := deliveryRoot{owner: next.computer().settingsDelivery}
-	redelivered, err := restored.observe(context.Background(), out.Pending)
-	if err != nil || !offered(redelivered) || redelivered.Outcome.Phase != "completed" || redelivered.Outcome.ComputerGeneration != 1 {
+	redelivered, err := restored.observe(context.Background(), out.Receipt.Pending)
+	if err != nil || !offered(redelivered) || redelivered.Phase != "completed" || redelivered.Receipt.Pending.ComputerGeneration != 1 {
 		t.Fatalf("retained result: %+v %v", redelivered, err)
 	}
-	crossed := out.Pending
+	crossed := out.Receipt.Pending
 	crossed.RelativePath = "other.md"
 	if _, err := restored.observe(context.Background(), crossed); err == nil {
 		t.Fatal("crossed path rejoined")
 	}
-	if err := restored.acknowledge(context.Background(), redelivered.ReceiptID, redelivered.Pending); err != nil {
+	if err := restored.acknowledge(context.Background(), redelivered.Receipt.ID, redelivered.Receipt.Pending); err != nil {
 		t.Fatal("ACK failed", err)
 	}
 	request.Publication = nativeSettingsPublication(t, next, workspace, 2)
@@ -657,7 +665,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	conflict := request
 	conflict.ExpectedSHA256 = strings.Repeat("0", 64)
 	failed, err := restored.apply(context.Background(), "00000000-0000-4000-8000-000000000005", conflict)
-	if err != nil || failed.Outcome == nil || failed.Outcome.Phase != "failed" || failed.Outcome.Publication != "durable" {
+	if err != nil || failed.Phase != "failed" || failed.Retention != "durable" {
 		t.Fatalf("hash conflict not retained: %+v %v", failed, err)
 	}
 	unchanged, err := os.ReadFile(target)
