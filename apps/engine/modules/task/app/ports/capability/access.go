@@ -18,7 +18,9 @@ type HandoffAccess interface {
 	// checks its folder. Its Control is what both of them give.
 	Enter(ctx context.Context, by HandoffParty) (*HandoffGrant, error)
 	// Covers asks the party whether it may read the folder of the grant, and says
-	// whether it may also execute in it.
+	// whether it may also execute in it. A grant with control is asked as the
+	// agents' sandbox, which writes, whatever its own is: it may reach a turn that
+	// writes. A grant without control keeps its own.
 	Covers(ctx context.Context, by HandoffParty, grant *HandoffGrant) (control bool, err error)
 	// Offers asks the party whether it may work in the folder of a listed
 	// project, as Covers does for a grant.

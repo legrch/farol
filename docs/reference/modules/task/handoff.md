@@ -175,7 +175,9 @@ server; a stop never does, and without one nothing is stored and it answers
 `CODEX_DAEMON_UNAVAILABLE`. Full command access, a participant who may write to
 the folder, the repository proof, the lease and the caller are asked on every
 path and again before the write to Codex. Changes to a task still require the
-exact original binding.
+exact original binding. A grant with control is asked for that write access also
+where its own sandbox is read-only, so a saved read-only route gives no control of
+a turn that may write to a participant who may not.
 
 A task that an earlier Farol started over a saved route may be continued like any
 other. A turn over an agent's grant runs under the agents' sandbox,

@@ -1,10 +1,12 @@
 package handoff
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"testing"
 
+	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -153,5 +155,62 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 				t.Fatal(action, lasting, "never kept back at each point", seen)
 			}
 		}
+	}
+}
+
+// A turn that writes is not steered, continued or stopped over a saved read-only
+// route of its binding by a participant who may only read its folder.
+func TestAReadOnlyRouteGivesNoControlWithoutWriteAccess(t *testing.T) {
+	e, ctx := start(t), context.Background()
+	id := e.created("op")
+	e.Grant.Sandbox = "read-only"
+	writes := false
+	// Full commands, with write access on other folders only until it is given.
+	e.Project = func(_ context.Context, q projectdomain.AgentProject) (bool, error) {
+		return projectdomain.AgentAccess{Commands: "full", Allowed: true, Read: true,
+			Write: writes || q.Root != "/fixture/project"}.Covers(q.Sandbox), nil
+	}
+	service := e.call(handofffixture.Allowed)
+	message := func(dispatch, operation string) error {
+		_, err := service.Message(ctx, MessageCommand{OperationID: operation, TaskID: id, DispatchID: dispatch, Message: "and this", DeadlineMillis: deadline()})
+		return err
+	}
+	next := func(operation string) error {
+		_, err := service.Continue(ctx, ContinueCommand{OperationID: operation, TaskID: id, DispatchID: "op", Message: "go on", DeadlineMillis: deadline()})
+		return err
+	}
+	stop := func(dispatch, operation string) error {
+		_, err := service.Stop(ctx, StopCommand{OperationID: operation, TaskID: id, DispatchID: dispatch, DeadlineMillis: deadline()})
+		return err
+	}
+	refused := func(name string, call func() error) {
+		t.Helper()
+		stored, sent := e.Bytes(), e.Codex.Sent()
+		if err := call(); !errors.Is(err, task.ErrUnsupported) || e.Codex.Sent() != sent || !bytes.Equal(stored, e.Bytes()) {
+			t.Fatal(name, err, e.Codex.Sent())
+		}
+		if offered := e.status(id).Capabilities; offered != (task.Capabilities{}) {
+			t.Fatal(name, "offered", offered)
+		}
+	}
+	refused("message", func() error { return message("op", "steer") })
+	refused("stop", func() error { return stop("op", "halt") })
+	e.Codex.End("op", task.Completed, "")
+	refused("continue", func() error { return next("next") })
+	writes = true
+	if offered := e.status(id).Capabilities; !offered.Continue {
+		t.Fatal("offered", offered)
+	}
+	if err := next("next"); err != nil {
+		t.Fatal(err)
+	}
+	if offered := e.status(id).Capabilities; !offered.Message || !offered.Cancel {
+		t.Fatal("offered", offered)
+	}
+	if err := message("next", "steer"); err != nil {
+		t.Fatal(err)
+	}
+	if err := stop("next", "halt"); err != nil {
+		t.Fatal(err)
 	}
 }

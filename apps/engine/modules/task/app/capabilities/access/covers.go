@@ -10,7 +10,12 @@ import (
 
 // Covers asks the party about the folder of the grant.
 func (c *Capability) Covers(ctx context.Context, by capability.HandoffParty, g *capability.HandoffGrant) (bool, error) {
-	return c.asks(ctx, by, publication.AgentProject{OwnerID: g.Origin.OwnerID, Generation: g.ComputerGeneration, Sandbox: g.Sandbox, Stored: g.Stored},
+	// Control may reach a turn that writes, whatever the sandbox of this grant.
+	sandbox := g.Sandbox
+	if g.Control {
+		sandbox = publication.AgentSandbox
+	}
+	return c.asks(ctx, by, publication.AgentProject{OwnerID: g.Origin.OwnerID, Generation: g.ComputerGeneration, Sandbox: sandbox, Stored: g.Stored},
 		g.Selection.Binding())
 }
 

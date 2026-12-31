@@ -9,6 +9,23 @@ import (
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
+func TestCoversAsksAGrantWithControlForWriteAccess(t *testing.T) {
+	e := handofffixture.Start(t)
+	var asked publication.AgentProject
+	by := e.Party(handofffixture.Allowed)
+	by.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+		asked = q
+		return true, nil
+	}
+	for control, want := range map[bool]string{true: "workspace-write", false: "read-only"} {
+		grant := e.Grant
+		grant.Sandbox, grant.Control = "read-only", control
+		if _, err := e.Access.Covers(context.Background(), by, &grant); err != nil || asked.Sandbox != want {
+			t.Fatal(control, asked.Sandbox, err)
+		}
+	}
+}
+
 func TestCoversAsksTheParticipantAboutTheFolderOfTheGrant(t *testing.T) {
 	e := handofffixture.Start(t)
 	grant := e.Grant
