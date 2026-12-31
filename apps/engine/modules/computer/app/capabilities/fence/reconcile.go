@@ -34,7 +34,7 @@ func (s *Capability) Reconcile(ctx context.Context, unresolved []domain.Operatio
 				continue
 			}
 		}
-		if err := s.raise(ctx, keep[name]); err != nil {
+		if err := s.Raise(ctx, keep[name]); err != nil {
 			return changed(err, raised)
 		}
 		raised = true

@@ -6,23 +6,21 @@ import (
 )
 
 func TestAdmit(t *testing.T) {
-	one, two, mine := Name("1"), Name("2"), Shell("mine")
-	owns := func(name string) bool { return name == mine }
+	one, two := Name("1"), Name("2")
 	for name, each := range map[string]struct {
 		entries []string
 		read    Entry
 		want    error
 	}{
-		"nothing":                                {nil, Unreadable, nil},
-		"only other entries":                     {[]string{Admission, "notes", one + ".9.tmp", History(mine)}, Unreadable, nil},
-		"raised":                                 {[]string{one}, Raised, ErrActive},
-		"unreadable":                             {[]string{one}, Unreadable, ErrUnread},
-		"lowered meanwhile":                      {[]string{one, two}, Gone, nil},
-		"own shell":                              {[]string{mine}, Unreadable, nil},
-		"own shell, raised":                      {[]string{one, mine}, Raised, ErrActive},
-		"a shell nobody owns outweighs a record": {[]string{one, Shell("other")}, Raised, ErrUnread},
+		"nothing":                           {nil, Unreadable, nil},
+		"only other entries":                {[]string{Admission, "notes", one + ".9.tmp", History(Shell("mine"))}, Unreadable, nil},
+		"raised":                            {[]string{one}, Raised, ErrActive},
+		"unreadable":                        {[]string{one}, Unreadable, ErrUnread},
+		"lowered meanwhile":                 {[]string{one, two}, Gone, nil},
+		"a shell marker":                    {[]string{Shell("other")}, Gone, ErrUnread},
+		"a shell marker outweighs a record": {[]string{one, Shell("other")}, Raised, ErrUnread},
 	} {
-		got := Admit(each.entries, owns, func(string) Entry { return each.read })
+		got := Admit(each.entries, func(string) Entry { return each.read })
 		if !errors.Is(got, each.want) || (each.want == nil && got != nil) {
 			t.Errorf("%s: %v, want %v", name, got, each.want)
 		}

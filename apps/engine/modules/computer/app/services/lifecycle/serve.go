@@ -86,7 +86,7 @@ func (c *Service) fenced(ctx context.Context, run func(context.Context, Under), 
 	if c.stopping(ctx) {
 		return domain.ErrStopping
 	}
-	held, err := c.Fence.Admit(ctx, giveWay)
+	held, err := c.deps.Fence.Admit(ctx, giveWay)
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func (c *Service) fenced(ctx context.Context, run func(context.Context, Under), 
 // settle runs a call that ends its own wait at a Stop, and tells it of one.
 // Its context stays: a change still has to store and to answer what it knows.
 func (c *Service) settle(ctx context.Context, saysOutcome bool, run func(context.Context, Under)) error {
-	now, err := c.Root.Observe(ctx)
+	now, err := c.deps.Root.Observe(ctx)
 	if err != nil {
 		return domain.ErrStopping
 	}
@@ -129,7 +129,7 @@ func (c *Service) settle(ctx context.Context, saysOutcome bool, run func(context
 // they come first: the search is refused with the reason and nothing it found
 // is disclosed.
 func (c *Service) search(ctx context.Context, run func(context.Context, Under)) error {
-	now, err := c.Root.Observe(ctx)
+	now, err := c.deps.Root.Observe(ctx)
 	if err != nil {
 		return domain.ErrStopping
 	}
@@ -154,8 +154,8 @@ func (c *Service) search(ctx context.Context, run func(context.Context, Under)) 
 
 // enter counts calls under way, and refuses a new one outside a membership.
 func (c *Service) enter(calls int) bool {
-	c.Gate.Lock()
-	defer c.Gate.Unlock()
+	c.deps.Gate.Lock()
+	defer c.deps.Gate.Unlock()
 	if calls > 0 && (c.member == nil || c.left) {
 		return false
 	}
@@ -166,7 +166,7 @@ func (c *Service) enter(calls int) bool {
 // endAtStop calls end once a Stop stands, and returns with ctx. Another owner's
 // Stop is only its marker, so that is looked at as well.
 func (c *Service) endAtStop(ctx context.Context, raised <-chan struct{}, end func()) {
-	look, stop := c.Timers.Ticker(watch)
+	look, stop := c.deps.Timers.Ticker(watch)
 	defer stop()
 	for {
 		select {

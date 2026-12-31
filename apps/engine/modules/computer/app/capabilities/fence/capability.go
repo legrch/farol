@@ -21,14 +21,12 @@ import (
 // patience is how long a raise waits for another one.
 const patience = 30 * time.Second
 
-// A call that only reads gives way to the summary phase, so it can be asked
-// again.
-
 // yield is how long a taker waits for the calls it ended, and so the longest it
 // keeps new ones waiting.
 const yield = 2 * time.Second
 
-// reader is one admission of a call that only reads.
+// reader is one admission of a call that only reads. It gives way to the summary
+// phase, so it can be asked again.
 type reader struct {
 	end  func(why error)
 	gone chan struct{}
@@ -50,10 +48,8 @@ type Capability struct {
 	now      func() time.Time
 	patience time.Duration
 
-	// turn guards owned and readers: one value in it is the right to read or
-	// change them.
+	// turn guards readers: one value in it is the right to read or change them.
 	turn    chan struct{}
-	owned   map[string]bool
 	readers readers
 	yield   time.Duration
 }
@@ -64,14 +60,8 @@ var (
 )
 
 func New(files repo.Fence, now func() time.Time) *Capability {
-	return &Capability{files: files, now: now, patience: patience, turn: make(chan struct{}, 1), owned: map[string]bool{},
+	return &Capability{files: files, now: now, patience: patience, turn: make(chan struct{}, 1),
 		readers: readers{under: map[*reader]struct{}{}, takers: map[*taker]struct{}{}}, yield: yield}
-}
-
-func (s *Capability) owns(name string) bool {
-	s.turn <- struct{}{}
-	defer func() { <-s.turn }()
-	return s.owned[name]
 }
 
 // changed classifies a failure by whether anything had already changed.
@@ -103,34 +93,6 @@ func (s *Capability) exclusive(ctx context.Context, why error) (repo.FenceLock, 
 		return nil, domain.ErrBusy
 	}
 	return lock, nil
-}
-
-func (s *Capability) raise(ctx context.Context, operation domain.Operation) (err error) {
-	mutation, err := s.files.Mutation(ctx, s.patience)
-	if err != nil {
-		return domain.Refused(err)
-	}
-	defer func() { err = released(err, mutation) }()
-	ctx = context.WithoutCancel(ctx)
-	record := domain.Record{Operation: operation, RaisedAt: s.now().UTC().Format("2006-01-02T15:04:05.000Z")}
-	if !record.Valid() {
-		return domain.ErrRecord
-	}
-	lock, err := s.exclusive(ctx, domain.ErrActive)
-	if err != nil {
-		return err
-	}
-	defer func() { err = released(err, lock) }()
-	names, _, err := s.files.Entries()
-	if err != nil {
-		return domain.Refused(err)
-	}
-	for _, name := range names {
-		if domain.Marked(name) {
-			return domain.ErrShell
-		}
-	}
-	return domain.Refused(s.files.Write(record))
 }
 
 // remove unlinks entries and makes the removals durable.

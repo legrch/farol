@@ -13,15 +13,15 @@ type AdmitResult struct{}
 
 // Admit makes the connection a member, once.
 func (c *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, error) {
-	c.Gate.Lock()
-	defer c.Gate.Unlock()
+	c.deps.Gate.Lock()
+	defer c.deps.Gate.Unlock()
 	switch {
 	case c.member != nil || c.left:
 		return nil, domain.ErrJoined
-	case c.Root == nil:
+	case c.deps.Root == nil:
 		return nil, domain.ErrAbsent
 	}
-	joined, err := c.Root.Join(ctx, cmd.Digest)
+	joined, err := c.deps.Root.Join(ctx, cmd.Digest)
 	if err != nil {
 		return nil, err
 	}

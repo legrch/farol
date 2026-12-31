@@ -37,8 +37,6 @@ var (
 	ErrBusy    = failure.New(failure.Refused, "EXECUTION_FENCE_ACTIVE_COMPUTER_WORK")
 	ErrHeld    = failure.New(failure.Refused, "EXECUTION_FENCE_MUTATION_HELD")
 	ErrShell   = failure.New(failure.Refused, "EXECUTION_FENCE_UNVERIFIED_SHELL")
-	ErrShellID = failure.New(failure.Refused, "EXECUTION_FENCE_SHELL_ID_INVALID")
-	ErrOwner   = failure.New(failure.Refused, "EXECUTION_FENCE_SHELL_NOT_OWNED")
 	ErrRecord  = failure.New(failure.Refused, "EXECUTION_FENCE_RECORD_INVALID")
 	ErrActive  = failure.New(failure.Refused, "COMPUTER_SUMMARY_PHASE_ACTIVE")
 	ErrUnread  = failure.New(failure.Refused, "COMPUTER_EXECUTION_FENCE_UNREADABLE")
@@ -98,7 +96,6 @@ var (
 	record  = regexp.MustCompile(`^[a-f0-9]{64}\.json$`)
 	marker  = regexp.MustCompile(`^shell-[a-f0-9]{64}\.json$`)
 	history = regexp.MustCompile(`^unresolved-shell-[a-f0-9]{64}\.json$`)
-	shellID = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,160}$`)
 )
 
 // Name is the record file of an operation.
@@ -112,9 +109,6 @@ func Shell(operation string) string { return "shell-" + Name(operation) }
 
 // History is the name a marker is preserved under.
 func History(marker string) string { return "unresolved-" + marker }
-
-// Reservable reports whether a shell command may be marked under this name.
-func Reservable(operation string) bool { return shellID.MatchString(operation) }
 
 // Recorded reports whether an entry is a record.
 func Recorded(name string) bool { return record.MatchString(name) }

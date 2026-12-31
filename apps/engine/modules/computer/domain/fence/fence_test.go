@@ -42,9 +42,6 @@ func TestNamesAndKinds(t *testing.T) {
 	if Recorded(name+".123.tmp") || Recorded(Admission) || Marked("shell-old") {
 		t.Fatal("foreign names")
 	}
-	if !Reservable("claude-a.b:c_1") || Reservable("") || Reservable("a b") || Reservable(strings.Repeat("a", 161)) {
-		t.Fatal("shell identity")
-	}
 }
 
 func TestARecordBoundsItsIdentitiesInUTF16Units(t *testing.T) {

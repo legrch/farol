@@ -1,5 +1,7 @@
 package fence
 
+import "slices"
+
 // Entry is what one record file turned out to be.
 type Entry uint8
 
@@ -13,13 +15,11 @@ const (
 )
 
 // Admit says whether a Computer tool may run beside these entries. A shell
-// marker nobody here owns outweighs everything: its command may still run.
+// marker outweighs everything: its command may still run.
 // Otherwise the first record that is still there answers.
-func Admit(entries []string, owned func(string) bool, read func(string) Entry) error {
-	for _, name := range entries {
-		if Marked(name) && !owned(name) {
-			return ErrUnread
-		}
+func Admit(entries []string, read func(string) Entry) error {
+	if slices.ContainsFunc(entries, Marked) {
+		return ErrUnread
 	}
 	for _, name := range entries {
 		if !Recorded(name) {

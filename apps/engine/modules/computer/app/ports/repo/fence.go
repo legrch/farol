@@ -36,7 +36,6 @@ type Fence interface {
 	// Load reads a record file wherever its name leads.
 	Load(name string) (fence.Record, bool)
 	Write(record fence.Record) error
-	Reserve(name, operation string) error
 	// Remove unlinks an entry; removed is false when it was already gone.
 	Remove(name string) (removed bool, err error)
 	// Private refuses an entry others can reach or that is not one plain file.

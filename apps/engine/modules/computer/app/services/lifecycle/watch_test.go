@@ -40,7 +40,7 @@ func TestAWaitingReadIsBounded(t *testing.T) {
 	if !m.timers.Stopped(0) || !m.timers.Stopped(1) {
 		t.Fatal("a timer outlived the read")
 	}
-	m.Patience = time.Minute
+	m.deps.Patience = time.Minute
 	stop(t, m.owner)
 	if got := <-m.watching(ctx); got.err != nil || !got.Stopping {
 		t.Fatal(got)
@@ -77,7 +77,7 @@ func TestAWaitingReadThatFindsNothingOutFails(t *testing.T) {
 	if got := <-m.watching(gone); got.WatchResult != nil || failure.Of(got.err) != failure.Refused || !errors.Is(got.err, context.Canceled) {
 		t.Fatal(got)
 	}
-	m.Root = unread{m.owner}
+	m.deps.Root = unread{m.owner}
 	if got := <-m.watching(ctx); got.WatchResult != nil || !errors.Is(got.err, errDisk) {
 		t.Fatal(got)
 	}

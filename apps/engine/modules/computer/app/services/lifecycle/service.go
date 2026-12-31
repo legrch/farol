@@ -35,7 +35,7 @@ type Dependencies struct {
 // records of its own work runs inside the execution fence, and the core holds the
 // shared lifetime for it until it leaves or ends.
 type Service struct {
-	Dependencies
+	deps Dependencies
 
 	// The gate guards the rest.
 	member capability.LaunchMember
@@ -45,7 +45,7 @@ type Service struct {
 }
 
 // New is the membership of a new connection to a launch root.
-func New(d Dependencies) *Service { return &Service{Dependencies: d} }
+func New(d Dependencies) *Service { return &Service{deps: d} }
 
 // watch is how often a waiting read and a search look for a Stop that another
 // owner of this launch root marked.
@@ -53,6 +53,6 @@ const watch = 250 * time.Millisecond
 
 // stopping reports a standing Stop. A marker that cannot be read counts as one.
 func (c *Service) stopping(ctx context.Context) bool {
-	now, err := c.Root.Observe(ctx)
+	now, err := c.deps.Root.Observe(ctx)
 	return err != nil || now.Stopping
 }

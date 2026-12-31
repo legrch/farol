@@ -394,10 +394,6 @@ func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, want := range each.Scripts {
-					// Go offers no drain, and no reservation of a shell marker.
-					if slices.ContainsFunc(want.Calls, func(call []string) bool { return slices.Contains([]string{"drain", "reserve", "clear"}, call[0]) }) {
-						continue
-					}
 					key := fmt.Sprintf("%s %q", each.Name, want.Calls)
 					changed, listed := differs[key]
 					root, err := filepath.EvalSymlinks(t.TempDir())

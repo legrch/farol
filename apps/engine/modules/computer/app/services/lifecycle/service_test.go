@@ -188,7 +188,7 @@ func (l looks) Observe(ctx context.Context) (capability.LaunchState, error) {
 // looking tells the test of the looks of this connection from here on.
 func (m membership) looking() chan struct{} {
 	done := make(chan struct{}, 64)
-	m.Root = looks{m.owner, done}
+	m.deps.Root = looks{m.owner, done}
 	return done
 }
 

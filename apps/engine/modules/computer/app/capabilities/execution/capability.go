@@ -165,7 +165,7 @@ func (c *Capability) admit(ctx context.Context, kind authority.Capability, catal
 	err := c.withCurrent(ctx, nil, func(binding authority.Binding, snapshot port.AccessSnapshot) error {
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
 		emptyCatalogue := catalogue && authority.Folderless(a, p)
-		if _, err := authority.RequiredCapability(kind, capability.FullObservation, p.Grant, a, emptyCatalogue); err != nil {
+		if err := authority.CapabilityRefusal(kind, capability.FullObservation, p.Grant, a, emptyCatalogue); err != nil {
 			return err
 		}
 		now := c.Clock.Now()

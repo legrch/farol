@@ -44,7 +44,7 @@ func (s *Capability) admit() error {
 	if err != nil {
 		return domain.ErrUnread
 	}
-	return domain.Admit(names, s.owns, func(name string) domain.Entry {
+	return domain.Admit(names, func(name string) domain.Entry {
 		_, entry := s.files.Inspect(name)
 		return entry
 	})

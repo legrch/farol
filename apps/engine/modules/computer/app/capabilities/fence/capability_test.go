@@ -254,7 +254,8 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		os.Exit(3)
 	}
-	if err := repo.Reserve(domain.Shell("cmd"), "cmd"); err != nil {
+	// An earlier version marked its commands with this file.
+	if err := os.WriteFile(filepath.Join(root, domain.Directory, domain.Shell("cmd")), []byte(`{"schema":1,"operationId":"cmd"}`), 0o600); err != nil {
 		os.Exit(4)
 	}
 	_, _ = os.Stdout.WriteString("held\n")
