@@ -325,8 +325,8 @@ const scopes = [
   "tests",
   "transport",
 ];
-// What the constructor New of a package in each outer layer makes. GO_ROLE_FILE
-// asks the same of inbound/rpc.
+// What the constructor New of a package in each outer layer makes, and the file
+// it stands in, repo.go for Repo. GO_ROLE_FILE asks the same of inbound/rpc.
 const layerTypes = [
   [/\/infra\/repos\//u, "Repo"],
   [/\/infra\/(?:clients|peers)\//u, "Client"],
@@ -3796,6 +3796,16 @@ export function checkGoArchitecture(root, options = {}) {
     )
       add("GO_GENERIC_NAME", file, "What a constructor needs is named Deps");
     const layer = layerTypes.find(([folder]) => folder.test(directory));
+    if (
+      layer &&
+      ![layer[1].toLowerCase(), "unsupported"].includes(name?.stem) &&
+      typeSpecs(tokens).some((spec) => spec.name === layer[1])
+    )
+      add(
+        "GO_ROLE_FILE",
+        file,
+        `${layer[1]} stands in ${layer[1].toLowerCase()}.go`,
+      );
     const made = layer && madeByNew(tokens);
     if (made && made !== layer[1])
       add(

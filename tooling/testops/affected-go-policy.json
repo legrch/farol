@@ -39,7 +39,7 @@
       "dir": "apps/engine/modules/chat/infra/clients/model",
       "path": "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model",
       "module": "go.mod",
-      "files": ["apps/engine/modules/chat/infra/clients/model/browser_test.go"],
+      "files": ["apps/engine/modules/chat/infra/clients/model/client_test.go"],
       "topLevelTests": [
         "TestBrowserCaptureConsumesExistingResolverAndOriginalAccountOwner",
         "TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline",
