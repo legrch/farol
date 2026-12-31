@@ -21,7 +21,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -158,14 +157,6 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 			Left: func(ctx context.Context) error { return r.computer().client.Left(ctx) }},
 	})
 	return nil
-}
-
-// Connect joins the backend's tunnel owner with this runtime before anything is
-// served: the key's owner asks what the tunnel holds and the folder commands
-// whether its client runs. The tunnel's owner asks the connection's.
-func (r *container) Connect(tunnel *tunnelsvc.Service) {
-	r.computer().tunnel = tunnel
-	tunnelsvc.Judge(tunnel, r.computer().judge)
 }
 
 // readShell verifies the launch's trusted Shell support, or on Linux the host's

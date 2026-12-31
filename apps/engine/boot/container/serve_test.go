@@ -341,7 +341,7 @@ func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
 			if usable {
 				launch.Shell = &shellinfra.Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, Support: support}
 			}
-			runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID)
+			runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID, Tunnel())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -433,7 +433,7 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 	before := recoverySnapshot(t, launch.Profile.Root)
 	launch.StartupMode, launch.SettingsMutations = "fresh", true
 	for n := 0; n < 2; n++ {
-		r, err := NewNativeRuntime(context.Background(), launch, fmt.Sprintf("fresh-writable-%d", n), BuildID)
+		r, err := NewNativeRuntime(context.Background(), launch, fmt.Sprintf("fresh-writable-%d", n), BuildID, Tunnel())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -509,7 +509,7 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	launch.StartupMode = "fresh"
-	if r, err := NewNativeRuntime(context.Background(), launch, "busy-chat", BuildID); r != nil || err == nil {
+	if r, err := NewNativeRuntime(context.Background(), launch, "busy-chat", BuildID, Tunnel()); r != nil || err == nil {
 		if r != nil {
 			_ = r.Close()
 		}
@@ -518,7 +518,7 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 	if err = fd.Close(); err != nil {
 		t.Fatal(err)
 	}
-	r, err := NewNativeRuntime(context.Background(), launch, "new-chat", BuildID)
+	r, err := NewNativeRuntime(context.Background(), launch, "new-chat", BuildID, Tunnel())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +568,7 @@ func (s claimDroppingStore) Load(ctx context.Context) (deliverydomain.Snapshot, 
 func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 	launch, _, _ := recoveryNativeFixture(t)
 	launch.StartupMode, launch.SettingsMutations = "fresh", true
-	r, err := NewNativeRuntime(context.Background(), launch, "fresh-dropped-claim", BuildID)
+	r, err := NewNativeRuntime(context.Background(), launch, "fresh-dropped-claim", BuildID, Tunnel())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -600,7 +600,7 @@ func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
 	launch, _, _ := recoveryNativeFixture(t)
 	launch.StartupMode = "fresh"
-	r, err := NewNativeRuntime(context.Background(), launch, "fresh-closing", BuildID)
+	r, err := NewNativeRuntime(context.Background(), launch, "fresh-closing", BuildID, Tunnel())
 	if err != nil {
 		t.Fatal(err)
 	}

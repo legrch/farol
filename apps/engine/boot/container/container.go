@@ -26,7 +26,7 @@ type container struct {
 }
 
 // required checks the owners selected for this launch before it can serve.
-// A tunnel is joined later by Connect. No startup requires a live connection.
+// No startup requires a live connection.
 func (r *container) required(launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]) error {
 	stateless := launch.StateDirectory == ""
 	return assembly.Require(

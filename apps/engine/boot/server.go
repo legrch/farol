@@ -41,13 +41,12 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 	if err != nil {
 		return launchcommand.Unconfirmed(err)
 	}
-	// The runtime is joined with the tunnel before it serves.
+	// The runtime is composed over this process's tunnel.
 	compose := func(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
-		runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
+		runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID, tunnel)
 		if err != nil {
 			return nil, err
 		}
-		runtime.Connect(tunnel)
 		return runtime, nil
 	}
 	return launchcommand.Host(ctx, launch, generation, compose, func(native map[string]envelope.Method) error {

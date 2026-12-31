@@ -186,7 +186,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 		t.Fatal("native Shell factory preflight refused before dispatch", err)
 	}
 
-	r, err := NewNativeRuntime(context.Background(), f.Launch, fmt.Sprintf("shell-backend-%d", f.Generation), BuildID)
+	r, err := NewNativeRuntime(context.Background(), f.Launch, fmt.Sprintf("shell-backend-%d", f.Generation), BuildID, Tunnel())
 	if err != nil {
 		t.Fatal(err)
 	}

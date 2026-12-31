@@ -199,7 +199,9 @@ func (r *container) startConnection(area *authorityArea) error {
 		Folder: foldersvc.NewGuide(area.folders), Connection: connectionsvc.NewGuide(r.computer().connection),
 		Resume: resumesvc.NewGuide(resume), BuildID: r.buildID, NewID: profile.NewID,
 	})
+	// connect: the tunnel's owner asks the connection's.
 	r.computer().judge = connectionsvc.TunnelJudge{Owner: r.computer().connection}
+	tunnelsvc.Judge(r.computer().tunnel, r.computer().judge)
 	r.task().codexRoute = area.codexRoutes(r.window().NotifyCommanded)
 	return nil
 }
