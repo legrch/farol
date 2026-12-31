@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
+	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -149,7 +149,7 @@ func (s *shutting) Close(context.Context) error { close(s.shut); return nil }
 // released as joined.
 func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	directory, lifetime := &working{}, &shutting{shut: make(chan struct{})}
-	shared := profile.NewShared(directory, func() (*shutting, error) { return lifetime, nil }, context.WithTimeout)
+	shared := profilecap.NewShared(directory, func() (*shutting, error) { return lifetime, nil }, context.WithTimeout)
 	s := served(task.HandoffRights{See: true})
 	s.parts = func() (*capability.HandoffParts, error) {
 		if _, err := shared.Open(); err != nil {

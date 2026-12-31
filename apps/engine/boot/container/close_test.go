@@ -44,7 +44,7 @@ import (
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
@@ -407,7 +407,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 	}{
 		"none": {failed: none},
 		"task-handoff": {failed: 1, fault: func(t *testing.T, o *owners) {
-			o.handoff.opening = profilesvc.Refuse("TASK_RUNTIME_OUTCOME_UNKNOWN")
+			o.handoff.opening = task.Refuse("TASK_RUNTIME_OUTCOME_UNKNOWN")
 			if listed := o.handoff.list(); listed.Status != "unknown" {
 				t.Fatal("an unknown opening was told as known", listed)
 			}

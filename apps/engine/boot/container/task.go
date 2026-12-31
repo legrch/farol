@@ -1,7 +1,6 @@
 package container
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -21,16 +20,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
+	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	publicationapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
@@ -41,9 +38,7 @@ import (
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
-	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/signature"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -120,7 +115,7 @@ type taskArea struct {
 	read tasklaunch.Read
 
 	codex  assembly.Once[taskCodex]
-	shared assembly.Once[*profilesvc.Shared[*TaskProfile]]
+	shared assembly.Once[*profilecap.Shared[capability.Profile]]
 }
 
 // compose wires the handoff of a launch over its one lifetime.
@@ -140,11 +135,11 @@ func (a *taskArea) codexOf() taskCodex {
 }
 
 // sharedLifetime is the run's one Task lifetime and its scratch.
-func (a *taskArea) sharedLifetime() *profilesvc.Shared[*TaskProfile] {
-	return a.shared.Get(func() *profilesvc.Shared[*TaskProfile] {
+func (a *taskArea) sharedLifetime() *profilecap.Shared[capability.Profile] {
+	return a.shared.Get(func() *profilecap.Shared[capability.Profile] {
 		qualified, chats, clients := a.owned.profile, a.owned.chat().conversations, a.codexOf().native.Clients
-		return profilesvc.NewShared(scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, func() (*TaskProfile, error) {
-			return OpenTaskProfile(qualified, chats.Peer(), chats.Owner(), chats, clients)
+		return profilecap.NewShared(scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, func() (capability.Profile, error) {
+			return OpenProfile(qualified, chats.Peer(), chats.Owner(), chats, clients)
 		}, context.WithTimeout)
 	})
 }
@@ -171,7 +166,6 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 	shared, current, chats := a.sharedLifetime(), a.owned.computer().ingress, a.owned.chat().conversations
 	grants := taskPublication(current.published).Handoff(a.read, shared.Scratch, a.codexOf().verifier, a.codexOf().now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
-	turns, unbuilt := turn.New(intent.Fingerprint, progress.NewProgress, deadlines)
 	published := publicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsnative.JSONDecoder{}, Now: time.Now}
 	// The commands of the daemon and the checks and connections of Codex work in
 	// folders of their own: the scratch of the clients has to stay empty.
@@ -192,11 +186,6 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		Open: func(launched func()) (none capability.HandoffParts, err error) {
 			p, err := shared.Open()
-			err = cmp.Or(unbuilt, err)
-			if err != nil {
-				return none, err
-			}
-			served, err := profilesvc.NewHandoff(p.service(), turns)
 			if err != nil {
 				return none, err
 			}
@@ -209,16 +198,15 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 			if err != nil {
 				return none, err
 			}
-			journal := profilesvc.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal })
-			looks, err := observation.New(observation.Dependencies{Origin: origin, Journal: journal, Lifetime: served, Access: may, Grants: grants, Clock: systemclock.System{}})
+			looks, err := observation.New(observation.Dependencies{Origin: origin, Journal: p.Journal(), Lifetime: p, Access: may, Grants: grants, Clock: systemclock.System{}})
 			if err != nil {
 				return none, err
 			}
-			changes, err := effect.New(effect.Dependencies{Origin: origin, Journal: journal, Lifetime: served, Access: may, Observation: looks,
+			changes, err := effect.New(effect.Dependencies{Origin: origin, Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks,
 				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}, Budget: deadlines, Launched: launched})
 			return capability.HandoffParts{
 				Origin:  origin,
-				Journal: journal, Lifetime: served, Access: may, Observation: looks, Effects: changes}, err
+				Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks, Effects: changes}, err
 		}})
 	served := handoffsvc.Dependencies{Rights: a.read.Handoff, Run: run, Grants: grants, Budget: deadlines, Revisions: codexclient.Revisions{},
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline}

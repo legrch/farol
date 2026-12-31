@@ -4,13 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
 )
-
-// refusals are those of the lifetime, as composition gives them.
-var refusals = Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure}
 
 type childDouble struct {
 	roots []profile.Root
@@ -71,7 +67,7 @@ func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
 					return nil, c.open
 				}
 				return journal, nil
-			}, refusals)
+			})
 			var refusal refused
 			if got != nil || !errors.As(err, &refusal) || refusal.Error() != c.code {
 				t.Fatal(got, err)
@@ -89,12 +85,12 @@ func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
 	if _, err := Open(true, "profile", absent, func(profile.Root) (*journalDouble, error) {
 		t.Fatal("absent child opened")
 		return nil, nil
-	}, refusals); err == nil {
+	}); err == nil {
 		t.Fatal("absent child admitted")
 	}
 	journal := &journalDouble{}
 	child := &childDouble{roots: []profile.Root{root, root}, errs: []error{nil, nil}}
-	got, err := Open(true, "profile", child, func(profile.Root) (*journalDouble, error) { return journal, nil }, refusals)
+	got, err := Open(true, "profile", child, func(profile.Root) (*journalDouble, error) { return journal, nil })
 	if err != nil || got != journal || journal.closes != 0 {
 		t.Fatal(got, err)
 	}

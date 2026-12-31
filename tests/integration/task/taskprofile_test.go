@@ -2,23 +2,18 @@ package task_test
 
 // Root lifetime + real current Chat owner + Task service/repository owner and
 // concrete Codex RPC client. CPU journal and net.Pipe provider remain controlled;
-// OpenTaskProfile/native storage, account, app selection and live Send are not run.
+// OpenProfile/native storage, account, app selection and live Send are not run.
 import (
 	"context"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/container"
 	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
@@ -59,12 +54,6 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 	return x
 }
 
-// taskProfileIdentity is the identity check composition holds its profile to.
-func taskProfileIdentity(peer wire.Context, owner string, chat *container.ChatIngress) bool {
-	return profile.Bound(peer, owner, chat, profile.Judges[wire.Context]{Owner: envelope.ValidID, Missing: taskchild.Missing,
-		Peer: func(peer wire.Context) error { return envelope.ValidateValue("Context", peer) }})
-}
-
 // scope is the turn of the task at epoch.
 func (f *taskProfileTestFixture) scope(epoch uint64) task.CurrentBinding {
 	scope := f.input.Scope
@@ -73,18 +62,6 @@ func (f *taskProfileTestFixture) scope(epoch uint64) task.CurrentBinding {
 		scope.TurnID = "task-follow-up"
 	}
 	return scope
-}
-
-// retained is what the lifetime says it holds.
-func (p *TaskProfile) retained() *profile.RetainedResult {
-	out, _ := p.lifetime.Retained(context.Background(), profile.RetainedQuery{})
-	return out
-}
-
-// ownedClients lists the purposes of the registered clients.
-func (p *TaskProfile) ownedClients() []string {
-	out, _ := p.lifetime.Retained(context.Background(), profile.RetainedQuery{Clients: true})
-	return out.Clients
 }
 
 func (f *taskProfileTestFixture) route(t *testing.T, scope task.CurrentBinding) *taskrepo.Route {

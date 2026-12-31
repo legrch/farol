@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -47,7 +48,7 @@ type taskProfileNativeFixture struct {
 }
 
 type taskProfileNativeOwner struct {
-	profile        *container.TaskProfile
+	profile        capability.Profile
 	closeAttempted bool
 }
 
@@ -128,7 +129,7 @@ func (f *taskProfileNativeFixture) checkPaths(t *testing.T) {
 }
 
 func (f *taskProfileNativeFixture) open(peer wire.Context, chat *container.ChatIngress) (*taskProfileNativeOwner, error) {
-	p, err := container.OpenTaskProfile(f.qualified, peer, "owner", chat, codexclient.NewNative().Clients)
+	p, err := container.OpenProfile(f.qualified, peer, "owner", chat, codexclient.NewNative().Clients)
 	if p == nil {
 		return nil, err
 	}
@@ -276,7 +277,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		}
 		owned, err := f.open(f.chat.ingress.Peer(), f.chat.ingress)
 		if err != nil || owned == nil {
-			t.Fatal("actual OpenTaskProfile failed; retain root", err)
+			t.Fatal("actual OpenProfile failed; retain root", err)
 		}
 		if !taskProfileOpen(t, f.root) {
 			t.Fatal("opened profile is not available")
@@ -298,7 +299,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 			t.Fatal("Close retained profile authority")
 		}
 		if current, err := f.qualified.TaskRoot(); err != nil || current != root {
-			t.Fatal("TaskProfile.Close consumed/changed outer qualified owner", err)
+			t.Fatal("the lifetime Close consumed/changed outer qualified owner", err)
 		}
 		if got := taskProfileNativeObserve(t, f.root, "task"); !reflect.DeepEqual(got, f.known) {
 			t.Fatal("Close changed original journal bytes or root identity")

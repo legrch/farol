@@ -27,13 +27,13 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	agentapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
+	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -538,12 +538,12 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 			t.Fatal("a read ran a command")
 			return nil, nil, task.ErrUnavailable
 		}
-		profile := f.publication.f.profile
+		profile, kept := f.publication.f.profile, f.publication.f.journal
 		h.source = f
-		h.journal = &heldListJournal{AdmissionJournal: profile.journal.Journal, events: h.events}
-		profile.journal.Journal = h.journal
-		closeJournal := profile.journal.Retire
-		profile.journal.Retire = func() error {
+		h.journal = &heldListJournal{AdmissionJournal: kept.Journal, events: h.events}
+		kept.Journal = h.journal
+		closeJournal := kept.Retire
+		kept.Retire = func() error {
 			h.events.add("lifetime ended")
 			if h.ending != nil {
 				h.ending()
@@ -559,8 +559,8 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 			granted := f.publication.f.task.Pipe.Selection.GrantedAt
 			return taskCodex{verifier, &codexclient.Native{Verifier: verifier, Clients: f.publication.f.clients}, func() time.Time { return granted.Add(time.Minute) }}
 		})
-		area.shared.Get(func() *profilesvc.Shared[*TaskProfile] {
-			return profilesvc.NewShared(h.directory, func() (*TaskProfile, error) {
+		area.shared.Get(func() *profilecap.Shared[capability.Profile] {
+			return profilecap.NewShared(h.directory, func() (capability.Profile, error) {
 				h.openings.Add(1)
 				if h.opening != nil {
 					return nil, h.opening
@@ -623,7 +623,7 @@ func (h *handoffRun) closing() <-chan error {
 // end is never known.
 func unendedHandoff(t *testing.T) *handoffRun {
 	t.Helper()
-	h := composeHandoff(t, func(h *handoffRun) { h.opening = profilesvc.Refuse("TASK_RUNTIME_OUTCOME_UNKNOWN") })
+	h := composeHandoff(t, func(h *handoffRun) { h.opening = task.Refuse("TASK_RUNTIME_OUTCOME_UNKNOWN") })
 	if listed := h.list(); listed.Status != "unknown" {
 		t.Fatal("an unknown opening was told as known", listed)
 	}
@@ -822,7 +822,7 @@ func TestAClosingRunWithdrawsBeforeItEndsTheHandoff(t *testing.T) {
 // What the handoff alone knows about its end reaches the caller of the run.
 func TestTaskHandoffUnknownOpeningReachesTheEndOfTheRun(t *testing.T) {
 	h := composeHandoff(t, func(h *handoffRun) {
-		h.opening = profilesvc.Refuse("TASK_RUNTIME_OUTCOME_UNKNOWN")
+		h.opening = task.Refuse("TASK_RUNTIME_OUTCOME_UNKNOWN")
 	})
 	if listed := h.list(); listed.Status != "unknown" || listed.Code == nil || *listed.Code != task.ErrUnknown.Error() {
 		t.Fatal("an unknown opening was told as a plain refusal", listed)

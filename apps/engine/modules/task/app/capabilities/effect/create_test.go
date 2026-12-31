@@ -202,8 +202,8 @@ func TestCreateIsToldUnderTheGrantItWasSentWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	lifetime := &waiting{HandoffLifetime: e.Served.HandoffLifetime, waits: make(chan struct{})}
-	e.Served.HandoffLifetime = lifetime
+	lifetime := &waiting{Profile: e.Served.Profile, waits: make(chan struct{})}
+	e.Served.Profile = lifetime
 	go func() {
 		out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
 		if err == nil && out.Receipt.State != task.Known {
@@ -223,13 +223,13 @@ func TestCreateIsToldUnderTheGrantItWasSentWith(t *testing.T) {
 
 // waiting says when a change begins to wait for the turnstile.
 type waiting struct {
-	capability.HandoffLifetime
+	capability.Profile
 	waits chan struct{}
 }
 
 func (w *waiting) Hold(ctx context.Context) (func(), error) {
 	close(w.waits)
-	return w.HandoffLifetime.Hold(ctx)
+	return w.Profile.Hold(ctx)
 }
 
 func TestCreateRechecksProjectBeforeEachProviderWrite(t *testing.T) {

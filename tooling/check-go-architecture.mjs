@@ -359,7 +359,6 @@ const serveOwners = new Map([
   ["boot/container/chat.go", ["ChatIngress"]],
   ["boot/container/computer.go", ["ComputerIngress"]],
   ["boot/container/connector.go", ["Connector", "ConnectorParts"]],
-  ["boot/container/profile.go", ["TaskProfile"]],
 ]);
 const bootLineBudget = 400;
 // ADR-0007: who may call a module. rpc is a described method, cli a command of the

@@ -15,18 +15,29 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
+	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 type taskProfileTestFixture struct {
-	profile *TaskProfile
+	profile capability.Profile
+	journal *taskrepo.Profile
 	chat    *chatComputerFixture
 	parent  heldTurn
 	task    *taskfixture.TaskIngressTestFixture
@@ -40,8 +51,8 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 	parent := chat.start(t, "parent", chatComputerInput(true))
 	f := taskfixture.TaskIngressTestSetupProfile(t, drop, chat.ingress.Peer().ProfileId)
 	x := &taskProfileTestFixture{chat: chat, parent: parent, task: f, clients: codexclient.NewNative().Clients}
-	journal := &taskrepo.Profile{Journal: f.Store, Retire: func() error { x.closed.Add(1); return nil }}
-	x.profile = NewTaskProfile(TaskLifetime(chat.ingress.Peer(), "owner", chat.ingress, journal, x.clients, &sync.Mutex{}, &atomic.Bool{}), journal)
+	x.journal = &taskrepo.Profile{Journal: f.Store, Retire: func() error { x.closed.Add(1); return nil }}
+	x.profile = taskProfileOver(t, chat.ingress, x.journal, x.clients)
 	x.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		selection := selected.Selection
 		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Interrupt: selected.Interrupt, Boundary: f.Pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
@@ -54,7 +65,27 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 	return x
 }
 
-// The profile that OpenTaskProfile opens holds the native journal alone, selects
+// taskProfileOver serves journal with clients as OpenProfile serves the native
+// one.
+func taskProfileOver(t *testing.T, chat *ChatIngress, journal repo.ProfileJournal, clients clientport.ProfileClients) capability.Profile {
+	t.Helper()
+	turns, err := turn.New(intent.Fingerprint, progress.NewProgress, budget.New(time.Now, context.WithDeadline))
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer := chat.Peer()
+	made, err := profilecap.New(profilecap.Dependencies{OwnerID: "owner", ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
+		Bound:   func() bool { return parentpeer.Bound(peer, "owner", chat, envelope.ValidateValue, envelope.ValidID) },
+		Journal: journal, Clients: clients, Turns: turns, Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
+		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
+		Missing: taskchild.Missing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return made
+}
+
+// The profile that OpenProfile opens holds the native journal alone, selects
 // nothing by itself, and closes that same journal for reads and writes.
 func TestNativeTaskProfileClosesItsOriginalJournal(t *testing.T) {
 	_, runtime := retirementStorageFixture(t, false)
@@ -64,12 +95,16 @@ func TestNativeTaskProfileClosesItsOriginalJournal(t *testing.T) {
 		t.Fatal("the profile constructed a client by itself")
 		return nil, nil
 	}
-	p, err := OpenTaskProfile(runtime.profile, chat.Peer(), chat.Owner(), chat, clients)
+	p, err := OpenProfile(runtime.profile, chat.Peer(), chat.Owner(), chat, clients)
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal, ok := p.journal.Journal.(*taskrepo.Filesystem)
-	if !ok || p.journal.Retire == nil {
+	held, ok := p.Journal().(*taskrepo.Profile)
+	if !ok {
+		t.Fatal("original native journal/no-turn composition missing")
+	}
+	journal, ok := held.Journal.(*taskrepo.Filesystem)
+	if !ok || held.Retire == nil {
 		t.Fatal("original native journal/no-turn composition missing")
 	}
 	ctx := context.Background()
@@ -79,7 +114,7 @@ func TestNativeTaskProfileClosesItsOriginalJournal(t *testing.T) {
 	if operation, err := journal.Lookup(ctx, "unclaimed-operation"); err != nil || operation != nil {
 		t.Fatal("fresh journal has an unexpected operation", err)
 	}
-	if err := p.Close(ctx); err != nil || p.journal.Journal != journal {
+	if err := p.Close(ctx); err != nil || held.Journal != journal {
 		t.Fatal("Close failed or replaced the journal", err)
 	}
 	if _, err := journal.Read(ctx, "unclaimed-task"); !errors.Is(err, task.ErrUnavailable) {

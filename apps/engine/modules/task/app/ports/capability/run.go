@@ -20,7 +20,7 @@ type HandoffRun interface {
 type HandoffParts struct {
 	Origin   codex.ProfileOrigin
 	Journal  repo.ProfileJournal
-	Lifetime HandoffLifetime
+	Lifetime Profile
 	// Access says what a party may be told and change now.
 	Access HandoffAccess
 	// Observation looks at a stored task.

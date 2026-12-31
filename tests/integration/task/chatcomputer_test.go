@@ -34,6 +34,7 @@ import (
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -592,7 +593,7 @@ func TestCompositionRefusesAnUninitializedChatIngress(t *testing.T) {
 	if err := shareChat(f.ingress, computer); err != nil {
 		t.Fatal("a refused composition shared its Chat host", err)
 	}
-	if taskProfileIdentity(f.ingress.Peer(), f.ingress.Owner(), empty) {
+	if parentpeer.Bound(f.ingress.Peer(), f.ingress.Owner(), empty, envelope.ValidateValue, envelope.ValidID) {
 		t.Fatal("empty Chat ingress named the profile identity")
 	}
 }

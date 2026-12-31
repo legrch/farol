@@ -51,7 +51,7 @@ func TestAStartWhoseCallerGoesOnceItWasSentStaysKnown(t *testing.T) {
 
 // occupied is a lifetime another call never leaves.
 type occupied struct {
-	capability.HandoffLifetime
+	capability.Profile
 	entered chan struct{}
 }
 
@@ -67,7 +67,7 @@ func TestAWaitForATurnEndsWithTheExecutionAndLeavesItsCall(t *testing.T) {
 	over, waited, inside := make(chan struct{}), make(chan error, 1), make(chan struct{})
 	ctx := budget.Ending(t.Context(), over)
 	e := start(t)
-	e.Served.HandoffLifetime = occupied{e.Served.HandoffLifetime, inside}
+	e.Served.Profile = occupied{e.Served.Profile, inside}
 	go func() {
 		_, err := e.call(handofffixture.Allowed).Create(ctx, creating("op"))
 		waited <- err

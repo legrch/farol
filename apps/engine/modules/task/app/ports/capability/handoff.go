@@ -116,36 +116,3 @@ type HandoffScope struct {
 	Grant *HandoffGrant
 	Turn  task.CurrentBinding
 }
-
-// HandoffLifetime serves tasks that no Chat turn started, over the one journal
-// and the one set of clients of a profile lifetime.
-type HandoffLifetime interface {
-	// Claim takes an operation for one call and keeps its caller for the check
-	// before the provider is written to. It refuses with ErrHandoffHeld.
-	Claim(operationID string, caller HandoffCaller) (release func(), err error)
-	// Claimed reports an operation still held by a caller.
-	Claimed(operationID string) bool
-	// Hold lets one change or observation in at a time, so that what was read
-	// from the journal still holds when the next intent is stored.
-	Hold(context.Context) (release func(), err error)
-	// TryHold is Hold without the wait: nil while another call is inside.
-	TryHold(context.Context) (release func())
-	// Dispatch runs a claimed effect once, to its end also when the call that
-	// asked is gone: a write the journal cannot finish fences it. An answer means
-	// the intent is in the journal; an error other than task.ErrUnknown means
-	// nothing happened. A cancel needs no client that worked before, and a
-	// continue may get a later epoch than the scope names.
-	Dispatch(context.Context, HandoffScope, HandoffEffect) (task.Receipt, error)
-	// Read runs read over the observing client, which cannot change a task. A
-	// client answers task.ErrUnknown when it cannot read, and connects only once,
-	// so read then runs again over a new one unless it had that already. Its context
-	// ends with the call: whoever uses the route takes one that does not, for a
-	// write or a read of the journal that is cut short fences it.
-	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, repo.SelectedJournal) error) error
-	// Evidence reads what one exact ended turn reported, over a client opened for
-	// this read alone and closed after it. It takes no turn at the turnstile.
-	Evidence(ctx context.Context, scope HandoffScope, at task.Reference) (task.TurnEvidence, error)
-	// Standing says whether this run still holds the turn's admission. An unknown
-	// outcome ends it for the run, also when the outcome is learned later.
-	Standing(context.Context, task.CurrentBinding) bool
-}

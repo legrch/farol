@@ -17,7 +17,7 @@ import (
 type Dependencies struct {
 	Origin   codexdomain.ProfileOrigin
 	Journal  repo.ProfileJournal
-	Lifetime capability.HandoffLifetime
+	Lifetime capability.Profile
 	Access   capability.HandoffAccess
 	// Grants is the saved route, which a Sweep asks before an agent's grant.
 	Grants capability.HandoffGrants

@@ -66,17 +66,17 @@ func TestTheOwnerStopsATurnWhoseLiveRouteDoesNotPass(t *testing.T) {
 
 // contested lets another call take the operation between the first claim and the next.
 type contested struct {
-	capability.HandoffLifetime
+	capability.Profile
 	claims int
 }
 
 func (c *contested) Claim(operationID string, caller capability.HandoffCaller) (func(), error) {
 	if c.claims++; c.claims == 2 {
-		if _, err := c.HandoffLifetime.Claim(operationID, caller); err != nil {
+		if _, err := c.Profile.Claim(operationID, caller); err != nil {
 			return nil, err
 		}
 	}
-	return c.HandoffLifetime.Claim(operationID, caller)
+	return c.Profile.Claim(operationID, caller)
 }
 
 // Two calls carry one press. The other one may be sending the stop, so this one does
@@ -85,8 +85,8 @@ func TestAnOwnersStopTakenByAnotherCallBetweenItsWaysIsHeld(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.Recheck = task.ErrIdentity
-	lifetime := &contested{HandoffLifetime: e.Served.HandoffLifetime}
-	e.Served.HandoffLifetime = lifetime
+	lifetime := &contested{Profile: e.Served.Profile}
+	e.Served.Profile = lifetime
 	o := e.owner((&handofffixture.OwnerWay{E: e.Engine}).StopsOnly())
 	out, err := o.Stop(context.Background(), pressing(id, "stop"))
 	if out != nil || !errors.Is(err, capability.ErrHandoffHeld) || lifetime.claims != 2 || e.Codex.Sent() != 1 {

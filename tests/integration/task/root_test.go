@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
@@ -27,11 +28,19 @@ import (
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
+	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -179,8 +188,7 @@ func shareChat(chat *container.ChatIngress, computer *ComputerIngress) error {
 // TaskProfile is the product's profile beside the journal, clients and lifetime
 // that a test gave it.
 type TaskProfile struct {
-	*container.TaskProfile
-	lifetime *profilesvc.Service
+	capability.Profile
 	gate     sync.Mutex
 	closed   atomic.Bool
 	peer     wire.Context
@@ -191,6 +199,10 @@ type TaskProfile struct {
 	owners   map[string]repo.ProfileOwner
 	routes   map[task.CurrentBinding]*taskrepo.Route
 	original clientport.ProfileClient
+	// opened counts the clients that the lifetime asked for.
+	opened int
+	// build composes each turn over a client, so that a test can wrap either.
+	build handoffBuild
 }
 
 // Observe the fixture's own factories without exposing handles through inspection.
@@ -226,6 +238,7 @@ type observedClients struct{ profile *TaskProfile }
 func (o observedClients) Open(selection clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
 	client, err := o.profile.clients.Open(selection, grant, dispatch)
 	o.profile.original = client
+	o.profile.opened++
 	return client, err
 }
 
@@ -233,19 +246,21 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: clients}
 	p.owners = make(map[string]repo.ProfileOwner)
 	p.routes = make(map[task.CurrentBinding]*taskrepo.Route)
-	p.serve(container.TaskLifetime(peer, owner, chat, observedJournal{p.journal, p}, observedClients{p}, &p.gate, &p.closed))
-	return p
-}
-
-// serve makes lifetime the one this profile serves.
-func (p *TaskProfile) serve(lifetime *profilesvc.Service) {
-	p.lifetime, p.TaskProfile = lifetime, container.NewTaskProfile(lifetime, p.journal)
-}
-
-// product is the profile as the product holds it; no profile has none.
-func (p *TaskProfile) product() *container.TaskProfile {
-	if p == nil {
-		return nil
+	turns, err := turn.New(intent.Fingerprint, providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
+	if err != nil {
+		panic(err)
 	}
-	return p.TaskProfile
+	p.build = turns.Build
+	p.Profile, err = profilecap.New(profilecap.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
+		Bound:   func() bool { return parentpeer.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
+		Journal: observedJournal{p.journal, p}, Clients: observedClients{p}, Gate: &p.gate, Closed: &p.closed,
+		Turns: handoffBuild(func(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+			return p.build(route, over, authority, effects)
+		}),
+		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
+		Missing: taskchild.Missing})
+	if err != nil {
+		panic(err)
+	}
+	return p
 }

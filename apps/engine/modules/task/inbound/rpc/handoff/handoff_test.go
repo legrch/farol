@@ -23,11 +23,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
+	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -191,13 +191,6 @@ func (a *approved) Open(_ clientport.ProfileSelection, _ func(context.Context, t
 	return client, nil
 }
 
-type owned struct{ service *profile.Service }
-
-func (o *owned) Close(ctx context.Context) error {
-	_, err := o.service.Close(ctx, profile.CloseCommand{})
-	return err
-}
-
 func journal(t *testing.T) *taskrepo.Profile {
 	t.Helper()
 	path, err := filepath.EvalSymlinks(t.TempDir())
@@ -223,7 +216,7 @@ func journal(t *testing.T) *taskrepo.Profile {
 type engine struct {
 	codex       *server
 	publication *approved
-	shared      *profile.Shared[*owned]
+	shared      *profilecap.Shared[capability.Profile]
 	run         *handoffcap.Capability
 	methods     map[string]envelope.Method
 	opens       int
@@ -253,12 +246,16 @@ func running(t *testing.T) *engine {
 		Capabilities: task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true},
 	}}
 	var kept *taskrepo.Profile
-	e.shared = profile.NewShared(nil, func() (*owned, error) {
+	e.shared = profilecap.NewShared(nil, func() (capability.Profile, error) {
 		e.opens++
 		kept = journal(t)
-		return &owned{profile.New(profile.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
-			Bound: func() bool { return true }, Journal: kept, Clients: e.publication, Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
-			NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})}, nil
+		made, err := profilecap.New(profilecap.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
+			Bound: func() bool { return true }, Journal: kept, Clients: e.publication, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Turns: turns(t),
+			NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
+		if err != nil {
+			return nil, err
+		}
+		return made, nil
 	}, context.WithTimeout)
 	leased := func(write bool) func(context.Context) (time.Time, func(context.Context) error, error) {
 		return func(context.Context) (time.Time, func(context.Context) error, error) {
@@ -273,21 +270,17 @@ func running(t *testing.T) *engine {
 			if err != nil {
 				return none, err
 			}
-			served, err := profile.NewHandoff(lifetime.service, turns(t))
-			if err != nil {
-				return none, err
-			}
 			may, err := access.New(access.Dependencies{Origin: e.publication.grant.Origin, Work: e.publication, Agents: e.publication, Clock: e.publication})
 			if err != nil {
 				return none, err
 			}
-			looks, err := observation.New(observation.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served, Access: may, Grants: e.publication, Clock: e.publication})
+			looks, err := observation.New(observation.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime, Access: may, Grants: e.publication, Clock: e.publication})
 			if err != nil {
 				return none, err
 			}
-			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served, Access: may, Observation: looks,
+			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime, Access: may, Observation: looks,
 				Revisions: e.publication, IDs: id.Random{}, Clock: e.publication, Budget: deadlines(), Launched: launched})
-			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
+			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime,
 				Access: may, Observation: looks, Effects: changes}, err
 		}})
 	e.methods = methods(handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
@@ -414,11 +407,7 @@ func (e *engine) waited(t *testing.T, ctx context.Context, ending <-chan struct{
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := profile.NewHandoff(lifetime.service, turns(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	turn, err := other.Hold(context.Background())
+	turn, err := lifetime.Hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

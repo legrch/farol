@@ -19,11 +19,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
+	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -50,7 +50,7 @@ func (s Selection) Follows() bool         { return true }
 // over these, so it sees the change.
 type (
 	Records struct{ repo.ProfileJournal }
-	Served  struct{ capability.HandoffLifetime }
+	Served  struct{ capability.Profile }
 	Saved   struct{ capability.HandoffGrants }
 	Agency  struct {
 		capability.AgentGrants
@@ -63,7 +63,7 @@ type Engine struct {
 	T         *testing.T
 	Root      taskrepo.FilesystemRoot
 	Store     *taskrepo.Filesystem
-	Lifetime  *profile.Service
+	Lifetime  *profilecap.Capability
 	Codex     *Codex
 	Grant     capability.HandoffGrant
 	Published error
@@ -227,14 +227,13 @@ func (e *Engine) Run(g capability.HandoffGrant) *Engine {
 	}
 	next := &Engine{T: e.T, Root: e.Root, Store: store, Codex: e.Codex, Grant: g, Revision: Head, origin: g.Origin}
 	journal := &taskrepo.Profile{Journal: store, Retire: store.Close}
-	next.Lifetime = profile.New(profile.Dependencies{OwnerID: g.Origin.OwnerID, ProfileID: g.Origin.ProfileID, BackendGeneration: g.Origin.BackendGeneration,
-		Bound: func() bool { return true }, Journal: journal, Clients: next, Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
+	next.Lifetime, err = profilecap.New(profilecap.Dependencies{OwnerID: g.Origin.OwnerID, ProfileID: g.Origin.ProfileID, BackendGeneration: g.Origin.BackendGeneration,
+		Bound: func() bool { return true }, Journal: journal, Clients: next, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Turns: Turns(e.T),
 		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
-	served, err := profile.NewHandoff(next.Lifetime, Turns(e.T))
 	if err != nil {
 		e.T.Fatal(err)
 	}
-	next.Records, next.Served = &Records{journal}, &Served{served}
+	next.Records, next.Served = &Records{journal}, &Served{next.Lifetime}
 	next.Saved, next.Agency = &Saved{next}, &Agency{next, next}
 	next.Project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }
 	if next.Access, err = access.New(access.Dependencies{Origin: g.Origin, Work: next.Agency, Agents: next.Agency, Clock: next}); err != nil {
@@ -270,7 +269,7 @@ func (e *Engine) Changing(looks capability.HandoffObservation, launched func()) 
 
 // Stop ends the lifetime of the run.
 func (e *Engine) Stop() {
-	if _, err := e.Lifetime.Close(context.Background(), profile.CloseCommand{}); err != nil {
+	if err := e.Lifetime.Close(context.Background()); err != nil {
 		e.T.Error(err)
 	}
 }

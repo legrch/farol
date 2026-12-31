@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -68,7 +67,7 @@ func (e *Engine) Compressed(pause time.Duration) func(context.Context, time.Time
 
 // Retire ends the lifetime of this run and joins the calls over it.
 func (e *Engine) Retire(ctx context.Context, join func(context.Context) bool) error {
-	_, err := e.Lifetime.Close(ctx, profile.CloseCommand{})
+	err := e.Lifetime.Close(ctx)
 	if !join(ctx) {
 		return task.ErrUnknown
 	}

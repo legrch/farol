@@ -17,7 +17,7 @@ import (
 type Dependencies struct {
 	Origin   codexdomain.ProfileOrigin
 	Journal  repo.ProfileJournal
-	Lifetime capability.HandoffLifetime
+	Lifetime capability.Profile
 	// Access says what a party may be told and change now.
 	Access capability.HandoffAccess
 	// Observation looks at a stored task.

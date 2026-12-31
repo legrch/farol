@@ -21,7 +21,6 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -32,9 +31,7 @@ import (
 
 type taskHandoffFixture struct {
 	*taskProfileTestFixture
-	handoff *profile.Handoff
-	build   handoffBuild
-	grant   capability.HandoffGrant
+	grant capability.HandoffGrant
 	// caller is the participant of the call: its publication and lease.
 	caller    capability.HandoffCaller
 	withdrawn atomic.Bool
@@ -61,18 +58,6 @@ func taskHandoffOver(t *testing.T, over *taskProfileTestFixture) *taskHandoffFix
 		selection := selected.Selection
 		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Message: selected.Message, Boundary: f.task.Pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
 	}
-	turns, err := turn.New(intent.Fingerprint, providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.build = turns.Build
-	handoff, err := profile.NewHandoff(f.profile.lifetime, handoffBuild(func(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
-		return f.build(route, over, authority, effects)
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.handoff = handoff
 	message := codexclient.MessageQualification{Selection: f.input.Selection, Witness: codexclient.MessageSchemaWitness{Kind: codexclient.MessageSchemaKind, Protocol: f.input.Selection.Protocol, BaseSchemaSHA256: f.input.Selection.SchemaSHA256, SchemaSHA256: strings.Repeat("9", 64)}}
 	f.grant = capability.HandoffGrant{Origin: codex.ProfileOrigin{ProfileID: f.profile.peer.ProfileId, BackendGeneration: f.profile.peer.BackendGeneration, OwnerID: "owner"},
 		Selection: codexclient.ProfileSelection{Selection: f.input.Selection, Followup: f.input.Followup, Message: message},
@@ -90,7 +75,7 @@ func taskHandoffOver(t *testing.T, over *taskProfileTestFixture) *taskHandoffFix
 // handoff service does.
 func (f *taskHandoffFixture) send(t *testing.T, ctx context.Context, action task.Action, operation string) (task.Receipt, error) {
 	t.Helper()
-	release, err := f.handoff.Claim(operation, f.caller)
+	release, err := f.profile.Claim(operation, f.caller)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +91,7 @@ func (f *taskHandoffFixture) send(t *testing.T, ctx context.Context, action task
 	if action == task.Continue {
 		turn = f.scope(2) // A follow-up is its own turn.
 	}
-	return f.handoff.Dispatch(ctx, capability.HandoffScope{Turn: turn, Grant: &grant}, effect)
+	return f.profile.Dispatch(ctx, capability.HandoffScope{Turn: turn, Grant: &grant}, effect)
 }
 
 // keptBack requires that the stored operation says nothing of it was sent.
@@ -217,7 +202,7 @@ func TestTaskHandoffParticipantWithdrawalBetweenCreateWritesRetainsOriginalThrea
 func (f *taskHandoffFixture) observe(t *testing.T, at task.Reference) {
 	t.Helper()
 	grant := f.grant
-	err := f.handoff.Read(context.Background(), capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
+	err := f.profile.Read(context.Background(), capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
 		before, err := route.Read(ctx, "task")
 		if err != nil {
 			return err
@@ -575,8 +560,8 @@ func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d clientport.
 }
 
 func (f *taskHandoffFixture) provider(wrapped taskHandoffProvider) {
-	build := f.build
-	f.build = func(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+	build := f.profile.build
+	f.profile.build = func(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
 		wrapped.ProfileClient = over
 		return build(route, wrapped, authority, effects)
 	}
@@ -739,7 +724,7 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			f.build = limited.Build
+			f.profile.build = limited.Build
 			bounded, cancel, err := budgets.Effect(ctx, strconv.FormatInt(settlement.UnixMilli(), 10))
 			if err != nil {
 				t.Fatal(err)

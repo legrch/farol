@@ -3164,7 +3164,6 @@ func run(modes []string) {
       chat: ["ChatIngress"],
       computer: ["ComputerIngress"],
       connector: ["Connector", "ConnectorParts"],
-      profile: ["TaskProfile"],
     };
     expect(
       found(
