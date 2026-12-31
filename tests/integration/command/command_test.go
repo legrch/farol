@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -791,7 +792,8 @@ func serveDirectory(t *testing.T) string {
 func runEngine(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 	app, err := boot.New()
 	if err != nil {
-		app = new(boot.App)
+		fmt.Fprintln(diagnostics, err)
+		return 1
 	}
 	return app.Run(args, in, out, diagnostics)
 }

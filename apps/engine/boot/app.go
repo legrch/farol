@@ -10,8 +10,7 @@ import (
 // BuildID is set by the build via -ldflags; it cannot be overridden by a client.
 var BuildID = "development"
 
-// App is the engine as one start of it takes its arguments. The zero App knows no
-// command, and it owns nothing.
+// App is the engine as one start of it takes its arguments. It owns nothing.
 type App struct{ commands command.Table }
 
 // New builds the application: it registers every command and builds no graph.

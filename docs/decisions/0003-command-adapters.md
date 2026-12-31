@@ -125,10 +125,10 @@ passes the same values, never a stream wrapper. The table is static: `boot`
 builds it from a fixed list on each call. That the real table builds is proven
 by the characterization test that recognises every command, and `New`'s
 refusals (empty, duplicate and missing-entry commands) are pinned by the
-library's tests. A table that cannot be built is the zero one, which `Dispatch`
-answers as an unknown command (exit 2, usage line, nothing on stdout). `boot`
-cannot reach that by construction and keeps it only as a guard against a panic;
-it has no injection seam.
+library's tests. When a table cannot be built, `boot.New` returns the error and
+`main` writes it to the diagnostics and ends with exit code 1 (amended
+2026-12-31: before, the zero table answered with the usage line). `boot` cannot
+reach that by construction; it has no injection seam.
 
 ### 5. Descriptors, infrastructure and shared helpers
 

@@ -11,12 +11,12 @@ func main() {
 }
 
 // run builds the application and runs it over the process's own arguments and
-// streams. An application that cannot be built knows no command, so every call
-// gets the usage line.
+// streams. An application that cannot be built names the cause and ends with 1.
 func run(args []string, in, out, diagnostics *os.File) int {
 	app, err := boot.New()
 	if err != nil {
-		app = new(boot.App)
+		diagnostics.WriteString(err.Error() + "\n")
+		return 1
 	}
 	return app.Run(args, in, out, diagnostics)
 }
