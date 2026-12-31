@@ -7,6 +7,7 @@ package profile
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -26,8 +27,9 @@ type Dependencies struct {
 	Bound   func() bool
 	Journal repo.ProfileJournal
 	Clients clientport.ProfileClients
-	Gate    clientport.ProfileGate
-	Closed  clientport.ProfileFlag
+	// Gate serializes retained state. Production supplies a mutex.
+	Gate   gate.Gate
+	Closed clientport.ProfileFlag
 	// Turns composes each turn over a client of the lifetime.
 	Turns capability.HandoffTurns
 	// NewFlag returns a fresh atomic flag for one handoff operation.

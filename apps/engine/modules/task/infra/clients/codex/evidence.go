@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
@@ -49,7 +50,7 @@ func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Refer
 		return task.TurnEvidence{}, task.ErrUnknown
 	}
 	defer leave()
-	if b != c.selection.Binding || !ref.Complete(task.Codex) || !providerID(ref.ThreadID) || !providerID(ref.TurnID) {
+	if b != c.selection.Binding || !ref.Complete(task.Codex) || !domain.Identifier(ref.ThreadID) || !domain.Identifier(ref.TurnID) {
 		return task.TurnEvidence{}, task.ErrIdentity
 	}
 	// The message witness covers the order the items are asked in.
@@ -118,7 +119,7 @@ func readEvidence(ctx context.Context, read historyRead, ref task.Reference, roo
 			item, ok := object(r, "item")
 			id, haveID := str(item, "id")
 			kind, haveKind := str(item, "type")
-			if !equals(r, "turnId", ref.TurnID) || !ok || !haveID || !providerID(id) || ids[id] || !haveKind {
+			if !equals(r, "turnId", ref.TurnID) || !ok || !haveID || !domain.Identifier(id) || ids[id] || !haveKind {
 				return task.TurnEvidence{}, protocolError()
 			}
 			ids[id] = true

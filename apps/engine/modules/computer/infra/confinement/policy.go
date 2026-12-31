@@ -2,8 +2,6 @@ package confinement
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
 	"slices"
@@ -11,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
@@ -120,7 +119,7 @@ func (p *policy) compile(snapshot port.AccessSnapshot, command nativeprocess.Com
 		// The filter has no form with a network, so an approved one is not
 		// silently narrowed either.
 		s.Network != authority.NoNetwork || s.Git != nativeprocess.RootScopedGit || s.GitRead != nil || s.GitRuntimeResources != nil || s.HostRuntime != nil ||
-		s.ProtectedBundle != nil || !digest(system.Engine.SHA256) || s.MechanismSHA256 != system.Engine.SHA256 {
+		s.ProtectedBundle != nil || !digest.Valid(system.Engine.SHA256) || s.MechanismSHA256 != system.Engine.SHA256 {
 		return refuse()
 	}
 	workspace, found := authority.FindApproved(*approval, s.WorkspaceID)
@@ -175,8 +174,7 @@ func (p *policy) compile(snapshot port.AccessSnapshot, command nativeprocess.Com
 	if err != nil {
 		return refuse()
 	}
-	sum := sha256.Sum256(encoded)
-	return plan, hex.EncodeToString(sum[:]), nil
+	return plan, digest.Of(encoded), nil
 }
 
 // matches is the comparison of Seatbelt.matchesPolicy for this route.
@@ -190,8 +188,8 @@ func (p *policy) matches(command nativeprocess.Command, snapshot port.AccessSnap
 		snapshot.Approval.Generation != p.selection.Snapshot.Approval.Generation || snapshot.Approval.ComputerID != p.selection.Snapshot.Approval.ComputerID {
 		return false
 	}
-	_, digest, err := p.compile(snapshot, command)
-	return err == nil && digest == command.Confinement.ProfileSHA256
+	_, profile, err := p.compile(snapshot, command)
+	return err == nil && profile == command.Confinement.ProfileSHA256
 }
 
 // measured says whether the pinned programs are still the ones on the disk.
@@ -217,7 +215,7 @@ func validState(state *nativeprocess.ProtectedBundle) bool {
 // validCommand keeps the bounds of the Seatbelt route.
 func validCommand(c nativeprocess.Command) bool {
 	if c.WorkspaceID == "" || !plain(c.Root) || !plain(c.Cwd) || !plain(c.Executable) || !within(c.Root, c.Cwd) || c.RootIdentity.Device == "" || c.RootIdentity.Inode == "" ||
-		!digest(c.ExecutableSHA256) || len(c.Args) > 256 || len(c.Environment) > 64 || len(c.Input) > 1024*1024 || c.Binding == nil {
+		!digest.Valid(c.ExecutableSHA256) || len(c.Args) > 256 || len(c.Environment) > 64 || len(c.Input) > 1024*1024 || c.Binding == nil {
 		return false
 	}
 	for _, id := range []string{c.Binding.RuntimeID, c.Binding.SessionID, c.Binding.ModelID, c.Binding.AdmissionID} {
@@ -243,11 +241,6 @@ func plain(path string) bool {
 // privateDirectory reports a path that can be the directory of one command.
 func privateDirectory(path string) bool {
 	return plain(path) && strings.HasPrefix(filepath.Base(path), "farol-")
-}
-
-func digest(value string) bool {
-	decoded, err := hex.DecodeString(value)
-	return err == nil && len(decoded) == sha256.Size && strings.ToLower(value) == value
 }
 
 func identifier(value string) bool {

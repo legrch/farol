@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -104,7 +105,7 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 		return mutationError("MUTATION_OUTCOME_UNKNOWN")
 	}
 	owned = &written
-	hash := payloadHash(payload)
+	hash := digest.Of(payload)
 	if !m.unchanged(stage, candidate, written, hash, false) {
 		owned = nil
 		return mutationError("MUTATION_OUTCOME_UNKNOWN")
@@ -251,7 +252,7 @@ func (m *Mutable) unchanged(parent int, name string, written fileVersion, hash s
 	}
 	after, err := m.fs.stat(fd)
 	path, pe := m.fs.lstat(parent, name)
-	return err == nil && pe == nil && before == after && after == path && int64(len(data)) == after.size && payloadHash(data) == hash
+	return err == nil && pe == nil && before == after && after == path && int64(len(data)) == after.size && digest.Of(data) == hash
 }
 func (m *Mutable) checkedOriginal(parent int, name string, previous fileVersion, expected *string) bool {
 	if expected == nil {
@@ -276,5 +277,5 @@ func (m *Mutable) checkedOriginal(parent int, name string, previous fileVersion,
 	}
 	after, err := m.fs.stat(fd)
 	path, pe := m.fs.lstat(parent, name)
-	return err == nil && pe == nil && opened == after && after == path && payloadHash(data) == *expected
+	return err == nil && pe == nil && opened == after && after == path && digest.Of(data) == *expected
 }

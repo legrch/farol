@@ -5,11 +5,10 @@ package handoff
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"os"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -111,8 +110,7 @@ func (a *attempt) verify(ctx context.Context) error {
 	return nil
 }
 func (a *attempt) commit(ctx context.Context) error {
-	sum := sha256.Sum256(a.raw)
-	return a.disk.write(ctx, stepName(a.index, "commit"), []byte(hex.EncodeToString(sum[:])))
+	return a.disk.write(ctx, stepName(a.index, "commit"), []byte(digest.Of(a.raw)))
 }
 func (a *attempt) release() error {
 	if a.file == nil {
@@ -165,6 +163,5 @@ func (d *disk) append(ctx context.Context, index int, raw []byte) (err error) {
 	if err = d.write(ctx, stepName(index, "attempt"), raw); err != nil {
 		return err
 	}
-	sum := sha256.Sum256(raw)
-	return d.write(ctx, stepName(index, "commit"), []byte(hex.EncodeToString(sum[:])))
+	return d.write(ctx, stepName(index, "commit"), []byte(digest.Of(raw)))
 }

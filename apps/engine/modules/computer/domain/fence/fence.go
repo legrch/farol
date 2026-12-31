@@ -5,12 +5,11 @@
 package fence
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"regexp"
 	"unicode/utf16"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
@@ -100,8 +99,7 @@ var (
 
 // Name is the record file of an operation.
 func Name(operation string) string {
-	digest := sha256.Sum256([]byte(operation))
-	return hex.EncodeToString(digest[:]) + ".json"
+	return digest.Of([]byte(operation)) + ".json"
 }
 
 // History is the name a marker is preserved under.

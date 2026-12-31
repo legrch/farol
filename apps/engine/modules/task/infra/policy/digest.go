@@ -1,11 +1,10 @@
 package policy
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"sort"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 )
 
@@ -16,8 +15,7 @@ func (SHA256Digester) Digest(p client.TaskModelPolicy) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(canonical)
-	return hex.EncodeToString(sum[:]), nil
+	return digest.Of(canonical), nil
 }
 
 // Restricted ASCII strings make these array bytes identical to JSON.stringify.

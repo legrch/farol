@@ -1,6 +1,9 @@
 package journal
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+import (
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+)
 
 // Removal is what the cleanup acknowledgement of a stop records. A stop removes
 // no file of the connector: the roots and the prior digest are those of builds
@@ -18,7 +21,7 @@ func (r Removal) Digest() string {
 	if r.Prior != "" {
 		prior = r.Prior
 	}
-	return hashed(document.Compact(document.New(
+	return digest.Of(document.Compact(document.New(
 		document.Pair{Key: "schema", Value: 1.0},
 		document.Pair{Key: "parentOperationId", Value: r.ParentOperationID},
 		document.Pair{Key: "effectId", Value: r.EffectID},

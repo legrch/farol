@@ -5,12 +5,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"golang.org/x/sys/unix"
-
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
+	"golang.org/x/sys/unix"
 )
 
 func (r *Repo) Marker(name string) (bool, error) {
@@ -50,7 +49,7 @@ func (r *Repo) judge(dir int, name string, stands func(string) bool) (bool, erro
 	}
 	if name == domain.Stopping && kind(info) == unix.S_IFDIR {
 		target := filepath.Join(r.directory, name)
-		if !owned(info) || !canonical(target) {
+		if !descriptor.Owned(info) || !canonical(target) {
 			return false, domain.ErrMarker
 		}
 		entries, err := list(target)
@@ -59,7 +58,7 @@ func (r *Repo) judge(dir int, name string, stands func(string) bool) (bool, erro
 		}
 		return err == nil, err
 	}
-	if kind(info) != unix.S_IFREG || info.Nlink != 1 || !owned(info) {
+	if kind(info) != unix.S_IFREG || info.Nlink != 1 || !descriptor.Owned(info) {
 		return false, domain.ErrMarker
 	}
 	fd, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)

@@ -1,16 +1,13 @@
 package session
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 // Digest is the SHA-256 of a value as JSON.stringify spells it.
 func Digest(value any) string {
-	sum := sha256.Sum256(session.Encode(value))
-	return hex.EncodeToString(sum[:])
+	return digest.Of(session.Encode(value))
 }
 
 // BindingKey names a task directory. The provider selection is not part of it.

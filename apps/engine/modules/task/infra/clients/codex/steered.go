@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -22,7 +23,7 @@ func (c *Client) Steered(parent context.Context, b task.Binding, at task.Referen
 		}
 		return false, task.ErrUnknown
 	}
-	if !task.ID(messageID) || b != c.selection.Binding || !at.Complete(task.Codex) || !providerID(at.ThreadID) || !providerID(at.TurnID) {
+	if !task.ID(messageID) || b != c.selection.Binding || !at.Complete(task.Codex) || !domain.Identifier(at.ThreadID) || !domain.Identifier(at.TurnID) {
 		return false, task.ErrUnknown
 	}
 	if c.verify(ctx) != nil || c.ensure(ctx) != nil {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"regexp"
 	"strings"
-	"unicode"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
@@ -111,7 +111,7 @@ func (a *attempt) recorded() client.JournalCall {
 func (a *attempt) target() client.JournalTarget {
 	target := client.JournalTarget{WorkspaceID: a.input.Text("workspaceId"),
 		RelativePath: a.input.Text("relativePath") + a.input.Text("relativeDirectory") + a.input.Text("relativeCwd")}
-	if words := strings.FieldsFunc(a.input.Text("command"), blank); len(words) > 0 && word.MatchString(words[0]) {
+	if words := strings.FieldsFunc(a.input.Text("command"), codec.Blank); len(words) > 0 && word.MatchString(words[0]) {
 		target.Command = words[0]
 	}
 	return target
@@ -130,11 +130,6 @@ func (a *attempt) started() client.JournalTarget {
 }
 
 var word = regexp.MustCompile(`^[A-Za-z0-9._-]{1,80}$`)
-
-// blank is what JavaScript takes for white space.
-func blank(r rune) bool {
-	return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r)
-}
 
 var label = regexp.MustCompile(`^\P{Cc}{1,120}$`)
 

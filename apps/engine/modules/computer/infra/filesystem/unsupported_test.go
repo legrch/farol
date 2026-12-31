@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -24,8 +25,8 @@ func TestMutationUnsupportedNativeRefusesWithoutPublication(t *testing.T) {
 		op   mutation.Operation
 	}{
 		{name: "create", op: mutation.Write{RelativePath: "created.md", Content: "new"}},
-		{name: "replace", op: mutation.Write{RelativePath: "existing.md", Content: "new", ExpectedSHA256: func() *string { hash := payloadHash([]byte("seed\n")); return &hash }()}},
-		{name: "edit", op: mutation.Edit{RelativePath: "existing.md", ExpectedSHA256: payloadHash([]byte("seed\n")), Edits: []mutation.TextEdit{{OldText: "seed", NewText: "changed"}}}},
+		{name: "replace", op: mutation.Write{RelativePath: "existing.md", Content: "new", ExpectedSHA256: func() *string { hash := digest.Of([]byte("seed\n")); return &hash }()}},
+		{name: "edit", op: mutation.Edit{RelativePath: "existing.md", ExpectedSHA256: digest.Of([]byte("seed\n")), Edits: []mutation.TextEdit{{OldText: "seed", NewText: "changed"}}}},
 		{name: "nested parents", op: mutation.Write{RelativePath: "nested/deeper/created.md", Content: "new"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

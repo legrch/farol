@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -24,7 +25,7 @@ func (op filesystemOperation) target(revision uint64) task.Release {
 		Binding   task.Binding
 		Admission task.AdmissionBinding
 	}{i.Binding, i.Admission})
-	return task.Release{TaskID: i.TaskID, OperationID: i.OperationID, Binding: filesystemHash(encoded), Revision: revision}
+	return task.Release{TaskID: i.TaskID, OperationID: i.OperationID, Binding: digest.Of(encoded), Revision: revision}
 }
 
 func (j *Filesystem) Release(ctx context.Context, owner string, target task.Release, at uint64) (uint64, error) {

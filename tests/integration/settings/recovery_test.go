@@ -298,7 +298,7 @@ func compose(t *testing.T) *composed {
 	c.authority = authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: reservation.Capability,
 		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside,
 		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
-	claim := settingsrpc.Claims()
+	claim := invocation.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, claim))
 	must(t, err)
 	c.change, err = invocation.Open(bind.Authority(c.authority, authoritysvc.New(authoritysvc.Dependencies{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, claim))

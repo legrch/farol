@@ -1,12 +1,11 @@
 package filesystem
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -108,12 +107,7 @@ func (Digester) Digest(input client.MutationDigestInput) (string, error) {
 		quoteJS(&b, v.ExpectedSHA256)
 	}
 	b.WriteByte(']')
-	return payloadHash([]byte(b.String())), nil
-}
-
-func payloadHash(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
+	return digest.Of([]byte(b.String())), nil
 }
 
 // quoteJS is JSON.stringify of a string.

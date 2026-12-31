@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -18,7 +19,7 @@ func editNote(t *testing.T, d store.Descriptor) error {
 	t.Helper()
 	request := store.MutationRequest{
 		Workspace:     store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot},
-		Operation:     mutation.Edit{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
+		Operation:     mutation.Edit{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
 		BeforePublish: func(context.Context) error { return nil },
 		WithPublication: func(_ context.Context, publish func() error) error {
 			return publish()
@@ -167,7 +168,7 @@ func TestReplacementContentNeverTakesTheFoldersList(t *testing.T) {
 	staged := 0
 	request := store.MutationRequest{
 		Workspace: store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot},
-		Operation: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
+		Operation: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
 		BeforePublish: func(context.Context) error {
 			candidates, err := filepath.Glob(filepath.Join(d.Root, "*", "candidate"))
 			if err != nil {

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -16,7 +17,7 @@ import (
 // bounded before allocating DTOs. Text lengths use JavaScript UTF-16 units.
 func (JSONDecoder) DecodeCatalogue(raw []byte) (codex.RuntimeCatalogue, error) {
 	invalid := codex.RuntimeCatalogue{}
-	if len(raw) > 1<<20 || !utf8.Valid(raw) || !json.Valid(raw) || !pairedUnicode(raw) {
+	if len(raw) > 1<<20 || !utf8.Valid(raw) || !json.Valid(raw) || !codec.Paired(raw) {
 		return invalid, errInvalid
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))

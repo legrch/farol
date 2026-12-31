@@ -10,6 +10,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -31,12 +32,6 @@ func RootOf[R any](root *R) RootID {
 	return RootID{root}
 }
 
-// Gate is the lock of one engine.
-type Gate interface {
-	Lock()
-	Unlock()
-}
-
 // Dependencies are what one root supplies its mutation owner, and what the
 // engine of one edit is made of. A function is read when it is called, so the
 // identity, approval and clock are the ones the root holds then. The engine
@@ -53,7 +48,7 @@ type Dependencies struct {
 	Clock    func() port.Clock
 	Fallback port.Clock
 	// Gate gives each engine a lock of its own.
-	Gate func() Gate
+	Gate func() gate.Gate
 	// Writes are the qualified journal and native owners.
 	Writes capability.MutationOwners
 }

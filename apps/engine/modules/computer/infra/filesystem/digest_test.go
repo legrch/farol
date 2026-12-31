@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -31,7 +32,7 @@ func TestMutationDigestJSONStringifyUnicodeControlsAndOrderedEdits(t *testing.T)
 
 func TestRemoveDigestBindsWorkspacePathAndPreimage(t *testing.T) {
 	op := mutation.Remove{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}
-	digest := func(workspace string, op mutation.Remove) string {
+	removed := func(workspace string, op mutation.Remove) string {
 		t.Helper()
 		got, err := (Digester{}).Digest(client.MutationDigestInput{WorkspaceID: workspace, Operation: op})
 		if err != nil {
@@ -39,18 +40,18 @@ func TestRemoveDigestBindsWorkspacePathAndPreimage(t *testing.T) {
 		}
 		return got
 	}
-	want := payloadHash([]byte(`["work","workspace.remove","note.md","` + strings.Repeat("a", 64) + `"]`))
-	if got := digest("work", op); got != want {
+	want := digest.Of([]byte(`["work","workspace.remove","note.md","` + strings.Repeat("a", 64) + `"]`))
+	if got := removed("work", op); got != want {
 		t.Fatalf("wrong remove digest: %s", got)
 	}
 	changed := op
 	changed.ExpectedSHA256 = strings.Repeat("b", 64)
-	if digest("work", changed) == want || digest("other", op) == want {
+	if removed("work", changed) == want || removed("other", op) == want {
 		t.Fatal("remove digest ignored preimage or workspace")
 	}
 	changed = op
 	changed.RelativePath = "other.md"
-	if digest("work", changed) == want {
+	if removed("work", changed) == want {
 		t.Fatal("remove digest ignored path")
 	}
 }

@@ -26,7 +26,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	computerlease "github.com/legrch/farol/apps/engine/modules/computer/infra/lease"
 	probepeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/probe"
@@ -48,6 +47,7 @@ import (
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
 )
@@ -138,7 +138,9 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 		func() { r.task().handoff.Wake() })
 	area.writer.Attach(served)
 	r.computer().connector.confirmations.Capability = area.writer
-	r.computer().settings, r.computer().settingsClaim = area.writer, settingsrpc.Claims()
+	// The settings' claim set is apart from the root's, which refuses everything once
+	// the root is closed, while the settings are still written then.
+	r.computer().settings, r.computer().settingsClaim = area.writer, invocation.Claims()
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
 }

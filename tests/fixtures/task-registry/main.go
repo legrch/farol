@@ -39,7 +39,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
-	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -116,7 +115,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 		NewID: func() string { return computer }, WithTimeout: context.WithTimeout})
 	writer.Attach(alone{})
 	writer.Initialize(ctx, false)
-	return invocation.Open(bind.Settings(writer, settingsrpc.Claims()))
+	return invocation.Open(bind.Settings(writer, invocation.Claims()))
 }
 
 // operationsLog is the operations log of a state directory. No process runs

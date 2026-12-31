@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -19,20 +20,20 @@ func ObserveRoot(ctx context.Context, selected port.Root) (port.Root, error) {
 	if err := cancelled(ctx); err != nil {
 		return port.Root{}, err
 	}
-	descriptor := store.Descriptor{Root: selected.Path, ApprovedRoot: selected}
-	fd, err := openRoot(descriptor)
+	place := store.Descriptor{Root: selected.Path, ApprovedRoot: selected}
+	fd, err := openRoot(place)
 	if err != nil {
 		return port.Root{}, err
 	}
 	defer unix.Close(fd)
-	opened, err := stat(fd)
+	opened, err := descriptor.Stat(fd)
 	if err != nil {
 		return port.Root{}, refusal("WORKSPACE_PATH_REFUSED")
 	}
 	if err := cancelled(ctx); err != nil {
 		return port.Root{}, err
 	}
-	if err := recheckRoot(descriptor, opened); err != nil {
+	if err := recheckRoot(place, opened); err != nil {
 		return port.Root{}, err
 	}
 	if err := cancelled(ctx); err != nil {

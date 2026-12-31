@@ -75,9 +75,10 @@ pkg/assembly/                Once and Lazy
 ```
 
 `main` builds the application with `boot.New` and runs it. It adds no signal
-handling, logger or configuration. An application that cannot be built knows no
-command, so every call gets the usage line. The application owns nothing, so it
-has no Close; each command closes what it opens.
+handling, logger or configuration. An application that cannot be built writes the
+cause to the diagnostics and ends with exit code 1 (amended 2026-12-31: before, the
+usage line hid the cause). The application owns nothing, so it has no Close; each
+command closes what it opens.
 
 The composed serve is one struct, `container`. It holds what every module shares
 and one struct of owners for each module, reached by `chat`, `computer` and

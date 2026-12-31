@@ -41,7 +41,7 @@ func canonical(s string) bool {
 	return task.Text(s, 4096) && filepath.IsAbs(s) && s != string(filepath.Separator) && filepath.Clean(s) == s
 }
 func (s Selection) valid() bool {
-	return s.Binding.Valid() && s.Binding.Provider == task.Codex && providerID(s.Binding.ProjectID) &&
+	return s.Binding.Valid() && s.Binding.Provider == task.Codex && domain.Identifier(s.Binding.ProjectID) &&
 		canonical(s.ExecutablePath) && digest.Valid(s.ExecutableSHA256) && canonical(s.SocketPath) &&
 		canonical(s.ExpectedCodexHome) && canonical(s.ScratchRoot) &&
 		canonical(s.Binding.Project.Path) && canonical(s.Binding.Writer.Path) && canonical(s.Binding.Project.GitCommonDirectory) &&
@@ -69,17 +69,4 @@ func modelName(s string) bool {
 	return strings.IndexFunc(s, func(r rune) bool {
 		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_./-", r))
 	}) < 0
-}
-
-// Existing handoff identifiers use the selected vendor ASCII shape.
-func providerID(s string) bool {
-	if len(s) == 0 || len(s) > 120 {
-		return false
-	}
-	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-') {
-			return false
-		}
-	}
-	return true
 }

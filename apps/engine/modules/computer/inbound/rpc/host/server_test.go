@@ -155,11 +155,3 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 		t.Fatalf("an owner was reached: %+v", held)
 	}
 }
-
-// Every group of methods has its own set of spent operation IDs.
-func TestOneSetOfSpentOperationsPerGroup(t *testing.T) {
-	claim, other := ledger(), ledger()
-	if claim("op") != nil || claim("op") == nil || other("op") != nil {
-		t.Fatal("not once per set")
-	}
-}

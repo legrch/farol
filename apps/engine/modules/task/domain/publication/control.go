@@ -1,6 +1,6 @@
 package publication
 
-import hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+import "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 
 const (
 	messageKind   = "codex-message-schema/v1"
@@ -35,9 +35,9 @@ func (in *Controls) WellFormed() bool {
 			return false
 		}
 	}
-	return hexdigest.Valid(in.ExecutableSHA256)
+	return digest.Valid(in.ExecutableSHA256)
 }
 
 func verifyWitness(spoken, base, schema string) bool {
-	return spoken == protocol && hexdigest.Valid(base) && hexdigest.Valid(schema)
+	return spoken == protocol && digest.Valid(base) && digest.Valid(schema)
 }

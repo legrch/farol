@@ -2,14 +2,13 @@ package mutation
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"strconv"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -141,8 +140,7 @@ func recordKey(i domain.Identity) (string, error) {
 	if i.Scope == domain.ScopeConnector {
 		raw = `["external-connector-v3",` + quoteJS(i.OperationID) + "," + quoteJS(i.OwnerID) + "," + quoteJS(i.ProfileID) + "," + quoteJS(i.ComputerID) + "]"
 	}
-	digest := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(digest[:]) + ".json", nil
+	return digest.Of([]byte(raw)) + ".json", nil
 }
 
 // notKeptCode is a refusal that the release before this one does not read.

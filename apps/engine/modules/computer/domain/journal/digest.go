@@ -1,9 +1,7 @@
 package journal
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -14,21 +12,16 @@ import (
 
 // CommandDigest identifies the owner's command.
 func CommandDigest(command *document.Object) string {
-	return hashed(document.Compact(command))
+	return digest.Of(document.Compact(command))
 }
 
 // RequestDigest binds the command to the revision and generations of the
 // settings it was admitted over.
 func RequestDigest(command *document.Object, revision, computer, connector uint64) string {
-	return hashed(document.Compact(document.New(
+	return digest.Of(document.Compact(document.New(
 		document.Pair{Key: "command", Value: command},
 		document.Pair{Key: "revision", Value: float64(revision)},
 		document.Pair{Key: "computerGeneration", Value: float64(computer)},
 		document.Pair{Key: "connectorGeneration", Value: float64(connector)},
 	)))
-}
-
-func hashed(text []byte) string {
-	sum := sha256.Sum256(text)
-	return hex.EncodeToString(sum[:])
 }

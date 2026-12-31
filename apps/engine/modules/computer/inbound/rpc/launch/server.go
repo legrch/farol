@@ -50,6 +50,6 @@ func (s *Server) Register(server *connect.Server) {
 // Methods are the desktop methods of the opened ones.
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"computer.launch.observe": observing.Read(refusal),
+		"computer.launch.observe": observing.Read(envelope.Refusal),
 	})
 }

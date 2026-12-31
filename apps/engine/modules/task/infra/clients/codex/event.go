@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
@@ -49,7 +50,7 @@ func (c *Client) notification(m map[string]json.RawMessage) error {
 		}
 		turnID, _ = str(turn, "id")
 	}
-	if !providerID(turnID) {
+	if !domain.Identifier(turnID) {
 		return protocolError()
 	}
 	if route.dispatch.Intent.Action == task.Continue && turnID == route.dispatch.Intent.Expected.TurnID {
@@ -145,7 +146,7 @@ func (c *Client) steerNotification(m map[string]json.RawMessage) error {
 	threadID, _ := str(params, "threadId")
 	turn, ok := object(params, "turn")
 	id, haveID := str(turn, "id")
-	if !ok || !haveID || !providerID(id) {
+	if !ok || !haveID || !domain.Identifier(id) {
 		if witness != nil && threadID == witness.ref.ThreadID {
 			return protocolError()
 		}

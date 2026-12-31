@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/pkg/descriptor"
+	"golang.org/x/sys/unix"
 )
 
 type retiredSelection struct {
@@ -46,16 +46,16 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 			err = Unavailable
 		}
 	}()
-	before, err := resultStat(fd)
+	before, err := descriptor.Stat(fd)
 	if err != nil || !resultQualified(before, root.Identity) {
 		return false, Refused
 	}
 	verify := func() error {
-		opened, oe := resultStat(fd)
+		opened, oe := descriptor.Stat(fd)
 		var named unix.Stat_t
 		ne := unix.Lstat(root.Path, &named)
 		physical, pe := filepath.EvalSymlinks(root.Path)
-		if ctx.Err() != nil || oe != nil || ne != nil || pe != nil || physical != root.Path || !resultStable(before, opened) || !resultStable(before, named) {
+		if ctx.Err() != nil || oe != nil || ne != nil || pe != nil || physical != root.Path || !descriptor.Stable(before, opened) || !descriptor.Stable(before, named) {
 			return Refused
 		}
 		return nil
@@ -78,7 +78,7 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 				continue
 			}
 			var metadata unix.Stat_t
-			if unix.Fstatat(fd, name, &metadata, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultPhysical(metadata, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
+			if unix.Fstatat(fd, name, &metadata, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Private(metadata, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
 				return false, Refused
 			}
 			selected := Root{Path: filepath.Join(root.Path, name), ProfileID: root.ProfileID, Identity: journal.Root{Device: uint64(metadata.Dev), Inode: uint64(metadata.Ino), OwnerUID: metadata.Uid}}
@@ -92,7 +92,7 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 			}
 			unresolved = unresolved || hidden
 			var after unix.Stat_t
-			if unix.Fstatat(fd, name, &after, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultStable(metadata, after) || verify() != nil {
+			if unix.Fstatat(fd, name, &after, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(metadata, after) || verify() != nil {
 				return false, Refused
 			}
 		}

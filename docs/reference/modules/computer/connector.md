@@ -14,7 +14,7 @@ TurnCorrelation. They are opaque Computer execution correlations in the existing
 Task/Chat consumers keep their original semantics through the one
 `peer.CurrentTaskAdmission` port.
 
-Root supplies a distinct `client.ConnectorGate` for this owner; its synchronous
+Root supplies a distinct `gate.Gate` for this owner; its synchronous
 Lock/Unlock must perform no IO and must not share the Store or guard gate. The app
 depends on this consumer-owned port, not a native synchronization implementation.
 

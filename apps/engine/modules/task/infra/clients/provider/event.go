@@ -3,13 +3,13 @@ package provider
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"sync"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -195,7 +195,7 @@ func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 			}
 		}
 	}
-	if e.ItemID != "" && !codexFactID(e.ItemID) {
+	if e.ItemID != "" && !domain.Identifier(e.ItemID) {
 		return e, task.ErrInvalid
 	}
 	// Item/turn facts have a stable identity independent of their evidence values:
@@ -205,8 +205,7 @@ func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 	key := e
 	key.Source, key.HasExitCode, key.ExitCode, key.ReportedLifecycle = "", false, 0, ""
 	identity, _ := json.Marshal(key)
-	sum := sha256.Sum256(identity)
-	e.EventID = hex.EncodeToString(sum[:])
+	e.EventID = digest.Of(identity)
 	return e, nil
 }
 func strictEventJSON(raw []byte) error {
@@ -270,16 +269,4 @@ func strictEventJSON(raw []byte) error {
 		return task.ErrInvalid
 	}
 	return nil
-}
-
-func codexFactID(s string) bool {
-	if len(s) == 0 || len(s) > 120 {
-		return false
-	}
-	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-') {
-			return false
-		}
-	}
-	return true
 }

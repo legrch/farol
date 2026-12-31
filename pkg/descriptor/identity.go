@@ -2,7 +2,11 @@
 
 package descriptor
 
-import "golang.org/x/sys/unix"
+import (
+	"os"
+
+	"golang.org/x/sys/unix"
+)
 
 // Stat reads the metadata of an open descriptor. On error the returned value
 // is whatever the kernel left in it; callers must check the error first.
@@ -30,6 +34,12 @@ func Stable(a, b unix.Stat_t) bool {
 // own type.
 func Private(s unix.Stat_t, kind, mode, uid uint32) bool {
 	return uint32(s.Mode)&unix.S_IFMT == kind && uint32(s.Mode)&07777 == mode && s.Uid == uid && (kind == unix.S_IFDIR || s.Nlink == 1)
+}
+
+// Owned reports whether s belongs to this user and gives nobody else access.
+// It judges neither the kind of the object nor the number of its links.
+func Owned(s unix.Stat_t) bool {
+	return int(s.Uid) == os.Geteuid() && uint32(s.Mode)&0o077 == 0
 }
 
 // Named returns the open object's metadata only if the given name still

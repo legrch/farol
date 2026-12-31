@@ -3,7 +3,6 @@ package settings
 import (
 	"context"
 	"errors"
-	"sync"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/pkg/envelope"
@@ -14,19 +13,6 @@ import (
 // codeRepeated answers an operation ID already spent. It is no answer about what
 // that operation did: the desktop reads it as unknown.
 const codeRepeated = "settings_document_repeated"
-
-// Claims is the claim set of one backend lifetime: an operation ID is admitted once
-// and never forgotten. It is apart from the root's claim set, which refuses
-// everything once the root is closed, while the settings are still written then.
-func Claims() func(string) error {
-	var mu sync.Mutex
-	claimed := fence.New()
-	return func(operation string) error {
-		mu.Lock()
-		defer mu.Unlock()
-		return claimed.Claim(operation)
-	}
-}
 
 // once spends the operation ID of a call before anything else of it is looked at. A
 // repeated one is refused under a code of its own; an effect without one is refused

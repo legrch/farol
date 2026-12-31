@@ -7,6 +7,7 @@ import (
 	"time"
 
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 func TestAnAnswerIsReadForACallerThatLeft(t *testing.T) {
@@ -31,7 +32,7 @@ func TestACallIsBoundedOnlyByADeadlineItTakes(t *testing.T) {
 		t.Fatal(got, ok)
 	}
 	for _, millis := range []uint64{0, uint64(time.Now().Add(20 * time.Second).UnixMilli()), ^uint64(0)} {
-		if _, _, err := bounded(t.Context(), millis); !errors.Is(err, errRequest) {
+		if _, _, err := bounded(t.Context(), millis); !errors.Is(err, invocation.ErrRequest) {
 			t.Fatal(millis, err)
 		}
 	}

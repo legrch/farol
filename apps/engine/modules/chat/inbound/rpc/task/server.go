@@ -53,12 +53,12 @@ func (s *Server) Register(server *connect.Server) {
 // disk.
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"chat.task.recover": recovery.Effect(refusal),
-		"chat.task.current": reading.Read(refusal),
-		"chat.task.prepare": preparing.Effect(refusal).Beside(),
-		"chat.task.submit":  submitting.Effect(refusal),
-		"chat.task.finish":  finishing.Effect(refusal),
-		"chat.task.cancel":  cancelling.Effect(refusal),
+		"chat.task.recover": recovery.Effect(envelope.Refusal),
+		"chat.task.current": reading.Read(envelope.Refusal),
+		"chat.task.prepare": preparing.Effect(envelope.Refusal).Beside(),
+		"chat.task.submit":  submitting.Effect(envelope.Refusal),
+		"chat.task.finish":  finishing.Effect(envelope.Refusal),
+		"chat.task.cancel":  cancelling.Effect(envelope.Refusal),
 	})
 }
 

@@ -210,19 +210,8 @@ func points(s string) int {
 	return n
 }
 
-// space is the set String.prototype.trim removes.
-func space(r rune) bool {
-	switch {
-	case r >= '\t' && r <= '\r', r >= 0x2000 && r <= 0x200A:
-		return true
-	case r == ' ', r == 0xA0, r == 0x1680, r == 0x2028, r == 0x2029, r == 0x202F, r == 0x205F, r == 0x3000, r == 0xFEFF:
-		return true
-	}
-	return false
-}
-
 func trim(s string) string {
-	return strings.TrimFunc(s, space)
+	return strings.TrimFunc(s, codec.Blank)
 }
 
 // The strict record schemas of the context store, as far as both the rules

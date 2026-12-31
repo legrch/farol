@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -113,7 +114,7 @@ func TestAgentStoresNativeReadListSearchCreateEdit(t *testing.T) {
 				if _, err = w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: path}); err == nil {
 					t.Fatal("an excluded file was read")
 				}
-				edit.ExpectedSHA256 = payloadHash([]byte("marker after\n"))
+				edit.ExpectedSHA256 = digest.Of([]byte("marker after\n"))
 				_, err = m.Mutate(context.Background(), repositoryConfigNativeMutation(d, edit))
 				expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 			})
@@ -126,7 +127,7 @@ func TestNativeRemoveOneFilePreservesNeighbor(t *testing.T) {
 	d := fixture(t)
 	put(t, d, "owned.md", []byte("owned"))
 	put(t, d, "neighbor.md", []byte("keep"))
-	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: payloadHash([]byte("owned"))}
+	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: digest.Of([]byte("owned"))}
 	request := store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
 	out, err := newMutable(t, d.Root+"-home").Mutate(context.Background(), request)
 	if err != nil || out == nil || out.BeforeSHA256 == nil || *out.BeforeSHA256 != op.ExpectedSHA256 || out.AfterSHA256 != "" {
@@ -163,7 +164,7 @@ func TestNativeRemoveRetainsReplacementAtMoveBoundary(t *testing.T) {
 	d := fixture(t)
 	put(t, d, "owned.md", []byte("owned"))
 	put(t, d, "replacement.tmp", []byte("replacement"))
-	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: payloadHash([]byte("owned"))}
+	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: digest.Of([]byte("owned"))}
 	request := store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
 	m := newMutable(t, d.Root+"-home")
 	m.fs = nativeMoveRace{mutationFS: m.fs, before: func() error {

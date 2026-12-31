@@ -2,12 +2,11 @@ package mutation
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -98,8 +97,7 @@ func decodeRetired(raw []byte) (domain.Identity, string, json.RawMessage, error)
 	if identity.Scope != domain.ScopeOwnerSettings || !domain.ValidIdentity(identity) {
 		return corrupt()
 	}
-	digest := sha256.Sum256([]byte(`["` + retiredKinds[e.Version].namespace + `",` + quoteJS(i.OperationID) + "," + quoteJS(i.OwnerID) + "," + quoteJS(i.ProfileID) + "," + quoteJS(i.ComputerID) + "]"))
-	return identity, hex.EncodeToString(digest[:]) + ".json", e.Record, nil
+	return identity, digest.Of([]byte(`["`+retiredKinds[e.Version].namespace+`",`+quoteJS(i.OperationID)+","+quoteJS(i.OwnerID)+","+quoteJS(i.ProfileID)+","+quoteJS(i.ComputerID)+"]")) + ".json", e.Record, nil
 }
 
 // usedScratch is a scratch record as the journal answers for its key: a prepared

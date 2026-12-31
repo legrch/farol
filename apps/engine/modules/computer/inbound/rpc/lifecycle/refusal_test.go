@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestARefusalKeepsItsStatusAndCode(t *testing.T) {
@@ -24,11 +25,11 @@ func TestARefusalKeepsItsStatusAndCode(t *testing.T) {
 		// A lock that could not be given up beside the refusal: not known.
 		{errors.Join(execution.ErrActive, disk), "unknown", "COMPUTER_SUMMARY_PHASE_ACTIVE"},
 	} {
-		if out, err := refusal(row.err); err != nil || out.Status != row.status || out.Code != row.code || out.Data != nil {
+		if out, err := envelope.Refusal(row.err); err != nil || out.Status != row.status || out.Code != row.code || out.Data != nil {
 			t.Error(row.err, out, err)
 		}
 	}
-	if out, err := refusal(disk); out != nil || !errors.Is(err, disk) {
+	if out, err := envelope.Refusal(disk); out != nil || !errors.Is(err, disk) {
 		t.Error(out, err)
 	}
 	if err := ended(new(int)); failure.Of(err) != failure.Refused {

@@ -1758,12 +1758,152 @@ const kernelShapes = new Map(
   }),
 );
 
-function kernelCopyReports(file, tokens, report) {
-  const row = numbered("GO_KERNEL_COPY", file, report);
+function kernelCopyReports(row, tokens) {
   for (const { kind, value } of tokens) {
     const owner = kind === "string" && kernelShapes.get(unquote(value));
     if (owner)
       row(`Copy of a kernel rule: use ${owner} of ${kernelRoot}/domain`);
+  }
+}
+
+// ADR-0002: the owners of the two rules that a function body spells by hand.
+const identityOwner = "pkg/id";
+const digestOwner = `${kernelRoot}/domain/digest`;
+
+// Whether `alias.name(` starts at a token.
+const calls = (tokens, k, alias, name) =>
+  tokens[k]?.value === alias &&
+  tokens[k - 1]?.value !== "." &&
+  tokens[k + 1]?.value === "." &&
+  tokens[k + 2]?.value === name &&
+  tokens[k + 3]?.value === "(";
+
+// A random UUID made by hand: a buffer filled by crypto/rand whose byte 6 takes
+// the version mask 0x40, which lexes as the digit and an identifier. Another
+// use of the mask beside random bytes is none.
+function identityByHand(tokens, [start, end], random) {
+  const at = (k) => tokens[k]?.value;
+  const filled = new Set();
+  for (let k = start; k < end; k++)
+    if (calls(tokens, k, random, "Read"))
+      for (let n = k + 4; n < end && at(n) !== ")"; n++)
+        if (tokens[n].kind === "identifier") filled.add(at(n));
+  const masked = (k) => {
+    for (let n = k; n < end && tokens[n].line === tokens[k].line; n++)
+      if (at(n) === "0" && /^[xX]_?40$/u.test(at(n + 1))) return true;
+    return false;
+  };
+  for (let k = start; k < end; k++)
+    if (
+      filled.has(at(k)) &&
+      at(k + 1) === "[" &&
+      at(k + 2) === "6" &&
+      at(k + 3) === "]" &&
+      masked(k)
+    )
+      return true;
+  return false;
+}
+
+// Whether the composite literal around a token is of a named type, whose keys
+// are its fields. A key of a map, or of a literal without a type, is a value.
+function fieldLabel(tokens, k) {
+  let depth = 0;
+  let open = k - 1;
+  for (; open >= 0; open--) {
+    const { value } = tokens[open];
+    if (["}", ")", "]"].includes(value)) depth++;
+    else if (["{", "(", "["].includes(value) && depth-- === 0) break;
+  }
+  if (tokens[open]?.value !== "{" || tokens[open - 1]?.kind !== "identifier")
+    return false;
+  let type = open - 1;
+  while (tokens[type - 1]?.value === ".") type -= 2;
+  // The element type of a map, a slice or an array ends in "]" before it.
+  return !["]", "*"].includes(tokens[type - 1]?.value);
+}
+
+// The digests of a body that are only ever spelled: every use of the variable is
+// hex.EncodeToString(<name>[:]). A field of another value and its label in a
+// composite literal are no use of it. Two variables of one name are judged apart.
+function digestsByHand(tokens, [start, end], sum, hex) {
+  const at = (k) => tokens[k]?.value;
+  const declared = (k) => at(k + 1) === ":" && at(k + 2) === "=";
+  const assigned = (k) => {
+    const equals = declared(k) ? k + 2 : k + 1;
+    return at(equals) === "=" && calls(tokens, equals + 1, sum, "Sum256");
+  };
+  const spelled = (k) =>
+    calls(tokens, k - 4, hex, "EncodeToString") &&
+    at(k + 1) === "[" &&
+    at(k + 2) === ":" &&
+    at(k + 3) === "]" &&
+    at(k + 4) === ")";
+  const label = (k) =>
+    ["{", ","].includes(at(k - 1)) &&
+    at(k + 1) === ":" &&
+    !declared(k) &&
+    fieldLabel(tokens, k);
+  // The variables in scope, innermost last: each block opens a scope, and a use
+  // belongs to the last declaration of its name. What is declared elsewhere, as
+  // a parameter or by var, stands for the whole body.
+  const variables = [];
+  const scopes = [new Map()];
+  const found = (name) => {
+    for (const scope of scopes.toReversed())
+      if (scope.has(name)) return scope.get(name);
+    return add(scopes[0], name);
+  };
+  const add = (scope, name) => {
+    const variable = { name, digest: false, raw: false, spellings: 0 };
+    variables.push(variable);
+    scope.set(name, variable);
+    return variable;
+  };
+  for (let k = start; k < end; k++) {
+    if (at(k) === "{") scopes.push(new Map());
+    else if (at(k) === "}" && scopes.length > 1) scopes.pop();
+    if (tokens[k].kind !== "identifier" || at(k - 1) === "." || label(k))
+      continue;
+    const scope = scopes.at(-1);
+    const variable =
+      declared(k) && !scope.has(at(k)) ? add(scope, at(k)) : found(at(k));
+    if (assigned(k)) variable.digest = true;
+    else if (spelled(k)) variable.spellings++;
+    else if (!declared(k)) variable.raw = true;
+  }
+  return variables
+    .filter(({ digest, raw, spellings }) => digest && !raw && spellings > 0)
+    .map(({ name }) => name);
+}
+
+function handCopyReports(row, file, tokens, functions, dependencies) {
+  const alias = (specifier) =>
+    dependencies.find((each) => each.specifier === specifier)?.alias;
+  const random = alias("crypto/rand");
+  const sum = alias("crypto/sha256");
+  const hex = alias("encoding/hex");
+  const { declared, literals } = functionBodies(tokens, functions);
+  // A literal inside a declaration is read with it.
+  const bodies = [
+    ...declared,
+    ...literals.filter(({ name }) => name === "package scope"),
+  ].filter(({ body }) => body);
+  const directory = path.posix.dirname(file);
+  for (const { body, name } of bodies) {
+    if (
+      random &&
+      directory !== identityOwner &&
+      identityByHand(tokens, body, random)
+    )
+      row(
+        `Copy of a kernel rule: ${name} makes a UUID by hand, use id.Random of ${identityOwner}`,
+      );
+    if (sum && hex && directory !== digestOwner)
+      for (const value of digestsByHand(tokens, body, sum, hex))
+        row(
+          `Copy of a kernel rule: ${name} spells the digest ${value} by hand, use digest.Of of ${digestOwner}`,
+        );
   }
 }
 
@@ -3371,13 +3511,14 @@ export function checkGoArchitecture(root, options = {}) {
           parsed.tokens[clause + 1].value,
         ]),
       );
-    if (zone.kind !== "kernel") kernelCopyReports(file, parsed.tokens, report);
+    const copy = numbered("GO_KERNEL_COPY", file, report);
+    if (zone.kind !== "kernel") kernelCopyReports(copy, parsed.tokens);
     if (!["generated", "contract"].includes(zone.kind)) {
       nameReports(file, zone, parsed.tokens, report);
       aliasReports(file, parsed.tokens, dependencies, report);
       const shape = declarations(parsed.tokens);
       behavior.set(file, hasBehavior(parsed.tokens, shape));
-      if (!pinned.has(file) && writtenGo(file, source))
+      if (!pinned.has(file) && writtenGo(file, source)) {
         oneLineReports(
           file,
           parsed.tokens,
@@ -3385,6 +3526,14 @@ export function checkGoArchitecture(root, options = {}) {
           dependencies,
           report,
         );
+        handCopyReports(
+          copy,
+          file,
+          parsed.tokens,
+          shape.functions,
+          dependencies,
+        );
+      }
       operationReports(file, zone, parsed.tokens, shape, report);
       if (zone.kind === "module") {
         sources.push({ name: file, tokens: parsed.tokens, dependencies });

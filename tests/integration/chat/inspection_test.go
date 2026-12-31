@@ -6,6 +6,7 @@ package chat_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -166,7 +167,8 @@ func TestTerminalCommandRefusesBeforeProfileEffects(t *testing.T) {
 func runEngine(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 	app, err := boot.New()
 	if err != nil {
-		app = new(boot.App)
+		fmt.Fprintln(diagnostics, err)
+		return 1
 	}
 	return app.Run(args, in, out, diagnostics)
 }

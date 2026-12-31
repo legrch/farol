@@ -8,10 +8,10 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/pkg/descriptor"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -58,7 +58,7 @@ func (r *Repo) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, b
 	if err := unix.Lstat(r.directory, &named); err != nil {
 		return nil, false, err
 	}
-	if uint32(named.Mode)&unix.S_IFMT != unix.S_IFDIR || !owned(named) {
+	if uint32(named.Mode)&unix.S_IFMT != unix.S_IFDIR || !descriptor.Owned(named) {
 		return nil, false, domain.ErrLock
 	}
 	how := unix.LOCK_SH
@@ -185,7 +185,7 @@ func (r *Repo) safe() error {
 	if err := unix.Lstat(r.root, &info); err != nil {
 		return err
 	}
-	if uint32(info.Mode)&unix.S_IFMT != unix.S_IFDIR || !owned(info) {
+	if uint32(info.Mode)&unix.S_IFMT != unix.S_IFDIR || !descriptor.Owned(info) {
 		return domain.ErrUnsafe
 	}
 	if canonical, err := filepath.EvalSymlinks(r.root); err != nil || canonical != r.root {

@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 )
 
 // ErrShape is a document the schema refuses.
@@ -136,9 +138,6 @@ func oneOf(values ...string) check {
 	return text(func(s string) bool { return slices.Contains(values, s) })
 }
 
-// The characters String.prototype.trim removes.
-const space = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-
 // trimmed saves the text without surrounding space, then bounds it.
 func trimmed(low, high int) check {
 	bounded := sized(low, high)
@@ -147,7 +146,7 @@ func trimmed(low, high int) check {
 		if !ok || !present {
 			return nil, false, false
 		}
-		return bounded(strings.Trim(s, space), true)
+		return bounded(strings.TrimFunc(s, codec.Blank), true)
 	}
 }
 

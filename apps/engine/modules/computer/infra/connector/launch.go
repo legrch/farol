@@ -3,8 +3,6 @@
 package connector
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"os"
@@ -12,13 +10,14 @@ import (
 	"regexp"
 	"strings"
 
-	"golang.org/x/sys/unix"
-
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -113,15 +112,14 @@ func (h *heldLaunch) read() ([]byte, bool) {
 // admit looks at the root for the last time and gives what the bytes say.
 func (h *heldLaunch) admit(data []byte) (client.MemberLaunch, bool) {
 	none := client.MemberLaunch{}
-	if afterRoot, ok := privateRoot(h.root, h.user); !ok || afterRoot.Dev != h.beforeRoot.Dev || afterRoot.Ino != h.beforeRoot.Ino {
+	if afterRoot, ok := privateRoot(h.root, h.user); !ok || !descriptor.Same(afterRoot, h.beforeRoot) {
 		return none, false
 	}
 	launch, ok := parse(data)
 	if !ok || filepath.Dir(launch.Opened.Endpoint.SocketPath) != h.root {
 		return none, false
 	}
-	digest := sha256.Sum256(data)
-	launch.SHA256 = hex.EncodeToString(digest[:])
+	launch.SHA256 = digest.Of(data)
 	return launch, true
 }
 
@@ -183,5 +181,5 @@ func privateFile(stat *unix.Stat_t, user uint32) bool {
 }
 
 func unchanged(a, b *unix.Stat_t) bool {
-	return a.Dev == b.Dev && a.Ino == b.Ino && a.Size == b.Size && a.Mtim == b.Mtim && a.Ctim == b.Ctim
+	return descriptor.Same(*a, *b) && a.Size == b.Size && a.Mtim == b.Mtim && a.Ctim == b.Ctim
 }

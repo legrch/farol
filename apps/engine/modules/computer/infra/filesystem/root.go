@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -71,7 +72,7 @@ func openedRoot(d storeport.Descriptor) (int, *storeport.DirectoryBinding, error
 		if i == len(approved)-1 {
 			// The approved ancestor must still be a real, statable directory;
 			// its live identity is this operation's witness of it.
-			a, err := stat(fd)
+			a, err := descriptor.Stat(fd)
 			if err != nil {
 				unix.Close(fd)
 				return -1, nil, refusal("WORKSPACE_PATH_REFUSED")
@@ -79,7 +80,7 @@ func openedRoot(d storeport.Descriptor) (int, *storeport.DirectoryBinding, error
 			ancestor = a
 		}
 	}
-	s, err := stat(fd)
+	s, err := descriptor.Stat(fd)
 	if err != nil {
 		unix.Close(fd)
 		return -1, nil, refusal("WORKSPACE_PATH_REFUSED")
@@ -122,8 +123,8 @@ func recheckRoot(d storeport.Descriptor, before unix.Stat_t) error {
 		return err
 	}
 	defer unix.Close(fd)
-	after, err := stat(fd)
-	if err != nil || before.Dev != after.Dev || before.Ino != after.Ino {
+	after, err := descriptor.Stat(fd)
+	if err != nil || !descriptor.Same(before, after) {
 		return refusal("WORKSPACE_ROOT_CHANGED")
 	}
 	return nil

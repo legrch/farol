@@ -18,7 +18,7 @@ var starting = invocation.Call[wire.ComputerConnectorStart, *computerv1.Connecto
 func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorStart) (*computerv1.ConnectorStarted, error) {
 	resume := in.GetResume()
 	if resume && in.GetKind() != "start" {
-		return nil, errRequest
+		return nil, invocation.ErrRequest
 	}
 	result := s.owner.Start(ctx, connectioncap.StartCommand{Repair: in.GetKind() == "repair", Launch: in.GetKind() == "launch", Resume: resume})
 	state, err := s.shown(ctx)

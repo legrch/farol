@@ -46,9 +46,9 @@ func (s *Server) Register(server *connect.Server) {
 // ahead, so a member hears a Stop whatever it has under way.
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"computer.member.join":    joining.Read(refusal),
-		"computer.member.leave":   whole(leaving.Read(refusal)),
-		"computer.member.observe": ahead(observing.Read(refusal)),
+		"computer.member.join":    joining.Read(envelope.Refusal),
+		"computer.member.leave":   whole(leaving.Read(envelope.Refusal)),
+		"computer.member.observe": ahead(observing.Read(envelope.Refusal)),
 	})
 }
 

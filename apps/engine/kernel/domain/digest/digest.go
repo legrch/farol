@@ -1,4 +1,5 @@
-// Package digest holds the one predicate for a hex-encoded SHA-256 value.
+// Package digest holds the hex-encoded SHA-256 value: the one predicate for it
+// and the one function that spells it.
 package digest
 
 // size is the encoded length of a SHA-256 digest.

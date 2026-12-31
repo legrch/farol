@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -432,7 +433,7 @@ func processServiceFixture(i processdomain.Intent, s processdomain.ConnectorScop
 
 // processCommand is the command of one selected operation over its own engine.
 func processCommand(operation string, scope processdomain.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, clock port.Clock) (capability.Process, error) {
-	engine := processcap.New(processcap.Dependencies{Gate: func() processcap.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return clock }})
+	engine := processcap.New(processcap.Dependencies{Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return clock }})
 	return engine.Open(capability.ProcessStart{OperationID: operation, Scope: scope, Lease: lease, Prepared: prepared, Reservations: reservations})
 }
 

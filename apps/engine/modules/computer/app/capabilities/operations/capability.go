@@ -9,6 +9,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -30,19 +31,14 @@ const callBound = 10 * time.Second
 // tick is how often the ends of started processes are looked at.
 const tick = 1500 * time.Millisecond
 
-// Gate orders the count of the calls.
-type Gate interface {
-	Lock()
-	Unlock()
-}
-
 // Dependencies are the log, the timers that bound every wait for it, and the
 // gate of the count of its calls. That gate is not the log's: a write that is
 // stuck holds the log's.
 type Dependencies struct {
 	Log    capability.AuditLog
 	Timers client.Timers
-	Gate   Gate
+	// Gate orders the count of the calls.
+	Gate gate.Gate
 	// Now dates the rows of the engine's own.
 	Now func() time.Time
 	// Stored says that this launch has a directory for the log. Without one
@@ -142,7 +138,7 @@ func (r *runner) stop(ctx context.Context) bool {
 type calls struct {
 	timers client.Timers
 	// gate guards the rest.
-	gate Gate
+	gate gate.Gate
 	// working counts the works under way, late those of them past their bound.
 	working, late int
 	closed        bool

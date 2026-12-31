@@ -6,13 +6,10 @@ package invocation
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"sync"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	methodv1 "github.com/legrch/farol/gen/method/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -36,40 +33,6 @@ var (
 func Name(method protoreflect.MethodDescriptor) string {
 	name, _ := proto.GetExtension(method.Options(), methodv1.E_OuterName).(string)
 	return name
-}
-
-// operationHeader carries the operation ID of an effect beside its request: a
-// contract describes what is asked, and the ID names the asking.
-const operationHeader = "Operation-Id"
-
-// Operation is the operation ID of the call that ctx belongs to, or "" for a
-// read. It is what the caller sent: a method that keeps it judges its form.
-func Operation(ctx context.Context) string {
-	info, ok := connect.CallInfoForServerContext(ctx)
-	if !ok {
-		return ""
-	}
-	return info.RequestHeader().Get(operationHeader)
-}
-
-type endingKey struct{}
-
-// Ending is closed when the connection that the call of ctx came over is being
-// stopped. It is nil, which never ends, for a method that is not served with
-// Settles.
-func Ending(ctx context.Context) <-chan struct{} {
-	ending, _ := ctx.Value(endingKey{}).(<-chan struct{})
-	return ending
-}
-
-type connectionKey struct{}
-
-// Connection is the context of the connection that the call of ctx came over: every
-// call of one connection has the same one, it ends with the connection, and ctx may
-// end before it. It is nil for a method that is not served with Connected.
-func Connection(ctx context.Context) context.Context {
-	connection, _ := ctx.Value(connectionKey{}).(context.Context)
-	return connection
 }
 
 // Call is one method as the wire of the desktop knows it. Body is its request
@@ -229,21 +192,6 @@ func (c Call[Body, Out]) answers() protoreflect.MessageDescriptor {
 	return out.ProtoReflect().Descriptor()
 }
 
-// Served makes the desktop method of an opened one.
-type Served func(rpc.Method) envelope.Method
-
-// Opened are the desktop methods of served that boot opened, by their names. A
-// method that it did not open is served nowhere.
-func Opened(opened map[string]rpc.Method, served map[string]Served) map[string]envelope.Method {
-	methods := make(map[string]envelope.Method, len(served))
-	for name, serve := range served {
-		if method, ok := opened[name]; ok {
-			methods[name] = serve(method)
-		}
-	}
-	return methods
-}
-
 // Failed is the outcome of an error that a call ended with. It returns the error
 // when it cannot tell: the server reports that as unknown.
 type Failed func(error) (*envelope.Outcome, error)
@@ -258,162 +206,6 @@ func (c Call[Body, Out]) Read(failed Failed) Served {
 // Nothing here deduplicates that name: the desktop resends no call.
 func (c Call[Body, Out]) Effect(failed Failed) Served {
 	return c.served(true, failed)
-}
-
-type receipt struct {
-	digest  [sha256.Size]byte
-	ready   chan struct{}
-	outcome *envelope.Outcome
-	err     error
-}
-
-// Adapters may annotate their copy of an outcome before sending it.
-func (r *receipt) answer() (*envelope.Outcome, error) {
-	if r.outcome == nil {
-		return nil, r.err
-	}
-	out := *r.outcome
-	out.Data = bytes.Clone(out.Data)
-	return &out, r.err
-}
-
-// Once serves an effect whose operation ID claim spends before the method is
-// asked. A spent ID answers unknown unless Replay retained this exact call.
-// A duplicate may wait for the first answer but can never perform the effect.
-func (c Call[Body, Out]) Once(claim func(string) error, repeated string, failed Failed) Served {
-	c.mustFit()
-	return func(method rpc.Method) envelope.Method {
-		c.mustServe(method)
-		var mu sync.Mutex
-		receipts := make(map[string]*receipt)
-		return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
-			body, err := c.Admit(request)
-			if err != nil || request.OperationID == "" {
-				return envelope.InvalidRequest()
-			}
-			if c.Replay != nil && c.Replay(body) {
-				digest := sha256.Sum256(request.Body)
-				mu.Lock()
-				prior := receipts[request.OperationID]
-				if prior != nil && prior.digest == digest {
-					mu.Unlock()
-					select {
-					case <-prior.ready:
-						return prior.answer()
-					case <-ctx.Done():
-						return nil, ctx.Err()
-					}
-				}
-				err = claim(request.OperationID)
-				if err == nil {
-					r := &receipt{digest: digest, ready: make(chan struct{})}
-					receipts[request.OperationID] = r
-					mu.Unlock()
-					defer close(r.ready)
-					r.outcome, r.err = c.answer(ctx, method, request.OperationID, body, failed)
-					return r.answer()
-				}
-				mu.Unlock()
-			} else {
-				err = claim(request.OperationID)
-			}
-			switch {
-			case errors.Is(err, fence.ErrReused):
-				return &envelope.Outcome{Status: "unknown", Code: repeated}, nil
-			case err != nil:
-				return envelope.InvalidRequest()
-			}
-			return c.answer(ctx, method, request.OperationID, body, failed)
-		}}
-	}
-}
-
-// Beside serves the method beside the other calls: it may wait long.
-func (s Served) Beside() Served {
-	return func(method rpc.Method) envelope.Method {
-		served := s(method)
-		served.Concurrent = true
-		return served
-	}
-}
-
-// Shared serves a read beside the other shared calls of its connection, up to the
-// number the server allows. A call that is served alone, or that has an operation
-// ID, waits for them to end; a read served Beside does not.
-func (s Served) Shared() Served {
-	return func(method rpc.Method) envelope.Method {
-		served := s(method)
-		served.Shared = true
-		return served
-	}
-}
-
-// Settles serves a method that may wait long for another program and ends that wait
-// by itself once Ending of its context is closed.
-func (s Served) Settles() Served {
-	return func(method rpc.Method) envelope.Method {
-		served := s(method)
-		handle := served.Handle
-		served.Settles = true
-		served.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
-			return handle(context.WithValue(ctx, endingKey{}, request.Ending), request)
-		}
-		return served
-	}
-}
-
-// Connected serves a method that leaves something behind for its connection, which it
-// finds as Connection of its context.
-func (s Served) Connected() Served {
-	return func(method rpc.Method) envelope.Method {
-		served := s(method)
-		handle := served.Handle
-		served.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
-			return handle(context.WithValue(ctx, connectionKey{}, ctx), request)
-		}
-		return served
-	}
-}
-
-// Within refuses a request whose body is longer than limit bytes as an invalid one.
-func (s Served) Within(limit int) Served {
-	return func(method rpc.Method) envelope.Method {
-		served := s(method)
-		handle := served.Handle
-		served.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
-			if len(request.Body) > limit {
-				return envelope.InvalidRequest()
-			}
-			return handle(ctx, request)
-		}
-		return served
-	}
-}
-
-// Gone calls left once when the peer that could ask the method has gone.
-func (s Served) Gone(left func()) Served {
-	return func(method rpc.Method) envelope.Method {
-		served := s(method)
-		served.PeerGone = left
-		return served
-	}
-}
-
-// Lane lets the desktop number the calls of the method on their own, under name: a
-// read that waits long then holds back no place of the others. The request that
-// takes a place is the one of the call. The contract names it as the wire does;
-// serving a method whose contract does not panics.
-func (s Served) Lane(name string) Served {
-	return func(method rpc.Method) envelope.Method {
-		asked := method.Descriptor().Input()
-		body := string(asked.Name())
-		if !takes(asked, body) {
-			panic("invocation: " + string(asked.FullName()) + " is not named as a request of the wire")
-		}
-		served := s(method)
-		served.Lane = envelope.Lane{Name: name, Body: body}
-		return served
-	}
 }
 
 func (c Call[Body, Out]) served(effect bool, failed Failed) Served {

@@ -85,24 +85,24 @@ func (s *Server) Register(server *connect.Server) {
 // beside the other calls.
 func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"computer.folder.discard":     discarding.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.folder.pick":        picking.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.folder.check":       checking.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.folder.list":        listing.Read(refusal).Beside(),
-		"computer.folder.search":      searching.Read(refusal).Beside(),
-		"computer.folder.prepare":     preparing.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.folder.preview":     previewing.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.folder.cancel":      cancelling.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.folder.apply":       applying.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.folder.observe":     observing.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.folder.acknowledge": acknowledging.Once(claim, codeRepeated, refusal).Beside(),
+		"computer.folder.discard":     discarding.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.folder.pick":        picking.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.folder.check":       checking.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.folder.list":        listing.Read(invocation.Refused).Beside(),
+		"computer.folder.search":      searching.Read(invocation.Refused).Beside(),
+		"computer.folder.prepare":     preparing.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.folder.preview":     previewing.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.folder.cancel":      cancelling.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.folder.apply":       applying.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.folder.observe":     observing.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.folder.acknowledge": acknowledging.Once(claim, codeRepeated, invocation.Refused).Beside(),
 	})
 }
 
 // GuideMethods opens the owner's changes and their read-only progress together.
 func GuideMethods(opened map[string]rpc.Method, claim func(string) error) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"computer.folder.guide":         guiding.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.folder.guide.observe": watching.Read(refusal).Beside(),
+		"computer.folder.guide":         guiding.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.folder.guide.observe": watching.Read(invocation.Refused).Beside(),
 	})
 }

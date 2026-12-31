@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -246,7 +247,7 @@ func (f *watchdogFixture) start(t *testing.T) string {
 
 // engine is the engine of the one command.
 func (f *watchdogFixture) engine() capability.ProcessEngine {
-	return processcap.New(processcap.Dependencies{Gate: func() processcap.Gate { return &sync.Mutex{} }, Clock: func() computerport.Clock { return f.clock }})
+	return processcap.New(processcap.Dependencies{Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() computerport.Clock { return f.clock }})
 }
 
 // scope is the provenance of the one command, on the computer of its snapshot.

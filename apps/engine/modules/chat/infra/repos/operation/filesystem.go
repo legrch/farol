@@ -7,13 +7,12 @@ import (
 	"io/fs"
 	"os"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
+	"golang.org/x/sys/unix"
 )
 
 // directoryHandle addresses every name through the one directory it opened.
@@ -82,8 +81,7 @@ func describe(info unix.Stat_t) entry {
 	return entry{
 		device: uint64(info.Dev), inode: uint64(info.Ino), mode: uint32(info.Mode), user: info.Uid, group: info.Gid,
 		changed: info.Ctim.Nano(), size: info.Size,
-		private: uint32(info.Mode)&unix.S_IFMT == unix.S_IFREG && info.Nlink == 1 &&
-			int(info.Uid) == os.Geteuid() && uint32(info.Mode)&0o077 == 0,
+		private: uint32(info.Mode)&unix.S_IFMT == unix.S_IFREG && info.Nlink == 1 && descriptor.Owned(info),
 	}
 }
 

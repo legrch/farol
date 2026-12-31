@@ -3,15 +3,15 @@ package filesystem
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"math"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -67,7 +67,7 @@ func (w *Workspace) BindReadDiagnostic(_ store.ReadRequest, v store.ReadDiagnost
 	if err != nil {
 		return "", err
 	}
-	return payloadHash(raw), nil
+	return digest.Of(raw), nil
 }
 
 func (w *Workspace) AuthorizeReadDiagnostic(ctx context.Context, request store.ReadRequest) error {
@@ -167,7 +167,7 @@ func (w *Workspace) read(ctx context.Context, request store.ReadRequest) (*store
 		if err != nil {
 			return nil, err
 		}
-		fileDigest = payloadHash(whole)
+		fileDigest = digest.Of(whole)
 		from := min(offset, uint64(len(whole)))
 		raw = whole[from : from+length]
 	} else if raw, err = readAt(ctx, fd, int64(offset), int(length)); err != nil {
@@ -176,7 +176,7 @@ func (w *Workspace) read(ctx context.Context, request store.ReadRequest) (*store
 	if w.afterRead != nil {
 		w.afterRead()
 	}
-	after, err := stat(fd)
+	after, err := descriptor.Stat(fd)
 	if err != nil {
 		return nil, refusal("WORKSPACE_RACE_DETECTED")
 	}
@@ -228,8 +228,7 @@ func (w *Workspace) read(ctx context.Context, request store.ReadRequest) (*store
 	}
 	response := &store.ReadResponse{Text: string(text), Bytes: uint64(len(payload)), Physical: witness.Physical, ApprovedPhysical: witness.ApprovedPhysical}
 	if request.Range == nil {
-		digest := sha256.Sum256(raw)
-		response.SHA256 = hex.EncodeToString(digest[:])
+		response.SHA256 = digest.Of(raw)
 	} else {
 		response.FileSHA256 = fileDigest
 		var next *uint64

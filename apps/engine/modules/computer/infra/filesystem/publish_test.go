@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -13,7 +14,7 @@ import (
 func replaceFixture() (*Mutable, *fakeMutationFS, mutation.Write) {
 	m, f := fakeMutable()
 	f.work.children["note.md"] = f.file("old")
-	hash := payloadHash([]byte("old"))
+	hash := digest.Of([]byte("old"))
 	return m, f, mutation.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
 }
 func TestMutationInjectedGuardedUndoAtMostOnce(t *testing.T) {

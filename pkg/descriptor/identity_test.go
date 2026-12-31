@@ -128,6 +128,33 @@ func TestIdentityFieldTable(t *testing.T) {
 	}
 }
 
+func TestOwnedAsksTheUserAndNobodyElse(t *testing.T) {
+	uid := uint32(os.Geteuid())
+	for _, row := range []struct {
+		name string
+		uid  uint32
+		mode uint32
+		want bool
+	}{
+		{"a private file", uid, unix.S_IFREG | 0600, true},
+		{"a private directory", uid, unix.S_IFDIR | 0700, true},
+		{"a symlink of no permissions", uid, unix.S_IFLNK, true},
+		{"set-user-ID is nobody's access", uid, unix.S_IFREG | unix.S_ISUID | 0700, true},
+		{"another user", uid + 1, unix.S_IFREG | 0600, false},
+		{"group read", uid, unix.S_IFREG | 0640, false},
+		{"group execute", uid, unix.S_IFDIR | 0710, false},
+		{"others write", uid, unix.S_IFREG | 0602, false},
+		{"others execute", uid, unix.S_IFDIR | 0701, false},
+	} {
+		var s unix.Stat_t
+		s.Uid = row.uid
+		setMode(&s.Mode, row.mode)
+		if Owned(s) != row.want {
+			t.Errorf("%s: %v", row.name, !row.want)
+		}
+	}
+}
+
 func setLinks(s *unix.Stat_t, links uint64) {
 	s.Nlink = 0
 	for range links {
@@ -282,4 +309,9 @@ func TestNamedRequiresTheSameObjectAtTheOriginalName(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(false)
+}
+
+// setMode writes the mode, which is 16 bits wide on darwin and 32 on linux.
+func setMode[T ~uint16 | ~uint32](held *T, mode uint32) {
+	*held = T(mode)
 }

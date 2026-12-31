@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
 )
@@ -158,7 +159,7 @@ func (n *filesystemNative) checkDirectory() error {
 	if unix.Fstat(int(n.directory.Fd()), &held) != nil || unix.Lstat(n.root.Path, &named) != nil {
 		return task.ErrUnavailable
 	}
-	if held.Mode&(unix.S_IFMT|07777) != unix.S_IFDIR|0700 || held.Uid != n.uid || uint64(held.Dev) != n.root.Device || uint64(held.Ino) != n.root.Inode || held.Dev != named.Dev || held.Ino != named.Ino || named.Mode != held.Mode || named.Uid != held.Uid {
+	if held.Mode&(unix.S_IFMT|07777) != unix.S_IFDIR|0700 || held.Uid != n.uid || uint64(held.Dev) != n.root.Device || uint64(held.Ino) != n.root.Inode || !descriptor.Same(held, named) || named.Mode != held.Mode || named.Uid != held.Uid {
 		return task.ErrUnavailable
 	}
 	canonical, err := filepath.EvalSymlinks(n.root.Path)
@@ -283,7 +284,7 @@ func (n *filesystemNative) Publish(data []byte) error {
 	if unix.Unlinkat(int(n.directory.Fd()), filesystemPendingName, 0) != nil || n.directory.Sync() != nil || n.check() != nil {
 		return task.ErrUnknown
 	}
-	if unix.Fstatat(int(n.directory.Fd()), filesystemImageName, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !n.privateFile(named, filesystemMaxBytes) || named.Dev != next.Dev || named.Ino != next.Ino || named.Size != next.Size {
+	if unix.Fstatat(int(n.directory.Fd()), filesystemImageName, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !n.privateFile(named, filesystemMaxBytes) || !descriptor.Same(named, next) || named.Size != next.Size {
 		return task.ErrUnknown
 	}
 	n.last, n.hasLast = named, true

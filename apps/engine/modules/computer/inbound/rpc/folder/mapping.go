@@ -7,6 +7,7 @@ import (
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/exchange"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 var statuses = map[connector.RecordStatus]string{connector.RecordDone: "done", connector.RecordRefused: "refused", connector.RecordUnknown: "unknown"}
@@ -66,7 +67,7 @@ func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutatio
 func bounded(ctx context.Context, millis uint64) (context.Context, context.CancelFunc, error) {
 	until, err := exchange.Deadline(millis)
 	if err != nil {
-		return nil, nil, errRequest
+		return nil, nil, invocation.ErrRequest
 	}
 	call, done := context.WithDeadline(ctx, until)
 	return call, done, nil

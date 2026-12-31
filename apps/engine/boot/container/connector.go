@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
@@ -248,7 +249,7 @@ func (c *Connector) Writes() *mutationsvc.Service {
 
 func (c *Connector) Runs() *processsvc.Service {
 	return processsvc.New(processsvc.Dependencies{Commands: c.Commands(),
-		Engine: processcap.New(processcap.Dependencies{Gate: func() processcap.Gate { return &sync.Mutex{} },
+		Engine: processcap.New(processcap.Dependencies{Gate: func() gate.Gate { return &sync.Mutex{} },
 			Clock: func() computerport.Clock { return c.Clock }}),
 		Identity: c.identify, Claim: c.claims, Observe: c.Observe, Filter: c.AuditFilter,
 		Timers: systemclock.System{}, Slots: c.auditSlots, Valid: envelope.ValidID})

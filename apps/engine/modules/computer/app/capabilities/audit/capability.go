@@ -9,6 +9,7 @@ import (
 	"time"
 
 	clockport "github.com/legrch/farol/apps/engine/kernel/app/port/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -20,12 +21,6 @@ import (
 // nothing was read or written.
 var errUnavailable = failure.New(failure.Refused, "OPERATION_LOG_UNAVAILABLE")
 
-// Gate orders the service's work on one log.
-type Gate interface {
-	Lock()
-	Unlock()
-}
-
 // Dependencies are the capability's ports. Repository is nil where this launch
 // has no operations directory, and Ends nil where no process can be observed.
 type Dependencies struct {
@@ -34,7 +29,8 @@ type Dependencies struct {
 	Clock      clockport.Clock
 	Limits     audit.Limits
 	Generation string
-	Gate       Gate
+	// Gate orders the service's work on one log.
+	Gate gate.Gate
 	// Interrupted names each command that never settled by a key of its own, which
 	// every launch gives it again, and tells when it began.
 	Interrupted func() map[string]time.Time

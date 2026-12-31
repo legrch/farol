@@ -2,17 +2,15 @@
 package intent
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Fingerprint retains neither canonical intention bytes nor prompt content.
 func Fingerprint(intent task.Intent, message, expectedDispatchID string) string {
-	sum := sha256.Sum256(canonical(intent, message, expectedDispatchID))
-	return hex.EncodeToString(sum[:])
+	return digest.Of(canonical(intent, message, expectedDispatchID))
 }
 
 // canonical preserves legacy bytes unless an exact parent is requested. The

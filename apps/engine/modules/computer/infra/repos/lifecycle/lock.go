@@ -6,11 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -79,7 +78,7 @@ func (r *Repo) take(how int) (locked int, err error) {
 			return errors.Join(err, unix.Close(fd))
 		}
 		info, err := descriptor.Stat(fd)
-		if err != nil || kind(info) != unix.S_IFREG || info.Nlink != 1 || !owned(info) {
+		if err != nil || kind(info) != unix.S_IFREG || info.Nlink != 1 || !descriptor.Owned(info) {
 			return errors.Join(domain.ErrLock, err, unix.Close(fd))
 		}
 		locked = fd

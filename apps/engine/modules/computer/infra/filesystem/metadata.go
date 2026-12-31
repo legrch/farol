@@ -8,12 +8,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
@@ -147,7 +148,7 @@ func (s *metadataSearch) search(ctx context.Context, measured port.Root, history
 		return nil, err
 	}
 	defer unix.Close(primary)
-	opened, err := stat(primary)
+	opened, err := descriptor.Stat(primary)
 	if err != nil || !s.private(opened) {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}
@@ -250,7 +251,7 @@ func (s *metadataSearch) text(parent int, name string) (string, error) {
 		return "", openAtError(err, "target")
 	}
 	defer unix.Close(fd)
-	opened, err := stat(fd)
+	opened, err := descriptor.Stat(fd)
 	if err != nil || !stable(listed, opened) {
 		return "", refusal("WORKSPACE_RACE_DETECTED")
 	}
@@ -311,7 +312,7 @@ func spelledDirectory(ctx context.Context, path string) (int, unix.Stat_t, error
 		unix.Close(fd)
 		return -1, info, refusal("WORKSPACE_PATH_REFUSED")
 	}
-	if info, err = stat(fd); err != nil {
+	if info, err = descriptor.Stat(fd); err != nil {
 		unix.Close(fd)
 		return -1, info, refusal("WORKSPACE_PATH_REFUSED")
 	}
@@ -322,7 +323,7 @@ func spelledDirectory(ctx context.Context, path string) (int, unix.Stat_t, error
 // directory that holds it.
 func pointed(base, text string) (string, bool) {
 	line := strings.TrimSuffix(text, "\n")
-	if line == "" || strings.ContainsAny(line, "\x00\r\n") || strings.TrimFunc(line, scriptSpace) != line {
+	if line == "" || strings.ContainsAny(line, "\x00\r\n") || strings.TrimFunc(line, codec.Blank) != line {
 		return "", false
 	}
 	if !filepath.IsAbs(line) {
@@ -330,12 +331,6 @@ func pointed(base, text string) (string, bool) {
 	}
 	target := filepath.Clean(line)
 	return target, metadataPath(target)
-}
-
-// The blanks that the TypeScript owner of this rule trims: Go counts U+0085
-// among them and not U+FEFF.
-func scriptSpace(r rune) bool {
-	return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r)
 }
 
 // A path that a metadata grant may name. The length is in UTF-16 units, as the

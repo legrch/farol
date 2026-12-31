@@ -113,15 +113,6 @@ func (r *Repository) directory() (directory, error) {
 	return opened, nil
 }
 
-// holds reports whether the name is still the file behind the descriptor. The
-// caller keeps it open, so its identity cannot belong to another file.
-func (r *Repository) holds(records directory, name string, file int) bool {
-	held, err := descriptor.Stat(file)
-	var named unix.Stat_t
-	return err == nil && unix.Fstatat(records.descriptor(), name, &named, unix.AT_SYMLINK_NOFOLLOW) == nil &&
-		descriptor.Same(held, named)
-}
-
 // private reports whether an entry is a record file only its owner can reach.
 func (r *Repository) private(entry unix.Stat_t) bool {
 	return uint32(entry.Mode)&unix.S_IFMT == unix.S_IFREG && entry.Nlink == 1 &&

@@ -3,15 +3,14 @@ package registry
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"errors"
-	"fmt"
 	"io/fs"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/pkg/durable"
+	"github.com/legrch/farol/pkg/id"
 )
 
 // Save writes a temporary file beside the target and renames it over the target.
@@ -121,10 +120,9 @@ func unknown(cause error) error {
 
 // temporaryName spells a random UUID, as the TypeScript store does.
 func temporaryName() (string, error) {
-	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
+	made, err := id.Random{}.New()
+	if err != nil {
 		return "", err
 	}
-	id[6], id[8] = id[6]&0x0F|0x40, id[8]&0x3F|0x80
-	return fmt.Sprintf(".%s.%x-%x-%x-%x-%x.tmp", fileName, id[:4], id[4:6], id[6:8], id[8:10], id[10:]), nil
+	return "." + fileName + "." + made + ".tmp", nil
 }

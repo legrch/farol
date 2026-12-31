@@ -3,7 +3,6 @@
 package profile
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+	"github.com/legrch/farol/pkg/id"
 	"golang.org/x/sys/unix"
 )
 
@@ -27,11 +27,9 @@ var markerUnpublished = regexp.MustCompile(`^\.profile-[A-Za-z0-9-]{1,36}\.tmp$`
 
 // NewID is a new random UUID, the form of a new profile and Computer.
 func NewID() string {
-	var b [16]byte
-	// Read never fails: the process dies where there is no randomness.
-	_, _ = rand.Read(b[:])
-	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+	// Reading randomness never fails: the process dies where there is none.
+	made, _ := id.Random{}.New()
+	return made
 }
 
 // ValidNewID says whether an ID may name a new Computer: a version 4 UUID, as

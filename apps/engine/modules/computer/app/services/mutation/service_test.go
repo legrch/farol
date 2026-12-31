@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -170,7 +171,7 @@ type records struct {
 // hands it to the operations.
 func (f executionFixture) engine(digester client.MutationDigester) *mutationcap.Capability {
 	return mutationcap.New(mutationcap.Dependencies{Writes: capability.MutationOwners{Repository: records{MutationRepository: f.store}, Native: f.native, Digester: digester},
-		Gate: func() mutationcap.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return f.clock }})
+		Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return f.clock }})
 }
 
 func requireCode(t *testing.T, err error, code string) {

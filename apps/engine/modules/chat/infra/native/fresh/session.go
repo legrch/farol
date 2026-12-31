@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
@@ -57,7 +58,7 @@ func (s *Session) verifyHeld() error {
 			return errClaimUnconfirmed
 		}
 		var fd, named unix.Stat_t
-		if unix.Fstat(int(f.Fd()), &fd) != nil || unix.Lstat(s.names[n], &named) != nil || fd.Dev != s.identities[n].Dev || fd.Ino != s.identities[n].Ino || named.Dev != fd.Dev || named.Ino != fd.Ino || fd.Uid != uint32(os.Geteuid()) || fd.Mode != s.identities[n].Mode || (uint32(fd.Mode)&unix.S_IFMT == unix.S_IFREG && fd.Nlink != 1) {
+		if unix.Fstat(int(f.Fd()), &fd) != nil || unix.Lstat(s.names[n], &named) != nil || !descriptor.Same(fd, s.identities[n]) || !descriptor.Same(named, fd) || fd.Uid != uint32(os.Geteuid()) || fd.Mode != s.identities[n].Mode || (uint32(fd.Mode)&unix.S_IFMT == unix.S_IFREG && fd.Nlink != 1) {
 			return errClaimUnconfirmed
 		}
 	}

@@ -10,9 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/pkg/descriptor"
+	"golang.org/x/sys/unix"
 )
 
 // Held is one taken lock: the descriptor that is the lease, and the object it
@@ -64,14 +63,10 @@ func prepare(directory string) error {
 	if err := unix.Lstat(directory, &info); err != nil {
 		return errors.Join(ErrUnavailable, made, err)
 	}
-	if uint32(info.Mode)&unix.S_IFMT != unix.S_IFDIR || !owned(info) {
+	if uint32(info.Mode)&unix.S_IFMT != unix.S_IFDIR || !descriptor.Owned(info) {
 		return ErrUnsafe
 	}
 	return nil
-}
-
-func owned(info unix.Stat_t) bool {
-	return int(info.Uid) == os.Geteuid() && uint32(info.Mode)&0o077 == 0
 }
 
 // lock opens the file anew, so that two holders in one process exclude each
@@ -99,7 +94,7 @@ func (l *Lease) claim(file *os.File) (*Held, error) {
 	if err != nil {
 		return nil, errors.Join(ErrUnavailable, err)
 	}
-	if uint32(info.Mode)&unix.S_IFMT != unix.S_IFREG || info.Nlink != 1 || !owned(info) {
+	if uint32(info.Mode)&unix.S_IFMT != unix.S_IFREG || info.Nlink != 1 || !descriptor.Owned(info) {
 		return nil, ErrUnsafe
 	}
 	text, err := l.describe(time.Now())

@@ -6,8 +6,6 @@ package staging
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
@@ -16,6 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	"github.com/legrch/farol/pkg/durable"
@@ -87,7 +86,7 @@ func (r *Repository) Stage(ctx context.Context, id string, paths []string) (file
 		if write(target, data) != nil {
 			return nil, task.ErrStaging
 		}
-		files = append(files, task.File{Name: name, MIME: kind, Bytes: int64(len(data)), SHA256: digest(data), Path: target})
+		files = append(files, task.File{Name: name, MIME: kind, Bytes: int64(len(data)), SHA256: digest.Of(data), Path: target})
 	}
 	return files, nil
 }
@@ -232,13 +231,8 @@ func verify(held task.File) error {
 	if err != nil {
 		return task.ErrStaging
 	}
-	if int64(len(data)) != held.Bytes || digest(data) != held.SHA256 {
+	if int64(len(data)) != held.Bytes || digest.Of(data) != held.SHA256 {
 		return task.ErrMissing
 	}
 	return nil
-}
-
-func digest(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
 }

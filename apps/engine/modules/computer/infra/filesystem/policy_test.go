@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -437,7 +438,7 @@ func repositoryConfigNativeRefused(t *testing.T, home string, d storeport.Descri
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	for _, op := range []mutation.Operation{
 		mutation.Write{RelativePath: path, Content: "blocked"},
-		mutation.Edit{RelativePath: path, ExpectedSHA256: payloadHash([]byte("synthetic-marker\n")), Edits: []mutation.TextEdit{{OldText: "synthetic", NewText: "blocked"}}},
+		mutation.Edit{RelativePath: path, ExpectedSHA256: digest.Of([]byte("synthetic-marker\n")), Edits: []mutation.TextEdit{{OldText: "synthetic", NewText: "blocked"}}},
 	} {
 		receipt, err := m.Mutate(context.Background(), repositoryConfigNativeMutation(d, op))
 		if receipt != nil {

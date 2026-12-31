@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"testing"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
@@ -52,7 +53,7 @@ func storePlan(t *testing.T, r *Repository, p *physicalFixture, operation string
 	s := r.owner
 	plan := planRecord{
 		Source:          PlanHead{Scope: s.current.Scope, Revision: uint64(len(s.current.Writes)), PublicationDigest: digest},
-		OperationDigest: planHash([]byte(operation)), BindingDigest: digest, IntentDigest: digest, WitnessDigest: digest, Outcome: outcome,
+		OperationDigest: hexdigest.Of([]byte(operation)), BindingDigest: digest, IntentDigest: digest, WitnessDigest: digest, Outcome: outcome,
 	}
 	image := s.current
 	image.Plans = []planRecord{plan}
@@ -65,7 +66,7 @@ func storePlan(t *testing.T, r *Repository, p *physicalFixture, operation string
 }
 
 func TestPlanLedgerKeepsAStoredPlanThroughABrowserCommit(t *testing.T) {
-	outcome := PlanOutcome{State: "completed", ResponseDigest: planHash([]byte("response-original")), HTTPStatus: 200}
+	outcome := PlanOutcome{State: "completed", ResponseDigest: hexdigest.Of([]byte("response-original")), HTTPStatus: 200}
 	for _, recorded := range []*PlanOutcome{nil, &outcome} {
 		r, p := fresh(t)
 		plan := storePlan(t, r, p, "plan-op", recorded)

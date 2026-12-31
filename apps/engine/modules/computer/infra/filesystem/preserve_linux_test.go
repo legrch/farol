@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -20,7 +21,7 @@ import (
 
 // editNote edits note.md of d from "old" to "new" with the native producer.
 func editNote(d store.Descriptor) error {
-	return mutateNote(d, mutation.Edit{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}})
+	return mutateNote(d, mutation.Edit{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}})
 }
 
 func mutateNote(d store.Descriptor, operation mutation.Operation) error {
@@ -322,7 +323,7 @@ func TestRemoveUnderADefaultListThatTakesFromTheOwner(t *testing.T) {
 			if err := unix.Setxattr(d.Root, "system.posix_acl_default", list, 0); err != nil {
 				t.Skip("the temporary directory takes no access lists:", err)
 			}
-			err := mutateNote(d, mutation.Remove{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old"))})
+			err := mutateNote(d, mutation.Remove{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old"))})
 			if test.refused {
 				nativeCode(t, err, "WORKSPACE_PATH_REFUSED")
 			} else if err != nil {
@@ -357,7 +358,7 @@ func (missingRenameFS) moveExclusive(int, string, int, string) error {
 }
 
 func TestMutationMissingRenameRefusesWithoutEffect(t *testing.T) {
-	hash := payloadHash([]byte("old"))
+	hash := digest.Of([]byte("old"))
 	for _, c := range []struct {
 		name, code string
 		op         mutation.Operation

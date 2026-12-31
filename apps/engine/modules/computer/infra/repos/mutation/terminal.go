@@ -2,11 +2,10 @@ package mutation
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -74,10 +73,6 @@ type processOutputPublication struct {
 	raw []byte
 }
 
-func processSHA256(raw []byte) string {
-	d := sha256.Sum256(raw)
-	return hex.EncodeToString(d[:])
-}
 func processCanonical(value any) ([]byte, error) {
 	raw, err := spell(value)
 	if err != nil {
@@ -93,7 +88,7 @@ func processCanonical(value any) ([]byte, error) {
 // identities. Parent, stream, offset and content all participate in the key.
 func processOutputKey(parent, stream string, d processOutputDigest) string {
 	raw, _ := json.Marshal([]any{"process-output-v5", parent, stream, d.Offset, d.SHA256})
-	return processSHA256(raw) + ".json"
+	return digest.Of(raw) + ".json"
 }
 func validProcessParent(parent string) bool {
 	return len(parent) == 69 && parent[64:] == ".json" && domain.SHA256(parent[:64])
@@ -141,7 +136,7 @@ func encodeProcessTerminal(v processdomain.Completion) ([]byte, []processOutputP
 		*stream.list = make([]processOutputDigest, 0, (len(stream.data)+processOutputChunkBytes-1)/processOutputChunkBytes)
 		for offset := 0; offset < len(stream.data); offset += processOutputChunkBytes {
 			data := stream.data[offset:min(offset+processOutputChunkBytes, len(stream.data))]
-			d := processOutputDigest{uint64(offset), uint32(len(data)), processSHA256(data)}
+			d := processOutputDigest{uint64(offset), uint32(len(data)), digest.Of(data)}
 			raw, err := processCanonical(processOutputEnvelope{5, "workspace_connector_process_output", processOutputRecord{parent, stream.name, d.Offset, d.SHA256, data}})
 			if err != nil {
 				return nil, nil, err
@@ -222,7 +217,7 @@ func decodeProcessOutput(raw []byte, parent, stream string, d processOutputDiges
 	}
 	r := e.Record
 	if r.Parent != parent || r.Stream != stream || r.Offset != d.Offset || r.SHA256 != d.SHA256 ||
-		len(r.Data) != int(d.Bytes) || processSHA256(r.Data) != d.SHA256 {
+		len(r.Data) != int(d.Bytes) || digest.Of(r.Data) != d.SHA256 {
 		return corrupt()
 	}
 	canonical, err := processCanonical(e)

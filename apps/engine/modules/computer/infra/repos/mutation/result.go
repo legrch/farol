@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -70,7 +71,7 @@ func (r *Repository) PublishProcessTerminal(ctx context.Context, result processd
 		if _, err = r.readProcessTerminal(ctx, key, id, previous); err != nil || r.ready(ctx) != nil {
 			return r.processPublicationUnknown()
 		}
-		return processSHA256(raw), nil
+		return digest.Of(raw), nil
 	}
 	if !bytes.Equal(previous, reserved) {
 		return "", failure("WORKSPACE_MUTATION_BINDING_MISMATCH")
@@ -105,7 +106,7 @@ func (r *Repository) PublishProcessTerminal(ctx context.Context, result processd
 	if _, err = r.readProcessTerminal(ctx, key, id, observed); err != nil || r.ready(ctx) != nil {
 		return r.processPublicationUnknown()
 	}
-	return processSHA256(raw), nil
+	return digest.Of(raw), nil
 }
 func (r *Repository) processPublicationUnknown() (string, error) {
 	r.fenced = true
@@ -216,7 +217,7 @@ func (r *Repository) LoadProcessOutput(ctx context.Context, id domain.Identity, 
 	if err != nil {
 		return nil, unavailable()
 	}
-	if processSHA256(raw) != publication {
+	if digest.Of(raw) != publication {
 		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
 	out := make([][]byte, len(chunks))

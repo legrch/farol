@@ -1,8 +1,6 @@
 package settings
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
@@ -24,8 +22,7 @@ type Selection struct {
 
 // DocumentDigest is the digest of the whole document, as the stop plan binds it.
 func DocumentDigest(d *document.Object) string {
-	sum := sha256.Sum256(document.Compact(d))
-	return hex.EncodeToString(sum[:])
+	return digest.Of(document.Compact(d))
 }
 
 // ConsentDigest identifies the owner's own choices in a document.

@@ -83,7 +83,7 @@ func (r *Repository) stage(records directory, content []byte) (string, int, erro
 // discard removes the staged file if the temporary name still holds it, and says
 // whether it did. An entry that is not ours is left.
 func (r *Repository) discard(records directory, temporary string, staged int) bool {
-	if !r.holds(records, temporary, staged) {
+	if _, ok := descriptor.Named(records.descriptor(), temporary, staged); !ok {
 		return false
 	}
 	_ = r.system.unlinkat(records.descriptor(), temporary, 0)

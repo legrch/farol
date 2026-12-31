@@ -171,16 +171,6 @@ func TestMeasuresTextAsJavaScriptDoes(t *testing.T) {
 			t.Errorf("%q: points %d units %d", text, points(text), units(text))
 		}
 	}
-	for _, r := range "\t\n\v\f\r \u00a0\u1680\u2000\u200a\u2028\u2029\u202f\u205f\u3000\ufeff" {
-		if !space(r) {
-			t.Errorf("%U is trimmed by JavaScript", r)
-		}
-	}
-	for _, r := range "\u0085\u180e\u200b\u001ca" {
-		if space(r) {
-			t.Errorf("%U is kept by JavaScript", r)
-		}
-	}
 	if got := trim("\ufeff" + lone + " \u0085 "); got != lone+" \u0085" {
 		t.Errorf("trim: %q", got)
 	}

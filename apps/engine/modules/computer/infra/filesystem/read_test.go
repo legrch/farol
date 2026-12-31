@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -244,7 +245,7 @@ func TestReadDigestCoversEveryByte(t *testing.T) {
 			d := fixture(t)
 			put(t, d, "note.md", []byte(raw))
 			out, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
-			if err != nil || out.Text != strings.TrimPrefix(raw, "\ufeff") || out.Bytes != uint64(len(raw)) || out.SHA256 != payloadHash([]byte(raw)) {
+			if err != nil || out.Text != strings.TrimPrefix(raw, "\ufeff") || out.Bytes != uint64(len(raw)) || out.SHA256 != digest.Of([]byte(raw)) {
 				t.Fatalf("%d bytes, digest %q, %v", len(raw), out.SHA256, err)
 			}
 		})
@@ -266,7 +267,7 @@ func TestReadRangeOfALargeFile(t *testing.T) {
 	var built strings.Builder
 	for offset := uint64(0); ; {
 		out, err := read("large.txt", offset, 65536)
-		if err != nil || out.Page.Offset != offset || out.Page.Size != uint64(len(text)) || out.Bytes > 65536 || out.FileSHA256 != payloadHash([]byte(text)) {
+		if err != nil || out.Page.Offset != offset || out.Page.Size != uint64(len(text)) || out.Bytes > 65536 || out.FileSHA256 != digest.Of([]byte(text)) {
 			t.Fatalf("window at %d: %v", offset, err)
 		}
 		built.WriteString(out.Text)

@@ -18,7 +18,7 @@ var observing = invocation.Call[wire.ComputerConnectorObserve, *computerv1.Conne
 func (s *Server) Observe(ctx context.Context, in *computerv1.ConnectorObserve) (*computerv1.ConnectorObserved, error) {
 	until, err := exchange.Deadline(in.GetDeadlineMillis())
 	if err != nil {
-		return nil, errRequest
+		return nil, invocation.ErrRequest
 	}
 	waiting, done := context.WithDeadline(ctx, until)
 	defer done()

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -56,7 +57,7 @@ func TestExactGuardPreservesLegacyCanonicalImageAndReader(t *testing.T) {
 	encoded, _ := json.Marshal(struct {
 		Image  oldImage
 		SHA256 string
-	}{old, filesystemHash(body)})
+	}{old, digest.Of(body)})
 	legacy := append(encoded, '\n')
 	if !bytes.Equal(legacy, m.data) || bytes.Contains(legacy, []byte("ExactDispatchID")) {
 		t.Fatal("zero guard changed canonical legacy bytes")
@@ -324,7 +325,7 @@ func TestNativeReservationSerializationRejectsPartialAndCrossedRecords(t *testin
 			mutate(&op.Reservation)
 			image.Operations[i.OperationID] = op
 			body, _ := json.Marshal(image)
-			data, _ := json.Marshal(filesystemEnvelope{*image, filesystemHash(body)})
+			data, _ := json.Marshal(filesystemEnvelope{*image, digest.Of(body)})
 			if _, err := filesystemDecode(append(data, '\n')); !errors.Is(err, task.ErrUnknown) {
 				t.Fatal("malformed proof decoded", err)
 			}

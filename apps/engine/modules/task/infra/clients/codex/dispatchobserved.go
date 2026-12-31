@@ -2,10 +2,9 @@ package codex
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -29,8 +28,7 @@ func (c *Client) DispatchObserved(ctx context.Context, d client.Dispatch, progre
 			Selection Selection
 			Operation string
 		}{c.selection, d.Intent.OperationID})
-		hash := sha256.Sum256(identity)
-		route = &eventRoute{dispatch: client.Dispatch{Intent: d.Intent}, ref: ref, stream: hex.EncodeToString(hash[:]), generation: epoch + 1, record: record}
+		route = &eventRoute{dispatch: client.Dispatch{Intent: d.Intent}, ref: ref, stream: digest.Of(identity), generation: epoch + 1, record: record}
 		c.events = route
 	}
 	lineage := func(ref task.Reference) error {

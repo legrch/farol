@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -64,7 +65,7 @@ func (c *Client) control(parent context.Context, d client.Dispatch, progress fun
 	i := d.Intent
 	if !t.valid || !task.ID(i.OperationID) || !task.ID(i.TaskID) || !task.ID(i.Digest) ||
 		i.Binding != c.selection.Binding || !i.Parent.Valid() || !i.Admission.Valid() || i.Admission.TaskID != i.TaskID ||
-		!i.Expected.Complete(task.Codex) || !providerID(i.Expected.ThreadID) || !providerID(i.Expected.TurnID) || progress == nil {
+		!i.Expected.Complete(task.Codex) || !domain.Identifier(i.Expected.ThreadID) || !domain.Identifier(i.Expected.TurnID) || progress == nil {
 		return refused("CODEX_TASK_INVALID"), nil
 	}
 	raw, err := json.Marshal(d)
@@ -183,7 +184,7 @@ func (c *Client) activeTurn(ctx context.Context, ref task.Reference) bool {
 			row, err := parse(raw)
 			id, haveID := str(row, "id")
 			lifecycle, valid := turnLifecycle(row)
-			if err != nil || !haveID || !providerID(id) || ids[id] || !valid {
+			if err != nil || !haveID || !domain.Identifier(id) || ids[id] || !valid {
 				return false
 			}
 			ids[id] = true
@@ -235,7 +236,7 @@ func (c *Client) runningTurn(ctx context.Context, ref task.Reference) bool {
 		for _, raw := range rows {
 			row, err := parse(raw)
 			id, named := str(row, "id")
-			if err != nil || !named || !providerID(id) {
+			if err != nil || !named || !domain.Identifier(id) {
 				continue
 			}
 			lifecycle, valid := turnLifecycle(row)

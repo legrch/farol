@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -148,7 +149,7 @@ func unchanged(before, after unix.Stat_t) bool {
 	if before.Mode&unix.S_IFMT != unix.S_IFDIR {
 		return sameFile(before, after)
 	}
-	return before.Dev == after.Dev && before.Ino == after.Ino && before.Mode == after.Mode &&
+	return descriptor.Same(before, after) && before.Mode == after.Mode &&
 		before.Uid == after.Uid && before.Gid == after.Gid
 }
 

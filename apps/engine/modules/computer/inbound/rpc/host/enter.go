@@ -17,7 +17,7 @@ var entering = invocation.Call[wire.ComputerDesktopEnterRequest, *computerv1.Des
 func (s *Server) Enter(_ context.Context, in *computerv1.DesktopEnterRequest) (*computerv1.DesktopEnterResponse, error) {
 	admission := s.owner.Enter(in.GetOperationId(), domain.Kind(in.GetKind()))
 	if admission == domain.Conflict {
-		return nil, errRequest
+		return nil, invocation.ErrRequest
 	}
 	return &computerv1.DesktopEnterResponse{Admission: string(admission)}, nil
 }

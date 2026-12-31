@@ -1,10 +1,10 @@
 package connector
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"regexp"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
 // Secret is the control plane key while it is held in memory. It prints, logs
@@ -49,8 +49,7 @@ func (s Secret) Valid() bool {
 // Digest identifies a key without keeping it: it proves that the key file still
 // holds the value a completed write put there.
 func (s Secret) Digest() string {
-	sum := sha256.Sum256([]byte(s.Reveal()))
-	return hex.EncodeToString(sum[:])
+	return digest.Of([]byte(s.Reveal()))
 }
 
 // String is the placeholder.

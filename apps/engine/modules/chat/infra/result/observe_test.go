@@ -18,10 +18,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/pkg/descriptor"
+	"golang.org/x/sys/unix"
 )
 
 // Disposable native files only. Direct fixture records model canonical stored
@@ -105,7 +105,7 @@ func archiveUnchanged(t *testing.T, root Root, before map[string]archiveState) {
 	}
 	for name, v := range before {
 		now, ok := after[name]
-		if !ok || now.Digest != v.Digest || now.Link != v.Link || !resultStable(v.Meta, now.Meta) {
+		if !ok || now.Digest != v.Digest || now.Link != v.Link || !descriptor.Stable(v.Meta, now.Meta) {
 			t.Fatalf("archive changed original bytes/metadata: %s", name)
 		}
 	}

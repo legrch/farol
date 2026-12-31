@@ -8,10 +8,7 @@
 package host
 
 import (
-	"sync"
-
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -40,21 +37,10 @@ func (s *Server) Register(server *connect.Server) {
 // ID before it has any effect, in a set that they alone share and that lives as
 // long as they do.
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
-	claim := ledger()
+	claim := invocation.Claims()
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"computer.desktop.facts": pushing.Once(claim, codeRepeated, refusal),
-		"computer.desktop.enter": entering.Once(claim, codeRepeated, refusal),
-		"computer.desktop.leave": leaving.Once(claim, codeRepeated, refusal),
+		"computer.desktop.facts": pushing.Once(claim, codeRepeated, invocation.Refused),
+		"computer.desktop.enter": entering.Once(claim, codeRepeated, invocation.Refused),
+		"computer.desktop.leave": leaving.Once(claim, codeRepeated, invocation.Refused),
 	})
-}
-
-// ledger spends operation IDs, each once.
-func ledger() func(string) error {
-	var mu sync.Mutex
-	claimed := fence.New()
-	return func(operation string) error {
-		mu.Lock()
-		defer mu.Unlock()
-		return claimed.Claim(operation)
-	}
 }

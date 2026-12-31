@@ -4,9 +4,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf16"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/host"
 )
@@ -105,15 +105,10 @@ func Address(text string) (string, bool) {
 			return -1
 		}
 		return r
-	}, strings.TrimFunc(text, blank))
+	}, strings.TrimFunc(text, codec.Blank))
 	if !schemeShape.MatchString(kept) || !host.Parses(kept) ||
 		len(utf16.Encode([]rune(kept))) > maxAddress {
 		return "", false
 	}
 	return kept, true
-}
-
-// The blanks that TypeScript trims: Go counts U+0085 among them and not U+FEFF.
-func blank(r rune) bool {
-	return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r)
 }

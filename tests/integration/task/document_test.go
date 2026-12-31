@@ -26,7 +26,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -153,7 +152,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if !writer.Attach(served) {
 		t.Fatal("not bound")
 	}
-	methods := settingsMethods(t, writer, settingsrpc.Claims())
+	methods := settingsMethods(t, writer, invocation.Claims())
 	// answer is one publication asked over the wire, window what the window is
 	// shown after it.
 	operations := 0
@@ -271,7 +270,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if !writer.Attach(served) {
 		t.Fatal("not bound")
 	}
-	methods := settingsMethods(t, writer, settingsrpc.Claims())
+	methods := settingsMethods(t, writer, invocation.Claims())
 	ask := func(method, operation string, body []byte) wire.SettingsDocumentAnswer {
 		out, err := methods["computer.settings.document."+method].Handle(ctx, envelope.Request{OperationID: operation, Body: body})
 		var answer wire.SettingsDocumentAnswer

@@ -181,7 +181,13 @@ pkg/
 
 - Kernel admits only those three shapes (`GO_KERNEL_LAYOUT`). A rule the kernel
   owns is written once: a Go file outside it that spells the expression of
-  `digest.Valid` or `uuid.V4` again is `GO_KERNEL_COPY`. A package of the
+  `digest.Valid` or `uuid.V4` again is `GO_KERNEL_COPY`. So is a function body
+  that makes a random UUID by hand (`rand.Read` of `crypto/rand` with the
+  version mask `0x40`), where `id.Random` of `pkg/id` is called instead, and one
+  whose `sha256.Sum256` is only spelled with `hex.EncodeToString(sum[:])`, where
+  `digest.Of` of the kernel is. These two read the production Go of
+  `apps/engine`, `cmd` and `pkg` without generated files, the files that
+  `compilerInputs` pins and the owner of the rule. A package of the
   kernel's values that fewer than two owners import (a module, `boot`, a kit or
   another such package) is `GO_KERNEL_USERS`: it moves into its one user.
 - Published contracts import kernel domain only (`GO_CONTRACT_LEAK`). A shared
@@ -420,7 +426,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_UNREACHED_PACKAGE`    | A package of `apps/engine` or `pkg` that no command imports on darwin or linux, unless `unreachedPackages` in the checker names it with a reason.          |
 | `GO_UNREACHED_EXCEPTION`  | An exception for a package that a command does import.                                                                                                     |
 | `GO_TRANSPORT_ROOT`       | A file in a folder of transports at the root.                                                                                                              |
-| `GO_KERNEL_COPY`          | A production Go file outside the kernel spells an expression that a kernel predicate replaces.                                                             |
+| `GO_KERNEL_COPY`          | A production Go file spells an expression that a kernel predicate replaces, or makes a UUID or a digest by hand.                                           |
 | `GO_ROLE_FILE`            | No `capability.go` with `Capability` and `New`; no `server.go` with `Server`, `New` and `Register`; two public methods of one role in one file (ADR-0004). |
 | `GO_ONE_LINE`             | A function or method with a statement whose body stands on the line of its `func`, but a simple getter.                                                    |
 
