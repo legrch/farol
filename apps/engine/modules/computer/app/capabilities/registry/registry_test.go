@@ -345,12 +345,7 @@ type session struct {
 
 func open(t testing.TB, capabilities []string, exchanges []exchange) session {
 	t.Helper()
-	return openWithShell(t, capabilities, exchanges, nil)
-}
-
-func openWithShell(t testing.TB, capabilities []string, exchanges []exchange, refusal *string) session {
-	t.Helper()
-	return openCommands(t, capabilities, exchanges, refusal, authority.WorkspaceCommands)
+	return openCommands(t, capabilities, exchanges, nil, authority.WorkspaceCommands)
 }
 
 func openCommands(t testing.TB, capabilities []string, exchanges []exchange, refusal *string, commands authority.Commands) session {

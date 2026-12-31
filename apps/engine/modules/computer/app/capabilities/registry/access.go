@@ -30,8 +30,12 @@ func (a *attempt) connection(ctx context.Context) *document.Object {
 		return "not_registered"
 	}
 	commands := "off"
-	if r.offer.Commands == authority.WorkspaceCommands || r.offer.Commands == authority.FullCommands {
+	switch {
+	case r.offer.Commands == authority.WorkspaceCommands || r.offer.Commands == authority.FullCommands:
 		commands = string(r.offer.Commands)
+	case r.offer.ShellRefusal != "":
+		// The owner has them on, and the engine withholds them.
+		commands = "unavailable"
 	}
 	verdict.Data = document.New(
 		pair("connection", "responding"),

@@ -200,12 +200,26 @@ it("passes on that the service offers nothing now, never as unknown", async () =
   expect(engine.creates()).toBe(0);
 }, 60_000);
 
-it("registers no coding tool where the handoff is switched off", async () => {
+it("lists the coding tools and refuses them where the handoff is switched off", async () => {
   const { engine, launch } = await connector({ off: true });
   const chat = await adapter(launch);
   expect(
     (await chat.tools()).filter((tool) => tool.name.startsWith("coding_")),
-  ).toEqual([]);
+  ).toHaveLength(8);
+  const refused = {
+    status: "refused",
+    code: "connector_method_unsupported",
+    message: expect.stringContaining("Farol was started without coding tasks"),
+  };
+  expect(await chat.call("coding_project_list")).toMatchObject(refused);
+  expect(
+    await chat.call("coding_task_create", {
+      operationId: randomUUID(),
+      projectId: "project",
+      expectedRevision: handoffRevision,
+      message: goal,
+    }),
+  ).toMatchObject(refused);
   expect(engine.requests).toEqual([]);
 }, 60_000);
 

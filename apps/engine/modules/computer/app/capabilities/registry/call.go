@@ -43,8 +43,7 @@ func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([
 			return nil, err
 		}
 		one := &attempt{registry: r, tool: tool, input: input, id: id, operationID: input.Text("operationId")}
-		words := outcome.Unoffered(tool.Family, tool.FullOnly(), r.offer.Commands)
-		return encoded(one.failure("refused", "connector_method_unsupported").With("message", words)), nil
+		return encoded(one.failure("refused", "connector_method_unsupported").With("message", outcome.Unoffered(tool, r.offer))), nil
 	}
 	input, mismatch := r.moded(tool, input)
 	// Sending a start again under an ID that this connection already sent could
@@ -61,7 +60,7 @@ func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([
 	one := &attempt{registry: r, tool: tool, input: input, id: id, operationID: input.Text("operationId")}
 	switch {
 	case off:
-		return encoded(one.failure("refused", "AUTHORITY_COMMAND_DENIED").With("message", outcome.StartsOff)), nil
+		return encoded(one.failure("refused", "AUTHORITY_COMMAND_DENIED").With("message", outcome.Withheld(r.offer.ShellRefusal))), nil
 	case sent:
 		return encoded(one.failure("unknown", "PROCESS_OUTCOME_UNKNOWN")), nil
 	}

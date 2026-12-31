@@ -68,30 +68,40 @@ func TestCallsThatReachNoTool(t *testing.T) {
 func TestToolsThatAreNotOffered(t *testing.T) {
 	const (
 		ask      = " Do not work around it: ask the owner, who sets Commands in Setup → Workspaces."
-		off      = "Nothing was done. Commands are off." + ask
-		fullOnly = "Nothing was done. This works only where Commands are set to Full access." + ask
-		broken   = "Nothing was done. Commands are on, but Farol cannot run them now: ask the owner to look at Setup → Workspaces."
-		tasks    = "Nothing was done. Coding tasks need Commands set to Full access." + ask
-		other    = "Nothing was done. This connection does not offer this now: tell the owner."
+		off      = "Commands are off." + ask
+		broken   = "Commands are on, but Farol cannot run them now: ask the owner to look at Setup → Workspaces."
+		withheld = "Commands are on but unavailable right now because Farol could not verify the system or the files it needs to run commands. Tell the owner."
+		tasks    = "Farol was started without coding tasks, and changing Commands does not turn them on: tell the owner."
+		other    = "This connection does not offer this now: tell the owner."
+		command  = "This says nothing about what the command did. Nothing was read. "
+		again    = " Do not start that command again, with this operationId or a new one."
 	)
 	const target = `"operationId":"op","handle":"h"`
-	const write = `{"operationId":"write-1","workspaceId":"workspace","relativePath":"a.ts","content":"x","expectedSha256":null}`
+	const file = `"operationId":"write-1","workspaceId":"workspace","relativePath":"a.ts"`
 	create := `{"operationId":"00000000-0000-4000-8000-000000000003","projectId":"project","expectedRevision":"` + strings.Repeat("a", 40) + `","message":"m"}`
+	reason := "executable_integrity"
 	for name, test := range map[string]struct {
 		level                 authority.Commands
+		refusal               *string
 		tool, arguments, want string
 	}{
-		"read, off":            {authority.NoCommands, "computer_shell_read", "{" + target + "}", off},
-		"cancel, off":          {authority.NoCommands, "computer_shell_cancel", "{" + target + `,"cancelOperationId":"c"}`, off},
-		"list, off":            {authority.NoCommands, "computer_shell_list", "{}", off},
-		"input, verification":  {authority.VerificationCommands, "computer_shell_input", "{" + target + `,"inputOperationId":"i","sequence":0,"text":"","close":true}`, off},
-		"list, workspace only": {authority.WorkspaceCommands, "computer_shell_list", "{}", fullOnly},
-		"read, unavailable":    {authority.WorkspaceCommands, "computer_shell_read", "{" + target + "}", broken},
-		"task, workspace only": {authority.WorkspaceCommands, "coding_task_create", create, tasks},
-		"task, full":           {authority.FullCommands, "coding_task_create", create, other},
-		"change":               {authority.FullCommands, "computer_workspace_write", write, other},
+		"read, off":            {authority.NoCommands, nil, "computer_shell_read", "{" + target + "}", command + off + again},
+		"cancel, off":          {authority.NoCommands, nil, "computer_shell_cancel", "{" + target + `,"cancelOperationId":"c"}`, "Nothing was done. " + off},
+		"list, off":            {authority.NoCommands, nil, "computer_shell_list", "{}", "Nothing was read. " + off},
+		"input, verification":  {authority.VerificationCommands, nil, "computer_shell_input", "{" + target + `,"inputOperationId":"i","sequence":0,"text":"","close":true}`, "Nothing was done. " + off},
+		"list, workspace only": {authority.WorkspaceCommands, nil, "computer_shell_list", "{}", "Nothing was read. This works only where Commands are set to Full access." + ask},
+		"read, unavailable":    {authority.WorkspaceCommands, nil, "computer_shell_read", "{" + target + "}", command + broken + again},
+		"read, withheld":       {authority.NoCommands, &reason, "computer_shell_read", "{" + target + "}", command + withheld + again},
+		"list, withheld":       {authority.NoCommands, &reason, "computer_shell_list", "{}", "Nothing was read. " + withheld},
+		"task, workspace only": {authority.WorkspaceCommands, nil, "coding_task_create", create, "Nothing was done. " + tasks},
+		"task, full":           {authority.FullCommands, nil, "coding_task_create", create, "Nothing was done. " + tasks},
+		"task look back": {authority.FullCommands, nil, "coding_task_operation_read", `{"operationId":"op"}`,
+			"This says nothing about what became of that request. Nothing was read. " + tasks + " Do not send that request again under a new operationId."},
+		"change": {authority.FullCommands, nil, "computer_workspace_write", "{" + file + `,"content":"x","expectedSha256":null}`, "Nothing was done. " + other},
+		"change look back": {authority.FullCommands, nil, "computer_mutation_read", "{" + file + "}",
+			"This says nothing about whether that change was made. Nothing was read. " + other + " Do not send that change again: read the file and compare."},
 	} {
-		s := openCommands(t, nil, nil, nil, test.level)
+		s := openCommands(t, nil, nil, test.refusal, test.level)
 		raw, err := s.Call(context.Background(), test.tool, []byte(test.arguments))
 		if err != nil {
 			t.Fatal(name, err)
@@ -109,10 +119,13 @@ func TestToolsThatAreNotOffered(t *testing.T) {
 
 // A start while Commands are off keeps its own answer, served or not.
 func TestAStartWhileCommandsAreOff(t *testing.T) {
-	s := openCommands(t, nil, nil, nil, authority.NoCommands)
-	raw, err := s.Call(context.Background(), "computer_shell_start", []byte(`{"operationId":"op","relativeCwd":".","command":"true"}`))
-	if err != nil || !strings.Contains(string(raw), `"code":"AUTHORITY_COMMAND_DENIED"`) || !strings.Contains(string(raw), outcome.StartsOff) || len(s.engine.asked) != 0 {
-		t.Errorf("%s %v", raw, err)
+	reason := "executable_integrity"
+	for want, refusal := range map[string]*string{outcome.StartsOff: nil, "Nothing started. Commands are on but unavailable right now because ": &reason} {
+		s := openCommands(t, nil, nil, refusal, authority.NoCommands)
+		raw, err := s.Call(context.Background(), "computer_shell_start", []byte(`{"operationId":"op","relativeCwd":".","command":"true"}`))
+		if err != nil || !strings.Contains(string(raw), `"code":"AUTHORITY_COMMAND_DENIED"`) || !strings.Contains(string(raw), want) || len(s.engine.asked) != 0 {
+			t.Errorf("%s %v", raw, err)
+		}
 	}
 }
 

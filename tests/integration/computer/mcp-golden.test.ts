@@ -235,13 +235,22 @@ it("never exposes owner release, even if an engine advertises it", async () => {
     capabilities: [...taskReads, ...taskEffects, "task.owner.release"],
   });
   await s.initialize();
-  const out = await s.request("tools/list");
+  const listed = (await s.request("tools/list")).result as {
+    tools: { name: string }[];
+  };
+  const called = await s.request("tools/call", {
+    name: "coding_task_release",
+    arguments: { taskId },
+  });
   s.end();
   expect(await s.exited()).toEqual({ code: 0, signal: null });
-  expect(out.result).toEqual(
-    JSON.parse(
-      fs.readFileSync(path.join(directory, "tools-list/all.json"), "utf8"),
-    ),
+  expect(listed.tools.filter(({ name }) => name.includes("release"))).toEqual(
+    [],
+  );
+  expect(called).toHaveProperty("error");
+  expect(called).not.toHaveProperty("result");
+  expect(JSON.stringify(s.record())).not.toContain(
+    '"method":"task.owner.release"',
   );
 });
 
