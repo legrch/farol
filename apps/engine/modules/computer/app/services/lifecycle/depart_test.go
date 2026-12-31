@@ -14,11 +14,11 @@ func TestAMemberDoesNotLeaveUnderItsOwnCalls(t *testing.T) {
 	for _, class := range []Class{working, Recording, Searching, Settling} {
 		m := joined(t)
 		err := m.Serve(ctx, class, false, func(context.Context, Under) {
-			if err := depart(m.Connection); !errors.Is(err, domain.ErrBusy) {
+			if err := depart(m.Service); !errors.Is(err, domain.ErrBusy) {
 				t.Error(class, err)
 			}
 		})
-		if err := errors.Join(err, depart(m.Connection)); err != nil {
+		if err := errors.Join(err, depart(m.Service)); err != nil {
 			t.Fatal(class, err)
 		}
 	}

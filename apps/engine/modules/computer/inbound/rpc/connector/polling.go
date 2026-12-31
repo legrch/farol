@@ -3,7 +3,6 @@ package connector
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -18,8 +17,7 @@ var polling = invocation.Call[wire.ComputerConnectorPollingRequest, *computerv1.
 // journal, proof or lifetime.
 func (s *Server) Polling(ctx context.Context, in *computerv1.ConnectorPollingRequest) (*computerv1.ConnectorPollingState, error) {
 	samples := in.GetSamples()
-	observed, err := s.session.Polling(ctx, service.PollingQuery{Binding: binding(in.GetBinding()),
-		Cycles: samples.Cycles, Errors: samples.Errors, LastSuccessMillis: samples.LastSuccessMillis})
+	observed, err := s.session.Polling(ctx, binding(in.GetBinding()), samples.Cycles, samples.Errors, samples.LastSuccessMillis)
 	if err != nil {
 		return nil, err
 	}

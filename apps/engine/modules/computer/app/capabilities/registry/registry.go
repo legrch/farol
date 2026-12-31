@@ -17,7 +17,7 @@ type connection struct {
 	list    []byte
 	context *document.Object
 	// The identity of this connection as the wire has it.
-	binding, execution, selection *document.Object
+	binding, execution *document.Object
 	// state holds the commands that this connection started, by operation ID,
 	// while nobody uses them.
 	state chan *ledger[start]

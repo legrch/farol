@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -23,7 +23,7 @@ func TestRetirementPublicationCannotReopenThroughFreshWithdrawal(t *testing.T) {
 	if err != nil {
 		t.Fatal("negative pump withdrawal refused", err)
 	}
-	result, err := p.ingress.Publish(context.Background(), "late-settings-publication", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata, nil)})
+	result, err := p.ingress.Publish(context.Background(), "late-settings-publication", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata)})
 	if result != nil || err == nil || p.store.updates != before || p.store.revision != revision || p.ingress.rootState().Active() {
 		t.Fatal("retired owner accepted publication or changed persisted approval", result, err)
 	}
@@ -130,7 +130,7 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 	if _, err := p.ingress.Admit(ctx, "admit-retired", readIntentAdmission{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}}); err == nil {
 		t.Fatal("retired Admit")
 	}
-	if _, err := p.ingress.root.Refresh(ctx, publication.RefreshCommand{Attached: true}); err == nil {
+	if err := p.ingress.root.Refresh(ctx); err == nil {
 		t.Fatal("retired renewal")
 	}
 	if operationClaims(p.ingress) != claims || p.store.updates != updates || p.store.admits != admits || p.ingress.rootState().Active() {

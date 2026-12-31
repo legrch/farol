@@ -28,24 +28,20 @@ var _ capability.TaskPublicationSources = Sources{}
 
 // Source maps the owner's answer value for value. A failure and an answer that
 // contradicts itself are refusals, never an absent source.
-func (s Sources) Source(ctx context.Context, snapshot []byte, nowMillis int64, journalOnly bool) (*publication.Source, *publication.Read, error) {
+func (s Sources) Source(ctx context.Context, snapshot []byte, nowMillis int64, journalOnly bool) (*publication.Source, error) {
 	if s.Owner == nil {
-		return nil, nil, task.ErrUnavailable
+		return nil, task.ErrUnavailable
 	}
 	result, err := s.Owner.Resolve(ctx, sourcect.Request{Settings: snapshot, NowMillis: nowMillis, JournalOnly: journalOnly})
 	switch {
 	case err != nil || result == nil:
-		return nil, nil, task.ErrUnavailable
-	case result.Status == absent && result.Source == nil && result.Read == nil:
-		return nil, nil, nil
+		return nil, task.ErrUnavailable
+	case result.Status == absent && result.Source == nil:
+		return nil, nil
 	case result.Status != available || result.Source == nil:
-		return nil, nil, task.ErrUnavailable
+		return nil, task.ErrUnavailable
 	}
-	var read *publication.Read
-	if result.Read != nil {
-		read = &publication.Read{ThreadID: result.Read.ThreadID, TurnID: result.Read.TurnID}
-	}
-	return published(result.Source), read, nil
+	return published(result.Source), nil
 }
 
 func published(x *sourcect.CodexSource) *publication.Source {

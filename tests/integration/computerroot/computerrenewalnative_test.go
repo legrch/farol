@@ -14,8 +14,11 @@ import (
 	"path/filepath"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -24,11 +27,11 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/tests/support/role"
 	"github.com/legrch/farol/tests/support/temporary"
-	"golang.org/x/sys/unix"
 )
 
 type renewalNativeClock struct {
@@ -39,6 +42,19 @@ type renewalNativeClock struct {
 func (c *renewalNativeClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
 
 func (c *renewalNativeClock) set(now time.Time) { c.mu.Lock(); c.now = now; c.mu.Unlock() }
+
+// stoppedPollTimers gives the session a renewal ticker that never ticks: the
+// slot's proactive poll is started and never polls, so only the requests of the
+// test renew.
+type stoppedPollTimers struct {
+	systemclock.System
+	polls atomic.Int32
+}
+
+func (s *stoppedPollTimers) Ticker(time.Duration) (<-chan time.Time, func()) {
+	s.polls.Add(1)
+	return nil, func() {}
+}
 
 // Real sole Store, journal, Darwin socket/IPC and native files; current consent
 // is an explicit trusted-root fixture and time is modelled. No Electron, tunnel,
@@ -138,7 +154,8 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := composeConnector(ctx, root, j, clock, dial, store, store)
+	timers := &stoppedPollTimers{}
+	s, err := composeTimedConnector(ctx, root, j, clock, timers, dial, store, store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,19 +210,10 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		}
 		socketClosed = true
 	})
-	// Stop only the original slot's proactive poll. Its bounded done observation
-	// precedes every modeled advance; connector and host-guard lifetime stay live.
-	renewalCancel, renewalDone := s.sessionFixture().Renewal()
-	if renewalCancel == nil || renewalDone == nil {
+	// Only the original slot's proactive poll was started, and no tick ever
+	// reaches it; connector and host-guard lifetime stay live.
+	if timers.polls.Load() != 1 {
 		t.Fatal("original renewal poll unavailable")
-	}
-	renewalCancel()
-	pollStop := time.NewTimer(time.Second)
-	defer pollStop.Stop()
-	select {
-	case <-renewalDone:
-	case <-pollStop.C:
-		t.Fatal("original renewal poll stop unconfirmed")
 	}
 	stream, err := net.DialTimeout("unix", opened.Endpoint.SocketPath, time.Second)
 	if err != nil {

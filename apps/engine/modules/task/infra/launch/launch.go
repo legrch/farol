@@ -5,6 +5,7 @@ package launch
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -24,22 +25,14 @@ func (f *Flag) Set(value string) error {
 	return nil
 }
 
-// Read is the launcher's optional selected Codex read: the host slot and
-// the exact trusted temp parent.
+// Read is the launcher's optional selection of Codex: the host slot of the
+// coding tasks and the exact trusted temp parent.
 type Read struct {
 	HostID      string
 	TrustedTemp string
 	// Handoff selects methods. Each call needs the live participant grant.
-	Handoff HandoffRights
-	// A journal launch does not offer a separate provider history route.
-	JournalOnly bool
+	Handoff task.HandoffRights
 }
-
-// HandoffRights select connector methods. Create alone adds no other controls.
-type HandoffRights struct{ See, Create, Control bool }
-
-// Starts selects the measurements needed to qualify a start.
-func (r HandoffRights) Starts() bool { return r.See && (r.Create || r.Control) }
 
 func (r Read) Valid() bool { return r.HostID == "codex" && profile.ValidPath(r.TrustedTemp) }
 
@@ -54,20 +47,11 @@ func Decode(host, temp Flag, native bool) (*Read, error) {
 	if !native || host.Count != 1 || temp.Count != 1 || !selected.Valid() {
 		return nil, errLaunchInvalid
 	}
-	selected.Handoff = HandoffRights{See: true, Create: true}
-	selected.JournalOnly = true
+	selected.Handoff = task.HandoffRights{See: true, Create: true}
 	return &selected, nil
 }
 
-// OfferTurn composes the separate selected-turn tool only for a host that
-// explicitly included provider history in its composition.
-func (r Read) OfferTurn(offer func(string)) {
-	if !r.JournalOnly {
-		offer(r.HostID)
-	}
-}
-
-// Compose composes the launcher's selected read. A launch that selected none
+// Compose composes what the launcher selected. A launch that selected none
 // composes nothing.
 func (r *Read) Compose(compose func(Read)) {
 	if r != nil {

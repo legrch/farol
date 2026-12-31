@@ -3,7 +3,7 @@ package launch
 import (
 	"time"
 
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/pipe"
 )
 
@@ -41,5 +41,5 @@ func decodeShell[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P
 }
 
 func shellRefusal() error {
-	return &processct.Failure{Code: "SHELL_LAUNCH_METADATA_INVALID", Outcome: "refused", Retry: "never"}
+	return &processdomain.Failure{Code: "SHELL_LAUNCH_METADATA_INVALID"}
 }

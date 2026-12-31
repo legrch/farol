@@ -7,49 +7,51 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // FolderRecords is the settings document's owner as the folder commands use it.
 // Every change is one turn of that owner.
 type FolderRecords interface {
-	// Current is the document, nil where the settings cannot be shown. It waits
-	// for no turn.
-	Current(context.Context) *document.Object
-	Add(context.Context, settings.AddCommand) connector.Recorded
-	Check(context.Context, settings.CheckCommand) connector.Recorded
-	Bind(context.Context, settings.BindCommand) connector.Recorded
-	Verify(context.Context, FolderVerification) connector.Recorded
-	// Withdraw withdraws folders found gone or changed. closed is the
-	// desktop's admission: once it is closed nothing is written.
-	Withdraw(ctx context.Context, observations []settings.Observation, closed bool) connector.Recorded
-	// MarkUnknown records that an edit of the workspace may have taken effect.
-	MarkUnknown(ctx context.Context, workspaceID string) connector.Recorded
-	// ClearEdit acknowledges an undelivered edit of the historical journal.
-	ClearEdit(ctx context.Context, operationID string) connector.Recorded
-	// ReleaseEdit ends the writer's hold of one admitted edit; without a hold
-	// it does nothing.
-	ReleaseEdit(ctx context.Context, operationID string)
+	SettingsRecord
+	// Clear acknowledges an undelivered edit of the historical journal.
+	Clear(ctx context.Context, operationID string) connector.Recorded
+	// Release ends the writer's hold of one admitted edit; without a hold it
+	// does nothing.
+	Release(ctx context.Context, operationID string)
 }
 
-// FolderVerification is one verification to record. A Revision narrows it: it
-// is written over exactly that document or not at all.
-type FolderVerification struct {
-	Revision *uint64
-	Command  settings.VerifyCommand
+// FolderCheckCommand checks access to one approved folder. CheckID correlates the
+// check with its saved witness and may be empty.
+type FolderCheckCommand struct {
+	WorkspaceID, CheckID string
+	// Generation pins a guide check to the approval it was planned over.
+	Generation *uint64
+}
+
+// FolderCheckResult is its answer.
+type FolderCheckResult struct{ connector.Outcome }
+
+// FolderReads are the bounded reads of saved roots, with one account of those
+// that hang.
+type FolderReads interface {
+	// Read makes one read of root within bound. Its caller takes nothing from the
+	// read where it answers an error.
+	Read(ctx, bound context.Context, root string, read func(context.Context) error) error
+	// Hangs reports a read of root that was left to run.
+	Hangs(root string) bool
 }
 
 // FolderPublication is the root's publication as the folder commands use it. A
-// refusal, which alone proves that nothing happened, is a *folder.Failure that
-// is not Unknown; any other failure leaves the read or the edit open.
+// refusal, which alone proves that nothing happened, is a *publication.Refusal,
+// which folder.Unpublished answers in the folder commands' form; any other
+// failure leaves the read or the edit open.
 type FolderPublication interface {
-	// Published is the receipt of the publication in force at the generation. It
-	// renews nothing.
-	Published(ctx context.Context, generation uint64) (wire.Publication, error)
-	// Renew refreshes the owner approval.
-	Renew(context.Context) error
+	// Acknowledged is the receipt of the publication in force at the generation.
+	// It renews nothing.
+	Acknowledged(ctx context.Context, generation uint64) (wire.Publication, error)
+	// Refresh renews the owner approval.
+	Refresh(context.Context) error
 	// Lease takes the approval of exactly that publication, so it reads nothing
 	// once the publication is withdrawn or replaced.
 	Lease(context.Context, wire.Publication) (CurrentOwnerApproval, error)
@@ -120,7 +122,7 @@ type FolderEdits interface {
 	// Ready reports an owner that can take an edit.
 	Ready(context.Context) error
 	Apply(context.Context, FolderEdit) (*FolderOffer, error)
-	Observe(context.Context, FolderPending) (*FolderOffer, error)
+	Observe(context.Context, folder.Pending) (*FolderOffer, error)
 	Acknowledge(context.Context, FolderReceipt) error
 }
 
@@ -138,7 +140,7 @@ type FolderEdit struct {
 type FolderJournal interface {
 	// Read answers nil where the journal proves it never admitted the edit, and
 	// an error where it cannot say.
-	Read(context.Context, FolderPending) (*FolderRecorded, error)
+	Read(context.Context, folder.Pending) (*FolderRecorded, error)
 }
 
 // FolderRecorded is one record of that journal. Phase is prepared, completed,
@@ -150,19 +152,10 @@ type FolderRecorded struct {
 	Written *folder.Written
 }
 
-// FolderPending is the edit the document says is still undelivered. An empty
-// Backend is an edit of the historical journal.
-type FolderPending struct {
-	Backend, OperationID, ProfileID string
-	WorkspaceID, RelativePath       string
-	BeforeSHA256, SubmittedAt       string
-	ComputerGeneration              uint64
-}
-
 // FolderReceipt names one offered outcome for its acknowledgement.
 type FolderReceipt struct {
 	ID      string
-	Pending FolderPending
+	Pending folder.Pending
 }
 
 // FolderOffer is an outcome offered for delivery. An empty Phase is an edit

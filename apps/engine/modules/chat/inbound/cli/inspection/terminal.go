@@ -88,7 +88,7 @@ func RunTerminal(d Dependencies, args []string, in io.Reader, out io.WriteCloser
 	defer cancel()
 	// Only this command's record is covered.
 	defer pipe.BrokenPipeIsAnError()()
-	if _, err := d.Record(ctx, inspection.RecordCommand{
+	if _, err := d.Record(ctx, inspection.RecordTerminalCommand{
 		Profile: recovery.RecoveryProfile{ProfileID: *profile, Root: *root, Device: dev, Inode: ino},
 		Observation: recovery.TerminalObservation{HandoffID: observation.HandoffId, ReceiptDigest: observation.ReceiptDigest, AckDigest: observation.AckDigest,
 			BackendGeneration: observation.BackendGeneration, HostLifetimeID: observation.HostLifetimeId, ChildLaunchID: observation.ChildLaunchId,

@@ -88,7 +88,7 @@ func nativeBinding() testBinding {
 func testPublished() Published {
 	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
-	published := Published{"computer.workspace.list": nil, "computer.connector.verification": nil, "task.codex.selected.read": nil}
+	published := Published{"computer.workspace.list": nil, "computer.connector.verification": nil}
 	for _, name := range process {
 		published[name] = process
 	}
@@ -209,8 +209,8 @@ func TestPublishJoinsListsAndRefusesANameGivenTwice(t *testing.T) {
 func TestConnectionVerificationObservationHandshakeAndReadOnlyDispatch(t *testing.T) {
 	testConnectionVerificationReadOnly(t, "computer.connector.verification")
 }
-func TestConnectionSelectedCodexHandshakeAndReadOnlyDispatch(t *testing.T) {
-	testConnectionVerificationReadOnly(t, "task.codex.selected.read")
+func TestConnectionHandoffStatusHandshakeAndReadOnlyDispatch(t *testing.T) {
+	testConnectionVerificationReadOnly(t, "task.handoff.status")
 }
 func testConnectionVerificationReadOnly(t *testing.T, method string) {
 	t.Helper()

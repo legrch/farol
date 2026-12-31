@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/pkg/clock"
 )
 
@@ -32,21 +33,22 @@ func (acknowledging) Status(context.Context) (repo.ApprovalStatus, error) {
 
 func (acknowledging) ApprovalDigest(authority.Approval) (string, error) { return "digest", nil }
 
-func root(t *testing.T, identity func() authority.PublicationIdentity) *app.Service {
+func root(t *testing.T, identity func() authority.PublicationIdentity) *app.Capability {
 	t.Helper()
 	return rooted(t, &sync.Mutex{}, identity)
 }
 
-func rooted(t *testing.T, effects app.Gate, identity func() authority.PublicationIdentity) *app.Service {
+func rooted(t *testing.T, effects app.Gate, identity func() authority.PublicationIdentity) *app.Capability {
 	t.Helper()
 	refused := errors.New("root unavailable")
 	service, err := app.New(app.Dependencies{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
-		Claims: func(app.Gate, func() bool) (app.Claims, error) {
-			return app.ClaimFunc(func(string) error { return nil }), nil
+		Claims: func(app.Gate, func() bool) (func(string) error, error) {
+			return func(string) error { return nil }, nil
 		},
 		Store: acknowledging{}, Codec: acknowledging{}, Timers: clock.System{}, Identity: identity,
 		Clock: func() port.Clock { return clock.System{} }, NewID: func() (string, error) { return "", refused },
-		Unavailable: func() error { return refused }, PublicationUnknown: func() error { return refused }})
+		Unavailable: func() error { return refused }, PublicationUnknown: func() error { return refused },
+		Native: func() bool { return true }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,31 +56,31 @@ func rooted(t *testing.T, effects app.Gate, identity func() authority.Publicatio
 }
 
 // publish installs one publication at fence 3, not yet activated.
-func publish(t *testing.T, service *app.Service) {
+func publish(t *testing.T, service *app.Capability) {
 	t.Helper()
 	ctx := context.Background()
 	for range 3 {
-		if _, err := service.Withdraw(ctx, app.WithdrawCommand{}); err != nil {
+		if _, err := service.Withdraw(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	publisher := app.Publisher{Root: service, Prepare: func(context.Context) (*app.Prepared, error) {
-		return &app.Prepared{Task: "carried", Fence: "3", ExpectedRevision: "0"}, nil
-	}}
-	if _, err := publisher.Publish(ctx, app.PublishCommand{OperationID: "publication"}); err != nil {
+	prepare := func(context.Context) (*rules.Prepared, error) {
+		return &rules.Prepared{Task: "carried", Fence: "3", ExpectedRevision: "0"}, nil
+	}
+	if _, err := service.Publish(ctx, "publication", prepare); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // published is a root that carries one active publication at fence 3.
-func published(t *testing.T) (*app.Service, *Contract) {
+func published(t *testing.T) (*app.Capability, *Contract) {
 	t.Helper()
 	service := root(t, func() authority.PublicationIdentity { return authority.PublicationIdentity{} })
 	publish(t, service)
-	if err := app.Borrow(service).Commit(3, true, nil); err != nil {
+	if err := service.Commit(3, true, nil); err != nil {
 		t.Fatal(err)
 	}
-	return service, New(app.Borrow(service))
+	return service, New(service)
 }
 
 func current(t *testing.T, c *Contract) Current {
@@ -95,7 +97,7 @@ func TestCurrentProjectsEveryFactOfTheRoot(t *testing.T) {
 	if got := current(t, c); got != (Current{Active: true, Published: true, Fence: "3", Revision: 3, Carried: "carried"}) {
 		t.Fatalf("published %+v", got)
 	}
-	absent := New(broken{calls: 1, held: app.Current{Unknown: true, Exhausted: true, Revision: 3}})
+	absent := New(broken{calls: 1, held: rules.Current{Unknown: true, Exhausted: true, Revision: 3}})
 	if got := current(t, absent); got != (Current{Unknown: true, Exhausted: true, Revision: 3}) {
 		t.Fatalf("absent %+v", got)
 	}
@@ -103,7 +105,7 @@ func TestCurrentProjectsEveryFactOfTheRoot(t *testing.T) {
 
 func TestIdentityCarriesTheBackendContextAndOwner(t *testing.T) {
 	identity := authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
-	c := New(app.Borrow(root(t, func() authority.PublicationIdentity { return identity })))
+	c := New(root(t, func() authority.PublicationIdentity { return identity }))
 	want := Identity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"}
 	if got, ok := c.Identity(context.Background()); !ok || got != want {
 		t.Fatal(got, ok)
@@ -127,13 +129,13 @@ func TestWithdrawalWaitsForTheInspectionAndTheNextCheckSeesIt(t *testing.T) {
 	}()
 	<-entered
 	go func() {
-		out, err := service.Withdraw(context.Background(), app.WithdrawCommand{})
+		fence, err := service.Withdraw()
 		if err != nil {
 			t.Error(err)
 			withdrawn <- 0
 			return
 		}
-		withdrawn <- out.Fence
+		withdrawn <- fence
 	}()
 	select {
 	case <-withdrawn:
@@ -155,12 +157,12 @@ func TestWithdrawalWaitsForTheInspectionAndTheNextCheckSeesIt(t *testing.T) {
 // broken is an owner that does not keep the one-callback promise.
 type broken struct {
 	calls  int
-	held   app.Current
+	held   rules.Current
 	ignore bool
 	failed error
 }
 
-func (o broken) WithCurrent(_ context.Context, inspect func(app.Current) error) error {
+func (o broken) WithCurrent(_ context.Context, inspect func(rules.Current) error) error {
 	for range o.calls {
 		if err := inspect(o.held); err != nil && !o.ignore {
 			return err
@@ -169,9 +171,7 @@ func (o broken) WithCurrent(_ context.Context, inspect func(app.Current) error) 
 	return o.failed
 }
 
-func (o broken) Identity(context.Context, app.IdentityQuery) (*app.IdentityResult, error) {
-	return nil, o.failed
-}
+func (o broken) Identity() authority.PublicationIdentity { return authority.PublicationIdentity{} }
 
 func TestOnlyOneAcceptedInspectionSucceeds(t *testing.T) {
 	ctx := context.Background()
@@ -201,9 +201,9 @@ func TestOnlyOneAcceptedInspectionSucceeds(t *testing.T) {
 
 func TestAbsentOwnerAndInspectionAreRefused(t *testing.T) {
 	ctx := context.Background()
-	var typed *app.Service
+	var typed *app.Capability
 	var missing *Contract
-	for name, c := range map[string]*Contract{"nil": New(nil), "typed nil": New(app.Borrow(typed)), "no contract": missing} {
+	for name, c := range map[string]*Contract{"nil": New(nil), "typed nil": New(typed), "no contract": missing} {
 		if err := c.WithCurrent(ctx, func(Current) error { t.Fatal(name, "inspected"); return nil }); err != ErrUnavailable {
 			t.Fatal(name, err)
 		}
@@ -235,7 +235,7 @@ func TestAWithdrawalThatWaitsIsTold(t *testing.T) {
 	effects := &sync.Mutex{}
 	service := rooted(t, effects, func() authority.PublicationIdentity { return authority.PublicationIdentity{} })
 	publish(t, service)
-	c := New(app.Borrow(service))
+	c := New(service)
 	if current(t, c).Withdrawing {
 		t.Fatal("no withdrawal was asked")
 	}
@@ -243,7 +243,7 @@ func TestAWithdrawalThatWaitsIsTold(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if _, err := service.DeactivateAfterAdmission(context.Background(), app.DeactivateAfterAdmissionCommand{OperationID: "document-change"}); err != nil {
+		if _, _, err := service.DeactivateAfterAdmission(context.Background(), "document-change"); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -257,28 +257,6 @@ func TestAWithdrawalThatWaitsIsTold(t *testing.T) {
 	}
 	effects.Unlock()
 	<-done
-}
-
-func TestCarriedReadsTheHeldSelection(t *testing.T) {
-	service, _ := published(t)
-	if got := Carried(service); got != "carried" {
-		t.Fatal(got)
-	}
-	if got := Carried(root(t, func() authority.PublicationIdentity { return authority.PublicationIdentity{} })); got != nil {
-		t.Fatal(got)
-	}
-}
-
-type failedRead struct{}
-
-func (failedRead) Held(context.Context, app.HeldQuery) (*app.HeldResult, error) {
-	return &app.HeldResult{Known: &app.Known{Task: "stale"}}, ErrUnavailable
-}
-
-func TestCarriedDropsTheAnswerOfAFailedRead(t *testing.T) {
-	if got := Carried(failedRead{}); got != nil {
-		t.Fatal(got)
-	}
 }
 
 // renewed is the Store of one owner approval that takes its renewal.
@@ -317,36 +295,37 @@ func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
 	store := &renewed{}
 	refused := errors.New("root unavailable")
 	service, err := app.New(app.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
-		Claims: func(app.Gate, func() bool) (app.Claims, error) {
-			return app.ClaimFunc(func(string) error { return nil }), nil
+		Claims: func(app.Gate, func() bool) (func(string) error, error) {
+			return func(string) error { return nil }, nil
 		},
 		Store: store, Codec: store, Timers: clock.System{},
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Clock: func() port.Clock { return clock.System{} }, NewID: func() (string, error) { return "refresh", nil },
-		Unavailable: func() error { return refused }, PublicationUnknown: func() error { return refused }})
+		Unavailable: func() error { return refused }, PublicationUnknown: func() error { return refused },
+		Native: func() bool { return true }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	c := New(app.Borrow(service))
-	publisher := app.Publisher{Root: service, Prepare: func(context.Context) (*app.Prepared, error) {
-		return &app.Prepared{Approval: approval, Fence: "1", ExpectedRevision: "0", Renewable: true}, nil
-	}}
-	if _, err := service.Withdraw(ctx, app.WithdrawCommand{}); err != nil {
+	c := New(service)
+	prepare := func(context.Context) (*rules.Prepared, error) {
+		return &rules.Prepared{Approval: approval, Fence: "1", ExpectedRevision: "0", Renewable: true}, nil
+	}
+	if _, err := service.Withdraw(); err != nil {
 		t.Fatal(err)
 	}
 	if got := current(t, c).ExpiresAt; !got.IsZero() {
 		t.Fatal("without a publication", got)
 	}
-	if _, err := publisher.Publish(ctx, app.PublishCommand{OperationID: "publication"}); err != nil {
+	if _, err := service.Publish(ctx, "publication", prepare); err != nil {
 		t.Fatal(err)
 	}
 	if got := current(t, c).ExpiresAt; !got.Equal(approval.ExpiresAt) {
 		t.Fatal("published", got)
 	}
-	if _, err := service.Refresh(ctx, app.RefreshCommand{}); err != nil {
+	if err := service.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := current(t, c).ExpiresAt; !got.Equal(store.approval.ExpiresAt) || !got.After(approval.ExpiresAt) {

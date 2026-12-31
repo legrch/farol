@@ -6,11 +6,12 @@ import (
 	"testing"
 	"time"
 
+	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
@@ -52,7 +53,7 @@ func checks(t *testing.T, slot *admission.Slot) []checked {
 			folders, _ := foldersOver(a)
 			a.reading = during
 			// The owner's click carries no connector fact of its own.
-			result, err := folders.Folders.Verify(ctx, folderapp.VerifyCommand{WorkspaceID: workspace})
+			result, err := folders.Folders.Verify(ctx, rules.Facts{}, authority.Verification{WorkspaceID: workspace})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -72,7 +73,7 @@ func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
 		ran := false
 		one.run(func() {
 			ran = true
-			answer := c.Start(context.Background(), false, false)
+			answer := c.Start(context.Background(), capability.ConnectionStart{})
 			if answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 				t.Fatal(one.name, answer.Status, answer.Code)
 			}
@@ -84,7 +85,7 @@ func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
 			t.Fatal(one.name, ran, around.slot.Busy())
 		}
 	}
-	if answer := c.Start(context.Background(), false, false); answer.Status != connector.RecordDone {
+	if answer := c.Start(context.Background(), capability.ConnectionStart{}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 }
@@ -101,7 +102,7 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 			})
 		}
 	}
-	if answer := c.Start(context.Background(), false, false); answer.Status != connector.RecordDone {
+	if answer := c.Start(context.Background(), capability.ConnectionStart{}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	for _, one := range all {
@@ -158,7 +159,7 @@ func TestACheckThatPanicsOrLosesItsCallerFreesTheSlot(t *testing.T) {
 	for _, one := range checks(t, around.slot) {
 		panics(one.name, func() { one.run(func() { panic("synthetic") }) })
 	}
-	if answer := c.Start(context.Background(), false, false); answer.Status != connector.RecordDone {
+	if answer := c.Start(context.Background(), capability.ConnectionStart{}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 }
@@ -172,14 +173,14 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		`"00000000-0000-4000-8000-000000000001"`, `"`+workspace+`"`,
 		`/tmp/farol-onboarding-fixture`, a.root,
 		`"device": "1"`, `"device": "`+a.measured.Device+`"`, `"inode": "2"`, `"inode": "`+a.measured.Inode+`"`))
-	a.owner = records.Settings
-	folderRecords := settingssvc.Folders{Settings: a.owner}
-	if marked := folderRecords.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone {
+	a.owner = records
+	folderRecords := a.owner
+	if marked := folderRecords.Record(ctx, request.Uncertain(workspace)); marked.Status != connector.RecordDone {
 		t.Fatal(marked.Status, marked.Code)
 	}
 	// One owner of the holds stands behind the drain, the check and the start.
-	folders, holder := foldersOver(a)
-	c, outer := startsOver(records, holder, a.slot)
+	folders, _ := foldersOver(a)
+	c, outer := startsOver(records, a.reservation, a.slot)
 	held, owed := 0, ""
 	a.reading = func() {
 		// The drain, which took both holds, recorded the connection as owed.
@@ -190,12 +191,12 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		}
 	}
 	check := &counted{ResumeFolders: folders}
-	resume := resumeapp.New(resumeapp.Dependencies{Records: settingssvc.Resumes{Settings: a.owner, Now: time.Now},
+	resume := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now,
 		Checks: folderRecords, Connector: c, Folders: check, Desktop: a,
 		Authority: outer.reservation, Slot: outer.slot,
 		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})
-	t.Cleanup(func() { _, _ = resume.Close(ctx, resumeapp.CloseCommand{}) })
-	launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+	t.Cleanup(func() { _ = resume.Close(ctx) })
+	launched, err := resume.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 		PreviousRunClean: true, Settled: true})
 	if err != nil {
 		t.Fatal(err)
@@ -203,8 +204,8 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 	if len(check.answers) == 0 || check.answers[0].Status != connector.RecordDone || check.answers[0].Code != "" || held == 0 || owed != "unreachable" {
 		t.Fatal(check.answers, held, owed)
 	}
-	if launched.Outcome != "started" || !outer.running {
-		t.Fatal(launched.Outcome, outer.running)
+	if launched != "started" || !outer.running {
+		t.Fatal(launched, outer.running)
 	}
 	if outer.slot.Busy() || outer.reservation.Held(ctx) {
 		t.Fatal("still held")

@@ -1,7 +1,7 @@
 package session
 
-// The traces a compaction leaves: its summary requests and the retirement of
-// the conversation it replaced.
+// The traces a compaction left: its summary requests and the retirement of the
+// conversation it replaced.
 
 import (
 	"context"
@@ -13,49 +13,7 @@ import (
 const (
 	attemptIDInvalid  = Code("CONTEXT_SUMMARY_ATTEMPT_ID_INVALID")
 	attemptIDMismatch = Code("CONTEXT_SUMMARY_ATTEMPT_ID_MISMATCH")
-	attemptConflict   = Code("CONTEXT_SUMMARY_ATTEMPT_CONFLICT")
 )
-
-var ranks = map[Progress]int{Prepared: 0, PossibleSend: 1, Unresolved: 2}
-
-// rewrites reports whether next may not follow the recorded attempt: it only
-// moves forward and never rewrites what an earlier write fixed.
-func rewrites(recorded, next Attempt) bool {
-	fixed := func(a, b *string) bool { return a == nil || equal(a, b) }
-	return recorded.OperationID != next.OperationID || recorded.Source != next.Source ||
-		recorded.SourceBoundary != next.SourceBoundary || recorded.Binding != next.Binding ||
-		ranks[next.Phase] < ranks[recorded.Phase] || !fixed(recorded.ConversationURL, next.ConversationURL) ||
-		!fixed(recorded.TurnUserID, next.TurnUserID) || !fixed(recorded.TurnAssistantID, next.TurnAssistantID)
-}
-
-// PutAttempt records how far the summary request of an operation has come.
-func (s *Store) PutAttempt(ctx context.Context, attempt Attempt) error {
-	if err := begin(ctx); err != nil {
-		return err
-	}
-	data, err := EncodeAttempt(attempt)
-	if err != nil {
-		return refused(err)
-	}
-	defer s.owner(attempt.Binding)()
-	if err := s.directory(s.layout.Attempts(attempt.Binding)); err != nil {
-		return err
-	}
-	path := Keyed(s.layout.Attempts(attempt.Binding), attempt.OperationID)
-	existing, found, err := s.attempt(path, attempt.Binding)
-	if err != nil {
-		return err
-	}
-	if found {
-		if rewrites(existing, attempt) {
-			return refused(attemptConflict)
-		}
-		if string(session.Encode(attemptValue(existing))) == string(session.Encode(attemptValue(attempt))) {
-			return s.settled(path)
-		}
-	}
-	return s.disk.Replace(path, s.limits.AttemptClass(), data, nil)
-}
 
 // Attempt reads the summary request of an operation, or false when there is
 // none.
@@ -122,14 +80,7 @@ func (s *Store) DeleteAttempt(ctx context.Context, binding session.Binding, oper
 	return s.remove(Keyed(s.layout.Attempts(binding), operationID))
 }
 
-// Retirement reads the retirement of a context, or false when there is none.
-func (s *Store) Retirement(ctx context.Context, binding session.Binding) (Retirement, bool, error) {
-	if err := begin(ctx); err != nil {
-		return Retirement{}, false, err
-	}
-	return s.retirement(binding)
-}
-
+// retirement reads the retirement of a context, or false when there is none.
 func (s *Store) retirement(binding session.Binding) (Retirement, bool, error) {
 	return record(s, s.layout.Retirement(binding), s.limits.RetirementClass(), func(value any) (Retirement, error) {
 		return DecodeRetirement(value, binding)

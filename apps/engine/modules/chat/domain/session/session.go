@@ -51,14 +51,11 @@ type Code string
 func (c Code) Error() string { return string(c) }
 
 const (
-	OperationInvalid    Code = "CONTEXT_OPERATION_INVALID"
-	OperationConflict   Code = "CONTEXT_OPERATION_CONFLICT"
-	OperationInProgress Code = "CONTEXT_OPERATION_IN_PROGRESS"
-	InvalidTransition   Code = "CONTEXT_INVALID_TRANSITION"
-	BindingMismatch     Code = "CHECKPOINT_BINDING_MISMATCH"
-	OperationMismatch   Code = "CHECKPOINT_OPERATION_MISMATCH"
-	SourceMismatch      Code = "CHECKPOINT_SOURCE_MISMATCH"
-	StaleEpoch          Code = "CHECKPOINT_STALE_EPOCH"
+	InvalidTransition Code = "CONTEXT_INVALID_TRANSITION"
+	BindingMismatch   Code = "CHECKPOINT_BINDING_MISMATCH"
+	OperationMismatch Code = "CHECKPOINT_OPERATION_MISMATCH"
+	SourceMismatch    Code = "CHECKPOINT_SOURCE_MISMATCH"
+	StaleEpoch        Code = "CHECKPOINT_STALE_EPOCH"
 )
 
 // The blocked codes a confirmed handoff may resume retirement from.
@@ -228,37 +225,6 @@ func readOperation(value any) (*Operation, bool) {
 	return &o, valid == [5]bool{true, true, true, true, true}
 }
 
-// BeginCompaction opens a compaction, or answers for the one already open or
-// last completed. It never reopens one: the session comes back as it is.
-func (s Session) BeginCompaction(request Request) (Session, error) {
-	if !request.Valid() {
-		return Session{}, OperationInvalid
-	}
-	if s.Operation != nil {
-		if s.Operation.Request == request {
-			return s, nil
-		}
-		return Session{}, OperationInProgress
-	}
-	if s.Phase != Active {
-		return Session{}, InvalidTransition
-	}
-	if last := s.LastCompletedRequest; last != nil {
-		if *last == request {
-			return s, nil
-		}
-		if last.OperationID == request.OperationID ||
-			(last.Source == request.Source && last.SourceBoundary == request.SourceBoundary) {
-			return Session{}, OperationConflict
-		}
-	} else if s.LastCompletedOperationID != nil && *s.LastCompletedOperationID == request.OperationID {
-		return Session{}, OperationConflict
-	}
-	s.Phase = Quiescing
-	s.Operation = &Operation{Request: request, SourceEpoch: s.Epoch, SummaryDispatch: NotObserved}
-	return s, nil
-}
-
 // in reports whether the session holds an operation in the given phase.
 func (s Session) in(phase Phase) bool { return s.Phase == phase && s.Operation != nil }
 
@@ -349,10 +315,6 @@ func (s Session) MarkCheckpointStored() (Session, error) {
 	return s.move(Validated, DurablyStored)
 }
 
-func (s Session) OfferCheckpointHandoff() (Session, error) {
-	return s.move(DurablyStored, HandoffOffered)
-}
-
 // Unconfirmed reports a compaction whose summary is complete and whose
 // replacement the host was never heard to hold.
 func (s Session) Unconfirmed() bool {
@@ -378,14 +340,6 @@ func (s Session) GiveUpUnconfirmed() (Session, error) {
 	return s, nil
 }
 
-func (s Session) ConfirmHostContext(reference string) (Session, error) {
-	if !s.in(HandoffOffered) || !named(reference) {
-		return Session{}, InvalidTransition
-	}
-	s.Phase = HostContextConfirmed
-	return s.operation(func(o *Operation) { o.HostContextRef = &reference }), nil
-}
-
 func (s Session) MarkOldEpochRetired() (Session, error) {
 	return s.move(HostContextConfirmed, OldEpochRetired)
 }
@@ -409,16 +363,6 @@ func (s Session) BlockContext(code string) (Session, error) {
 		return Session{}, InvalidTransition
 	}
 	s.Phase, s.BlockedCode = Blocked, &code
-	return s, nil
-}
-
-// MarkOutcomeUnknown records that the summary may have been sent and its result
-// is not known. It is refused while nothing was seen to leave.
-func (s Session) MarkOutcomeUnknown(code string) (Session, error) {
-	if s.Phase == Active || s.Operation == nil || s.Operation.SummaryDispatch == NotObserved || code == "" {
-		return Session{}, InvalidTransition
-	}
-	s.Phase, s.BlockedCode = OutcomeUnknown, &code
 	return s, nil
 }
 

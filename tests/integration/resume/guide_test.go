@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -25,7 +25,7 @@ func (c connectorOwner) Claim() (func(), bool) { return c.a.slot.Claim() }
 func (c connectorOwner) EndChecks()            { c.a.slot.EndChecks() }
 
 type intervening struct {
-	authorityapp.Guide
+	*authoritycap.Capability
 	kind   string
 	change func()
 }
@@ -35,7 +35,7 @@ func (i *intervening) ApplyGuide(ctx context.Context, step access.Step) capabili
 		i.kind = ""
 		i.change()
 	}
-	return i.Guide.ApplyGuide(ctx, step)
+	return i.Capability.ApplyGuide(ctx, step)
 }
 
 // The intervening write lands after Next and before the ordinary owner takes its turn.
@@ -46,21 +46,21 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				folders, a, _ := checking(t)
 				ctx := t.Context()
 				change := func(edit settings.Change) {
-					got, err := (app.Writer{Settings: a.owner, Rule: edit}).Change(app.Changes{}.ByOwner(ctx), app.ChangeCommand{})
-					if err != nil || got.Status != app.Done {
-						t.Error(got, err)
+					got := a.owner.Change(context.WithValue(ctx, capability.ByOwner{}, true), request.Change{Rule: edit})
+					if got.Status != app.Done {
+						t.Error(got)
 					}
 				}
 				exclude := func(paths []string) settings.Change {
 					return settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Exclude(s, workspace, paths) })
 				}
 				change(exclude([]string{a.root + "/private"}))
-				authority := authorityapp.New(authorityapp.Dependencies{
-					Records: a, Stops: a, Lifecycle: lifecycle{a}, Connector: connectorOwner{a: a}, Desktop: admissions{a: a},
-					Folders: folderapp.Approvals{Folders: folders.Folders}, Changes: app.Changes{Settings: a.owner},
-					Commanded: func(context.Context, bool) {}, Now: time.Now,
+				authority := authoritycap.New(authoritycap.Dependencies{
+					Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
+					Folders:   folders.Folders,
+					Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},
 				})
-				hook := &intervening{Guide: authorityapp.NewGuide(authority, func(string) {}), kind: kind, change: func() {
+				hook := &intervening{Capability: authority, kind: kind, change: func() {
 					if widen {
 						change(exclude([]string{}))
 					} else {
@@ -69,7 +69,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				}}
 				build := strings.Repeat("a", 64)
 				n := 0
-				s := guide.New(guide.Dependencies{Settings: app.NewGuide(a.owner), Authority: hook, Folder: folderapp.NewGuide(folders.Folders),
+				s := guide.New(guide.Dependencies{Settings: a.owner, Authority: hook, Folder: folders.Folders,
 					Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build, NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
 				d := a.Current(ctx)
 				req := access.Request{OperationID: "guide", WorkspaceID: workspace, FolderIDs: []string{workspace}, Generation: d.Count("computer.generation"),
@@ -122,15 +122,15 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 	folders, a, _ := checking(t)
 	ctx := t.Context()
-	authority := authorityapp.New(authorityapp.Dependencies{
-		Records: a, Stops: a, Lifecycle: lifecycle{a}, Connector: connectorOwner{a: a}, Desktop: admissions{a: a},
-		Folders: folderapp.Approvals{Folders: folders.Folders}, Changes: app.Changes{Settings: a.owner},
-		Commanded: func(context.Context, bool) {}, Now: time.Now,
+	authority := authoritycap.New(authoritycap.Dependencies{
+		Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
+		Folders:   folders.Folders,
+		Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},
 	})
 	build := strings.Repeat("a", 64)
 	n := 0
-	s := guide.New(guide.Dependencies{Settings: app.NewGuide(a.owner), Authority: authorityapp.NewGuide(authority, func(string) {}),
-		Folder: folderapp.NewGuide(folders.Folders), Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build,
+	s := guide.New(guide.Dependencies{Settings: a.owner, Authority: authority,
+		Folder: folders.Folders, Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build,
 		NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
 	d := a.Current(ctx)
 	answer, err := s.Guide(ctx, guide.GuideCommand{Request: access.Request{

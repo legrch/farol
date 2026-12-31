@@ -18,12 +18,13 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
@@ -31,8 +32,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -66,7 +68,7 @@ func (j *chatComputerJournal) Commit(_ context.Context, w repo.JournalWrite) (*r
 		j.hook = nil
 		hook()
 	}
-	if w.Entry.Kind == j.fail {
+	if string(w.Entry.Kind) == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
 	return &repo.JournalReceipt{Write: w}, nil
@@ -148,7 +150,7 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (br
 
 type chatComputerFixture struct {
 	ingress  *container.ChatIngress
-	service  *chatlifecycle.Service
+	service  *chatlifecycle.Capability
 	journal  *chatComputerJournal
 	physical *chatComputerPhysical
 }
@@ -188,15 +190,6 @@ func chatComputerInput(tools bool) wire.ChatCreate {
 	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: selection, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: selection}}
 }
 
-// countTurns counts the retained turns and the operations spent.
-func countTurns(chat *container.ChatIngress) turnsvc.CountResult {
-	out, err := chat.Service.Count(context.Background(), turnsvc.CountQuery{})
-	if err != nil {
-		panic(err)
-	}
-	return *out
-}
-
 // createTurn admits one turn of input, as chat.conversation.create does, and
 // answers its handle as the desktop sees it.
 func createTurn(ctx context.Context, chat *container.ChatIngress, operation string, input wire.ChatCreate) (*wire.ChatHandle, error) {
@@ -219,39 +212,105 @@ func createTurn(ctx context.Context, chat *container.ChatIngress, operation stri
 	return &wire.ChatHandle{HandleId: out.Handle, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}, nil
 }
 
-func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) conversation.Turn {
+// heldTurn is a retained turn as a program reaches it: its handle and the
+// service of the turns.
+type heldTurn struct {
+	id    string
+	turns *turnsvc.Service
+}
+
+func (h heldTurn) Send(ctx context.Context) error {
+	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.id})
+	return err
+}
+
+func (h heldTurn) Observe(ctx context.Context, deadline uint64) error {
+	_, err := h.turns.Observe(ctx, turnsvc.ObserveCommand{Handle: h.id, DeadlineMillis: deadline})
+	return err
+}
+
+func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
+	out, err := h.turns.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: h.id})
+	if err != nil {
+		return nil, err
+	}
+	return out.Frames, nil
+}
+
+func (h heldTurn) Result(ctx context.Context) (*domainconversation.Result, error) {
+	out, err := h.turns.Read(ctx, turnsvc.ReadQuery{Handle: h.id})
+	if err != nil {
+		return nil, err
+	}
+	return &out.Result, nil
+}
+
+func (h heldTurn) State(ctx context.Context) (domainconversation.State, error) {
+	out, err := h.turns.State(ctx, turnsvc.StateQuery{Handle: h.id})
+	if err != nil {
+		return domainconversation.State{}, err
+	}
+	return out.State, nil
+}
+
+func (h heldTurn) Acknowledge(ctx context.Context, resultID string) error {
+	_, err := h.turns.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: h.id, ResultID: resultID})
+	return err
+}
+
+// prepare gives the oldest queued turn its page, which is the given one's: a Send
+// of a turn nobody holds asks for the page and sends nothing.
+func (f *chatComputerFixture) prepare(t *testing.T, id string) {
+	t.Helper()
+	ctx := context.Background()
+	other, err := envelope.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := len(f.journal.entries)
+	out, err := f.ingress.Service.Send(ctx, turnsvc.SendCommand{Handle: other})
+	if err != nil || out.Sent {
+		t.Fatal("prepare", out, err)
+	}
+	state, err := (heldTurn{id, f.ingress.Service}).State(ctx)
+	if err != nil {
+		t.Fatal("prepare", err)
+	}
+	for _, entry := range f.journal.entries[written:] {
+		if entry.Kind == "prepared" && entry.Binding == state.Binding {
+			return
+		}
+	}
+	t.Fatal("prepare: the page went elsewhere", f.journal.entries[written:])
+}
+
+func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) heldTurn {
 	t.Helper()
 	ctx := context.Background()
 	h, err := createTurn(ctx, f.ingress, operation, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := f.ingress.Facade.PrepareNext(ctx, 10000)
-	if err != nil || p.Binding.TaskID != h.Binding.TaskId {
-		t.Fatal("prepare", p, err)
-	}
-	actual, err := f.ingress.Get(h.HandleId)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = actual.Conversation.Send(ctx, 10000); err != nil {
+	f.prepare(t, h.HandleId)
+	actual := heldTurn{h.HandleId, f.ingress.Service}
+	if err = actual.Send(ctx); err != nil {
 		t.Fatal("send", err)
 	}
 	for n := 0; n < 2; n++ {
-		if err = actual.Conversation.Observe(ctx, 10000); err != nil {
+		if err = actual.Observe(ctx, 10000); err != nil {
 			t.Fatal("observe before tool", err)
 		}
 	}
-	frames, err := actual.Conversation.Events(ctx, 0)
+	frames, err := actual.Events(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	useful := false
 	for _, frame := range frames {
-		if frame.Type == "response.completed" {
+		if strings.Contains(string(frame.Data), "response.completed") {
 			t.Fatal("premature completion")
 		}
-		if frame.Type == "response.output_text.delta" && strings.Contains(string(frame.JSON), "Useful before tool") {
+		if strings.Contains(string(frame.Data), "response.output_text.delta") && strings.Contains(string(frame.Data), "Useful before tool") {
 			useful = true
 		}
 	}
@@ -263,29 +322,29 @@ func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.C
 
 // end observes the started turn to its whole reply, after which it is nobody's
 // parent. It takes no test: a provider's hook calls it on another goroutine.
-func (f *chatComputerFixture) end(h conversation.Turn) error {
+func (f *chatComputerFixture) end(h heldTurn) error {
 	for range 2 {
-		if err := h.Conversation.Observe(context.Background(), 10000); err != nil {
+		if err := h.Observe(context.Background(), 10000); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (f *chatComputerFixture) finish(t *testing.T, h conversation.Turn) *conversation.Result {
+func (f *chatComputerFixture) finish(t *testing.T, h heldTurn) *domainconversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	if err := f.end(h); err != nil {
 		t.Fatal("observe after tool", err)
 	}
-	result, err := h.Conversation.Result(ctx)
+	result, err := h.Result(ctx)
 	if err != nil || !result.Complete || result.Acknowledged {
 		t.Fatal("result", result, err)
 	}
-	if err = h.Conversation.Acknowledge(ctx, result.ResultID); err != nil {
+	if err = h.Acknowledge(ctx, result.ResultID); err != nil {
 		t.Fatal("result ACK", err)
 	}
-	if err = h.Conversation.Observe(ctx, 10000); err != nil {
+	if err = h.Observe(ctx, 10000); err != nil {
 		t.Fatal("quiescence", err)
 	}
 	return result
@@ -396,7 +455,7 @@ func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatCom
 func (f *chatComputerFixture) count(kind string) int {
 	n := 0
 	for _, e := range f.journal.entries {
-		if e.Kind == kind {
+		if string(e.Kind) == kind {
 			n++
 		}
 	}
@@ -495,7 +554,7 @@ func TestChatComputerAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
 // boot does.
 func chatMethods(t *testing.T, ingress *container.ChatIngress) map[string]envelope.Method {
 	t.Helper()
-	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Turns: ingress.Service, Sender: ingress.Sender}))
+	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Turns: ingress.Service}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -534,7 +593,7 @@ func TestCompositionRefusesAnUninitializedChatIngress(t *testing.T) {
 	if err := shareChat(f.ingress, computer); err != nil {
 		t.Fatal("a refused composition shared its Chat host", err)
 	}
-	if taskProfileIdentity(f.ingress.Peer(), f.ingress.Owner(), empty) {
+	if parentpeer.Bound(f.ingress.Peer(), f.ingress.Owner(), empty, envelope.ValidateValue, envelope.ValidID) {
 		t.Fatal("empty Chat ingress named the profile identity")
 	}
 }
@@ -550,7 +609,7 @@ func TestCompositionRefusesAForeignChatHost(t *testing.T) {
 		computer, _, _, _ := f.computer(t)
 		peer, owner := computer.peer, computer.ownerID
 		edit(computer)
-		if err := shareChat(f.ingress, computer); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if err := shareChat(f.ingress, computer); !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Fatal(name, err)
 		}
 		computer.peer, computer.ownerID = peer, owner
@@ -560,7 +619,7 @@ func TestCompositionRefusesAForeignChatHost(t *testing.T) {
 	}
 	computer, _, _, _ := f.computer(t)
 	for name, err := range map[string]error{"chat": shareChat(nil, computer), "computer": shareChat(f.ingress, &ComputerIngress{})} {
-		if !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Error(name, err)
 		}
 	}

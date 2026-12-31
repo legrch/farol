@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
@@ -42,7 +43,7 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 		s.unlock()
 		pending = nil
 	}
-	d := s.deps.Settings.GuideDocument(ctx)
+	d := s.deps.Settings.Current(ctx)
 	owed := s.deps.Resume.OwesGuide()
 	plan, state := access.New(req, s.deps.BuildID, d, owed)
 	if pending != nil && (state == "" || state == "unknown") {
@@ -112,7 +113,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 		return
 	}
 	for {
-		before := s.deps.Settings.GuideDocument(ctx)
+		before := s.deps.Settings.Current(ctx)
 		step, end := plan.Next(before)
 		if end != "" {
 			a.State, a.Code = end, reason(end)
@@ -158,7 +159,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			if a.Code != "" {
 				return
 			}
-			after := s.deps.Settings.GuideDocument(ctx)
+			after := s.deps.Settings.Current(ctx)
 			if plan.Accept(step, before, after) != "" {
 				return
 			}
@@ -188,7 +189,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			default:
 				a.State = "failed"
 				if outcome.Status == "refused" || outcome.Code == reason("changed") {
-					if _, end := plan.Next(s.deps.Settings.GuideDocument(ctx)); end == "changed" {
+					if _, end := plan.Next(s.deps.Settings.Current(ctx)); end == "changed" {
 						a.State, a.Code = end, reason(end)
 					}
 				}
@@ -196,7 +197,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			return
 		}
 		step.Binding = outcome.Binding
-		after := s.deps.Settings.GuideDocument(ctx)
+		after := s.deps.Settings.Current(ctx)
 		if end = plan.Accept(step, before, after); end != "" {
 			a.State, a.Code = end, reason(end)
 			return
@@ -245,8 +246,27 @@ func (s *Service) execute(ctx context.Context, step access.Step, stops uint64) c
 	case "start":
 		return s.deps.Connection.StartGuide(ctx, stops)
 	case "check":
-		return s.deps.Folder.CheckGuide(ctx, step)
+		return s.check(ctx, step)
 	default:
 		return s.deps.Authority.ApplyGuide(ctx, step)
 	}
+}
+
+// check has the folder's ordinary inspection and its record made.
+func (s *Service) check(ctx context.Context, step access.Step) capability.GuideOutcome {
+	result, err := s.deps.Folder.Check(ctx, capability.FolderCheckCommand{WorkspaceID: step.WorkspaceID, CheckID: step.CheckID, Generation: step.Generation})
+	if err != nil || result == nil {
+		return capability.GuideOutcome{Status: "unknown"}
+	}
+	answer := capability.GuideOutcome{Status: "unknown", Code: result.Code}
+	switch result.Status {
+	case connector.RecordDone:
+		answer.Status = "done"
+		if result.Code != "" {
+			answer.Status = "failed"
+		}
+	case connector.RecordRefused:
+		answer.Status = "refused"
+	}
+	return answer
 }

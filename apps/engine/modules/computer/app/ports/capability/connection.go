@@ -2,12 +2,15 @@ package capability
 
 import (
 	"context"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // The owners around the life of the connection, as the owner's commands and the
@@ -68,8 +71,9 @@ const (
 
 // ConnectionStart is one start of the connector, or its repair. Held says that the
 // caller has the reservation and the slot, and Change that Farol asks it to give
-// back what a change of the folders ended.
-type ConnectionStart struct{ Repair, Held, Change bool }
+// back what a change of the folders ended. Resume says that the start or the
+// repair is that of the launch, which restores the saved runtime.
+type ConnectionStart struct{ Repair, Held, Change, Resume bool }
 
 // ConnectionStarts is the owner of the connector's starts, stops and
 // supervision.
@@ -148,11 +152,22 @@ type KeyChange struct {
 	Recovery *connector.KeyRecovery
 }
 
-// KeyAnswer is what became of it, with what can still be settled.
+// KeyRequest is a change the owner asks for by itself. One that is not Named
+// settles whatever is retained; a Named one says which Recovery it settles, or
+// none.
+type KeyRequest struct {
+	TunnelID string
+	Key      *connector.Secret
+	Named    bool
+	Recovery *connector.KeyRecovery
+}
+
+// KeyAnswer is what became of one command, with the document as it then stands
+// and what can still be settled.
 type KeyAnswer struct {
-	Revision uint64
 	Status   connector.RecordStatus
 	Code     string
+	Document *document.Object
 	Recovery *connector.KeyRecovery
 }
 
@@ -189,7 +204,7 @@ type TunnelJudge interface {
 
 // ConnectionBuild names the client pinned to the desktop build, if any.
 type ConnectionBuild interface {
-	Shipped() *tunnel.Executable
+	Facts() host.Facts
 }
 
 // ConnectionDiscovery probes the bundled client or an isolated host fixture.
@@ -204,10 +219,5 @@ type ConnectionHealth interface {
 
 // ConnectionCounters reads the polling counters of the sampled session.
 type ConnectionCounters interface {
-	ReadPolling(context.Context, wire.Binding, *tunnel.Polling) (string, uint64, error)
-}
-
-// ConnectionClients records the selected client at the revision that was probed.
-type ConnectionClients interface {
-	SaveClient(context.Context, connector.ClientSelection, uint64) connector.Recorded
+	Polling(ctx context.Context, binding wire.Binding, cycles, failures, lastSuccessMillis *uint64) (*client.ConnectorPolling, error)
 }

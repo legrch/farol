@@ -399,9 +399,10 @@ admission store, journal or fallback.
 
 At the historical GS1 base, `boot/nativeruntime.go` left `connector.processes`
 unset. The current normal producer above fills that seam for `RootScopedGit`,
-but does not select the closed GS1 views. `app/services/mutation` still
-requires both process and mutation producers before admitting Shell;
-`apps/engine/modules/computer/app/services/process` owns retained Start/Read/Cancel. Catalogue refresh
+but does not select the closed GS1 views. `app/capabilities/write` still
+composes Shell only with both a process producer and a mutation owner;
+`apps/engine/modules/computer/app/services/process` owns retained Start/Read/Cancel over the attempts of
+`app/capabilities/command`. Catalogue refresh
 cannot select the separate GS1 producer.
 
 Lead can map only the three closed input views to `GitReadArguments`, build the
@@ -457,19 +458,18 @@ The build tag keeps this real native operation out of ordinary pure tests.
 
 ## Trusted composition
 
-Boot supplies one already admitted immutable execution lease, a prepared native
-launch, a durable reservation owner, a dedicated no-IO gate and a clock to
-`app/services/process.New`. The published `inbound/peers/process.Contract` maps
-independent DTOs to that service. Consumers reach Computer through this contract;
-Task and Chat private implementations are never imported here.
+For each command `app/services/process` supplies the selected participant's
+execution lease and a prepared native launch, and the attempt of
+`app/capabilities/command` supplies a durable reservation owner, to
+`Open` of the `ProcessEngine` port. `app/capabilities/process` implements it with
+a dedicated no-IO gate per command and the clock boot gives it.
+`inbound/rpc/process` maps the service's results and failures to the wire.
 
 Start/Read/Cancel requests contain only operation/handle correlation and bounded
-output offsets. The added Prepare contract accepts exact arguments/stdin and
-runtime/session/model/admission correlation, but cannot supply executable,
-environment, root approval, task/turn identity, a deadline or another lease. The captured task binding and physical-root
-seal must still match current Computer permission. The selected workspace must
-have current shell verification. A new turn or reconnect cannot replace the
-captured execution lease or widen the prepared command.
+output offsets. The captured physical-root seal must still match current Computer
+permission. The selected workspace must have current shell verification. A
+reconnect cannot replace the captured execution lease or widen the prepared
+command.
 
 `infra/process.New` captures and copies a trusted `Command`. Native Start requires
 its sealed `Seatbelt` producer; a bare nil-returning `Qualification` callback
@@ -581,41 +581,20 @@ source checks cannot be promoted to those evidence levels.
 
 ## Selected invocation construction
 
-The source-only constructor increment adds independent published
-`inbound/peers/process.Invocation`, `PrepareRequest`, `PrepareResponse` and
-`Contract.Prepare`. The consumer first calls Prepare on its selected operation's
-contract, then existing Start/Read/Cancel on that SAME contract. Observe/reconnect
-never builds another CLI invocation or guesses a latest session. Prepare receipt
-is correlation only: it is not durable reservation, native launch, capability
-qualification, provider input acceptance or final result.
+`infra/process.NewPreparer(runtimeID, template, qualification, clock)` builds
+one command from a trusted template and one exact invocation. Template owns
+executable/hash, workspace/root/cwd/physical identity, write mode and explicit
+environment. Template args/stdin/binding must be empty so it cannot silently
+prepend/replace the selected input. The required Qualification has no permissive
+default; NewPreparer itself executes nothing and never calls Qualify.
 
-Trusted root composition creates `infra/process.NewPreparer(runtimeID, template,
-qualification, clock)`, then `app/services/process.NewForInvocation(operationID,
-lease, preparer, reservation, gate, clock)` and publishes `inbound/peers/process.New`.
-`inbound/peers/process.NewAdmission(...).Admit` also admits a lease, and its
-`Lease.Open` builds both over that same lease; no production code calls it since
-the Claude launch was deleted on 2026-12-31.
-The existing New constructors remain compatible. Template owns executable/hash,
-workspace/root/cwd/physical identity, write mode and explicit environment. Template
-args/stdin/binding must be empty so it cannot silently prepend/replace the selected
-input. The required Qualification has no permissive default; NewPreparer itself
-executes nothing and never calls Qualify.
-
-The consumer supplies one exact runtime/session/model/admission plus bounded
+The invocation is one exact runtime/session/model/admission plus bounded
 arguments (at most 256 / 64 KiB) and stdin (at most 1 MiB). The profile and its path
 parameters, which `sandbox-exec` takes as arguments too, grow with the approved
 folders and have limits of their own (4,096 / 512 KiB with the command). The configured runtime
-ID must match. AdmissionID is checked against the SAME selected lease's
-Grant.AuthorityID under current owners; a body ID is never lookup/admission proof.
-Preparation retains independent copies and permanently rejects payload rebind.
-Root supplies the exact admitted Grant.AuthorityID as the selected consumer
-correlation; Tasks need not import Computer app/domain to obtain it. It is not
-a token that grants permission. Session/model remain opaque correlation. Tasks
-owns provider CLI flag construction,
-provider capability/entitlement and observed session/model verification; Computer
-neither interprets provider transcripts nor invents a CLI/task engine. A header is
-not proof that the CLI actually used that session/model: selected args and runtime
-observations must agree in Task's provider adapter.
+ID must match. Preparation retains independent copies and permanently rejects
+payload rebind. These values are correlation only; none is a token that grants
+permission.
 
 The actual native mapping puts arguments/stdin into the existing Command and
 runtime/session/model/admission into its optional Binding. Its digest covers all
@@ -728,10 +707,9 @@ double tests only exact command mapping and refusal propagation. Independent rev
 native/race/full CI, package, normal route activation and installed/live acceptance
 remain Lead's serialized work.
 
-`app/services/process.policyBound` is a pure consumer port on the existing preparer
-and prepared launch. Current guards compare participant/task/admission identity
-and recompile profile values from the SAME coherent current snapshot. The digest
-must still match before preparation, reservation, native check and disclosure.
+`MatchesPolicy` is a pure check on the prepared launch. Current guards
+recompile profile values from the SAME coherent current snapshot. The digest
+must still match before reservation, native check and disclosure.
 This prevents a broader parent/other participant profile, or a new exclusion below
 cwd, from passing a cwd-only check. Comparison performs no IO or native evidence
 lookup under owner/app gates. Permission and expiry stay with the existing domain

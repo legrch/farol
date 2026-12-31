@@ -16,9 +16,9 @@ func TestPromoteSendsTheExactInputAndRetainsTheReturnedHandle(t *testing.T) {
 	facade := &facadeDouble{}
 	var retained *conversation.Handle
 	var checked func(context.Context) error
-	chat := New(nil, func(id string, b conversation.Binding, live *conversation.Handle, before func(context.Context) error) (string, conversation.Binding, error) {
+	chat := New(nil, func(_ context.Context, _ string, _ conversation.Binding, live *conversation.Handle, before func(context.Context) error) error {
 		retained, checked = live, before
-		return id, b, nil
+		return nil
 	}, gate)
 	chat.facade = facade
 	owner, err := chat.Admit(ctx, binding, "digest")
@@ -51,7 +51,7 @@ func TestPromoteSendsTheExactInputAndRetainsTheReturnedHandle(t *testing.T) {
 		t.Fatal(err, authorized)
 	}
 	before := func(context.Context) error { return errors.New("checked") }
-	handle, err := turn.Retain("handle", before)
+	handle, err := turn.Retain(ctx, "handle", before)
 	if err != nil || handle != (intentdomain.Handle{ID: "handle", Binding: binding}) || retained != facade.handle || checked(ctx).Error() != "checked" {
 		t.Fatal(handle)
 	}

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -17,7 +17,7 @@ import (
 // owner answers both steps and records what reached it.
 type owner struct {
 	prepared     []app.PrepareCommand
-	acknowledged []app.RetirementAcknowledgeCommand
+	acknowledged []app.AcknowledgeCommand
 	err          error
 	// published replaces the handoff ID of a publication.
 	published string
@@ -33,12 +33,12 @@ func (o *owner) Prepare(_ context.Context, cmd app.PrepareCommand) (*app.Prepare
 	return out, nil
 }
 
-func (o *owner) Acknowledge(_ context.Context, cmd app.RetirementAcknowledgeCommand) (*app.RetirementAcknowledgeResult, error) {
+func (o *owner) Acknowledge(_ context.Context, cmd app.AcknowledgeCommand) (*app.AcknowledgeResult, error) {
 	o.acknowledged = append(o.acknowledged, cmd)
 	if o.err != nil {
 		return nil, o.err
 	}
-	return &app.RetirementAcknowledgeResult{Digest: [32]byte{2}}, nil
+	return &app.AcknowledgeResult{Digest: [32]byte{2}}, nil
 }
 
 var exactDigest = "01" + strings.Repeat("0", 62)

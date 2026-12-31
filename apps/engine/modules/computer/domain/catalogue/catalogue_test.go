@@ -22,13 +22,13 @@ func set(groups ...[]string) (all []string) {
 // The bytes that every recorded set of methods was answered with.
 func TestListsAreTheRecordedOnes(t *testing.T) {
 	remove, status, lookup := []string{"computer.workspace.remove"}, []string{"computer.connector.verification"}, []string{"operation.log.lookup"}
-	catalogue, codex := []string{"task.handoff.catalogue"}, []string{selectedRead}
+	catalogue := []string{"task.handoff.catalogue"}
 	cases := map[string][]string{
 		"none": nil, "mutations": mutations, "mutations-removal": set(mutations, remove), "removal-without-mutations": remove,
-		"processes": processes, "connection-status": status, "diagnostic-lookup": lookup, "codex-read": codex,
+		"processes": processes, "connection-status": status, "diagnostic-lookup": lookup,
 		"tasks-catalogue": catalogue, "tasks-reads-without-result": {taskReads[0], taskReads[1], taskReads[2], taskReads[4]},
 		"tasks-reads": taskReads, "tasks-create-stop": set(taskReads, []string{taskEffect[0], taskEffect[3]}), "tasks": set(taskReads, taskEffect),
-		"all": set(mutations, processes, remove, status, lookup, codex, taskReads, taskEffect),
+		"all": set(mutations, processes, remove, status, lookup, taskReads, taskEffect),
 	}
 	files, _ := filepath.Glob(lists + "*.json")
 	if len(files) != len(cases) {
@@ -45,7 +45,7 @@ func TestListsAreTheRecordedOnes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		offer, err := Judge(capabilities, name == "codex-read" || name == "all")
+		offer, err := Judge(capabilities)
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -62,14 +62,14 @@ func TestListsAreTheRecordedOnes(t *testing.T) {
 
 // A row holds all that the list, the check and the dispatch need of it.
 func TestEveryRowIsWhole(t *testing.T) {
-	offer, err := Judge(set(mutations, processes, jobs, taskReads, taskEffect, []string{selectedRead, "computer.workspace.remove", "computer.connector.verification", "operation.log.lookup"}), true)
+	offer, err := Judge(set(mutations, processes, jobs, taskReads, taskEffect, []string{"computer.workspace.remove", "computer.connector.verification", "operation.log.lookup"}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	offer.Commands = authority.FullCommands
 	names := map[string]bool{}
 	for _, tool := range Served(offer) {
-		if names[tool.Name] || tool.Name == "" || tool.Description == "" || tool.Method == "" || tool.Asks == "" && tool.Family != Connection && tool.Family != Codex || tool.Answers == "" ||
+		if names[tool.Name] || tool.Name == "" || tool.Description == "" || tool.Method == "" || tool.Asks == "" && tool.Family != Connection || tool.Answers == "" ||
 			tool.Family == "" || tool.Kind == "" || tool.Input.Kind != "object" {
 			t.Errorf("%q lacks something", tool.Name)
 		}
@@ -91,7 +91,7 @@ func TestEveryRowIsWhole(t *testing.T) {
 // A client keeps the list it was given, so the mode of the connection shapes no
 // tool that both modes serve.
 func TestOneCommandListInEveryMode(t *testing.T) {
-	offer, err := Judge(set(processes, jobs), false)
+	offer, err := Judge(set(processes, jobs))
 	if err != nil {
 		t.Fatal(err)
 	}

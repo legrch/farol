@@ -14,11 +14,10 @@ type ResolveQuery struct {
 	JournalOnly bool
 }
 
-// ResolveResult is the status of the source, with the source and exact read it admits.
+// ResolveResult is the status of the source, with the source it admits.
 type ResolveResult struct {
 	Status string
 	Source *source.CodexSource
-	Read   *source.ReadReference
 }
 
 // Resolve consumes one immutable caller snapshot and explicit sampled clock.
@@ -76,9 +75,6 @@ func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResu
 		return &ResolveResult{Status: Absent}, nil
 	}
 	result := &ResolveResult{Status: Available, Source: derived}
-	if !query.JournalOnly {
-		result.Read = saved.Read()
-	}
 	if ctx.Err() != nil {
 		return fail(Unavailable)
 	}
@@ -100,6 +96,6 @@ func savedFacts(f client.TaskCurrentSettingsFacts) source.Saved {
 	return source.Saved{
 		HostGeneration: f.NativeHosts.Generation, Route: f.NativeHosts.Route, Host: f.NativeHosts.Host,
 		ComputerGeneration: f.Computer.Generation, Workspaces: workspaces,
-		Verified: f.Setup.Verified, Reachable: f.Setup.Reachable, OutcomeUnknown: f.Setup.OutcomeUnknown,
+		Verified: f.Setup.Verified,
 	}
 }

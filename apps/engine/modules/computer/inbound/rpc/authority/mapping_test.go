@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -16,7 +16,7 @@ func TestACommandReachesItsOwnerWhole(t *testing.T) {
 	r := answering()
 	methods, revision := served(t, r), uint64(7)
 	last, asked := ^uint64(0), 0
-	for body, want := range map[string]service.ApplyCommand{
+	for body, want := range map[string]authoritycap.ApplyCommand{
 		`{"command":"{ \"kind\": \"a<&>\u2028é\" }","change":{"kind":"rename","now":"n","revision":"7","input":"{ \"name\": \"<a>\" }"}}`: {
 			Command: "{ \"kind\": \"a<&>\u2028é\" }",
 			Change:  &authority.Change{Kind: "rename", Now: "n", Revision: &revision, Input: []byte(`{ "name": "<a>" }`)}},
@@ -46,7 +46,7 @@ func TestACommandReachesItsOwnerWhole(t *testing.T) {
 }
 
 func TestEveryStatusHasItsName(t *testing.T) {
-	for status, want := range map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"} {
+	for status, want := range map[authoritycap.Status]string{authoritycap.Done: "done", authoritycap.Refused: "refused", authoritycap.Unknown: "unknown"} {
 		if statuses[status] != want {
 			t.Fatal(status, statuses[status])
 		}

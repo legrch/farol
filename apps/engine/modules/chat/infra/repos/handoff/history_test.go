@@ -11,10 +11,11 @@ import (
 	"strings"
 	"testing"
 
+	policy "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	policy "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	answers "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -104,8 +105,8 @@ func historyFixture(t *testing.T) (*Repository, *memoryDisk, repoport.HistoryAnc
 	return repoFixture(d), d, a, r
 }
 
-func historyKey(v journal.RetirementTurn) repoport.HistoryKey {
-	return repoport.HistoryKey{BackendGeneration: v.Binding.BackendGeneration, OperationID: v.Binding.OperationID}
+func historyKey(v journal.RetirementTurn) handoff.HistoryKey {
+	return handoff.HistoryKey{BackendGeneration: v.Binding.BackendGeneration, OperationID: v.Binding.OperationID}
 }
 
 func TestHistoryCompletedAcrossEmptySuccessorRetirement(t *testing.T) {
@@ -200,7 +201,7 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		reader, err := policy.NewHistoryReader(successor.History, policy.HistoryDependencies{
+		reader, err := answers.New(answers.Dependencies{Origin: successor.History,
 			Authority: compatibilityHistoryAuthority{capability.HistoryReadScope{ProfileID: successor.Scope().ProfileID, BackendGeneration: successor.Scope().BackendGeneration, OwnerID: "owner"}},
 			Results:   compatibilityHistoryResults{}, ResultBytesLimit: 8192,
 		})
@@ -208,7 +209,7 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 			t.Fatal(err)
 		}
 		calls, count := d.calls, len(d.records)
-		page, err := reader.List(ctx, 0)
+		page, err := reader.List(ctx, answers.ListQuery{})
 		if err != nil || page == nil || page.Entries == nil {
 			t.Fatal("history became unavailable across empty build edge", err)
 		}
@@ -216,13 +217,13 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 			if page.Total != 0 || len(page.Entries) != 0 {
 				t.Fatal("empty chain fabricated history")
 			}
-			if got, err := reader.List(ctx, 1); got != nil || err == nil {
+			if got, err := reader.List(ctx, answers.ListQuery{Offset: 1}); got != nil || err == nil {
 				t.Fatal("empty history accepted invalid offset")
 			}
-		} else if page.Total != 1 || len(page.Entries) != 1 || page.Entries[0].Key != historyKey(r.Receipt.Write.Turns[0]) || page.Entries[0].Binding != r.Receipt.Write.Turns[0].Binding {
+		} else if page.Total != 1 || len(page.Entries) != 1 || page.Entries[0].Binding != r.Receipt.Write.Turns[0].Binding {
 			t.Fatal("empty ancestors hid later meaningful same-build history")
 		}
-		if got, err := reader.Read(ctx, repoport.HistoryKey{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, policy.Refused) {
+		if got, err := reader.Read(ctx, answers.ReadQuery{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, handoff.Refused) {
 			t.Fatal("empty ancestor fabricated a result", err)
 		}
 		if d.calls != calls || len(d.records) != count || d.fenced {
@@ -284,7 +285,7 @@ func TestHistoryPageStableOrderOwnerOffsetsAndMissingFind(t *testing.T) {
 			t.Fatal("page/find disagree", err)
 		}
 	}
-	for _, key := range []repoport.HistoryKey{{BackendGeneration: "missing-generation", OperationID: "missing"}, {BackendGeneration: b.BackendGeneration, OperationID: "missing"}, historyKey(want[0].Turn)} {
+	for _, key := range []handoff.HistoryKey{{BackendGeneration: "missing-generation", OperationID: "missing"}, {BackendGeneration: b.BackendGeneration, OperationID: "missing"}, historyKey(want[0].Turn)} {
 		owner := "owner"
 		if key == historyKey(want[0].Turn) {
 			owner = "other"
@@ -364,7 +365,7 @@ func TestHistoryInvalidInputsFailBeforeIO(t *testing.T) {
 		if match, err := repo.HistoryFind(context.Background(), good, id, key); match != nil || !errors.Is(err, Invalid) {
 			t.Fatal("invalid owner find", err)
 		}
-		for _, badKey := range []repoport.HistoryKey{{BackendGeneration: id, OperationID: key.OperationID}, {BackendGeneration: key.BackendGeneration, OperationID: id}} {
+		for _, badKey := range []handoff.HistoryKey{{BackendGeneration: id, OperationID: key.OperationID}, {BackendGeneration: key.BackendGeneration, OperationID: id}} {
 			if match, err := repo.HistoryFind(context.Background(), good, "owner", badKey); match != nil || !errors.Is(err, Invalid) {
 				t.Fatal("invalid key", err)
 			}
@@ -544,7 +545,7 @@ func TestHistoryGlobalCompletedBoundAcrossOwners(t *testing.T) {
 				a = historyCycle(t, d, r, historyNextBinding(b, 6))
 			}
 			repo := repoFixture(d)
-			key := repoport.HistoryKey{BackendGeneration: "generation-1", OperationID: "operation-0000"}
+			key := handoff.HistoryKey{BackendGeneration: "generation-1", OperationID: "operation-0000"}
 			if overflow {
 				if got, err := repo.HistoryPage(context.Background(), a, "owner", 0); got != nil || !errors.Is(err, Unknown) {
 					t.Fatal("global overflow silently truncated page", err)
@@ -647,7 +648,7 @@ func TestHistoryChainStepBound(t *testing.T) {
 		t.Fatal("exact step bound refused", err)
 	}
 	d.records = append(d.records, []byte("unbounded-suffix"))
-	if got, err := repoFixture(d).HistoryFind(context.Background(), a, "owner", repoport.HistoryKey{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, Unknown) {
+	if got, err := repoFixture(d).HistoryFind(context.Background(), a, "owner", handoff.HistoryKey{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, Unknown) {
 		t.Fatal("scan step bound ignored", err)
 	}
 }

@@ -17,10 +17,10 @@ type capturedBinding struct {
 // The diagnostic is bound to the caller, the grant and the descriptor of the
 // admission.
 func TestReadDiagnosticBindsTheAdmission(t *testing.T) {
-	_, p, a, n, c, r := fixture(t)
+	s, _, _, n, _, r := fixture(t)
 	var value store.ReadDiagnosticSnapshot
 	r.RelativePath = "note.md"
-	s := New(access{p: p, a: a}, capturedBinding{n, &value}, c)
+	s.workspace = capturedBinding{n, &value}
 	if _, err := diagnostic(s, r); err != nil {
 		t.Fatal(err)
 	}

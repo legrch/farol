@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
@@ -17,19 +17,19 @@ import (
 // ownerScript answers the owner's operations with what the test put there.
 type ownerScript struct {
 	release task.Release
-	rows    []handoffsvc.OwnedRow
-	stopped handoffsvc.StopResult
+	rows    []ownersvc.Row
+	stopped ownersvc.StopResult
 	err     error
-	stops   []handoffsvc.OwnerStop
+	stops   []ownersvc.StopCommand
 	called  int
 }
 
-func (o *ownerScript) List(context.Context) ([]handoffsvc.OwnedRow, error) {
+func (o *ownerScript) List(context.Context, ownersvc.ListQuery) (*ownersvc.ListResult, error) {
 	o.called++
-	return o.rows, o.err
+	return &ownersvc.ListResult{Rows: o.rows}, o.err
 }
 
-func (o *ownerScript) Stop(_ context.Context, c handoffsvc.OwnerStop) (*handoffsvc.StopResult, error) {
+func (o *ownerScript) Stop(_ context.Context, c ownersvc.StopCommand) (*ownersvc.StopResult, error) {
 	o.called++
 	o.stops = append(o.stops, c)
 	if o.err != nil {

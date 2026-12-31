@@ -12,7 +12,6 @@ package computerroot_test
 import (
 	"cmp"
 	"context"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"maps"
 	"strconv"
 	"sync"
@@ -20,20 +19,25 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -48,11 +52,12 @@ type ComputerIngress struct {
 	guard              struct {
 		mu sync.Mutex // the activation fence
 	}
-	root                *publication.Service
+	root                *publication.Capability
 	store               accessrepo.Held
 	intents             *intentsvc.Service // read intents over the root's gates
 	native              computerstore.Files
 	clock               computerport.Clock
+	approvals           computerpeer.IntentClock
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *claimcap.Capability // claim set of this lifetime over mu
@@ -68,7 +73,7 @@ type ComputerIngress struct {
 func (s *ComputerIngress) shared() rootinfra.Root {
 	return rootinfra.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
 		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Files { return s.native },
-		Clock: s.publicationClock, Identity: s.publicationIdentity, Claim: s.claim}
+		Clock: s.publicationClock, Approvals: s.approvalClock, Identity: s.publicationIdentity, Claim: s.claim}
 }
 
 func (s *ComputerIngress) claim(operation string) error {
@@ -87,11 +92,16 @@ func (s *ComputerIngress) publicationClock() computerport.Clock {
 	return cmp.Or(s.clock, computerport.Clock(accessrepo.Clock{}))
 }
 
+// approvalClock is the clock of the account approvals, the system's when none
+// was selected.
+func (s *ComputerIngress) approvalClock() computerpeer.IntentClock {
+	return cmp.Or(s.approvals, computerpeer.IntentClock(systemclock.System{}))
+}
+
 // refreshCurrentApproval refreshes the attached renewal, or the owner's own
 // publication when none is attached.
 func (s *ComputerIngress) refreshCurrentApproval(ctx context.Context) error {
-	_, err := s.root.Refresh(ctx, publication.RefreshCommand{Attached: true})
-	return err
+	return s.root.Refresh(ctx)
 }
 
 // freezeForRetirement joins the original publication/admission work under
@@ -101,17 +111,16 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 	if err := connectorrpc.Owned(s != nil); err != nil {
 		return err
 	}
-	_, err := s.root.Freeze(ctx, publication.FreezeCommand{})
-	return err
+	return s.root.Freeze(ctx)
 }
 
 // lateEdits and lateCommands ask the mutation owner the root has when they are
 // called.
-func (s *ComputerIngress) lateEdits() mutationsvc.Writer {
-	return s.mutations.owned().EditWriter(mutationsvc.RootOf(s.root))
+func (s *ComputerIngress) lateEdits() writecap.Writer {
+	return s.mutations.owned().EditWriter(mutationcap.RootOf(s.root))
 }
 
-func (s *ComputerIngress) lateCommands() processsvc.Writer {
+func (s *ComputerIngress) lateCommands() commandcap.Writer {
 	return s.mutations.owned().CommandWriter()
 }
 
@@ -119,7 +128,7 @@ func (s *ComputerIngress) lateShell() computercapability.ShellSelection { return
 
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	// The listing is a typed group of its own.
-	typed, err := invocation.Open(bind.Browse(container.SettingsReads(s.shared(), s.root)))
+	typed, err := invocation.Open(bind.Browse(container.SettingsReads(s.shared(), s.root, container.Browsing(s.shared(), s.root))))
 	if err != nil {
 		panic(err)
 	}
@@ -139,24 +148,24 @@ func settingsMutations(computer *ComputerIngress, writes computercapability.Muta
 	if err != nil {
 		return nil, err
 	}
-	return &SettingsMutationIngress{writeOwner: owner, Capability: owner.Capability, computer: computer, held: &owner.Root, dependencies: &owner.Writes}, nil
+	return &SettingsMutationIngress{writeOwner: owner, Capability: owner.Capability, computer: computer, held: &owner.Dependencies, dependencies: &owner.Writes}, nil
 }
 
 func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (computercapability.CurrentOwnerApproval, error) {
-	return container.SettingsSource(s.shared(), s.root).Approval(ctx, mapping.PublicationFromWire(requested))
+	return s.root.Approval(ctx, mapping.PublicationFromWire(requested))
 }
 
 // settingsReads is the listing as an owner in process asks it, with the request
 // the desktop would send.
-type settingsReads struct{ owner *browsesvc.Settings }
+type settingsReads struct{ owner *browsesvc.Service }
 
 func (s *ComputerIngress) settingsReads() settingsReads {
-	return settingsReads{container.SettingsReads(s.shared(), s.root)}
+	return settingsReads{container.SettingsReads(s.shared(), s.root, container.Browsing(s.shared(), s.root))}
 }
 
 func (r settingsReads) List(ctx context.Context, in wire.ComputerSettingsListRequest) (*browsesvc.ListResult, error) {
-	return r.owner.List(ctx, browsesvc.SettingsListQuery{Publication: mapping.PublicationFromWire(in.Publication),
-		ListQuery: browsesvc.ListQuery{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}})
+	return r.owner.List(ctx, browsesvc.ListQuery{Publication: mapping.PublicationFromWire(in.Publication),
+		WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath})
 }
 
 // withdrawn is what one withdrawal left at this root, as a publication over it
@@ -165,11 +174,11 @@ type withdrawn struct{ Fence, StoreRevision string }
 
 // Deactivate withdraws the owner's authority at this root.
 func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*withdrawn, error) {
-	out, err := s.root.Deactivate(ctx, publication.DeactivateCommand{OperationID: operation})
+	fence, revision, err := s.root.Deactivate(ctx, operation)
 	if err != nil {
 		return nil, err
 	}
-	return &withdrawn{Fence: strconv.FormatUint(out.Fence, 10), StoreRevision: strconv.FormatUint(out.StoreRevision, 10)}, nil
+	return &withdrawn{Fence: strconv.FormatUint(fence, 10), StoreRevision: strconv.FormatUint(revision, 10)}, nil
 }
 
 // publishing is one publication of these tests, in the engine's own values.
@@ -183,18 +192,18 @@ type publishing struct {
 // Publish publishes an approval at this root that carries nothing for Task,
 // and answers with the receipt a window is shown.
 func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publishing) (*wire.ComputerAuthorityPublication, error) {
-	publisher := publication.Publisher{Root: s.root, Prepare: func(ctx context.Context) (*publication.Prepared, error) {
+	prepare := func(ctx context.Context) (*publicationrules.Prepared, error) {
 		carried, err := container.TaskCarrier(s.peer.ProfileId, nil).Carry(ctx, nil, in.Approval)
 		if err != nil {
 			return nil, err
 		}
-		return &publication.Prepared{Approval: in.Approval, Task: carried, Fence: in.Fence, ExpectedRevision: in.StoreRevision,
+		return &publicationrules.Prepared{Approval: in.Approval, Task: carried, Fence: in.Fence, ExpectedRevision: in.StoreRevision,
 			SettingsRevision: in.SettingsRevision, Renewable: in.Renewable}, nil
-	}}
-	out, err := publisher.Publish(ctx, publication.PublishCommand{OperationID: operation})
+	}
+	out, err := s.root.Publish(ctx, operation, prepare)
 	if err != nil {
 		return nil, err
 	}
-	receipt := mapping.PublicationToWire(out.Publication)
+	receipt := mapping.PublicationToWire(out)
 	return &receipt, nil
 }

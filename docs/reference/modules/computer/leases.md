@@ -27,7 +27,7 @@ under that ceiling rather than being imported. The native owner separately
 retains the approval generation across restart, and a participant's revocation
 while the participant is saved (see [access](access.md)).
 
-`execution.Service.Admit` observes current state and derives through existing
+`execution.Capability.Admit` observes current state and derives through existing
 policy rules. It does not write a new durable participant, update consent,
 re-admit a revoked identity or extend a previous operation. Returned `Lease`
 values keep private copies and expose only independent snapshots. Concurrent

@@ -2,7 +2,7 @@
 
 The pre-K0 Turn/stream/browser-port preparation now builds under Core's accepted
 root Go module. The post-K0 admission seam publishes current-owner policy for
-ordinary Chat. `app/services/lifecycle.Service` now owns the live queue, fresh
+ordinary Chat. `app/capabilities/lifecycle.Capability` now owns the live queue, fresh
 journal claim, private admitted handles and one-shot browser intent/settlement.
 See [admission](admission.md) for the published guard and
 [lifecycle](lifecycle.md) for actual owner semantics and constructor requirements.
@@ -201,7 +201,7 @@ have it 30 more for the sentinel, so the desktop gives them 75 and loses one tha
 is late alone. It asks again, as a new call, for one that Go had no room to run. A
 late recovery is unknown until its answer comes: the desktop then reads the tasks
 again, and until then counts them as unsaved, so that Quit
-waits for it within its deadline. `recover` asks `app/services/continuity` for the saved contexts,
+waits for it within its deadline. `recover` asks `app/capabilities/continuity` for the saved contexts,
 writes each task's context that changed and answers
 the state; a context that cannot be read is shown blocked. A save of unknown
 outcome ends it as unknown. A refusal gives no tasks and says nothing of the
@@ -321,14 +321,16 @@ rules bound an identity by 160 UTF-16 units; the record schemas bound the same
 fields by code points, as the TypeScript schemas do.
 `tests/fixtures/context-{session,checkpoint,value}-rows.json` hold the verdicts
 recorded from the replaced TypeScript; the files are frozen and the Go tests
-replay them.
+replay them. A transition that no program takes any more went with its rows; the
+phase it led to is still read.
 
 `infra/repos/session` is the store of those records under
 `context-continuity/tasks/<binding key>/`, byte for byte as the TypeScript store
 it replaced wrote them, with the same operations in the same order of writes:
-session, admission lease, checkpoints and their retention, original sources,
-summaries and summary attempts, publication, retirement, deletion and the sweep
-of closed tasks. `app/ports/repo.ContextStore` is what the end of a compaction needs of it.
+session, admission lease, checkpoints and their retention, publication, deletion
+and the sweep of closed tasks. Original sources, summaries, summary attempts and
+retirements are only read and removed: nothing writes them any more.
+`app/ports/repo.ContextStore` is what the end of a compaction needs of it.
 Only the core opens that root: the desktop holds no reader or writer of it.
 
 Every change is done, refused with nothing changed (`failure.Refused`), or
@@ -342,14 +344,15 @@ own a state root. The store also takes, repairs and releases a lease under a
 kernel lock on that root, so a slow reclaimer cannot remove the lease of its
 successor. `tests/fixtures/context-{record,file,tree}-rows.json` hold the
 verdicts, the bytes and one whole tree recorded from the replaced TypeScript
-store; the files are frozen, and Go rewrites that tree unchanged and writes it
-again from the same calls.
+store; the files are frozen but for the rows of writers since deleted, and Go
+reads that tree and writes it again, the records it no longer writes laid by the
+test.
 
 Earlier versions compacted these conversations for a Codex host. Nothing starts
 a compaction, asks for a summary or reads a page of one any more. What they left
-is met by `app/services/continuity` at two events only: a start (`Continuity.Restore`)
-and the close of the task (`Continuity.Delete`). Each step of the session is
-durable before the next, and the calls about one task run one at a time.
+is met by `app/capabilities/continuity` at two events only: a start (`Recover`)
+and the close of the task (`Delete`). Each step of the session is durable before
+the next, and one recovery or deletion runs at a time.
 
 Before either event reads a stored compaction it settles it: one of which
 nothing was asked is taken back, and a kept summary is stored as its checkpoint.
@@ -372,8 +375,8 @@ task. A start meets the compaction of a closed task as its close does, and then
 sweeps the context. `tests/integration/continuity/table_test.go` lays each of
 these states and ends a process at each step of both events.
 
-`SummaryTurns`, in the same package, reads what became of a summary and holds the
-connector's execution fence through `ContextFence`, which boot serves with
+The same capability reads what became of a summary and holds the
+connector's execution fence through `ContextFences`, which boot serves with
 [computer's fence owner](../computer/connector.md). The fence comes down only
 when the turn is known to be over: a summary is kept, or nothing was sent. A kept summary
 was judged against its original history when it was stored. A
@@ -393,14 +396,15 @@ operation is over.
 
 The engine runs this itself; a host only asks for it, without arguments.
 `inbound/rpc/registry` serves `task.context.recover` and `task.context.delete`.
-The tab registry applies the recovered summaries directly. `app/services/continuity` asks the launch root once per
+The tab registry applies the recovered summaries directly. `app/capabilities/continuity` asks the launch root once per
 engine whether a record stands in the fence, one it cannot list counting as
 standing. Where none does, the store is not opened, read or changed. Where one
-does, `Continuity.Restore` runs as above with the registry's task IDs, saying
+does, the start runs as above with the registry's task IDs, saying
 whether the registry was read, so only a summary that may have left stays fenced.
 
 The owner, profile and model that the stored contexts are keyed by are constants
-of that package: a changed value loses them.
+of `domain/session`, whose `StoredBinding` names a task's context: a changed value
+loses them.
 
 A fence record is also what makes the next launch look into the store, so none
 comes down before the recovery concluded: neither what is found over, nor the
@@ -632,7 +636,7 @@ and writes nothing:
 A read-only task has no record and no copy: its one Send is the Go read intent
 (see [admission](admission.md)). `app/services/read` takes its steps in order,
 from the admission to the Send, and `inbound/rpc/read` serves them as
-`chat.readonly.*`. `app/services/dispatch` takes the one progress step of a turn
+`chat.readonly.*`. `app/services/turn` takes the one progress step of a turn
 (`chat.conversation.observe`): it sends a queued one once and looks at the page of a
 sent one. [One-shot operations](oneshot.md) has the steps.
 An attachment task has both. `chat.task.prepare`, `submit`, `finish` and `cancel`
@@ -722,7 +726,7 @@ verification and after the consumer guard returns. A freeze observed there
 retains `SEND_NOT_SENT` through the original result/settlement path, without a
 physical Send or retry. Already-issued effects can still settle. The pure
 `TestFreezeBeforePhysicalSendRetainsKnownNotSent` regression in
-`app/services/lifecycle/retirement_test.go` covers both verification paths and
+`app/capabilities/lifecycle/freezeadmissions_test.go` covers both verification paths and
 both sides of the final guard; the existing retirement test covers an issued
 Send settling after freeze. This is source evidence. The unlocked adapter handoff
 does not make native dispatch atomic with a later freeze.

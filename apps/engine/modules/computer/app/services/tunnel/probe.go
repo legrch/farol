@@ -4,15 +4,14 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // ProbeCommand picks a file on a host for the choice of a new client.
 type ProbeCommand struct {
-	Host      Host
+	Host      tunnel.Host
 	Selection tunnel.Selection
 }
 
@@ -27,14 +26,14 @@ type ProbeResult struct {
 // judged before the file is run and again after it. A refused one binds the
 // backend to no host.
 func (s *Service) Probe(ctx context.Context, command ProbeCommand) (*ProbeResult, error) {
-	if code := s.fits(command.Host); code != "" {
+	if code := s.deps.Tunnel.Fits(command.Host); code != "" {
 		return &ProbeResult{Refused: code}, nil
 	}
-	judge := s.judged()
+	judge := s.deps.Tunnel.Judged()
 	if code := chosen(ctx, judge, false); code != "" {
 		return &ProbeResult{Refused: code}, nil
 	}
-	owner, code := s.use(command.Host)
+	owner, code := s.deps.Tunnel.Use(command.Host)
 	if code != "" {
 		return &ProbeResult{Refused: code}, nil
 	}
@@ -52,32 +51,13 @@ func (s *Service) Probe(ctx context.Context, command ProbeCommand) (*ProbeResult
 	}), nil
 }
 
-// end is what one longer call came to.
-type end string
-
-// The ends of a longer call.
-const (
-	endOK      end = "ok"
-	endRefused end = "refused"
-	endFailed  end = "failed"
-	endUnknown end = "unknown"
-)
-
-// Done is the end of one job. Probed is set only of one that ended well.
-type Done struct {
-	Job    uint64
-	End    end
-	Code   string
-	Probed tunnel.Probed
-}
-
 // job runs one longer call. Its result goes through the queue under the number
 // answered now.
 func (s *Service) job(run func(context.Context) Done) *ProbeResult {
 	s.mutex.lock()
-	if s.shut {
+	if s.deps.Tunnel.Shut() {
 		s.mutex.unlock()
-		return &ProbeResult{Refused: withdrawn}
+		return &ProbeResult{Refused: tunnel.CodeWithdrawn}
 	}
 	s.number++
 	number := s.number
@@ -106,11 +86,11 @@ func (s *Service) leave() {
 // made. An answer that is lost refuses it.
 func chosen(ctx context.Context, judge capability.TunnelJudge, probed bool) string {
 	if judge == nil {
-		return unjudged
+		return tunnel.CodeUnjudged
 	}
 	answer, err := judge.Client(ctx, probed)
 	if err != nil {
-		return unjudged
+		return tunnel.CodeUnjudged
 	}
 	return answer.Refused
 }
@@ -133,18 +113,4 @@ func ended(err error) Done {
 		done.End = endFailed
 	}
 	return done
-}
-
-// fits is the code that refuses host, empty for the host of the owner there is and
-// for any host before there is one. It builds nothing.
-func (s *Service) fits(host Host) string {
-	s.mutex.lock()
-	defer s.mutex.unlock()
-	switch {
-	case s.shut:
-		return withdrawn
-	case s.owner != nil && s.host != host:
-		return unusable
-	}
-	return ""
 }

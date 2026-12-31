@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -20,7 +21,7 @@ type recorder struct {
 	calls    []any
 	probed   service.ProbeResult
 	observed service.ObserveResult
-	checked  service.CheckResult
+	checked  tunnel.Check
 	fails    error
 }
 
@@ -32,8 +33,12 @@ func (r *recorder) Observe(_ context.Context, q service.ObserveQuery) (*service.
 	r.calls = append(r.calls, q)
 	return &r.observed, r.fails
 }
-func (r *recorder) Check(_ context.Context, q service.CheckQuery) (*service.CheckResult, error) {
-	r.calls = append(r.calls, q)
+
+// asked is the runtime a check was asked about.
+type asked string
+
+func (r *recorder) Check(_ context.Context, runtime string) (*tunnel.Check, error) {
+	r.calls = append(r.calls, asked(runtime))
 	return &r.checked, r.fails
 }
 
@@ -41,7 +46,7 @@ func (r *recorder) Check(_ context.Context, q service.CheckQuery) (*service.Chec
 func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
-	New(owner).Register(server)
+	New(owner, owner).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		computerv1connect.TunnelServiceProbeProcedure, computerv1connect.TunnelServiceObserveProcedure)
 	if err != nil {

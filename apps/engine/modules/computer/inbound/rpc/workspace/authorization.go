@@ -4,8 +4,10 @@ import (
 	"context"
 	"unicode/utf8"
 
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
 // pathLimit is the longest path of a read, in bytes, as the wire has it.
@@ -14,33 +16,33 @@ const pathLimit = 4096
 // Authorize is the diagnostic binding that the route's current authority grants
 // over one whole read, or "" for no authority. It opens nothing. It is no method
 // of a connection: the operations log answers a diagnostic lookup under it.
-func (r Route) Authorize(ctx context.Context, in workspacect.ReadRequest) string {
-	return authorizeRead(ctx, r.readContract, in)
+func (r Route) Authorize(ctx context.Context, in *computerv1.ReadRequest) string {
+	return authorizeRead(ctx, r.take, in)
 }
 
-// authorizeRead asks the contract that resolve gives for this one read. Whatever
+// authorizeRead asks under the lease that take gives for this one read. Whatever
 // refuses is no authority: a refusal is not told and starts no second call.
-func authorizeRead(ctx context.Context, resolve workspacect.Factory[workspacect.ReadRequest], in workspacect.ReadRequest) string {
-	if !whole(in) {
+func authorizeRead(ctx context.Context, take taking, in *computerv1.ReadRequest) string {
+	if take == nil || !whole(in) {
 		return ""
 	}
-	contract, err := resolve(ctx, in)
-	if err != nil || contract == nil {
+	service, err := take(ctx, bindingOf(in), authority.Read)
+	if err != nil || service == nil {
 		return ""
 	}
-	binding, err := contract.AuthorizeReadDiagnostic(ctx, in)
+	out, err := service.AuthorizeReadDiagnostic(ctx, workspacesvc.AuthorizeReadDiagnosticQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()})
 	if err != nil {
 		return ""
 	}
-	return binding
+	return out.Binding
 }
 
 // whole tells whether in is a read of a whole file that the wire would admit.
-func whole(in workspacect.ReadRequest) bool {
-	for _, id := range []string{in.OwnerID, in.SessionID, in.TaskID, in.ParticipantID, in.TurnID, in.CallID, in.WorkspaceID} {
+func whole(in *computerv1.ReadRequest) bool {
+	for _, id := range []string{in.GetOwnerId(), in.GetSessionId(), in.GetTaskId(), in.GetParticipantId(), in.GetTurnId(), in.GetCallId(), in.GetWorkspaceId()} {
 		if !wire.ValidID(id) {
 			return false
 		}
 	}
-	return in.Range == nil && in.RelativePath != "" && len(in.RelativePath) <= pathLimit && utf8.ValidString(in.RelativePath)
+	return in.GetRange() == nil && in.GetRelativePath() != "" && len(in.GetRelativePath()) <= pathLimit && utf8.ValidString(in.GetRelativePath())
 }

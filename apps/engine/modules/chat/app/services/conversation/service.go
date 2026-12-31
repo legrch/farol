@@ -12,6 +12,11 @@
 package conversation
 
 import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -19,10 +24,23 @@ import (
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
+// The codes are the desktop app's own words.
+var (
+	// ErrUnavailable: no more is known. Nothing was written, except that a start
+	// may have set its record aside before it failed.
+	ErrUnavailable = failure.New(failure.Refused, "CHATGPT_CONVERSATION_STATE_FAILED")
+	// errUnconfirmed: the record may or may not have changed. It is never
+	// answered as done or as refused.
+	errUnconfirmed = failure.New(failure.Unknown, "CHATGPT_CONVERSATION_STATE_FAILED")
+
+	// errDependencies refuses a service without one of its ports.
+	errDependencies = errors.New("the saved conversation service needs all its ports")
+)
+
 // Dependencies are a Service's ports; all are required.
 type Dependencies struct {
-	// Reserve holds the read-only lane without keeping its gate locked.
-	Reserve  func() (pending bool, release func(), err error)
+	// Previews holds the read-only lane without keeping its gate locked.
+	Previews capability.Previews
 	Settings peer.ConversationSettings
 	// Gate guards the record and what is known of it together.
 	Gate    domainowner.Gate
@@ -52,8 +70,26 @@ func (s *Service) known() conversation.Known {
 
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
-	if parts.Reserve == nil || parts.Settings == nil || parts.Gate == nil || parts.Records == nil || parts.Shared == nil || parts.Clock == nil || parts.Log == nil {
+	if parts.Previews == nil || parts.Settings == nil || parts.Gate == nil || parts.Records == nil || parts.Shared == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, errDependencies
 	}
 	return &Service{parts: parts}, nil
+}
+
+// keep saves the record of one operation, unresolved for a nil address. The gate
+// is held. After a save that did not succeed the profile knows nothing.
+func (s *Service) keep(ctx context.Context, operationID string, address *string) error {
+	record, ok := conversation.NewProfileRecord(operationID, address, s.parts.Clock.Now(), s.fixtureOrigin)
+	s.saved = conversation.Saved{}
+	if !ok {
+		return ErrUnavailable
+	}
+	switch s.parts.Records.Save(ctx, record) {
+	case repo.SavedConversationWritten:
+		s.saved = conversation.Saved{Available: true, Record: &record}
+		return nil
+	case repo.SavedConversationRefused:
+		return ErrUnavailable
+	}
+	return errUnconfirmed
 }

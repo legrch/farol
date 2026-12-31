@@ -35,8 +35,6 @@ func (a *attempt) ask(ctx context.Context) *document.Object {
 		return a.mutation(ctx)
 	case catalogue.Process:
 		return a.process(ctx)
-	case catalogue.Codex:
-		return a.thread(ctx)
 	case catalogue.Tasks:
 		return a.task(ctx)
 	}
@@ -213,18 +211,6 @@ func (a *attempt) tasked(ctx context.Context, tool catalogue.Tool, id string, in
 		return response.Verdict{Status: "unknown", Code: unproven}
 	}
 	return a.unanswered(fault)
-}
-
-func (a *attempt) thread(ctx context.Context) *document.Object {
-	reply, fault := a.send(ctx, a.tool.Method, "", a.input)
-	if fault != nil {
-		return a.failure(fault.status, fault.code)
-	}
-	verdict := response.Thread(a.call(a.id, "", a.input), reply, a.registry.selection, a.tool.Answers, a.registry.valid)
-	if verdict.Status != "ok" {
-		return a.failure(verdict.Status, verdict.Code)
-	}
-	return document.New(pair("status", "ok"), pair("data", verdict.Data))
 }
 
 const (

@@ -2,8 +2,12 @@ package folder
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // The tables answer what the removed TypeScript answered, code for code, as
@@ -110,6 +114,46 @@ func TestEveryStoredRefusalHasTheRecordedAnswer(t *testing.T) {
 	for code, want := range recorded {
 		if answered := Mutations.Code(code); want != answered {
 			t.Errorf("%s is answered %s, recorded %q", code, answered, want)
+		}
+	}
+}
+
+func TestOnlyARefusalNamesItsOwnCode(t *testing.T) {
+	refusal, lost := &Failure{Code: "WORKSPACE_NOT_TEXT"}, &Failure{Code: "WORKSPACE_NOT_TEXT", Unknown: true}
+	if Disclosed(refusal) != "WORKSPACE_NOT_TEXT" || Disclosed(lost) != CodeReadFailed || Disclosed(errors.New("x")) != CodeReadFailed {
+		t.Fatal("disclosed")
+	}
+	// A list and an inspection keep only the known causes, refused or not.
+	if Cause(refusal) != CodeReadFailed || Cause(&Failure{Code: "AUTHORITY_EXPIRED", Unknown: true}) != "AUTHORITY_EXPIRED" {
+		t.Fatal("cause")
+	}
+}
+
+// Only a Refusal of the publication owner proves that nothing happened.
+func TestUnpublishedIsARefusalOnlyOfTheOwnersRefusal(t *testing.T) {
+	coded, plain := authority.Fail("AUTHORITY_EXPIRED", "computer-approval"), errors.New("cause")
+	uncertain := &publication.Uncertain{Cause: coded}
+	for name, row := range map[string]struct {
+		err  error
+		code string
+	}{
+		"coded":        {&publication.Refusal{Cause: coded}, "AUTHORITY_EXPIRED"},
+		"without code": {&publication.Refusal{Cause: plain}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"uncertain":    {uncertain, ""},
+		"classified":   {coded, ""},
+		"plain":        {plain, ""},
+		"none":         {nil, ""},
+	} {
+		got := Unpublished(row.err)
+		if row.code == "" {
+			if got != row.err {
+				t.Error(name, "changed", got)
+			}
+			continue
+		}
+		var failure *Failure
+		if !errors.As(got, &failure) || *failure != (Failure{Code: row.code}) {
+			t.Error(name, got)
 		}
 	}
 }

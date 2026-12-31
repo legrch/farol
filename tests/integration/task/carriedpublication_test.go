@@ -12,7 +12,7 @@ import (
 )
 
 // The digest of the approval and what the publication keeps for Task of a full
-// source, with its read, follow-up, controls and effort, stay byte for byte what
+// source, with its follow-up, controls and effort, stay byte for byte what
 // they were when the desktop's wire carried them.
 func TestPublicationKeepsItsBytesForAFullSource(t *testing.T) {
 	p, facts := currentSourcePublicationFixture(t)
@@ -27,7 +27,7 @@ func TestPublicationKeepsItsBytesForAFullSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	carried := publicationpeer.Selected(p.ingress.known().Carried())
-	got, err := json.MarshalIndent(map[string]any{"approvalDigest": published.ApprovalDigest, "codex": carried.Codex, "read": carried.Read}, "", "  ")
+	got, err := json.MarshalIndent(map[string]any{"approvalDigest": published.ApprovalDigest, "codex": carried.Codex}, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}

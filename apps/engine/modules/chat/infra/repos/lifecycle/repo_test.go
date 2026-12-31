@@ -9,14 +9,15 @@ import (
 	"testing"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
@@ -243,7 +244,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		}
 		h, err := admitOn(s, context.Background(), binding(), digest)
 		if lost {
-			if h != nil || !errors.Is(err, app.Unsettled) {
+			if h != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal("owner minted uncertain admission", h, err)
 			}
 			continue
@@ -453,45 +454,66 @@ func TestStickyFailureKeepsKnownRefusalSeparateFromUnknown(t *testing.T) {
 	}
 }
 
-func admitOn(s *app.Service, ctx context.Context, b turn.TurnBinding, digest string) (*app.Handle, error) {
-	return app.For(s).Admit(ctx, b, digest)
+func admitOn(s *app.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
+	return s.Admit(ctx, b, digest)
 }
 
-func prepareOn(s *app.Service, ctx context.Context, deadline uint64) (*browser.Binding, error) {
-	r, err := s.PrepareNext(ctx, app.PrepareNextCommand{DeadlineMillis: deadline})
-	if r == nil {
+// pages keeps the route that each owner's browser was last asked to prepare.
+type pages struct {
+	client.Browser
+	last browser.Binding
+}
+
+func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+	reply, err := p.Browser.Prepare(r)
+	if reply != nil {
+		p.last = reply.Binding
+	}
+	return reply, err
+}
+
+var pagesOf = map[*app.Capability]*pages{}
+
+func prepareOn(s *app.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}
-	return &r.Binding, err
+	page := pagesOf[s].last
+	return &page, nil
 }
 
-func createOn(s *app.Service, ctx context.Context, input domainconversation.Input) (*app.Conversation, error) {
-	return app.For(s).Create(ctx, input)
+func createOn(s *app.Capability, ctx context.Context, input domainconversation.Input) (capability.LiveConversation, error) {
+	return s.Create(ctx, input)
 }
 
-func followOn(s *app.Service, ctx context.Context, previous *app.Conversation, input domainconversation.Input) (*app.Conversation, error) {
-	return app.For(s).Follow(ctx, previous, input)
+func followOn(s *app.Capability, ctx context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
+	return s.Follow(ctx, previous, input)
 }
 
 // promoteOn stages and confirms as a consumer with no check of its own left.
-func promoteOn(s *app.Service, ctx context.Context, h *app.Handle, input domainconversation.Input) (*app.Conversation, error) {
-	c, err := app.For(s).Stage(ctx, h, input, func(ctx context.Context, current capability.SendCurrent) error {
+func promoteOn(s *app.Capability, ctx context.Context, h capability.ReadTurn, input domainconversation.Input) (capability.LiveConversation, error) {
+	staged, err := h.Stage(ctx, input, func(ctx context.Context, current capability.SendCurrent) error {
 		return current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
 	})
 	if err != nil {
 		return nil, err
 	}
-	if err := c.Confirm(ctx, func() bool { return true }); err != nil {
+	if err := staged.Confirm(ctx, func() bool { return true }); err != nil {
 		return nil, err
 	}
-	return c, nil
+	return staged, nil
 }
 
-func withdrawOn(s *app.Service, ctx context.Context, h *app.Handle) error {
-	return app.For(s).Withdraw(ctx, h)
+func withdrawOn(_ *app.Capability, ctx context.Context, h capability.ReadTurn) error {
+	return h.Withdraw(ctx)
 }
 
-func freezeOn(s *app.Service, ctx context.Context) error {
-	_, err := s.FreezeAdmissions(ctx, app.FreezeAdmissionsCommand{})
-	return err
+func freezeOn(s *app.Capability, ctx context.Context) error {
+	return s.FreezeAdmissions(ctx)
+}
+
+// acknowledgeOn takes the delivery of a result as its admitted recipient.
+func acknowledgeOn(ctx context.Context, c capability.LiveConversation, resultID string) error {
+	binding, _ := c.Admission()
+	return c.AcknowledgeResult(ctx, binding, resultID)
 }

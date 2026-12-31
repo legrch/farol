@@ -6,12 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 )
 
 func ownerSelection() task.CurrentBinding {
@@ -158,17 +156,19 @@ func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
 	}
 }
 
-// blockingParent parks the last parent recheck of a Create, the one between the
-// durable intention and the provider call, until the test releases it.
-type blockingParent struct {
+// blockingGrant parks the check of the binding after the intent was stored, the
+// last wait between the durable intention and the provider call, until the test
+// releases it.
+type blockingGrant struct {
 	filesystemAuthority
-	checks           int
+	stored           func() bool
+	parked           bool
 	entered, release chan struct{}
 }
 
-func (a *blockingParent) RecheckParent(context.Context, task.Parent) error {
-	a.checks++
-	if a.checks == 3 {
+func (a *blockingGrant) Recheck(context.Context, task.Binding) error {
+	if !a.parked && a.stored() {
+		a.parked = true
 		close(a.entered)
 		<-a.release
 	}
@@ -185,7 +185,7 @@ func (p countingProvider) DispatchObserved(ctx context.Context, d client.Dispatc
 	return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
 }
 
-func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
+func TestNoSendWhenTheRouteBreaksDuringTheLastRecheck(t *testing.T) {
 	breaks := map[string]func(*testing.T, *Filesystem, *filesystemMemory, *Route){
 		// Another reader of the shared journal meets the damage; this route never does.
 		"unreadable": func(_ *testing.T, j *Filesystem, m *filesystemMemory, _ *Route) {
@@ -208,28 +208,23 @@ func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
 			j, m := filesystemFixture(t)
 			o, _ := New(j, "task")
 			r, _ := o.Select(ownerSelection())
-			authority := &blockingParent{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}, entered: make(chan struct{}), release: make(chan struct{})}
+			authority := &blockingGrant{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}, stored: func() bool { return m.writes > 0 }, entered: make(chan struct{}), release: make(chan struct{})}
 			sent := 0
-			providers := map[task.Provider]client.Provider{task.Codex: countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
-			service, err := tasksvc.NewOwned(r, authority, providers, intent.Fingerprint, providerclient.NewProgress)
-			if err != nil {
-				t.Fatal(err)
-			}
+			provider := countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}
+			service := turnOver(t, r, authority, provider)
 			type answer struct {
-				out *tasksvc.CreateResult
+				out task.Receipt
 				err error
 			}
 			done := make(chan answer, 1)
 			go func() {
-				out, err := service.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "send once",
-					Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"},
-					Parent:    task.Parent{ThreadID: "parent", TurnID: "turn"}})
+				out, err := service.Apply(filesystemCtx, createEffect("send once"))
 				done <- answer{out, err}
 			}()
 			select {
 			case <-authority.entered:
 			case got := <-done:
-				t.Fatal("parent recheck not reached", got.out, got.err)
+				t.Fatal("last recheck not reached", got.out, got.err)
 			}
 			cut(t, j, m, r)
 			close(authority.release)
@@ -237,22 +232,28 @@ func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
 			if sent != 0 {
 				t.Fatal("provider reached over a broken route", sent)
 			}
-			// The intention is durable, so this is never reported as refused.
-			if got.err != nil || got.out == nil || got.out.Receipt != (task.Receipt{State: task.Uncertain}) {
+			// What the journal can still record is settled as not sent; over a
+			// journal that cannot, the durable intention stays unknown.
+			settled := name == "fenced" || name == "revoked"
+			want := task.Receipt{State: task.Uncertain}
+			if settled {
+				want = task.Receipt{State: task.Rejected, Code: task.NotSent}
+			}
+			if got.err != nil || got.out != want {
 				t.Fatal("outcome", got.out, got.err)
 			}
 			// Nor may native authority stay positive over such a route.
 			reservationCurrent(t, r, false)
 			m.unreadable = false
-			if op, err := j.Lookup(filesystemCtx, "create"); err != nil || op == nil || op.Settled {
-				t.Fatal("pending intention settled", op, err)
+			if op, err := j.Lookup(filesystemCtx, "create"); err != nil || op == nil || op.Settled != settled {
+				t.Fatal("intention", op, err)
 			}
 		})
 	}
 }
 
 // endingGrant runs its hook at the check of the binding after the intent was
-// stored, the last one that a task without a parent waits for.
+// stored, the last one that an effect waits for.
 type endingGrant struct {
 	filesystemAuthority
 	stored func() bool
@@ -273,15 +274,12 @@ func (a *endingGrant) Recheck(context.Context, task.Binding) error {
 func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 	refused := task.Receipt{State: task.Rejected, Code: task.NotSent}
 	for name, tc := range map[string]struct {
-		cut     func(*Filesystem, *filesystemMemory, *Route, context.CancelFunc)
+		cut     func(*Filesystem, *filesystemMemory, *Route)
 		settled bool
 	}{
-		"fenced": {func(_ *Filesystem, _ *filesystemMemory, r *Route, _ context.CancelFunc) { r.Fence() }, true},
-		"caller gone": {func(_ *Filesystem, _ *filesystemMemory, _ *Route, gone context.CancelFunc) {
-			gone()
-		}, true},
+		"fenced": {func(_ *Filesystem, _ *filesystemMemory, r *Route) { r.Fence() }, true},
 		// A journal that cannot tell keeps the intention.
-		"journal uncertain": {func(j *Filesystem, m *filesystemMemory, _ *Route, _ context.CancelFunc) {
+		"journal uncertain": {func(j *Filesystem, m *filesystemMemory, _ *Route) {
 			m.uncertain = true
 			_, _ = j.Read(filesystemCtx, "task")
 		}, false},
@@ -290,19 +288,13 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 			j, m := filesystemFixture(t)
 			o, _ := New(j, "task")
 			r, _ := o.Select(ownerSelection())
-			ctx, gone := context.WithCancel(filesystemCtx)
-			defer gone()
 			authority := &endingGrant{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}, stored: func() bool { return m.writes > 0 }}
-			authority.hook = func() { tc.cut(j, m, r, gone) }
+			authority.hook = func() { tc.cut(j, m, r) }
 			sent := 0
-			providers := map[task.Provider]client.Provider{task.Codex: countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
-			service, err := tasksvc.NewOwned(r, authority, providers, intent.Fingerprint, providerclient.NewProgress)
-			if err != nil {
-				t.Fatal(err)
-			}
-			out, err := service.Create(ctx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "send once",
-				Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
-			if err != nil || sent != 0 || (out.Receipt == refused) != tc.settled || !tc.settled && out.Receipt.State != task.Uncertain {
+			provider := countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}
+			service := turnOver(t, r, authority, provider)
+			out, err := service.Apply(filesystemCtx, createEffect("send once"))
+			if err != nil || sent != 0 || (out == refused) != tc.settled || !tc.settled && out.State != task.Uncertain {
 				t.Fatal(out, err, sent)
 			}
 			op, err := j.Lookup(filesystemCtx, "create")
@@ -349,8 +341,8 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 			j, m := filesystemFixture(t)
 			o, _ := New(j, "task")
 			sent, want := 0, 0
-			providers := map[task.Provider]client.Provider{task.Codex: steerable{countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}}
-			open := func(epoch uint64) (*Route, *tasksvc.Service) {
+			provider := steerable{countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
+			open := func(epoch uint64) (*Route, capability.HandoffTurn) {
 				scope := ownerSelection()
 				if scope.TaskEpoch = epoch; epoch > 1 {
 					scope.TurnID = "next-turn"
@@ -359,21 +351,11 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 				if err != nil {
 					t.Fatal(err)
 				}
-				s, err := tasksvc.NewOwned(r, filesystemAuthority{filesystemBinding(task.Codex)}, providers, intent.Fingerprint, providerclient.NewProgress)
-				if err != nil {
-					t.Fatal(err)
-				}
+				s := turnOver(t, r, filesystemAuthority{filesystemBinding(task.Codex)}, provider)
 				return r, s
 			}
 			r, s := open(1)
-			create := func() (task.Receipt, error) {
-				out, err := s.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "send once",
-					Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
-				if err != nil {
-					return task.Receipt{}, err
-				}
-				return out.Receipt, nil
-			}
+			create := func() (task.Receipt, error) { return s.Apply(filesystemCtx, createEffect("send once")) }
 			operation, apply := "create", create
 			if action != task.Create {
 				operation, want = "next", 1
@@ -384,23 +366,15 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 			switch action {
 			case task.Message:
 				apply = func() (task.Receipt, error) {
-					out, err := s.MessageExact(filesystemCtx, tasksvc.MessageExactCommand{OperationID: operation, TaskID: "task", Message: "steer", ExpectedDispatchID: "create"})
-					if err != nil {
-						return task.Receipt{}, err
-					}
-					return out.Receipt, nil
+					return s.Apply(filesystemCtx, capability.HandoffEffect{Action: task.Message, OperationID: operation, TaskID: "task", Message: "steer", DispatchID: "create"})
 				}
 			case task.Continue:
-				if seen, err := observed(filesystemCtx, r, providers[task.Codex], "task"); err != nil || seen.Lifecycle != task.Completed {
+				if seen, err := observed(filesystemCtx, r, provider, "task"); err != nil || seen.Lifecycle != task.Completed {
 					t.Fatal(seen, err)
 				}
 				r, s = open(2)
 				apply = func() (task.Receipt, error) {
-					out, err := s.ContinueExact(filesystemCtx, tasksvc.ContinueExactCommand{OperationID: operation, TaskID: "task", Message: "go on", ExpectedDispatchID: "create"})
-					if err != nil {
-						return task.Receipt{}, err
-					}
-					return out.Receipt, nil
+					return s.Apply(filesystemCtx, capability.HandoffEffect{Action: task.Continue, OperationID: operation, TaskID: "task", Message: "go on", DispatchID: "create"})
 				}
 			}
 			m.publishing = r.Fence
@@ -419,11 +393,11 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 				return
 			}
 			// The turn runs on without its control: it takes no message, and a stop.
-			if out, err := s.MessageExact(filesystemCtx, tasksvc.MessageExactCommand{OperationID: "again", TaskID: "task", Message: "steer", ExpectedDispatchID: "create"}); err == nil || sent != want {
+			if out, err := s.Apply(filesystemCtx, capability.HandoffEffect{Action: task.Message, OperationID: "again", TaskID: "task", Message: "steer", DispatchID: "create"}); err == nil || sent != want {
 				t.Fatal("a message over a closed route", out, sent)
 			}
-			out, err := s.CancelExact(filesystemCtx, tasksvc.CancelExactCommand{OperationID: "stop", TaskID: "task", ExpectedDispatchID: "create", ExpectedReference: now.Task.Reference})
-			if err != nil || out.Receipt.State != task.Known || !out.Receipt.CancelRequested {
+			out, err := s.Apply(filesystemCtx, capability.HandoffEffect{Action: task.Cancel, OperationID: "stop", TaskID: "task", DispatchID: "create", Expected: now.Task.Reference})
+			if err != nil || out.State != task.Known || !out.CancelRequested {
 				t.Fatal("the turn cannot be stopped", out, err)
 			}
 		})
@@ -519,7 +493,7 @@ func (p cancellingProvider) DispatchObserved(ctx context.Context, d client.Dispa
 	return task.Receipt{State: task.Known, Reference: d.Intent.Expected, Lifecycle: task.Running, CancelRequested: true}, nil
 }
 
-// cancelWait runs one hook at the parent recheck that follows the durable
+// cancelWait runs one hook at the check of the binding that follows the durable
 // cancellation, the third of a control call.
 type cancelWait struct {
 	filesystemAuthority
@@ -527,7 +501,7 @@ type cancelWait struct {
 	hook   func()
 }
 
-func (a *cancelWait) RecheckParent(context.Context, task.Parent) error {
+func (a *cancelWait) Recheck(context.Context, task.Binding) error {
 	if a.checks++; a.checks == 3 && a.hook != nil {
 		a.hook()
 	}
@@ -547,7 +521,7 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 		j *Filesystem
 		m *filesystemMemory
 		r *Route
-		s *tasksvc.Service
+		s capability.HandoffTurn
 		a *cancelWait
 	}
 	// A revocation fences first and then waits for the writer, which here is the
@@ -617,14 +591,9 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 			r, _ := o.Select(ownerSelection())
 			authority := &cancelWait{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}}
 			cancels := 0
-			providers := map[task.Provider]client.Provider{task.Codex: cancellingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &cancels}}
-			service, err := tasksvc.NewOwned(r, authority, providers, intent.Fingerprint, providerclient.NewProgress)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := service.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "keep running",
-				Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"},
-				Parent:    task.Parent{ThreadID: "parent", TurnID: "turn"}}); err != nil {
+			provider := cancellingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &cancels}
+			service := turnOver(t, r, authority, provider)
+			if _, err := service.Apply(filesystemCtx, createEffect("keep running")); err != nil {
 				t.Fatal(err)
 			}
 			x := rig{j, m, r, service, authority}
@@ -635,7 +604,7 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 			if c.during != nil {
 				authority.hook = func() { c.during(t, x) }
 			}
-			out, err := service.CancelExact(filesystemCtx, tasksvc.CancelExactCommand{OperationID: "cancel", TaskID: "task", ExpectedDispatchID: "create", ExpectedReference: filesystemReference(task.Codex, "create")})
+			out, err := service.Apply(filesystemCtx, capability.HandoffEffect{Action: task.Cancel, OperationID: "cancel", TaskID: "task", DispatchID: "create", Expected: filesystemReference(task.Codex, "create")})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -644,14 +613,14 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 				t.Fatal(op, err)
 			}
 			if !c.sent {
-				if cancels != 0 || out.Receipt != (task.Receipt{State: task.Uncertain}) || op.Settled {
-					t.Fatal("cancellation sent over a journal that cannot record it", cancels, out.Receipt, op.Settled)
+				if cancels != 0 || out != (task.Receipt{State: task.Uncertain}) || op.Settled {
+					t.Fatal("cancellation sent over a journal that cannot record it", cancels, out, op.Settled)
 				}
 				return
 			}
 			snapshot, err := j.Read(filesystemCtx, "task")
-			if cancels != 1 || out.Receipt.State != task.Known || !out.Receipt.CancelRequested || !op.Settled || err != nil || snapshot.Pending != "" {
-				t.Fatal("cancellation withheld", cancels, out.Receipt, op.Settled, err)
+			if cancels != 1 || out.State != task.Known || !out.CancelRequested || !op.Settled || err != nil || snapshot.Pending != "" {
+				t.Fatal("cancellation withheld", cancels, out, op.Settled, err)
 			}
 		})
 	}

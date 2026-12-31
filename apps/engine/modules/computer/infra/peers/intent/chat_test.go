@@ -90,30 +90,31 @@ func TestPortBindingKeepsEveryField(t *testing.T) {
 }
 
 type retainedTurn struct {
+	id     string
+	given  conversation.Binding
 	live   *conversation.Handle
 	before func(context.Context) error
 	err    error
 }
 
-func (r *retainedTurn) Retain(id string, binding conversation.Binding, live *conversation.Handle, before func(context.Context) error) (conversation.Turn, error) {
-	r.live, r.before = live, before
-	binding.TurnGeneration++
-	return conversation.Turn{ID: id + "-retained", Binding: binding}, r.err
+func (r *retainedTurn) Retain(_ context.Context, id string, binding conversation.Binding, live *conversation.Handle, before func(context.Context) error) error {
+	r.id, r.given, r.live, r.before = id, binding, live, before
+	return r.err
 }
 
 func TestRegisterReportsTheIdentityChatKept(t *testing.T) {
 	turns := new(retainedTurn)
 	live := new(conversation.Handle)
 	refused := errors.New("publication withdrawn")
-	id, binding, err := Register(turns)("turn", conversation.Binding{TurnGeneration: 2}, live, func(context.Context) error { return refused })
-	if err != nil || id != "turn-retained" || binding.TurnGeneration != 3 || turns.live != live || turns.before(t.Context()) != refused {
-		t.Fatal(id, binding, turns.live)
+	err := Register(turns)(t.Context(), "turn", conversation.Binding{TurnGeneration: 2}, live, func(context.Context) error { return refused })
+	if err != nil || turns.id != "turn" || turns.given.TurnGeneration != 2 || turns.live != live || turns.before(t.Context()) != refused {
+		t.Fatal(turns.id, turns.given, turns.live)
 	}
 }
 
 func TestRegisterPropagatesRefusal(t *testing.T) {
 	refused := errors.New("retention refused")
-	_, _, err := Register(&retainedTurn{err: refused})("turn", conversation.Binding{}, nil, nil)
+	err := Register(&retainedTurn{err: refused})(t.Context(), "turn", conversation.Binding{}, nil, nil)
 	if err != refused {
 		t.Fatal(err)
 	}

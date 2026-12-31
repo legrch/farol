@@ -4,7 +4,8 @@ import (
 	"context"
 	"strconv"
 
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
@@ -13,61 +14,56 @@ import (
 
 var cataloguing = operation[wire.ComputerCatalogueRequest, *computerv1.CatalogueResponse]{
 	name: "Catalogue", invalid: "invalid_catalogue_request", departed: "transport", staying: true, envelope: correlated,
-	refusal: func(request *wire.ComputerCatalogueRequest, decided *workspacect.Failure) any {
+	refusal: func(request *wire.ComputerCatalogueRequest, decided *workspacedomain.Failure) any {
 		return wire.ComputerCatalogueRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
 	result: catalogueResult,
 }
 
 // Catalogue is the desktop method of the opened catalogue.
-func Catalogue(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.CatalogueRequest], wire.Context) desktopenvelope.Method {
-	return serve[workspacect.CatalogueRequest](opened, "computer.workspace.catalogue", cataloguing)
+func Catalogue(opened map[string]rpc.Method) func(Route, wire.Context) desktopenvelope.Method {
+	return serve(opened, "computer.workspace.catalogue", cataloguing)
 }
 
 // Catalogue names the workspaces under the lease of this operation.
 func (*Server) Catalogue(ctx context.Context, in *computerv1.CatalogueRequest) (*computerv1.CatalogueResponse, error) {
-	request := catalogueRequest(in)
-	contract, call, err := lease(ctx, request)
+	service, call, err := lease(ctx, bindingOf(in), catalogued)
 	if err != nil {
 		return nil, err
 	}
-	out, err := contract.Catalogue(ctx, request)
+	out, err := service.Catalogue(ctx, workspacesvc.CatalogueQuery{})
 	if err != nil {
-		return nil, call.failed(err)
-	}
-	if out == nil {
-		return nil, errMissing
-	}
-	// A mismatched owner result is unknown, never disclosed as success.
-	if request != (workspacect.CatalogueRequest{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID,
-		TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID}) {
-		return nil, errCrossed
+		return nil, call.failed(workspacedomain.Disclosed(err))
 	}
 	if len(out.Workspaces) > 32 || !written(out.Consistency, out.Next) {
 		return nil, errInvalid
 	}
 	entries := make([]*computerv1.CatalogueEntry, 0, len(out.Workspaces))
 	for _, entry := range out.Workspaces {
+		if entry.Refusal.Refused() {
+			entry.Refusal = publishedRefusal(entry.Refusal)
+		}
 		mapped, err := catalogueEntry(entry)
 		if err != nil {
 			return nil, err
 		}
 		entries = append(entries, mapped)
 	}
-	return &computerv1.CatalogueResponse{OwnerId: out.OwnerID, SessionId: out.SessionID, TaskId: out.TaskID, TaskEpoch: out.TaskEpoch,
-		ParticipantId: out.ParticipantID, TurnId: out.TurnID, Generation: out.Generation, CallId: out.CallID,
+	return &computerv1.CatalogueResponse{OwnerId: in.GetOwnerId(), SessionId: in.GetSessionId(), TaskId: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
+		ParticipantId: in.GetParticipantId(), TurnId: in.GetTurnId(), Generation: in.GetGeneration(), CallId: in.GetCallId(),
 		Workspaces: entries, Consistency: out.Consistency, Next: out.Next}, nil
 }
 
-func catalogueRequest(in *computerv1.CatalogueRequest) workspacect.CatalogueRequest {
-	return workspacect.CatalogueRequest{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
-		ParticipantID: in.GetParticipantId(), TurnID: in.GetTurnId(), Generation: in.GetGeneration(), CallID: in.GetCallId()}
+// publishedRefusal is the refusal as the module boundary admits it.
+func publishedRefusal(in workspacesvc.CatalogueRefusal) workspacesvc.CatalogueRefusal {
+	out := workspacedomain.DisclosedRefusal(in.Code, in.Source, in.Stage, in.Reason)
+	return workspacesvc.CatalogueRefusal{Code: out.Code, Source: out.Source, Stage: out.Stage, Reason: out.Reason}
 }
 
-func catalogueEntry(entry workspacect.CatalogueEntry) (*computerv1.CatalogueEntry, error) {
+func catalogueEntry(entry workspacesvc.CatalogueEntry) (*computerv1.CatalogueEntry, error) {
 	mapped := &computerv1.CatalogueEntry{WorkspaceId: entry.WorkspaceID}
 	// A refused entry has no verified root, and none is published.
-	if refusal := entry.Refusal; refusal != nil {
+	if refusal := entry.Refusal; refusal.Refused() {
 		if entry.WritableByOthers || !written(entry.WorkspaceID, refusal.Code, refusal.Source, refusal.Stage, refusal.Reason) {
 			return nil, errInvalid
 		}
@@ -94,7 +90,7 @@ func catalogueEntry(entry workspacect.CatalogueEntry) (*computerv1.CatalogueEntr
 
 // approvedRoot is root with its device and inode as numbers. A spelling the wire
 // does not know is no root.
-func approvedRoot(root workspacect.Root) (*computerv1.ApprovedRoot, error) {
+func approvedRoot(root workspacesvc.Root) (*computerv1.ApprovedRoot, error) {
 	device, deviceErr := strconv.ParseUint(root.Device, 10, 64)
 	inode, inodeErr := strconv.ParseUint(root.Inode, 10, 64)
 	if deviceErr != nil || inodeErr != nil || desktopenvelope.Decimal(device) != root.Device || desktopenvelope.Decimal(inode) != root.Inode || !written(root.Path) {

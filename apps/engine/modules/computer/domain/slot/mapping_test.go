@@ -1,8 +1,9 @@
 package slot
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func TestJournalIdentity(t *testing.T) {

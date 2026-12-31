@@ -12,22 +12,28 @@ import (
 	"testing"
 	"time"
 
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
+	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	publicationapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	ports "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	browseapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	publicationapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -41,13 +47,14 @@ const workspace = "00000000-0000-4000-8000-000000000002"
 // desktop's facts, the connector, the stop journal, the lifecycle and the read
 // of the folder.
 type around struct {
-	owner            *app.Service
+	owner            *app.Capability
 	file             *memory
 	root             string
-	facts            capability.ResumeFacts
+	facts            host.Facts
 	running, pending bool
 	slot             *admission.Slot
 	lifecycle        error
+	reservation      *reservationcap.Capability
 	measured         authority.RootIdentity
 	asked            []string
 	revision         uint64
@@ -55,15 +62,23 @@ type around struct {
 	reading func()
 }
 
-func (a *around) Facts() capability.ResumeFacts { return a.facts }
-func (a *around) Changed()                      {}
-func (a *around) Quiet() (func(), bool)         { panic("a check takes no quiet") }
+func (a *around) Facts() host.Facts     { return a.facts }
+func (a *around) Quiet() (func(), bool) { panic("a check takes no quiet") }
 
 // The authority's ports.
 func (a *around) Current(ctx context.Context) *document.Object {
-	return app.Folders{Settings: a.owner}.Current(ctx)
+	return a.owner.Current(ctx)
 }
-func (a *around) Missed(context.Context) {}
+func (a *around) Miss(context.Context) {}
+func (a *around) Record(ctx context.Context, change request.Change) connector.Recorded {
+	return a.owner.Record(ctx, change)
+}
+func (a *around) Announce(ctx context.Context, change request.Change) func(bool) string {
+	return a.owner.Announce(ctx, change)
+}
+func (a *around) SaveRoute(context.Context, *document.Object, uint64, string) connector.Recorded {
+	panic("a check saves no route")
+}
 func (a *around) Stop(context.Context, capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	panic("a check stops nothing")
 }
@@ -89,13 +104,14 @@ func (l lifecycle) ConfirmedStop(context.Context, connector.StartRevision) (capa
 }
 
 type connectorOwner struct {
-	capability.ExecutionConnector
+	capability.AuthorityStarts
+	capability.AuthoritySlot
 	a *around
 }
 
-func (c connectorOwner) Running() bool  { return c.a.running }
-func (c connectorOwner) Busy() bool     { return false }
-func (c connectorOwner) Starting() bool { return false }
+func (c connectorOwner) State() connector.Process      { return connector.Process{Running: c.a.running} }
+func (c connectorOwner) Busy() bool                    { return false }
+func (c connectorOwner) Binding() (wire.Binding, bool) { return wire.Binding{}, false }
 
 func (c connectorOwner) StopIdle(context.Context) (bool, error) {
 	c.a.asked = append(c.a.asked, "begin")
@@ -107,12 +123,11 @@ func (c connectorOwner) StopIdle(context.Context) (bool, error) {
 }
 
 type admissions struct {
-	capability.AuthorityDesktop
+	capability.Admissions
 	a *around
 }
 
-func (d admissions) Facts() capability.ResumeFacts { return d.a.facts }
-func (d admissions) Closed() bool                  { return false }
+func (d admissions) Facts() host.Facts { return d.a.facts }
 
 // The folder owner's ports.
 type browser struct {
@@ -136,13 +151,13 @@ func (unused) Running() bool { return false }
 // resumed is the folder check as the resume asks for it, beside the folders'
 // owner that makes it.
 type resumed struct {
-	authorityapp.Resumes
-	Folders *folderapp.Service
+	*authoritycap.Capability
+	Folders *folderapp.Capability
 }
 
 // checking is both real owners over a settings file in memory and a real folder
 // of this test, which the settings approve and have not checked.
-func checking(t *testing.T) (resumed, *around, *authorityapp.Service) {
+func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 	t.Helper()
 	ctx := context.Background()
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -155,12 +170,10 @@ func checking(t *testing.T) (resumed, *around, *authorityapp.Service) {
 	}
 	file := &memory{}
 	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
-	if _, err := owner.Initialize(ctx, app.InitializeCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	records := app.Folders{Settings: owner}
-	added := records.Add(ctx, settings.AddCommand{WorkspaceID: workspace, Root: root, Label: "Work",
-		Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &measured})
+	owner.Initialize(ctx, false)
+	records := owner
+	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: workspace, Root: root, Label: "Work",
+		Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &measured}))
 	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
@@ -172,8 +185,8 @@ func checking(t *testing.T) (resumed, *around, *authorityapp.Service) {
 
 // foldersOver is the real folder owner behind the real authority owner, over
 // the settings and the slot of a.
-func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, *authorityapp.Service) {
-	records := app.Folders{Settings: a.owner}
+func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, *authoritycap.Capability) {
+	records := a.owner
 	deps := folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: browser{a: a},
 		Connector: unused{}, Slot: a.slot, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home",
 		Now:         func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
@@ -182,9 +195,11 @@ func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, 
 		change(&deps)
 	}
 	folders := folderapp.New(deps)
-	admit := authorityapp.New(authorityapp.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a},
-		Connector: connectorOwner{a: a}, Desktop: admissions{a: a}, Folders: folderapp.Approvals{Folders: folders}})
-	return resumed{Resumes: authorityapp.Resumes{Authority: admit, Slot: a.slot}, Folders: folders}, admit
+	a.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: admissions{a: a}, Slot: connectorOwner{a: a},
+		Stops: a, Starts: connectorOwner{a: a}, Records: a})
+	admit := authoritycap.New(authoritycap.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a}, Reservation: a.reservation,
+		Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a}, Folders: folders})
+	return resumed{Capability: admit, Folders: folders}, admit
 }
 
 func (a *around) asks() capability.ResumeVerification {
@@ -245,17 +260,17 @@ func TestAFolderThatDoesNotAnswerIsToldApartFromOneThatFails(t *testing.T) {
 
 func TestARefusedFolderCheckReadsNothing(t *testing.T) {
 	for name, one := range map[string]struct {
-		given func(*around, *authorityapp.Service)
+		given func(*around, *authoritycap.Capability)
 		code  string
 	}{
-		"reserved": {func(_ *around, admit *authorityapp.Service) {
-			if _, ok := (authorityapp.Reservation{Authority: admit}).HoldStart(context.Background()); !ok {
+		"reserved": {func(a *around, _ *authoritycap.Capability) {
+			if _, ok := a.reservation.HoldStart(context.Background()); !ok {
 				panic("start refused")
 			}
 		}, "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"pending stop": {func(a *around, _ *authorityapp.Service) { a.pending = true }, "AUTHORITY_STOP_UNFINISHED"},
-		"quitting":     {func(a *around, _ *authorityapp.Service) { a.facts.Closed = true }, "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"running":      {func(a *around, _ *authorityapp.Service) { a.running = true }, "CONNECTOR_STOP_REQUIRED"},
+		"pending stop": {func(a *around, _ *authoritycap.Capability) { a.pending = true }, "AUTHORITY_STOP_UNFINISHED"},
+		"quitting":     {func(a *around, _ *authoritycap.Capability) { a.facts.Closed = true }, "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"running":      {func(a *around, _ *authoritycap.Capability) { a.running = true }, "CONNECTOR_STOP_REQUIRED"},
 	} {
 		folders, a, admit := checking(t)
 		one.given(a, admit)
@@ -332,7 +347,7 @@ func (digested) ApprovalDigest(authority.Approval) (string, error) {
 
 // expiring publishes the approval of the folder, a minute from its end, so that
 // the next read renews it.
-func expiring(t *testing.T, a *around, generation uint64) (browseapp.Folders, *lossy) {
+func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability, *lossy) {
 	t.Helper()
 	ctx := context.Background()
 	base, err := filepath.EvalSymlinks(t.TempDir())
@@ -351,19 +366,20 @@ func expiring(t *testing.T, a *around, generation uint64) (browseapp.Folders, *l
 	store := &lossy{PublicationStore: accessrepo.NewPublication(func() accessrepo.Held { return held })}
 	root, err := publicationapp.New(publicationapp.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State: &sync.Mutex{},
-		Claims: func(publicationapp.Gate, func() bool) (publicationapp.Claims, error) {
-			return publicationapp.ClaimFunc(func(string) error { return nil }), nil
+		Claims: func(publicationapp.Gate, func() bool) (func(string) error, error) {
+			return func(string) error { return nil }, nil
 		},
 		Store: store, Codec: digested{}, Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{},
 		NewID:       func() (string, error) { return "renewal", nil },
-		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") }})
+		Unavailable: workspacedomain.Unavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
+		Native: func() bool { return true }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	withdrawn, err := root.Deactivate(ctx, publicationapp.DeactivateCommand{OperationID: "withdraw"})
+	fence, revision, err := root.Deactivate(ctx, "withdraw")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,14 +387,15 @@ func expiring(t *testing.T, a *around, generation uint64) (browseapp.Folders, *l
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: workspace, Root: a.root, Access: authority.ReadAccess, RootIdentity: a.measured}},
 		Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.UnixMilli(time.Now().Add(time.Minute).UnixMilli())}
-	if _, err := (publicationapp.Publisher{Root: root, Prepare: func(context.Context) (*publicationapp.Prepared, error) {
-		return &publicationapp.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
-			ExpectedRevision: fmt.Sprint(withdrawn.StoreRevision), SettingsRevision: "1", Renewable: true}, nil
-	}}).Publish(ctx, publicationapp.PublishCommand{OperationID: "publish"}); err != nil {
+	if _, err := root.Publish(ctx, "publish", func(context.Context) (*publicationrules.Prepared, error) {
+		return &publicationrules.Prepared{Approval: approval, Fence: fmt.Sprint(fence),
+			ExpectedRevision: fmt.Sprint(revision), SettingsRevision: "1", Renewable: true}, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
-	return browseapp.Folders{Publication: publicationapp.Folders{Root: root}, Native: filesystem.New(a.root),
-		Clock: func() port.Clock { return accessrepo.Clock{} }}, store
+	native := filesystem.New(a.root)
+	return browsecap.New(browsecap.Dependencies{Publication: root,
+		Native: func() computerstore.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }}), store
 }
 
 // counted is the folder check with what it answered.
@@ -396,7 +413,7 @@ func (c *counted) Verify(ctx context.Context, verification capability.ResumeVeri
 // idle is a connector that is not running and a hold that is always free.
 type idle struct{ capability.ResumeConnector }
 
-func (idle) State() capability.ResumeState            { return capability.ResumeState{} }
+func (idle) State() connector.Process                 { return connector.Process{} }
 func (idle) Held(context.Context) bool                { return false }
 func (idle) Stands(context.Context) bool              { return false }
 func (idle) HoldStart(context.Context) (func(), bool) { return func() {}, true }
@@ -423,8 +440,8 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			folders, a, _ := checking(t)
-			records := app.Folders{Settings: a.owner}
-			if marked := records.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone {
+			records := a.owner
+			if marked := records.Record(ctx, request.Uncertain(workspace)); marked.Status != connector.RecordDone {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			state, err := settings.Read(a.Current(ctx))
@@ -437,34 +454,32 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 					Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			resume := resumeapp.New(resumeapp.Dependencies{Records: app.Resumes{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
+			resume := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
-			t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
+			t.Cleanup(func() { _ = resume.Close(context.Background()) })
 			before := a.Current(ctx).Count("revision")
 			a.file.broken = !readable
-			launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+			launched, err := resume.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 				PreviousRunClean: true, Settled: true})
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := resumeapp.Outcome("check-failed")
+			want := "check-failed"
 			if !readable {
 				want = "unknown"
 			}
-			if launched.Outcome != want || len(check.answers) != 1 || check.answers[0].Status != connector.RecordUnknown || store.written != 1 {
-				t.Fatal(launched.Outcome, check.answers, store.written)
+			if launched != want || len(check.answers) != 1 || check.answers[0].Status != connector.RecordUnknown || store.written != 1 {
+				t.Fatal(launched, check.answers, store.written)
 			}
 			idled := func() {
 				t.Helper()
-				if _, err := resume.Idle(ctx, resumeapp.IdleQuery{}); err != nil {
+				if err := resume.Idle(ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
 			// No command sends it again.
 			for range 2 {
-				if _, err := resume.Answered(ctx, resumeapp.AnsweredCommand{}); err != nil {
-					t.Fatal(err)
-				}
+				resume.Answered()
 				idled()
 			}
 			if len(check.answers) != 1 || a.Current(ctx).Count("revision") != before {
@@ -484,9 +499,9 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			if len(check.answers) != 2 || check.answers[1].Status != connector.RecordUnknown {
 				t.Fatal(check.answers)
 			}
-			seen, err := resume.View(ctx, resumeapp.ViewQuery{})
-			if err != nil || seen.Check != connector.FailedFolder {
-				t.Fatal(seen, err)
+			seen, restoring := resume.View(ctx)
+			if seen != connector.FailedFolder {
+				t.Fatal(seen, restoring)
 			}
 			select {
 			case timer.fire <- time.Now():
@@ -508,8 +523,8 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			if answer := sound.Verify(ctx, capability.ResumeVerification{WorkspaceID: workspace}); answer.Status != connector.RecordDone || !a.verified(t) {
 				t.Fatal(answer)
 			}
-			records := app.Folders{Settings: a.owner}
-			if marked := records.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone || !a.verified(t) {
+			records := a.owner
+			if marked := records.Record(ctx, request.Uncertain(workspace)); marked.Status != connector.RecordDone || !a.verified(t) {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			left := losses
@@ -517,12 +532,12 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 				deps.Browser = losing{browser{a: a}, &left}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			resume := resumeapp.New(resumeapp.Dependencies{Records: app.Resumes{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
+			resume := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
-			t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
-			launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+			t.Cleanup(func() { _ = resume.Close(context.Background()) })
+			launched, err := resume.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 				PreviousRunClean: true, Settled: true})
-			if err != nil || launched.Outcome != "check-failed" || !a.verified(t) {
+			if err != nil || launched != "check-failed" || !a.verified(t) {
 				t.Fatal(launched, err)
 			}
 			select {
@@ -530,7 +545,7 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			case <-time.After(10 * time.Second):
 				t.Fatal("no look is waited for")
 			}
-			if _, err := resume.Idle(ctx, resumeapp.IdleQuery{}); err != nil {
+			if err := resume.Idle(ctx); err != nil {
 				t.Fatal(err)
 			}
 			marked := a.Current(ctx).Flag("setup.computer.outcomeUnknown")
@@ -540,9 +555,9 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			if losses == 1 {
 				return
 			}
-			seen, err := resume.View(ctx, resumeapp.ViewQuery{})
-			if err != nil || seen.Check != connector.FailedFolder {
-				t.Fatal(seen, err)
+			seen, restoring := resume.View(ctx)
+			if seen != connector.FailedFolder {
+				t.Fatal(seen, restoring)
 			}
 			select {
 			case timer.fire <- time.Now():
@@ -594,8 +609,8 @@ func (f failing) Identity(root string) (authority.RootIdentity, error) {
 func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	ctx := context.Background()
 	_, a, _ := checking(t)
-	records := app.Folders{Settings: a.owner}
-	if marked := records.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone {
+	records := a.owner
+	if marked := records.Record(ctx, request.Uncertain(workspace)); marked.Status != connector.RecordDone {
 		t.Fatal(marked.Status, marked.Code)
 	}
 	disk := failing{hangs: &atomic.Bool{}, entered: make(chan struct{}, 1), mounted: make(chan struct{})}
@@ -613,22 +628,20 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 			return bounded, end
 		}
 	})
-	resume := resumeapp.New(resumeapp.Dependencies{Records: app.Resumes{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
+	resume := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 		Folders: unchecked{folders}, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: systemclock.System{},
 		BuildID: strings.Repeat("a", 64)})
 	within, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
-	launched, err := resume.Launch(within, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+	launched, err := resume.Launch(within, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 		PreviousRunClean: true, Settled: true})
-	if err != nil || launched.Outcome != "waiting" {
+	if err != nil || launched != "waiting" {
 		t.Fatal(launched, err)
 	}
 	<-bounds
 	before := a.Current(ctx).Count("revision")
 	disk.hangs.Store(true)
-	if _, err := resume.Answered(within, resumeapp.AnsweredCommand{}); err != nil {
-		t.Fatal(err)
-	}
+	resume.Answered()
 	select {
 	case <-disk.entered:
 	case <-within.Done():
@@ -636,8 +649,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	}
 	idle := make(chan error, 1)
 	go func() {
-		_, err := resume.Idle(within, resumeapp.IdleQuery{})
-		idle <- err
+		idle <- resume.Idle(within)
 	}()
 	select {
 	case end := <-bounds:
@@ -648,11 +660,11 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	if err := <-idle; err != nil {
 		t.Fatal("what was queued did not run", err)
 	}
-	view, err := resume.View(within, resumeapp.ViewQuery{})
-	if err != nil || view.Check != connector.WaitingFolder || a.Current(ctx).Count("revision") != before {
-		t.Fatal(view, err, a.Current(ctx).Count("revision"), before)
+	view, restoring := resume.View(within)
+	if view != connector.WaitingFolder || a.Current(ctx).Count("revision") != before {
+		t.Fatal(view, restoring, a.Current(ctx).Count("revision"), before)
 	}
-	if _, err := resume.Close(within, resumeapp.CloseCommand{}); err != nil {
+	if err := resume.Close(within); err != nil {
 		t.Fatal("the resume did not close", err)
 	}
 }

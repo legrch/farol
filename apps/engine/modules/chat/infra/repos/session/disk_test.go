@@ -15,6 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 	"golang.org/x/sys/unix"
 )
 
@@ -117,6 +118,8 @@ func TestFileRows(t *testing.T) {
 			text[kind] = str(row["record"])
 		}
 	}
+	// The original has no writer: its record is laid from the tree's input.
+	text["source"] = string(retained.Original(looseOriginal(parsed(t, section(t, rows(t, "tree"), "inputs")[0]["source"]))))
 	for _, row := range section(t, rows(t, "file"), "files") {
 		kind, shape := str(row["kind"]), str(row["shape"])
 		t.Run(kind+"-"+shape, func(t *testing.T) {
@@ -636,19 +639,19 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	} {
 		check(t, disk.Create(path, limits.AdmissionClass(), must(EncodeAdmission(admission))(t), nil))
 	}
-	save(current.BeginCompaction(request))
+	save(retained.Begun(current, request), nil)
 	save(current.RequestCheckpoint())
 	save(current.MarkSummaryDispatchObserved())
 
 	attempt := looseAttempt(value("attempt"))
 	check(t, disk.Replace(Keyed(in(layout.Attempts(binding)), attempt.OperationID), limits.AttemptClass(),
-		must(EncodeAttempt(attempt))(t), nil))
+		retained.Attempt(attempt), nil))
 	original := looseOriginal(value("source"))
 	check(t, disk.Create(Keyed(in(layout.Originals(binding)), original.OperationID), limits.OriginalClass(),
-		must(EncodeOriginal(original))(t), nil))
+		retained.Original(original), nil))
 	summary := looseSummary(t, value("summary"))
 	check(t, disk.Replace(Keyed(in(layout.Summaries(binding)), summary.OperationID), limits.SummaryClass(),
-		must(EncodeSummary(summary, limits.Content))(t), nil))
+		retained.Summary(summary), nil))
 
 	m := members(inputs["metadata"])
 	envelope := must(session.NewEnvelope(current, summary.Content, session.Metadata{
@@ -670,8 +673,8 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	check(t, disk.Create(Keyed(checkpoints, envelope.CheckpointID), limits.CheckpointClass(),
 		must(EncodeCheckpoint(envelope, limits.Content))(t), nil))
 	save(current.MarkCheckpointStored())
-	save(current.OfferCheckpointHandoff())
-	save(current.ConfirmHostContext("host-ref-1"))
+	save(retained.Offered(current), nil)
+	save(retained.Confirmed(current, "host-ref-1"), nil)
 	save(current.MarkOldEpochRetired())
 	retirement := looseRetirement(value("retirement"))
 	check(t, disk.Replace(layout.Retirement(binding), limits.RetirementClass(), must(EncodeRetirement(retirement))(t), nil))

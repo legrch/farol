@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -32,17 +32,17 @@ func (s *Server) Label(ctx context.Context, in *computerv1.OperationLogLabelsReq
 	if in.GetTold() && !s.desktop {
 		return nil, errRequest
 	}
-	command := service.LabelCommand{Set: in.GetTold()}
+	var workspaces []audit.Label
 	for _, each := range in.GetWorkspaces() {
-		command.Workspaces = append(command.Workspaces, service.Workspace{ID: each.GetId(), Label: each.GetLabel()})
+		workspaces = append(workspaces, audit.Label{WorkspaceID: each.GetId(), Label: each.GetLabel()})
 	}
-	result, err := s.log.Label(invocation.Connection(ctx), command)
+	current, saved, err := s.log.Label(invocation.Connection(ctx), in.GetTold(), workspaces)
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.OperationLogLabelsResponse{Saved: result.Saved}
-	for _, each := range result.Workspaces {
-		out.Workspaces = append(out.Workspaces, &computerv1.OperationLogWorkspace{Id: each.ID, Label: each.Label})
+	out := &computerv1.OperationLogLabelsResponse{Saved: saved}
+	for _, each := range current {
+		out.Workspaces = append(out.Workspaces, &computerv1.OperationLogWorkspace{Id: each.WorkspaceID, Label: each.Label})
 	}
 	return out, nil
 }

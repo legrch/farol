@@ -10,19 +10,18 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Aggregate source fixtures only: real boot mapping and owner policy with an
@@ -80,7 +79,7 @@ func healthCall(t *testing.T, s *computerConnector, ctx context.Context, query w
 	}
 	if ctx == nil {
 		// No pipe has a call without a context: the session itself refuses it.
-		_, err := s.Service.Health(ctx, session.HealthQuery{Binding: mapping.BindingFromWire(query.Binding)})
+		_, err := s.Service.Health(ctx, mapping.BindingFromWire(query.Binding), "", nil)
 		return nil, err
 	}
 	return method.Handle(ctx, envelope.Request{Body: raw, OperationID: operation})
@@ -161,7 +160,7 @@ func TestHealthIsInheritedCurrentReadWithoutJournalOrLifetimeEffects(t *testing.
 	if again := healthRead(t, s, healthWireQuery(now, opened.Endpoint.Binding)); again.State != "recent_transport" {
 		t.Fatal("health query replaced the slot", again)
 	}
-	if _, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Reconnect(context.Background()); err != nil {
+	if _, err := connectorSlotHandle(t, s).Attachment().Owner.Reconnect(context.Background()); err != nil {
 		t.Fatal("health query changed original owner", err)
 	}
 }
@@ -225,7 +224,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 			case "withdrawn":
 				// The owner itself is withdrawn; revoking its journal record
 				// alone does not reach the owner's health.
-				if err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Withdraw(callCtx); err != nil {
+				if err := connectorSlotHandle(t, s).Attachment().Owner.Withdraw(callCtx); err != nil {
 					t.Fatal(err)
 				}
 			case "authority fence":
@@ -243,7 +242,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 				cancel()
 				callCtx = cancelled
 			case "busy gate":
-				release, err := s.sessionFixture().Hold(context.Background())
+				release, err := s.hold(context.Background())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -444,7 +443,7 @@ const (
 
 func requireObserveShape(t *testing.T, out *envelope.Outcome, err error, want observeShape) {
 	t.Helper()
-	var failure *workspacect.Failure
+	var failure *workspacedomain.Failure
 	switch want {
 	case observeInvalid:
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
@@ -569,7 +568,7 @@ func TestHealthRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			*ctx = ended
 		}},
 		{"withdrawn owner", observeOwnerRefused, func(t *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
-			if err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Withdraw(context.Background()); err != nil {
+			if err := connectorSlotHandle(t, s).Attachment().Owner.Withdraw(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -649,7 +648,7 @@ func TestHealthValidatesTheWireBeforeTheAdmission(t *testing.T) {
 	raw := mustHealthJSON(t, good)
 	overflow := healthWireQuery(now, opened.Endpoint.Binding)
 	overflow.Snapshot.ResponseDelivery.Details.LastFailureMillis = healthString("18446744073709551616")
-	release, err := s.sessionFixture().Hold(context.Background())
+	release, err := s.hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

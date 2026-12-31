@@ -6,9 +6,10 @@ package publication
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"time"
 
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // ErrUnavailable reports that no completed inspection was made.
@@ -41,8 +42,8 @@ type Current struct {
 
 // owner is the root's publication state.
 type owner interface {
-	WithCurrent(context.Context, func(app.Current) error) error
-	Identity(context.Context, app.IdentityQuery) (*app.IdentityResult, error)
+	WithCurrent(context.Context, func(rules.Current) error) error
+	Identity() authority.PublicationIdentity
 }
 
 // Contract is one root's publication. A root has one for its whole life, so
@@ -53,15 +54,15 @@ func New(service owner) *Contract { return &Contract{service} }
 
 // Identity is whom the root serves, asked of the root each time. An absent
 // owner serves nobody.
-func (c *Contract) Identity(ctx context.Context) (Identity, bool) {
+func (c *Contract) Identity(context.Context) (Identity, bool) {
 	if c == nil || c.owner == nil {
 		return Identity{}, false
 	}
-	out, err := c.owner.Identity(ctx, app.IdentityQuery{})
-	if err != nil {
+	out := c.owner.Identity()
+	if out == (authority.PublicationIdentity{}) {
 		return Identity{}, false
 	}
-	return Identity{ProfileID: out.Identity.ProfileID, BackendGeneration: out.Identity.BackendGeneration, OwnerID: out.Identity.OwnerID}, true
+	return Identity{ProfileID: out.ProfileID, BackendGeneration: out.BackendGeneration, OwnerID: out.OwnerID}, true
 }
 
 // WithCurrent runs inspect under the root's fence and state gates, so a
@@ -73,7 +74,7 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(Current) error)
 	}
 	calls := 0
 	var inspected error
-	err := c.owner.WithCurrent(ctx, func(held app.Current) error {
+	err := c.owner.WithCurrent(ctx, func(held rules.Current) error {
 		if calls++; calls != 1 {
 			return ErrUnavailable
 		}
@@ -95,18 +96,4 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(Current) error)
 		return inspected
 	}
 	return ErrUnavailable
-}
-
-type reader interface {
-	Held(context.Context, app.HeldQuery) (*app.HeldResult, error)
-}
-
-// Carried reads the Task selection while the caller holds the state gate.
-// An unavailable read carries no selection.
-func Carried(owner reader) any {
-	held, err := owner.Held(context.Background(), app.HeldQuery{State: true, Known: true})
-	if err != nil {
-		return nil
-	}
-	return held.Known.Carried()
 }

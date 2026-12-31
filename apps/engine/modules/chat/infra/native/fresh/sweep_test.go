@@ -326,7 +326,7 @@ func say(t *testing.T, s stores, sent bool) {
 		t.Helper()
 		must(t, err)
 		_, err = s.journal.Commit(context.Background(), repo.JournalWrite{Scope: s.scope, PreviousRevision: revision, Revision: revision + 1,
-			Entry: repo.JournalEntry{Binding: b, Kind: kind, Before: now, After: after, Effect: effect, IntentDigest: intent, Closed: after.HasResult}})
+			Entry: repo.JournalEntry{Binding: b, Kind: journal.Kind(kind), Before: now, After: after, Effect: effect, IntentDigest: intent, Closed: after.HasResult}})
 		must(t, err)
 		now, revision = after, revision+1
 	}

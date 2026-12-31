@@ -19,25 +19,25 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
+	holding "github.com/legrch/farol/tests/support/admission"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/taskfixture"
@@ -53,7 +53,7 @@ type computerConnector struct {
 }
 
 func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	connector, err := root.connector(ctx, BuildID, journal, clock, start, originalStop, restriction)
+	connector, err := root.connector(ctx, BuildID, journal, clock, start, originalStop, holding.Restriction(restriction))
 	if err != nil {
 		return nil, err
 	}
@@ -69,9 +69,9 @@ func viewConnector(r *container) *computerConnector {
 // owner and the checks do, in the wire's values these tests are written in.
 func (s *computerConnector) Open(ctx context.Context, operation string, in wire.ComputerConnectorOpen) (*wire.ComputerConnectorOpened, error) {
 	if envelope.ValidateValue("ComputerConnectorOpen", in) != nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, workspacedomain.Unavailable()
 	}
-	command := session.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
+	command := connectordomain.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
 		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, LifecycleRoot: in.LifecycleRoot}
 	if in.RecoveryFrom != nil {
 		from := mapping.BindingFromWire(*in.RecoveryFrom)
@@ -81,13 +81,13 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if err != nil {
 		return nil, err
 	}
-	opened := connectorinfra.OpenedToWire(out.Opened)
+	opened := connectorinfra.OpenedToWire(out)
 	return &opened, nil
 }
 
 func (s *computerConnector) Close(ctx context.Context, operation string, in wire.ComputerConnectorClose) (*wire.ComputerConnectorClosed, error) {
 	if envelope.ValidateValue("ComputerConnectorClose", in) != nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, workspacedomain.Unavailable()
 	}
 	parent, id := "", s.Edits().Identity()
 	if in.OriginalStopParent != nil {
@@ -99,9 +99,9 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 		receipt.Recovery, closed.Recovery = recovery, &recovery
 		return connectorinfra.Digest{}.CloseDigest(receipt)
 	}
-	_, err := session.For(s.Service, acknowledge).Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
+	_, err := s.Service.Close(ctx, connectordomain.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID})
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID}, acknowledge)
 	if err != nil {
 		return nil, err
 	}
@@ -361,7 +361,7 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 // boot wiring or to reach the boot parts it needs (owner, guard, route).
 func connectorSlotHandle(t *testing.T, s *computerConnector) *session.Slot[*ConnectorParts] {
 	t.Helper()
-	release, err := session.FixtureOf(s.Service).Hold(context.Background())
+	release, err := holding.Hold(context.Background(), s.Service)
 	if err != nil {
 		t.Fatal("no usable current slot", err)
 	}
@@ -577,7 +577,7 @@ func openNativeMutationPeer(t *testing.T, runtime *container, publication wire.C
 	t.Cleanup(func() {
 		// Close the exact selected owner before test-owned unlink. Changed or
 		// failed roots remain evidence; no glob or stale cleanup is performed.
-		if current, err := (session.Stops{Sessions: runtime.computer().connector.Service}).CurrentStopBinding(context.Background()); err == nil && current.RuntimeID == opened.Endpoint.Binding.RuntimeId &&
+		if current, err := runtime.computer().connector.Service.CurrentStopBinding(context.Background()); err == nil && current.RuntimeID == opened.Endpoint.Binding.RuntimeId &&
 			current.BackendGeneration == opened.Endpoint.Binding.BackendGeneration && current.ConnectorGeneration == opened.Endpoint.Binding.ConnectorGeneration {
 			if _, err := viewConnector(runtime).Close(context.Background(), "close-"+suffix, wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding}); err != nil {
 				t.Error(err)
@@ -688,11 +688,11 @@ func nativeContract(connectorGeneration string) string {
 
 func prepareNativeLaunch(t *testing.T, runtime *container, connectorGeneration string) {
 	t.Helper()
-	now, err := runtime.launch.lifetime.Proof(context.Background(), app.ProofQuery{})
+	now, err := runtime.launch.lifetime.Revision(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runtime.launch.lifetime.Prepare(context.Background(), app.PrepareCommand{Digest: nativeContract(connectorGeneration), Seen: now.Revision}); err != nil {
+	if err := runtime.launch.lifetime.Prepare(context.Background(), nativeContract(connectorGeneration), now); err != nil {
 		t.Fatal(err)
 	}
 }

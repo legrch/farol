@@ -26,7 +26,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	registry "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
@@ -40,6 +40,7 @@ import (
 	"github.com/legrch/farol/pkg/lifetime"
 	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/farol/tests/support/launchroot"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 // fixtureBuild is what a plain `go build` of the product calls itself, so that
@@ -119,10 +120,12 @@ func lay(directory, left string) error {
 	if err := kept.Save(ctx, session.New(binding), nil); err != nil || left == "settled" {
 		return err
 	}
-	if err := kept.PutAttempt(ctx, session.Attempt{
+	layout := store.Layout{Root: filepath.Join(directory, "context-continuity")}
+	attempt := retained.Attempt(session.Attempt{
 		OperationID: "operation-left", Binding: binding,
 		Source: session.CanonicalHistory, SourceBoundary: "message-left", Phase: session.PossibleSend,
-	}); err != nil {
+	})
+	if err := retained.Write(store.Keyed(layout.Attempts(binding), "operation-left"), attempt); err != nil {
 		return err
 	}
 	// The fence takes the launch root, which a start of the product makes.
@@ -151,9 +154,9 @@ func (silent) Println(...any) {}
 
 // live is the owner of the live tasks under a state directory, without one a
 // registry that is never open.
-func live(directory string, contexts *continuity.Service) (*registry.Service, error) {
+func live(directory string, contexts *continuity.Capability) (*registry.Service, error) {
 	parts := registry.Dependencies{Now: clock.System{}.Now, NewID: (&made{LeftTask, "session-left", "turn-left"}).New, Log: silent{},
-		Gate: &sync.Mutex{}, Contexts: continuity.Registry{Service: contexts}}
+		Gate: &sync.Mutex{}, Contexts: contexts}
 	if directory == "" {
 		return registry.New(parts), nil
 	}

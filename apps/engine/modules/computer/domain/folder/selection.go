@@ -28,6 +28,32 @@ const (
 	PickCancelled PickAnswer = "cancelled"
 )
 
+// Picked is what the desktop measured at the pick. Root is canonical; it, the
+// label and the identity are set where the answer is chosen.
+type Picked struct {
+	Answer      PickAnswer
+	Root, Label string
+	Identity    authority.RootIdentity
+}
+
+// Refusal is why a pick names no folder, empty when it does.
+func (p *Picked) Refusal() string {
+	if p == nil {
+		return CodeSelection
+	}
+	return PickRefusal(p.Answer, p.Root, p.Identity)
+}
+
+// Facts are the desktop's admissions as it measured them for one call.
+type Facts struct {
+	// Connecting: the desktop reserved a connector operation.
+	Connecting bool
+	// Closed: a Quit has closed admission.
+	Closed bool
+	// Editing: the desktop holds its reservation of a workspace change.
+	Editing bool
+}
+
 // PickRefusal is why a pick names no folder, empty when it does. A cancelled
 // pick is named as such whatever else it carries.
 func PickRefusal(answer PickAnswer, root string, identity authority.RootIdentity) string {

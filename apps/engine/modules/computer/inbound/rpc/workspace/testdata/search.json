@@ -28,12 +28,6 @@
     "status": "ok",
     "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\",\"matches\":[],\"resultLimited\":false,\"scanLimited\":false}"
   },
-  "another path": {
-    "status": "unknown"
-  },
-  "another workspace": {
-    "status": "unknown"
-  },
   "answer over the frame": {
     "status": "refused",
     "code": "output_bound",
@@ -69,30 +63,6 @@
     "status": "ok",
     "data": "{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\",\"matches\":[{\"path\":\"folder/file\",\"line\":\"1\",\"text\":\"text\",\"truncated\":false}],\"resultLimited\":false,\"scanLimited\":false}"
   },
-  "crossed CallID": {
-    "status": "unknown"
-  },
-  "crossed Generation": {
-    "status": "unknown"
-  },
-  "crossed OwnerID": {
-    "status": "unknown"
-  },
-  "crossed ParticipantID": {
-    "status": "unknown"
-  },
-  "crossed SessionID": {
-    "status": "unknown"
-  },
-  "crossed TaskEpoch": {
-    "status": "unknown"
-  },
-  "crossed TaskID": {
-    "status": "unknown"
-  },
-  "crossed TurnID": {
-    "status": "unknown"
-  },
   "cut off": {
     "status": "refused",
     "code": "invalid_search_request",
@@ -122,9 +92,6 @@
     "status": "refused",
     "code": "invalid_search_request",
     "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
-  },
-  "identity left behind": {
-    "status": "unknown"
   },
   "limited": {
     "status": "ok",
@@ -291,11 +258,6 @@
     "data": "{\"code\":\"invalid_search_request\",\"source\":\"transport\",\"retry\":\"never\"}"
   },
   "use case fails without a class": {
-    "status": "refused",
-    "code": "WORKSPACE_HELPER_FAILED",
-    "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"
-  },
-  "use case returns nothing": {
     "status": "refused",
     "code": "WORKSPACE_HELPER_FAILED",
     "data": "{\"request\":{\"ownerId\":\"owner\",\"sessionId\":\"session\",\"taskId\":\"task\",\"taskEpoch\":\"9007199254740993\",\"participantId\":\"participant\",\"turnId\":\"turn\",\"generation\":\"18446744073709551615\",\"callId\":\"call\",\"workspaceId\":\"workspace\",\"relativePath\":\"folder\",\"pattern\":\"\\u003ca\\u003e \\u0026 \ud83c\udf0a\"},\"code\":\"WORKSPACE_HELPER_FAILED\",\"source\":\"native-workspace\",\"retry\":\"never\"}"

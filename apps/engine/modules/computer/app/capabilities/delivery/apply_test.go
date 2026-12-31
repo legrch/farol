@@ -3,12 +3,20 @@ package delivery
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
@@ -18,31 +26,34 @@ func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	pending := *f.store.snapshot.Pending
-	want := Offer{Pending: pending, ReceiptID: "receipt-1", Outcome: completed(pending), Retention: durable}
-	if !reflect.DeepEqual(out.Offer, want) || f.outcomes.executes != 1 || f.store.saves != 1 {
-		t.Fatalf("%+v", out.Offer)
+	want := &capability.FolderOffer{Receipt: capability.FolderReceipt{ID: "receipt-1", Pending: pendingOf(pending)},
+		OperationID: pending.OperationID, WorkspaceID: pending.WorkspaceID, Phase: "completed", Retention: "durable",
+		Written: &rules.Written{RelativePath: "file.txt", Operation: "edit", Bytes: 12, Replacements: 1,
+			BeforeSHA256: &pending.BeforeSHA256, AfterSHA256: strings.Repeat("b", 64)}}
+	if !reflect.DeepEqual(out, want) || f.outcomes.executes != 1 || f.store.saves != 1 {
+		t.Fatalf("%+v", out)
 	}
-	sent := applyCommand("one")
-	if f.outcomes.request.Authority != sent.Publication || f.outcomes.request.WorkspaceID != sent.WorkspaceID || !reflect.DeepEqual(f.outcomes.request.Operation, sent.Operation) {
+	sent := request()
+	if f.outcomes.request.Authority != published() || f.outcomes.request.WorkspaceID != sent.WorkspaceID || !reflect.DeepEqual(f.outcomes.request.Operation, sent.Operation) {
 		t.Fatalf("dispatched %+v", f.outcomes.request)
 	}
-	if f.outcomes.selected != (Selection{OperationID: fixtureID("one"), ProfileID: f.identity.ProfileID, OwnerID: f.identity.OwnerID, ComputerID: f.identity.ComputerID, ComputerGeneration: 7}) {
+	if f.outcomes.selected != (capability.EditSelection{OperationID: fixtureID("one"), ProfileID: f.identity.ProfileID, OwnerID: f.identity.OwnerID, ComputerID: f.identity.ComputerID, ComputerGeneration: 7}) {
 		t.Fatalf("selected %+v", f.outcomes.selected)
 	}
-	observed, err := f.observe(pending)
-	if err != nil || !reflect.DeepEqual(observed.Offer, want) || f.minted != 1 {
+	observed, err := f.observe(pendingOf(pending))
+	if err != nil || !reflect.DeepEqual(observed, want) || f.minted != 1 {
 		t.Fatal("offer changed", observed, err)
 	}
-	crossed := pending
+	crossed := pendingOf(pending)
 	crossed.SubmittedAt = "2026-10-04T00:00:00Z"
-	if err := f.ack("other", pending); !errors.Is(err, errInvalid) {
+	if err := f.ack("other", pendingOf(pending)); !errors.Is(err, errInvalid) {
 		t.Fatal("forged receipt", err)
 	}
 	if err := f.ack("receipt-1", crossed); !errors.Is(err, errInvalid) {
 		t.Fatal("crossed pending", err)
 	}
 	for range 2 {
-		if err := f.ack("receipt-1", pending); err != nil {
+		if err := f.ack("receipt-1", pendingOf(pending)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,7 +74,7 @@ func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
 func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 	t.Run("replayed-before-initialization", func(t *testing.T) {
 		f := deliveryUnder(t)
-		f.publications[fixtureID("one")] = applyCommand("one").Publication
+		f.publications[fixtureID("one")] = published()
 		if _, err := f.apply("one"); !errors.Is(err, errConsumed) || f.store.loads != 0 {
 			t.Fatal(err, f.store.loads)
 		}
@@ -79,9 +90,12 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 	})
 	t.Run("unreadable-generation", func(t *testing.T) {
 		f := deliveryUnder(t)
-		cmd := applyCommand("one")
-		cmd.Publication.Generation = "x"
-		if _, err := f.Apply(context.Background(), cmd); !errors.Is(err, errInvalid) || len(f.publications) != 0 {
+		f.publication.look = func(context.Context, uint64) (wire.Publication, error) {
+			found := published()
+			found.Generation = "x"
+			return found, nil
+		}
+		if _, err := f.apply("one"); !errors.Is(err, errInvalid) || len(f.publications) != 0 {
 			t.Fatal(err, len(f.publications))
 		}
 	})
@@ -98,8 +112,8 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 	})
 	t.Run("not-written-pending", func(t *testing.T) {
 		f := deliveryUnder(t)
-		f.store.saveHook = func(context.Context, delivery.Change) (SaveResult, error) {
-			return SaveResult{Publication: delivery.NotWritten}, nil
+		f.store.saveHook = func(context.Context, delivery.Change) (delivery.Saved, error) {
+			return delivery.Saved{Publication: delivery.NotWritten}, nil
 		}
 		if _, err := f.apply("one"); !errors.Is(err, errNotWritten) || f.outcomes.executes != 0 {
 			t.Fatal(err)
@@ -120,11 +134,11 @@ func TestDeliveryGoesOnAfterALostEdit(t *testing.T) {
 	f := deliveryUnder(t)
 	pending := retained(f.identity)
 	f.store.snapshot.Pending = &pending
-	out, err := f.observe(pending)
-	if err != nil || out.Offer.Outcome.Phase != "outcome_unknown" {
+	out, err := f.observe(pendingOf(pending))
+	if err != nil || out.Phase != "outcome_unknown" {
 		t.Fatal(out, err)
 	}
-	if err := f.ack(out.Offer.ReceiptID, pending); err != nil {
+	if err := f.ack(out.Receipt.ID, pendingOf(pending)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.apply("too soon"); !errors.Is(err, errEffectUnsettled) || f.outcomes.executes != 0 {
@@ -132,14 +146,14 @@ func TestDeliveryGoesOnAfterALostEdit(t *testing.T) {
 	}
 	f.store.check(request().WorkspaceID)
 	next, err := f.apply("next")
-	if err != nil || next.Offer.Outcome.Phase != "completed" || f.outcomes.executes != 1 ||
+	if err != nil || next.Phase != "completed" || f.outcomes.executes != 1 ||
 		f.outcomes.selected.OperationID != fixtureID("next") {
 		t.Fatal(next, err)
 	}
-	if err := f.ack(next.Offer.ReceiptID, next.Offer.Pending); err != nil {
+	if err := f.ack(next.Receipt.ID, next.Receipt.Pending); err != nil {
 		t.Fatal(err)
 	}
-	if again, err := f.observe(pending); err != nil || again.Offer.Outcome.Phase != "outcome_unknown" {
+	if again, err := f.observe(pendingOf(pending)); err != nil || again.Phase != "outcome_unknown" {
 		t.Fatal("the lost edit became known", again, err)
 	}
 	if err := f.freeze(); err != nil {
@@ -177,8 +191,8 @@ func TestDeliveryReceiptBoundAndIdentity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.receipts[out.Offer.ReceiptID] = &receipt{}
-		if _, err := f.observe(out.Offer.Pending); !errors.Is(err, errInvalid) {
+		f.receipts[out.Receipt.ID] = &receipt{}
+		if _, err := f.observe(out.Receipt.Pending); !errors.Is(err, errInvalid) {
 			t.Fatal(err)
 		}
 	})
@@ -199,4 +213,189 @@ func TestDeliveryReceiptBoundAndIdentity(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+// Concurrent edits are serialized by the delivery gate: one saves its pending
+// edit, and the others find it.
+func TestConcurrentBeginOnePending(t *testing.T) {
+	f := deliveryUnder(t)
+	f.dependencies.Gate = &sync.Mutex{}
+	var err error
+	if f.Capability, err = New(f.dependencies); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	results := make(chan *capability.FolderOffer, 32)
+	errs := make(chan error, 32)
+	for i := range 32 {
+		wg.Go(func() {
+			out, err := f.apply(fmt.Sprintf("op-%d", i))
+			results <- out
+			errs <- err
+		})
+	}
+	wg.Wait()
+	close(results)
+	close(errs)
+	successes := 0
+	for out := range results {
+		if out != nil {
+			successes++
+		}
+	}
+	for err := range errs {
+		if err != nil {
+			requireError(t, err, errConflict)
+		}
+	}
+	if successes != 1 || f.store.saves != 1 || f.store.snapshot.Pending == nil {
+		t.Fatalf("successes=%d saves=%d pending=%v", successes, f.store.saves, f.store.snapshot.Pending)
+	}
+}
+
+// One operation asked for concurrently is dispatched once.
+func TestConcurrentApplyOfOneOperationDispatchesOnce(t *testing.T) {
+	f := deliveryUnder(t)
+	f.dependencies.Gate = &sync.Mutex{}
+	var err error
+	if f.Capability, err = New(f.dependencies); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, 20)
+	for range 20 {
+		wg.Go(func() { _, err := f.apply("one"); errs <- err })
+	}
+	wg.Wait()
+	close(errs)
+	successes := 0
+	for err := range errs {
+		if err == nil {
+			successes++
+		} else {
+			requireError(t, err, errConsumed)
+		}
+	}
+	if successes != 1 || f.outcomes.executes != 1 {
+		t.Fatalf("successes=%d executes=%d", successes, f.outcomes.executes)
+	}
+}
+
+func TestAnEditIsSentOnceOfferedAndAcknowledged(t *testing.T) {
+	ctx := context.Background()
+	e, port := edits(t)
+	edit := capability.FolderEdit{OperationID: edited, Generation: 7, WorkspaceID: folderA, RelativePath: "a.txt",
+		BeforeSHA256: strings.Repeat("a", 64), OldText: "old", NewText: "new"}
+	offered, err := e.Apply(ctx, edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if offered.Phase != "completed" || offered.Retention != "durable" || offered.Written == nil || offered.Written.Bytes != 12 ||
+		offered.Receipt.ID == "" || len(port.sent) != 1 || port.sent[0].Operation.Edits[0] != (state.TextEdit{OldText: "old", NewText: "new"}) {
+		t.Fatalf("%+v", offered)
+	}
+	observed, err := e.Observe(ctx, offered.Receipt.Pending)
+	if err != nil || observed.Receipt != offered.Receipt || len(port.sent) != 1 {
+		t.Fatal(observed, err)
+	}
+	if err := e.Acknowledge(ctx, offered.Receipt); err != nil || port.snapshot.Pending != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Apply(ctx, edit); err == nil || len(port.sent) != 1 {
+		t.Fatal("the edit was sent again")
+	}
+}
+
+func TestAnEditOfAnEndedRequestIsNotSent(t *testing.T) {
+	for name, one := range map[string]struct {
+		arrange func(cancel context.CancelFunc, e *Capability, p *pended)
+		status  connector.RecordStatus
+		code    string
+		sent    int
+	}{
+		"before admission": {func(cancel context.CancelFunc, _ *Capability, _ *pended) { cancel() },
+			connector.RecordRefused, rules.CodeMutationFailed, 0},
+		"while the publication is sought": {func(cancel context.CancelFunc, e *Capability, _ *pended) { sought(e, cancel) },
+			connector.RecordRefused, rules.CodeMutationFailed, 0},
+		"a deadline on a stalled publication": {func(_ context.CancelFunc, e *Capability, _ *pended) { sought(e, func() {}) },
+			connector.RecordRefused, rules.CodeMutationFailed, 0},
+		"before the pending publication": {func(cancel context.CancelFunc, _ *Capability, p *pended) {
+			p.loading = func(context.Context) { cancel() }
+		}, connector.RecordRefused, rules.CodeMutationFailed, 0},
+		"during the pending publication": {func(cancel context.CancelFunc, _ *Capability, p *pended) {
+			p.saving = func(context.Context) { cancel() }
+		}, connector.RecordUnknown, rules.CodeMutationUnknown, 0},
+		"after dispatch": {func(cancel context.CancelFunc, _ *Capability, p *pended) {
+			p.executing = func(context.Context) { cancel() }
+		}, connector.RecordUnknown, rules.CodeMutationUnknown, 1},
+	} {
+		owner, hold, adapter, port := commands(t, "write")
+		id := previewed(t, owner)
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		one.arrange(cancel, adapter, port)
+		answered(t, name, applied(t, ctx, owner, id), one.status, one.code)
+		cancel()
+		if len(port.sent) != one.sent || hold.released != 1 {
+			t.Error(name, "sent", len(port.sent), "released", hold.released)
+		}
+		answered(t, name+" again", applied(t, context.Background(), owner, id), connector.RecordRefused, rules.CodePreviewNotFound)
+		if len(port.sent) != one.sent {
+			t.Error(name, "was sent again")
+		}
+	}
+}
+
+// A request that has already ended takes nothing of the delivery owner with it.
+func TestAnEndedRequestLeavesTheDeliveryOwnerUsable(t *testing.T) {
+	owner, _, _, port := commands(t, "write")
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	id := previewed(t, owner)
+	answered(t, "ended", applied(t, ended, owner, id), connector.RecordRefused, rules.CodeMutationFailed)
+	id = previewed(t, owner)
+	answered(t, "next", applied(t, context.Background(), owner, id), connector.RecordDone, "")
+	if len(port.sent) != 1 {
+		t.Fatal(len(port.sent))
+	}
+}
+
+func TestAnEditOverAnUnreadRecordIsRefused(t *testing.T) {
+	ctx := context.Background()
+	owner, _, adapter, port := commands(t, "write")
+	port.unread = errors.New("SYNTHETIC_UNREAD")
+	revision := port.snapshot.Revision
+	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), connector.RecordRefused, rules.CodeMutationFailed)
+	if _, err := adapter.Observe(ctx, rules.Pending{}); !errors.Is(err, port.unread) || errors.Is(err, capability.EditUnsent) {
+		t.Fatal("an observation proves nothing", err)
+	}
+	if len(port.sent) != 0 || port.snapshot.Revision != revision || port.snapshot.Pending != nil {
+		t.Fatal("something was saved or sent", port.sent, port.snapshot.Pending)
+	}
+	port.unread = nil
+	answered(t, "next", applied(t, ctx, owner, previewed(t, owner)), connector.RecordDone, "")
+	if len(port.sent) != 1 {
+		t.Fatal(len(port.sent))
+	}
+}
+
+// The owner reads its record once to begin and once more for each edit.
+func TestAnEditWhoseLaterReadFailsIsRefused(t *testing.T) {
+	ctx := context.Background()
+	owner, _, _, port := commands(t, "write")
+	reads := 0
+	port.loading = func(context.Context) {
+		if reads++; reads == 2 {
+			port.unread = errors.New("SYNTHETIC_UNREAD")
+		}
+	}
+	revision := port.snapshot.Revision
+	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), connector.RecordRefused, rules.CodeMutationFailed)
+	if reads != 2 || len(port.sent) != 0 || port.snapshot.Revision != revision || port.snapshot.Pending != nil {
+		t.Fatal("something was saved or sent", reads, port.sent, port.snapshot.Pending)
+	}
+	port.unread = nil
+	answered(t, "next", applied(t, ctx, owner, previewed(t, owner)), connector.RecordDone, "")
+	if len(port.sent) != 1 {
+		t.Fatal(len(port.sent))
+	}
 }

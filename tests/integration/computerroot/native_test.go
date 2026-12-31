@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -19,7 +21,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
-	"golang.org/x/sys/unix"
 )
 
 const nativeOwner, nativeComputerID, nativeWorkspaceID = "owner", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000004"

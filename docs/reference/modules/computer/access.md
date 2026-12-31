@@ -138,10 +138,10 @@ claim that UID checks alone prove which peer sent a command.
 
 Two services save one, and a shipped window reaches only the first:
 
-| Admits                      | Reached                                                                   | Saves         | Revokes                              |
-| --------------------------- | ------------------------------------------------------------------------- | ------------- | ------------------------------------ |
-| `app/services/session` open | ChatGPT, through the connector                                            | one an open   | the session's close or the next open |
-| `app/services/intent` admit | `chat.readonly.prepare`, sent only from the Chat sheet that nothing opens | one a preview | nobody                               |
+| Admits                          | Reached                                                                   | Saves         | Revokes                              |
+| ------------------------------- | ------------------------------------------------------------------------- | ------------- | ------------------------------------ |
+| `app/capabilities/session` open | ChatGPT, through the connector                                            | one an open   | the session's close or the next open |
+| `app/services/intent` admit     | `chat.readonly.prepare`, sent only from the Chat sheet that nothing opens | one a preview | nobody                               |
 
 The connector keeps at most one participant that is not revoked. A close revokes
 it, or keeps it for the next open of the same connector generation and

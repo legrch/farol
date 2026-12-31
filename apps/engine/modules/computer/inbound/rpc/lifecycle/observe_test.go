@@ -14,8 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	launch "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -135,7 +134,7 @@ func TestAWaitingReadAnswersAStop(t *testing.T) {
 		t.Helper()
 		p := compose(t)
 		p.prepare(t, a)
-		c := over(t, owners{lifetime: p.lifetime, fence: fence.Borrow(p.fence), patience: wait})
+		c := over(t, owners{lifetime: p.lifetime, fence: p.fence, patience: wait})
 		expect(t, c.join(t, a), "ok")
 		return p, c
 	}
@@ -156,7 +155,7 @@ func TestAWaitingReadAnswersAStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := &product{root: p.root}
-	if other.lifetime, err = app.New(repo, fence.Borrow(p.fence)); err != nil {
+	if other.lifetime, err = launch.New(repo, p.fence); err != nil {
 		t.Fatal(err)
 	}
 	waiting = read(patient, ctx)

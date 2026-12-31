@@ -27,8 +27,8 @@ const agentHost = `{"executablePath":"/opt/codex","executableSha256":"digest","v
 // approval, with no route joined.
 func carriedFor(t *testing.T, snapshot []byte, approval approvalct.Response) *scripted {
 	t.Helper()
-	carrier := Carrier{Join: joinFunc(func(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, *publication.Read, error) {
-		return nil, nil, nil
+	carrier := Carrier{Join: joinFunc(func(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, error) {
+		return nil, nil
 	})}
 	carried, err := carrier.Carry(context.Background(), &sourcect.Facts{Settings: snapshot}, approval)
 	if err != nil {
@@ -60,7 +60,7 @@ func TestFactsNeedNoRoute(t *testing.T) {
 		t.Fatal(got, err, source.visits)
 	}
 	// The route's own read still has nothing to answer.
-	if _, _, err := New(source, admitted).Current(context.Background(), "host", "/private/scratch"); err != task.ErrUnavailable {
+	if _, err := New(source, admitted).Current(context.Background(), "host", "/private/scratch"); err != task.ErrUnavailable {
 		t.Fatal("a route was invented", err)
 	}
 }

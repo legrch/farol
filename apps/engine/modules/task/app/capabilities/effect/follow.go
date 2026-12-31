@@ -1,0 +1,39 @@
+package effect
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+// Follow sends a message to the running turn, or continues an ended one.
+func (c *Capability) Follow(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect) (task.Receipt, error) {
+	return c.change(ctx, by, effect, c.follow)
+}
+
+// follow admits a message or a continue. A continue takes the folder again, under
+// the next epoch of the task's admission.
+func (c *Capability) follow(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
+	found, err := c.d.Observation.Find(ctx, grant, effect.TaskID)
+	if err != nil {
+		return none, err
+	}
+	if found, _, err = c.d.Observation.Refresh(ctx, grant, found); err != nil {
+		return none, task.ErrUnavailable // Nothing of this change is stored.
+	}
+	if err := c.allowed(ctx, grant, found, effect); err != nil {
+		return none, err
+	}
+	turn := capability.HandoffScope{Grant: grant, Turn: found.Task.Admission.Binding.Current()}
+	if effect.Action == task.Continue {
+		if err := c.idle(ctx, grant); err != nil {
+			return none, err
+		}
+		turn.Turn.TaskEpoch++
+		if turn.Turn.TurnID, err = c.d.IDs.New(); err != nil {
+			return none, task.ErrUnavailable
+		}
+	}
+	return turn, nil
+}

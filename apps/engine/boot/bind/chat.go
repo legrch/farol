@@ -4,15 +4,14 @@ package bind
 
 import (
 	"connectrpc.com/connect/v2"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	archiveapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	savedapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
-	dispatchapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
-	handoffapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	historyapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	operationapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	readapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	registryapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	retirementapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	sessionapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	taskapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	turnapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
@@ -37,12 +36,11 @@ import (
 // and its calls are not opened.
 type ChatServices struct {
 	Archive    *archiveapp.Service
-	History    *handoffapp.HistoryReader
+	History    *historyapp.Service
 	Operations *operationapp.Service
 	Saved      *savedapp.Service
-	Sender     *dispatchapp.Service
 	Tasks      *taskapp.Service
-	Retirement *handoffapp.Retirement
+	Retirement *retirementapp.Service
 	Turns      *turnapp.Service
 	Reads      *readapp.Service
 	Browser    client.Mailbox
@@ -61,7 +59,7 @@ func Chat(services ChatServices) invocation.Group {
 			conversationrpc.New(services.Saved).Register(server)
 			taskrpc.New(services.Tasks, tasks).Register(server)
 			retirementrpc.New(services.Retirement).Register(server)
-			turnrpc.New(services.Turns, services.Sender).Register(server)
+			turnrpc.New(services.Turns).Register(server)
 			readrpc.New(readapp.Submissions{Service: services.Reads}, reads).Register(server)
 			browserrpc.New(services.Browser).Register(server)
 		},
@@ -106,7 +104,7 @@ func Chat(services ChatServices) invocation.Group {
 				envelope.When(services.Saved != nil, func() map[string]envelope.Method { return conversationrpc.Methods(opened) }),
 				envelope.When(services.Tasks != nil, func() map[string]envelope.Method { return taskrpc.Methods(opened) }),
 				envelope.When(services.Retirement != nil, func() map[string]envelope.Method { return retirementrpc.Methods(opened) }),
-				envelope.When(services.Turns != nil && services.Sender != nil, func() map[string]envelope.Method { return turnrpc.Methods(opened) }),
+				envelope.When(services.Turns != nil, func() map[string]envelope.Method { return turnrpc.Methods(opened) }),
 				envelope.When(services.Reads != nil, func() map[string]envelope.Method { return readrpc.Methods(opened) }),
 				envelope.When(services.Browser != nil, func() map[string]envelope.Method { return browserrpc.Methods(opened, services.Browser) }),
 			}

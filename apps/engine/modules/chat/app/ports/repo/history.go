@@ -17,10 +17,6 @@ type HistoryAnchor struct {
 	Consumption handoff.Consumption
 }
 
-// HistoryKey selects a previously completed turn, not an active handle. Profile
-// and owner are pinned by the CURRENT read lease, never selected by the request.
-type HistoryKey struct{ BackendGeneration, OperationID string }
-
 // HistoryMatch joins an original completed turn to its accepted consumed
 // ancestor. PreviousRevision belongs to that ancestor's original retirement.
 // The whole immutable chain through Anchor must validate before any match is
@@ -51,5 +47,5 @@ type HistoryPage struct {
 // ambiguous, crossed, late or unknown reads return an error and no data.
 type HandoffHistoryStore interface {
 	HistoryPage(context.Context, HistoryAnchor, string, uint32) (*HistoryPage, error)
-	HistoryFind(context.Context, HistoryAnchor, string, HistoryKey) (*HistoryMatch, error)
+	HistoryFind(context.Context, HistoryAnchor, string, handoff.HistoryKey) (*HistoryMatch, error)
 }

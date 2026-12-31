@@ -6,7 +6,8 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,7 +17,7 @@ import (
 // Retirement is the consumer-owned view of the one retirement of a backend.
 type Retirement interface {
 	Prepare(context.Context, app.PrepareCommand) (*app.PrepareResult, error)
-	Acknowledge(context.Context, app.RetirementAcknowledgeCommand) (*app.RetirementAcknowledgeResult, error)
+	Acknowledge(context.Context, app.AcknowledgeCommand) (*app.AcknowledgeResult, error)
 }
 
 // Server holds the one retirement of a backend.
@@ -42,4 +43,4 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // ended answers a call that ended before the owner was asked. The caller may
 // have asked before, so nothing is said of what was done.
-func ended[Body any](*Body) error { return app.Unknown }
+func ended[Body any](*Body) error { return domainhandoff.Unknown }

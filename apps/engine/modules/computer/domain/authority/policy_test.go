@@ -1,6 +1,8 @@
 package authority
 
 import (
+	"reflect"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -100,4 +102,41 @@ func TestFilePolicyUnknownRefusesOwnerAndTask(t *testing.T) {
 	failure(t, AuthorizeOwnerWrite(a, "work", "/work/readme", now), "COMPUTER_APPROVAL_INVALID", "computer-approval")
 	p.Grant.FilePolicy = "unknown"
 	failure(t, AuthorizeTask(p, action(p, Read, "/work/readme"), now), "AUTHORITY_INFLATION_DENIED", "task-grant")
+}
+
+func TestPolicyNarrowsAnApprovalToReading(t *testing.T) {
+	approval := Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: WriteAccess, RootIdentity: RootIdentity{Device: "1", Inode: "2"}}}, Network: NoNetwork, Commands: NoCommands, ExpiresAt: time.UnixMilli(1900000000000).Add(time.Hour)}
+	approval.Capabilities = []Capability{Write, Read, List}
+	approval.Workspaces = append(approval.Workspaces, ApprovedWorkspace{WorkspaceID: "more", Root: "/more"})
+	approval.ExcludedPaths = []Exclusion{{WorkspaceID: "work", Path: "secret"}, {WorkspaceID: "more", Path: "other"}}
+	valid := func(id string) bool { return id != "" }
+	for _, files := range []FilePolicy{LegacyProtectedFiles, RootScopedFiles} {
+		approval.FilePolicy = files
+		got, ok := ReadOnly(approval, []string{"work"}, valid)
+		want := Policy{FilePolicy: approval.FilePolicy, Capabilities: []Capability{List, Read}, Network: NoNetwork, Commands: NoCommands, ExpiresAt: approval.ExpiresAt,
+			Workspaces:    []Scope{{WorkspaceID: "work", Root: "/disposable", Mode: Subtree, Access: ReadAccess}},
+			ExcludedPaths: []Exclusion{{WorkspaceID: "work", Path: "secret"}}}
+		if !ok || !reflect.DeepEqual(got, want) {
+			t.Fatal(files, got, ok)
+		}
+	}
+	many := make([]string, 33)
+	for i := range many {
+		many[i] = strconv.Itoa(i)
+		approval.Workspaces = append(approval.Workspaces, ApprovedWorkspace{WorkspaceID: many[i]})
+	}
+	if _, ok := ReadOnly(approval, many[:32], valid); !ok {
+		t.Fatal("32 folders refused")
+	}
+	for name, ids := range map[string][]string{"none": nil, "many": many, "invalid": {""}, "duplicate": {"work", "work"}, "unapproved": {"absent"}} {
+		if _, ok := ReadOnly(approval, ids, valid); ok {
+			t.Fatal(name)
+		}
+	}
+	for _, missing := range []Capability{List, Read} {
+		approval.Capabilities = []Capability{missing}
+		if _, ok := ReadOnly(approval, []string{"work"}, valid); ok {
+			t.Fatal("capability", missing)
+		}
+	}
 }

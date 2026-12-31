@@ -7,9 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing.T) {
@@ -48,8 +47,8 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 			})
 			awaitHeld(t, entered, finished)
 			out, err := s.cancelProcess(context.Background(), slot, "cancel-busy", start.OperationId, start.Handle)
-			var failure *processct.Failure
-			if out != nil || !errors.As(err, &failure) || failure.Outcome != "refused" || child.cancels != signals {
+			var failure *processdomain.Failure
+			if out != nil || !errors.As(err, &failure) || failure.Unknown || child.cancels != signals {
 				t.Error("unadmitted control became unknown or reached the child", out, err)
 			}
 			if operationClaimed(s.root, "cancel-busy") {
@@ -60,7 +59,7 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 				t.Fatal("busy refusal disturbed the original owner", err)
 			}
 			s.mutations().fixture().Gate().Lock()
-			unknown := processsvc.Inspect(p).CancelUnknown
+			unknown := commandcap.Inspect(p).CancelUnknown
 			s.mutations().fixture().Gate().Unlock()
 			if unknown {
 				t.Fatal("busy refusal poisoned the original operation")
@@ -82,8 +81,9 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			child.cancelIO = func() {
 				switch change {
 				case "revision":
+					next := s.root.rootState().Revision() + 1
 					s.root.guard.mu.Lock()
-					s.root.rootState().SetRevision(s.root.rootState().Revision() + 1)
+					s.root.rootState().SetRevision(next)
 					s.root.guard.mu.Unlock()
 				case "root-unknown":
 					s.root.mu.Lock()
@@ -95,8 +95,8 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 				}
 			}
 			out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-original", start.OperationId, start.Handle)
-			var failure *processct.Failure
-			if out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || failure.Retry != "never" || child.cancels != 1 {
+			var failure *processdomain.Failure
+			if out != nil || !errors.As(err, &failure) || !failure.Unknown || child.cancels != 1 {
 				t.Fatal("late owner change disclosed original ACK", out, err)
 			}
 			// Restore the fixture's root fences. The original control attempt
@@ -108,7 +108,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			s.root.rootState().SetUnknown(false)
 			s.root.mu.Unlock()
 			child.cancelIO = nil
-			if out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-after-repair", start.OperationId, start.Handle); out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || child.cancels != 1 {
+			if out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-after-repair", start.OperationId, start.Handle); out != nil || !errors.As(err, &failure) || !failure.Unknown || child.cancels != 1 {
 				t.Fatal("authority repair replayed or repaired lost ACK", out, err)
 			}
 			if change != "reconnect" {
@@ -123,7 +123,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			if out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-reconnected", start.OperationId, start.Handle); out != nil || err == nil || err.Error() != "PROCESS_CONTROL_LIFETIME_MISMATCH" || child.cancels != 1 {
 				t.Fatal("reconnected slot adopted uncertain control", out, err)
 			}
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationId, processct.ReadRequest{Handle: start.Handle}); out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || child.reads != 0 {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationId, processWindow{Handle: start.Handle}); out != nil || !errors.As(err, &failure) || !failure.Unknown || child.reads != 0 {
 				t.Fatal("fresh admitted READ cleared lost cancellation ACK", out, err)
 			}
 			child.terminal = true
@@ -131,7 +131,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
 			record := s.mutations().fixture().Records()[start.OperationId]
-			if !processsvc.Inspect(record.Process).CancelUnknown || record.Settled || record.Process.CollectionErr() == nil || child.reads != 0 ||
+			if !commandcap.Inspect(record.Process).CancelUnknown || record.Settled || record.Process.CollectionErr() == nil || child.reads != 0 ||
 				child.spawns != 1 || journal.reserves != 1 || s.Commands().DrainProcesses(context.Background()) == nil {
 				t.Fatal("later root completion erased uncertainty or repeated execution")
 			}

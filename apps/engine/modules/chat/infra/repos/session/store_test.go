@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 var (
@@ -69,12 +70,16 @@ func content(goal string) session.Content {
 	return session.Content{Goal: goal, NextSafeStep: "continue"}
 }
 
+// laid writes a record an earlier version left.
+func laid(t *testing.T, path string, data []byte) {
+	t.Helper()
+	check(t, retained.Write(path, data))
+}
+
 // requestedSession is a session whose summary of request was asked for.
 func requestedSession(t *testing.T, from session.Session, request session.Request) session.Session {
 	t.Helper()
-	began, err := from.BeginCompaction(request)
-	check(t, err)
-	out, err := began.RequestCheckpoint()
+	out, err := retained.Begun(from, request).RequestCheckpoint()
 	check(t, err)
 	return out
 }
@@ -129,7 +134,7 @@ func admit(t *testing.T, s *Store, request session.Request) *flight {
 		t.Fatalf("not admitted: %+v", got)
 	}
 	f := &flight{t: t, s: s, grant: *got.Grant, current: current, request: request}
-	check(t, s.PutSource(ctx, original(request)))
+	laid(t, Keyed(s.layout.Originals(binding), request.OperationID), retained.Original(original(request)))
 	return f
 }
 
@@ -143,7 +148,7 @@ func (f *flight) save(next session.Session, err error) {
 // validated asks for the summary and records the checkpoint it gave.
 func (f *flight) validated(id string, at float64) *flight {
 	f.t.Helper()
-	f.save(f.current.BeginCompaction(f.request))
+	f.save(retained.Begun(f.current, f.request), nil)
 	f.save(f.current.RequestCheckpoint())
 	f.save(f.current.MarkSummaryDispatchObserved())
 	f.checkpoint = envelope(f.t, f.current, id, at)
@@ -155,13 +160,13 @@ func (f *flight) offered() *flight {
 	f.t.Helper()
 	check(f.t, f.s.PutCheckpoint(ctx, f.checkpoint))
 	f.save(f.current.MarkCheckpointStored())
-	f.save(f.current.OfferCheckpointHandoff())
+	f.save(retained.Offered(f.current), nil)
 	return f
 }
 
 func (f *flight) retired() *flight {
 	f.t.Helper()
-	f.save(f.current.ConfirmHostContext("host-" + f.request.OperationID))
+	f.save(retained.Confirmed(f.current, "host-"+f.request.OperationID), nil)
 	f.save(f.current.MarkOldEpochRetired())
 	return f
 }
@@ -338,16 +343,12 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 		func() error { return s.Release(canceled, session.Grant{}) },
 		func() error { _, _, err := s.Checkpoint(canceled, binding, "c"); return err },
 		func() error { return s.PutCheckpoint(canceled, session.Envelope{}) },
-		func() error { return s.PutSource(canceled, original(asked)) },
 		func() error { _, _, err := s.Source(canceled, binding, "o"); return err },
-		func() error { return s.PutSummary(canceled, Summary{}) },
 		func() error { _, _, err := s.Summary(canceled, binding, "o"); return err },
 		func() error { return s.DeleteSummary(canceled, binding, "o") },
-		func() error { return s.PutAttempt(canceled, Attempt{}) },
 		func() error { _, _, err := s.Attempt(canceled, binding, "o"); return err },
 		func() error { _, err := s.Attempts(canceled, binding); return err },
 		func() error { return s.DeleteAttempt(canceled, binding, "o") },
-		func() error { _, _, err := s.Retirement(canceled, binding); return err },
 		func() error { _, err := s.Publish(canceled, Publication{}, session.Grant{}); return err },
 		func() error { _, err := s.Observe(canceled, binding, "o"); return err },
 		func() error { _, err := s.Tasks(canceled); return err },

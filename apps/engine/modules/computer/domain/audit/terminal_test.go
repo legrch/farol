@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"strings"
 	"testing"
 )
@@ -80,5 +81,39 @@ func TestExcerptsAreWithheldOverTheCap(t *testing.T) {
 	}
 	if Named("b", "r", "o") != (Process{"b", "r", "o"}) {
 		t.Fatal("named")
+	}
+}
+
+func TestAnObservedEndKeepsItsFactsAndReadableExcerpts(t *testing.T) {
+	code := 2
+	excerpt := process.AuditExcerpt{State: "filtered", Text: "out"}
+	end := process.TerminalAudit{OperationID: "op", BuildID: "b", RuntimeID: "r", ExitCode: &code, ExitSignal: 9, RootWaited: true, OutputDrained: true,
+		GroupCleanup: "confirmed", DescendantCleanup: "unknown", TimedOut: true, AuthorityLost: true}
+	found, available := process.AuditDetails{Command: excerpt, Stdout: excerpt, Stderr: excerpt}, true
+	fact := TerminalFact(end, found, available)
+	want := Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "unknown", TimedOut: true, AuthorityLost: true}
+	if fact.OperationID != "op" || fact.BuildID != "b" || fact.RuntimeID != "r" || fact.Facts != want || *fact.ExitCode != 2 || fact.ExitSignal != 9 || fact.Damaged || fact.Details == nil || *fact.Details.Stdout.Text != "out" {
+		t.Fatalf("%+v", fact)
+	}
+	found.Stdout.State = "not-a-state"
+	if fact = TerminalFact(end, found, available); !fact.Damaged || fact.Details != nil {
+		t.Fatalf("%+v", fact)
+	}
+	end.ExitCode, available = nil, false
+	fact = TerminalFact(end, found, available)
+	if fact.Damaged || fact.Details == nil || fact.ExitCode != nil {
+		t.Fatalf("%+v", fact)
+	}
+	for _, value := range []Excerpt{fact.Details.Command, fact.Details.Stdout, fact.Details.Stderr} {
+		if value.State != "unavailable" || value.Reason == nil || *value.Reason != "filter_unavailable" || value.Text != nil {
+			t.Fatal("details nobody can read", value)
+		}
+	}
+}
+
+func TestAnExcerptOmitsEmptyFields(t *testing.T) {
+	got := excerptOf(process.AuditExcerpt{State: "available", Text: "x"})
+	if got.State != "available" || got.Reason != nil || got.Text == nil || *got.Text != "x" {
+		t.Fatal("excerpt", got)
 	}
 }

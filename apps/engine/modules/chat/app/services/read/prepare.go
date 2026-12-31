@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -38,13 +39,13 @@ type PrepareResult struct {
 // was lost, can be discarded by nobody. It is taken back first, and nothing is
 // admitted before that is known.
 func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
-	held, err := s.take()
+	held, err := s.parts.Previews.Take()
 	if err != nil {
 		return nil, err
 	}
-	defer func() { s.release(held) }()
-	if held != nil && !held.given {
-		if held.id == cmd.Shown {
+	defer func() { s.parts.Previews.Release(held) }()
+	if held != nil && !held.Given {
+		if held.ID == cmd.Shown {
 			return nil, rules.ErrPending
 		}
 		if err := s.discard(ctx, held); err != nil {
@@ -60,7 +61,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		}
 		return nil, rules.ErrReview
 	}
-	next := &preview{id: cmd.ID, receipt: receipt}
+	next := &capability.Preview{ID: cmd.ID, Receipt: receipt}
 	result, err := s.fill(ctx, cmd, next)
 	if err != nil {
 		if kept := s.withdraw(ctx, next); kept != nil {
@@ -82,8 +83,8 @@ const (
 )
 
 // fill reads the file, writes the prompt and has the task held.
-func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *preview) (*PrepareResult, error) {
-	file, err := s.parts.Intents.Read(ctx, next.receipt, cmd.Workspace, cmd.Path)
+func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *capability.Preview) (*PrepareResult, error) {
+	file, err := s.parts.Intents.Read(ctx, next.Receipt, cmd.Workspace, cmd.Path)
 	if err != nil {
 		return nil, failure.New(failure.Refused, reason(err, unreadable))
 	}
@@ -91,7 +92,7 @@ func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *preview) (
 	if err != nil {
 		return nil, err
 	}
-	next.prompt = prompt.Text
+	next.Prompt = prompt.Text
 	until, err := s.parts.Tasks.Prepare(ctx, cmd.ID, cmd.Shown, cmd.Workspace, cmd.Facts)
 	if err != nil {
 		return nil, err

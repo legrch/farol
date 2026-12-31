@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -76,12 +78,13 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 	id := slot.ConnectionID()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	original := processsvc.For(s.Runs(), slot, nil)
-	out, err := original.ForStart(fullSelection(t, s, access, t.TempDir())).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
+	home := t.TempDir()
+	original := processsvc.For(s.Runs(), slot, fullSelection(t, s, access, home))
+	out, err := original.ForStart(confirmedStart).Start(ctx, fullStart(home))
 	if err != nil {
 		t.Fatal(err)
 	}
-	handle := out.Response.Handle
+	handle := out.Handle
 	done := processCollectionDone(s, "job")
 	connectorClose(t, s)
 	in.RuntimeId = "resume"
@@ -100,7 +103,7 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 	if list, err := on.List(ctx, processsvc.ListQuery{}); err != nil || len(list.Jobs) != 0 {
 		t.Fatal("foreign list", list, err)
 	}
-	if _, err := on.Read(ctx, processsvc.ReadQuery{OperationID: "job", Request: processsvc.OutputCommand{Handle: handle}}); err == nil || err.Error() != "PROCESS_RESULT_UNAVAILABLE" {
+	if _, err := on.Read(ctx, processsvc.ReadQuery{OperationID: "job", Handle: handle}); err == nil || err.Error() != "PROCESS_RESULT_UNAVAILABLE" {
 		t.Fatal("foreign read", err)
 	}
 	if _, err := on.Input(ctx, processsvc.InputCommand{OperationID: "job", InputOperationID: "write", Handle: handle, Text: "foreign"}); err == nil {
@@ -116,9 +119,18 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 	}
 }
 
-func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) processsvc.Selection {
+// fullStart is the one full command of these tests.
+func fullStart(cwd string) processsvc.StartCommand {
+	return processsvc.StartCommand{OperationID: "job", CallID: "start", Full: true,
+		Input: process.ShellInput{Command: "exec /bin/cat", RelativeCwd: cwd, KeepStdinOpen: true}}
+}
+
+// confirmedStart is an execution nothing has crossed.
+func confirmedStart(context.Context) error { return nil }
+
+func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) computercapability.ShellSelection {
 	t.Helper()
-	return func(ctx context.Context, lease processsvc.Execution) (client.Prepared, client.ObservationWorkspace, error) {
+	return func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		var snapshot port.AccessSnapshot
 		err := lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(v port.AccessSnapshot) error { snapshot = v; return nil })
 		if err != nil {
@@ -134,8 +146,9 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	first := s.SlotPort(connectorSlotHandle(t, s))
-	original := processsvc.For(s.Runs(), first, nil)
-	out, err := original.ForStart(fullSelection(t, s, access, t.TempDir())).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
+	home := t.TempDir()
+	original := processsvc.For(s.Runs(), first, fullSelection(t, s, access, home))
+	out, err := original.ForStart(confirmedStart).Start(ctx, fullStart(home))
 	if err != nil {
 		t.Fatal("start", err)
 	}
@@ -154,7 +167,7 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 	connectorOpen(t, s, "resume", in)
 	next := s.SlotPort(connectorSlotHandle(t, s))
 	on := processsvc.For(s.Runs(), next, nil)
-	handle := out.Response.Handle
+	handle := out.Handle
 	list, err := on.List(ctx, processsvc.ListQuery{})
 	if err != nil || len(list.Jobs) != 1 || list.Jobs[0].Handle != handle || list.Jobs[0].State != process.Running || first.Execution().ParticipantID != next.Execution().ParticipantID || j.scope.ConnectionID != next.ConnectionID() {
 		t.Fatal("resume", list, err)
@@ -163,11 +176,11 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 		t.Fatal("input", err)
 	}
 	for {
-		result, err := on.Read(ctx, processsvc.ReadQuery{OperationID: "job", Request: processsvc.OutputCommand{Handle: handle}})
+		result, err := on.Read(ctx, processsvc.ReadQuery{OperationID: "job", Handle: handle})
 		if err != nil {
 			t.Fatal("read", err)
 		}
-		if string(result.Response.Observation.Stdout) == "hello\n" {
+		if string(result.Reading.Observation.Stdout) == "hello\n" {
 			break
 		}
 		select {
@@ -193,11 +206,10 @@ func TestDrainInterruptsWatchdogAfterStart(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
-	on := processsvc.For(s.Runs(), s.SlotPort(connectorSlotHandle(t, s)), nil)
-	selected := fullSelection(t, s, access, home)
+	on := processsvc.For(s.Runs(), s.SlotPort(connectorSlotHandle(t, s)), fullSelection(t, s, access, home))
 	result := make(chan error, 1)
 	go func() {
-		_, err := on.ForStart(selected).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
+		_, err := on.ForStart(confirmedStart).Start(ctx, fullStart(home))
 		result <- err
 	}()
 	await := func(marker string) {
@@ -214,7 +226,7 @@ func TestDrainInterruptsWatchdogAfterStart(t *testing.T) {
 		}
 	}
 	await("started")
-	if _, err := s.Runs().Drain(ctx, processsvc.DrainCommand{}); err == nil || ctx.Err() != nil {
+	if err := s.Commands().DrainProcesses(ctx); err == nil || ctx.Err() != nil {
 		t.Fatal("drain failed to fence promptly", err)
 	}
 	if err := <-result; err == nil || err.Error() != "PROCESS_OUTCOME_UNKNOWN" || j.reserves != 1 {

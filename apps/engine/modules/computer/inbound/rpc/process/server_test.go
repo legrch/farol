@@ -29,8 +29,9 @@ const private = "fixture-private-command"
 
 type slotStub struct{ commands authority.Commands }
 
-func (slotStub) Host() domain.Host                      { return domain.Host{} }
-func (slotStub) Publication() connectorwire.Publication { return connectorwire.Publication{} }
+func (slotStub) Background(capability.Execution) capability.Execution { return nil }
+func (slotStub) Host() domain.Host                                    { return domain.Host{} }
+func (slotStub) Publication() connectorwire.Publication               { return connectorwire.Publication{} }
 func (slotStub) Execution() connectorwire.Execution {
 	return connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
 }
@@ -60,9 +61,9 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 	t.Helper()
 	r := &routed{}
 	server := connect.NewServer()
-	New(func() *service.Connector {
+	New(func() *service.Service {
 		r.built++
-		return service.NewConnector(service.ConnectorDependencies{Valid: envelope.ValidID})
+		return service.New(service.Dependencies{Valid: envelope.ValidID})
 	}, slot, func(context.Context, connectorwire.Execution) error {
 		r.checked++
 		return r.fails

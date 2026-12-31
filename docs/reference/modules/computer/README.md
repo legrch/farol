@@ -114,7 +114,7 @@ The application names what a digest or a size means and its adapter encodes the
 bytes: `infra/connector` digests the receipts a slot discloses and the
 receipt of a close, `infra/filesystem` binds a read diagnostic and measures a
 mutation request. The one exception is the audit entry limit of
-`app/services/process`, measured there until the pinned process files are next
+`app/capabilities/command`, measured there until the pinned process files are next
 qualified.
 
 `inbound/peers/publication` is the one value per root through which a neighbor
@@ -122,7 +122,7 @@ checks the current publication: `WithCurrent` runs one inspection under the
 root's fence and state gates, and `Identity` names the backend context and owner
 the root was built for. The inspection also gets `ExpiresAt`, the end of the
 latest acknowledged approval, renewed or published. It grants nothing. Task reads it through
-[its peer](../task/inbound/peers/currentsource.md). `execution.Holder` keeps
+[its peer](../task/inbound/peers/currentsource.md). `execution.Holder` of the execution capability keeps
 the workspace route that an admission installed, under the same state gate.
 
 The unselected source-bound managed Git push transport (`infra/git`,
@@ -132,7 +132,8 @@ ordinary scoped Shell; the transport source remains in Git history (PR #45).
 
 The operations log has one owner per launch: `domain/audit` holds its admission,
 retention and terminal rules, `infra/repos/audit` its files,
-`app/services/audit` its use cases and its lifetime: the bound of every call, the
+`app/capabilities/audit` the log and its state, and `app/capabilities/operations`
+the log as one running backend serves it: the bound of every call, the
 observation of process ends and the order of a close. `inbound/rpc/audit` serves its
 methods over `api/proto/computer/v1/audit.proto`, once to the desktop and once
 to the process attached to a connector slot. The core's own writes are synchronized before they

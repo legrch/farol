@@ -3,6 +3,7 @@ package audit
 import (
 	"encoding/json"
 	"testing"
+	"time"
 )
 
 type finish struct {
@@ -142,5 +143,48 @@ func TestAnEventSaysOneThingInAClosedShape(t *testing.T) {
 	if counted.RejectedMetadata != 1 || counted.DroppedEntries != 1 || counted.UnrecordedUncertainEntries != 1 ||
 		counted.RecentRejections[0].Kind != "general.update" || counted.Empty() || !(Counters{}).Empty() {
 		t.Fatalf("%+v", counted)
+	}
+}
+
+func TestARowOfTheEnginesOwnIsItsEvent(t *testing.T) {
+	at := time.UnixMilli(1_790_000_000_000)
+	lifecycle := &Lifecycle{ID: "l", Phase: "started"}
+	for name, c := range map[string]struct {
+		own      Own
+		duration int64
+		code     string
+	}{
+		"rounded":    {Own{Source: "You", Kind: "connection.start", Outcome: OutcomePending, Took: 1500 * time.Microsecond, Lifecycle: lifecycle}, 2, ""},
+		"never less": {Own{Outcome: "done", Took: -time.Second}, 0, ""},
+		"a code":     {Own{Outcome: "refused", Code: "C"}, 0, "C"},
+	} {
+		got := c.own.Event(at)
+		code := ""
+		if got.Stated.Code != nil {
+			code = *got.Stated.Code
+		}
+		if got.At != at.UnixMilli() || got.DurationMs != c.duration || got.Source != c.own.Source || got.Kind != c.own.Kind ||
+			got.Stated.Outcome != c.own.Outcome || code != c.code || got.Lifecycle != c.own.Lifecycle {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+func TestARefusedProofIsOneRowOfCodex(t *testing.T) {
+	at := time.UnixMilli(1_792_670_400_000)
+	for _, row := range []struct{ proof, code, outcome string }{
+		{"base", "CODEX_HOST_COMPACTION_UNAVAILABLE", "refused"},
+		{"handoff", "CODEX_HOST_TASK_SOURCE_UNCONFIRMED", "unknown"},
+		{"followup", "CODEX_HOST_FOLLOWUP_UNAVAILABLE", "refused"},
+		{"message", "CODEX_HOST_MESSAGE_UNAVAILABLE", "refused"},
+		{"interrupt", "CODEX_HOST_INTERRUPT_UNAVAILABLE", "refused"},
+	} {
+		observation, ok := Observed(Marshal(CodexRefusal(row.proof, row.code, 1500*time.Millisecond).Event(at)), nil, nil, "00000000-0000-4000-8000-000000000001")
+		got := observation.Row
+		// A code or a kind that the inventory lacks would be written as another one.
+		if !ok || got.Source != "Codex" || got.Kind != "host.codex-"+row.proof+"-schema" || got.Outcome != row.outcome || got.Code == nil || *got.Code != row.code ||
+			got.DurationMs == nil || *got.DurationMs != 1500 || got.At != at.UnixMilli() || got.Lifecycle != nil {
+			t.Errorf("%s: %+v", row.proof, got)
+		}
 	}
 }

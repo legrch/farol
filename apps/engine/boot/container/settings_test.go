@@ -7,33 +7,38 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -45,7 +50,6 @@ import (
 	"github.com/legrch/farol/tests/support/mapping"
 	rootstate "github.com/legrch/farol/tests/support/publication"
 	"github.com/legrch/farol/tests/support/workspacefixture"
-	"golang.org/x/sys/unix"
 )
 
 // typedCalls are the calls a composed root opens on the typed contract.
@@ -151,13 +155,11 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 
 // unconnected is the owner of the authority over a connector that neither runs
 // nor starts.
-var unconnected = authoritysvc.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Connector: idleConnector{}})}
+var unconnected = lateReservation{reservationcap.New(reservationcap.Dependencies{Starts: idleConnector{}})}
 
-type idleConnector struct{ capability.ExecutionConnector }
+type idleConnector struct{ capability.AuthorityStarts }
 
-func (idleConnector) Running() bool { return false }
-
-func (idleConnector) Starting() bool { return false }
+func (idleConnector) State() connector.Process { return connector.Process{} }
 
 // The composed writer's withdrawal lets the admission under way finish: while
 // the effects gate is held, a publication of the settings leaves the fence
@@ -205,14 +207,12 @@ func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
 	ingress, store, directory, _ := writtenRoot(t)
 	runtime := &container{computers: computerOwners{connector: &Connector{}}}
 	runtime.computer().ingress, runtime.computer().store, runtime.computer().reserving = ingress, store, unconnected
-	runtime.computer().desktopFacts = hostservice.New(hostservice.Dependencies{})
+	runtime.computer().desktopFacts = hostcap.New(nil)
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
 	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ingress.root.Poison(ctx, publication.PoisonCommand{}); err != nil {
-		t.Fatal(err)
-	}
+	ingress.root.Poison()
 	if ingress.claim("root") == nil {
 		t.Fatal("the closed root still claims")
 	}
@@ -237,7 +237,7 @@ func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
 }
 
 // settingsMethods are the settings methods over owner as boot opens them.
-func settingsMethods(t *testing.T, owner *settingssvc.Service, claim func(string) error) map[string]envelope.Method {
+func settingsMethods(t *testing.T, owner *settingscap.Capability, claim func(string) error) map[string]envelope.Method {
 	t.Helper()
 	methods, err := invocation.Open(bind.Settings(owner, claim))
 	if err != nil {
@@ -343,23 +343,23 @@ func (s *deliveryStoreFixture) Load(context.Context) (deliverydomain.Snapshot, e
 	return copyDeliverySnapshot(s.value), nil
 }
 
-func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c deliverydomain.Change) (delivery.SaveResult, error) {
+func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c deliverydomain.Change) (deliverydomain.Saved, error) {
 	s.saves++
 	if s.beforeSave != nil {
 		s.beforeSave(c)
 	}
 	if !reflect.DeepEqual(s.value, c.Expected) || s.saveFault == "before" {
-		return delivery.SaveResult{Publication: deliverydomain.NotWritten}, nil
+		return deliverydomain.Saved{Publication: deliverydomain.NotWritten}, nil
 	}
 	s.value.Revision++
 	s.value.Pending = c.Next
 	s.value.VerificationInvalidated = s.value.VerificationInvalidated || c.InvalidateVerification
 	s.value = copyDeliverySnapshot(s.value)
 	if s.saveFault == "after" {
-		return delivery.SaveResult{Publication: deliverydomain.Unknown}, errors.New("lost publication")
+		return deliverydomain.Saved{Publication: deliverydomain.Unknown}, errors.New("lost publication")
 	}
 	copy := copyDeliverySnapshot(s.value)
-	return delivery.SaveResult{Publication: deliverydomain.Committed, Readback: &copy}, nil
+	return deliverydomain.Saved{Publication: deliverydomain.Committed, Readback: &copy}, nil
 }
 
 // deliveryRoot is the composed delivery owner over its mutation owner. The
@@ -369,35 +369,41 @@ type deliveryRoot struct {
 	mutations *SettingsMutationIngress
 }
 
-func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (delivery.Offer, error) {
-	edits := make([]state.TextEdit, len(in.Edits))
-	for i, edit := range in.Edits {
-		edits[i] = state.TextEdit{OldText: edit.OldText, NewText: edit.NewText}
-	}
-	out, err := s.owner.Apply(ctx, delivery.ApplyCommand{OperationID: operation, WorkspaceID: in.WorkspaceId,
-		Publication: mapping.PublicationFromWire(in.Publication),
-		Operation:   delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
+// apply asks the delivery for one edit at the generation of the request's
+// publication, which the delivery reads itself.
+func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (computercapability.FolderOffer, error) {
+	generation, err := strconv.ParseUint(in.Publication.Generation, 10, 64)
 	if err != nil {
-		return delivery.Offer{}, err
+		return computercapability.FolderOffer{}, err
 	}
-	return out.Offer, nil
+	return offerOf(s.owner.Apply(ctx, computercapability.FolderEdit{OperationID: operation, Generation: generation, WorkspaceID: in.WorkspaceId,
+		RelativePath: in.RelativePath, BeforeSHA256: in.ExpectedSHA256, OldText: in.Edits[0].OldText, NewText: in.Edits[0].NewText}))
 }
 
-func (s deliveryRoot) observe(ctx context.Context, pending delivery.Pending) (delivery.Offer, error) {
-	out, err := s.owner.Observe(ctx, delivery.ObserveCommand{Pending: pending})
-	if err != nil {
-		return delivery.Offer{}, err
-	}
-	return out.Offer, nil
+func (s deliveryRoot) observe(ctx context.Context, pending folder.Pending) (computercapability.FolderOffer, error) {
+	return offerOf(s.owner.Observe(ctx, pending))
 }
 
-func (s deliveryRoot) acknowledge(ctx context.Context, receipt string, pending delivery.Pending) error {
-	_, err := s.owner.Acknowledge(ctx, delivery.AcknowledgeCommand{ReceiptID: receipt, Pending: pending})
-	return err
+func (s deliveryRoot) acknowledge(ctx context.Context, receipt string, pending folder.Pending) error {
+	return s.owner.Acknowledge(ctx, computercapability.FolderReceipt{ID: receipt, Pending: pending})
+}
+
+// offerOf is the offer of a call, the zero one of a refused one.
+func offerOf(offer *computercapability.FolderOffer, err error) (computercapability.FolderOffer, error) {
+	if err != nil {
+		return computercapability.FolderOffer{}, err
+	}
+	return *offer, nil
+}
+
+// pendingOf is a stored pending edit as the folder commands name it.
+func pendingOf(p deliverydomain.Pending) folder.Pending {
+	return folder.Pending{Backend: p.Backend, OperationID: p.OperationID, ProfileID: p.ProfileID, WorkspaceID: p.WorkspaceID,
+		RelativePath: p.RelativePath, BeforeSHA256: p.BeforeSHA256, SubmittedAt: p.SubmittedAt, ComputerGeneration: p.ComputerGeneration}
 }
 
 // offered is an offer that carries an outcome and the ID to acknowledge it.
-func offered(o delivery.Offer) bool { return o.Outcome != nil && o.ReceiptID != "" }
+func offered(o computercapability.FolderOffer) bool { return o.Phase != "" && o.Receipt.ID != "" }
 
 // deliveryLoadFault answers every Load with one failure.
 type deliveryLoadFault struct {
@@ -412,9 +418,9 @@ func (s deliveryLoadFault) Load(context.Context) (deliverydomain.Snapshot, error
 
 // withDeliveryStore recomposes a runtime's still unused delivery owner over a
 // controlled store: the fixtures have no desktop Settings responder.
-func withDeliveryStore(t *testing.T, runtime *container, store delivery.Store) {
+func withDeliveryStore(t *testing.T, runtime *container, store repo.DeliveryStore) {
 	t.Helper()
-	owner, err := newSettingsDelivery(viewMutations(runtime.computer().mutations), store)
+	owner, err := newSettingsDelivery(viewMutations(runtime.computer().mutations), store, runtime.computer().ingress.root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +429,7 @@ func withDeliveryStore(t *testing.T, runtime *container, store delivery.Store) {
 
 // settingsMutationOperation is the data of one ledger record, which only the
 // test seam reaches.
-type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *processsvc.Attempt]
+type settingsMutationOperation = ledgercap.Fields[*writecap.Attempt, *commandcap.Attempt]
 
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
@@ -452,19 +458,19 @@ func (s *SettingsMutationIngress) owned() *writeOwner {
 }
 
 // edit makes one edit through the owner itself, in the values of a delivery.
-func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*delivery.Outcome, error) {
+func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*state.Outcome, error) {
 	edits := make([]state.TextEdit, len(in.Edits))
 	for i, v := range in.Edits {
 		edits[i] = state.TextEdit{OldText: v.OldText, NewText: v.NewText}
 	}
-	return s.owned().Edits().Execute(ctx, delivery.Selection{OperationID: operation}, delivery.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
-		Operation: delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
+	return s.owned().Edits().Execute(ctx, computercapability.EditSelection{OperationID: operation}, computercapability.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
+		Operation: state.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 }
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
-func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Capability, error) {
-	return mutations.owned().Delivery(store)
+func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.DeliveryStore, publication computercapability.FolderPublication) (*delivery.Capability, error) {
+	return mutations.owned().Delivery(store, publication)
 }
 
 // Ledger and claim-set reads and writes for the operation pins below. Each
@@ -472,7 +478,7 @@ func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Stor
 // these helpers, not the pins.
 // fixture reads the operation ledger without its lock, as tests read its
 // fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *processsvc.Attempt] {
+func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*writecap.Attempt, *commandcap.Attempt] {
 	return ledgercap.FixtureOf(s.Capability)
 }
 
@@ -494,10 +500,10 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.root) }
 
 // known is the root's live publication record, nil without one.
-func (s *ComputerIngress) known() *publication.Known { return s.rootState().Known() }
+func (s *ComputerIngress) known() *publicationrules.Known { return s.rootState().Known() }
 
 // setKnown replaces the root's publication record.
-func (s *ComputerIngress) setKnown(known *publication.Known) { s.rootState().SetKnown(known) }
+func (s *ComputerIngress) setKnown(known *publicationrules.Known) { s.rootState().SetKnown(known) }
 
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
@@ -510,7 +516,7 @@ func (s *ComputerIngress) task() *taskSelection { return s.known().Task.(*taskSe
 // withKnown installs a publication record on a literal root, as Publish
 // does.
 func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
-	root.setKnown(&publication.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
+	root.setKnown(&publicationrules.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
 	return root
 }
 
@@ -521,7 +527,7 @@ func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State
 	if err != nil {
 		panic(err)
 	}
-	view.With(func(held repo.LedgerHeld[*processsvc.Attempt]) { change(held.State()) })
+	view.With(func(held repo.LedgerHeld[*commandcap.Attempt]) { change(held.State()) })
 }
 
 // underLedgerGate runs change with the ledger's own lock held.
@@ -597,14 +603,14 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	}
 	hash := sha256.Sum256([]byte(original))
 	request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", ExpectedSHA256: hex.EncodeToString(hash[:]), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
-	store := &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
+	store := &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: deliverydomain.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
 	withDeliveryStore(t, runtime, store)
 	out, err := deliveryRoot{owner: runtime.computer().settingsDelivery}.apply(context.Background(), deliveryOperation, request)
 	if err != nil || !offered(out) {
 		t.Fatalf("edit: %+v %v", out, err)
 	}
-	completed := out.Outcome
-	if completed.Phase != "completed" || completed.Publication != "durable" || completed.Receipt == nil {
+	completed := out
+	if completed.Phase != "completed" || completed.Retention != "durable" || completed.Written == nil {
 		t.Fatalf("edit result: %+v", completed)
 	}
 	after, err := os.ReadFile(target)
@@ -612,7 +618,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 		t.Fatal("native edit did not publish exact text", err)
 	}
 	mutatedHash := sha256.Sum256(after)
-	if completed.Receipt.AfterSHA256 != hex.EncodeToString(mutatedHash[:]) || completed.Receipt.BeforeSHA256 == nil || *completed.Receipt.BeforeSHA256 != request.ExpectedSHA256 {
+	if completed.Written.AfterSHA256 != hex.EncodeToString(mutatedHash[:]) || completed.Written.BeforeSHA256 == nil || *completed.Written.BeforeSHA256 != request.ExpectedSHA256 {
 		t.Fatal("receipt not actual bytes")
 	}
 	afterChat, err := os.ReadFile(filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"))
@@ -627,7 +633,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	launch.StoreMode = "open"
 	launch.HostLifetimeID, launch.ChildLaunchID = "host-2", "child-2"
 	launch.PreviousHostDrainConfirmed = true
-	next, err := NewNativeRuntime(context.Background(), launch, "generation-2", BuildID)
+	next, err := composed(launch, "generation-2")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -639,16 +645,16 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	// Restore the actual saved pending fixture into the distinct delivery owner.
 	withDeliveryStore(t, next, store)
 	restored := deliveryRoot{owner: next.computer().settingsDelivery}
-	redelivered, err := restored.observe(context.Background(), out.Pending)
-	if err != nil || !offered(redelivered) || redelivered.Outcome.Phase != "completed" || redelivered.Outcome.ComputerGeneration != 1 {
+	redelivered, err := restored.observe(context.Background(), out.Receipt.Pending)
+	if err != nil || !offered(redelivered) || redelivered.Phase != "completed" || redelivered.Receipt.Pending.ComputerGeneration != 1 {
 		t.Fatalf("retained result: %+v %v", redelivered, err)
 	}
-	crossed := out.Pending
+	crossed := out.Receipt.Pending
 	crossed.RelativePath = "other.md"
 	if _, err := restored.observe(context.Background(), crossed); err == nil {
 		t.Fatal("crossed path rejoined")
 	}
-	if err := restored.acknowledge(context.Background(), redelivered.ReceiptID, redelivered.Pending); err != nil {
+	if err := restored.acknowledge(context.Background(), redelivered.Receipt.ID, redelivered.Receipt.Pending); err != nil {
 		t.Fatal("ACK failed", err)
 	}
 	request.Publication = nativeSettingsPublication(t, next, workspace, 2)
@@ -659,7 +665,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	conflict := request
 	conflict.ExpectedSHA256 = strings.Repeat("0", 64)
 	failed, err := restored.apply(context.Background(), "00000000-0000-4000-8000-000000000005", conflict)
-	if err != nil || failed.Outcome == nil || failed.Outcome.Phase != "failed" || failed.Outcome.Publication != "durable" {
+	if err != nil || failed.Phase != "failed" || failed.Retention != "durable" {
 		t.Fatalf("hash conflict not retained: %+v %v", failed, err)
 	}
 	unchanged, err := os.ReadFile(target)
@@ -699,7 +705,7 @@ func recordNativeTerminal(ctx context.Context, profile profile.Binding, in wire.
 			return acknowledge(wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
 		}
 	}
-	_, err := ChatInspection(BuildID).Record(ctx, chatinspection.RecordCommand{Profile: recovery.RecoveryProfile(profile),
+	_, err := ChatInspection(BuildID).Record(ctx, chatinspection.RecordTerminalCommand{Profile: recovery.RecoveryProfile(profile),
 		Observation: recovery.TerminalObservation{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest, BackendGeneration: in.BackendGeneration,
 			HostLifetimeID: in.HostLifetimeId, ChildLaunchID: in.ChildLaunchId, ExitCode: in.ExitCode, Signal: in.Signal, Forced: in.Forced}}, reply)
 	return err

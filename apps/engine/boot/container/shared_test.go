@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -135,11 +134,11 @@ func TestTheProductEndpointServesMembersOfTheLaunchRootOnly(t *testing.T) {
 	expect(call("core.handshake", "", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: "build", ProfileId: "profile"}), "ok")
 	expect(call("computer.workspace.list", "", struct{}{}), "refused COMPUTER_MCP_MEMBER_UNJOINED")
 	digest := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	now, err := launch.lifetime.Proof(ctx, app.ProofQuery{})
+	now, err := launch.lifetime.Revision(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := launch.lifetime.Prepare(ctx, app.PrepareCommand{Digest: digest, Seen: now.Revision}); err != nil {
+	if err := launch.lifetime.Prepare(ctx, digest, now); err != nil {
 		t.Fatal(err)
 	}
 	expect(call("computer.member.join", "", wire.ComputerMemberJoin{Digest: digest}), "ok")

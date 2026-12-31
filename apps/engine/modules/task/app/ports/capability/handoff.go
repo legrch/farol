@@ -25,6 +25,16 @@ var ErrHandoffHeld = errors.New("TASK_OPERATION_IN_PROGRESS")
 // way is withheld.
 type HandoffCaller func(context.Context) error
 
+// HandoffParty is who asks for one operation, with what tells whether they still
+// may. Caller is asked before every change that is sent and before an answer is
+// given. Project answers for a folder. Grants is the route a change goes over: the
+// saved one for a connector, a way of their own for the owner.
+type HandoffParty struct {
+	Caller  HandoffCaller
+	Project ProjectAccess
+	Grants  HandoffGrants
+}
+
 // HandoffGrant is what one read of the live publication found. The owner issues
 // it; the caller of a task method is another party and can change none of it.
 type HandoffGrant struct {
@@ -32,7 +42,7 @@ type HandoffGrant struct {
 	Origin             codex.ProfileOrigin
 	Selection          client.ProfileSelection
 	// Authority rechecks exactly this read against the live publication.
-	Authority client.ProfileAuthority
+	Authority peer.Authority
 	// RecheckJournal proves visibility only. It cannot authorize provider access.
 	RecheckJournal          func(context.Context, task.Binding) error
 	Sandbox, ApprovalPolicy string
@@ -73,7 +83,7 @@ type HandoffEffect struct {
 	Replaces                                 string
 }
 
-// HandoffTurn is the Task service of one turn over one client.
+// HandoffTurn is one turn of a task over one client.
 type HandoffTurn interface {
 	// Apply runs the effect, or answers a stored one with its receipt.
 	Apply(context.Context, HandoffEffect) (task.Receipt, error)
@@ -95,45 +105,14 @@ type HandoffTurn interface {
 	Steered(ctx context.Context, binding task.Binding, turn task.Reference, messageID string) (found bool, err error)
 }
 
-// HandoffBuild composes a turn. Over an effect client the service owns the
+// HandoffTurns composes a turn. Over an effect client the turn owns the
 // route's admission; over the observing client it only reads and replays.
-type HandoffBuild func(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (HandoffTurn, error)
+type HandoffTurns interface {
+	Build(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (HandoffTurn, error)
+}
 
 // HandoffScope is the turn a call is about, under the grant it was read with.
 type HandoffScope struct {
 	Grant *HandoffGrant
 	Turn  task.CurrentBinding
-}
-
-// HandoffLifetime serves tasks that no Chat turn started, over the one journal
-// and the one set of clients of a profile lifetime.
-type HandoffLifetime interface {
-	// Claim takes an operation for one call and keeps its caller for the check
-	// before the provider is written to. It refuses with ErrHandoffHeld.
-	Claim(operationID string, caller HandoffCaller) (release func(), err error)
-	// Claimed reports an operation still held by a caller.
-	Claimed(operationID string) bool
-	// Hold lets one change or observation in at a time, so that what was read
-	// from the journal still holds when the next intent is stored.
-	Hold(context.Context) (release func(), err error)
-	// TryHold is Hold without the wait: nil while another call is inside.
-	TryHold(context.Context) (release func())
-	// Dispatch runs a claimed effect once, to its end also when the call that
-	// asked is gone: a write the journal cannot finish fences it. An answer means
-	// the intent is in the journal; an error other than task.ErrUnknown means
-	// nothing happened. A cancel needs no client that worked before, and a
-	// continue may get a later epoch than the scope names.
-	Dispatch(context.Context, HandoffScope, HandoffEffect) (task.Receipt, error)
-	// Read runs read over the observing client, which cannot change a task. A
-	// client answers task.ErrUnknown when it cannot read, and connects only once,
-	// so read then runs again over a new one unless it had that already. Its context
-	// ends with the call: whoever uses the route takes one that does not, for a
-	// write or a read of the journal that is cut short fences it.
-	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, repo.SelectedJournal) error) error
-	// Evidence reads what one exact ended turn reported, over a client opened for
-	// this read alone and closed after it. It takes no turn at the turnstile.
-	Evidence(ctx context.Context, scope HandoffScope, at task.Reference) (task.TurnEvidence, error)
-	// Standing says whether this run still holds the turn's admission. An unknown
-	// outcome ends it for the run, also when the outcome is learned later.
-	Standing(context.Context, task.CurrentBinding) bool
 }

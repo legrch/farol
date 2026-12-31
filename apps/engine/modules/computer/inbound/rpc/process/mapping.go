@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func execution(in *computerv1.ConnectorExecution) connectorwire.Execution {
@@ -30,49 +30,56 @@ func offset(value string) (uint64, bool) {
 }
 func mustOffset(value string) uint64 { n, _ := offset(value); return n }
 
-// ProcessResult is one read's answer under the slot's current execution. A
+// ProcessResult is one read's answer under the slot's current execution. The
+// wire's offsets and totals count the bytes the output dropped too. A
 // window that does not match the request, or a value outside the wire's bounds, is
 // an unknown outcome. Whether the facts allow the state is the service's answer.
-func ProcessResult(current connectorwire.Execution, in *computerv1.ConnectorProcessRead, out *processct.ReadResponse) (*computerv1.ConnectorProcessResult, error) {
+func ProcessResult(current connectorwire.Execution, in *computerv1.ConnectorProcessRead, out *domain.Reading) (*computerv1.ConnectorProcessResult, error) {
 	invalid := func() (*computerv1.ConnectorProcessResult, error) { return nil, unknown() }
-	if out == nil || out.Handle != in.GetHandle() || out.StdoutDropped > out.StdoutBytes || out.StderrDropped > out.StderrBytes ||
-		max(out.StdoutBytes, out.StderrBytes) > domain.MaximumPosition || out.StdoutBytes-out.StdoutDropped+out.StderrBytes-out.StderrDropped > domain.MaximumOutput || out.ExitSignal < 0 || out.ExitSignal > 128 {
+	if out == nil {
 		return invalid()
 	}
-	page := func(encoded, cursor string, dropped, offset, next, total uint64) bool {
+	o := out.Observation
+	stdoutOffset, stderrOffset := o.StdoutDropped+o.StdoutOffset, o.StderrDropped+o.StderrOffset
+	stdoutNext, stderrNext := o.StdoutDropped+o.StdoutNext, o.StderrDropped+o.StderrNext
+	stdoutBytes, stderrBytes := o.StdoutDropped+o.StdoutBytes, o.StderrDropped+o.StderrBytes
+	if o.Handle != in.GetHandle() || o.StdoutDropped > stdoutBytes || o.StderrDropped > stderrBytes ||
+		max(stdoutBytes, stderrBytes) > domain.MaximumPosition || stdoutBytes-o.StdoutDropped+stderrBytes-o.StderrDropped > domain.MaximumOutput || o.ExitSignal < 0 || o.ExitSignal > 128 {
+		return invalid()
+	}
+	page := func(data []byte, cursor string, dropped, offset, next, total uint64) bool {
 		if offset != dropped+domain.Position(mustOffset(cursor), dropped, total-dropped, in.GetTail()) || in.GetTail() && next != total {
 			return false
 		}
-		bytes, err := base64.StdEncoding.Strict().DecodeString(encoded)
-		return err == nil && base64.StdEncoding.EncodeToString(bytes) == encoded && len(bytes) <= domain.WindowBytes && next == offset+uint64(len(bytes)) && next <= total
+		return len(data) <= domain.WindowBytes && next == offset+uint64(len(data)) && next <= total
 	}
-	if !page(out.StdoutBase64, in.GetStdoutOffset(), out.StdoutDropped, out.StdoutOffset, out.StdoutNext, out.StdoutBytes) || !page(out.StderrBase64, in.GetStderrOffset(), out.StderrDropped, out.StderrOffset, out.StderrNext, out.StderrBytes) {
+	if !page(o.Stdout, in.GetStdoutOffset(), o.StdoutDropped, stdoutOffset, stdoutNext, stdoutBytes) || !page(o.Stderr, in.GetStderrOffset(), o.StderrDropped, stderrOffset, stderrNext, stderrBytes) {
 		return invalid()
 	}
 	result := &computerv1.ConnectorProcessResult{Execution: executionMessage(current), CallId: in.GetCallId(), OperationId: in.GetOperationId(), Handle: in.GetHandle(),
-		State: string(out.State), RootState: string(out.RootState), RootWaited: out.RootWaited, ExitSignal: uint32(out.ExitSignal),
-		GroupCleanup: string(out.GroupCleanup), DescendantCleanup: string(out.DescendantCleanup),
-		StdoutBase64: out.StdoutBase64, StderrBase64: out.StderrBase64, StdoutOffset: out.StdoutOffset, StderrOffset: out.StderrOffset,
-		StdoutNext: out.StdoutNext, StderrNext: out.StderrNext, StdoutBytes: out.StdoutBytes, StderrBytes: out.StderrBytes,
-		OutputLimitReached: out.OutputLimitReached, OutputDrained: out.OutputDrained, CancelRequested: out.CancelRequested, TimedOut: out.TimedOut, AuthorityLost: out.AuthorityLost}
-	if out.StdoutDropped != 0 {
-		result.StdoutDropped = &out.StdoutDropped
+		State: string(out.State), RootState: string(o.Root), RootWaited: o.Waited, ExitSignal: uint32(o.ExitSignal),
+		GroupCleanup: string(o.GroupCleanup), DescendantCleanup: string(o.DescendantCleanup),
+		StdoutBase64: base64.StdEncoding.EncodeToString(o.Stdout), StderrBase64: base64.StdEncoding.EncodeToString(o.Stderr), StdoutOffset: stdoutOffset, StderrOffset: stderrOffset,
+		StdoutNext: stdoutNext, StderrNext: stderrNext, StdoutBytes: stdoutBytes, StderrBytes: stderrBytes,
+		OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained, CancelRequested: o.CancelRequested, TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost}
+	if o.StdoutDropped != 0 {
+		result.StdoutDropped = &o.StdoutDropped
 	}
-	if out.StderrDropped != 0 {
-		result.StderrDropped = &out.StderrDropped
+	if o.StderrDropped != 0 {
+		result.StderrDropped = &o.StderrDropped
 	}
-	if out.Supervisor != "" {
-		supervisor := string(out.Supervisor)
+	if o.Supervisor != "" {
+		supervisor := string(o.Supervisor)
 		result.SupervisorState = &supervisor
 	}
-	if out.EndedLeftRunning {
-		result.EndedLeftRunning = &out.EndedLeftRunning
+	if o.EndedLeftRunning {
+		result.EndedLeftRunning = &o.EndedLeftRunning
 	}
-	if out.ExitCode != nil {
-		if *out.ExitCode < 0 || *out.ExitCode > 255 {
+	if o.ExitCode != nil {
+		if *o.ExitCode < 0 || *o.ExitCode > 255 {
 			return invalid()
 		}
-		code := uint32(*out.ExitCode)
+		code := uint32(*o.ExitCode)
 		result.ExitCode = &code
 	}
 	// The answer is admitted as it will be spelled.

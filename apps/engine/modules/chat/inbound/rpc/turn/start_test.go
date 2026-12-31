@@ -12,18 +12,17 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -59,44 +58,44 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 	}
 	refuseFollow("follow-before-send")
 	first = f.prepare(t, started.Handle)
-	if err := first.Send(ctx, 10000); err != nil || f.physical.sends != 1 || f.verifications != 1 {
+	if err := first.Send(ctx); err != nil || f.physical.sends != 1 || f.verifications != 1 {
 		t.Fatal("approved first Send", err, f.effects())
 	}
 	for range 2 {
-		if err := first.Conversation.Observe(ctx, 10000); err != nil {
+		if err := first.Observe(ctx, 10000); err != nil {
 			t.Fatal("useful injected output", err)
 		}
 	}
-	frames, err := first.Conversation.Events(ctx, 0)
+	frames, err := first.Events(ctx, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	useful := false
 	for _, frame := range frames {
-		if frame.Type == "response.completed" {
+		if strings.Contains(string(frame.Data), "response.completed") {
 			t.Fatal("partial output fabricated completion")
 		}
-		useful = useful || frame.Type == "response.output_text.delta" && strings.Contains(string(frame.JSON), "Useful before tool.")
+		useful = useful || strings.Contains(string(frame.Data), "response.output_text.delta") && strings.Contains(string(frame.Data), "Useful before tool.")
 	}
 	if !useful {
 		t.Fatal("first turn had no useful output before completion")
 	}
 	refuseFollow("follow-before-completion")
 	for range 2 {
-		if err := first.Conversation.Observe(ctx, 10000); err != nil {
+		if err := first.Observe(ctx, 10000); err != nil {
 			t.Fatal(err)
 		}
 	}
-	result, err := first.Conversation.Result(ctx)
-	if err != nil || result == nil || !result.Complete || result.Acknowledged || result.Outcome != "completed" || result.Text != "Useful before tool. Continued after read." || result.Requested != conversation.Selection(picked(t, wantSelection)) {
+	result, err := first.Result(ctx)
+	if err != nil || result == nil || !result.Complete || result.Acknowledged || result.Outcome != "completed" || result.Text != "Useful before tool. Continued after read." || result.Requested != picked(t, wantSelection) {
 		t.Fatal("useful first result", result, err)
 	}
 	refuseFollow("follow-before-ack")
-	if err := first.Conversation.Acknowledge(ctx, result.ResultID); err != nil {
+	if err := first.Acknowledge(ctx, result.ResultID); err != nil {
 		t.Fatal(err)
 	}
 	refuseFollow("follow-before-settlement")
-	if err := first.Conversation.Observe(ctx, 10000); err != nil {
+	if err := first.Observe(ctx, 10000); err != nil {
 		t.Fatal(err)
 	}
 	state := f.state(t, started.Handle)
@@ -112,25 +111,26 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 	if old.ProfileID != next.ProfileID || old.BackendGeneration != next.BackendGeneration || old.OwnerID != next.OwnerID || old.SessionID != next.SessionID || old.TaskID != next.TaskID || old.TaskEpoch != next.TaskEpoch || old.ParticipantID != next.ParticipantID || old.TurnID == next.TurnID || next.OperationID != "ordinary-follow" || next.TurnGeneration != old.TurnGeneration+1 {
 		t.Fatal("Follow replaced conversation identity", old, next)
 	}
-	if err := second.Send(ctx, 10000); err != nil {
+	if err := second.Send(ctx); err != nil {
 		t.Fatal("inherited approval rejected matching Follow", err)
 	}
-	secondResult := finishTurn(t, second.Conversation)
-	if secondResult.ConversationID != result.ConversationID || secondResult.Text != result.Text || f.physical.sends != 2 || f.verifications != 2 || f.count("admit") != 2 {
+	secondResult := finishTurn(t, second)
+	if secondResult.ProviderConversationID != result.ProviderConversationID || secondResult.Text != result.Text || f.physical.sends != 2 || f.verifications != 2 || f.count("admit") != 2 {
 		t.Fatal("Follow did not continue same conversation exactly once", secondResult, f.effects())
 	}
 	writes, effects := len(f.journal.entries), f.effects()
 	for _, h := range []held{first, second} {
-		if err := h.Send(ctx, 10000); err == nil {
-			t.Fatal("completed turn sent twice")
+		// A repeat answers the first Send's own result and asks nothing.
+		if err := h.Send(ctx); err != nil || f.effects() != effects || len(f.journal.entries) != writes {
+			t.Fatal("completed turn sent twice", err)
 		}
 		chatStartAssertNoComputer(t, f)
 	}
 	if out, err := f.create(ctx, "branch-from-old-handle", chatStartFollowInput(started, started.Handle)); err == nil || out != nil {
 		t.Fatal("old predecessor minted another successor", out, err)
 	}
-	retained, err := first.Conversation.Result(ctx)
-	if err != nil || retained.Text != result.Text || retained.ConversationID != result.ConversationID || !retained.Acknowledged || f.effects() != effects || len(f.journal.entries) != writes {
+	retained, err := first.Result(ctx)
+	if err != nil || retained.Text != result.Text || retained.ProviderConversationID != result.ProviderConversationID || !retained.Acknowledged || f.effects() != effects || len(f.journal.entries) != writes {
 		t.Fatal("history/replay changed first result or effects", retained, err)
 	}
 }
@@ -167,11 +167,11 @@ func TestChatStartCapturesDetachedSelectionAndPrivateApproval(t *testing.T) {
 	out.Resolution.Resolved = out.Selection
 	out.Required.Model = false
 	h := f.prepare(t, original.Handle)
-	if err := h.Send(context.Background(), 10000); err != nil || f.physical.sends != 1 {
+	if err := h.Send(context.Background()); err != nil || f.physical.sends != 1 {
 		t.Fatal("caller mutation changed captured approval/selection", err)
 	}
-	r := finishTurn(t, h.Conversation)
-	if r.Requested != conversation.Selection(picked(t, original.Selection)) || r.Evidence.Resolution != publishedResolution(t, original.Resolution) {
+	r := finishTurn(t, h)
+	if r.Requested != picked(t, original.Selection) || r.Evidence.Resolution != publishedResolution(t, original.Resolution) {
 		t.Fatal("admitted owner retained caller-owned metadata", r)
 	}
 	chatStartAssertNoComputer(t, f)
@@ -261,10 +261,10 @@ func TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend(t *testin
 				target, sends := started.Handle, 0
 				if turn == "follow" {
 					first := f.prepare(t, target)
-					if err := first.Send(context.Background(), 10000); err != nil {
+					if err := first.Send(context.Background()); err != nil {
 						t.Fatal(err)
 					}
-					finishTurn(t, first.Conversation)
+					finishTurn(t, first)
 					target, sends = f.follow(t, started, "account-follow"), 1
 				}
 				h := f.prepare(t, target)
@@ -283,10 +283,10 @@ func TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend(t *testin
 					}
 				}
 				verifies := f.verifications
-				if err := h.Send(context.Background(), 10000); err != nil {
+				if err := h.Send(context.Background()); err != nil {
 					t.Fatal("known final refusal did not settle", err)
 				}
-				assertRefusedSend(t, f.chatFixture, h.Conversation, h.Binding, sends)
+				assertRefusedSend(t, f.chatFixture, h, h.Binding, sends)
 				if f.verifications != verifies+1 || f.physical.sends != sends {
 					t.Fatal("fresh account mismatch disclosed or verified twice", f.effects())
 				}
@@ -344,7 +344,7 @@ func TestChatStartCancelledAndCrossedCallsHaveNoEffects(t *testing.T) {
 				in.Prompt = ""
 			}
 			out, err := f.callContext(ctx, t, "chat.conversation.start", operation, in)
-			if err != nil || out == nil || out.Status != "refused" || out.Code != want || f.claimed() != 0 || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
+			if err != nil || out == nil || out.Status != "refused" || out.Code != want || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 				t.Fatal("invalid call admitted/dispatched", out, err)
 			}
 		})
@@ -360,7 +360,7 @@ func TestChatStartCancelledAndCrossedCallsHaveNoEffects(t *testing.T) {
 		t.Fatal("crossed predecessor admitted", err)
 	}
 	h := f.prepare(t, started.Handle)
-	if err := h.Send(context.Background(), 10000); err != nil || f.physical.sends != 1 {
+	if err := h.Send(context.Background()); err != nil || f.physical.sends != 1 {
 		t.Fatal("a refused call withdrew another owner", err)
 	}
 }
@@ -477,10 +477,10 @@ func TestChatStartFollowCannotReplaceCapturedModelResolution(t *testing.T) {
 	f := newChatStartFixture(t)
 	started := f.startOrdinary(t, "model-original")
 	first := f.prepare(t, started.Handle)
-	if err := first.Send(context.Background(), 10000); err != nil {
+	if err := first.Send(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	finishTurn(t, first.Conversation)
+	finishTurn(t, first)
 	in := chatStartFollowInput(started, started.Handle)
 	// The exact same model/controls can carry a different configuration witness.
 	// Follow cannot silently replace the original owner's captured resolution.
@@ -505,10 +505,10 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 	if pin.AccountID != started.Selection.AccountId || pin.Model != started.Selection.ModelId || pin.Effort != started.Selection.Effort || pin.Revision != started.Resolution.ConfigSHA256 || pin.CapabilityRevision != started.Resolution.TranslationId || pin.Epoch != 1 || pin.Route.Backend != "browser-chat" {
 		t.Fatal("model policy lost original app/account mapping", pin)
 	}
-	if err := first.Send(ctx, 10000); err != nil {
+	if err := first.Send(ctx); err != nil {
 		t.Fatal(err)
 	}
-	finishTurn(t, first.Conversation)
+	finishTurn(t, first)
 	// The startup observation has expired. A new explicit turn uses newly
 	// verified facts, while keeping the SAME private approval and model pin.
 	f.clock.now = 200
@@ -519,7 +519,7 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 	if len(f.consents.captured) != 1 {
 		t.Fatal("Follow replaced the original model and its approval")
 	}
-	if err := second.Send(ctx, 10000); err != nil || f.physical.sends != 2 {
+	if err := second.Send(ctx); err != nil || f.physical.sends != 2 {
 		t.Fatal("fresh Follow observation falsely rejected", err, f.effects())
 	}
 	if captured.Approval() != approval || captured.Original().Resolved() != original {
@@ -568,8 +568,11 @@ func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 		ports := unansweredStart{ModelResolver: selection.New(intent.SHA256{}), step: step}
 		f := newChatStartFixture(t, func(d *turnsvc.Dependencies) { d.Resolver, d.Owners = ports, ports })
 		out, err := f.call(t, "chat.conversation.start", "unanswered", chatStartInput())
-		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.journal.entries) != 0 || f.retained() != 0 || f.claimed() != 1 || f.effects() != [4]int{} {
+		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 			t.Fatal(step, out, err)
+		}
+		if out, err := f.start(context.Background(), "unanswered", chatStartInput()); out != nil || err == nil || err.Error() != "chat_ingress_refused" {
+			t.Fatal("the refused start left its operation unspent", step, out, err)
 		}
 	}
 }
@@ -696,10 +699,10 @@ func TestChatStartOutlivesFormerLifetimeAdmissionBudget(t *testing.T) {
 	f := newChatStartFixture(t)
 	started := f.startOrdinary(t, "capacity-start")
 	first := f.prepare(t, started.Handle)
-	if err := first.Send(ctx, 10000); err != nil {
+	if err := first.Send(ctx); err != nil {
 		t.Fatal(err)
 	}
-	finishTurn(t, first.Conversation)
+	finishTurn(t, first)
 	target := f.prepare(t, f.follow(t, started, "capacity-follow"))
 	invalid := chatStartInput()
 	invalid.Profiles[0].Executor = "unsupported"
@@ -713,8 +716,10 @@ func TestChatStartOutlivesFormerLifetimeAdmissionBudget(t *testing.T) {
 			t.Fatal("claim past the former budget was not admitted like the first", n, out, err)
 		}
 	}
-	if f.claimed() < claims {
-		t.Fatal("settled claims were evicted", f.claimed())
+	for _, id := range []string{"capacity-invalid-0", fmt.Sprintf("capacity-invalid-%d", claims-1)} {
+		if _, err := f.start(ctx, id, invalid); err == nil || err.Error() != "chat_ingress_refused" {
+			t.Fatal("settled claims were evicted", id, err)
+		}
 	}
 	// A follow with an unknown predecessor is admitted and then refused for its
 	// predecessor, not for the ledger.
@@ -728,7 +733,7 @@ func TestChatStartOutlivesFormerLifetimeAdmissionBudget(t *testing.T) {
 	if late.Handle.HandleId == started.Handle.HandleId {
 		t.Fatal("late start reused an owner")
 	}
-	if err := target.Send(ctx, 10000); err != nil || f.physical.sends != 2 {
+	if err := target.Send(ctx); err != nil || f.physical.sends != 2 {
 		t.Fatal("settled claims prevented a Send", err, f.effects())
 	}
 }
@@ -778,14 +783,14 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 			f.clock.now = 50
 		}
 	}
-	if err := h.Send(ctx, 10000); err != nil {
+	if err := h.Send(ctx); err != nil {
 		t.Fatal("known final refusal did not settle", err)
 	}
 	chat.waited = nil
 	if waits != 1 {
 		t.Fatal("the Chat gate was not entered under the account gate exactly once", waits)
 	}
-	assertRefusedSend(t, f.chatFixture, h.Conversation, h.Binding, 0)
+	assertRefusedSend(t, f.chatFixture, h, h.Binding, 0)
 }
 
 // refusingModels is the real model policy until it is told to refuse.
@@ -813,19 +818,19 @@ func TestChatStartSendRechecksTheCapturedModelOnEveryTurn(t *testing.T) {
 			target := started.Handle
 			if turn == "follow" {
 				first := f.prepare(t, target)
-				if err := first.Send(context.Background(), 10000); err != nil {
+				if err := first.Send(context.Background()); err != nil {
 					t.Fatal(err)
 				}
-				finishTurn(t, first.Conversation)
+				finishTurn(t, first)
 				target = f.follow(t, started, "recheck-follow")
 			}
 			h := f.prepare(t, target)
 			calls := models.calls
 			models.refuse = true
-			if err := h.Send(context.Background(), 10000); err != nil || models.calls != calls+1 {
+			if err := h.Send(context.Background()); err != nil || models.calls != calls+1 {
 				t.Fatal("Send skipped the captured model", err, models.calls)
 			}
-			assertRefusedSend(t, f.chatFixture, h.Conversation, h.Binding, sends)
+			assertRefusedSend(t, f.chatFixture, h, h.Binding, sends)
 		})
 	}
 }
@@ -846,7 +851,7 @@ func TestChatStartRefusedForItsPolicySpendsNoOperation(t *testing.T) {
 	in := chatStartInput()
 	in.Policy.Harnesses = append(in.Policy.Harnesses, in.Policy.Harnesses[0])
 	out, err := f.call(t, "chat.conversation.start", "operation", in)
-	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_selection_invalid" || f.claimed() != 0 || len(f.journal.entries) != 0 {
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_selection_invalid" || len(f.journal.entries) != 0 {
 		t.Fatal(out, err)
 	}
 	f.startOrdinary(t, "operation")

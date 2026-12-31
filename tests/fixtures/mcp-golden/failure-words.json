@@ -841,20 +841,6 @@
   },
   {
     "tool": "computer_workspace_list",
-    "engine": { "code": "PROCESS_INVOCATION_CONFLICT" },
-    "status": "refused",
-    "code": "PROCESS_INVOCATION_CONFLICT",
-    "message": "This operationId belongs to another command: read that one before you start anything."
-  },
-  {
-    "tool": "computer_workspace_write",
-    "engine": { "code": "PROCESS_INVOCATION_CONFLICT" },
-    "status": "refused",
-    "code": "PROCESS_INVOCATION_CONFLICT",
-    "message": "This call changed nothing. This operationId belongs to another command: read that one before you start anything. A new attempt needs a new operationId."
-  },
-  {
-    "tool": "computer_workspace_list",
     "engine": { "code": "PROCESS_HANDLE_MISMATCH" },
     "status": "refused",
     "code": "PROCESS_HANDLE_MISMATCH",
@@ -1020,20 +1006,6 @@
     "status": "refused",
     "code": "TASK_UNAVAILABLE",
     "message": "This call changed nothing. Coding tasks are not available now. If it stays so, ask the owner. A new attempt needs a new operationId."
-  },
-  {
-    "tool": "computer_workspace_list",
-    "engine": { "code": "selected_codex_read_unavailable" },
-    "status": "refused",
-    "code": "selected_codex_read_unavailable",
-    "message": "The selected Codex turn cannot be read now: ask the owner."
-  },
-  {
-    "tool": "computer_workspace_write",
-    "engine": { "code": "selected_codex_read_unavailable" },
-    "status": "refused",
-    "code": "selected_codex_read_unavailable",
-    "message": "This call changed nothing. The selected Codex turn cannot be read now: ask the owner. A new attempt needs a new operationId."
   },
   {
     "tool": "computer_workspace_list",
@@ -1706,13 +1678,6 @@
     "status": "refused",
     "code": "TASK_NOT_FOUND",
     "message": "This says nothing about what became of that request. This connection is shown no such request, which does not prove that nothing ran: do not send it again; look at coding_task_list."
-  },
-  {
-    "tool": "codex_selected_thread_read",
-    "engine": { "code": "TASK_UNAVAILABLE" },
-    "status": "refused",
-    "code": "TASK_UNAVAILABLE",
-    "message": "The selected Codex turn cannot be read now: ask the owner."
   },
   {
     "tool": "computer_shell_start",

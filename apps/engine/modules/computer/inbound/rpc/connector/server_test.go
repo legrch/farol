@@ -11,9 +11,11 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -69,22 +71,46 @@ func registry(methods map[string]envelope.Method) []string {
 	return out
 }
 
+// What the session is asked, as one value to each method.
+type (
+	healthQuery struct {
+		Binding            connectorwire.Binding
+		ExpectedInstanceID string
+		Snapshot           *connection.Sample
+	}
+	pollingQuery struct {
+		Binding                           connectorwire.Binding
+		Cycles, Errors, LastSuccessMillis *uint64
+	}
+	verificationQuery struct {
+		Slot    session.SlotHandle
+		Binding connectorwire.Binding
+	}
+	verificationResult struct {
+		State connectorwire.VerificationState
+	}
+)
+
 // sessionDouble answers what a test gives it; a call it was given no answer for
 // panics.
 type sessionDouble struct {
-	health  func(context.Context, session.HealthQuery) (*session.HealthResult, error)
-	polling func(context.Context, session.PollingQuery) (*session.PollingResult, error)
-	observe func(context.Context, session.ObserveVerificationQuery) (*session.ObserveVerificationResult, error)
+	health  func(context.Context, healthQuery) (*session.HealthResult, error)
+	polling func(context.Context, pollingQuery) (*client.ConnectorPolling, error)
+	observe func(context.Context, verificationQuery) (*verificationResult, error)
 }
 
-func (s sessionDouble) Health(ctx context.Context, q session.HealthQuery) (*session.HealthResult, error) {
-	return s.health(ctx, q)
+func (s sessionDouble) Health(ctx context.Context, binding connectorwire.Binding, instance string, snapshot *connection.Sample) (*session.HealthResult, error) {
+	return s.health(ctx, healthQuery{Binding: binding, ExpectedInstanceID: instance, Snapshot: snapshot})
 }
-func (s sessionDouble) Polling(ctx context.Context, q session.PollingQuery) (*session.PollingResult, error) {
-	return s.polling(ctx, q)
+func (s sessionDouble) Polling(ctx context.Context, binding connectorwire.Binding, cycles, errs, last *uint64) (*client.ConnectorPolling, error) {
+	return s.polling(ctx, pollingQuery{Binding: binding, Cycles: cycles, Errors: errs, LastSuccessMillis: last})
 }
-func (s sessionDouble) ObserveVerification(ctx context.Context, q session.ObserveVerificationQuery) (*session.ObserveVerificationResult, error) {
-	return s.observe(ctx, q)
+func (s sessionDouble) ObserveVerification(ctx context.Context, slot session.SlotHandle, binding connectorwire.Binding) (connectorwire.VerificationState, error) {
+	out, err := s.observe(ctx, verificationQuery{Slot: slot, Binding: binding})
+	if out == nil {
+		return connectorwire.VerificationState{}, err
+	}
+	return out.State, err
 }
 
 // served are all the methods of the server of slot.
@@ -131,7 +157,7 @@ func TestACallThatEndedDoesNotReachTheSession(t *testing.T) {
 	} {
 		out, err := methods[name].Handle(ctx, envelope.Request{Body: body})
 		if name == "computer.connector.health" || name == "computer.connector.polling" {
-			var failure *workspacect.Failure
+			var failure *workspacedomain.Failure
 			if out != nil || !errors.As(err, &failure) {
 				t.Error(name, out, err)
 			}

@@ -25,12 +25,10 @@ type directory struct {
 	err   error
 }
 
-func (d *directory) Open(context.Context) (store.SelectedScratch, error) {
+func (d *directory) Open(context.Context) (store.Scratch, error) {
 	d.opens++
-	return store.SelectedScratch{Path: "/private/scratch", Device: 3, Inode: 4}, d.err
+	return store.Scratch{Path: "/private/scratch", Device: 3, Inode: 4}, d.err
 }
-
-func (*directory) Close(context.Context, store.SelectedJoins) error { return nil }
 
 type verified struct{ err error }
 
@@ -84,7 +82,7 @@ func granting(policy string) (*scripted, *Selection) {
 
 func grants(source *scripted) (Grants, *directory, *verified) {
 	opened, verifier := &directory{}, &verified{}
-	return Grants{Publication: New(source, admitted), HostID: "host", Scratch: opened, Verifier: func() codexclient.SelectionVerifier { return verifier },
+	return Grants{Publication: New(source, admitted), HostID: "host", Scratch: opened.Open, Verifier: func() codexclient.SelectionVerifier { return verifier },
 		Now: func() time.Time { return time.Unix(1000, 0) }, See: true}, opened, verifier
 }
 
@@ -123,6 +121,38 @@ func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
 	}
 	if _, err := g.Current(ctx); err != task.ErrUnavailable {
 		t.Fatal("a withdrawn publication granted", err)
+	}
+}
+
+// A client is kept for a selection. The same publication made again is granted
+// the same one, which keeps it; a changed one is granted another, which does not
+// take it over, and the earlier grant no longer passes.
+func TestAnIdenticalRepublicationGrantsTheSameSelection(t *testing.T) {
+	ctx := context.Background()
+	source, carried := granting("on-request")
+	g, _, _ := grants(source)
+	first, err := g.Current(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := *carried.Codex
+	source.current = publicationct.Current{Published: true, Fence: "4", Revision: 4, Carried: &Selection{Codex: &same}}
+	again, err := g.Current(ctx)
+	if err != nil || again.Selection != first.Selection {
+		t.Fatal("a republication changed the selection", err)
+	}
+	if err := first.Authority.Recheck(ctx, first.Selection.Binding()); err != nil {
+		t.Fatal("a republication ended the grant", err)
+	}
+	changed := same
+	changed.Selection.SocketPath = "/fixture/other-socket"
+	source.current = publicationct.Current{Published: true, Fence: "5", Revision: 5, Carried: &Selection{Codex: &changed}}
+	other, err := g.Current(ctx)
+	if err != nil || other.Selection == first.Selection {
+		t.Fatal("a changed publication kept the selection", err)
+	}
+	if err := first.Authority.Recheck(ctx, first.Selection.Binding()); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("the earlier grant outlived its publication", err)
 	}
 }
 
@@ -233,9 +263,6 @@ func TestJournalSelectionCannotReachTheProvider(t *testing.T) {
 	}
 	if grant.Authority.Recheck(ctx, grant.Selection.Binding()) == nil {
 		t.Fatal("provider authority survived withdrawal")
-	}
-	if _, _, err := g.Publication.Current(ctx, g.HostID, "/private/scratch"); err == nil {
-		t.Fatal("journal exposed a provider route")
 	}
 }
 

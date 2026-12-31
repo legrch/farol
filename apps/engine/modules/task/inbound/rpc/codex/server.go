@@ -6,7 +6,8 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
+	app "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -15,7 +16,7 @@ import (
 
 // Discovery looks once.
 type Discovery interface {
-	Discover(ctx context.Context, query app.DiscoverQuery) (*app.DiscoverResult, error)
+	Discover(ctx context.Context) (codex.Discovery, error)
 }
 
 // Server holds the one search.

@@ -13,7 +13,7 @@ func TestChatStateSeparatesResultDeliveryAndRelease(t *testing.T) {
 	ctx := context.Background()
 	observe := func() {
 		t.Helper()
-		if err := owned.Conversation.Observe(ctx, 10000); err != nil {
+		if err := owned.Observe(ctx, 10000); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -21,12 +21,12 @@ func TestChatStateSeparatesResultDeliveryAndRelease(t *testing.T) {
 	// separately. Reading state must never advance it or acknowledge delivery.
 	observe()
 	observe()
-	result, err := owned.Conversation.Result(ctx)
+	result, err := owned.Result(ctx)
 	if err != nil || result == nil || !result.Complete || result.Acknowledged {
 		t.Fatal("expected a completed result awaiting delivery", err)
 	}
 	want := wire.ChatState{
-		Handle: owned.wire(t), ConversationId: result.ConversationID,
+		Handle: owned.wire(t), ConversationId: result.ProviderConversationID,
 		Phase: "result-ready", HasResult: true,
 	}
 	check := func() {
@@ -44,7 +44,7 @@ func TestChatStateSeparatesResultDeliveryAndRelease(t *testing.T) {
 		}
 	}
 	check()
-	if err := owned.Conversation.Acknowledge(ctx, result.ResultID); err != nil {
+	if err := owned.Acknowledge(ctx, result.ResultID); err != nil {
 		t.Fatal(err)
 	}
 	want.Phase, want.DeliveryAcknowledged = "delivered", true

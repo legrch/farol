@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"time"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
@@ -12,20 +13,20 @@ type WatchResult struct{ Stopping bool }
 
 // Watch is the waiting read by which a Stop reaches the member. It answers a
 // standing Stop at once, and that there is none when its patience is over.
-func (c *Connection) Watch(ctx context.Context, _ WatchQuery) (*WatchResult, error) {
+func (c *Service) Watch(ctx context.Context, _ WatchQuery) (*WatchResult, error) {
 	if !c.joined() {
 		return nil, domain.ErrUnjoined
 	}
-	wait := c.Patience
+	wait := c.deps.Patience
 	if wait <= 0 {
 		wait = attention
 	}
-	over, stop := c.Timers.Timer(wait)
+	over, stop := c.deps.Timers.Timer(wait)
 	defer stop()
-	look, end := c.Timers.Ticker(watch)
+	look, end := c.deps.Timers.Ticker(watch)
 	defer end()
 	for {
-		now, err := c.lifetime.Observe(ctx, ObserveQuery{})
+		now, err := c.deps.Root.Observe(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -43,9 +44,12 @@ func (c *Connection) Watch(ctx context.Context, _ WatchQuery) (*WatchResult, err
 	}
 }
 
+// attention is how long one waiting read is held. The member asks again.
+const attention = 5 * time.Second
+
 // joined reports a member that has not left.
-func (c *Connection) joined() bool {
-	c.Gate.Lock()
-	defer c.Gate.Unlock()
+func (c *Service) joined() bool {
+	c.deps.Gate.Lock()
+	defer c.deps.Gate.Unlock()
 	return c.member != nil && !c.left
 }

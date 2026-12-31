@@ -3,7 +3,6 @@ package connector
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -21,7 +20,7 @@ func (s *Server) Health(ctx context.Context, in *computerv1.ComputerConnectorHea
 	if err != nil {
 		return nil, err
 	}
-	observed, err := s.session.Health(ctx, service.HealthQuery{Binding: binding(in.GetBinding()), ExpectedInstanceID: in.GetExpectedInstanceId(), Snapshot: read})
+	observed, err := s.session.Health(ctx, binding(in.GetBinding()), in.GetExpectedInstanceId(), read)
 	if err != nil {
 		return nil, err
 	}

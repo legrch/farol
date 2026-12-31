@@ -11,19 +11,19 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type ownerRoot struct{ name string }
@@ -38,7 +38,7 @@ func ownerWrites() computercapability.MutationOwners {
 
 // ownerInputs is one complete root, its claim set and the write owners.
 type ownerInputs struct {
-	mutationsvc.Root
+	mutationcap.Dependencies
 	Claim  func(string) error
 	Claims *claimcap.Capability
 }
@@ -46,11 +46,11 @@ type ownerInputs struct {
 func ownerDependencies(t *testing.T) ownerInputs {
 	t.Helper()
 	claims, err := claimcap.New(claimcap.Dependencies{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
-		Valid: func(string) bool { return true }, Unavailable: workspacect.StoreUnavailable})
+		Valid: func(string) bool { return true }, Unavailable: workspacedomain.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ownerInputs{Root: mutationsvc.Root{ID: mutationsvc.RootOf(&ownerRoot{"root"}),
+	return ownerInputs{Dependencies: mutationcap.Dependencies{ID: mutationcap.RootOf(&ownerRoot{"root"}),
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},
@@ -68,8 +68,8 @@ func ownerDependencies(t *testing.T) ownerInputs {
 
 func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 	for name, edit := range map[string]func(*ownerInputs){
-		"root":      func(d *ownerInputs) { d.ID = mutationsvc.RootID{} },
-		"typed nil": func(d *ownerInputs) { d.ID = mutationsvc.RootOf((*ownerRoot)(nil)) },
+		"root":      func(d *ownerInputs) { d.ID = mutationcap.RootID{} },
+		"typed nil": func(d *ownerInputs) { d.ID = mutationcap.RootOf((*ownerRoot)(nil)) },
 		"identity":  func(d *ownerInputs) { d.Identity = nil },
 		"renew":     func(d *ownerInputs) { d.Renew = nil },
 		"authority": func(d *ownerInputs) { d.Authority = nil },
@@ -88,12 +88,12 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 	} {
 		d := ownerDependencies(t)
 		edit(&d)
-		if owner, err := container.WriteOwner(d.Root, d.Claim, d.Claims); owner != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims); owner != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Error(name, owner, err)
 		}
 	}
 	d := ownerDependencies(t)
-	owner, err := container.WriteOwner(d.Root, d.Claim, d.Claims)
+	owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,25 +109,25 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 // A runtime without a mutation owner is a nil owner: every surface is the zero
 // one, which refuses, and retirement has nothing to do.
 func TestAbsentOwnerHasNoSurface(t *testing.T) {
-	absent, err := container.WriteOwner(mutationsvc.Root{}, nil, nil)
+	absent, err := container.WriteOwner(mutationcap.Dependencies{}, nil, nil)
 	if absent != nil || err == nil {
 		t.Fatal("expected a nil owner", err)
 	}
-	if edits, commands := absent.EditWriter(mutationsvc.RootID{}), absent.CommandWriter(); edits != (mutationsvc.Writer{}) || commands != (processsvc.Writer{}) || absent.Joined(mutationsvc.RootID{}) {
+	if edits, commands := absent.EditWriter(mutationcap.RootID{}), absent.CommandWriter(); edits != (writecap.Writer{}) || commands != (commandcap.Writer{}) || absent.Joined(mutationcap.RootID{}) {
 		t.Fatal("an absent owner writes", edits, commands)
 	}
 	if err := absent.Retire(); err != nil {
 		t.Fatal(err)
 	}
 	const invalid = "COMPUTER_INVALID_REQUEST (contract)"
-	if _, err := absent.Edits().Execute(context.Background(), delivery.Selection{}, delivery.EditInput{}); err == nil || err.Error() != invalid {
+	if _, err := absent.Edits().Execute(context.Background(), computercapability.EditSelection{}, computercapability.EditInput{}); err == nil || err.Error() != invalid {
 		t.Fatal("edit", err)
 	}
-	if _, err := absent.Edits().Observe(context.Background(), delivery.Selection{}, delivery.Observation{}); err == nil || err.Error() != invalid {
+	if _, err := absent.Edits().Observe(context.Background(), computercapability.EditSelection{}, computercapability.EditObservation{}); err == nil || err.Error() != invalid {
 		t.Fatal("observe", err)
 	}
 	// The store has nothing behind it: a load or a save would panic.
-	if out, err := absent.Delivery(&exchangeStore{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
+	if out, err := absent.Delivery(&exchangeStore{}, &exchangePublication{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("delivery", out, err)
 	}
 }
@@ -136,16 +136,16 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 // never writes through this owner.
 func TestOwnerJoinsOnlyItsOwnRoot(t *testing.T) {
 	d := ownerDependencies(t)
-	owner, err := container.WriteOwner(d.Root, d.Claim, d.Claims)
+	owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writer := owner.EditWriter(owner.ID)
-	if writer.Records == nil || !writer.Joined || writer.Repository != owner.Writes.Repository || writer.Native != owner.Writes.Native || writer.Digester != owner.Writes.Digester {
+	if writer.Records == nil || !writer.Joined || writer.Engine == nil || writer.Digester != owner.Writes.Digester {
 		t.Fatal("own root", writer)
 	}
-	another := mutationsvc.RootOf(&ownerRoot{"root"})
-	if owner.EditWriter(another).Joined || owner.Joined(another) || owner.Joined(mutationsvc.RootID{}) {
+	another := mutationcap.RootOf(&ownerRoot{"root"})
+	if owner.EditWriter(another).Joined || owner.Joined(another) || owner.Joined(mutationcap.RootID{}) {
 		t.Fatal("another root was joined")
 	}
 }
@@ -162,18 +162,19 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 		requested = publication
 		return nil, nil
 	}
-	owner, err := container.WriteOwner(d.Root, d.Claim, d.Claims)
+	owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
 	name, clock = "later", ownerClock{time.Unix(2, 0)}
-	m := owner.Settings()
-	if m.OwnerID != "later" || m.ProfileID != "profile" || m.ComputerID != "computer" || m.Clock != clock || m.Fallback != d.Fallback {
-		t.Fatal("adapter", m)
+	m, ok := owner.EditWriter(owner.ID).Engine.(computercapability.SettingsEngine)
+	if !ok {
+		t.Fatal("the writer's engine makes no settings edit")
 	}
 	want := connectorwire.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
-	if _, err := m.Authority(context.Background(), want); err != nil || requested != want {
-		t.Fatal("authority of an edit", requested, err)
+	// The authority answers no approval, so the engine opens nothing.
+	if out, err := m.Open(context.Background(), "op", 4, want); out != nil || err == nil || requested != want {
+		t.Fatal("authority of an edit", out, requested, err)
 	}
 }
 
@@ -184,12 +185,12 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 	renewed, claimed := 0, 0
 	d.Renew = func(context.Context) error { renewed++; return nil }
 	d.Claim = func(string) error { claimed++; return nil }
-	owner, err := container.WriteOwner(d.Root, d.Claim, d.Claims)
+	owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner.Root = mutationsvc.Root{Writes: owner.Writes}
-	if out, err := owner.Delivery(&exchangeStore{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
+	owner.Dependencies = mutationcap.Dependencies{Writes: owner.Writes}
+	if out, err := owner.Delivery(&exchangeStore{}, &exchangePublication{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("rootless delivery", out, err)
 	}
 	// The refused composition reached no engine, and its store has nothing behind
@@ -199,7 +200,11 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 	}
 }
 
-type exchangeStore struct{ delivery.Store }
+type exchangeStore struct{ repo.DeliveryStore }
+
+type exchangePublication struct {
+	computercapability.FolderPublication
+}
 
 // The edits read the write owners at each call: an owner that lost its digester
 // after they were composed refuses before it renews, admits or claims anything.
@@ -208,16 +213,16 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 	renewed, claimed := 0, 0
 	d.Renew = func(context.Context) error { renewed++; return nil }
 	d.Claim = func(string) error { claimed++; return nil }
-	owner, err := container.WriteOwner(d.Root, d.Claim, d.Claims)
+	owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
 	edits := owner.Edits()
-	edit := delivery.EditInput{Authority: connectorwire.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
+	edit := computercapability.EditInput{Authority: connectorwire.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
 		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}, WorkspaceID: "work",
 		Operation: state.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []state.TextEdit{{OldText: "a", NewText: "b"}}}}
 	owner.Writes.Digester = nil
-	out, err := edits.Execute(context.Background(), delivery.Selection{OperationID: "op"}, edit)
+	out, err := edits.Execute(context.Background(), computercapability.EditSelection{OperationID: "op"}, edit)
 	if out != nil || err == nil || err.Error() != "COMPUTER_INVALID_REQUEST (contract)" || renewed != 0 || claimed != 0 {
 		t.Fatal(out, err, renewed, claimed)
 	}
@@ -225,12 +230,12 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 
 func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	d := ownerDependencies(t)
-	retired, err := container.WriteOwner(d.Root, d.Claim, d.Claims)
+	retired, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
 	d = ownerDependencies(t)
-	active, err := container.WriteOwner(d.Root, d.Claim, d.Claims)
+	active, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,11 +252,11 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	d.Identity = func() authority.PublicationIdentity {
 		return authority.PublicationIdentity{ProfileID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ComputerID: "00000000-0000-4000-8000-000000000002"}
 	}
-	complete, err := container.WriteOwner(d.Root, d.Claim, d.Claims)
+	complete, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := complete.Delivery(&exchangeStore{}); out == nil || err != nil {
+	if out, err := complete.Delivery(&exchangeStore{}, &exchangePublication{}); out == nil || err != nil {
 		t.Fatal("delivery", out, err)
 	}
 }

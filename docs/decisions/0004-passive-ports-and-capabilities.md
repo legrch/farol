@@ -44,9 +44,9 @@ Measured on `e08982934` with `go/ast`, recursively, without `_test.go` files.
   services: `protocol`, `execution` and `recovery`. Changing a message would
   change behavior.
 - `modules/computer/infra/process` is pinned by content in
-  `tooling/shell-platform.json`. Its files import `app/services/process` and
-  exactly three port types: `AccessSnapshot`, `Clock` and `Root`. Changing them
-  needs a new native qualification.
+  `tooling/shell-platform.json`. Its files import `app/port`, `app/ports/client`
+  and `app/ports/capability`, and no service. Changing them needs a new native
+  qualification.
 
 ## Options
 
@@ -92,14 +92,11 @@ never handed in or out through a command or result.
 
 Where the object belongs to one call (a slot, the recheck of a caller), a package
 function `For(service, object)` binds it for that call. The baseline lists what is
-not moved yet. Two of its groups stay on purpose:
-
-- the current turn, its send authorization and the live conversation of a chat
-  (`chat/app/services/lifecycle` and `turn`): the object is the proof that the
-  caller still holds this very turn. A lookup by its number could reach the turn
-  that replaced it;
-- the profile of a task (`task/app/services/profile`): its commands get their form
-  when tasks are started and continued from a chat.
+not moved yet. One of its groups stays on purpose: the current turn, its send
+authorization and the live conversation of a chat
+(`chat/app/capabilities/lifecycle` and `chat/app/services/turn`). The object is
+the proof that the caller still holds this very turn. A lookup by its number
+could reach the turn that replaced it.
 
 A port may name a type of a lower kind, in this order only: `repo`, `store`,
 then `peer` and `client`, then `capability`. The opposite direction, and any
@@ -173,10 +170,10 @@ port still needs two real consumers with identical semantics.
 
 ### 7. Pinned process files
 
-`AccessSnapshot`, `Clock` and `Root` stay in `modules/computer/app/port`, and
-the types of `app/services/process` used by the pinned files stay there, until
-the next native qualification. The baseline lists them with that removal
-condition. No pin is updated without the qualification run.
+`AccessSnapshot`, `Clock` and `Root` stay in `modules/computer/app/port` until
+the next native qualification. The pinned files import no service. The baseline
+lists them with that removal condition. No pin is updated without the
+qualification run.
 
 ## What can go wrong
 

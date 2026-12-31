@@ -2,9 +2,11 @@
 
 ## The Go owner
 
-`app/services/authority` answers whether a change may run now, stops the
+`app/capabilities/authority` answers whether a change may run now, stops the
 connector where the change needs it, records each durable step, writes the
-stopped settings and applies the change. The desktop asks it over
+stopped settings and applies the change. `app/capabilities/reservation` has the
+one reservation of the authority, and `app/services/authority` the holds that the
+desktop keeps by name. The desktop asks them over
 `computer.authority.change`, `hold` and `release` and does none of this itself:
 see [what the desktop does](#what-the-desktop-does). `inbound/rpc/authority` serves the
 calls over `api/proto/computer/v1/authority.proto`.
@@ -21,7 +23,7 @@ calls over `api/proto/computer/v1/authority.proto`.
   change the authority and which stop a running connector themselves.
 - One reservation has one holder: an authority change, or a connector
   start. A second is refused at once, never queued. `Hold` serves the
-  starts; `Reserve` serves the connector key change.
+  starts; `ReserveKeyChange` serves the connector key change.
 - A drain keeps one order: admit the original stop, stop and confirm the
   connector, `stop_ack`, `settings_intent`, the stopped settings (the settings
   owner's `Stop` turn), `settings_ack`, `cleanup_intent`, `cleanup_ack` with
@@ -29,7 +31,7 @@ calls over `api/proto/computer/v1/authority.proto`.
   `prerequisite_complete`, then the change. Whether the drain is still current is
   asked at the desktop's places.
 - The settings and continuity services answer their ports themselves, and the
-  package comment of the service states the lock order.
+  package comments of the three owners state the lock order.
 
 `tests/fixtures/authority-change-cases.json` holds each path of the desktop's
 former route with its answer, the order of its calls, what the stop journal was
@@ -250,22 +252,23 @@ No step of a drain may call back into the desktop, so the facts are pushed.
 - `Closed` and the connector's `Unresolved` answer from memory,
   without a lock: a drain asks them inside the settings turn.
 
-Two adapters of the composition are there. `Launch` of `app/services/lifecycle`
-answers `ExecutionLifecycle` over the Go lifecycle owner: a proof counts only where it is
-of the revision the asker's own Stop answered. `Connector` of `app/services/start`
-answers `ExecutionConnector` over the tunnel owner, the slot, the session's
-`Starts` and the start owner, whose [one halt](connector.md#one-owner-of-every-stop) stops the
-connector under the original stop. `Admissions` is answered by the
+Two owners of the composition are there. `app/capabilities/lifecycle`
+answers `ExecutionLifecycle`: a proof counts only where it is
+of the revision the asker's own Stop answered. `app/capabilities/start`, the
+start owner, answers `AuthorityStarts`: its state, and the
+[one halt](connector.md#one-owner-of-every-stop) which stops the connector under
+the original stop. `AuthoritySlot` is answered by the connector's one slot,
+`AuthoritySession` by the session, and `Admissions` by the
 [desktop's facts](#the-desktops-facts).
 
 The key change has one owner of its reservation: `Configure` of the custody
-service asks `Reserve` before its gate, for the settings command and for
+service asks `ReserveKeyChange` before its gate, for the settings command and for
 save-and-connect alike, and releases it after the settlement
-(`Reservation` of this service answers that port). `Change` only applies the command. The
+(`app/capabilities/reservation` answers that port). `Change` only applies the command. The
 folder commands that change what is approved run under the same reservation: an
 approval and a verification are a `computer.authority.change` with `add` or
 `verify`. The withdrawal of the folders that are gone holds it from before its
-first look to its last write, inside the launch of the connection: `app/services/folder`
+first look to its last write, inside the launch of the connection: `app/capabilities/folder`
 takes it itself, over the port `ChangeReservation`, and gives it back before
 anything starts. No host asks for that withdrawal by itself.
 
@@ -274,9 +277,9 @@ Go, and a restart reads the stop from the same journal.
 
 ## The desktop's facts
 
-`app/services/host` holds, in memory, what only the desktop knows,
-`inbound/rpc/host` serves it, and `Desktop` of that package answers `Admissions`, `StartDesktop`
-and `ResumeDesktop` from it. `serve` composes it. `host/computer/facts.ts` of the desktop is the
+`app/capabilities/host` holds, in memory, what only the desktop knows, with its values and pure
+rules in `domain/host`. `inbound/rpc/host` calls it, and it answers `Admissions`, `StartDesktop`
+and `ResumeDesktop` itself. `serve` composes it. `host/computer/facts.ts` of the desktop is the
 one place that measures and pushes: before the first owner's command, on each
 change, and at Quit, where it waits for the answer. Quit waits at most two seconds and then stops the connector all the
 same.

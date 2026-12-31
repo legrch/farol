@@ -1,15 +1,17 @@
 // Package audit is the typed inbound adapter of the operations log:
 // operation.log.append, labels, snapshot, interrupted, flush and lookup. The
 // desktop's own pipe and the process attached to a connector slot are each served
-// by a server of their own. The log's lifetime bounds every call.
+// by a server of their own. The log's capability bounds every call.
 package audit
 
 import (
 	"context"
 
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -18,16 +20,16 @@ import (
 
 // Log is the operations log in the lifetime of one backend.
 type Log interface {
-	Append(context.Context, service.AppendCommand) (*service.AppendResult, error)
-	Label(context.Context, service.LabelCommand) (*service.LabelResult, error)
-	Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error)
-	Notice(context.Context, service.NoticeCommand) (*service.NoticeResult, error)
-	Flush(context.Context, service.FlushCommand) (*service.FlushResult, error)
-	Drain(context.Context, service.FlushCommand) (*service.DrainResult, error)
-	For(func(context.Context) string) service.Reader
+	Append(ctx context.Context, writer string, items []audit.Item, counters []byte) (entries []string, saved bool, err error)
+	Label(ctx context.Context, set bool, workspaces []audit.Label) (current []audit.Label, saved bool, err error)
+	Snapshot(ctx context.Context, writer, known, cursor string) (*audit.Page, error)
+	Notice(context.Context) (recorded bool, err error)
+	Flush(ctx context.Context, writer string, counters []byte) (saved bool, err error)
+	Drain(ctx context.Context, writer string, counters []byte) (saved, drained bool, err error)
+	Lookup(ctx context.Context, query audit.LookupQuery, authorize func(context.Context) string) (status, stage, reason string, err error)
 }
 
-var _ Log = (*service.Lifetime)(nil)
+var _ Log = (*operations.Capability)(nil)
 
 // Server serves the log to one kind of peer.
 type Server struct {
@@ -50,7 +52,7 @@ func (s *Server) Register(server *connect.Server) {
 // path authority over one read, under which a lookup runs; without it nothing is
 // found. They run beside each other: the log orders them itself, and none waits
 // behind other work.
-func Methods(opened map[string]rpc.Method, authorize func(context.Context, workspacect.ReadRequest) string) map[string]envelope.Method {
+func Methods(opened map[string]rpc.Method, authorize func(context.Context, *computerv1.ReadRequest) string) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"operation.log.append":      outliving(appending.Read(refusal)),
 		"operation.log.labels":      outliving(labelling.Read(refusal)),

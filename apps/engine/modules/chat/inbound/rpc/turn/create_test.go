@@ -42,10 +42,10 @@ func TestChatComputerFollowupPreservesTaskParticipant(t *testing.T) {
 	next.Prompt = "Same conversation follow-up"
 	second := f.admitted(t, "create-follow", next)
 	again := f.finish(t, second)
-	if first.Binding.TaskID != second.Binding.TaskID || first.Binding.ParticipantID != second.Binding.ParticipantID || first.Binding.TurnID == second.Binding.TurnID || second.Binding.TurnGeneration != 2 || result.ConversationID != again.ConversationID || f.physical.sends != 2 {
+	if first.Binding.TaskID != second.Binding.TaskID || first.Binding.ParticipantID != second.Binding.ParticipantID || first.Binding.TurnID == second.Binding.TurnID || second.Binding.TurnGeneration != 2 || result.ProviderConversationID != again.ProviderConversationID || f.physical.sends != 2 {
 		t.Fatal("follow-up lost owned identity", first.Binding, second.Binding)
 	}
-	retained, err := first.Conversation.Result(context.Background())
+	retained, err := first.Result(context.Background())
 	if err != nil || retained.Text != result.Text || f.physical.sends != 2 {
 		t.Fatal("historical result changed or sent again", err)
 	}
@@ -59,17 +59,15 @@ func TestChatFollowRefusesATurnGenerationThatCannotAdvance(t *testing.T) {
 	binding := h.Binding
 	binding.TaskID, binding.TurnID, binding.OperationID = "overflow-task", "overflow-turn", "overflow"
 	binding.TurnGeneration = math.MaxUint64
-	live, err := f.facade.Create(context.Background(), published(t, binding))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.shared.Retain(id, binding, live, nil); err != turnsvc.ErrHandleRefused {
+	live := f.staged(t, published(t, contracted(binding)))
+	ctx := context.Background()
+	if err := f.shared.Retain(ctx, id, contracted(binding), live, nil); err != turnsvc.ErrHandleRefused {
 		t.Fatal("an existing handle accepted another generation")
 	}
 	// Give the overflow fixture its own handle so the follow actually sees it.
 	previous := started.Handle
 	previous.HandleId = "overflow-handle"
-	if held, err := f.shared.Retain(previous.HandleId, binding, live, nil); err != nil || held.Binding != binding {
+	if err := f.shared.Retain(ctx, previous.HandleId, contracted(binding), live, nil); err != nil {
 		t.Fatal("the overflow fixture was not retained")
 	}
 	writes := len(f.journal.entries)
@@ -118,11 +116,11 @@ func TestAFailedAdmissionStaysUnknownOnTheWire(t *testing.T) {
 				parts.Conversations = refusing{parts.Conversations, fmt.Errorf("wrapped: %w", cause)}
 			})
 			out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false))
-			if out != nil || !errors.Is(err, cause) || f.retained() != 1 || f.claimed() != 1 {
-				t.Fatal(out, err, f.retained(), f.claimed())
+			if out != nil || !errors.Is(err, cause) || f.retained() != 1 {
+				t.Fatal(out, err, f.retained())
 			}
 			writes := len(f.journal.entries)
-			if out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false)); out != nil || err == nil || f.retained() != 1 || len(f.journal.entries) != writes {
+			if out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false)); out != nil || err == nil || err.Error() != "chat_ingress_refused" || f.retained() != 1 || len(f.journal.entries) != writes {
 				t.Fatal("a spent operation admitted another turn", out, err)
 			}
 		})
@@ -157,7 +155,7 @@ func TestCreateAndStartRefuseAnUnusableOperation(t *testing.T) {
 	f := newChatStartFixture(t)
 	for name, body := range map[string]any{"create": chatInput(false), "start": chatStartInput()} {
 		out, err := f.call(t, "chat.conversation."+name, " ", body)
-		if out != nil || err == nil || err.Error() != "chat_ingress_refused" || f.claimed() != 0 || len(f.journal.entries) != 0 {
+		if out != nil || err == nil || err.Error() != "chat_ingress_refused" || len(f.journal.entries) != 0 {
 			t.Fatal(name, out, err)
 		}
 	}

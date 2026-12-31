@@ -4,9 +4,8 @@ import (
 	"context"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type InputCommand struct {
@@ -23,55 +22,26 @@ type InputResult struct{ NextSequence uint32 }
 func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, error) {
 	c := on.c
 	if !c.slot(on.slot) || !c.valid(cmd.OperationID) || !c.valid(cmd.Handle) || !c.valid(cmd.InputOperationID) || cmd.InputOperationID == cmd.OperationID ||
-		cmd.Sequence == ^uint32(0) || len(cmd.Text) > windowBytes || !utf8.ValidString(cmd.Text) || cmd.Text == "" && !cmd.Close {
+		cmd.Sequence == ^uint32(0) || len(cmd.Text) > processdomain.WindowBytes || !utf8.ValidString(cmd.Text) || cmd.Text == "" && !cmd.Close {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	var attempt *Attempt
-	var service *Service
-	var err error
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-		p, _ := original(held, cmd.OperationID)
-		switch {
-		case ledger.StartBlocked(*held.State()) || p == nil || !p.full || p.handle != cmd.Handle || !p.execution.Origin.BelongsTo(on.slot.ConnectionID()) || p.service == nil || held.Entry(cmd.OperationID).Phase != ledger.Unsettled:
-			err = refuse("PROCESS_UNAVAILABLE")
-		case p.inputDone != nil || p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || cmd.Sequence < p.sequence:
-			err = uncertain()
-		case !p.inputOpen || p.sequence != cmd.Sequence || p.cancelling || p.capturing || p.execution.Attempted:
-			err = refuse("PROCESS_UNAVAILABLE")
-		default:
-			attempt, service = p, p.service
-			p.inputDone = make(chan struct{})
-		}
-	})
+	write, err := c.d.Commands.Write(capability.CommandWrite{OperationID: cmd.OperationID, Handle: cmd.Handle, ConnectionID: on.slot.ConnectionID(), Sequence: cmd.Sequence})
 	if err != nil {
 		return nil, err
 	}
 	sent, known := false, false
-	defer c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
-		if sent {
-			attempt.sequence++
-			attempt.inputUnknown = !known
-			attempt.inputOpen = known && !cmd.Close
-		}
-		close(attempt.inputDone)
-		attempt.inputDone = nil
-	})
+	defer func() { write.End(sent, known, cmd.Close) }()
 	if err := on.fullAccess(ctx, nil); err != nil {
 		return nil, err
 	}
 	if err := c.d.Claim(cmd.InputOperationID); err != nil {
 		return nil, uncertain()
 	}
-	// The original execution must still be authorized. A new approval can
-	// grant reads of a past result, never extend the original execution.
-	if err := service.current(ctx); err != nil {
+	child, err := write.Input(ctx, cmd.Handle)
+	if err != nil {
 		return nil, err
 	}
-	service.gate.Lock()
-	child, ok := service.child.(client.ChildInput)
-	ready := ok && service.started && service.handle == cmd.Handle && !service.cancelAttempted && !service.uncertain && !service.completed && !service.terminal
-	service.gate.Unlock()
-	if !ready || ctx.Err() != nil || current(ctx, on.slot, refuse("PROCESS_UNAVAILABLE")) != nil {
+	if ctx.Err() != nil || current(ctx, on.slot, refuse("PROCESS_UNAVAILABLE")) != nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	sent = true

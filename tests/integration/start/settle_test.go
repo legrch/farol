@@ -7,10 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -36,7 +35,7 @@ func (d *desktop) unknownStart() {
 
 func (d *desktop) saved() connector.Settings {
 	d.t.Helper()
-	held, err := settings.Held(owner.Starts{Settings: d.owner}.Current(context.Background()))
+	held, err := settings.Held(d.owner.Current(context.Background()))
 	must(d.t, err)
 	return held
 }
@@ -141,26 +140,21 @@ type slot struct{}
 func (slot) Stop() func() { return func() {} }
 
 // halts is the Stop as the desktop asks it, over this process's start owner.
-func (d *desktop) halts(by connection.Stopper) *connection.StopResult {
+func (d *desktop) halts(by connectiondomain.Stopper) *connection.StopResult {
 	d.t.Helper()
 	around := connection.New(connection.Dependencies{
-		Records: owner.Starts{Settings: d.owner}, Starts: service.Connection{Owner: d.service},
+		Records: d.owner, Starts: d.service,
 		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
 		Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now,
 	})
-	defer func() {
-		_, err := around.Close(context.Background(), connection.CloseCommand{})
-		must(d.t, err)
-	}()
-	result, err := around.Stop(context.Background(), connection.StopCommand{By: by})
-	must(d.t, err)
-	return result
+	defer func() { must(d.t, around.Close(context.Background())) }()
+	return around.Stop(context.Background(), connection.StopCommand{By: by})
 }
 
 func TestAConfirmedStopSettlesAnUnknownStart(t *testing.T) {
 	d := lostStart(t, "start")
 	d.row = row{}
-	result := d.halts(connection.Owner)
+	result := d.halts(connectiondomain.Owner)
 	if result.Status != connection.Done {
 		t.Fatal(result.Status, result.Code, d.events)
 	}
@@ -172,7 +166,7 @@ func TestAConfirmedStopSettlesAnUnknownStart(t *testing.T) {
 func TestAFreshSessionsStopSettlesWhatItsStartCouldNotWrite(t *testing.T) {
 	first := lostStart(t, "configure")
 	d := first.next(row{Setup: setup{Fresh: true, FreshStart: true, SaveFails: true}})
-	if result := d.halts(connection.Owner); result.Status != connection.Done {
+	if result := d.halts(connectiondomain.Owner); result.Status != connection.Done {
 		t.Fatal(result.Status, result.Code, d.events)
 	}
 	d.settled()
@@ -180,20 +174,20 @@ func TestAFreshSessionsStopSettlesWhatItsStartCouldNotWrite(t *testing.T) {
 
 func TestAStopThatDoesNotEndTheStartKeepsItUnknown(t *testing.T) {
 	for name, stop := range map[string]struct {
-		by     connection.Stopper
+		by     connectiondomain.Stopper
 		script row
 		status connection.Status
 		code   string
 	}{
-		"the Stop not marked":    {connection.Owner, row{Ports: map[string]string{"begin-stop": "fail"}}, connection.Unknown, "CONNECTOR_STOP_UNCONFIRMED"},
-		"members not waited for": {connection.Owner, row{Ports: map[string]string{"wait-stop": "fail"}}, connection.Unknown, "CONNECTOR_STOP_UNCONFIRMED"},
-		"the client not ended":   {connection.Owner, row{Ports: map[string]string{"tunnel-stop": "fail"}}, connection.Unknown, "CONNECTOR_STOP_UNCONFIRMED"},
-		"the session not closed": {connection.Owner, row{Ports: map[string]string{"close-session": "fail"}}, connection.Unknown, "CONNECTOR_STOP_UNCONFIRMED"},
-		"the Stop not confirmed": {connection.Owner, row{Ports: map[string]string{"confirm-stop": "fail"}}, connection.Unknown, "CONNECTOR_STOP_UNCONFIRMED"},
+		"the Stop not marked":    {connectiondomain.Owner, row{Ports: map[string]string{"begin-stop": "fail"}}, connection.Unknown, "CONNECTOR_STOP_UNCONFIRMED"},
+		"members not waited for": {connectiondomain.Owner, row{Ports: map[string]string{"wait-stop": "fail"}}, connection.Unknown, "CONNECTOR_STOP_UNCONFIRMED"},
+		"the client not ended":   {connectiondomain.Owner, row{Ports: map[string]string{"tunnel-stop": "fail"}}, connection.Unknown, "CONNECTOR_STOP_UNCONFIRMED"},
+		"the session not closed": {connectiondomain.Owner, row{Ports: map[string]string{"close-session": "fail"}}, connection.Unknown, "CONNECTOR_STOP_UNCONFIRMED"},
+		"the Stop not confirmed": {connectiondomain.Owner, row{Ports: map[string]string{"confirm-stop": "fail"}}, connection.Unknown, "CONNECTOR_STOP_UNCONFIRMED"},
 		// The tunnel owner still holds an effect without a known end.
-		"an unresolved effect": {connection.Owner, row{Setup: setup{Unresolved: true}}, connection.Unknown, uncertain},
+		"an unresolved effect": {connectiondomain.Owner, row{Setup: setup{Unresolved: true}}, connection.Unknown, uncertain},
 		// Quit records nothing: the next fresh start settles.
-		"a Quit": {connection.Quit, row{}, connection.Done, ""},
+		"a Quit": {connectiondomain.Quit, row{}, connection.Done, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := lostStart(t, "start")

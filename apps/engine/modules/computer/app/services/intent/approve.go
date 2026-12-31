@@ -48,7 +48,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	if !s.deps.Root.Active(c.fence) {
 		return nil, intentdomain.Refusal("read_intent_authority_withdrawn")
 	}
-	account, err := c.owner.Account(s.approvals)
+	account, err := c.owner.Account(s.deps.Approvals())
 	if err != nil {
 		return nil, err
 	}

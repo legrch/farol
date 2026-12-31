@@ -20,19 +20,18 @@ type facade interface {
 }
 
 // Retain registers a promoted turn in the Chat registry, which composition
-// supplies, and reports the registered identity.
-type Retain func(string, conversation.Binding, *conversation.Handle, func(context.Context) error) (string, conversation.Binding, error)
+// supplies, under the identity its caller gives.
+type Retain func(context.Context, string, conversation.Binding, *conversation.Handle, func(context.Context) error) error
 
 // Registry is the Chat registry that keeps the exact promoted handle.
 type Registry interface {
-	Retain(string, conversation.Binding, *conversation.Handle, func(context.Context) error) (conversation.Turn, error)
+	Retain(context.Context, string, conversation.Binding, *conversation.Handle, func(context.Context) error) error
 }
 
-// Register reports the identity Chat retained, including any binding it assigned.
+// Register is the Retain of turns.
 func Register(turns Registry) Retain {
-	return func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
-		turn, err := turns.Retain(id, binding, live, beforeSend)
-		return turn.ID, turn.Binding, err
+	return func(ctx context.Context, id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) error {
+		return turns.Retain(ctx, id, binding, live, beforeSend)
 	}
 }
 

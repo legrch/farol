@@ -11,8 +11,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	sessionrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/session"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/fence"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	fencect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
@@ -27,7 +29,6 @@ import (
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
-	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -48,16 +49,19 @@ func computerAuthority(directory string) string {
 // context owner raises and every member's call is admitted by, and the one
 // lifetime.
 type launchOwners struct {
-	fence    *fencesvc.Service
-	lifetime *lifecyclesvc.Service
+	fence    *fencecap.Capability
+	lifetime *lifecyclecap.Capability
+	// root is the lifetime as the members ask it; a launch without a state
+	// directory has none.
+	root capability.LaunchRoot
 }
 
-func newExecutionFence(directory string) (*fencesvc.Service, error) {
+func newExecutionFence(directory string) (*fencecap.Capability, error) {
 	files, err := fencerepo.New(computerAuthority(directory))
 	if err != nil {
 		return nil, err
 	}
-	return fencesvc.New(files, time.Now), nil
+	return fencecap.New(files, time.Now), nil
 }
 
 func newLaunchOwners(directory string) (launchOwners, error) {
@@ -69,11 +73,11 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	lifetime, err := lifecyclesvc.New(markers, fencesvc.Borrow(fence))
+	lifetime, err := lifecyclecap.New(markers, fence)
 	if err != nil {
 		return launchOwners{}, err
 	}
-	return launchOwners{fence, lifetime}, nil
+	return launchOwners{fence, lifetime, lifetime}, nil
 }
 
 func (r *container) openLaunchRoot(directory string) (err error) {
@@ -90,15 +94,15 @@ func (l launchOwners) fences(string) (client.ContextFences, error) {
 // members admits the connections of the connector to the launch root. A launch
 // without a state directory has the owners of no root, which admit none.
 func (l launchOwners) members() socket.Sessions {
-	return memberrpc.Sessions(func() *lifecyclesvc.Connection {
-		return lifecyclesvc.Connect(l.lifetime, lifecyclesvc.ConnectionDependencies{
-			Gate: &sync.Mutex{}, Fence: fencesvc.Borrow(l.fence), Timers: systemclock.System{}})
+	return memberrpc.Sessions(func() *lifecyclesvc.Service {
+		return lifecyclesvc.New(lifecyclesvc.Dependencies{
+			Gate: &sync.Mutex{}, Root: l.root, Fence: l.fence, Timers: systemclock.System{}})
 	}, bind.Member)
 }
 
 // publishedMethods is the modules' closed list of what a connector's socket may serve.
 func publishedMethods() (socket.Published, error) {
-	return socket.Publish(connectorrpc.Published(), auditrpc.Published(), selectionrpc.Published(), handoffrpc.Published())
+	return socket.Publish(connectorrpc.Published(), auditrpc.Published(), handoffrpc.Published())
 }
 
 // DialConnector starts connector endpoints whose every connection is a member.
@@ -137,22 +141,22 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 	return invocation.Open(
 		bind.Chat(bind.ChatServices{
 			Archive: r.chat().retiredArchive, History: r.chat().history, Operations: r.chat().operations, Saved: r.chat().savedChat,
-			Sender: r.chat().conversations.Sender, Tasks: r.chat().prepared, Retirement: r.chat().retirement,
+			Tasks: r.chat().prepared, Retirement: r.chat().retirement,
 			Turns: r.chat().conversations.Service, Reads: r.chat().reads, Browser: r.chat().browser,
 		}),
 		bind.Session(r.fresh != nil, r.chat().session),
 		bind.Route(r.task().codexRoute, claim),
 		bind.Model(r.task().modelRollback, claim),
 		bind.Registry(r.chat().tabs),
-		bind.HandoffOwner(r.task().handoff.Owner()),
+		bind.HandoffOwner(r.task().owner),
 		bind.Launch(r.launch.lifetime, r.launch.fence),
-		bind.Browse(SettingsReads(r.computer().ingress.held, r.computer().ingress.root)),
+		bind.Browse(SettingsReads(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.browsing)),
 		bind.Host(r.computer().desktopFacts),
 		bind.Settings(r.computer().settings, claim),
 		// A launch without a settings document has no owner of the key either.
 		bind.Custody(r.computer().custody, state, claim),
-		bind.Folders(r.computer().folders, state, r.computer().folderAdmissions, claim),
-		bind.Authority(r.computer().reserving.Authority, state, claim),
+		bind.Folders(r.computer().approved, r.computer().folders, state, r.computer().folderAdmissions, claim),
+		bind.Authority(r.computer().authority, r.computer().holds, state, claim),
 		bind.Connection(r.computer().connection, state, claim),
 		bind.Connector(r.computer().connector.Service),
 		bind.Support(evidencerpc.Where(r.computer().settings != nil && r.computer().support != nil, r.computer().support), claim),

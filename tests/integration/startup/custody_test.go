@@ -46,7 +46,7 @@ func TestNativeRuntimeStartOpensItsOwnersInCustodyOrder(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			launch := role.Mutable(t, role.First(t))
-			// A fresh session admits no selected Codex read.
+			// A fresh session is started without a Codex host slot.
 			if name == "fresh" {
 				launch.StartupMode = "fresh"
 			} else {

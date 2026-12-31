@@ -22,7 +22,7 @@ var changing = invocation.Call[wire.ComputerAuthorityChange, *computerv1.Authori
 
 // ChangeAuthority makes the change of one command of the owner.
 func (s *Server) ChangeAuthority(ctx context.Context, in *computerv1.AuthorityChange) (*computerv1.AuthorityChanged, error) {
-	result, err := s.authority.Apply(ctx, asked(in))
+	result, err := s.changes.Apply(ctx, asked(in))
 	if err != nil {
 		return nil, err
 	}

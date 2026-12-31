@@ -6,11 +6,10 @@ import (
 	"reflect"
 	"testing"
 
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -22,11 +21,11 @@ import (
 func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 	store := &accessrepo.Store{}
 	peer := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
-	service, doubles := &chatlifecycle.Service{}, &workspacefixture.Workspace{}
+	service, doubles := &chatlifecycle.Capability{}, &workspacefixture.Workspace{}
 	routes := map[string]func() (bool, error){}
 	for name, compose := range map[string]struct {
 		store         *accessrepo.Store
-		chat          *chatlifecycle.Service
+		chat          *chatlifecycle.Capability
 		native        computerstore.Files
 		owner, device string
 		peer          wire.Context
@@ -44,7 +43,7 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 		}
 	}
 	for name, compose := range routes {
-		if composed, err := compose(); composed || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if composed, err := compose(); composed || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Error(name, composed, err)
 		}
 	}
@@ -57,13 +56,13 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 	}
 }
 
-// currentCodexPublication reads both projections of the root's publication in
-// one visit, as Task's peer does.
-func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *publication.Read, error) {
+// currentCodexAuthority reads the root's publication in one visit, as Task's
+// peer does.
+func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
 	return taskPublication(s.published).Current(ctx, hostID, scratch)
 }
 
-func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference) error {
+func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *sourcect.CodexSource) error {
 	t.Helper()
 	p.sequence++
 	d, err := p.ingress.Deactivate(context.Background(), fmt.Sprintf("read-withdraw-%d", p.sequence))
@@ -71,7 +70,7 @@ func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *so
 		t.Fatal(err)
 	}
 	_, err = p.ingress.Publish(context.Background(), fmt.Sprintf("read-publish-%d", p.sequence), publishing{withdrawn: *d, SettingsRevision: fmt.Sprint(p.sequence),
-		Approval: p.approval, Facts: p.sourceFacts(t, source, read),
+		Approval: p.approval, Facts: p.sourceFacts(t, source),
 	})
 	return err
 }

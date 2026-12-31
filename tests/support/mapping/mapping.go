@@ -48,19 +48,7 @@ func OpenedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
 		LaunchFile:           copied(o.LaunchFile),
 		LaunchSHA256:         copied(o.LaunchSha256),
 	}
-	if o.CodexRead != nil {
-		c, reference := o.CodexRead.Binding, o.CodexRead.Reference
-		opened.CodexRead = &domain.CodexRead{
-			Binding: domain.CodexBinding{Provider: c.Provider, ProfileID: c.ProfileId, HostID: c.HostId, ProjectID: c.ProjectId, WorkspaceID: c.WorkspaceId,
-				Project: root(c.Project), Writer: root(c.Writer), ModelAlias: c.ModelAlias, Model: c.Model, Effort: c.Effort, ConfigDigest: c.ConfigDigest},
-			ThreadID: reference.ThreadId, TurnID: reference.TurnId,
-		}
-	}
 	return opened
-}
-
-func root(r wire.TaskRoot) domain.CodexRoot {
-	return domain.CodexRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 }
 
 func copied(p *string) *string {

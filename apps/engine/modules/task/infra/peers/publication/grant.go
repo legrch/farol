@@ -18,7 +18,7 @@ type Grants struct {
 	HostID      string
 	// Scratch opens the private directory the clients of the lifetime work in.
 	// It answers the same one on every call.
-	Scratch store.SelectedDirectory
+	Scratch func(context.Context) (store.Scratch, error)
 	// Verifier makes the check of one sealed authority.
 	Verifier func() codexclient.SelectionVerifier
 	Now      func() time.Time
@@ -38,7 +38,7 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	if !g.See || g.Scratch == nil || g.Verifier == nil || g.Now == nil {
 		return nil, task.ErrUnavailable
 	}
-	root, err := g.Scratch.Open(ctx)
+	root, err := g.Scratch(ctx)
 	if err != nil {
 		return nil, task.ErrUnavailable
 	}
@@ -47,7 +47,7 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 		return nil, task.ErrUnavailable
 	}
 	read := func(ctx context.Context) (codexclient.AuthoritySnapshot, error) {
-		snapshot, _, err := g.Publication.current(ctx, g.HostID, root.Path, true)
+		snapshot, err := g.Publication.Current(ctx, g.HostID, root.Path)
 		if err != nil {
 			return codexclient.AuthoritySnapshot{}, err
 		}

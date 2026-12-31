@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	progresspeer "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
@@ -127,8 +128,6 @@ func (a taskBudgetAuthorityTest) Resolve(context.Context, task.Selection) (task.
 
 func (taskBudgetAuthorityTest) Recheck(context.Context, task.Binding) error { return nil }
 
-func (taskBudgetAuthorityTest) RecheckParent(context.Context, task.Parent) error { return nil }
-
 func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T) {
 	binding := task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "selected-host", ProjectID: "saved-project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected-alias", Model: "selected-runtime-model", Effort: "high", ConfigDigest: "config-A"}
 	deadline := time.Now().Add(2100 * time.Millisecond).Truncate(time.Millisecond)
@@ -146,7 +145,11 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 		calls++
 		return task.Receipt{}, errors.New("unexpected provider call")
 	}}
-	service, err := tasksvc.NewOwned(route, taskBudgetAuthorityTest{binding}, map[task.Provider]client.Provider{task.Codex: taskBudgetTest().Provider(provider)}, intent.Fingerprint, progresspeer.NewProgress)
+	turns, err := turn.New(intent.Fingerprint, progresspeer.NewProgress, taskBudgetTest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := turns.Build(route, taskBudgetClientTest{provider: provider}, taskBudgetAuthorityTest{binding}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,13 +158,27 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 		t.Fatal(err)
 	}
 	defer cancel()
-	request := tasksvc.CreateCommand{OperationID: "create-1", TaskID: "task", Message: "initial", Selection: task.Selection{Provider: task.Codex, ProjectID: binding.ProjectID, WorkspaceID: binding.WorkspaceID, ModelAlias: binding.ModelAlias, Effort: binding.Effort}, Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
-	out, err := service.Create(ctx, request)
-	if err != nil || out == nil || out.OperationID != "create-1" || out.Receipt.State != task.Rejected || out.Receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" || !journal.finish || calls != 0 {
-		t.Fatal("admission wait allowed effect or lost original settlement", out, err, calls)
+	request := capability.HandoffEffect{Action: task.Create, OperationID: "create-1", TaskID: "task", Message: "initial", Selection: task.Selection{Provider: task.Codex, ProjectID: binding.ProjectID, WorkspaceID: binding.WorkspaceID, ModelAlias: binding.ModelAlias, Effort: binding.Effort}}
+	receipt, err := service.Apply(ctx, request)
+	if err != nil || receipt.State != task.Rejected || receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" || !journal.finish || calls != 0 {
+		t.Fatal("admission wait allowed effect or lost original settlement", receipt, err, calls)
 	}
 	retained, err := route.Lookup(context.Background(), "create-1")
 	if err != nil || retained.Receipt.State != task.Rejected || retained.Lineage != (task.Reference{}) || !journal.operation.Settled {
 		t.Fatal("original admitted refusal was not retained", retained, err)
 	}
+}
+
+// taskBudgetClientTest is the provider as the client of a lifetime.
+type taskBudgetClientTest struct {
+	client.ProfileClient
+	provider *taskBudgetProviderTest
+}
+
+func (c taskBudgetClientTest) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
+	return c.provider.Supports(ctx, b)
+}
+
+func (c taskBudgetClientTest) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+	return c.provider.DispatchObserved(ctx, d, progress, record)
 }

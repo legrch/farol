@@ -157,25 +157,6 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 	}
 }
 
-// The desktop records six kinds by itself. An unknown kind and a change of the
-// authority are none of them.
-func TestOnlySixKindsAreRecordable(t *testing.T) {
-	permitted := map[string]bool{
-		"general": true, "visitStep": true, "journey": true, "observeChatGpt": true,
-		"selectClient": true, "selectApp": true,
-	}
-	for kind := range permitted {
-		if !(Asked{Kind: kind}).Recordable() {
-			t.Error(kind, "is not recordable")
-		}
-	}
-	for _, kind := range slices.Concat(kinds.Settings, []string{"", "forget", "access"}) {
-		if (Asked{Kind: kind}).Recordable() != permitted[kind] {
-			t.Errorf("%q: recordable %v", kind, !permitted[kind])
-		}
-	}
-}
-
 // signedInFinish is a Finish beside the sign-in the desktop saw and the build it
 // was checked under.
 func signedInFinish(state, build string) string {
@@ -230,5 +211,15 @@ func TestAFirstFinishIsJudgedHere(t *testing.T) {
 	}
 	if _, err := ask(`{"currentStep":"connect","dismissed":true,"signIn":null,"complete":true}`); err == nil {
 		t.Error("the desktop's own judgement was read")
+	}
+}
+
+func TestInvalidChangeHasNoCommand(t *testing.T) {
+	asked := Asked{Kind: "rename", Input: []byte("{}")}
+	if command, err := asked.Command(""); err != ErrInput || command.Decided() != nil {
+		t.Fatal(command, err)
+	}
+	if change, err := asked.Decided(); err != ErrInput || change != nil {
+		t.Fatal(change, err)
 	}
 }

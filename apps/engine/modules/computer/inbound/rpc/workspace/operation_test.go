@@ -10,7 +10,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -20,7 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -36,10 +35,31 @@ const identityBody = `{"ownerId":"owner","sessionId":"session","taskId":"task","
 // naming adds fields to the identity.
 func naming(fields string) string { return strings.TrimSuffix(identityBody, "}") + "," + fields + "}" }
 
-// useCases are the use cases one exchange may ask, which count their calls. The
-// nil service serves no other call.
+// unused answers every use case that a double does not serve.
+type unused struct{}
+
+func (unused) AuthorizeReadDiagnostic(context.Context, workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error) {
+	panic("unexpected diagnostic")
+}
+func (unused) Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+	panic("unexpected read")
+}
+func (unused) List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+	panic("unexpected list")
+}
+func (unused) Search(context.Context, workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+	panic("unexpected search")
+}
+func (unused) Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
+	panic("unexpected catalogue")
+}
+func (unused) Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
+	panic("unexpected bootstrap")
+}
+
+// useCases are the use cases one exchange may ask, which count their calls.
 type useCases struct {
-	*workspacesvc.Service
+	unused
 	calls     int
 	entered   func()
 	list      func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
@@ -78,7 +98,7 @@ func (u *useCases) Bootstrap(_ context.Context, query workspacesvc.BootstrapQuer
 // answers sets what the use cases of one exchange answer.
 type answers func(*useCases)
 
-// failing answers with err, and with nothing when err is nil.
+// failing answers with err.
 func failing(err error) answers {
 	return func(u *useCases) {
 		u.list = func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error) { return nil, err }
@@ -88,18 +108,25 @@ func failing(err error) answers {
 	}
 }
 
-// selects is the factory of any method: it takes the lease of one operation.
-type selects func(context.Context) (*workspacect.Contract, error)
+// selects takes the lease of one operation, whatever its binding.
+type selects func(context.Context) (workspaces, error)
+
+// routed is the route whose lease selected takes, or one that has none.
+func routed(selected selects) Route {
+	if selected == nil {
+		return Route{}
+	}
+	return Route{take: func(ctx context.Context, _ authority.Binding, _ authority.Capability) (workspaces, error) {
+		return selected(ctx)
+	}}
+}
 
 // served is a method of the desktop, whatever its request.
 type served func(selects, wire.Context) envelope.Method
 
-func over[Request any, Factory ~func(context.Context, Request) (*workspacect.Contract, error)](method func(Factory, wire.Context) envelope.Method) served {
+func over(method func(Route, wire.Context) envelope.Method) served {
 	return func(selected selects, peer wire.Context) envelope.Method {
-		if selected == nil {
-			return method(nil, peer)
-		}
-		return method(func(ctx context.Context, _ Request) (*workspacect.Contract, error) { return selected(ctx) }, peer)
+		return method(routed(selected), peer)
 	}
 }
 
@@ -138,7 +165,7 @@ func (e exchange) run(t *testing.T, serve served) recorded {
 		use.entered = cancel
 	}
 	admissions := 0
-	selected := func(context.Context) (*workspacect.Contract, error) {
+	selected := func(context.Context) (workspaces, error) {
 		admissions++
 		if e.leaves == leavesAtAdmission {
 			cancel()
@@ -149,7 +176,7 @@ func (e exchange) run(t *testing.T, serve served) recorded {
 		if e.unowned {
 			return nil, nil
 		}
-		return workspacect.New(use), nil
+		return use, nil
 	}
 	if e.unselected {
 		selected = nil
@@ -243,7 +270,7 @@ func foreignBodies(whole string) map[string]string {
 }
 
 func refuses(code, source string) func() error {
-	return func() error { return &workspacect.Failure{Code: code, Source: source, Retry: "never"} }
+	return func() error { return &workspacedomain.Failure{Code: code, Source: source, Retry: "never"} }
 }
 
 // exchanges are what every method meets beside its own answers. whole is its
@@ -259,7 +286,6 @@ func exchanges(whole string, plain answers) map[string]exchange {
 		"access refused by the use case": {answer: failing(authority.Fail("AUTHORITY_CAPABILITY_DENIED", "task-grant")), admissions: 1, calls: 1},
 		"path refused with its reason":   {answer: failing(refusedPath), admissions: 1, calls: 1},
 		"use case fails without a class": {answer: failing(errors.New("private detail")), admissions: 1, calls: 1},
-		"use case returns nothing":       {answer: failing(nil), admissions: 1, calls: 1},
 		"operation ID":                   {operation: "operation"},
 
 		"no factory":                            {unselected: true},
@@ -269,7 +295,7 @@ func exchanges(whole string, plain answers) map[string]exchange {
 		"admission unknown":                     {admit: func() error { return errors.New("no answer") }, admissions: 1},
 		"admission fails in another vocabulary": {admit: func() error { return failure.New(failure.Refused, "elsewhere") }, admissions: 1},
 		"admission that may be repeated": {admit: func() error {
-			return &workspacect.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"}
+			return &workspacedomain.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"}
 		}, admissions: 1},
 		"admission outside the wire": {admit: refuses("AUTHORITY_TASK_MISMATCH", "a private source"), admissions: 1},
 	}
@@ -318,19 +344,6 @@ func joined(tables ...map[string]exchange) map[string]exchange {
 	}
 	return all
 }
-
-// crossed changes one field of the identity an answer carries.
-func crossed(answer any, field string) {
-	value := reflect.ValueOf(answer).Elem().FieldByName(field)
-	if value.Kind() == reflect.String {
-		value.SetString(value.String() + "-crossed")
-	} else {
-		value.SetUint(value.Uint() ^ 1)
-	}
-}
-
-// identityFields are the fields of an answer that repeat the request's identity.
-var identityFields = []string{"OwnerID", "SessionID", "TaskID", "TaskEpoch", "ParticipantID", "TurnID", "Generation", "CallID"}
 
 // typedCall is one method of the service with a body it admits.
 type typedCall struct {
@@ -460,9 +473,9 @@ func TestACallThatEndedInAnInterceptorIsRefusedBeforeAdmission(t *testing.T) {
 				defer leave()
 				admissions, use := 0, &useCases{}
 				failing(errors.New("asked"))(use)
-				method := call.serve(opened(t, interceptors(leave)...))(func(context.Context) (*workspacect.Contract, error) {
+				method := call.serve(opened(t, interceptors(leave)...))(func(context.Context) (workspaces, error) {
 					admissions++
-					return workspacect.New(use), nil
+					return use, nil
 				}, testPeer)
 				out, err := method.Handle(ctx, envelope.Request{RequestID: "request", Body: json.RawMessage(call.body)})
 				if admissions != 0 || use.calls != 0 {
@@ -482,7 +495,7 @@ func TestAnInterceptorsOwnFailureIsNoDeparture(t *testing.T) {
 	broken := errors.New("broken")
 	for _, call := range typedCalls() {
 		method := call.serve(opened(t, around(func(context.Context, func(context.Context) error) error { return broken })))(
-			func(context.Context) (*workspacect.Contract, error) { panic("asked") }, testPeer)
+			func(context.Context) (workspaces, error) { panic("asked") }, testPeer)
 		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(call.body)})
 		if outcome(t, out, err).Status != "unknown" || !errors.Is(err, broken) {
 			t.Errorf("%s: %+v, %v", call.name, out, err)
@@ -533,16 +546,16 @@ func TestACallThatEndsWhileItsMethodRunsKeepsTheMethodsAnswer(t *testing.T) {
 					return nil, context.Canceled
 				}}
 				admissions := 0
-				method := call.serve(opened(t, test.interceptors...))(func(ctx context.Context) (*workspacect.Contract, error) {
+				method := call.serve(opened(t, test.interceptors...))(func(ctx context.Context) (workspaces, error) {
 					admissions++
 					if test.atAdmission {
 						leave()
 						return nil, ctx.Err()
 					}
 					if call.name == "computer.workspace.read" {
-						return workspacect.New(reads), nil
+						return reads, nil
 					}
-					return workspacect.New(use), nil
+					return use, nil
 				}, testPeer)
 				out, err := method.Handle(ctx, envelope.Request{RequestID: "request", Body: json.RawMessage(call.body)})
 				if admissions != 1 || use.calls+reads.calls != test.calls {
@@ -573,16 +586,16 @@ func TestATypedCallIsRepliedToOnceAndHidesNoPanic(t *testing.T) {
 				catalogues(func(*workspacesvc.CatalogueResult) {})(use)
 				bootstraps(func(*workspacesvc.BootstrapResult) {})(use)
 				reads := &readUse{answer: gives(func(*workspacesvc.ReadResult) {})}
-				method := call.serve(opened(t))(func(context.Context) (*workspacect.Contract, error) {
+				method := call.serve(opened(t))(func(context.Context) (workspaces, error) {
 					switch {
 					case how == "panicked":
 						panic(private{"detail"})
 					case how == "refused":
 						return nil, refuses("AUTHORITY_EXPIRED", "task-grant")()
 					case call.name == "computer.workspace.read":
-						return workspacect.New(reads), nil
+						return reads, nil
 					}
-					return workspacect.New(use), nil
+					return use, nil
 				}, testPeer)
 				var told []bool
 				method.AfterReply = func(_ envelope.Request, ok bool) { told = append(told, ok) }

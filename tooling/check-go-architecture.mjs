@@ -201,7 +201,7 @@ const words = new Set(
   cleanup custody guide remove stable stage
   host macho measure mount namespace path platform python scope spawn watchdog
   integration startup updater error detail selftest json codec
-  owner search observe list prepare retained preservation cancel runtime
+  owner search observe operations list prepare retained preservation cancel runtime
   relaunch context write delivery publish execute operation anchor refusal
   bootstrap current start binding health retention snapshot submission verifier
   apply polling selection resolve source create terminal continue empty held
@@ -221,11 +221,12 @@ const words = new Set(
   packet pipe promote refresh registry renew retain revision selector serve
   staging surface swap tick borrow bridge child claim command composer deactivate
   dispatch external fingerprint finish fixture fuse image initialize installed
-  interop later lookup merge observer offer open packaged parse portable preparer
+  interop later look lookup merge observer offer open packaged parse portable preparer
   preserve proof protection receipt reconcile reconnect recorder recover
   refresher reverify runner send shared signature storage summarize summarizer
   trace transport validator vault window wire
-    assembly lazy once tunnel folder envelope socket work uuid daemon agent agentpublication agentgrant candidate`
+    assembly lazy once tunnel folder envelope socket work uuid daemon agent agentpublication agentgrant candidate preview
+    origin recorders`
     .trim()
     .split(/\s+/u),
 );
@@ -358,7 +359,6 @@ const serveOwners = new Map([
   ["boot/container/chat.go", ["ChatIngress"]],
   ["boot/container/computer.go", ["ComputerIngress"]],
   ["boot/container/connector.go", ["Connector", "ConnectorParts"]],
-  ["boot/container/profile.go", ["TaskProfile"]],
 ]);
 const bootLineBudget = 400;
 // ADR-0007: who may call a module. rpc is a described method, cli a command of the
@@ -2751,8 +2751,35 @@ function useCaseFileReports(files, report) {
     }
 }
 
+// Every other file of a service is a use case and is named after one. The door of
+// ADR-0004 for live objects takes no Command, so it counts too: a function For
+// and the method, on a type of the file, that the file is named after.
+function namedReports(file, tokens, functions, operations, report) {
+  const stem = goFileName(path.posix.basename(file))?.stem;
+  const named = (fn) => fn.name.toLowerCase() === stem;
+  if (operations.some(({ fn }) => named(fn))) return;
+  const types = new Set(typeSpecs(tokens).map(({ name }) => name));
+  const door =
+    functions.some((fn) => !fn.receiver && fn.name === "For") &&
+    functions.some(
+      (fn) =>
+        fn.receiver &&
+        exported(fn.name) &&
+        named(fn) &&
+        types.has(receiverType(tokens, fn.receiver)),
+    );
+  if (door) return;
+  report(
+    "GO_SERVICE_EXTRA",
+    file,
+    operations.length
+      ? `Use case ${operations[0].name} stands in ${path.posix.basename(file)}`
+      : "No use case",
+  );
+}
+
 // A service folder has service.go with Service and New and no use case in it;
-// every other use case file is read in one order.
+// every other file is a use case, named after it and read in one order.
 function serviceFileReports(directory, files, report) {
   useCaseFileReports(
     files.filter(({ name }) => name !== `${directory}/service.go`),
@@ -2767,7 +2794,10 @@ function serviceFileReports(directory, files, report) {
       service = { tokens, functions };
       for (const operation of operations)
         report("GO_SERVICE_EXTRA", home, `Use case ${operation.name}`);
-    } else if (operations.length)
+      continue;
+    }
+    namedReports(name, tokens, functions, operations, report);
+    if (operations.length)
       orderReports(
         name,
         tokens,

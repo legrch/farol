@@ -7,7 +7,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -32,32 +31,33 @@ func refusal(err error) (*envelope.Outcome, error) {
 }
 
 func unknown() error {
-	return &processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}
+	return &processdomain.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
 }
 
-// ProcessOutcome is the outcome of a failed command call. A contract or process
-// Failure keeps its code, status and native refusal reason; an authority refusal
-// keeps its code; anything else is unknown.
+// ProcessOutcome is the outcome of a failed command call. A process Failure
+// keeps its code, status and native refusal reason; an authority refusal keeps
+// its code; anything else is unknown.
 func ProcessOutcome(err error) *envelope.Outcome {
-	var failure *processct.Failure
-	if errors.As(err, &failure) {
-		status := "refused"
-		if failure.Outcome == "outcome_unknown" {
-			status = "unknown"
-		}
-		return &envelope.Outcome{Status: status, Code: failure.Code, NativeRefusalReason: processct.NativeRefusalReason(failure.Code, failure.NativeRefusalReason)}
-	}
 	var local *processdomain.Failure
 	if errors.As(err, &local) {
 		status := "refused"
 		if local.Unknown {
 			status = "unknown"
 		}
-		return &envelope.Outcome{Status: status, Code: local.Code, NativeRefusalReason: processct.NativeRefusalReason(local.Code, string(local.NativeRefusalReason))}
+		return &envelope.Outcome{Status: status, Code: local.Code, NativeRefusalReason: nativeRefusalReason(local.Code, local.NativeRefusalReason)}
 	}
 	var denied *authority.Failure
 	if errors.As(err, &denied) {
 		return &envelope.Outcome{Status: "refused", Code: denied.Code}
 	}
 	return &envelope.Outcome{Status: "unknown", Code: "PROCESS_OUTCOME_UNKNOWN"}
+}
+
+// nativeRefusalReason maps only the native-refused public code. Unknown input
+// is diagnostic unclassified, never a retry or outcome assertion.
+func nativeRefusalReason(code string, reason processdomain.NativeRefusalReason) string {
+	if code != "PROCESS_NATIVE_REFUSED" {
+		return ""
+	}
+	return string(processdomain.ParseNativeRefusalReason(string(reason)))
 }

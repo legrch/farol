@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/dispatch"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/pkg/clock"
@@ -114,11 +114,11 @@ func newEngine() *engine {
 }
 
 func (e *engine) run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-	service, err := dispatch.New(dispatch.Dependencies{Entry: e, Tools: tools{engine: e}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
+	opener, err := dispatch.New(dispatch.Dependencies{Entry: e, Tools: tools{engine: e}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
 	if err != nil {
 		panic(err)
 	}
-	return New(service).Run(args, in, out, diagnostics)
+	return New(opener).Run(args, in, out, diagnostics)
 }
 
 func TestWrongArgumentsAndAFailedStartSayOneFixedLine(t *testing.T) {

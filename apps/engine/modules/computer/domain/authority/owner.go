@@ -33,13 +33,13 @@ func AuthorizeOwnerWrite(a Approval, workspaceID, path string, now time.Time) er
 }
 
 func authorizeOwner(a Approval, workspaceID, path string, now time.Time, capability Capability) error {
-	if !ownerIdentifier(a.OwnerID, 80) || !ownerIdentifier(a.ComputerID, 120) || !ownerApprovalValid(a) {
+	if !OwnerIdentifier(a.OwnerID, 80) || !OwnerIdentifier(a.ComputerID, 120) || !ownerApprovalValid(a) {
 		return fail("COMPUTER_APPROVAL_INVALID", ComputerApprovalSource)
 	}
 	if now.UnixMilli() <= 0 || now.UnixMilli() > 9007199254740991 || !now.Before(a.ExpiresAt) {
 		return fail("AUTHORITY_EXPIRED", ComputerApprovalSource)
 	}
-	if !ownerIdentifier(workspaceID, 120) || !ownerPath(path, true) {
+	if !OwnerIdentifier(workspaceID, 120) || !ownerPath(path, true) {
 		return fail("COMPUTER_PATH_INVALID", ComputerApprovalSource)
 	}
 	return authorizePolicy(approvalPolicy(a), Action{Operation: Operation{Kind: capability, WorkspaceID: workspaceID, Path: path, Write: capability == Write}}, now, string(ComputerApprovalSource))
@@ -70,7 +70,7 @@ func ownerApprovalValid(a Approval) bool {
 	}
 	ids := map[string]bool{}
 	for _, w := range a.Workspaces {
-		if !ownerIdentifier(w.WorkspaceID, 120) || ids[w.WorkspaceID] || !ownerPath(w.Root, true) || w.Root == "/" ||
+		if !OwnerIdentifier(w.WorkspaceID, 120) || ids[w.WorkspaceID] || !ownerPath(w.Root, true) || w.Root == "/" ||
 			!accessIncludes(w.Access, w.Access) || !ownerCounter(w.RootIdentity.Device) || !ownerCounter(w.RootIdentity.Inode) {
 			return false
 		}
@@ -95,7 +95,9 @@ func ownerApprovalValid(a Approval) bool {
 	return true
 }
 
-func ownerIdentifier(v string, max int) bool {
+// OwnerIdentifier reports a printable identifier of at most max UTF-16 code
+// units.
+func OwnerIdentifier(v string, max int) bool {
 	if v == "" || !utf8.ValidString(v) {
 		return false
 	}

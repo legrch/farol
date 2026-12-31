@@ -11,8 +11,12 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -25,16 +29,16 @@ import (
 type recorder struct {
 	calls    []any
 	bounded  bool
-	outcome  service.Outcome
-	mutation *service.Mutation
-	preview  *service.Preview
+	outcome  connector.Outcome
+	mutation *rules.Mutation
+	preview  *rules.Preview
 	entries  []string
 	matches  []folder.Match
 	// full: no edit is admitted. held counts what the command runs under, asked how
 	// often one was asked for.
 	full               bool
 	held, under, asked int
-	facts              service.Facts
+	facts              rules.Facts
 	// fails is what every command fails with, lost what a read of the state does.
 	fails, lost error
 	reads       int
@@ -55,18 +59,18 @@ func (a *recorder) note(ctx context.Context, command any) error {
 	return a.fails
 }
 
-func (a *recorder) Discard(ctx context.Context, c service.DiscardCommand) (*service.DiscardResult, error) {
-	return &service.DiscardResult{Outcome: a.outcome}, a.note(ctx, c)
+func (a *recorder) Discard(ctx context.Context, c foldercap.DiscardCommand) (*foldercap.DiscardResult, error) {
+	return &foldercap.DiscardResult{Outcome: a.outcome}, a.note(ctx, c)
 }
-func (a *recorder) Pick(ctx context.Context, c service.PickCommand) (*service.PickResult, error) {
-	out := &service.PickResult{Outcome: a.outcome, DisplayPath: c.Picked.Root}
+func (a *recorder) Pick(ctx context.Context, c foldercap.PickCommand) (*foldercap.PickResult, error) {
+	out := &foldercap.PickResult{Outcome: a.outcome, DisplayPath: c.Picked.Root}
 	if c.Picked.Root != "" {
 		out.SelectionID = "selection"
 	}
 	return out, a.note(ctx, c)
 }
-func (a *recorder) Check(ctx context.Context, c service.CheckCommand) (*service.CheckResult, error) {
-	return &service.CheckResult{Outcome: a.outcome}, a.note(ctx, c)
+func (a *recorder) Check(ctx context.Context, c capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
+	return &capability.FolderCheckResult{Outcome: a.outcome}, a.note(ctx, c)
 }
 func (a *recorder) List(ctx context.Context, q service.ListQuery) (*service.ListResult, error) {
 	return &service.ListResult{Outcome: a.outcome, Entries: a.entries, Truncated: a.entries != nil}, a.note(ctx, q)
@@ -94,7 +98,7 @@ func (a *recorder) Acknowledge(ctx context.Context, c service.AcknowledgeCommand
 }
 
 // told is what this process holds.
-var told = service.Facts{Editing: true, Connecting: true}
+var told = rules.Facts{Editing: true, Connecting: true}
 
 // shownState is the state of every answer as the desktop reads it.
 const shownState = `"state":{"sequence":"4","served":"none"}`
@@ -107,20 +111,23 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 
 // servedOver has its commands and its entry of an edit apart from what else
 // owner holds.
-func servedOver(t *testing.T, folders Commands, owner *recorder, enter func(string) (func(), bool)) map[string]envelope.Method {
+func servedOver(t *testing.T, folders interface {
+	Approved
+	Commands
+}, owner *recorder, enter func(string) (func(), bool)) map[string]envelope.Method {
 	t.Helper()
 	// An answer has one of the three statuses.
-	if owner.outcome == (service.Outcome{}) {
-		owner.outcome.Status = service.Done
+	if owner.outcome == (connector.Outcome{}) {
+		owner.outcome.Status = connector.RecordDone
 	}
 	server := connect.NewServer()
-	New(folders, func(ctx context.Context) (*computerv1.SettingsState, error) {
+	New(folders, folders, func(ctx context.Context) (*computerv1.SettingsState, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		owner.reads++
 		return &computerv1.SettingsState{Sequence: "4", Served: "none"}, owner.lost
-	}, Admissions{Facts: func() service.Facts { return owner.facts }, Enter: enter}).Register(server)
+	}, Admissions{Facts: func() rules.Facts { return owner.facts }, Enter: enter}).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		computerv1connect.FolderServiceDiscardProcedure, computerv1connect.FolderServicePickProcedure,
 		computerv1connect.FolderServiceCheckProcedure,
@@ -192,7 +199,7 @@ func TestEveryMethodIsServedBesideTheOthers(t *testing.T) {
 // An effect consumes its operation ID before the command and a repeated one runs
 // nothing; a query takes none.
 func TestEffectsAreConsumedOnce(t *testing.T) {
-	owner := &recorder{outcome: service.Outcome{Status: service.Done}, facts: told}
+	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, facts: told}
 	methods := served(t, owner)
 	call(t, methods, "computer.folder.discard", "one", `{}`)
 	// The same ID on any effect is unknown to its caller, and nothing runs.
@@ -269,7 +276,7 @@ func TestAFailedCommandIsNoRefusal(t *testing.T) {
 // An edit runs as one entry; where that is refused the owner is not asked.
 func TestAnEditRunsUnderItsEntry(t *testing.T) {
 	const method = "computer.folder.apply"
-	entered := &recorder{outcome: service.Outcome{Status: service.Done}}
+	entered := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}}
 	edits := served(t, entered)
 	call(t, edits, method, "one", bodies()[method])
 	if len(entered.calls) != 1 || entered.under != 1 || entered.held != 0 {
@@ -332,11 +339,11 @@ func TestEveryMethodAsksItsOwnCommand(t *testing.T) {
 	var asked []string
 	for _, command := range owner.calls {
 		switch command.(type) {
-		case service.DiscardCommand:
+		case foldercap.DiscardCommand:
 			asked = append(asked, "discard")
-		case service.PickCommand:
+		case foldercap.PickCommand:
 			asked = append(asked, "pick")
-		case service.CheckCommand:
+		case capability.FolderCheckCommand:
 			asked = append(asked, "check")
 		case service.ListQuery:
 			asked = append(asked, "list")

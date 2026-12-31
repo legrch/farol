@@ -1,5 +1,5 @@
 // Command operations-log is a controlled test peer, never an application entry.
-// It serves the real operations log methods over the real service and files,
+// It serves the real operations log methods over the real capabilities and files,
 // composed as boot composes them, so that the desktop's store and window reader
 // can be held to them where `farol serve` cannot start: its native profile is
 // macOS only. No window, provider or installed profile is opened.
@@ -17,7 +17,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	repository "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	"github.com/legrch/farol/pkg/clock"
@@ -36,12 +37,12 @@ func compose(profile, directory string) (*desktopserver.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	log := service.New(service.Dependencies{Repository: repository.New(filepath.Join(directory, "operations"), audit.Kept, time.Now),
+	log := auditcap.New(auditcap.Dependencies{Repository: repository.New(filepath.Join(directory, "operations"), audit.Kept, time.Now),
 		Clock: clock.System{}, Limits: audit.Kept, Generation: generation, Gate: &sync.Mutex{}})
 	// No process runs here whose end the background work could read: it ends at once.
 	over, end := context.WithCancel(context.Background())
 	end()
-	served, err := bind.OperationsLog(service.Open(over, service.LifetimeDependencies{Log: log, Timers: clock.System{}, Gate: &sync.Mutex{}}))
+	served, err := bind.OperationsLog(operations.New(over, operations.Dependencies{Log: log, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
 	if err != nil {
 		return nil, err
 	}

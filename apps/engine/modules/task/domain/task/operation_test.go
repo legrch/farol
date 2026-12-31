@@ -19,3 +19,28 @@ func TestContinuationRequiresSettledRunAndFreshAdmission(t *testing.T) {
 		t.Fatal("advanced an active admission")
 	}
 }
+
+func TestClaudeNeverInventsProviderTurnIdentity(t *testing.T) {
+	create := Operation{intent: Intent{Action: Create, Binding: Binding{Provider: Claude}}}
+	invented := Receipt{State: Known, Reference: Reference{SessionID: "session", TurnID: "invented-turn"}}
+	if err := create.CheckReceipt(Reference{}, invented); err != ErrIdentity {
+		t.Fatal(err)
+	}
+}
+
+func TestClaudeCancelNeedsExplicitCapabilityAndSameInvocation(t *testing.T) {
+	at := Reference{SessionID: "session", InvocationID: "create-1"}
+	running := Task{ID: "task", Binding: Binding{Provider: Claude}, Run: Run{Reference: at, Lifecycle: Running}}
+	if running.Allows(Cancel, Capabilities{Create: true, Resume: true}) || !running.Allows(Cancel, Capabilities{Cancel: true}) {
+		t.Fatal("cancel without its capability")
+	}
+	cancel := Operation{prepared: running, intent: Intent{Action: Cancel, Binding: running.Binding, Expected: at}}
+	other := at
+	other.InvocationID = "another"
+	for reference, want := range map[Reference]error{at: nil, other: ErrIdentity} {
+		next, err := cancel.Apply(Receipt{State: Known, Reference: reference, Lifecycle: Running, CancelRequested: true})
+		if err != want || next.CancelRequested != (want == nil) {
+			t.Fatal(reference, next, err)
+		}
+	}
+}

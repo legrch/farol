@@ -46,15 +46,15 @@ participant and unchanged approval policy through
 is not compared. A revoked, missing or differently sealed participant leaves
 the new owner unavailable; nothing is re-admitted or restored.
 
-The session service asks `publication` for approval and renewal, `connector`
+The session capability asks `publication` for approval and renewal, `connector`
 for health, polling and connection status, `workspace` for directory inspection
 and `mutation` for the ledger and edits. The process service owns commands.
 The operations log asks it how a command ended. `Connector` in
 `boot/container` joins them for one slot, whose parts are `ConnectorParts`
 ([ADR-0005](../../../decisions/0005-assembly-container.md)). The root's late
 parts are read when used: the journal, the clock, the writers of the edits and
-of the commands, the shell, the selected Codex read and the handoff.
-`execution.Route` takes the one lease of each operation, and
+of the commands, the shell and the handoff.
+A route, `execution.Capability` of `app/capabilities/execution`, takes the one lease of each operation, and
 `inbound/rpc/workspace` serves the workspace over it. The writes and commands a
 slot serves on its socket are `inbound/rpc/mutation` and `inbound/rpc/process`,
 which boot opens for each slot over the contracts `MutationService` and
@@ -82,9 +82,9 @@ write keeps its own bound.
 `ExecutionCeiling(ctx)` returns an independent deep copy of
 `connector.ExecutionCeiling` only after known original publication while the
 owner is current. The trusted connector route maps its Participant/Approval to
-`execution.Ceiling`, calls `execution.New(journal, owner, clock, ceiling)` once,
+`execution.NewRoute` as it is, once,
 and retains that issuer with this exact owner. The connector app neither imports
-the execution service nor constructs or retains an issuer. Exported values cannot
+the execution capability nor constructs or retains an issuer. Exported values cannot
 mutate the owner's seal and are never persisted positive liveness proof.
 
 `Reconnect(ctx)` operates on the retained owner object, accepts no IDs and returns
@@ -273,7 +273,7 @@ belongs to the current session and that its binding matches. It observes access
 under a catalogue lease. Only a successful observation on the connector's own
 socket counts. Observations over the desktop pipe leave the record alone.
 
-After a successful observation, `session.ObserveVerification` asks `settings.Confirmations`
+After a successful observation, `session.ObserveVerification` asks the settings owner (`Prepare`)
 to record the first successful call for the current connector generation.
 The writer checks the generation again before saving. If it cannot take the
 authority or save now, the status answer still stands and a later call can
@@ -374,10 +374,12 @@ difference: do not align Go with the desktop there.
 
 ## The control plane key
 
-`app/services/custody` owns the control plane key. The desktop collects the
+`app/capabilities/custody` owns the control plane key. The desktop collects the
 owner's input and consent.
 
-- `Configure` is one key change: the reservation, the checks in their order, for
+- `Change` and `Configure` are one key change, the first for the owner's own
+  request and the second for the connection, which already holds the reservation:
+  the reservation, the checks in their order, for
   a new key the proof that no tunnel client is left (the lock each one holds,
   `client.lock`, is free, so that none goes on with the old key), the fence
   begun in the settings document, the key file replaced, the fence settled or
@@ -409,7 +411,7 @@ owner's input and consent.
   `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. A client of an app version older than
   that lock holds none and is not seen.
 - `Reference` names the key file to the tunnel client, never the key. The
-  tunnel's configuration asks it (`Keys`), so the desktop names no key
+  tunnel's configuration asks it, so the desktop names no key
   and learns no path; without a saved key the configuration is refused before the
   tunnel owner hears of it.
 - `Settle` records whether a key is saved, where the settings say otherwise, and
@@ -431,8 +433,8 @@ owner's input and consent.
 A lost answer leaves the outcome unknown. Only `configure` carries the key over
 the private pipe. Replies and logs omit it.
 `inbound/rpc/custody` serves the calls over `api/proto/computer/v1/custody.proto`;
-`app/services/settings` answers the record port as `Credentials`, and the
-package comment of the service states the lock order.
+`app/capabilities/settings` answers the record port as `Credentials`, and the
+package comment of the capability states the lock order.
 
 `configure` holds the one [reservation](authority.md) of the authority in Go and
 the connector's slot until its answer; where another holds either it is refused.
@@ -467,29 +469,30 @@ again a minute later removes the rest.
 
 ## The Go owner of a start
 
-`app/services/start` owns the start of the connector, its repair, the recovery of
+`app/capabilities/start` owns the start of the connector, its repair, the recovery of
 a lost transport, the supervision that decides one and
 [every stop](#one-owner-of-every-stop). Its ports are in
-`app/ports/capability/start.go`; `app/services/settings` answers the record port
-as `Starts`. `app/services/start` itself answers what the key's owner and the
-resume ask of it (`Process`, `Resumes`). `app/services/authority` answers the
-reservation port as `Reservation`, and `app/services/custody` the key port as
-`Keys`, which the tunnel's configuration already asks.
-`app/services/session` answers the session port as `Starts`, which stands where
+`app/ports/capability/start.go`; `app/capabilities/settings` answers the record port
+as `Starts`. The capability itself answers what the connection, the key's owner,
+the resume and a change of the authority ask of it, through the ports each of
+them declares. `app/capabilities/reservation` answers the
+reservation port, and `app/capabilities/custody` the key port, which the
+tunnel's configuration already asks.
+`app/capabilities/bridge` answers the session port, which stands where
 the desktop's host bridge stands: every open and close of the backend goes
-through it, and what the session says
+through it, and what `app/capabilities/session` says
 [published nothing](#an-open-that-failed) is refused. The composer gives it the
 publication of a Computer generation, the launch folder, its two locks and the
-digester of a close's receipt. The same package answers the original stop's
-owner as `Stops`. Each
+digester of a close's receipt. `app/capabilities/session` itself answers the
+original stop's owner. Each
 call has its own bound, the publication and the closing included, and what is
 composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
-`app/services/tunnel` holds the one tunnel owner and answers the tunnel and sample
-ports with `Client`: it reaches the owner that the desktop calls reach, and its
-`Sample` judges one probe as the health check does, taking none for a caller that
-stopped waiting. `app/services/lifecycle` answers
-the lifecycle port with `Launch`. The original Stop owner of
+`app/capabilities/tunnel` holds the one tunnel owner and answers the tunnel and
+sample ports itself: they reach the owner that the desktop calls of
+`app/services/tunnel` reach, and its `Sample` judges one probe as the health check
+does, taking none for a caller that stopped waiting. `app/capabilities/lifecycle`
+answers the lifecycle port. The original Stop owner of
 `app/capabilities/stop` records stops, and
 `Slot` of `infra/admission` is the [task
 slot](#the-task-slot-in-checks-and-verifications).
@@ -517,16 +520,16 @@ the stop of the lost session. The folder command currently asks only to start.
   revision before its first one, or from the Stop it asked itself, so a Stop
   asked later refuses the preparation. One runs at a time, under the
   authority reservation and the connector's slot, which a key change passes in
-  (`Held`); a second is refused at once. `Withdraw` finds a key change only once
+  (`Held`); a second is refused at once. A withdrawal finds a key change only once
   it calls `Start`, so that caller passes a context which its own withdrawal
   cancels.
-- `Withdraw` ends the waiting of what is under way and keeps the ownership: what
+- A withdrawal ends the waiting of what is under way and keeps the ownership: what
   was dispatched is waited for, save for the client's probe and doctor, which only
   read and are ended. What it came to is recorded, save for a withdrawn
   start that did not end ready, and for a step that the withdrawal refused or that
   failed beside it without an effect. Whoever withdraws stops the connector afterwards:
   a tunnel still running refuses the next plain start until then.
-- `Recover` proves the old session closed, records it stopped at the expected
+- A recovery proves the old session closed, records it stopped at the expected
   revision and starts from the old binding. Sleep may pause it only between that
   record and the open. What the supervision saw decides up to the launch: once
   the client is started, an expiry ends nothing, and the successor is recorded
@@ -574,15 +577,15 @@ say nothing of it.
 ### An open that failed
 
 Every failure of an Open before the first possible participant publication is
-`Unpublished` (`app/services/session`): the settings are not current, the
+`Unpublished` (`domain/connector`): the settings are not current, the
 approval was not refreshed, the limit is reached, a slot is already there, the
-participant owner was not made. The session's `Starts` answers each as never sent,
+participant owner was not made. The bridge answers each as never sent,
 with the failure's own code or `connector_open_refused_before_publication`, and holds
 nothing back: the next open is asked like any other.
 
 Any other failure may have published: the publication itself or a step after it,
 an answer without its launch contract, a close that was not acknowledged.
-The session's `Starts` then asks no further open or close of this backend, since
+The bridge then asks no further open or close of this backend, since
 neither is asked twice. The owner's Stop is the way out. It asks the session to settle
 the slot, and a slot whose close was never asked is closed, once. After a close
 that did not come to its end, the endpoint's handlers and the lease renewal are
@@ -633,7 +636,7 @@ Where Go differs, on purpose:
 
 A repair, a recovery, the resume's drain, an authority
 change's original stop, the owner's Stop and Quit run one ordered halt, one at a
-time (`app/services/start/stop.go`): begin the lifecycle's Stop, wait for the
+time (`app/capabilities/start/turn.go`): begin the lifecycle's Stop, wait for the
 members, stop the tunnel, close the session, and confirm under
 the revision of that Stop. A step that fails ends the confirmation, not the halt:
 the tunnel is stopped and the session closed whatever the lifecycle said.
@@ -671,7 +674,7 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
 - A halt which waits for another gives up once its start is withdrawn.
 
 The start owner writes the connector's rows of the operations log through
-`ConnectorLog`: of a start or a repair that is its own command (not of one inside
+`OperationsLog`: of a start or a repair that is its own command (not of one inside
 a change that holds already), of the owner's Stop, a drain's, Quit's and a
 recovery's halt, and of each change of the running connector's health. A stop's
 row is opened past every look that may refuse, right before the halt, so a
@@ -689,7 +692,7 @@ close of a quitting desktop leaves it to Quit's Stop, which closes the
 supervision before it halts. A Stop that arrives while the lifecycle prepares
 withdraws the start like any other.
 
-The session's `Starts` sends the close of each, with the owner's reason or the
+The bridge sends the close of each, with the owner's reason or the
 original stop's parent, and answers the operation and the digest of the reply. Where no
 session is open it refuses a parent with nothing sent. A close of unknown outcome
 is never sent again.
@@ -720,7 +723,7 @@ while that run of the app lasts.
 
 ### What the desktop asks
 
-`app/services/connection` is what the desktop calls of this owner and of the
+`app/capabilities/connection` is what the desktop calls of this owner and of the
 [resume owner](#the-go-owner-of-the-automatic-resume):
 `computer.connector.start`, `stop`, `connect`, `observe` and `signal`, and
 `computer.resume.signal`. `inbound/rpc/connection` serves them over
@@ -920,7 +923,7 @@ pipe alone.
 
 ## The Go owner of the automatic resume
 
-`app/services/resume` owns what Farol does by itself with the saved connection:
+`app/capabilities/resume` owns what Farol does by itself with the saved connection:
 at launch, after a command and after a delay over an unknown file mark.
 
 - One run at a time, on one goroutine that `Close` ends and joins. `Suspend`
@@ -986,16 +989,16 @@ at launch, after a command and after a delay over an unknown file mark.
   about to start it, a refused start is owed, or the check of a file mark keeps
   one back that Farol gives back after it. An owner's Stop ends it at once.
   [What the window says](#connected-means-observed-running) rests on it.
-- The ports are in `app/ports/capability/resume.go`; `app/services/settings`
+- The ports are in `app/ports/capability/resume.go`; `app/capabilities/settings`
   answers the record port as `Resumes`. Its folder check is the owner's ordinary
   `computer.verify-workspace`: admitted by the
   [authority's owner](authority.md) as every change that rebinds the authority,
-  then made by `app/services/folder`; the authority's owner answers it as
-  `Resumes`. `app/services/settings` records the withdrawal of a check as
+  then made by `app/capabilities/folder`; `app/capabilities/authority` answers
+  it. `app/capabilities/settings` records the withdrawal of a check as
   `Folders`, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
-  Its two holds are the start's reservation and slot: the authority's
-  `Reservation` answers the first, `infra/admission` the second. Its connector is
-  `app/services/start`, which answers it as `Resumes`: `State` from memory, a
+  Its two holds are the start's reservation and slot:
+  `app/capabilities/reservation` answers the first, `infra/admission` the second. Its connector is
+  `app/capabilities/start`: `State` from memory, a
   `Start` under its own admissions, and `Drain`, the confirmed stop under the
   holds the resume has. It is refused where it asked nothing, without them or
   over an original stop, and records nothing of the runtime.
@@ -1123,7 +1126,7 @@ a member to leave.
 
 The MCP process runs no effect of its own: each one goes over its connector
 connection to the core. That connection is the member.
-[`app/services/lifecycle`](../../../../apps/engine/modules/computer/app/services/lifecycle/connection.go)
+[`app/services/lifecycle`](../../../../apps/engine/modules/computer/app/services/lifecycle/service.go)
 decides what it may call, and
 [`inbound/rpc/lifecycle`](../../../../apps/engine/modules/computer/inbound/rpc/lifecycle/guard.go)
 says which rule each method falls under:
@@ -1142,7 +1145,7 @@ and nothing sent after it but the member's waiting read starts before. Each stil
 takes its own authority check, lease and record, and answers come in the order
 the reads end, told apart by the request ID.
 
-Verification, the selected Codex read, join and leave run alone. They and each
+Verification, join and leave run alone. They and each
 effect start once the five shared reads sent before them have ended. An effect
 waits for no other read: the retained mutation read
 (`computer.workspace.mutation.read`) and the process read
@@ -1299,7 +1302,7 @@ waited for the same five seconds, and then the Stop is unknown: nothing is
 signalled for a client the core does not own, and the next `Stop` asks again.
 
 Where only that held lock keeps an answer from being known, the answer is
-`CONNECTOR_EARLIER_CLIENT_ENDING`, and `app/services/connection` owes one
+`CONNECTOR_EARLIER_CLIENT_ENDING`, and `app/capabilities/connection` owes one
 ordinary Stop, also for a start or a recovery of Farol's own. Every supervision
 period (30 seconds) it asks only whether the lock is held, at most 20 times.
 Once it is free it runs that Stop, with Farol's resume held back until the
@@ -1360,7 +1363,8 @@ Open points, none guessed at meanwhile:
 ### The desktop calls
 
 `apps/engine/modules/computer/inbound/rpc/tunnel` serves `computer.tunnel.{observe,probe}`
-over `app/services/tunnel`; the
+over `app/services/tunnel`, and
+asks the health check of `app/capabilities/tunnel` directly; the
 configuration, the check, the start and the stop of the client are Go's own, in
 process, and no wire method asks for them. A probe answers with a job; `observe` with `next`
 takes its result, or a lifecycle report, from a queue, and every answer carries the
@@ -1372,7 +1376,7 @@ and what a sample says of the transport; a sample of another generation than the
 running one is unknown.
 
 `observe` with `ready` and `polling` together is the owner's health check of the
-runtime the window shows. The connection's owner (`app/services/connection`) admits
+runtime the window shows. The connection's owner (`app/capabilities/connection`) admits
 it by the saved settings before anything is sampled: only the ready runtime of this
 build and of the present folders and connector. The tunnel is then asked once, its
 poll counters only where it is ready, and `JudgeHealth` of `domain/connector` reads

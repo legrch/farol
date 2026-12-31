@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -186,7 +185,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 		t.Fatal("native Shell factory preflight refused before dispatch", err)
 	}
 
-	r, err := NewNativeRuntime(context.Background(), f.Launch, fmt.Sprintf("shell-backend-%d", f.Generation), BuildID)
+	r, err := composed(f.Launch, fmt.Sprintf("shell-backend-%d", f.Generation))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +209,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 	generation := f.Generation + 1
 	// Electron's saved Settings peer is explicit input in this Go-only fixture.
 	// Shell execution, journal receipt and process terminal remain native.
-	withDeliveryStore(t, r, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: f.Launch.Profile.ProfileID, OwnerID: f.Launch.OwnerID, ComputerID: f.Launch.ComputerID, Generation: uint64(generation)}}})
+	withDeliveryStore(t, r, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: deliverydomain.Identity{ProfileID: f.Launch.Profile.ProfileID, OwnerID: f.Launch.OwnerID, ComputerID: f.Launch.ComputerID, Generation: uint64(generation)}}})
 	approval := authority.Approval{OwnerID: f.Launch.OwnerID, ComputerID: f.Launch.ComputerID, Generation: uint64(generation),
 		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "00000000-0000-4000-8000-000000000004", Root: f.Workspace, Access: authority.WriteAccess,
 			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(ws.Dev), Inode: fmt.Sprint(ws.Ino)}, ShellVerified: true}},

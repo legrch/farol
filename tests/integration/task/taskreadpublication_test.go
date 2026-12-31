@@ -12,32 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
-	"github.com/legrch/farol/pkg/envelope"
 )
 
-// currentCodexPublication reads both projections of the root's publication in
-// one visit, as Task's peer does.
-func (s *ComputerIngress) currentCodexPublication(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, *publication.Read, error) {
-	return publicationpeer.New(s.contract(), envelope.ValidID).Current(ctx, hostID, scratch)
-}
-
-// currentCodexReadAuthority is the same visit with the exact read it names.
-func (s *ComputerIngress) currentCodexReadAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, controlct.Reference, error) {
-	return publicationpeer.New(s.contract(), envelope.ValidID).Authority(ctx, hostID, scratch)
-}
-
-// publishedPair joins a source and its read pair as publication does.
-func publishedPair(p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference) (*publication.Publication, *publication.Read, error) {
-	return derivedPair(p, source, read, p.approval.Clone())
-}
-
-func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference) error {
+func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *sourcect.CodexSource) error {
 	t.Helper()
 	p.sequence++
 	d, err := p.ingress.Deactivate(context.Background(), fmt.Sprintf("read-withdraw-%d", p.sequence))
@@ -45,7 +25,7 @@ func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *so
 		t.Fatal(err)
 	}
 	_, err = p.ingress.Publish(context.Background(), fmt.Sprintf("read-publish-%d", p.sequence), publishing{withdrawn: *d, SettingsRevision: fmt.Sprint(p.sequence),
-		Approval: p.approval, Facts: p.sourceFacts(t, source, read),
+		Approval: p.approval, Facts: p.sourceFacts(t, source),
 	})
 	return err
 }
@@ -55,164 +35,55 @@ func assertTaskReadMetadataHasNoEffects(t *testing.T, p *taskPublicationFixture)
 	p.f.task.Pipe.Mu.Lock()
 	requests := len(p.f.task.Pipe.Requests)
 	p.f.task.Pipe.Mu.Unlock()
-	if requests != 0 || p.f.task.Pipe.Launches.Load() != 0 || p.f.task.Store.Snapshot != nil || len(p.f.task.Store.Ops) != 0 || p.f.profile.retained().Tasks != 0 || len(p.f.profile.ownedClients()) != 0 || p.store.admits != 0 {
+	if requests != 0 || p.f.task.Pipe.Launches.Load() != 0 || p.f.task.Store.Snapshot != nil || len(p.f.task.Store.Ops) != 0 || len(p.f.profile.owners) != 0 || p.f.profile.opened != 0 || p.store.admits != 0 {
 		t.Fatal("metadata join performed provider, process or admission effects")
 	}
 	p.requireFreeIDs(t, "thread", "turn")
 }
 
-func TestTaskReadPublicationLegacyAbsence(t *testing.T) {
+// Neither the caller's source nor a returned snapshot is kept by the
+// publication.
+func TestTaskReadPublicationCopies(t *testing.T) {
 	p := newTaskPublicationFixture(t)
-	for _, source := range []*sourcect.CodexSource{nil, &p.metadata} {
-		if _, read, err := publishedPair(p, nil, nil); err != nil || read != nil {
-			t.Fatal("legacy absence rejected", read, err)
-		}
-		if err := publishTaskReadMetadata(t, p, source, nil); err != nil {
-			t.Fatal("legacy publication rejected", err)
-		}
-		a, err := p.read()
-		if source != nil && (err != nil || a.State != codexclient.AuthorityReady) {
-			t.Fatal("ordinary Task source lost legacy validity", err)
-		}
-		a, ref, err := p.ingress.currentCodexReadAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
-		if !errors.Is(err, task.ErrUnavailable) || a != (codexclient.AuthoritySnapshot{}) || ref != (controlct.Reference{}) {
-			t.Fatal("legacy absence invented an exact read", a, ref, err)
-		}
-	}
-	assertTaskReadMetadataHasNoEffects(t, p)
-}
-
-func TestTaskReadPublicationExactPairCopies(t *testing.T) {
-	p := newTaskPublicationFixture(t)
-	selected := sourcect.ReadReference{ThreadID: "019a106c-42a2-7a82-9540-58482fa9618b", TurnID: "Turn_09-Az"}
-	want := controlct.Reference{ThreadID: selected.ThreadID, TurnID: selected.TurnID}
-	_, parsed, err := publishedPair(p, &p.metadata, &selected)
-	if err != nil || parsed == nil || *parsed != (publication.Read{ThreadID: selected.ThreadID, TurnID: selected.TurnID}) {
-		t.Fatal("parser did not value-copy exact metadata", parsed, err)
-	}
-	parsed.TurnID = "changed-parser-copy"
-	if selected.TurnID != want.TurnID {
-		t.Fatal("parser copy aliases input")
-	}
-	if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
+	if err := publishTaskReadMetadata(t, p, &p.metadata); err != nil {
 		t.Fatal(err)
 	}
 	original, err := p.read()
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || original.Followup.Selection != original.Selection {
+		t.Fatal(original, err)
 	}
-	a, ref, err := p.ingress.currentCodexReadAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
-	if err != nil || a != original || ref != want || a.Followup.Selection != a.Selection {
-		t.Fatal("read pair did not join original snapshot", a, ref, err)
-	}
-	selected.ThreadID, selected.TurnID = "changed-caller-thread", "changed-caller-turn"
 	*p.metadata.Effort = "changed-effort"
 	p.metadata.Followup.SchemaSHA256 = strings.Repeat("f", 64)
-	a.Selection.Binding.Model = "changed-returned-snapshot"
-	ref.ThreadID, ref.TurnID = "changed-returned-thread", "changed-returned-turn"
-	_, copied, err := p.ingress.currentCodexPublication(context.Background(), p.input.HostID, p.input.ScratchRoot)
-	if err != nil || copied == nil {
-		t.Fatal(err)
-	}
-	copied.ThreadID, copied.TurnID = "changed-copy-thread", "changed-copy-turn"
-	a, ref, err = p.ingress.currentCodexReadAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
-	if err != nil || a != original || ref != want {
-		t.Fatal("caller or returned alias changed publication", a, ref, err)
+	returned := original
+	returned.Selection.Binding.Model = "changed-returned-snapshot"
+	a, err := p.read()
+	if err != nil || a != original {
+		t.Fatal("caller or returned alias changed publication", a, err)
 	}
 	assertTaskReadMetadataHasNoEffects(t, p)
 }
 
-func TestTaskReadPublicationCurrentPairReplacement(t *testing.T) {
+func TestTaskReadPublicationCurrentReplacement(t *testing.T) {
 	p := newTaskPublicationFixture(t)
-	for i, selected := range []sourcect.ReadReference{
-		{ThreadID: "thread-A", TurnID: "turn-A"},
-		{ThreadID: "thread-A", TurnID: "turn-B"},
-		{ThreadID: "thread-C", TurnID: "turn-C"},
-	} {
+	for i := range 3 {
 		m := p.metadata
 		m.Model = fmt.Sprintf("published-model-%d", i)
-		if err := publishTaskReadMetadata(t, p, &m, &selected); err != nil {
+		if err := publishTaskReadMetadata(t, p, &m); err != nil {
 			t.Fatal(err)
 		}
-		a, ref, err := p.ingress.currentCodexReadAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
-		ordinary, ordinaryErr := p.read()
-		if err != nil || ordinaryErr != nil || a != ordinary || a.Selection.Binding.Model != m.Model || ref != (controlct.Reference{ThreadID: selected.ThreadID, TurnID: selected.TurnID}) {
-			t.Fatal("current publication mixed or retained an old pair", a, ref, err, ordinaryErr)
-		}
-	}
-	// Removing exact metadata must not retain the previous pair for a valid source.
-	if err := publishTaskReadMetadata(t, p, &p.metadata, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.read(); err != nil {
-		t.Fatal(err)
-	}
-	if _, ref, err := p.ingress.currentCodexReadAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot); !errors.Is(err, task.ErrUnavailable) || ref != (controlct.Reference{}) {
-		t.Fatal("removed pair remained current", ref, err)
-	}
-	assertTaskReadMetadataHasNoEffects(t, p)
-}
-
-func TestTaskReadPublicationIDBoundary(t *testing.T) {
-	p := newTaskPublicationFixture(t)
-	for _, id := range []string{"A", "z", "0", "_", "-", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-", strings.Repeat("A", 120)} {
-		selected := sourcect.ReadReference{ThreadID: id, TurnID: id}
-		if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
-			t.Fatalf("valid exact ID %q rejected: %v", id, err)
-		}
-		_, ref, err := p.ingress.currentCodexReadAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
-		if err != nil || ref != (controlct.Reference{ThreadID: id, TurnID: id}) {
-			t.Fatal("exact ASCII ID changed", ref, err)
+		a, err := p.read()
+		if err != nil || a.Selection.Binding.Model != m.Model {
+			t.Fatal("current publication mixed or retained an old selection", a, err)
 		}
 	}
 	assertTaskReadMetadataHasNoEffects(t, p)
-}
-
-func TestTaskReadPublicationRejectsBeforeStoreUpdate(t *testing.T) {
-	for _, id := range []string{"", strings.Repeat("a", 121), " leading", "trailing ", "line\n", "tab\t", "thread/other", "turn.other", "turn:other", "a+b", "a\\b", "\x00", "é", "线程", "Ａ", "a\u200b"} {
-		for _, field := range []string{"thread", "turn"} {
-			t.Run(fmt.Sprintf("%s/%q", field, id), func(t *testing.T) {
-				p := newTaskPublicationFixture(t)
-				p.publish(t, &p.metadata)
-				old, updates, revision, claims := p.ingress.known(), p.store.updates, p.store.revision, p.ingress.claims().Len()
-				selected := sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}
-				if field == "thread" {
-					selected.ThreadID = id
-				} else {
-					selected.TurnID = id
-				}
-				if joined, parsed, err := publishedPair(p, &p.metadata, &selected); !errors.Is(err, task.ErrUnavailable) || joined != nil || parsed != nil {
-					t.Fatal("pure parser accepted malformed or partial pair", parsed, err)
-				}
-				if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err == nil {
-					t.Fatal("malformed or partial pair published")
-				}
-				if p.store.updates != updates || p.store.revision != revision || p.ingress.known() != old || p.ingress.claims().Len() != claims+1 {
-					t.Fatal("invalid metadata reached claim, Store write or publication replacement")
-				}
-				assertTaskReadMetadataHasNoEffects(t, p)
-			})
-		}
-	}
-	t.Run("nil-source", func(t *testing.T) {
-		p := newTaskPublicationFixture(t)
-		selected := sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}
-		if _, parsed, err := publishedPair(p, nil, &selected); !errors.Is(err, task.ErrUnavailable) || parsed != nil {
-			t.Fatal("pure parser accepted read without parsed source", parsed, err)
-		}
-		if err := publishTaskReadMetadata(t, p, nil, &selected); err == nil || p.store.updates != 0 || p.store.revision != 1 || p.ingress.known() != nil || p.ingress.claims().Len() != 1 {
-			t.Fatal("read without source reached claim or Store write", err)
-		}
-		assertTaskReadMetadataHasNoEffects(t, p)
-	})
 }
 
 func TestTaskReadPublicationNegativeGuards(t *testing.T) {
 	for _, mode := range []string{"unknown", "unknown-commit", "withdrawn", "exhausted", "crossed", "zero-fence", "no-publication", "no-source", "nil-owner", "nil-context", "cancelled", "empty-host", "invalid-host", "long-host", "empty-scratch", "relative-scratch", "root-scratch", "unclean-scratch", "spaced-scratch"} {
 		t.Run(mode, func(t *testing.T) {
 			p := newTaskPublicationFixture(t)
-			selected := sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}
-			if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
+			if err := publishTaskReadMetadata(t, p, &p.metadata); err != nil {
 				t.Fatal(err)
 			}
 			ctx, ingress, host, scratch := context.Background(), p.ingress, p.input.HostID, p.input.ScratchRoot
@@ -223,7 +94,7 @@ func TestTaskReadPublicationNegativeGuards(t *testing.T) {
 				wantErr = task.ErrUnknown
 			case "unknown-commit":
 				p.store.unknown = true
-				if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err == nil {
+				if err := publishTaskReadMetadata(t, p, &p.metadata); err == nil {
 					t.Fatal("controlled unknown Store commit accepted")
 				}
 				wantErr = task.ErrUnknown
@@ -267,9 +138,9 @@ func TestTaskReadPublicationNegativeGuards(t *testing.T) {
 				scratch = "/fixture/scratch "
 			}
 			updates := p.store.updates
-			a, ref, err := ingress.currentCodexReadAuthority(ctx, host, scratch)
-			if !errors.Is(err, wantErr) || a != (codexclient.AuthoritySnapshot{}) || ref != (controlct.Reference{}) || p.store.updates != updates {
-				t.Fatal("negative guard returned metadata or wrote Store", a, ref, err)
+			a, err := ingress.currentCodexAuthority(ctx, host, scratch)
+			if !errors.Is(err, wantErr) || a != (codexclient.AuthoritySnapshot{}) || p.store.updates != updates {
+				t.Fatal("negative guard returned metadata or wrote Store", a, err)
 			}
 			assertTaskReadMetadataHasNoEffects(t, p)
 		})
@@ -278,8 +149,7 @@ func TestTaskReadPublicationNegativeGuards(t *testing.T) {
 
 func TestTaskReadPublicationIgnoresEffectsLockAndIO(t *testing.T) {
 	p := newTaskPublicationFixture(t)
-	selected := sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}
-	if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
+	if err := publishTaskReadMetadata(t, p, &p.metadata); err != nil {
 		t.Fatal(err)
 	}
 	// Nil effect ports and a held effects lock must not affect guarded metadata.
@@ -292,8 +162,8 @@ func TestTaskReadPublicationIgnoresEffectsLockAndIO(t *testing.T) {
 	defer unlock()
 	done := make(chan error, 1)
 	go func() {
-		a, ref, err := p.ingress.currentCodexReadAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
-		if err == nil && (a.State != codexclient.AuthorityReady || ref != (controlct.Reference{ThreadID: selected.ThreadID, TurnID: selected.TurnID})) {
+		a, err := p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
+		if err == nil && a.State != codexclient.AuthorityReady {
 			err = errors.New("exact metadata lost")
 		}
 		done <- err
@@ -320,8 +190,7 @@ type countedFence struct {
 
 func (g *countedFence) Lock() { g.visits.Add(1); g.Mutex.Lock() }
 
-// The snapshot and the read pair come from ONE visit, so a republication cannot
-// land between them, and a caller that may not read visits nothing.
+// The snapshot comes from ONE visit, so a republication cannot land within it, and a caller that may not read visits nothing.
 func TestTaskReadPublicationVisitsOnce(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	root, fence := p.ingress, &countedFence{}
@@ -330,8 +199,7 @@ func TestTaskReadPublicationVisitsOnce(t *testing.T) {
 	if err := root.publishOver(held); err != nil {
 		t.Fatal(err)
 	}
-	selected := sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}
-	if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
+	if err := publishTaskReadMetadata(t, p, &p.metadata); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
@@ -344,13 +212,13 @@ func TestTaskReadPublicationVisitsOnce(t *testing.T) {
 		}
 	}
 	visited(1, func() {
-		a, ref, err := root.currentCodexReadAuthority(ctx, p.input.HostID, p.input.ScratchRoot)
-		if err != nil || a.State != codexclient.AuthorityReady || ref != (controlct.Reference{ThreadID: "thread", TurnID: "turn"}) {
-			t.Fatal(a, ref, err)
+		a, err := root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot)
+		if err != nil || a.State != codexclient.AuthorityReady {
+			t.Fatal(a, err)
 		}
 	})
 	visited(0, func() {
-		if _, _, err := root.currentCodexReadAuthority(ctx, p.input.HostID, "/"); !errors.Is(err, task.ErrUnavailable) {
+		if _, err := root.currentCodexAuthority(ctx, p.input.HostID, "/"); !errors.Is(err, task.ErrUnavailable) {
 			t.Fatal(err)
 		}
 	})

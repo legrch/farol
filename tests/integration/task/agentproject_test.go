@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"

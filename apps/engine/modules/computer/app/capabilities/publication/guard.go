@@ -1,0 +1,59 @@
+package publication
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+)
+
+// Guard is the host guard of one connector slot: the negative authority its
+// Close revokes and the currentness every effect of its participant owner is
+// joined to. Its own Gate is taken before F and R.
+type Guard struct {
+	gate        Gate
+	root        *Capability
+	lifetime    context.Context
+	host        connector.Host
+	publication wire.Publication
+	fence       uint64
+	closed      bool // guarded by gate
+}
+
+// NewGuard binds one slot's guard to this root: gate is the slot's own,
+// lifetime the backend's, and host, publication and fence are exactly what the
+// slot's Open selected.
+func NewGuard(root *Capability, gate Gate, lifetime context.Context, host connector.Host, publication wire.Publication, fence uint64) *Guard {
+	return &Guard{gate: gate, root: root, lifetime: lifetime, host: host, publication: publication, fence: fence}
+}
+
+// WithConnectorCurrent runs inspect once with whether the slot is current,
+// holding the guard's gate, then F, then R. The fence's active bit is not
+// part of it. inspect takes none of those gates again. It performs no IO but
+// the bounded final publications capability.CurrentConnectorGuard names; a renewal's
+// check reads the record under the gates already held.
+func (g *Guard) WithConnectorCurrent(ctx context.Context, host connector.Host, inspect func(bool) error) error {
+	if ctx == nil || inspect == nil {
+		return g.root.unavailable()
+	}
+	g.gate.Lock()
+	defer g.gate.Unlock()
+	return g.root.WithCurrent(context.Background(), func(held rules.Current) error {
+		current := !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
+			!held.Unknown && !held.Exhausted && !held.Withdrawing && held.Revision == g.fence &&
+			held.Known != nil && held.Known.Publication == g.publication
+		return inspect(current)
+	})
+}
+
+// Close makes every later check report the slot not current. It waits for a
+// check in progress, performs no IO and is safe to repeat.
+func (g *Guard) Close() {
+	g.gate.Lock()
+	g.closed = true
+	g.gate.Unlock()
+}
+
+// Joins reports that the guard is bound to root.
+func (g *Guard) Joins(root *Capability) bool { return g.root == root }

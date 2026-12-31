@@ -1,22 +1,19 @@
-// Package folder owns the owner's folder commands from the click to the saved
-// result: the pick and the add of a folder, its check and verification, its
-// withdrawal when it is gone, the reads of it and the one guarded edit. The
-// desktop keeps the native pickers and dialogs and the display, and passes what
-// only it knows as Facts.
+// Package folder owns the guarded edit of an approved folder, from the choice of
+// its file to the acknowledged outcome, with the list and the search of a
+// verified folder. The desktop keeps the native pickers and dialogs and the
+// display, and passes what only it knows as Facts. What is picked, added and
+// measured of a folder belongs to capabilities/folder.
 //
-// Every answer is done, refused (nothing was approved, recorded or sent) or
-// unknown, which is never retried by itself. A code beside done is the answer
-// the owner is given although something was recorded: a folder check that
-// found the folder refused, or a verification that first withdrew its evidence.
+// Every answer is done, refused (nothing was recorded or sent) or unknown, which
+// is never retried by itself.
 //
 // A command reads folders within one bound and then answers without what it did
 // not get: a read of a volume that hangs cannot be cancelled. The bound covers no
 // write and no edit.
 //
-// mu guards the pick, the preview, the receipts, the one edit under way, the
-// folders being measured and the reads left to run. It is held over no write, no
-// inspection, no read, no measurement and no edit; under it only the settings
-// owner's snapshot and the edit owner's readiness are asked.
+// mu guards the choice, the preview, the receipts and the one edit under way. It
+// is held over no write and no read; under it only the settings owner's snapshot,
+// the edit owner's readiness and whether a root hangs are asked.
 package folder
 
 import (
@@ -24,71 +21,35 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
-
-// Status is what became of one command.
-type Status = connector.RecordStatus
-
-const (
-	Done    = connector.RecordDone
-	Refused = connector.RecordRefused
-	Unknown = connector.RecordUnknown
-)
-
-// Outcome is the answer to one command. Code is empty where it succeeded.
-type Outcome struct {
-	Status Status
-	Code   string
-}
-
-// Facts are the desktop's admissions as it measured them for one call.
-type Facts struct {
-	// Connecting: the desktop reserved a connector operation.
-	Connecting bool
-	// Closed: a Quit has closed admission.
-	Closed bool
-	// Editing: the desktop holds its reservation of a workspace change.
-	Editing bool
-}
 
 // Dependencies are the owners around the folder commands.
 type Dependencies struct {
-	Records   capability.FolderRecords
-	Roots     repo.FolderRoots
-	Browser   capability.FolderBrowser
-	Edits     capability.FolderEdits
-	Journal   capability.FolderJournal
-	Connector capability.FolderConnector
-	// Slot is the connector's one operation, which a verification takes for as
-	// long as it lasts; without one nothing is claimed.
-	Slot capability.CheckSlot
-	// Authority is held for as long as a withdrawal lasts. Every other change of
-	// what is approved is asked for by its owner, which then holds it.
-	Authority capability.ChangeReservation
-	// BuildID is the build this process is.
-	BuildID string
-	// Home is the owner's home, whose credential stores are never approved.
-	Home string
-	// Now keeps its monotonic reading: a pick and a preview end by either clock.
+	Records capability.FolderRecords
+	Browser capability.FolderBrowser
+	Edits   capability.FolderEdits
+	Journal capability.FolderJournal
+	// Folders reads the saved roots and knows which of them hang.
+	Folders capability.FolderReads
+	// Now keeps its monotonic reading: a preview ends by either clock.
 	Now func() time.Time
-	// NewID names a pick, a folder or a preview, in the form the settings file
-	// and the window require of one: a version 4 UUID.
+	// NewID names a preview, in the form the window requires of one: a version 4
+	// UUID.
 	NewID func() string
 	// WithTimeout is the context function of that name, injected because this
 	// layer may not reach it. It bounds a record write and the reads of folders.
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// How long a record write may take once its request no longer bounds it.
-const recordLimit = 10 * time.Second
-
 // kept is the context of a record write, which is finished whatever becomes of
 // the caller: ended between the save of the document and its serving, it would
 // leave the two apart. The write has its own time limit instead.
 func (s *Service) kept(ctx context.Context) (context.Context, context.CancelFunc) {
-	return s.deps.WithTimeout(context.WithoutCancel(ctx), recordLimit)
+	return s.deps.WithTimeout(context.WithoutCancel(ctx), rules.RecordLimit)
 }
 
 // gate is a lock held by filling it.
@@ -98,25 +59,111 @@ func (g gate) lock() { g <- struct{}{} }
 
 func (g gate) unlock() { <-g }
 
-// Service is the one owner of the folder commands.
+// Service is the one owner of the guarded edit and of what is read for it.
 type Service struct {
-	deps            Dependencies
-	mu              gate
-	picked          *pick
-	addedID         string
-	addedGeneration uint64
-	choosing        *choice
-	preview         *preview
-	receipts        map[string]capability.FolderReceipt
-	editing         bool
-	// measuring are the launch check's measurements under way, by root.
-	measuring map[string]*measurement
-	// left are the reads a command stopped waiting for that still run.
-	left map[*reading]bool
+	deps     Dependencies
+	mu       gate
+	choosing *rules.Choice
+	preview  *preview
+	receipts map[string]capability.FolderReceipt
+	editing  bool
 }
 
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
-	return &Service{deps: deps, mu: make(gate, 1), receipts: map[string]capability.FolderReceipt{},
-		measuring: map[string]*measurement{}, left: map[*reading]bool{}}
+	return &Service{deps: deps, mu: make(gate, 1), receipts: map[string]capability.FolderReceipt{}}
+}
+
+// readBound is the bound of the folder reads of one command of the owner. It is not the
+// caller's: a caller that has gone changes nothing of what is found.
+func (s *Service) readBound(ctx context.Context) (context.Context, context.CancelFunc) {
+	return s.deps.WithTimeout(context.WithoutCancel(ctx), rules.ReadLimit)
+}
+
+// preview is the one edit the owner may still approve.
+type preview struct {
+	rules.Preview
+	generation uint64
+	until      time.Time
+}
+
+// state is what the saved document says, false where it cannot be shown.
+func (s *Service) state(ctx context.Context) (settings.State, bool) {
+	return settings.Shown(s.deps.Records.Current(ctx))
+}
+
+// verified is a folder usable now: the Computer step verified it at this
+// generation and it carries the identity that verification bound. The code is
+// empty where it is.
+func (s *Service) verified(ctx context.Context, workspaceID string) (snapshot.Workspace, settings.State, string) {
+	state, shown := s.state(ctx)
+	if !shown {
+		return snapshot.Workspace{}, state, rules.CodeNotFound
+	}
+	w, code := state.Usable(workspaceID)
+	return w, state, code
+}
+
+// busy reports an edit under way. It is called with mu held.
+func (s *Service) busy(facts rules.Facts) bool { return s.editing || facts.Editing }
+
+// pending is the undelivered edit of the document, false without one.
+func (s *Service) pending(ctx context.Context) (rules.Pending, bool) {
+	return rules.PendingOf(s.deps.Records.Current(ctx))
+}
+
+// undelivered is the pending edit an operation names, with the refusal where it
+// may not be asked about.
+func (s *Service) undelivered(ctx context.Context, facts rules.Facts, operationID string) (rules.Pending, string) {
+	s.mu.lock()
+	busy := s.busy(facts)
+	s.mu.unlock()
+	if busy {
+		return rules.Pending{}, rules.CodeInProgress
+	}
+	if _, shown := s.state(ctx); !shown {
+		return rules.Pending{}, rules.CodeUnavailable
+	}
+	held, found := s.pending(ctx)
+	if !found || held.OperationID != operationID {
+		return rules.Pending{}, rules.CodeNotPending
+	}
+	return held, ""
+}
+
+// marked reports that nothing is left to mark for an edit in this folder: the
+// Computer carries the mark, or the folder is no longer approved, and removing
+// it ended what the mark ends. The rule of the mark refuses such a folder, so
+// waiting for it would keep the record for good. shown is false where no
+// document can be read, and marked with it.
+func (s *Service) marked(ctx context.Context, workspaceID string) (marked, shown bool) {
+	state, shown := s.state(ctx)
+	return shown && (state.Step.OutcomeUnknown || state.Folder(workspaceID) == nil), shown
+}
+
+// delivered is one offered outcome as the owner is shown it, with its receipt
+// kept for the acknowledgement.
+func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (connector.Outcome, *rules.Mutation) {
+	if offer.Phase == "" {
+		return connector.Uncertain(rules.CodeInProgress), nil
+	}
+	if offer.Receipt.ID != "" {
+		s.mu.lock()
+		s.receipts[offer.OperationID] = offer.Receipt
+		s.mu.unlock()
+	}
+	switch {
+	case offer.Phase == "completed" && offer.Written != nil:
+		return connector.Succeeded(), &rules.Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Written: *offer.Written,
+			ResultRetention: offer.Retention, Redelivered: redelivered}
+	case offer.Phase == "completed":
+		return connector.Uncertain(rules.CodeMutationUnknown), nil
+	}
+	// Only a proven failure is settled: any other phase stays unknown under the
+	// code the desktop showed for it.
+	code := rules.Mutations.Code(offer.Failure)
+	if offer.Phase != "failed" || code == rules.CodeMutationUnknown {
+		return connector.Uncertain(code), nil
+	}
+	return connector.Outcome{Status: connector.RecordDone, Code: code}, nil
 }

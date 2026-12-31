@@ -8,19 +8,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	capability "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	start "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -54,11 +52,11 @@ func (k *keyFile) Store(value connector.Secret) error {
 func (k *keyFile) Sweep() error               { return nil }
 func (k *keyFile) Reference() (string, error) { return "file:/private/control-plane-api-key", nil }
 
-// starts holds nothing of a start or a stop.
-type starts struct{}
+// process is the connector process as the tunnel tells it.
+type process struct{ told *tunnel.State }
 
-func (starts) State(context.Context, start.StateQuery) (*start.StateResult, error) {
-	return &start.StateResult{}, nil
+func (p process) State() connector.Process {
+	return connector.Process{Running: p.told.Running, Unresolved: p.told.Unresolved}
 }
 
 type routed struct {
@@ -97,14 +95,13 @@ func route(t *testing.T) routed {
 }
 
 // over are the methods over records, opened as boot does.
-func over(t *testing.T, records app.Credentials) routed {
+func over(t *testing.T, records *app.Capability) routed {
 	t.Helper()
 	keys, ids, owned, reads, lost := &keyFile{}, fence.New(), &reservation{}, new(int), new(error)
 	told := new(tunnel.State)
-	custody := service.New(service.Dependencies{
+	custody := capability.New(capability.Dependencies{
 		Authority: owned, Records: records, Keys: keys,
-		Process: start.Process{Tunnel: func() tunnel.State { return *told }, Starts: starts{},
-			Left: func(context.Context) error { return nil }},
+		Process: process{told}, Left: func(context.Context) error { return nil },
 	})
 	server := connect.NewServer()
 	typed := New(custody, func(context.Context) (*computerv1.SettingsState, error) {
@@ -198,17 +195,15 @@ func (m *memory) Room() error { return nil }
 // Approved says no approval was ever held: a first run.
 func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 
-func records(t *testing.T) (app.Credentials, *memory) {
+func records(t *testing.T) (*app.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
 	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
-	out := app.Credentials{Settings: owner}
+	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
 	}
-	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
-		t.Fatal(err)
-	}
+	owner.Initialize(context.Background(), false)
 	return out, file
 }
 

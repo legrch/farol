@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
@@ -16,10 +15,10 @@ func TestRefusalMapsEveryFailurePath(t *testing.T) {
 		status string
 		code   string
 	}{
-		{"handoff invalid", handoff.Invalid, "refused", "CHAT_HANDOFF_INVALID"},
-		{"handoff refused", handoff.Refused, "refused", "CHAT_HANDOFF_REFUSED"},
-		{"wrapped refusal", fmt.Errorf("wrapped: %w", handoff.Refused), "refused", "CHAT_HANDOFF_REFUSED"},
-		{"other classified failure", handoff.Unknown, "unknown", "CHAT_HANDOFF_UNKNOWN"},
+		{"handoff invalid", domainhandoff.Invalid, "refused", "CHAT_HANDOFF_INVALID"},
+		{"handoff refused", domainhandoff.Refused, "refused", "CHAT_HANDOFF_REFUSED"},
+		{"wrapped refusal", fmt.Errorf("wrapped: %w", domainhandoff.Refused), "refused", "CHAT_HANDOFF_REFUSED"},
+		{"other classified failure", domainhandoff.Unknown, "unknown", "CHAT_HANDOFF_UNKNOWN"},
 		{"wrapped other failure", fmt.Errorf("wrapped: %w", domainhandoff.Cancelled), "unknown", "CHAT_HANDOFF_CANCELLED"},
 		{"unclassified error", errors.New("disk on fire"), "unknown", "CHAT_HISTORY_UNAVAILABLE"},
 	} {

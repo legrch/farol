@@ -1,8 +1,9 @@
-// The rows of the operations log about the connector, in the real log. The Go
-// writer makes them, and so does the log owner from what the desktop reports:
+// The rows of the operations log about the connector, in the real log, as the
+// log owner makes them from what the desktop reports:
 // tests/fixtures/connector-log-cases.json holds the rows as the desktop once
 // wrote them, and tests/fixtures/connector-log-reports.json what it reports now,
-// recorded by tests/integration/connector-log-cases.test.ts.
+// recorded by tests/integration/connector-log-cases.test.ts. The Go writer of
+// the same rows is held to them by the tests of the start service.
 package log_test
 
 import (
@@ -17,11 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
-	"github.com/legrch/farol/pkg/fake"
 )
 
 type row struct {
@@ -75,10 +74,10 @@ func cases(t *testing.T) []recorded {
 
 // opened is the log over real files at the time now tells, which its retention
 // measures rows against.
-func opened(t *testing.T, now clock) (*app.Service, *files.Repository) {
+func opened(t *testing.T, now clock) (*auditcap.Capability, *files.Repository) {
 	t.Helper()
 	repository := files.New(filepath.Join(t.TempDir(), "operations"), audit.Kept, now)
-	return app.New(app.Dependencies{Repository: repository, Clock: now, Limits: audit.Kept,
+	return auditcap.New(auditcap.Dependencies{Repository: repository, Clock: now, Limits: audit.Kept,
 		Generation: "generation", Gate: &sync.Mutex{}}), repository
 }
 
@@ -97,25 +96,6 @@ func same(t *testing.T, repository *files.Repository, want []row) {
 		got, _ := json.Marshal(written)
 		recorded, _ := json.Marshal(want)
 		t.Fatalf("rows\n got %s\nwant %s", got, recorded)
-	}
-}
-
-func TestTheRowsAreThoseTheDesktopWrote(t *testing.T) {
-	for _, each := range cases(t) {
-		t.Run(each.Name, func(t *testing.T) {
-			log, repository := opened(t, time.Now)
-			lifetime := app.Open(t.Context(), app.LifetimeDependencies{Log: log, Timers: &fake.Timers{}, Gate: &sync.Mutex{}})
-			rows := app.NewConnectors(lifetime, &sync.Mutex{}, repository.NewID, time.Now)
-			ctx := context.Background()
-			if each.Operation != nil {
-				ended := rows.Begin(ctx, capability.ConnectorOperation{Kind: each.Operation.Kind, Source: each.Operation.Source})
-				ended(ctx, capability.ConnectorEnd{Code: each.End.Code, Lost: each.End.Lost})
-			}
-			for _, sample := range each.Samples {
-				rows.Sampled(ctx, capability.ConnectorSample{Runtime: sample.Runtime, State: sample.State})
-			}
-			same(t, repository, each.Rows)
-		})
 	}
 }
 
@@ -141,11 +121,11 @@ func TestTheDesktopsReportsMakeTheSameRows(t *testing.T) {
 				t.Fatal("another case:", want[n].Name)
 			}
 			log, repository := opened(t, reportedAt)
-			command := app.AppendCommand{}
+			var items []audit.Item
 			for _, report := range each.Reports {
-				command.Items = append(command.Items, app.Item{Event: report})
+				items = append(items, audit.Item{Event: report})
 			}
-			if _, err := log.Append(context.Background(), command); err != nil {
+			if _, _, err := log.Append(context.Background(), "", items, nil, nil); err != nil {
 				t.Fatal(err)
 			}
 			same(t, repository, want[n].Rows)
@@ -172,7 +152,7 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 	tell := clock(func() time.Time { return now })
 	directory := filepath.Join(t.TempDir(), "operations")
 	store := &counted{Repository: files.New(directory, audit.Kept, tell)}
-	log := app.New(app.Dependencies{Repository: store, Clock: tell, Limits: audit.Kept,
+	log := auditcap.New(auditcap.Dependencies{Repository: store, Clock: tell, Limits: audit.Kept,
 		Generation: "generation", Gate: &sync.Mutex{}})
 	other := files.New(directory, audit.Kept, tell)
 	ctx := context.Background()
@@ -186,10 +166,10 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 		event, err := json.Marshal(map[string]any{"at": now.UnixMilli(), "source": "You", "kind": "general.update",
 			"target": map[string]any{}, "durationMs": 1, "stated": map[string]any{"outcome": "done", "code": nil}})
 		must(err)
-		result, err := log.Append(ctx, app.AppendCommand{Items: []app.Item{{Event: event}}})
+		entries, _, err := log.Append(ctx, "", []audit.Item{{Event: event}}, nil, nil)
 		must(err)
-		if result.Entries[0] != "kept" {
-			t.Fatal(result.Entries)
+		if entries[0] != "kept" {
+			t.Fatal(entries)
 		}
 	}
 	// segment is the nth segment in the order of writing; the first is the
@@ -203,10 +183,10 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 		return found[n]
 	}
 	var revision string
-	ask := func() (*app.SnapshotResult, int) {
+	ask := func() (*audit.Page, int) {
 		t.Helper()
 		before := store.reads
-		result, err := log.Snapshot(ctx, app.SnapshotQuery{Known: revision})
+		result, err := log.Snapshot(ctx, "", revision, "")
 		must(err)
 		return result, store.reads - before
 	}

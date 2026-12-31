@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,27 +19,25 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	chatretirement "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
+	taskcapability "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -68,7 +67,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	defer cancel()
 	peer := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
 	launch := NativeLaunch{OwnerID: "owner", ComputerID: "computer"}
-	owned := &container{profile: &profile.Qualified{}, chats: chatOwners{lifecycle: &chatlifecycle.Service{}}, computers: computerOwners{store: &accessrepo.Store{}, mutationStore: &mutationrepo.Repository{}}}
+	owned := &container{profile: &profile.Qualified{}, chats: chatOwners{lifecycle: &chatlifecycle.Capability{}}, computers: computerOwners{store: &accessrepo.Store{}, mutationStore: &mutationrepo.Repository{}}}
 	stores := &storageArea{launch: launch, owned: owned}
 	chats := &chatArea{lifetime: ctx, launch: launch, scope: journal.Scope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}, peer: peer, stores: stores, owned: owned}
 	computers := &computerArea{lifetime: ctx, buildID: "build", launch: launch, peer: peer, stores: stores, owned: owned, files: &filesystem.Policies{}}
@@ -76,7 +75,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	tasks := &taskArea{lifetime: ctx, owned: owned, read: tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir()}}
 
 	keptOnce(t, "session", func() (*chatsession.Service, error) { return chats.session(), nil })
-	keptOnce(t, "retirement", func() (*chathandoff.Retirement, error) { return chats.retirement(), nil })
+	keptOnce(t, "retirement", func() (*chatretirement.Service, error) { return chats.retirement(), nil })
 	keptOnce(t, "exchange", chats.exchange)
 	keptOnce(t, "browser", chats.physical)
 	owned.chat().conversations = keptOnce(t, "conversations", chats.conversations)
@@ -88,11 +87,12 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	run := &container{buildID: "build"}
 	run.computer().ingress, run.computer().store, run.computer().connector = owned.computer().ingress, owned.computer().store, owned.computer().connector
 	run.computer().desktopFacts, run.computer().slot = facts, slot
-	run.computer().custody = new(custodysvc.Service)
-	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingssvc.Service), nil)
+	run.computer().tunnel, run.computer().desktopTunnel = Tunnel()
+	run.computer().custody = new(custodyowner.Capability)
+	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingscap.Capability))
 	area.compose()
 	owned.computer().mutations = keptOnce(t, "mutations", settings.mutations)
-	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })
+	keptOnce(t, "task lifetime", func() (taskcapability.Lifetime, error) { return tasks.sharedLifetime(), nil })
 }
 
 // startProbe is a start context that sees which module constructor consults
@@ -114,10 +114,10 @@ type startProbe struct {
 var startSteps = map[string]string{
 	"fresh claim":      "apps/engine/modules/chat/infra/native/fresh.Start",
 	"handoff store":    "apps/engine/modules/chat/infra/repos/handoff.New",
-	"handoff open":     "apps/engine/modules/chat/app/services/handoff.(*Service).Open",
+	"handoff open":     "apps/engine/modules/chat/app/capabilities/handoff.(*Capability).Open",
 	"journal":          "apps/engine/modules/chat/infra/repos/lifecycle.New",
 	"results":          "apps/engine/modules/chat/infra/result.NewNative",
-	"chat lifecycle":   "apps/engine/modules/chat/app/services/lifecycle.New",
+	"chat lifecycle":   "apps/engine/modules/chat/app/capabilities/lifecycle.New",
 	"mutation store":   "apps/engine/modules/computer/infra/repos/mutation.New",
 	"mutation history": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).FreshHistory",
 	// Only a retirement replaces a journal; no start reaches it.
@@ -245,7 +245,7 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 		damage          func(*testing.T, NativeLaunch)
 		recorded        recorded
 	}{
-		// The edit delivery is composed with the folder commands, after this check.
+		// The edit delivery is composed at the end of the Settings step, after this check.
 		"settings-recheck":            {settings: true, at: "mutation store", damage: damageRoots, want: "PROFILE_ROOT_REFUSED"},
 		"history-before-codex-read":   {at: "chat lifecycle", damage: damageRoots, want: "PROFILE_ROOT_REFUSED"},
 		"codex-read-before-the-claim": {fresh: true, at: "chat lifecycle", damage: loseClaim, want: "FRESH_SESSION_CLAIM_UNCONFIRMED", recorded: recorded{history: true, read: true}},
@@ -273,8 +273,8 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 			if err := state.start(probe, launch, "generation-1"); err == nil || err.Error() != row.want {
 				t.Errorf("failure %v", err)
 			}
-			got := recorded{delivery: state.computer().settingsDelivery != nil, connected: state.computer().ingress.mutations != nil, history: state.chat().history != nil, read: state.task().codexRead != nil}
-			if got != row.recorded || (state.computer().ingress.codexRead != nil) != got.read || (state.chat().historyAuthority != nil) != got.history || (state.chat().retiredArchive != nil) != got.history {
+			got := recorded{delivery: state.computer().settingsDelivery != nil, connected: state.computer().ingress.mutations != nil, history: state.chat().history != nil, read: state.task().handoff != nil}
+			if got != row.recorded || (state.chat().historyAuthority != nil) != got.history || (state.chat().retiredArchive != nil) != got.history {
 				t.Errorf("recorded %+v", got)
 			}
 			// The lost claim or the damaged root may also fail Close.
@@ -341,7 +341,7 @@ func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
 			if usable {
 				launch.Shell = &shellinfra.Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, Support: support}
 			}
-			runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID)
+			runtime, err := composed(launch, "generation-1")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -421,7 +421,7 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		intent := processdomain.Intent{OperationID: "interrupted-shell-write", Binding: authority.Binding{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: "old-task", TaskEpoch: 1}, ParticipantID: "old-participant", TurnID: "old-turn"}, Seal: processsvc.Seal{Write: true, Digest: strings.Repeat("a", 64), WorkspaceID: "old-workspace", Root: workspace, Cwd: workspace, RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 0)}
+		intent := processdomain.Intent{OperationID: "interrupted-shell-write", Binding: authority.Binding{Identity: authority.Identity{OwnerID: launch.OwnerID, SessionID: "old-session", TaskID: "old-task", TaskEpoch: 1}, ParticipantID: "old-participant", TurnID: "old-turn"}, Seal: processdomain.Seal{Write: true, Digest: strings.Repeat("a", 64), WorkspaceID: "old-workspace", Root: workspace, Cwd: workspace, RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 0)}
 		receipt, err := reservation.Reserve(context.Background(), intent)
 		if err != nil || receipt == nil || receipt.Status != repo.Reserved {
 			t.Fatal("old write reservation missing", err)
@@ -433,7 +433,7 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 	before := recoverySnapshot(t, launch.Profile.Root)
 	launch.StartupMode, launch.SettingsMutations = "fresh", true
 	for n := 0; n < 2; n++ {
-		r, err := NewNativeRuntime(context.Background(), launch, fmt.Sprintf("fresh-writable-%d", n), BuildID)
+		r, err := composed(launch, fmt.Sprintf("fresh-writable-%d", n))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -450,7 +450,7 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 			t.Fatal("fresh history observation missing or promoted to cleanup", status, err)
 		}
 		generation := n + 2
-		withDeliveryStore(t, r, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: uint64(generation)}}})
+		withDeliveryStore(t, r, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: deliverydomain.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: uint64(generation)}}})
 		publication := nativeSettingsPublication(t, r, workspace, generation)
 		name := fmt.Sprintf("new-canary-%d.txt", n)
 		if err := os.WriteFile(filepath.Join(workspace, name), []byte("before"), 0600); err != nil {
@@ -460,14 +460,14 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 		request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: name, ExpectedSHA256: hex.EncodeToString(hash[:]), Edits: []wire.ComputerTextEdit{{OldText: "before", NewText: "after"}}}
 		owner := deliveryRoot{owner: r.computer().settingsDelivery}
 		out, err := owner.apply(context.Background(), fmt.Sprintf("00000000-0000-4000-8000-%012d", n+1000), request)
-		if err != nil || !offered(out) || out.Outcome.Phase != "completed" || out.Outcome.Publication != "durable" {
+		if err != nil || !offered(out) || out.Phase != "completed" || out.Retention != "durable" {
 			t.Fatalf("fresh real mutation receipt unavailable: %+v %v", out, err)
 		}
 		data, err := os.ReadFile(filepath.Join(workspace, name))
 		if err != nil || string(data) != "after" {
 			t.Fatal("new file edit did not execute exactly once", err)
 		}
-		if err := owner.acknowledge(context.Background(), out.ReceiptID, out.Pending); err != nil {
+		if err := owner.acknowledge(context.Background(), out.Receipt.ID, out.Receipt.Pending); err != nil {
 			t.Fatal("current delivery ACK unconfirmed", err)
 		}
 		closed := nativeSettingsCall(t, r, "core.fresh.close", "close-current", wire.CoreFreshClose{})
@@ -509,7 +509,7 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	launch.StartupMode = "fresh"
-	if r, err := NewNativeRuntime(context.Background(), launch, "busy-chat", BuildID); r != nil || err == nil {
+	if r, err := composed(launch, "busy-chat"); r != nil || err == nil {
 		if r != nil {
 			_ = r.Close()
 		}
@@ -518,7 +518,7 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 	if err = fd.Close(); err != nil {
 		t.Fatal(err)
 	}
-	r, err := NewNativeRuntime(context.Background(), launch, "new-chat", BuildID)
+	r, err := composed(launch, "new-chat")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,13 +568,13 @@ func (s claimDroppingStore) Load(ctx context.Context) (deliverydomain.Snapshot, 
 func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 	launch, _, _ := recoveryNativeFixture(t)
 	launch.StartupMode, launch.SettingsMutations = "fresh", true
-	r, err := NewNativeRuntime(context.Background(), launch, "fresh-dropped-claim", BuildID)
+	r, err := composed(launch, "fresh-dropped-claim")
 	if err != nil {
 		t.Fatal(err)
 	}
 	claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
 	dropped := false
-	withDeliveryStore(t, r, claimDroppingStore{&deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}, func() {
+	withDeliveryStore(t, r, claimDroppingStore{&deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: deliverydomain.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 2}}}, func() {
 		if !dropped {
 			dropped = true
 			if err := os.Rename(claim, claim+".retained"); err != nil {
@@ -600,7 +600,7 @@ func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
 	launch, _, _ := recoveryNativeFixture(t)
 	launch.StartupMode = "fresh"
-	r, err := NewNativeRuntime(context.Background(), launch, "fresh-closing", BuildID)
+	r, err := composed(launch, "fresh-closing")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -620,12 +620,30 @@ func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
 		t.Fatal("open session refused its status", out)
 	}
 	// The connector's session admission holds Close at the connector's shutdown,
-	// which comes before the claim is released.
-	release, err := session.FixtureOf(r.computer().connector.Service).Hold(context.Background())
-	if err != nil {
-		t.Fatal(err)
+	// which comes before the claim is released. An Open holds that admission
+	// while the root's claim of its operation waits here, and then is refused.
+	entered, proceed := make(chan struct{}), make(chan struct{})
+	r.computer().connector.claims = func(string) error {
+		close(entered)
+		<-proceed
+		return errors.New("fixture refuses the operation")
 	}
-	release = sync.OnceFunc(release)
+	refused := make(chan error, 1)
+	go func() {
+		_, err := r.computer().connector.Service.Open(context.Background(), connector.OpenCommand{OperationID: "held"})
+		refused <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-refused:
+		t.Fatal("Open did not reach its claim", err)
+	}
+	release := sync.OnceFunc(func() {
+		close(proceed)
+		if err := <-refused; err == nil {
+			t.Error("the holding Open succeeded")
+		}
+	})
 	defer release()
 	closed := make(chan error, 1)
 	go func() { closed <- r.Close() }()
@@ -656,4 +674,10 @@ func freshSessionMethods(t *testing.T, r *container) map[string]envelope.Method 
 		t.Fatal(err)
 	}
 	return methods
+}
+
+// composed is NewNativeRuntime over a tunnel of its own.
+func composed(launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) (*container, error) {
+	client, desktop := Tunnel()
+	return NewNativeRuntime(context.Background(), launch, generation, BuildID, client, desktop)
 }

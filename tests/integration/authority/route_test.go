@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"io"
 	"net"
 	"net/http"
@@ -28,7 +29,7 @@ import (
 	"testing"
 	"time"
 
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
@@ -267,10 +268,9 @@ func (a *approving) configure() {
 
 func (a *approving) edit(change settings.Change) {
 	a.t.Helper()
-	made, err := (owner.Writer{Settings: a.saved, Edit: change}).Change(context.Background(), owner.ChangeCommand{})
-	must(a.t, err)
+	made := a.saved.Change(context.Background(), request.Change{Edit: change})
 	if made.Status != owner.Done {
-		a.t.Fatal("the settings were not changed: ", made.Outcome)
+		a.t.Fatal("the settings were not changed: ", made)
 	}
 }
 

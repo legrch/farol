@@ -1,6 +1,7 @@
 package mutation
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -94,5 +95,57 @@ func TestOnlyADurableTerminalSettles(t *testing.T) {
 	}
 	if (*Outcome)(nil).Settled() {
 		t.Error("no outcome settles")
+	}
+}
+
+func TestOutcomeOfTellsWhatTheRecordHolds(t *testing.T) {
+	binding := Binding{Identity: Identity{Scope: ScopeOwnerSettings, OperationID: askedOperation, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
+		WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3, RequestDigest: strings.Repeat("a", 64)}
+	prepared, err := NewPrepared(binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := strings.Repeat("b", 64)
+	completed, err := prepared.Complete(Receipt{Operation: EditKind, RelativePath: "note.md", Bytes: 7, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("c", 64)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed, err := prepared.Refuse(Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	told := func(phase, publication string, receipt *EffectReceipt, failure *OutcomeFailure) Outcome {
+		return Outcome{OperationID: askedOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: phase, Publication: publication, Receipt: receipt, Failure: failure}
+	}
+	for name, tc := range map[string]struct {
+		record      *State
+		publication string
+		want        Outcome
+	}{
+		"completed": {completed, "durable", told("completed", "durable", &EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("c", 64)}, nil)},
+		"failed":    {failed, "memory_only", told("failed", "memory_only", nil, &OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"})},
+		"prepared":  {prepared, "durable", told("outcome_unknown", "durable", nil, &OutcomeFailure{Code: unknownCode, Source: "operation-store"})},
+	} {
+		got := OutcomeOf(tc.record, tc.publication)
+		if !reflect.DeepEqual(*got, tc.want) {
+			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
+		}
+		if got.Receipt != nil {
+			*got.Receipt.BeforeSHA256 = "caller"
+			if *tc.record.Receipt().BeforeSHA256 != strings.Repeat("b", 64) {
+				t.Error(name, "the outcome shares the record's hash")
+			}
+		}
+	}
+}
+
+func TestACloneOfAnOutcomeSharesNothing(t *testing.T) {
+	var none *Outcome
+	hash := "before"
+	o := &Outcome{OperationID: "op", Receipt: &EffectReceipt{RelativePath: "a", BeforeSHA256: &hash}, Failure: &OutcomeFailure{Code: "code"}}
+	c := o.Clone()
+	c.Receipt.RelativePath, *c.Receipt.BeforeSHA256, c.Failure.Code = "b", "other", "else"
+	if none.Clone() != nil || o.Receipt.RelativePath != "a" || hash != "before" || o.Failure.Code != "code" || c.OperationID != "op" {
+		t.Fatal(o.Receipt, o.Failure)
 	}
 }

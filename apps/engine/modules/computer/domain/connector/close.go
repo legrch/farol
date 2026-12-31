@@ -2,9 +2,8 @@ package connector
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
-
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 
 // Acknowledges reports that a Close result closed exactly the original binding.
 // Anything else is no evidence that the connector stopped.
@@ -104,6 +103,9 @@ type LaunchWithdrawal struct {
 	// evidence.
 	Vanished  int
 	Withdrawn bool
+	// Unmeasured are the folders that could not be measured. Their evidence
+	// stays, and they hold nothing back.
+	Unmeasured []string
 }
 
 // StopRecord says whether the settings took the owner's Stop. The zero value
@@ -128,4 +130,39 @@ type KeyBinding struct {
 type KeyRecovery struct {
 	Generation, Revision uint64
 	TunnelID             *string
+}
+
+// Same reports that both name one recovery, or that neither names any.
+func (r *KeyRecovery) Same(other *KeyRecovery) bool {
+	if r == nil || other == nil {
+		return r == other
+	}
+	if r.Generation != other.Generation || r.Revision != other.Revision || (r.TunnelID == nil) != (other.TunnelID == nil) {
+		return false
+	}
+	return r.TunnelID == nil || *r.TunnelID == *other.TunnelID
+}
+
+// CloseCommand closes the current slot. The caller has already validated the
+// request's wire shape. Binding must equal the current slot's binding.
+// OriginalStopParent names an original C7 Stop parent, or is empty. Ordinary
+// is a Close without a reason, the only kind that may retain its participant;
+// OwnerStop is a Close for an owner stop. OwnerID and ComputerID are recorded
+// in the closed origin.
+type CloseCommand struct {
+	OperationID        string
+	Binding            wire.Binding
+	OriginalStopParent string
+	Ordinary           bool
+	OwnerStop          bool
+	// ClientGone: nothing reads the endpoint's files again.
+	ClientGone bool
+	OwnerID    string
+	ComputerID string
+}
+
+// Shaped reports a command within the limits of the values it names. No parent
+// is an ordinary command.
+func (c CloseCommand) Shaped() bool {
+	return c.Binding.Valid() && (c.OriginalStopParent == "" || wire.ValidID(c.OriginalStopParent))
 }

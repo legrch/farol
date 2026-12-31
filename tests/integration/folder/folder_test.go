@@ -22,15 +22,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	measure "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -111,16 +112,16 @@ type arguments struct {
 }
 
 type picked struct {
-	State       service.PickAnswer
+	State       rules.PickAnswer
 	Root, Label string
 	Identity    authority.RootIdentity
 }
 
-func (p *picked) value() *service.Picked {
+func (p *picked) value() *rules.Picked {
 	if p == nil {
 		return nil
 	}
-	return &service.Picked{Answer: p.State, Root: p.Root, Label: p.Label, Identity: p.Identity}
+	return &rules.Picked{Answer: p.State, Root: p.Root, Label: p.Label, Identity: p.Identity}
 }
 
 var errSynthetic = errors.New("SYNTHETIC_FAILURE")
@@ -129,10 +130,11 @@ var errSynthetic = errors.New("SYNTHETIC_FAILURE")
 type desktop struct {
 	t              *testing.T
 	root           string
-	owner          *owner.Service
+	owner          *owner.Capability
 	service        *service.Service
+	approved       *foldercap.Capability
 	disk           map[string]*measured
-	facts          service.Facts
+	facts          rules.Facts
 	running        bool
 	step           row
 	later          time.Duration
@@ -204,7 +206,7 @@ func (s documents) Load() (*document.Object, error) {
 
 // records notes each change and arms its fault.
 type records struct {
-	owner.Folders
+	capability.FolderRecords
 	d *desktop
 }
 
@@ -217,21 +219,14 @@ func (r records) arm(event string) {
 	}
 }
 
-func (r records) Add(ctx context.Context, c settings.AddCommand) connector.Recorded {
-	r.arm("add")
-	return r.Folders.Add(ctx, c)
-}
-func (r records) Check(ctx context.Context, c settings.CheckCommand) connector.Recorded {
-	r.arm("check")
-	return r.Folders.Check(ctx, c)
-}
-func (r records) Bind(ctx context.Context, c settings.BindCommand) connector.Recorded {
-	r.arm("bind")
-	return r.Folders.Bind(ctx, c)
-}
-func (r records) Verify(ctx context.Context, c capability.FolderVerification) connector.Recorded {
-	r.arm("verify")
-	return r.Folders.Verify(ctx, c)
+// Record arms the fault of the change's kind.
+func (r records) Record(ctx context.Context, change request.Change) connector.Recorded {
+	kind := change.Kind
+	if kind == "drift" {
+		kind = "withdraw"
+	}
+	r.arm(kind)
+	return r.FolderRecords.Record(ctx, change)
 }
 
 // free is an authority that nobody else holds.
@@ -239,23 +234,15 @@ type free struct{}
 
 func (free) HoldChange(context.Context) (func(), bool) { return func() {}, true }
 
-func (r records) Withdraw(ctx context.Context, o []settings.Observation, closed bool) connector.Recorded {
-	r.arm("withdraw")
-	return r.Folders.Withdraw(ctx, o, closed)
-}
-func (r records) MarkUnknown(ctx context.Context, workspaceID string) connector.Recorded {
-	r.arm("uncertain")
-	return r.Folders.MarkUnknown(ctx, workspaceID)
-}
-func (r records) ClearEdit(ctx context.Context, id string) connector.Recorded {
+func (r records) Clear(ctx context.Context, id string) connector.Recorded {
 	r.arm("clear")
 	// The writer ends its hold of a cleared edit itself.
 	defer r.d.note("release")
-	return r.Folders.ClearEdit(ctx, id)
+	return r.FolderRecords.Clear(ctx, id)
 }
-func (r records) ReleaseEdit(ctx context.Context, id string) {
+func (r records) Release(ctx context.Context, id string) {
 	r.arm("release")
-	r.Folders.ReleaseEdit(ctx, id)
+	r.FolderRecords.Release(ctx, id)
 }
 
 func (d *desktop) Identity(root string) (authority.RootIdentity, error) {
@@ -285,7 +272,7 @@ func (d *desktop) write() {
 	general, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"full","activityDetail":"technical"}`))
 	must(d.t, err)
 	object, _ := general.(*document.Object)
-	result, err := (owner.Writer{Settings: d.owner, Edit: settings.General(object)}).Change(context.Background(), owner.ChangeCommand{})
+	result := d.owner.Change(context.Background(), request.Change{Edit: settings.General(object)})
 	must(d.t, err)
 	if result.Status != owner.Done {
 		d.t.Fatal("the other write was not made", result.Code)
@@ -399,7 +386,7 @@ type offered struct {
 	}
 }
 
-func (d *desktop) offer(event, name string, held capability.FolderPending) (*capability.FolderOffer, error) {
+func (d *desktop) offer(event, name string, held rules.Pending) (*capability.FolderOffer, error) {
 	var found offered
 	if err := d.answer(event, name, &found); err != nil {
 		return nil, err
@@ -425,10 +412,10 @@ func (d *desktop) offer(event, name string, held capability.FolderPending) (*cap
 
 func (d *desktop) Apply(_ context.Context, e capability.FolderEdit) (*capability.FolderOffer, error) {
 	event := fmt.Sprintf("edit:%s|%d|%s|%s|%s|%s|%s", e.OperationID, e.Generation, e.WorkspaceID, e.RelativePath, e.BeforeSHA256, e.OldText, e.NewText)
-	return d.offer(event, "edit", capability.FolderPending{OperationID: e.OperationID, WorkspaceID: e.WorkspaceID})
+	return d.offer(event, "edit", rules.Pending{OperationID: e.OperationID, WorkspaceID: e.WorkspaceID})
 }
 
-func (d *desktop) Observe(_ context.Context, held capability.FolderPending) (*capability.FolderOffer, error) {
+func (d *desktop) Observe(_ context.Context, held rules.Pending) (*capability.FolderOffer, error) {
 	return d.offer("observe:"+held.OperationID, "observe", held)
 }
 
@@ -466,28 +453,33 @@ func open(t *testing.T, text string) *desktop {
 		made++
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", made)
 	}})
-	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{})
+	_ = d.owner.Initialize(context.Background(), false)
 	must(t, err)
+	kept := records{d.owner, d}
+	now := func() time.Time { return start.Add(d.later) }
+	newID := func() string {
+		if len(d.step.IDs) == 0 {
+			return "00000000-0000-4000-9000-ffffffffffff"
+		}
+		id := d.step.IDs[0]
+		d.step.IDs = d.step.IDs[1:]
+		return id
+	}
+	d.approved = foldercap.New(foldercap.Dependencies{
+		Records: kept, Roots: d, Browser: d, Connector: d, Authority: free{}, Facts: func() rules.Facts { return d.facts },
+		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout, Now: now, NewID: newID,
+	})
 	d.service = service.New(service.Dependencies{
-		Records: records{owner.Folders{Settings: d.owner}, d}, Roots: d, Browser: d, Edits: d, Connector: d, Authority: free{},
-		Journal: measure.Journal{Root: filepath.Join(root, "mutations")},
-		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout,
-		Now: func() time.Time { return start.Add(d.later) },
-		NewID: func() string {
-			if len(d.step.IDs) == 0 {
-				return "00000000-0000-4000-9000-ffffffffffff"
-			}
-			id := d.step.IDs[0]
-			d.step.IDs = d.step.IDs[1:]
-			return id
-		},
+		Records: kept, Browser: d, Edits: d, Folders: d.approved,
+		Journal:     measure.Journal{Root: filepath.Join(root, "mutations")},
+		WithTimeout: context.WithTimeout, Now: now, NewID: newID,
 	})
 	return d
 }
 
 // answered is the desktop's word and evidence for one outcome.
 type answered struct {
-	outcome  service.Outcome
+	outcome  connector.Outcome
 	evidence map[string]any
 }
 
@@ -503,7 +495,7 @@ func (a answered) word() string {
 	return a.outcome.Code
 }
 
-func mutated(outcome service.Outcome, m *service.Mutation) answered {
+func mutated(outcome connector.Outcome, m *rules.Mutation) answered {
 	if m == nil {
 		return answered{outcome: outcome}
 	}
@@ -514,7 +506,7 @@ func mutated(outcome service.Outcome, m *service.Mutation) answered {
 	})}
 }
 
-func previewed(outcome service.Outcome, p *service.Preview) answered {
+func previewed(outcome connector.Outcome, p *rules.Preview) answered {
 	if p == nil {
 		return answered{outcome: outcome}
 	}
@@ -527,52 +519,56 @@ func previewed(outcome service.Outcome, p *service.Preview) answered {
 func (d *desktop) run(ctx context.Context) answered {
 	var a arguments
 	must(d.t, json.Unmarshal(d.step.A, &a))
-	s := d.service
+	s, approved := d.service, d.approved
 	switch d.step.Op {
 	case "choose":
-		discarded, err := s.Discard(ctx, service.DiscardCommand{Facts: d.facts})
+		discarded, err := approved.Discard(ctx, foldercap.DiscardCommand{Facts: d.facts})
 		must(d.t, err)
-		if discarded.Status != service.Done {
+		if discarded.Status != connector.RecordDone {
 			return answered{outcome: discarded.Outcome}
 		}
 		d.meanwhile()
-		result, err := s.Pick(ctx, service.PickCommand{Facts: d.facts, Picked: *a.Picked.value()})
+		result, err := approved.Pick(ctx, foldercap.PickCommand{Facts: d.facts, Picked: *a.Picked.value()})
 		must(d.t, err)
-		if result.Status != service.Done {
+		if result.Status != connector.RecordDone {
 			return answered{outcome: result.Outcome}
 		}
 		return answered{result.Outcome, evidence("workspace-pick", map[string]any{"selectionId": result.SelectionID, "displayPath": result.DisplayPath})}
 	case "add":
-		result, err := s.Add(ctx, service.AddCommand{Facts: d.facts, SelectionID: a.SelectionID, Picked: a.Picked.value(), Access: authority.Access(a.Access)})
+		asked := authority.Addition{SelectionID: a.SelectionID, Access: authority.Access(a.Access)}
+		if p := a.Picked.value(); p != nil {
+			asked.Picked = &authority.Picked{Answer: string(p.Answer), Root: p.Root, Label: p.Label, Identity: p.Identity}
+		}
+		result, err := approved.Add(ctx, d.facts, asked)
 		must(d.t, err)
 		if result.WorkspaceID == "" {
-			return answered{outcome: result.Outcome}
+			return answered{outcome: result.Outcome()}
 		}
-		return answered{result.Outcome, evidence("workspace-selection", map[string]any{"workspaceId": result.WorkspaceID})}
+		return answered{result.Outcome(), evidence("workspace-selection", map[string]any{"workspaceId": result.WorkspaceID})}
 	case "check":
-		result, err := s.Check(ctx, service.CheckCommand{WorkspaceID: a.WorkspaceID, CheckID: a.CheckID})
+		result, err := approved.Check(ctx, capability.FolderCheckCommand{WorkspaceID: a.WorkspaceID, CheckID: a.CheckID})
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "verify":
-		command := service.VerifyCommand{Facts: d.facts, WorkspaceID: a.WorkspaceID, CheckID: a.CheckID,
-			ExpectedRevision: a.ExpectedRevision, Runtime: "runtime-fixture"}
+		command := authority.Verification{WorkspaceID: a.WorkspaceID, CheckID: a.CheckID,
+			Revision: a.ExpectedRevision, Runtime: "runtime-fixture"}
 		if a.Confirms != nil {
 			command.Confirms = &a.Confirms.RootIdentity
 		}
-		result, err := s.Verify(ctx, command)
+		result, err := approved.Verify(ctx, d.facts, command)
 		must(d.t, err)
-		if result.Outcome.Code != "" {
-			return answered{outcome: result.Outcome}
+		if result.Code != "" {
+			return answered{outcome: result.Outcome()}
 		}
 		fields := map[string]any{"workspaceId": a.WorkspaceID, "relativePath": "."}
 		if result.WritableByOthers {
 			fields["writableByOthers"] = true
 		}
-		return answered{result.Outcome, evidence("workspace-inspection", fields)}
+		return answered{result.Outcome(), evidence("workspace-inspection", fields)}
 	case "list":
 		result, err := s.List(ctx, service.ListQuery{WorkspaceID: a.WorkspaceID, RelativePath: a.RelativePath})
 		must(d.t, err)
-		if result.Status != service.Done {
+		if result.Status != connector.RecordDone {
 			return answered{outcome: result.Outcome}
 		}
 		return answered{result.Outcome, evidence("workspace-list", map[string]any{"workspaceId": a.WorkspaceID,
@@ -580,7 +576,7 @@ func (d *desktop) run(ctx context.Context) answered {
 	case "search":
 		result, err := s.Search(ctx, service.SearchQuery{WorkspaceID: a.WorkspaceID, RelativePath: a.RelativePath, Pattern: a.Pattern})
 		must(d.t, err)
-		if result.Status != service.Done {
+		if result.Status != connector.RecordDone {
 			return answered{outcome: result.Outcome}
 		}
 		matches := []map[string]any{}
@@ -593,7 +589,7 @@ func (d *desktop) run(ctx context.Context) answered {
 	case "prepare":
 		admitted, err := s.Prepare(ctx, service.PrepareCommand{Facts: d.facts, WorkspaceID: a.WorkspaceID})
 		must(d.t, err)
-		if admitted.Status != service.Done || admitted.Preview != nil {
+		if admitted.Status != connector.RecordDone || admitted.Preview != nil {
 			return previewed(admitted.Outcome, admitted.Preview)
 		}
 		d.note("picker")
@@ -624,8 +620,7 @@ func (d *desktop) run(ctx context.Context) answered {
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "launch":
-		result, err := service.For(s, func() service.Facts { return d.facts }).Withdraw(ctx, service.WithdrawCommand{})
-		must(d.t, err)
+		result := approved.Withdraw(ctx)
 		drifts := []string{}
 		for _, drift := range result.Drifts {
 			drifts = append(drifts, string(drift))
@@ -642,9 +637,7 @@ func (d *desktop) run(ctx context.Context) answered {
 		if result.Settled {
 			word = ""
 		}
-		outcome := result.Outcome
-		outcome.Code = word
-		return answered{outcome, fields}
+		return answered{connector.Outcome{Status: result.Status, Code: word}, fields}
 	}
 	d.t.Fatal("unknown row", d.step.Op)
 	return answered{}
@@ -803,7 +796,7 @@ func TestFolderRows(t *testing.T) {
 				if worked(step) {
 					continue
 				}
-				d.step, d.events, d.facts, d.running = step, []string{}, service.Facts{}, false
+				d.step, d.events, d.facts, d.running = step, []string{}, rules.Facts{}, false
 				d.step.IDs = slices.Clone(step.IDs)
 				d.save, d.readback, d.unreadable, d.during = false, false, false, step.During
 				d.apply(step.F)
@@ -822,13 +815,13 @@ func TestFolderRows(t *testing.T) {
 					step.D = "c2050930f478bb5b"
 				}
 				if c.Name == unrecorded {
-					if answer.outcome.Status != service.Unknown {
+					if answer.outcome.Status != connector.RecordUnknown {
 						t.Fatal(at, "is not unknown", answer.outcome)
 					}
 					step.D = before
 				}
 				if c.Name == unkept {
-					if answer.outcome.Status != service.Refused || step.D == before {
+					if answer.outcome.Status != connector.RecordRefused || step.D == before {
 						t.Fatal(at, "is not a refusal that the desktop recorded", answer.outcome)
 					}
 					step.D = before
@@ -853,7 +846,7 @@ func TestFolderRows(t *testing.T) {
 					}
 				}
 				// Refused says that this command wrote nothing.
-				if answer.outcome.Status == service.Refused && (step.During == nil || !step.During.Write) && d.digest() != before {
+				if answer.outcome.Status == connector.RecordRefused && (step.During == nil || !step.During.Write) && d.digest() != before {
 					t.Fatalf("%s is refused although it wrote", at)
 				}
 			}

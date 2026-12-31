@@ -4,7 +4,6 @@ package fence
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -85,28 +84,6 @@ func TestARecordThatMayHaveLandedIsUnknown(t *testing.T) {
 	temporary := domain.Name("op") + "." + strconv.Itoa(os.Getpid()) + ".tmp"
 	if found, _ := repo.Exists(temporary); found {
 		t.Fatal("temporary of a failed rename stayed")
-	}
-}
-
-func TestAMarkerThatWasMadeButNotSyncedIsUnknown(t *testing.T) {
-	repo := fixture(t)
-	if err := repo.Reserve("m", "op"); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(repo.directory, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	refused := errors.New("sync refused")
-	repo.sync = func(int) error { return refused }
-	if err := repo.Reserve("m", "op"); !errors.Is(err, refused) || failure.Of(err) != failure.Unknown {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(filepath.Join(repo.directory, "m"))
-	if err != nil || string(raw) != `{"schema":1,"operationId":"op"}` {
-		t.Fatalf("%q %v", raw, err)
-	}
-	if err := repo.Reserve("m", "op"); !errors.Is(err, fs.ErrExist) {
-		t.Fatal(err)
 	}
 }
 

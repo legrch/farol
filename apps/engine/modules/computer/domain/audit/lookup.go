@@ -6,6 +6,21 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
+// What a lookup answers. Only found proves anything.
+const (
+	Found       = "found"
+	Unavailable = "unavailable"
+	Incomplete  = "incomplete"
+	NotRetained = "not_retained"
+)
+
+// LookupQuery names one retained read diagnostic.
+type LookupQuery struct {
+	Writer                               string
+	Counters                             []byte
+	RequestID, WorkspaceID, RelativePath string
+}
+
 var requestPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 // RequestID reports that a diagnostic may be asked for by id.

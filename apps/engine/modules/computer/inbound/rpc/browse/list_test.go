@@ -23,7 +23,7 @@ func TestAListingAnswersExactBytes(t *testing.T) {
 		if err != nil || got == nil || got.Status != "ok" || string(got.Data) != `{`+receipt+`,"relativePath":".",`+want {
 			t.Fatalf("%+v %v\n%s", got, err, got.Data)
 		}
-		if len(owner.asked) != 1 || owner.asked[0] != (service.SettingsListQuery{ListQuery: service.ListQuery{WorkspaceID: "work", RelativePath: "."},
+		if len(owner.asked) != 1 || owner.asked[0] != (service.ListQuery{WorkspaceID: "work", RelativePath: ".",
 			Publication: wire.Publication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}}) {
 			t.Fatal("asked", owner.asked)
 		}

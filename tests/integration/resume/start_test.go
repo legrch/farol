@@ -9,19 +9,20 @@ import (
 	"testing"
 	"time"
 
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	startapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
@@ -64,7 +65,7 @@ func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 // the tunnel and the desktop, all answering at once unless a test says
 // otherwise; and the two real holds it is given.
 type outside struct {
-	reservation authorityapp.Reservation
+	reservation *reservationcap.Capability
 	slot        *admission.Slot
 
 	running, unresolved, stuck, pending, unsafe bool
@@ -123,15 +124,10 @@ func (o *outside) Last() connector.Session {
 func (o *outside) Close(context.Context, capability.CloseOrder) (connector.Closure, error) {
 	return connector.Closure{}, nil
 }
-func (o *outside) Begin(context.Context, capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
-	return func(context.Context, capability.ConnectorEnd) {}
-}
-func (o *outside) Sampled(context.Context, capability.ConnectorSample)      {}
+func (o *outside) Write(context.Context, audit.Own)                         {}
 func (o *outside) Sample(context.Context, string) (connector.Verdict, bool) { return "", false }
 func (o *outside) Reference(context.Context) (string, bool, error)          { return "file:/key", true, nil }
-func (o *outside) Closed() bool                                             { return false }
-func (o *outside) Configuring() bool                                        { return false }
-func (o *outside) Fresh() bool                                              { return false }
+func (o *outside) Facts() host.Facts                                        { return host.Facts{} }
 func (o *outside) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
@@ -174,16 +170,16 @@ func (c tunnel) State() tunneldomain.State {
 
 // starts is the real start owner over the real settings owner and a stopped
 // connection of the desktop's rows.
-func starts(t *testing.T) (startapp.Resumes, *outside, app.Starts) {
+func starts(t *testing.T) (*startcap.Capability, *outside, *app.Capability) {
 	t.Helper()
 	records := saved(t, "document stopped", strings.NewReplacer())
-	c, around := startsOver(records, authorityapp.New(authorityapp.Dependencies{}), &admission.Slot{})
+	c, around := startsOver(records, reservationcap.New(reservationcap.Dependencies{}), &admission.Slot{})
 	return c, around, records
 }
 
 // saved is the real settings owner over one of the desktop's rows, rewritten by
 // the test.
-func saved(t *testing.T, name string, edit *strings.Replacer) app.Starts {
+func saved(t *testing.T, name string, edit *strings.Replacer) *app.Capability {
 	t.Helper()
 	raw, err := os.ReadFile("../../fixtures/connector-start-cases.json")
 	if err != nil {
@@ -204,38 +200,43 @@ func saved(t *testing.T, name string, edit *strings.Replacer) app.Starts {
 		}
 	}
 	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return workspace }})
-	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	return app.Starts{Settings: owner}
+	owner.Initialize(context.Background(), false)
+	return owner
 }
 
 // startsOver is the real start owner over the records and the two holds of a
 // test.
-func startsOver(records app.Starts, holder *authorityapp.Service, slot *admission.Slot) (startapp.Resumes, *outside) {
-	around := &outside{reservation: authorityapp.Reservation{Authority: holder}, slot: slot}
-	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
+func startsOver(records *app.Capability, holder *reservationcap.Capability, slot *admission.Slot) (*startcap.Capability, *outside) {
+	around := &outside{reservation: holder, slot: slot}
+	service := startcap.New(startcap.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
-		Keys: around, Desktop: around, Log: around, BuildID: strings.Repeat("a", 64),
+		Keys: around, Desktop: around, Recovery: around, Log: around, RowID: func() string { return "row" }, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		NewID: func() string { return workspace },
 		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})
-	return startapp.Resumes{Owner: service}, around
+	return service, around
+}
+
+// holds is what of the connector's state the resume decides by.
+type holds struct{ Running, Unresolved, Starting bool }
+
+func held(state connector.Process) holds {
+	return holds{state.Running, state.Unresolved, state.Starting}
 }
 
 func TestTheStartsAnswerAndStateArePassedOn(t *testing.T) {
 	c, around, records := starts(t)
-	if got := c.State(); got != (capability.ResumeState{}) {
+	if got := held(c.State()); got != (holds{}) {
 		t.Fatalf("%+v", got)
 	}
-	var during capability.ResumeState
-	around.sending = func() { during = c.State() }
-	answer := c.Start(context.Background(), false, false)
+	var during holds
+	around.sending = func() { during = held(c.State()) }
+	answer := c.Start(context.Background(), capability.ConnectionStart{})
 	if answer.Status != connector.RecordDone || answer.Code != "" {
 		t.Fatal(answer.Status, answer.Code)
 	}
-	if during != (capability.ResumeState{Running: true, Starting: true}) || c.State() != (capability.ResumeState{Running: true}) {
-		t.Fatalf("%+v %+v", during, c.State())
+	if during != (holds{Running: true, Starting: true}) || held(c.State()) != (holds{Running: true}) {
+		t.Fatalf("%+v %+v", during, held(c.State()))
 	}
 	if state := records.Current(context.Background()).Text("connectors.secureMcp.runtime.state"); state != "ready" {
 		t.Fatal(state)
@@ -251,7 +252,7 @@ func TestAStartOverATakenSlotIsRefused(t *testing.T) {
 	if _, ok := around.slot.Claim(); !ok {
 		t.Fatal("the slot was taken")
 	}
-	answer := c.Start(context.Background(), false, false)
+	answer := c.Start(context.Background(), capability.ConnectionStart{})
 	if answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 		t.Fatal(answer.Status, answer.Code)
 	}
@@ -262,10 +263,10 @@ func TestRepairAndResumeReachTheStartAsAsked(t *testing.T) {
 	// Only a repair starts over a running connector.
 	c, around, _ := starts(t)
 	around.running = true
-	if answer := c.Start(ctx, false, false); answer.Status != connector.RecordRefused {
+	if answer := c.Start(ctx, capability.ConnectionStart{}); answer.Status != connector.RecordRefused {
 		t.Fatal(answer.Status, answer.Code)
 	}
-	if answer := c.Start(ctx, true, false); answer.Status != connector.RecordDone {
+	if answer := c.Start(ctx, capability.ConnectionStart{Repair: true}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	// Only an automatic start saves why a refused client left nothing running,
@@ -274,7 +275,7 @@ func TestRepairAndResumeReachTheStartAsAsked(t *testing.T) {
 		c, around, records := starts(t)
 		around.unsafe = true
 		before := records.Current(ctx).Count("revision")
-		answer := c.Start(ctx, false, resume)
+		answer := c.Start(ctx, capability.ConnectionStart{Resume: resume})
 		if answer.Status != status || (records.Current(ctx).Count("revision") != before) != resume {
 			t.Fatal(resume, answer.Status, answer.Code)
 		}
@@ -287,7 +288,7 @@ func TestACancelledStartThatWasSentIsUnknownAndRecorded(t *testing.T) {
 	c, around, records := starts(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	around.sending = cancel
-	answer := c.Start(ctx, false, false)
+	answer := c.Start(ctx, capability.ConnectionStart{})
 	if answer.Status != connector.RecordUnknown || answer.Code != "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
 		t.Fatal(answer.Status, answer.Code)
 	}
@@ -302,7 +303,7 @@ func TestStopAnswersTheClassOfTheDrain(t *testing.T) {
 	around.running = true
 	stop := func(status connector.RecordStatus, code string, running bool) {
 		t.Helper()
-		answer := c.Stop(ctx)
+		answer := c.Drain(ctx)
 		if answer.Status != status || answer.Code != code || around.running != running {
 			t.Fatal(answer.Status, answer.Code, around.running)
 		}

@@ -24,9 +24,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	handoffowner "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -350,10 +350,10 @@ func terminalEntered() {
 	time.Sleep(time.Hour)
 }
 
-type stoppingRecorders struct{ chathandoff.Recorder }
+type stoppingRecorders struct{ handoffowner.Recorders }
 
 func (r stoppingRecorders) Open(store repo.HandoffStore) (capability.HandoffRecorder, error) {
-	recorder, err := r.Recorder.Open(store)
+	recorder, err := r.Recorders.Open(store)
 	return stoppingRecorder{recorder}, err
 }
 
@@ -361,7 +361,7 @@ type stoppingRecorder struct{ capability.HandoffRecorder }
 
 func (stoppingRecorder) ObserveTerminal(context.Context, handoff.Terminal, func(context.Context) error) error {
 	terminalEntered()
-	return chathandoff.Refused
+	return handoff.Refused
 }
 
 type stoppingConfirmation struct{ inspectioncommand.Confirmation }
@@ -385,7 +385,7 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 		dependencies.Bind(service)
 	case "before-reply":
 		record := dependencies.Record
-		dependencies.Record = func(ctx context.Context, cmd chatinspection.RecordCommand, _ func(domainrecovery.Acknowledgement) error) (*chatinspection.RecordResult, error) {
+		dependencies.Record = func(ctx context.Context, cmd chatinspection.RecordTerminalCommand, _ func(domainrecovery.Acknowledgement) error) (*chatinspection.RecordTerminalResult, error) {
 			return record(ctx, cmd, func(domainrecovery.Acknowledgement) error { terminalEntered(); return io.ErrClosedPipe })
 		}
 	case "before-commit":

@@ -16,9 +16,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
@@ -226,9 +228,9 @@ func TestSourceOnlyFullLocalOperationFenceHasNoEffect(t *testing.T) {
 	}
 }
 
-// journaledTask opens one task journal for the client and returns the service
-// of each new turn over it.
-func journaledTask(t *testing.T, c *Client) func(epoch uint64, turn string) (*tasksvc.Service, *taskrepo.Route) {
+// journaledTask opens one task journal for the client and returns each new turn
+// over it.
+func journaledTask(t *testing.T, c *Client) func(epoch uint64, turn string) (capability.HandoffTurn, *taskrepo.Route) {
 	t.Helper()
 	// Its tasks have no Chat parent: they are handed off ones.
 	c.message = messageQualification(c.selection)
@@ -255,13 +257,13 @@ func journaledTask(t *testing.T, c *Client) func(epoch uint64, turn string) (*ta
 	}
 	authority := &eventAuthority{binding: c.selection.Binding}
 	c.recheck = authority.Recheck
-	return func(epoch uint64, turn string) (*tasksvc.Service, *taskrepo.Route) {
+	return func(epoch uint64, turn string) (capability.HandoffTurn, *taskrepo.Route) {
 		t.Helper()
 		route, err := owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task-exact", TaskEpoch: epoch, ParticipantID: "participant", TurnID: turn})
 		if err != nil {
 			t.Fatal(err)
 		}
-		service, err := tasksvc.NewOwned(route, authority, map[task.Provider]client.Provider{task.Codex: c}, intent.Fingerprint, providerevents.NewProgress)
+		service, err := turns(t).Build(route, c, authority, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -269,9 +271,19 @@ func journaledTask(t *testing.T, c *Client) func(epoch uint64, turn string) (*ta
 	}
 }
 
-func journaledCreate(c *Client) tasksvc.CreateCommand {
+func journaledCreate(c *Client) capability.HandoffEffect {
 	b := c.selection.Binding
-	return tasksvc.CreateCommand{OperationID: "create", TaskID: "task-exact", Message: "bounded fixture", Selection: task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
+	return capability.HandoffEffect{Action: task.Create, OperationID: "create", TaskID: "task-exact", Message: "bounded fixture", Selection: task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
+}
+
+// turns is what composition hands the lifetime.
+func turns(t *testing.T) *turn.Capability {
+	t.Helper()
+	made, err := turn.New(intent.Fingerprint, providerevents.NewProgress, budget.New(time.Now, context.WithDeadline))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return made
 }
 
 // A refusal before the write ran nothing and settles the operation: left
@@ -297,11 +309,11 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 					c.used[strconv.Itoa(n)] = [32]byte{}
 				}
 			}
-			created, err := service.Create(ctx, journaledCreate(c))
+			created, err := service.Apply(ctx, journaledCreate(c))
 			if err != nil {
 				t.Fatal(err)
 			}
-			receipt, code, mutations := created.Receipt, "CODEX_OPERATION_CAPACITY", 0
+			receipt, code, mutations := created, "CODEX_OPERATION_CAPACITY", 0
 			ended := task.Refused
 			if action != task.Create {
 				if receipt.State != task.Known {
@@ -312,28 +324,28 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 			switch action {
 			case task.Message:
 				// The turn ended just before the message.
-				sent, err := service.MessageExact(ctx, tasksvc.MessageExactCommand{OperationID: "steer", TaskID: "task-exact", Message: "bounded steer", ExpectedDispatchID: "create"})
+				sent, err := service.Apply(ctx, capability.HandoffEffect{Action: task.Message, OperationID: "steer", TaskID: "task-exact", Message: "bounded steer", DispatchID: "create"})
 				if err != nil {
 					t.Fatal(err)
 				}
-				receipt, code = sent.Receipt, "CODEX_ACTIVE_TURN_REQUIRED"
+				receipt, code = sent, "CODEX_ACTIVE_TURN_REQUIRED"
 			case task.Cancel:
-				stopped, err := service.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: "stop", TaskID: "task-exact", ExpectedDispatchID: "create", ExpectedReference: completeRef()})
+				stopped, err := service.Apply(ctx, capability.HandoffEffect{Action: task.Cancel, OperationID: "stop", TaskID: "task-exact", DispatchID: "create", Expected: completeRef()})
 				if err != nil {
 					t.Fatal(err)
 				}
-				receipt, code = stopped.Receipt, "CODEX_ACTIVE_TURN_REQUIRED"
+				receipt, code = stopped, "CODEX_ACTIVE_TURN_REQUIRED"
 			case task.Continue:
 				if seen, err := observed(ctx, route, c, "task-exact"); err != nil || seen.Lifecycle != task.Completed {
 					t.Fatal(seen, err)
 				}
 				status = "inProgress"
 				service, route = open(2, "follow-turn")
-				sent, err := service.ContinueExact(ctx, tasksvc.ContinueExactCommand{OperationID: "follow", TaskID: "task-exact", Message: "bounded follow-up", ExpectedDispatchID: "create"})
+				sent, err := service.Apply(ctx, capability.HandoffEffect{Action: task.Continue, OperationID: "follow", TaskID: "task-exact", Message: "bounded follow-up", DispatchID: "create"})
 				if err != nil {
 					t.Fatal(err)
 				}
-				receipt, code = sent.Receipt, "CODEX_COMPLETED_PARENT_REQUIRED"
+				receipt, code = sent, "CODEX_COMPLETED_PARENT_REQUIRED"
 				status = "completed"
 			}
 			if receipt != (task.Receipt{State: task.Rejected, Code: code}) {

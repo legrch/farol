@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
@@ -20,12 +20,12 @@ import (
 // contexts is a labelled double of what keeps the tasks' conversations.
 type contexts struct{ err error }
 
-func (c *contexts) Recover(_ context.Context, tasks []string, _ bool) (client.ContextRecovery, error) {
+func (c *contexts) Recover(_ context.Context, tasks []string, _ bool) (capability.ContextRecovery, error) {
 	shown := map[string]conversation.ContextSummary{}
 	for _, task := range tasks {
 		shown[task] = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 2, Phase: conversation.ContextActive}
 	}
-	return client.ContextRecovery{Restored: true, Shown: shown}, c.err
+	return capability.ContextRecovery{Restored: true, Shown: shown}, c.err
 }
 
 func (c *contexts) Delete(context.Context, string) error { return c.err }

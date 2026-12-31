@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/pkg/profile"
 )
 
-// Read is the Task module's selected Codex read as a launch carries it. Its
+// Read is the Task module's selected Codex host slot as a launch carries it. Its
 // zero value is no selection.
 type Read interface {
 	comparable

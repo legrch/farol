@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/envelope"
@@ -19,8 +18,8 @@ var failures = []struct {
 }{
 	// Another call is running the operation: never a refusal.
 	{capability.ErrHandoffHeld, "unknown"},
-	{handoffsvc.ErrRevision, "refused"},
-	{handoffsvc.ErrDispatch, "refused"},
+	{task.ErrRevision, "refused"},
+	{task.ErrDispatch, "refused"},
 	{task.ErrInvalid, "refused"},
 	{task.ErrIdentity, "refused"},
 	{task.ErrNotFound, "refused"},

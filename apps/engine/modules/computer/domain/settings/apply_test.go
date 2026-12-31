@@ -217,3 +217,55 @@ func TestAWithdrawalReadsTheConnectorOfTheDocumentItChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNoDocumentIsNotShown(t *testing.T) {
+	if _, shown := Shown(nil); shown {
+		t.Fatal("shown")
+	}
+	if _, shown := Shown(document.New()); !shown {
+		t.Fatal("not shown")
+	}
+}
+
+func TestASupersededDocumentMovesItsRevision(t *testing.T) {
+	d := document.New().With("revision", 4.0)
+	renamed := d.With("computer.name", "Desk")
+	for name, row := range map[string]struct {
+		change   Change
+		revision uint64
+		leaves   bool
+		err      error
+	}{
+		"nothing":        {func(d *document.Object) (*document.Object, error) { return d, nil }, 5, true, nil},
+		"its own change": {func(*document.Object) (*document.Object, error) { return renamed, nil }, 4, false, nil},
+		"refused":        {func(*document.Object) (*document.Object, error) { return nil, InputInvalid }, 0, false, InputInvalid},
+	} {
+		got, err := Superseding(row.change)(d)
+		if err != row.err || err == nil && got.Count("revision") != row.revision || Leaves(d, row.change) != row.leaves {
+			t.Error(name, err)
+		}
+	}
+}
+
+func TestWhatAnEngineBeforeLeftIsClassified(t *testing.T) {
+	d := rich(t)
+	to := func(next *document.Object, err error) Change {
+		return func(*document.Object) (*document.Object, error) { return next, err }
+	}
+	for name, row := range map[string]struct {
+		change         Change
+		takes, unknown bool
+	}{
+		"nothing":           {to(d, nil), false, false},
+		"something":         {to(refolded(d, "access", "read"), nil), true, false},
+		"a missing folder":  {to(nil, FolderMissing), false, false},
+		"an incompatible":   {to(nil, HostIncompatible), false, false},
+		"a moved authority": {to(nil, AuthorityMoved), false, false},
+		"any other":         {to(nil, InputInvalid), false, true},
+	} {
+		candidate, takes, unknown := Inherited(d, row.change)
+		if takes != row.takes || unknown != row.unknown || takes && candidate == nil {
+			t.Error(name, takes, unknown)
+		}
+	}
+}

@@ -5,21 +5,21 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // ApplyCommand is the owner's approval of the waiting preview.
 type ApplyCommand struct {
-	Facts            Facts
+	Facts            rules.Facts
 	OperationID      string
 	OldText, NewText string
 }
 
 // ApplyResult is its answer.
 type ApplyResult struct {
-	Outcome
-	Mutation *Mutation
+	connector.Outcome
+	Mutation *rules.Mutation
 }
 
 // Apply consumes the preview before the edit is sent. The edit is sent once: an
@@ -27,7 +27,7 @@ type ApplyResult struct {
 func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult, error) {
 	waiting, code := s.consume(ctx, command)
 	if code != "" {
-		return &ApplyResult{Outcome: refused(code)}, nil
+		return &ApplyResult{Outcome: connector.Declined(code)}, nil
 	}
 	defer func() {
 		s.mu.lock()
@@ -39,7 +39,7 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 	defer func() {
 		kept, cancel := s.kept(ctx)
 		defer cancel()
-		s.deps.Records.ReleaseEdit(kept, waiting.OperationID)
+		s.deps.Records.Release(kept, waiting.OperationID)
 	}()
 	// The edit goes under the caller's request: one that has ended sends nothing.
 	offer, err := s.deps.Edits.Apply(ctx, capability.FolderEdit{OperationID: waiting.OperationID, Generation: waiting.generation,
@@ -47,20 +47,12 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 		OldText: command.OldText, NewText: command.NewText})
 	switch {
 	case errors.Is(err, capability.EditUnsent):
-		return &ApplyResult{Outcome: refused(rules.CodeMutationFailed)}, nil
+		return &ApplyResult{Outcome: connector.Declined(rules.CodeMutationFailed)}, nil
 	case err != nil || offer == nil:
-		return &ApplyResult{Outcome: unknown(rules.CodeMutationUnknown)}, nil
+		return &ApplyResult{Outcome: connector.Uncertain(rules.CodeMutationUnknown)}, nil
 	}
 	outcome, mutation := s.delivered(*offer, false)
 	return &ApplyResult{Outcome: outcome, Mutation: mutation}, nil
-}
-
-// Mutation is the outcome of an edit as the owner is shown it.
-type Mutation struct {
-	OperationID, WorkspaceID string
-	rules.Written
-	ResultRetention string
-	Redelivered     bool
 }
 
 // consume takes the preview of an operation and opens the one edit. A preview
@@ -93,44 +85,16 @@ func (s *Service) unfit(ctx context.Context, waiting preview) string {
 	if !shown {
 		return rules.CodeUnavailable
 	}
-	w := state.Folder(waiting.WorkspaceID)
+	if code := state.Unready(waiting.WorkspaceID, waiting.generation); code != "" {
+		return code
+	}
 	switch {
-	case w == nil || w.Access != authority.WriteAccess || state.Computer.Generation != waiting.generation ||
-		!state.Verified(waiting.WorkspaceID):
-		return rules.CodeUnverified
 	// Nothing is saved or sent into a root that is known to hang.
-	case s.hangs(w.Root) || s.deps.Edits.Ready(ctx) != nil:
+	case s.deps.Folders.Hangs(state.Folder(waiting.WorkspaceID).Root) || s.deps.Edits.Ready(ctx) != nil:
 		return rules.CodeMutationFailed
 	}
 	if _, held := s.pending(ctx); held {
 		return rules.CodeResultPending
 	}
 	return ""
-}
-
-// delivered is one offered outcome as the owner is shown it, with its receipt
-// kept for the acknowledgement.
-func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (Outcome, *Mutation) {
-	if offer.Phase == "" {
-		return unknown(rules.CodeInProgress), nil
-	}
-	if offer.Receipt.ID != "" {
-		s.mu.lock()
-		s.receipts[offer.OperationID] = offer.Receipt
-		s.mu.unlock()
-	}
-	switch {
-	case offer.Phase == "completed" && offer.Written != nil:
-		return done(), &Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Written: *offer.Written,
-			ResultRetention: offer.Retention, Redelivered: redelivered}
-	case offer.Phase == "completed":
-		return unknown(rules.CodeMutationUnknown), nil
-	}
-	// Only a proven failure is settled: any other phase stays unknown under the
-	// code the desktop showed for it.
-	code := rules.Mutations.Code(offer.Failure)
-	if offer.Phase != "failed" || code == rules.CodeMutationUnknown {
-		return unknown(code), nil
-	}
-	return Outcome{Status: Done, Code: code}, nil
 }

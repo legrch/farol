@@ -13,12 +13,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
@@ -150,14 +149,14 @@ type computerClockFixture struct{ now time.Time }
 func (c *computerClockFixture) Now() time.Time { return c.now }
 
 func TestStartupChecksOnlyTheOwnersRequiredForThisLaunch(t *testing.T) {
-	run := container{profile: new(profile.Qualified), chats: chatOwners{journal: new(chatrepo.Repository), browser: new(exchange.Exchange), results: new(result.Native), lifecycle: new(chatlifecycle.Service), conversations: new(ChatIngress), tabs: new(registry.Service)}, computers: computerOwners{store: new(accessrepo.Store), ingress: new(ComputerIngress), connector: new(Connector)}}
+	run := container{profile: new(profile.Qualified), chats: chatOwners{journal: new(chatrepo.Repository), browser: new(exchange.Exchange), results: new(result.Native), lifecycle: new(chatlifecycle.Capability), conversations: new(ChatIngress), tabs: new(registry.Service)}, computers: computerOwners{store: new(accessrepo.Store), ingress: new(ComputerIngress), connector: new(Connector)}}
 	if err := run.required(NativeLaunch{}); err != nil {
 		t.Fatal(err)
 	}
 	for name, launch := range map[string]NativeLaunch{
 		"settings writer": {StateDirectory: "/state"},
 		"fresh session":   {StartupMode: "fresh"},
-		"selected read":   {CodexRead: new(tasklaunch.Read)},
+		"task handoff":    {CodexRead: new(tasklaunch.Read)},
 		"mutation owner":  {SettingsMutations: true},
 	} {
 		if err := run.required(launch); err == nil || !strings.Contains(err.Error(), name) {
@@ -246,12 +245,12 @@ func retirementStorageFixtureAs(t *testing.T, mutations, desktopLayout bool, own
 		}
 	}
 	change(&launch)
-	runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID)
+	runtime, err := composed(launch, "generation-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if mutations {
-		withDeliveryStore(t, runtime, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
+		withDeliveryStore(t, runtime, &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: deliverydomain.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}})
 	}
 	t.Cleanup(func() {
 		if err := runtime.Close(); err != nil {

@@ -53,7 +53,7 @@ func TestListReturnsIndependentCorrelatedOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.list.Entries[0] = "changed"
-	if result.Entries[0] != "readme" || !result.Truncated || result.CallID != r.CallID || n.lists != 1 || result.RelativePath != "." {
+	if result.Entries[0] != "readme" || !result.Truncated || n.lists != 1 {
 		t.Fatal("aliased/lost list output")
 	}
 }

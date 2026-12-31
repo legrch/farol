@@ -9,8 +9,11 @@ import (
 	"sync"
 
 	"connectrpc.com/connect/v2"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -18,11 +21,15 @@ import (
 	"github.com/legrch/netgex/rpc"
 )
 
+// Approved is the owner of what is picked and added as the desktop reaches it.
+type Approved interface {
+	Discard(context.Context, foldercap.DiscardCommand) (*foldercap.DiscardResult, error)
+	Pick(context.Context, foldercap.PickCommand) (*foldercap.PickResult, error)
+	Check(context.Context, capability.FolderCheckCommand) (*capability.FolderCheckResult, error)
+}
+
 // Commands is the folder owner as the desktop reaches it.
 type Commands interface {
-	Discard(context.Context, service.DiscardCommand) (*service.DiscardResult, error)
-	Pick(context.Context, service.PickCommand) (*service.PickResult, error)
-	Check(context.Context, service.CheckCommand) (*service.CheckResult, error)
 	List(context.Context, service.ListQuery) (*service.ListResult, error)
 	Search(context.Context, service.SearchQuery) (*service.SearchResult, error)
 	Prepare(context.Context, service.PrepareCommand) (*service.PrepareResult, error)
@@ -33,7 +40,10 @@ type Commands interface {
 	Acknowledge(context.Context, service.AcknowledgeCommand) (*service.AcknowledgeResult, error)
 }
 
-var _ Commands = (*service.Service)(nil)
+var (
+	_ Approved = (*foldercap.Capability)(nil)
+	_ Commands = (*service.Service)(nil)
+)
 
 // Admissions is what a command asks of the composition around the folder owner.
 type Admissions struct {
@@ -41,15 +51,16 @@ type Admissions struct {
 	// Facts is what the desktop pushed of itself and what holds the connector's
 	// slot. No request says any of it. An edit under way is not in it, for every
 	// edit is made by the owner of the folders, who sees it.
-	Facts func() service.Facts
+	Facts func() rules.Facts
 	// Enter enters one edit beside the desktop's tasks; false where nothing is
 	// admitted or a drain holds edits off.
 	Enter func(operation string) (leave func(), entered bool)
 }
 
-// Server holds the one owner of the folders.
+// Server holds the owners of the folders.
 type Server struct {
-	folders Commands
+	approved Approved
+	folders  Commands
 	// state is the settings document as its owner now shows it.
 	state    func(context.Context) (*computerv1.SettingsState, error)
 	admitted Admissions
@@ -57,9 +68,9 @@ type Server struct {
 	editing sync.Mutex
 }
 
-// New returns the server over folders, whose answers carry what state reads.
-func New(folders Commands, state func(context.Context) (*computerv1.SettingsState, error), admitted Admissions) *Server {
-	return &Server{folders: folders, state: state, admitted: admitted}
+// New returns the server over the owners, whose answers carry what state reads.
+func New(approved Approved, folders Commands, state func(context.Context) (*computerv1.SettingsState, error), admitted Admissions) *Server {
+	return &Server{approved: approved, folders: folders, state: state, admitted: admitted}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

@@ -1,0 +1,141 @@
+package effect
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+const maxMessage = 8192
+
+// admission checks one kind of change against the task and the folder as they are
+// now, behind the turnstile, and completes the effect. A refusal stores nothing
+// of the change.
+type admission func(context.Context, *capability.HandoffGrant, *capability.HandoffEffect) (capability.HandoffScope, error)
+
+// change stores and sends an effect once per operation ID. A stored one, also of
+// an earlier run, only answers. The errors are those of Create.
+func (c *Capability) change(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect, admit admission) (none task.Receipt, err error) {
+	if !task.ID(effect.OperationID) || effect.Action != task.Create && !task.ID(effect.DispatchID) ||
+		effect.Action != task.Cancel && (!task.Text(effect.Message, maxMessage) || strings.TrimSpace(effect.Message) == "") {
+		return none, task.ErrInvalid
+	}
+	if by.Caller == nil {
+		return none, task.ErrUnavailable
+	}
+	if err := by.Caller(ctx); err != nil {
+		return none, err
+	}
+	// Bind the project after the wait, under the same grant as dispatch.
+	// The lifetime asks again before each provider write, including the turn
+	// after a thread has already been created.
+	var sending *capability.HandoffGrant
+	release, err := c.d.Lifetime.Claim(effect.OperationID, func(ctx context.Context) error {
+		if sending == nil {
+			return task.ErrUnavailable
+		}
+		if allowed, err := c.d.Access.Covers(ctx, by, sending); err != nil || !allowed {
+			return task.ErrUnavailable
+		}
+		if err := by.Caller(ctx); err != nil {
+			return err
+		}
+		if !c.d.Clock.Now().Before(sending.ExpiresAt) {
+			return task.ErrUnavailable
+		}
+		return nil
+	})
+	if err != nil {
+		return none, err
+	}
+	defer release()
+	// Ask the journal before the grant. A stored change must never be
+	// reported as unsent, even if the grant has since been withdrawn.
+	stored, err := c.d.Journal.Lookup(ctx, effect.OperationID)
+	if err != nil {
+		return none, task.ErrUnknown // An unreadable journal is never an empty one.
+	}
+	var receipt task.Receipt
+	var grant *capability.HandoffGrant
+	if stored != nil {
+		if grant, err = c.d.Access.Current(ctx, by.Grants); err != nil {
+			return none, task.ErrUnknown
+		}
+		receipt, err = c.replay(ctx, grant, stored, effect)
+	} else {
+		receipt, grant, err = c.launch(ctx, by, effect, func(ctx context.Context, current *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
+			sending = current
+			return admit(ctx, current, effect)
+		})
+		// The turnstile is free. Even an unknown launch may have started.
+		if grant != nil {
+			c.d.Launched()
+		}
+	}
+	if err != nil {
+		return none, err
+	}
+	// The intent is stored, so a withheld answer must not read as a refusal.
+	if c.d.Access.Disclose(ctx, by, grant) != nil {
+		return none, task.ErrUnknown
+	}
+	return receipt, nil
+}
+
+// replay answers a stored operation over the reading client, which cannot send it
+// again. An operation the grant does not show is neither run nor described.
+func (c *Capability) replay(ctx context.Context, grant *capability.HandoffGrant, stored *repo.Operation, effect capability.HandoffEffect) (receipt task.Receipt, err error) {
+	i := stored.Intent
+	if !grant.Control || !c.visible(grant, i.Binding, i.Parent, i.Admission) {
+		return task.Receipt{}, task.ErrUnknown
+	}
+	if i.Action != effect.Action || i.TaskID != effect.TaskID || i.Action == task.Create && i.Binding.ProjectID != effect.Selection.ProjectID {
+		return task.Receipt{}, task.ErrConflict
+	}
+	effect.Selection, effect.Expected = selected(i.Binding), i.Expected
+	err = c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: i.Admission.Current()}, func(ctx context.Context, turn capability.HandoffTurn, _ repo.SelectedJournal) error {
+		receipt, err = turn.Apply(context.WithoutCancel(ctx), effect)
+		return err
+	})
+	if err != nil && !errors.Is(err, task.ErrConflict) {
+		// It is stored and may run. Why it cannot be told now is no refusal of it.
+		return task.Receipt{}, task.ErrUnknown
+	}
+	return receipt, err
+}
+
+// launch checks and stores behind the turnstile, so what was checked still holds
+// when the intent is stored. The grant is read again after the wait, and it is the
+// one the answer is told under.
+func (c *Capability) launch(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect, admit admission) (none task.Receipt, grant *capability.HandoffGrant, err error) {
+	// The wait for the turnstile is in the execution part of the call only: whoever
+	// is inside may wait for Codex and hear of no Stop of this caller's connector.
+	execution, cancel := c.d.Budget.Execution(ctx)
+	release, err := c.d.Lifetime.Hold(execution)
+	cancel()
+	if err != nil {
+		return none, nil, err
+	}
+	defer release()
+	grant, err = c.d.Access.Enter(ctx, by)
+	if err != nil {
+		return none, nil, err
+	}
+	if !grant.Control {
+		return none, nil, task.ErrUnsupported
+	}
+	turn, err := admit(ctx, grant, &effect)
+	if err != nil {
+		return none, nil, err
+	}
+	receipt, err := c.d.Lifetime.Dispatch(ctx, turn, effect)
+	return receipt, grant, err
+}
+
+func selected(b task.Binding) task.Selection {
+	return task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
+}

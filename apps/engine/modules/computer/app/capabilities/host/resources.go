@@ -1,0 +1,24 @@
+package host
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+)
+
+// errResources refuses a start whose executables are not told or cannot be
+// checked.
+var errResources = failure.New(failure.Refused, "CONNECTOR_EXECUTION_RESOURCES_UNCONFIRMED")
+
+// Resources checks and names the execution resources. The check runs outside
+// the lock of the facts.
+func (c *Capability) Resources(ctx context.Context) (client.TunnelResources, error) {
+	c.mu.lock()
+	told := c.held.Resources.Clone()
+	c.mu.unlock()
+	if told == nil || c.recheck != nil && c.recheck(ctx, told.Directory, told.Executable) != nil {
+		return client.TunnelResources{}, errResources
+	}
+	return client.TunnelResources{Executable: told.Executable, Directory: told.Directory}, nil
+}

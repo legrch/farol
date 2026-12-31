@@ -44,33 +44,3 @@ type ProfileFlag interface {
 	Load() bool
 	Store(bool)
 }
-
-// ProfileAuthority is the parent-independent part of Authority, which stays
-// fixed across the follow-up turns of one selection.
-type ProfileAuthority interface {
-	Resolve(context.Context, task.Selection) (task.Binding, error)
-	Recheck(context.Context, task.Binding) error
-}
-
-// ProfilePublication is a live publication a current selection follows. Every
-// read of it asks available first.
-type ProfilePublication interface {
-	Follow(ctx context.Context, available func(context.Context) error) (ProfileSelection, func() (ProfileAuthority, error), error)
-}
-
-// ProfileSeal is one observation of the publication a selected read is claimed
-// from. Source, Snapshot and Selected are comparable and together seal the slot.
-type ProfileSeal struct {
-	Selection                  ProfileSelection
-	Source, Snapshot, Selected any
-	// Authority builds the fresh check over the sealed snapshot. The fence
-	// refuses a withdrawn lifetime around every current read.
-	Authority func(fence func(context.Context) error) (func(context.Context, task.Binding) error, error)
-	// Reader composes the one sealed reader over the retained original client.
-	Reader func(ProfileClient, func(context.Context, task.Binding) error) (any, error)
-}
-
-// ProfileSource reads an existing publication once per call.
-type ProfileSource interface {
-	Seal(context.Context) (ProfileSeal, error)
-}

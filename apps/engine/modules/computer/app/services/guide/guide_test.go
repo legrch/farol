@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
@@ -176,7 +178,7 @@ func TestOnlyAContinuationReturnsAnEarlierConnection(t *testing.T) {
 	for _, kind := range []string{"addition", "removal"} {
 		t.Run(kind, func(t *testing.T) {
 			f := setup(t)
-			f.withResume(t)
+			f.withResume()
 			f.req.Access, f.req.Commands, f.req.FilePolicy = "", "", ""
 			f.fail, f.status = "verify", "refused"
 			f.ask()
@@ -241,7 +243,7 @@ func TestLostAnswerAfterEachEffect(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			f := setup(t)
 			if kind == "start" {
-				f.withResume(t)
+				f.withResume()
 			}
 			f.fail, f.status = kind, "unknown"
 			f.ask()
@@ -740,7 +742,7 @@ func TestFullStaysSavedWhenRestoringFails(t *testing.T) {
 	} {
 		t.Run(tc.kind+"/"+tc.status, func(t *testing.T) {
 			f := full(t)
-			f.withResume(t)
+			f.withResume()
 			f.fail, f.status = tc.kind, tc.status
 			f.ask()
 			a := f.wait(t)
@@ -787,7 +789,7 @@ func TestFullGivesBackAnOwedConnection(t *testing.T) {
 	for _, disconnected := range []bool{false, true} {
 		t.Run(fmt.Sprintf("disconnected=%t", disconnected), func(t *testing.T) {
 			f := setup(t)
-			f.withResume(t)
+			f.withResume()
 			f.req.Access, f.req.Commands, f.req.FilePolicy = "", "", ""
 			f.fail, f.status = "verify", "refused"
 			f.ask()
@@ -824,7 +826,7 @@ func TestFullGivesBackAnOwedConnection(t *testing.T) {
 // The stop of this change gains the permission where the runtime was not ready.
 func TestFullGivesBackTheUnreadyConnectionItStopped(t *testing.T) {
 	f := full(t)
-	f.withResume(t)
+	f.withResume()
 	f.d = f.d.With(runtimePath+".state", "unreachable")
 	f.ask()
 	if a := f.wait(t); a.State != "done" || !a.Reconnected || a.LeftStopped || fmt.Sprint(f.calls) != "[stop commands verify check start]" {
@@ -904,5 +906,32 @@ func TestEveryCommandSwitchRestores(t *testing.T) {
 				t.Fatal(a, f.calls)
 			}
 		})
+	}
+}
+
+// checked answers the guide's check with what the folder's owner said.
+type checked struct {
+	capability.GuideFolder
+	outcome connector.Outcome
+}
+
+func (c checked) Check(context.Context, capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
+	return &capability.FolderCheckResult{Outcome: c.outcome}, nil
+}
+
+func TestACheckIsJudgedAsTheGuideShowsIt(t *testing.T) {
+	for _, one := range []struct {
+		outcome      connector.Outcome
+		status, code string
+	}{
+		{connector.Succeeded(), "done", ""},
+		{connector.Outcome{Status: connector.RecordDone, Code: "WORKSPACE_PATH_REFUSED"}, "failed", "WORKSPACE_PATH_REFUSED"},
+		{connector.Declined("WORKSPACE_ROOT_CHANGED"), "refused", "WORKSPACE_ROOT_CHANGED"},
+		{connector.Uncertain("SETTINGS_WRITE_FAILED"), "unknown", "SETTINGS_WRITE_FAILED"},
+	} {
+		s := New(Dependencies{Folder: checked{outcome: one.outcome}})
+		if got := s.check(context.Background(), access.Step{Kind: "check"}); got.Status != one.status || got.Code != one.code {
+			t.Error(one.outcome, got)
+		}
 	}
 }

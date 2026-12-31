@@ -1,0 +1,119 @@
+package owner
+
+import (
+	"context"
+	"errors"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+// StopCommand names the turn to stop. OperationID is a new one for every press.
+type StopCommand struct {
+	OperationID, TaskID, DispatchID string
+	// DeadlineMillis is until when its caller waits, in Unix milliseconds.
+	DeadlineMillis string
+}
+
+// StopResult is three facts. Requested: the stop is in the journal, and ends the
+// control of the turn for good. The receipt is known: Codex took it. Ended: the
+// turn was seen to have ended, which a turn may also do by itself.
+type StopResult struct {
+	TaskID           string
+	Requested, Ended bool
+	Receipt          task.Receipt
+}
+
+// Stop is always admitted: it needs no grant, lease or switch. It is the stop of
+// the connector over the owner's way, so Codex is asked once per OperationID.
+// Where that way does not pass, the one that proves only Codex and the turn is taken. An error says
+// that nothing of this stop is stored or sent only when it is neither
+// task.ErrUnknown nor capability.ErrHandoffHeld: without a way, or with a task that
+// cannot be stopped.
+//
+// It is bounded by its deadline; nothing else of it can end.
+func (s *Service) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
+	ctx, cancel, err := s.d.Budget.Effect(ctx, c.DeadlineMillis)
+	if err != nil {
+		return nil, err
+	}
+	defer cancel()
+	parts, leave, err := s.entered(true)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
+	if !task.ID(c.OperationID) || !task.ID(c.TaskID) || !task.ID(c.DispatchID) {
+		return nil, task.ErrInvalid
+	}
+	found, err := parts.Journal.Read(ctx, c.TaskID)
+	if err != nil {
+		return nil, task.ErrUnknown
+	}
+	if found == nil || !owns(parts, found.Task) {
+		return nil, task.ErrNotFound
+	}
+	out, err := stop(ctx, parts, c, way{s.d.Ways.Owner, found.Task.Binding})
+	if unproven(err) && ctx.Err() == nil {
+		// The journal is asked first again, so what was stored is only told.
+		again, failed := stop(ctx, parts, c, way{s.d.Ways.Stopping, found.Task.Binding})
+		if failed == nil || errors.Is(failed, capability.ErrHandoffHeld) {
+			// Held: between the two ways another call took this very stop, and may send it.
+			out, err = again, failed
+		}
+	}
+	if err != nil && !errors.Is(err, task.ErrConflict) && !errors.Is(err, capability.ErrHandoffHeld) && stored(ctx, parts, c) {
+		// An earlier call stored this stop, and it may have been sent.
+		return nil, task.ErrUnknown
+	}
+	return out, err
+}
+
+func stop(ctx context.Context, parts *capability.HandoffParts, c StopCommand, over way) (*StopResult, error) {
+	by := capability.HandoffParty{Caller: owner, Project: over.project, Grants: over}
+	stopped, err := parts.Effects.Stop(ctx, by, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
+	if err != nil {
+		return nil, err
+	}
+	return &StopResult{TaskID: c.TaskID, Requested: true, Ended: stopped.Ended, Receipt: stopped.Receipt}, nil
+}
+
+// unproven says that a stop may have failed for what its way proves beyond Codex
+// and the turn. The other errors are of the request itself. A refused state may be
+// the route's own; the turn's is refused the same over any way.
+func unproven(err error) bool {
+	if err == nil {
+		return false
+	}
+	for _, own := range []error{task.ErrInvalid, task.ErrNotFound, task.ErrConflict, task.ErrDispatch, capability.ErrHandoffHeld} {
+		if errors.Is(err, own) {
+			return false
+		}
+	}
+	return true
+}
+
+// stored says that the journal has this stop, or cannot say that it has not.
+func stored(ctx context.Context, parts *capability.HandoffParts, c StopCommand) bool {
+	op, err := parts.Journal.Lookup(context.WithoutCancel(ctx), c.OperationID)
+	return err != nil || op != nil && op.Intent.Action == task.Cancel && op.Intent.TaskID == c.TaskID
+}
+
+// way is the grant the service's stop asks for, read for one binding.
+type way struct {
+	ask     func(context.Context, task.Binding) (*capability.HandoffGrant, error)
+	binding task.Binding
+}
+
+// The local owner's stop remains bound to the task just read from the journal.
+func (w way) project(_ context.Context, q publication.AgentProject) (bool, error) {
+	if q.WorkspaceID != w.binding.WorkspaceID || q.Root != w.binding.Writer.Path || q.GitCommonDirectory != w.binding.Writer.GitCommonDirectory {
+		return false, task.ErrUnavailable
+	}
+	return true, nil
+}
+
+func (w way) Current(ctx context.Context) (*capability.HandoffGrant, error) {
+	return w.ask(ctx, w.binding)
+}

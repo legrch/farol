@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
+	app "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -14,7 +14,7 @@ import (
 
 func TestTheAnswerCarriesWhatWasProvenAndNothingElse(t *testing.T) {
 	digest := strings.Repeat("a", 64)
-	found := &answering{result: &app.DiscoverResult{Searched: []string{"/a", "/b"}, Candidates: []codex.Candidate{
+	found := &answering{result: codex.Discovery{Searched: []string{"/a", "/b"}, Candidates: []codex.Candidate{
 		{Requested: "/a", Path: "/c", Source: codex.SourceHomebrew, Bytes: 7, Digest: digest, Origin: codex.SignedByOpenAI, Verdict: codex.Offer},
 		codex.Refuse(codex.Place{Path: "/b", Source: codex.SourceCodexApp}, "/b", codex.SymlinkLoop),
 	}}}
@@ -27,7 +27,7 @@ func TestTheAnswerCarriesWhatWasProvenAndNothingElse(t *testing.T) {
 }
 
 func TestAnUnfinishedSearchSaysSo(t *testing.T) {
-	found := &answering{result: &app.DiscoverResult{Incomplete: true}}
+	found := &answering{result: codex.Discovery{Incomplete: true}}
 	outcome := call(t, found, envelope.Request{Body: json.RawMessage(`{}`)})
 	if outcome.Status != "ok" || string(outcome.Data) != `{"candidates":[],"searched":[],"incomplete":true}` {
 		t.Fatal(outcome.Status, string(outcome.Data))
@@ -41,9 +41,9 @@ func TestWhatCannotBeToldIsNotOffered(t *testing.T) {
 	for name, found := range map[string]*answering{
 		"unbounded":    {err: app.ErrUnbounded},
 		"failure":      {err: errors.New("anything")},
-		"not text":     {result: &app.DiscoverResult{Candidates: []codex.Candidate{badPath}}},
-		"bad searched": {result: &app.DiscoverResult{Searched: []string{"\xff"}}},
-		"open set":     {result: &app.DiscoverResult{Candidates: []codex.Candidate{badSource}}},
+		"not text":     {result: codex.Discovery{Candidates: []codex.Candidate{badPath}}},
+		"bad searched": {result: codex.Discovery{Searched: []string{"\xff"}}},
+		"open set":     {result: codex.Discovery{Candidates: []codex.Candidate{badSource}}},
 	} {
 		outcome := call(t, found, envelope.Request{Body: json.RawMessage(`{}`)})
 		if outcome.Status != "unavailable" || outcome.Code != "CODEX_HOST_DISCOVERY_FAILED" || outcome.Data != nil {

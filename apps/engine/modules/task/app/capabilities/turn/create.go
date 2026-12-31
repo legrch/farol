@@ -1,0 +1,70 @@
+package turn
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+func (t *turn) create(ctx context.Context, req capability.HandoffEffect) (none task.Receipt, err error) {
+	if !validRequest(req) {
+		return none, task.ErrInvalid
+	}
+	// Replay uses the retained selection, never newly interpreted settings.
+	if op, err := t.route.Lookup(ctx, req.OperationID); err != nil {
+		return none, task.ErrUnknown
+	} else if op != nil {
+		if !op.Intent.Binding.Matches(req.Selection) {
+			return none, task.ErrConflict
+		}
+		replay, _, err := t.replay(ctx, req, "", nil)
+		return replay, err
+	}
+	if !t.effects {
+		return none, task.ErrUnsupported
+	}
+	resolved, err := t.resolve(ctx, req.Selection)
+	if err != nil {
+		return none, err
+	}
+	if !resolved.Capabilities.Create {
+		return none, task.ErrUnsupported
+	}
+	initial, err := task.New(req.TaskID, resolved.Binding, task.Parent{})
+	if err != nil {
+		return none, err
+	}
+	before := repo.Snapshot{Task: initial}
+	intent := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Create, Binding: resolved.Binding}
+	return t.execute(ctx, req.Message, intent, before, "")
+}
+
+type resolution struct {
+	Binding      task.Binding
+	Capabilities task.Capabilities
+}
+
+// resolve asks the authority for the binding of a selection and the provider for
+// what it can do with it.
+func (t *turn) resolve(ctx context.Context, selection task.Selection) (*resolution, error) {
+	binding, err := t.authority.Resolve(ctx, selection)
+	if err != nil {
+		return nil, err
+	}
+	if !binding.Valid() || !binding.Matches(selection) {
+		return nil, task.ErrIdentity
+	}
+	if binding.Provider != task.Codex {
+		return nil, task.ErrUnavailable
+	}
+	caps, err := t.provider.Supports(ctx, binding)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.recheck(ctx, binding); err != nil {
+		return nil, err
+	}
+	return &resolution{binding, caps}, nil
+}

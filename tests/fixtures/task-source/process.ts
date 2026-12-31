@@ -14,7 +14,6 @@ type Reply =
   | {
       status: "available" | "absent";
       source?: TaskCodexSource;
-      read?: { threadId: string; turnId: string };
     }
   | { error: string };
 export async function startTaskSourceFixture() {
@@ -90,13 +89,9 @@ export async function startTaskSourceFixture() {
       } else {
         if (
           !["available", "absent"].includes(out.status) ||
-          Object.keys(out).some(
-            (k) => !["status", "source", "read"].includes(k),
-          ) ||
+          Object.keys(out).some((k) => !["status", "source"].includes(k)) ||
           (out.status === "available") !== (out.source !== undefined) ||
-          (out.source !== undefined &&
-            !validate("TaskCodexSource", out.source)) ||
-          (out.status === "absent" && out.read !== undefined)
+          (out.source !== undefined && !validate("TaskCodexSource", out.source))
         )
           throw new Error("fixture_reply_invalid");
       }

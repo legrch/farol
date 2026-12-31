@@ -12,7 +12,8 @@ import (
 type Budget interface {
 	// Effect bounds a change by the canonical decimal deadline, in Unix
 	// milliseconds, that its caller fixed. One that does not read, has passed or is
-	// too far is task.ErrInvalid.
+	// too far is task.ErrInvalid, and a parent that has ended is
+	// task.ErrUnavailable.
 	Effect(parent context.Context, millis string) (context.Context, context.CancelFunc, error)
 	// Execution is the part of ctx that Codex may use.
 	Execution(ctx context.Context) (context.Context, context.CancelFunc)

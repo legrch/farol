@@ -2,7 +2,21 @@
 // it runs from, what is observed of it and what it reports.
 package tunnel
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+)
+
+// The codes that refuse what is asked of the tunnel's owner.
+const (
+	CodeWithdrawn = "CONNECTOR_ADMISSION_WITHDRAWN"
+	CodeUnusable  = "CONNECTOR_RUNTIME_OPTIONS_INVALID"
+	CodeUnjudged  = "SETTINGS_UNAVAILABLE"
+)
+
+// Host is where the desktop keeps the connector: its private root and what the
+// client is given as HOME and TMPDIR.
+type Host struct{ Root, Home, Temp string }
 
 // Executable is the selected tunnel-client file and the digest it was
 // selected by.
@@ -74,4 +88,23 @@ type Report struct {
 	ExitCode            *int
 	Signal              string
 	Forced              bool
+}
+
+// Snapshot is one state of the tunnel. Of two the higher Revision is the later
+// one, and Stops counts the Stops received before it.
+type Snapshot struct {
+	State
+	Stops, Revision uint64
+}
+
+// Check is one judged health check. Refused is the code of one that is not
+// healthy: with Evidence it is what the sample found, without it nothing is said
+// about the runtime. The rest is set only of a healthy one.
+type Check struct {
+	Refused  string
+	Evidence bool
+	State    Snapshot
+	Ready    bool
+	Verdict  connector.Verdict
+	Polling  *Polling
 }

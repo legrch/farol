@@ -24,12 +24,23 @@ func TestCompletionIsValidOnlyWithItsOwnIntentAndCompleteOutput(t *testing.T) {
 		t.Fatal("complete result refused", v.State())
 	}
 	for name, change := range map[string]func(*Completion){
-		"foreign owner":   func(v *Completion) { v.Intent.Binding.OwnerID = "other" },
-		"crossed cwd":     func(v *Completion) { v.Intent.Seal.Cwd = "/other" },
-		"partial output":  func(v *Completion) { v.Observation.StdoutBytes = 4 },
-		"no completion":   func(v *Completion) { v.Observation.OutputDrained = false },
-		"zero deadline":   func(v *Completion) { v.Intent.Deadline = time.Time{} },
-		"running process": func(v *Completion) { v.Observation.Root = RootRunning },
+		"foreign owner":      func(v *Completion) { v.Intent.Binding.OwnerID = "other" },
+		"crossed cwd":        func(v *Completion) { v.Intent.Seal.Cwd = "/other" },
+		"partial output":     func(v *Completion) { v.Observation.StdoutBytes = 4 },
+		"no completion":      func(v *Completion) { v.Observation.OutputDrained = false },
+		"zero deadline":      func(v *Completion) { v.Intent.Deadline = time.Time{} },
+		"running process":    func(v *Completion) { v.Observation.Root = RootRunning },
+		"unverified cleanup": func(v *Completion) { v.Observation.GroupCleanup = CleanupUnverified },
+		"missing handle":     func(v *Completion) { v.Observation.Handle = "" },
+		"oversized stream":   func(v *Completion) { v.Observation.Stdout = make([]byte, MaximumOutput+1) },
+		"oversized together": func(v *Completion) {
+			v.Observation.Stdout, v.Observation.Stderr = make([]byte, MaximumOutput), []byte{0}
+		},
+		"offset":            func(v *Completion) { v.Observation.StdoutOffset = 1 },
+		"count":             func(v *Completion) { v.Observation.StderrBytes++ },
+		"missing exit":      func(v *Completion) { v.Observation.ExitCode = nil },
+		"crossed root":      func(v *Completion) { v.Intent.Seal.Root = "/elsewhere" },
+		"physical identity": func(v *Completion) { v.Intent.Seal.RootIdentity.Inode = "unknown" },
 	} {
 		v := completion()
 		change(&v)

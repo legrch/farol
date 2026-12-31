@@ -47,7 +47,7 @@ func (s *owner) historyScan(ctx context.Context, a repo.HistoryAnchor, ownerID s
 	if err := s.check(ctx); err != nil {
 		return 0, err
 	}
-	keys := make(map[repo.HistoryKey]struct{})
+	keys := make(map[handoff.HistoryKey]struct{})
 	var total uint32
 	head, _, _, err := s.scanEach(ctx, func(r handoff.Record) error {
 		if r.Stage != handoff.Consumed {
@@ -57,7 +57,7 @@ func (s *owner) historyScan(ctx context.Context, a repo.HistoryAnchor, ownerID s
 			if v.Snapshot.Result.Outcome != turn.Completed {
 				continue
 			}
-			key := repo.HistoryKey{BackendGeneration: v.Binding.BackendGeneration, OperationID: v.Binding.OperationID}
+			key := handoff.HistoryKey{BackendGeneration: v.Binding.BackendGeneration, OperationID: v.Binding.OperationID}
 			if _, duplicate := keys[key]; duplicate || len(keys) >= journal.MaxRetainedResults {
 				return s.uncertain()
 			}
@@ -113,7 +113,7 @@ func (r *Repository) HistoryPage(ctx context.Context, a repo.HistoryAnchor, owne
 
 // HistoryFind must validate even records after a match, and the exact current
 // anchor, before returning it. A missing owner/key pair returns nil,nil.
-func (r *Repository) HistoryFind(ctx context.Context, a repo.HistoryAnchor, ownerID string, key repo.HistoryKey) (*repo.HistoryMatch, error) {
+func (r *Repository) HistoryFind(ctx context.Context, a repo.HistoryAnchor, ownerID string, key handoff.HistoryKey) (*repo.HistoryMatch, error) {
 	if err := r.historyInput(ctx, a, ownerID); err != nil {
 		return nil, err
 	}

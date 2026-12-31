@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/pkg/envelope"
@@ -40,7 +40,7 @@ type shellFactoryFixture struct {
 	preparations  int
 	command       nativeprocess.Command
 	policy        nativeprocess.SeatbeltSelection
-	invocation    processsvc.Invocation
+	invocation    processdomain.Invocation
 	beforePrepare func()
 }
 
@@ -78,7 +78,7 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 	if err != nil {
 		t.Fatal(err)
 	}
-	fixture := &shellFactoryFixture{lease: lease, connector: s, access: access, native: native}
+	fixture := &shellFactoryFixture{lease: lease.(*execution.Lease), connector: s, access: access, native: native}
 	pin := func(path string) nativeprocess.ExecutablePin {
 		return nativeprocess.ExecutablePin{Path: path, SHA256: strings.Repeat("a", 64)}
 	}
@@ -103,7 +103,7 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 		fixture.allocations++
 		return shellinfra.Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
 	}
-	f.seam.Prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation processsvc.Invocation) (client.Selected, error) {
+	f.seam.Prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation processdomain.Invocation) (client.Selected, error) {
 		if !native.unlocked() {
 			t.Fatal("preparation under an owner lock")
 		}
@@ -134,7 +134,7 @@ type shellTestFactory struct{ seam shellinfra.Fixture }
 func (f *shellTestFactory) selectShell(ctx context.Context, lease computercapability.Execution, request connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 	prepared, workspace, err := f.seam.Factory().Select(ctx, lease, request)
 	if err != nil {
-		return nil, nil, connectorPreparationFailure(err)
+		return nil, nil, processdomain.Preparation(err, context.DeadlineExceeded, context.Canceled)
 	}
 	return prepared, workspace, nil
 }
@@ -273,8 +273,8 @@ func TestConnectorShellPreparationClassifiesPredispatchFacts(t *testing.T) {
 				tc.change(f, &request)
 			}
 			selected, observer, err := f.factory.selectShell(context.Background(), f.lease, request)
-			var failure *processct.Failure
-			if selected != nil || observer != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Outcome != "refused" || failure.Retry != "never" || f.native.spawns != 0 || f.native.journal.reserves != 0 {
+			var failure *processdomain.Failure
+			if selected != nil || observer != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Unknown || f.native.spawns != 0 || f.native.journal.reserves != 0 {
 				t.Fatal("pre-dispatch fact lost or execution attempted", err)
 			}
 		})
@@ -287,8 +287,8 @@ func TestConnectorShellPreparationSanitizesScratchErrors(t *testing.T) {
 			f := newShellFactoryFixture(t)
 			f.factory.seam.Scratch = func(context.Context) (shellinfra.Scratch, error) { return shellinfra.Scratch{}, tc.err }
 			selected, observer, err := f.factory.selectShell(context.Background(), f.lease, shellFactoryRequest())
-			var failure *processct.Failure
-			if selected != nil || observer != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Outcome != tc.outcome || failure.Retry != "never" || err.Error() != tc.code || f.preparations != 0 {
+			var failure *processdomain.Failure
+			if selected != nil || observer != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Unknown != (tc.outcome == "outcome_unknown") || err.Error() != tc.code || f.preparations != 0 {
 				t.Fatal("scratch classification was lost or leaked")
 			}
 		})
@@ -349,7 +349,7 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 		t.Fatal("missing producer caused an effect")
 	}
 	result, err := s.startQualifiedShell(context.Background(), connectorSlotHandle(t, s), current, "foreground-process", "foreground-call", request, native.selectShell)
-	if err != nil || result == nil || result.OperationID != "foreground-process" || result.Handle != native.Handle() {
+	if err != nil || result == nil || result.Handle != native.Handle() {
 		t.Fatalf("unexpected foreground result: %#v %v", result, err)
 	}
 	if native.spawns != 1 || journal.reserves != 1 || len(native.requests) != 1 {
@@ -364,8 +364,12 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 }
 
 // startQualifiedShell starts one shell process on slot for current.
-func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current connectorwire.Execution, operation, call string, request connectorShellRequest, selectLaunch computercapability.ShellSelection) (*processct.StartResponse, error) {
-	on := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), processsvc.SelectShell(selectLaunch, processct.ServiceFailure))
-	shell := on.ForShell(func(ctx context.Context) error { return s.Confirm(slot)(ctx, current) })
-	return processct.ConnectorShell(shell.Shell(ctx, processsvc.ShellCommand{OperationID: operation, CallID: call, Input: request}))
+func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current connectorwire.Execution, operation, call string, request connectorShellRequest, selectLaunch computercapability.ShellSelection) (*processsvc.StartResult, error) {
+	on := processsvc.For(s.Runs(), s.SlotPort(slot), selectLaunch)
+	start := on.ForStart(func(ctx context.Context) error { return s.Confirm(slot)(ctx, current) })
+	out, err := start.Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call, Input: request})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }

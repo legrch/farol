@@ -8,10 +8,11 @@ import (
 	"testing"
 	"time"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Actual root/connector/execution/application policy with controlled journal,
@@ -20,13 +21,13 @@ import (
 type storedProcessDouble struct {
 	*connectorProcessJournalDouble
 	s     *computerConnector
-	value *processsvc.TerminalResult
+	value *processdomain.Completion
 	loads int
 	after func()
 	err   error
 }
 
-func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, id domain.Identity) (*processsvc.TerminalResult, error) {
+func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, id domain.Identity) (*processdomain.Completion, error) {
 	if !ledgerGateFree(r.s) {
 		return nil, errors.New("load under ledger gate")
 	}
@@ -48,7 +49,7 @@ func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, id domain.I
 	return &copy, r.err
 }
 
-func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDouble, *connectorProcessNativeDouble, *connectorProcessObservation, processct.ReadRequest) {
+func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDouble, *connectorProcessNativeDouble, *connectorProcessObservation, processWindow) {
 	t.Helper()
 	original, _, source, child, _ := connectorProcessFixture(t)
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: source, s: original, digest: strings.Repeat("a", 64)}
@@ -69,11 +70,11 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, reader, physical, selected, processct.ReadRequest{Handle: start.Handle}
+	return s, reader, physical, selected, processWindow{Handle: start.Handle}
 }
 
-func readStoredFixture(s *computerConnector, current *connectorProcessObservation, physical *connectorProcessNativeDouble, request processct.ReadRequest) (*processct.ReadResponse, error) {
-	return s.observeStoredProcess(context.Background(), current, "process-operation", request, func(seal processsvc.Seal) (client.ObservationWorkspace, error) {
+func readStoredFixture(s *computerConnector, current *connectorProcessObservation, physical *connectorProcessNativeDouble, request processWindow) (*processdomain.Reading, error) {
+	return s.observeStoredProcess(context.Background(), current, "process-operation", request, func(seal processdomain.Seal) (client.ObservationWorkspace, error) {
 		if seal.WorkspaceID != physical.seal.WorkspaceID || seal.Root != physical.seal.Root || seal.Cwd != physical.seal.Cwd {
 			return nil, errors.New("selected a replacement workspace")
 		}
@@ -85,16 +86,16 @@ func TestConnectorStoredProcessReadsOriginalWithoutChildOrSettlement(t *testing.
 	s, store, physical, current, request := storedProcessFixture(t)
 	original := store.value.Clone()
 	out, err := readStoredFixture(s, current, physical, request)
-	if err != nil || out == nil || out.State != processct.Terminal || out.StdoutBase64 != "c2F2ZWQ=" || out.StderrBase64 != "ZXJy" || out.ExitCode == nil || *out.ExitCode != 7 {
+	if err != nil || out == nil || out.State != processdomain.Terminal || string(out.Observation.Stdout) != "saved" || string(out.Observation.Stderr) != "err" || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 {
 		t.Fatal("retained value not disclosed", err)
 	}
 	if store.loads != 1 || physical.reads != 0 || physical.spawns != 0 || store.reserves != 0 || len(s.mutations().fixture().Records()) != 0 || store.value.Scope != original.Scope || store.value.Intent != original.Intent {
 		t.Fatal("cold read reconstructed, renewed or settled work")
 	}
-	*out.ExitCode = 99
-	request.StdoutOffset, request.StderrOffset = out.StdoutNext, out.StderrNext
+	*out.Observation.ExitCode = 99
+	request.StdoutOffset, request.StderrOffset = out.Observation.StdoutNext, out.Observation.StderrNext
 	out, err = readStoredFixture(s, current, physical, request)
-	if err != nil || out == nil || out.StdoutBase64 != "" || out.StderrBase64 != "" || *out.ExitCode != 7 || store.loads != 2 {
+	if err != nil || out == nil || string(out.Observation.Stdout) != "" || string(out.Observation.Stderr) != "" || *out.Observation.ExitCode != 7 || store.loads != 2 {
 		t.Fatal("bounded EOF observation changed retained value", err)
 	}
 }
@@ -105,7 +106,7 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			s, store, physical, current, request := storedProcessFixture(t)
 			retainUnknown := func() {
 				s.mutations().fixture().Gate().Lock()
-				s.mutations().fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: processsvc.Fixture{PublishAttempted: true}.Attempt(), Failure: connectorProcessUnknown()})
+				s.mutations().fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: commandcap.Fixture{PublishAttempted: true}.Attempt(), Failure: connectorProcessUnknown()})
 				s.mutations().fixture().Gate().Unlock()
 			}
 			switch fault {
@@ -160,7 +161,7 @@ func TestConnectorStoredProcessLostPublicationCannotFallBackToChild(t *testing.T
 		t.Fatal("lost publication accepted")
 	}
 	reads := child.reads
-	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil || child.reads != reads || publisher.publishes != 1 {
+	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil || child.reads != reads || publisher.publishes != 1 {
 		t.Fatal("live child cleared publication uncertainty")
 	}
 }
@@ -193,14 +194,14 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 			} else {
 				child.afterRead = publish
 			}
-			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle})
+			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
 			if when == "known-during-child" {
-				if err != nil || out == nil || out.State != processct.Terminal {
+				if err != nil || out == nil || out.State != processdomain.Terminal {
 					t.Fatal("known publication prevented current read", err)
 				}
 			} else {
-				var failure *processct.Failure
-				if out != nil || !errors.As(err, &failure) || failure.Outcome != "outcome_unknown" || s.mutations().fixture().Records()[start.OperationID].Settled {
+				var failure *processdomain.Failure
+				if out != nil || !errors.As(err, &failure) || !failure.Unknown || s.mutations().fixture().Records()[start.OperationID].Settled {
 					t.Fatal("late unknown publication disclosed a live terminal result or lost its classification", err)
 				}
 			}
@@ -244,16 +245,20 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				access.clock.now = selected.lease.Deadline().Add(-20 * time.Millisecond)
 			}
 			type result struct {
-				out *processct.ReadResponse
+				out *processdomain.Reading
 				err error
 			}
 			read := make(chan result, 1)
 			go func() {
-				on := processsvc.For(s.Commands().Connector(), selected, nil)
-				out, err := processct.ConnectorRead(on.Read(waiting, processsvc.ReadQuery{
-					OperationID: start.OperationID, Request: processsvc.OutputCommand{Handle: start.Handle},
-				}))
-				read <- result{out, err}
+				on := processsvc.For(s.Runs(), selected, nil)
+				out, err := on.Read(waiting, processsvc.ReadQuery{
+					OperationID: start.OperationID, Handle: start.Handle,
+				})
+				if err != nil {
+					read <- result{nil, err}
+					return
+				}
+				read <- result{out.Reading, nil}
 			}()
 			select {
 			case got := <-read:
@@ -291,15 +296,15 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			releaseOnce.Do(func() { close(release) })
 			awaitProcessCollection(t, s, start.OperationID)
 			if fault == "known" {
-				if got.err != nil || got.out == nil || got.out.State != processct.Terminal {
+				if got.err != nil || got.out == nil || got.out.State != processdomain.Terminal {
 					t.Fatal("known publication prevented read", got.err)
 				}
 			} else if got.err == nil || got.out != nil {
 				t.Fatal("lost ACK, withdrawal or cancellation disclosed output", fault)
 			}
 			if fault == "lost-ack" {
-				var failed *processct.Failure
-				if !errors.As(got.err, &failed) || failed.Outcome != "outcome_unknown" {
+				var failed *processdomain.Failure
+				if !errors.As(got.err, &failed) || !failed.Unknown {
 					t.Fatal("lost ACK classification changed", got.err)
 				}
 			}

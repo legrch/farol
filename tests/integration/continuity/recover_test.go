@@ -21,8 +21,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	turnport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -33,6 +33,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
 	"github.com/legrch/farol/tests/support/launchroot"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 // The names an earlier version stored a task's context under, written out: a
@@ -62,7 +63,7 @@ func (wallClock) Now() time.Time { return time.Now() }
 
 type launched struct {
 	root     string
-	contexts *continuity.Service
+	contexts *continuity.Capability
 	tasks    *app.Service
 }
 
@@ -83,7 +84,7 @@ func boot(t *testing.T, root string, fences func(string) (turnport.ContextFences
 	}
 	ids := &made{[]string{openTask, "session-1", "turn-1", closedTask, "session-2", "turn-2"}}
 	tasks := app.New(app.Dependencies{Repository: repository, Lease: admission, Now: wallClock{}.Now, NewID: ids.New,
-		Log: log.New(io.Discard, "", 0), Gate: &sync.Mutex{}, Contexts: continuity.Registry{Service: contexts}})
+		Log: log.New(io.Discard, "", 0), Gate: &sync.Mutex{}, Contexts: contexts})
 	l := launched{root, contexts, tasks}
 	t.Cleanup(func() { l.end(t) })
 	return l
@@ -213,8 +214,10 @@ func settled(t *testing.T, root, task string) {
 func sent(t *testing.T, root, task string, fenced bool) {
 	t.Helper()
 	settled(t, root, task)
-	if err := contextStore(t, root).PutAttempt(ctx, session.Attempt{OperationID: "operation-" + task, Binding: stored(task),
-		Source: session.CanonicalHistory, SourceBoundary: "boundary", Phase: session.PossibleSend}); err != nil {
+	attempt := session.Attempt{OperationID: "operation-" + task, Binding: stored(task),
+		Source: session.CanonicalHistory, SourceBoundary: "boundary", Phase: session.PossibleSend}
+	path := store.Keyed(store.Layout{Root: filepath.Join(root, storeName)}.Attempts(attempt.Binding), attempt.OperationID)
+	if err := retained.Write(path, retained.Attempt(attempt)); err != nil {
 		t.Fatal(err)
 	}
 	if fenced {

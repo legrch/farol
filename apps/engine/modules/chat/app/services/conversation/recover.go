@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
@@ -111,4 +112,22 @@ func (s *Service) caughtUp(ctx context.Context) error {
 		return nil
 	}
 	return s.keep(ctx, held.ID, nil)
+}
+
+var (
+	// errUnsafe and errCorrupt: the stored record is refused as it is, and the
+	// file stays.
+	errUnsafe  = failure.New(failure.Refused, "CHATGPT_CONVERSATION_STATE_UNSAFE")
+	errCorrupt = failure.New(failure.Refused, "CHATGPT_CONVERSATION_STATE_CORRUPT")
+)
+
+// unread is why a record was not read; nothing was written.
+func unread(err error) error {
+	switch {
+	case errors.Is(err, repo.ErrSavedConversationUnsafe):
+		return errUnsafe
+	case errors.Is(err, repo.ErrSavedConversationCorrupt):
+		return errCorrupt
+	}
+	return ErrUnavailable
 }

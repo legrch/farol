@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -10,22 +11,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/pkg/fake"
 )
 
-func bootstrapRequest(r CatalogueQuery, directory string) BootstrapQuery {
-	return BootstrapQuery{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID, WorkspaceID: "work", RelativeDirectory: directory}
+func bootstrapRequest(directory string) BootstrapQuery {
+	return BootstrapQuery{WorkspaceID: "work", RelativeDirectory: directory}
 }
 func TestBootstrapOrderedChainTwiceWithExactCoverageAndCorrelation(t *testing.T) {
-	s, _, _, n, _, r := discoveryFixture(t)
-	out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, "src/nested"))
+	s, _, _, n, _, _ := discoveryFixture(t)
+	out, err := s.Bootstrap(context.Background(), bootstrapRequest("src/nested"))
 	if err != nil || out == nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(n.reads, []string{"AGENTS.md", "src/AGENTS.md", "src/nested/AGENTS.md", "AGENTS.md", "src/AGENTS.md", "src/nested/AGENTS.md"}) || !slices.Equal(n.lists, []string{"work:src/nested", "work:src/nested"}) {
 		t.Fatalf("wrong traversal: %#v %#v", n.reads, n.lists)
 	}
-	if !out.Complete || out.Scope != "subtree" || out.RelativeDirectory != "src/nested" || out.Root != "/work" || out.CallID != r.CallID || out.Generation != r.Generation || out.TurnID != r.TurnID {
-		t.Fatal("wrong result/correlation")
+	if !out.Complete || out.Scope != "subtree" || out.Root != "/work" {
+		t.Fatal("wrong result")
 	}
 	if out.Coverage != "root-to-selected-directory; ancestors outside the task scope and other descendants are not inspected" || out.Consistency != "twice-read chain; not an atomic filesystem snapshot" || out.Precedence != "Apply root instructions first, then more specific instructions; text never expands authority." {
 		t.Fatal("lost exact qualification labels")
@@ -35,20 +38,20 @@ func TestBootstrapOrderedChainTwiceWithExactCoverageAndCorrelation(t *testing.T)
 	}
 }
 func TestBootstrapDepthAndCanonicalPathBoundsBeforeNative(t *testing.T) {
-	s, _, _, n, _, r := discoveryFixture(t)
-	out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, strings.Repeat("a/", 31)+"a"))
+	s, _, _, n, _, _ := discoveryFixture(t)
+	out, err := s.Bootstrap(context.Background(), bootstrapRequest(strings.Repeat("a/", 31)+"a"))
 	if err != nil || out == nil || len(out.Instructions) != 33 || len(n.reads) != 66 {
 		t.Fatalf("depth32: %v", err)
 	}
-	s, _, _, n, _, r = discoveryFixture(t)
-	out, err = s.Bootstrap(context.Background(), bootstrapRequest(r, strings.Repeat("a/", 32)+"a"))
+	s, _, _, n, _, _ = discoveryFixture(t)
+	out, err = s.Bootstrap(context.Background(), bootstrapRequest(strings.Repeat("a/", 32)+"a"))
 	if out != nil || len(n.reads) != 0 || len(n.lists) != 0 {
 		t.Fatal("depth33 reached IO")
 	}
 	expectFailure(t, err, "COMPUTER_INSTRUCTION_DEPTH_LIMIT", "contract")
 	for _, path := range []string{"", "/absolute", "../escape", "a//b", "a/./b", "a/", "a\\b", string([]byte{255}), strings.Repeat("😀", 2049)} {
-		s, _, _, n, _, r = discoveryFixture(t)
-		out, err = s.Bootstrap(context.Background(), bootstrapRequest(r, path))
+		s, _, _, n, _, _ = discoveryFixture(t)
+		out, err = s.Bootstrap(context.Background(), bootstrapRequest(path))
 		if out != nil || len(n.reads) != 0 || len(n.lists) != 0 {
 			t.Fatal("invalid directory reached IO")
 		}
@@ -58,11 +61,11 @@ func TestBootstrapDepthAndCanonicalPathBoundsBeforeNative(t *testing.T) {
 func TestBootstrapMissingUnavailableAndFatalRemainDistinct(t *testing.T) {
 	for _, code := range []string{"WORKSPACE_NOT_FOUND", "AUTHORITY_PATH_DENIED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_NOT_A_FILE", "WORKSPACE_NOT_TEXT", "AUTHORITY_EXPIRED", "AUTHORITY_TASK_MISMATCH", "WORKSPACE_RACE_DETECTED", "WORKSPACE_HELPER_FAILED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_REQUEST_CANCELLED"} {
 		t.Run(code, func(t *testing.T) {
-			s, _, _, n, _, r := discoveryFixture(t)
+			s, _, _, n, _, _ := discoveryFixture(t)
 			n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
 				return nil, authority.Fail(code, "native-workspace")
 			}
-			out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, "."))
+			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
 			switch code {
 			case "WORKSPACE_NOT_FOUND":
 				if err != nil || out == nil || !out.Complete || len(n.reads) != 2 {
@@ -91,13 +94,13 @@ func TestBootstrapFullReadShapeCannotBecomeInstructions(t *testing.T) {
 	for _, change := range []func(*store.ReadResponse){
 		func(r *store.ReadResponse) { r.Page = &store.Page{} }, func(r *store.ReadResponse) { r.SHA256 = "" }, func(r *store.ReadResponse) { r.SHA256 = strings.Repeat("A", 64) }, func(r *store.ReadResponse) { r.Bytes = 7 }, func(r *store.ReadResponse) { r.Text = string([]byte{255}); r.Bytes = 1 }, func(r *store.ReadResponse) { r.Bytes = 256*1024 + 1 },
 	} {
-		s, _, _, n, _, r := discoveryFixture(t)
+		s, _, _, n, _, _ := discoveryFixture(t)
 		n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
 			out := &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
 			change(out)
 			return out, nil
 		}
-		out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, "."))
+		out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
 		if out != nil || len(n.reads) != 1 {
 			t.Fatal("malformed read collected/retried")
 		}
@@ -105,7 +108,7 @@ func TestBootstrapFullReadShapeCannotBecomeInstructions(t *testing.T) {
 	}
 }
 func TestBootstrapByteBudgetPerPassChargesRawBOMAndContinuesChain(t *testing.T) {
-	s, _, _, n, _, r := discoveryFixture(t)
+	s, _, _, n, _, _ := discoveryFixture(t)
 	n.read = func(q store.ReadRequest) (*store.ReadResponse, error) {
 		text := strings.Repeat("x", 65533)
 		bytes := uint64(65536)
@@ -115,7 +118,7 @@ func TestBootstrapByteBudgetPerPassChargesRawBOMAndContinuesChain(t *testing.T) 
 		}
 		return &store.ReadResponse{Text: text, Bytes: bytes, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 	}
-	out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, "a/b"))
+	out, err := s.Bootstrap(context.Background(), bootstrapRequest("a/b"))
 	if err != nil || out == nil || out.Complete || len(n.reads) != 6 {
 		t.Fatalf("budget: %v", err)
 	}
@@ -132,7 +135,7 @@ func TestBootstrapByteBudgetPerPassChargesRawBOMAndContinuesChain(t *testing.T) 
 func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 	for _, kind := range []string{"text", "raw bytes", "missing", "unavailable"} {
 		t.Run(kind, func(t *testing.T) {
-			s, _, _, n, _, r := discoveryFixture(t)
+			s, _, _, n, _, _ := discoveryFixture(t)
 			n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
 				v := &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
 				if len(n.reads) == 2 {
@@ -149,7 +152,7 @@ func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 				}
 				return v, nil
 			}
-			out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, "."))
+			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
 			if out != nil || len(n.reads) != 2 || len(n.lists) != 1 {
 				t.Fatal("changed chain disclosed/retried")
 			}
@@ -157,7 +160,7 @@ func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 		})
 	}
 	// TS compares the projected instruction, not SHA256. Preserve that limit.
-	s, _, _, n, _, r := discoveryFixture(t)
+	s, _, _, n, _, _ := discoveryFixture(t)
 	n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
 		digest := "a"
 		if len(n.reads) == 2 {
@@ -165,12 +168,12 @@ func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 		}
 		return &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat(digest, 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 	}
-	if out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, ".")); err != nil || out == nil {
+	if out, err := s.Bootstrap(context.Background(), bootstrapRequest(".")); err != nil || out == nil {
 		t.Fatalf("invented digest comparison: %v", err)
 	}
 }
 func TestBootstrapFinalContextAndCurrentOwnerGateDiscardInstructions(t *testing.T) {
-	s, p, _, n, _, r := discoveryFixture(t)
+	s, p, _, n, _, _ := discoveryFixture(t)
 	calls := 0
 	p.hook = func() {
 		calls++
@@ -178,7 +181,7 @@ func TestBootstrapFinalContextAndCurrentOwnerGateDiscardInstructions(t *testing.
 			p.p.Grant.Workspaces[0].Root = "/work/sub"
 		}
 	}
-	out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, "."))
+	out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
 	if out != nil || len(n.lists) != 2 {
 		t.Fatal("changed final context disclosed")
 	}
@@ -193,7 +196,7 @@ func TestBootstrapFinalContextAndCurrentOwnerGateDiscardInstructions(t *testing.
 		{"cancel", "WORKSPACE_REQUEST_CANCELLED", "native-workspace", func(_ *authorities, _ *approvals, _ *clock, cancel context.CancelFunc) { cancel() }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			s, p, a, n, c, r := discoveryFixture(t)
+			s, p, a, n, c, _ := discoveryFixture(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			calls := 0
@@ -203,7 +206,7 @@ func TestBootstrapFinalContextAndCurrentOwnerGateDiscardInstructions(t *testing.
 					test.change(p, a, c, cancel)
 				}
 			}
-			out, err := s.Bootstrap(ctx, bootstrapRequest(r, "."))
+			out, err := s.Bootstrap(ctx, bootstrapRequest("."))
 			if out != nil || len(n.reads) != 2 || len(n.lists) != 2 {
 				t.Fatal("final owner gate lost")
 			}
@@ -212,19 +215,19 @@ func TestBootstrapFinalContextAndCurrentOwnerGateDiscardInstructions(t *testing.
 	}
 }
 func TestDiscoverySubresponseCorrelationIsClosed(t *testing.T) {
-	s, _, _, _, _, r := discoveryFixture(t)
-	b := correlation{Binding: *s.selected, generation: r.Generation, callID: r.CallID}
-	cr := b.contextQuery("work", ".")
-	valid := ContextResult{OwnerID: cr.OwnerID, SessionID: cr.SessionID, TaskID: cr.TaskID, TaskEpoch: cr.TaskEpoch, ParticipantID: cr.ParticipantID, TurnID: cr.TurnID, Generation: cr.Generation, CallID: cr.CallID, WorkspaceID: cr.WorkspaceID, RelativePath: cr.RelativePath, Root: "/work", ApprovedRoot: Root{Path: "/work", Device: "1", Inode: "2"}, Scope: "subtree"}
-	if !b.validContext(&valid, "work", ".") {
-		t.Fatal("fixture correlation")
+	valid := directory{Root: "/work", ApprovedRoot: Root{Path: "/work", Device: "1", Inode: "2"}, Scope: "subtree"}
+	if !valid.valid(".") {
+		t.Fatal("fixture directory")
 	}
-	for _, change := range []func(*ContextResult){func(v *ContextResult) { v.OwnerID = "other" }, func(v *ContextResult) { v.SessionID = "other" }, func(v *ContextResult) { v.TaskID = "other" }, func(v *ContextResult) { v.TaskEpoch++ }, func(v *ContextResult) { v.ParticipantID = "other" }, func(v *ContextResult) { v.TurnID = "other" }, func(v *ContextResult) { v.Generation++ }, func(v *ContextResult) { v.CallID = "other" }, func(v *ContextResult) { v.WorkspaceID = "other" }, func(v *ContextResult) { v.RelativePath = "other" }, func(v *ContextResult) { v.Scope = "exact" }} {
+	for _, change := range []func(*directory){func(v *directory) { v.Scope = "exact" }, func(v *directory) { v.Root = "relative" }, func(v *directory) { v.ApprovedRoot.Inode = "x" }} {
 		v := valid
 		change(&v)
-		if b.validContext(&v, "work", ".") {
+		if v.valid(".") {
 			t.Fatal("foreign subresponse accepted")
 		}
+	}
+	if valid.valid("../outside") || (*directory)(nil).valid(".") {
+		t.Fatal("foreign subresponse accepted")
 	}
 }
 
@@ -236,7 +239,7 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 	other := port.Root{Path: "/work", Device: "1", Inode: "99"}
 	for _, kind := range []string{"swapped-read", "missing-witness", "swapped-ancestor-read", "final-ancestor"} {
 		t.Run(kind, func(t *testing.T) {
-			s, _, _, n, _, r := discoveryFixture(t)
+			s, _, _, n, _, _ := discoveryFixture(t)
 			n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
 				v := &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
 				switch kind {
@@ -258,11 +261,250 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 					return &store.ListResponse{Binding: b}, nil
 				}
 			}
-			out, err := s.Bootstrap(context.Background(), bootstrapRequest(r, "."))
+			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
 			if out != nil {
 				t.Fatal("instructions from another physical tree disclosed")
 			}
 			expectFailure(t, err, "COMPUTER_WORKSPACE_CONTEXT_CHANGED", "contract")
 		})
+	}
+}
+
+// inspected is a discovery fixture whose native checks answer binding, which a
+// test changes before it asks.
+func inspected(t *testing.T) (leased, *authorities, *approvals, *discoveryNative, *store.DirectoryBinding) {
+	t.Helper()
+	s, p, a, n, _, _ := discoveryFixture(t)
+	binding := &store.DirectoryBinding{Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: testWitness, ApprovedPhysical: testWitness}
+	binding.RelativePath = "."
+	n.list = func(store.ListRequest) (*store.ListResponse, error) {
+		return &store.ListResponse{Binding: binding}, nil
+	}
+	return s, p, a, n, binding
+}
+
+func TestContextUsesCheckedDirectoryWithoutDisclosingItsEntries(t *testing.T) {
+	s, p, _, n, binding := inspected(t)
+	p.p.Grant.Workspaces[0].Root = "/work/src"
+	p.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/src/secret", RestrictionSource: authority.OwnerRestrictionSource}}
+	binding.Root, binding.RelativePath = "/work/src", "nested"
+	var asked store.ListRequest
+	n.list = func(q store.ListRequest) (*store.ListResponse, error) {
+		asked = q
+		return &store.ListResponse{Binding: binding, Entries: []string{"private-directory-entry"}, Truncated: true}, nil
+	}
+	out, err := s.Bootstrap(context.Background(), bootstrapRequest("nested"))
+	if err != nil || out == nil {
+		t.Fatalf("context: %v", err)
+	}
+	if out.Root != "/work/src" || out.ApprovedRoot.Path != "/work" || out.ApprovedRoot.Device != "1" || out.ApprovedRoot.Inode != "2" || out.Scope != "subtree" {
+		t.Fatalf("wrong context: %#v", out)
+	}
+	if asked.RelativePath != "nested" || asked.Workspace.Root != "/work/src" || len(asked.Workspace.DeniedPaths) != 1 || asked.Workspace.DeniedPaths[0] != "secret" {
+		t.Fatal("context bypassed list checks or lost narrowed descriptor")
+	}
+	binding.ApprovedRoot.Inode = "999"
+	if out.ApprovedRoot.Inode != "2" {
+		t.Fatal("context aliases native response")
+	}
+}
+
+func TestContextRefusesAbsentOrUnavailableOwnersBeforeNative(t *testing.T) {
+	for _, test := range []struct {
+		name, code, source string
+		change             func(*authorities, *approvals, *BootstrapQuery)
+	}{
+		{"participant absent", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *BootstrapQuery) { p.p = nil }},
+		{"participant unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store", func(p *authorities, _ *approvals, _ *BootstrapQuery) { p.err = errors.New("private diagnostic") }},
+		{"approval absent", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(_ *authorities, a *approvals, _ *BootstrapQuery) { a.a = nil }},
+		{"approval unavailable", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store", func(_ *authorities, a *approvals, _ *BootstrapQuery) { a.err = errors.New("private diagnostic") }},
+		{"invalid path", "COMPUTER_PATH_INVALID", "task-grant", func(_ *authorities, _ *approvals, r *BootstrapQuery) { r.RelativeDirectory = "../outside" }},
+		{"missing workspace", "AUTHORITY_PATH_DENIED", "task-grant", func(_ *authorities, _ *approvals, r *BootstrapQuery) { r.WorkspaceID = "guessed" }},
+		{"no list capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *authorities, a *approvals, _ *BootstrapQuery) {
+			a.a.Capabilities = []authority.Capability{authority.Read}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, p, a, n, _ := inspected(t)
+			r := bootstrapRequest(".")
+			test.change(p, a, &r)
+			out, err := s.Bootstrap(context.Background(), r)
+			if out != nil || len(n.lists) != 0 {
+				t.Fatal("refused context reached native IO")
+			}
+			expectFailure(t, err, test.code, test.source)
+		})
+	}
+}
+
+func TestContextDiscardsCheckedRootAfterAuthorityChanges(t *testing.T) {
+	for _, test := range []struct {
+		name, code, source string
+		change             func(*authorities, *approvals)
+	}{
+		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals) { p.p = nil }},
+		{"approval revoke", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(_ *authorities, a *approvals) { a.a = nil }},
+		{"generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(_ *authorities, a *approvals) { a.a.Generation++ }},
+		{"ancestor replaced", "WORKSPACE_ROOT_CHANGED", "native-workspace", func(_ *authorities, a *approvals) { a.a.Workspaces[0].RootIdentity.Inode = "999" }},
+		{"scope rebound", "AUTHORITY_PATH_DENIED", "task-grant", func(p *authorities, _ *approvals) { p.p.Grant.Workspaces[0].Root = "/work/other" }},
+		{"descendant exclusion", "AUTHORITY_PATH_DENIED", "computer-policy", func(_ *authorities, a *approvals) {
+			a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, p, a, n, binding := inspected(t)
+			n.list = func(store.ListRequest) (*store.ListResponse, error) {
+				test.change(p, a)
+				return &store.ListResponse{Binding: binding}, nil
+			}
+			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
+			if out != nil || len(n.lists) != 1 {
+				t.Fatal("stale context disclosed")
+			}
+			expectFailure(t, err, test.code, test.source)
+		})
+	}
+}
+
+func TestContextPreservesNativeRefusalAndCancellation(t *testing.T) {
+	for _, code := range []string{"WORKSPACE_NOT_FOUND", "WORKSPACE_PATH_REFUSED", "WORKSPACE_RACE_DETECTED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_REQUEST_CANCELLED"} {
+		t.Run(code, func(t *testing.T) {
+			s, _, _, n, _ := inspected(t)
+			n.list = func(store.ListRequest) (*store.ListResponse, error) {
+				return nil, &authority.Failure{Code: code, Source: "private-native-setting", Retry: "never", Stage: "root", Reason: "unsafe_root"}
+			}
+			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
+			if out != nil {
+				t.Fatal("native refusal became a context")
+			}
+			expectFailure(t, err, code, "native-workspace")
+			// Only the catalogue keeps the diagnostic pair of a refused folder.
+			var failure *authority.Failure
+			if !errors.As(err, &failure) || failure.Stage != "" || failure.Reason != "" {
+				t.Fatalf("diagnostic kept: %v", err)
+			}
+		})
+	}
+	s, _, _, n, binding := inspected(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	n.list = func(store.ListRequest) (*store.ListResponse, error) {
+		cancel()
+		return &store.ListResponse{Binding: binding}, nil
+	}
+	out, err := s.Bootstrap(ctx, bootstrapRequest("."))
+	if out != nil {
+		t.Fatal("cancelled context disclosed")
+	}
+	expectFailure(t, err, "WORKSPACE_REQUEST_CANCELLED", "native-workspace")
+}
+
+func TestContextRequiresNativeBindingRatherThanPolicyMetadata(t *testing.T) {
+	for _, test := range []struct {
+		name, code string
+		change     func(*store.ListResponse)
+	}{
+		{"missing response", "WORKSPACE_HELPER_FAILED", nil},
+		{"missing native binding", "WORKSPACE_HELPER_FAILED", func(out *store.ListResponse) { out.Binding = nil }},
+		{"missing selected directory", "WORKSPACE_HELPER_FAILED", func(out *store.ListResponse) { out.Binding.RelativePath = "" }},
+		{"different selected directory", "WORKSPACE_ROOT_CHANGED", func(out *store.ListResponse) { out.Binding.RelativePath = "other" }},
+		{"malformed root", "WORKSPACE_HELPER_FAILED", func(out *store.ListResponse) { out.Binding.Root = "relative" }},
+		{"malformed inode", "WORKSPACE_HELPER_FAILED", func(out *store.ListResponse) { out.Binding.ApprovedRoot.Inode = "not-an-inode" }},
+		{"different root", "WORKSPACE_ROOT_CHANGED", func(out *store.ListResponse) { out.Binding.Root = "/work/foreign" }},
+		{"different ancestor", "WORKSPACE_HELPER_FAILED", func(out *store.ListResponse) { out.Binding.ApprovedRoot.Path = "/" }},
+		{"different device", "WORKSPACE_ROOT_CHANGED", func(out *store.ListResponse) { out.Binding.ApprovedRoot.Device = "9" }},
+		{"different inode", "WORKSPACE_ROOT_CHANGED", func(out *store.ListResponse) { out.Binding.ApprovedRoot.Inode = "9" }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, _, _, n, binding := inspected(t)
+			n.list = func(store.ListRequest) (*store.ListResponse, error) {
+				if test.change == nil {
+					return nil, nil
+				}
+				out := &store.ListResponse{Binding: binding}
+				test.change(out)
+				return out, nil
+			}
+			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
+			if out != nil {
+				t.Fatal("unverified context disclosed")
+			}
+			expectFailure(t, err, test.code, "native-workspace")
+		})
+	}
+}
+
+func TestContextExactScopeCannotBecomeDirectoryAuthority(t *testing.T) {
+	s, p, _, n, _ := inspected(t)
+	p.p.Grant.Workspaces[0].Mode = authority.Exact
+	p.p.Grant.Workspaces[0].Paths = []string{"/work/AGENTS.md"}
+	out, err := s.Bootstrap(context.Background(), bootstrapRequest("AGENTS.md"))
+	if out != nil || len(n.lists) != 0 {
+		t.Fatal("exact scope reached directory execution")
+	}
+	expectFailure(t, err, "AUTHORITY_PATH_DENIED", "task-grant")
+}
+
+// External policy/native doubles only; no filesystem evidence.
+type contextContractNative struct {
+	searchContractNative
+	lists, inspections int
+	readErr            error
+}
+
+func contextContractBinding(relative string) *store.DirectoryBinding {
+	live := port.Root{Path: "/work", Device: "7", Inode: "8"}
+	return &store.DirectoryBinding{Root: "/work", RelativePath: relative, ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: live, ApprovedPhysical: live, WritableByOthers: true}
+}
+func (n *contextContractNative) List(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
+	n.lists++
+	return &store.ListResponse{Binding: contextContractBinding(r.RelativePath)}, n.err
+}
+func (n *contextContractNative) Inspect(_ context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
+	n.inspections++
+	return contextContractBinding(r.RelativePath), n.err
+}
+func (n *contextContractNative) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
+	if n.readErr != nil {
+		return nil, n.readErr
+	}
+	live := port.Root{Path: "/work", Device: "7", Inode: "8"}
+	return &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: "0000000000000000000000000000000000000000000000000000000000000000", Physical: live, ApprovedPhysical: live}, nil
+}
+
+func contextContractFixture(t *testing.T) (leased, *contextContractNative) {
+	t.Helper()
+	_, _, access, _ := searchContractFixture(t)
+	access.a.Capabilities = []authority.Capability{authority.List, authority.Read}
+	access.p.Grant.Capabilities = []authority.Capability{authority.List, authority.Read}
+	n := &contextContractNative{}
+	service, err := For(New(Dependencies{Workspace: n, Clock: fake.Clock{At: access.p.Grant.ExpiresAt.Add(-1e9)}}), access)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service, n
+}
+
+func TestBootstrapMapsEveryInstructionVariantAndCompleteness(t *testing.T) {
+	c, n := contextContractFixture(t)
+	request := BootstrapQuery{WorkspaceID: "work", RelativeDirectory: "."}
+	for _, test := range []struct {
+		native   error
+		want     Instruction
+		complete bool
+	}{
+		{nil, ReadInstruction{RelativePath: "AGENTS.md", Text: "rules", Bytes: 5}, true},
+		{authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace"), MissingInstruction{RelativePath: "AGENTS.md"}, true},
+		{authority.Fail("WORKSPACE_NOT_TEXT", "native-workspace"), UnavailableInstruction{RelativePath: "AGENTS.md", Code: "WORKSPACE_NOT_TEXT"}, false},
+	} {
+		n.readErr = test.native
+		out, err := c.Bootstrap(context.Background(), request)
+		if err != nil || len(out.Instructions) != 1 || out.Instructions[0] != test.want || out.Complete != test.complete || out.Root != "/work" || out.ApprovedRoot != (Root{Path: "/work", Device: "1", Inode: "2"}) || out.Scope != "subtree" || out.Coverage == "" || out.Consistency == "" || out.Precedence == "" {
+			t.Fatalf("%v: %+v %v", test.native, out, err)
+		}
+	}
+	request.RelativeDirectory = "../outside"
+	var failure *workspacedomain.Failure
+	if out, err := c.Bootstrap(context.Background(), request); out != nil || !errors.As(workspacedomain.Disclosed(err), &failure) || failure.Code != "COMPUTER_PATH_INVALID" {
+		t.Fatal(out, err)
 	}
 }

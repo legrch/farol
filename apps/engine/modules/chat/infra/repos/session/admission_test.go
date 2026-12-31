@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func TestFencesConcurrentCoordinators(t *testing.T) {
@@ -92,7 +93,7 @@ func TestAWithdrawnAdmissionTakesItsOriginal(t *testing.T) {
 	}{{"another compaction", "automatic-atlantic-1", false}, {"the same operation", asked.OperationID, true}} {
 		t.Run(c.name, func(t *testing.T) {
 			s := opened(t, root(t))
-			check(t, s.PutSource(ctx, session.Original{
+			laid(t, Keyed(s.layout.Originals(binding), asked.OperationID), retained.Original(session.Original{
 				OperationID: asked.OperationID, Binding: binding, Source: asked.Source,
 				SourceBoundary: asked.SourceBoundary, Variant: session.CompactionItem, History: []any{},
 			}))

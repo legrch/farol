@@ -1,0 +1,230 @@
+// Package settings is the owner of the settings document: it reads it, admits
+// one change at a time, runs every invalidation, stops serving an approval
+// before it is replaced, writes, reads back and publishes. A change is done,
+// refused (nothing was written) or unknown. All three are results, each with
+// the document as it then stands; no method answers one as an error.
+package settings
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
+)
+
+// Status is what became of one change.
+type Status uint8
+
+const (
+	// Done: the document holds the change.
+	Done Status = iota + 1
+	// Refused: provably nothing was written.
+	Refused
+	// Unknown: the change may be saved or served. It is never retried.
+	Unknown
+)
+
+// The codes of the answers, as the desktop has always spelled them.
+const (
+	codeUnavailable = settings.CodeUnavailable
+	codeInvalid     = "SETTINGS_INPUT_INVALID"
+	codeIncomplete  = "SETUP_INCOMPLETE"
+	codeAuthority   = "AUTHORITY_CHANGE_IN_PROGRESS"
+	codeWriteFailed = "SETTINGS_WRITE_FAILED"
+	// What a saved write which only takes away says where the withdrawal before
+	// it failed: the engine serves nothing, or cannot say even that.
+	codeHeld       = "SETTINGS_SAVED_ACCESS_HELD"
+	codeServed     = "SETTINGS_SAVED_ACCESS_UNPROVEN"
+	codeReadFailed = "SETTINGS_READ_FAILED"
+	codeUncertain  = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
+	codeNotPending = "WORKSPACE_MUTATION_NOT_PENDING"
+	codeLeaseLost  = "WORKSPACE_MUTATION_PROMOTION_PENDING"
+	// What the owner took away is neither saved, or not known as saved, nor
+	// marked: this engine withholds it, and the next start of Farol may not.
+	codeNotSavedHeldHere    = "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART"
+	codeUnconfirmedHeldHere = "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART"
+)
+
+var heldHere = map[Status]string{Refused: codeNotSavedHeldHere, Unknown: codeUnconfirmedHeldHere}
+
+var (
+	errFenced     = errors.New("TASK_SETTINGS_SOURCE_CHANGED")
+	errIncomplete = errors.New("SETUP_INCOMPLETE")
+	errLease      = errors.New("WORKSPACE_MUTATION_PROMOTION_PENDING")
+	errReadBack   = errors.New("SETTINGS_READ_BACK_FAILED")
+	errMissing    = errors.New("the settings document of an approved profile is missing")
+	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
+)
+
+// gate is a lock held by filling it.
+type gate chan struct{}
+
+func (g gate) lock() { g <- struct{}{} }
+
+func (g gate) unlock() { <-g }
+
+// Outcome is the answer to one change, with the document as it now stands.
+// Document is nil where the settings cannot be shown.
+type Outcome struct {
+	Status   Status
+	Code     string
+	Document *document.Object
+	Steps    settings.Steps
+	Folders  access.FolderSet
+	// Sequence orders this answer among every state the owner has shown.
+	Sequence uint64
+	// Error, Held, Withheld and Served belong to that same state.
+	Error    string
+	Held     string
+	Withheld bool
+	Stays    *settings.AccessStays
+	Served   settings.Served
+	// SourceChanged says a credential settlement found another durable document.
+	SourceChanged bool
+}
+
+// Dependencies are the owners around the document.
+type Dependencies struct {
+	Documents repo.Documents
+	// Held is the mark of what the owner took away and is not known as saved. It
+	// may be absent: then only this owner withholds that, and says so.
+	Held repo.HeldMark
+	// Timers bound the waiting for that mark.
+	Timers client.Timers
+	// History is asked before a first document is saved over none.
+	History repo.DocumentHistory
+	// Stops is asked whether a pending original Stop refuses every serving call
+	// now, so that none is tried. It may be absent.
+	Stops  repo.StopRestriction
+	Tasks  peer.DocumentTasks
+	Models peer.DocumentModels
+	Leases peer.DocumentLeases
+	// NewID names the computer of a first run.
+	NewID func() string
+	// Delivery says a guarded edit's delivery uses this writer, so that a lost
+	// serving answer fences it.
+	Delivery bool
+	// WithTimeout is the context function of that name, injected because this
+	// layer may not reach it. It bounds the withdrawal of a lost writer.
+	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	// Hold takes the authority where no change or stop holds it, without waiting
+	// for it, for an owed publication. Without it none is made again.
+	Hold func(context.Context) (release func(), ok bool)
+	// HoldConfirmation takes the authority where no change or stop holds it,
+	// without waiting, to record that ChatGPT called Farol. It claims nothing of
+	// the connector's slot: a check of the connection holds that one while
+	// ChatGPT calls. Without it no call is recorded.
+	HoldConfirmation func(context.Context) (release func(), ok bool)
+	// Now paces the asking of a volume that had no room, and dates a recorded call.
+	Now func() time.Time
+	// Publication takes the authority for a publication the desktop asks for, or
+	// answers the code of what refuses it. What a write publishes is made under the
+	// rules of that write. Without it nothing excludes one.
+	Publication func(context.Context) (release func(), refused string)
+	// Changing reports a change under way that writes the settings later than it
+	// began. Without it nothing does.
+	Changing func() bool
+	// BuildID is the running build, over which a first Finish is judged.
+	BuildID string
+	// Codex checks the chosen Codex, by itself once in this engine, and each that a
+	// command of the owner names. Without it none is checked.
+	Codex peer.CodexProbe
+	// CodexFiles looks at where a path leads after such a command. Without it nobody
+	// can say that the saved Codex is gone.
+	CodexFiles client.CodexFiles
+	// Refusals is told which schema proof refused in a check. It may be absent.
+	Refusals capability.OperationsLog
+}
+
+// Capability is the one writer of the settings document.
+type Capability struct {
+	deps         Dependencies
+	shellRefusal process.NativeRefusalReason
+	// turn admits one owner change at a time, with its checks, through to the
+	// write. It is taken before mu and never while mu is held.
+	turn gate
+	// mu guards what is read without a turn.
+	mu gate
+	// served is what the publication served at the last mark.
+	served settings.Served
+	held   *document.Object
+	// saved is the document as the file has it, as far as it was read. held may
+	// lack what a host check or an older build's settings withdrew unsaved.
+	saved *document.Object
+	fault string
+	// holding says that a reduction was saved over a withdrawal that failed: the
+	// code of that answer, shown until this engine ends.
+	holding string
+	// withheld is what the asked documents say of the held one; see judge.
+	withheld bool
+	stays    *settings.AccessStays // protected by mu
+	floor    uint64
+	fenced   bool
+	// sequence counts the states shown; changed is closed at each one.
+	sequence uint64
+	changed  chan struct{}
+	quiet    bool
+	// measured is what is held of the Codex beside the document.
+	measured measurement
+	// probing is the check that measures it without being asked.
+	probing probing
+	// leases are the holds of admitted edits. A hold ends without a turn.
+	leases map[string]peer.DocumentLease
+	// owed says a write withdrew the approval and published none. It is not
+	// tried while heldBack, as the file would give back what a write was to take
+	// away, nor before retry. One Restore of it at a time runs beside a caller
+	// (restoring, closed as it ends). stopped ends that and the check of the chosen
+	// Codex.
+	owed      bool
+	heldBack  bool
+	retry     time.Time
+	restoring chan struct{}
+	stopped   bool
+	// unmarked says that the mark could not be brought to what it is to say; it is
+	// tried again beside the window's asking, not before remark.
+	unmarked bool
+	remark   time.Time
+	// The rest is read and written inside a turn.
+	authority peer.DocumentAuthority
+	// withdrawn says the approval is withdrawn and no publication used it.
+	withdrawn bool
+	// asked are the reductions that are not known as saved: what is published
+	// gives no more than any of them; see held.go.
+	asked settings.Holds
+	// announced is the owner's reduction under way. recalled says the mark was
+	// read, onDisk what it was last given to say, and recorded that it does.
+	announced          *settings.Reduction
+	recalled, recorded bool
+	onDisk             settings.HeldAccess
+	// marking is the call to the mark that is under way, or not yet taken in.
+	marking *marking
+	// inherited says that asked holds a change of the engine before this one, or
+	// one that is not known: what is published may still be there.
+	inherited bool
+	// unread says a write was submitted and the file was never read back: the
+	// document held is then only what is shown.
+	unread bool
+	cut    *cut
+	// doubted is the failure of a withdrawal that the protected state may or
+	// may not hold. No serving call is made after it; the engine's own hold
+	// stands, and what only takes away is still saved.
+	doubted error
+}
+
+// cut is the one withdrawal a fence makes, with its answer.
+type cut struct{ err error }
+
+// New composes the owner. Nothing is read until Initialize.
+func New(deps Dependencies) *Capability {
+	return &Capability{deps: deps, turn: make(gate, 1), mu: make(gate, 1), fault: codeReadFailed,
+		sequence: 1, changed: make(chan struct{}), served: settings.Served{Kind: settings.ServedNone},
+		leases: map[string]peer.DocumentLease{}}
+}

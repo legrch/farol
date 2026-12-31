@@ -26,7 +26,7 @@ type container struct {
 }
 
 // required checks the owners selected for this launch before it can serve.
-// A tunnel is joined later by Connect. No startup requires a live connection.
+// No startup requires a live connection.
 func (r *container) required(launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]) error {
 	stateless := launch.StateDirectory == ""
 	return assembly.Require(
@@ -49,7 +49,6 @@ func (r *container) required(launch launchcommand.Launch[*tasklaunch.Read, *shel
 		assembly.Part{Name: "a conversation store", Present: r.chat().savedChat != nil, Optional: stateless},
 		assembly.Part{Name: "a prepared task owner", Present: r.chat().prepared != nil, Optional: stateless},
 		assembly.Part{Name: "a read-only task owner", Present: r.chat().reads != nil, Optional: stateless},
-		assembly.Part{Name: "a selected read", Present: r.task().codexRead != nil, Optional: launch.CodexRead == nil},
 		assembly.Part{Name: "a task handoff", Present: r.task().handoff != nil, Optional: launch.CodexRead == nil},
 	)
 }

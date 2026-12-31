@@ -36,7 +36,7 @@ type writeRecord struct {
 
 type entryRecord struct {
 	Binding                      turn.TurnBinding
-	Kind                         string
+	Kind                         journal.Kind
 	Before, After                turn.Snapshot
 	IntentDigest, CallID, Effect string
 	Closed                       bool
@@ -133,18 +133,18 @@ func validate(value record, limits Limits) error {
 		}
 		e := w.Entry
 		if p := e.ResultPublication; p != (journal.ResultPublication{}) {
-			if value.Version != 3 || !p.Valid() || p.Root != value.Root || (e.Kind != "finish" && e.Kind != "send-settled") || e.Before.HasResult || !e.After.HasResult {
+			if value.Version != 3 || !p.Valid() || p.Root != value.Root || (e.Kind != journal.Finish && e.Kind != journal.SendSettled) || e.Before.HasResult || !e.After.HasResult {
 				return Invalid
 			}
 		}
 		if !validBinding(e.Binding, value.Scope) {
 			return Invalid
 		}
-		if (e.Kind != "settle" && e.Quiescence != (turn.QuiescenceEvidence{})) || (e.Kind != "settle-prepared" && e.Disposal != (turn.DisposalEvidence{})) {
+		if (e.Kind != journal.Settle && e.Quiescence != (turn.QuiescenceEvidence{})) || (e.Kind != journal.SettlePrepared && e.Disposal != (turn.DisposalEvidence{})) {
 			return Invalid
 		}
 		i := identity(e.Binding)
-		if e.Kind == "admit" {
+		if e.Kind == journal.Admit {
 			if _, exists := bindings[i.OperationID]; exists || e.Before != (turn.Snapshot{}) || e.CallID != "" || e.Effect != "" || e.Closed || pending.Effect != "" {
 				return Invalid
 			}
@@ -156,23 +156,23 @@ func validate(value record, limits Limits) error {
 			proofs[i.OperationID] = journal.RetirementTurn{Binding: e.Binding, Snapshot: after}
 			continue
 		}
-		if bindings[i.OperationID] != e.Binding || (e.Kind != "promote-conversation" && e.IntentDigest != "") {
+		if bindings[i.OperationID] != e.Binding || (e.Kind != journal.PromoteConversation && e.IntentDigest != "") {
 			return Invalid
 		}
 		before, err := q.Snapshot(i)
 		if err != nil || before != e.Before {
 			return Invalid
 		}
-		if e.Kind == "promote-conversation" {
+		if e.Kind == journal.PromoteConversation {
 			if promoted[i.OperationID] || before.Phase != turn.Admitted || before.Reserved || before.Bound || before.SendIntent || before.HasResult || before.OutstandingCallID != "" || e.After.Phase != turn.Pending || !hexdigest.Valid(e.IntentDigest) {
 				return Invalid
 			}
 			promoted[i.OperationID] = true
 		}
-		if pending.Effect != "" && (pending.Binding != e.Binding || (pending.Effect == "prepare" && e.Kind != "prepared") || (pending.Effect == "send" && e.Kind != "send-settled")) {
+		if pending.Effect != "" && (pending.Binding != e.Binding || (pending.Effect == "prepare" && e.Kind != journal.Prepared) || (pending.Effect == "send" && e.Kind != journal.SendSettled)) {
 			return Invalid
 		}
-		if e.Kind != "request-computer" && e.Kind != "resolve-computer" && e.CallID != "" {
+		if e.Kind != journal.RequestComputer && e.Kind != journal.ResolveComputer && e.CallID != "" {
 			return Invalid
 		}
 		after, err := transition(q, e, before, pending)
@@ -180,10 +180,10 @@ func validate(value record, limits Limits) error {
 			return Invalid
 		}
 		expectedEffect := ""
-		if e.Kind == "reserve" {
+		if e.Kind == journal.Reserve {
 			expectedEffect = "prepare"
 		}
-		if e.Kind == "dispatch" {
+		if e.Kind == journal.Dispatch {
 			expectedEffect = "send"
 		}
 		if e.Effect != expectedEffect {
@@ -195,23 +195,23 @@ func validate(value record, limits Limits) error {
 			proof.ResultPublication = e.ResultPublication
 		}
 		switch e.Kind {
-		case "request-computer":
+		case journal.RequestComputer:
 			unresolvedCalls[i.OperationID] = e.CallID
-		case "resolve-computer":
+		case journal.ResolveComputer:
 			delete(unresolvedCalls, i.OperationID)
-		case "acknowledge":
+		case journal.Acknowledge:
 			if proof.AcknowledgedRevision == 0 {
 				proof.AcknowledgedRevision = w.Revision
 			}
-		case "settle":
+		case journal.Settle:
 			if proof.SettledRevision == 0 {
 				proof.Quiescence, proof.SettledRevision = e.Quiescence, w.Revision
 			}
-		case "settle-prepared":
+		case journal.SettlePrepared:
 			if proof.SettledRevision == 0 {
 				proof.Disposal, proof.SettledRevision = e.Disposal, w.Revision
 			}
-		case "release":
+		case journal.Release:
 			proof.ReleasedRevision = w.Revision
 		}
 		proofs[i.OperationID] = proof
@@ -230,15 +230,15 @@ func validate(value record, limits Limits) error {
 func transition(q *turn.Queue, e repo.JournalEntry, before turn.Snapshot, pending repo.JournalEntry) (turn.Snapshot, error) {
 	i, b := before.Identity, before.Binding
 	switch e.Kind {
-	case "enqueue", "promote-conversation":
+	case journal.Enqueue, journal.PromoteConversation:
 		return q.Enqueue(i)
-	case "reserve":
+	case journal.Reserve:
 		r, err := q.Reserve()
 		if err != nil || r != e.After.Reservation {
 			return turn.Snapshot{}, Invalid
 		}
 		return q.Snapshot(i)
-	case "prepared":
+	case journal.Prepared:
 		if pending.Effect != "prepare" {
 			return turn.Snapshot{}, Invalid
 		}
@@ -247,9 +247,9 @@ func transition(q *turn.Queue, e repo.JournalEntry, before turn.Snapshot, pendin
 			return q.AwaitOwner(after.Binding)
 		}
 		return after, err
-	case "dispatch":
+	case journal.Dispatch:
 		return q.Dispatch(b)
-	case "send-settled":
+	case journal.SendSettled:
 		if pending.Effect != "send" {
 			return turn.Snapshot{}, Invalid
 		}
@@ -261,35 +261,35 @@ func transition(q *turn.Queue, e repo.JournalEntry, before turn.Snapshot, pendin
 			return q.Finish(b, r)
 		}
 		return before, nil
-	case "accept":
+	case journal.Accept:
 		if b.Document.ProviderState == turn.ProviderHome {
 			return q.AcceptConversation(b, e.After.Binding.Document.ConversationID)
 		}
 		return q.Accept(b)
-	case "await-owner":
+	case journal.AwaitOwner:
 		return q.AwaitOwner(b)
-	case "resume":
+	case journal.Resume:
 		return q.Resume(b)
-	case "delta":
+	case journal.Delta:
 		return q.Delta(b, e.After.LastSequence)
-	case "request-computer":
+	case journal.RequestComputer:
 		return q.RequestComputer(b, e.CallID)
-	case "resolve-computer":
+	case journal.ResolveComputer:
 		return q.ResolveComputer(b, e.CallID)
-	case "finish":
+	case journal.Finish:
 		if before.HasResult {
 			return turn.Snapshot{}, Invalid
 		}
 		return q.Finish(b, e.After.Result)
-	case "cancel":
+	case journal.Cancel:
 		return q.Cancel(i, e.After.Result.ID)
-	case "acknowledge":
+	case journal.Acknowledge:
 		return q.Acknowledge(i, e.After.Result.ID)
-	case "settle":
+	case journal.Settle:
 		return q.Settle(e.Quiescence)
-	case "settle-prepared":
+	case journal.SettlePrepared:
 		return q.SettlePrepared(e.Disposal)
-	case "release":
+	case journal.Release:
 		if err := q.Release(before.Reservation); err != nil {
 			return turn.Snapshot{}, err
 		}

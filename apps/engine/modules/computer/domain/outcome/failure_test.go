@@ -25,10 +25,10 @@ func TestFailedIsTheRecordedOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reads := strings.Fields("task.codex.selected.read task.handoff.catalogue task.handoff.list task.handoff.status task.handoff.result task.handoff.operation")
+	reads := strings.Fields("task.handoff.catalogue task.handoff.list task.handoff.status task.handoff.result task.handoff.operation")
 	effects := strings.Fields("task.handoff.create task.handoff.message task.handoff.continue task.handoff.stop")
 	own := strings.Fields("computer.workspace.write computer.workspace.edit computer.workspace.mutation.read computer.workspace.remove computer.process.start computer.process.read computer.process.cancel computer.connector.verification operation.log.lookup")
-	offer, err := catalogue.Judge(append(append(reads, effects...), own...), true)
+	offer, err := catalogue.Judge(append(append(reads, effects...), own...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,12 +77,11 @@ const repository = "../../../../../../"
 // Where a code that a tool answers with can be written.
 var written = []string{
 	"pkg/envelope", "pkg/server", "pkg/socket",
-	"apps/engine/modules/computer/inbound/rpc/connector", "apps/engine/modules/computer/inbound/peers/{workspace,mutation,process}",
+	"apps/engine/modules/computer/inbound/rpc/{connector,mutation,process}", "apps/engine/modules/computer/inbound/peers/workspace",
 	"apps/engine/modules/computer/infra/connector",
-	"apps/engine/modules/computer/app/services/{authority,browse,connector,dispatch,execution,fence,mutation,process,workspace}", "apps/engine/modules/computer/app/capabilities/registry",
-	"apps/engine/modules/computer/domain/{authority,connector,fence,folder,mutation,process}",
-	"apps/engine/modules/task/inbound/rpc/selection", "apps/engine/modules/task/inbound/peers/{control,thread}",
-	"apps/engine/modules/task/domain/task", "apps/engine/modules/task/app/services/{handoff,profile}",
+	"apps/engine/modules/computer/app/services/{authority,mutation,process,workspace}", "apps/engine/modules/computer/app/capabilities/{authority,browse,command,connector,dispatch,execution,mutation,process,registry,reservation,write}",
+	"apps/engine/modules/computer/domain/{authority,browse,connector,fence,folder,mutation,process,workspace}",
+	"apps/engine/modules/task/domain/task", "apps/engine/modules/task/app/services/handoff",
 	"apps/engine/modules/task/app/ports/capability",
 }
 
@@ -107,10 +106,10 @@ func codes(t *testing.T) (known, map[string]catalogue.Kind) {
 	if err := json.Unmarshal(raw, &k); err != nil {
 		t.Fatal(err)
 	}
-	reads := strings.Fields("task.codex.selected.read task.handoff.catalogue task.handoff.list task.handoff.status task.handoff.result task.handoff.operation")
+	reads := strings.Fields("task.handoff.catalogue task.handoff.list task.handoff.status task.handoff.result task.handoff.operation")
 	effects := strings.Fields("task.handoff.create task.handoff.message task.handoff.continue task.handoff.stop")
 	own := strings.Fields("computer.workspace.write computer.workspace.edit computer.workspace.mutation.read computer.workspace.remove computer.process.start computer.process.read computer.process.cancel computer.process.list computer.process.input computer.connector.verification operation.log.lookup")
-	offer, err := catalogue.Judge(append(append(reads, effects...), own...), true)
+	offer, err := catalogue.Judge(append(append(reads, effects...), own...))
 	if err != nil {
 		t.Fatal(err)
 	}

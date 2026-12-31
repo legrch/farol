@@ -131,8 +131,6 @@ func TestAChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
 	}{
 		"write": {change: func(r *Repo) error { return r.Write(record) },
 			left: func(r *Repo) string { return domain.Name("op") }},
-		"reserve": {change: func(r *Repo) error { return r.Reserve("shell-x", "x") },
-			left: func(*Repo) string { return "shell-x" }},
 		"rename": {change: func(r *Repo) error { return r.Rename("there", "moved") },
 			left: func(*Repo) string { return "moved" }},
 		"remove": {change: func(r *Repo) error {

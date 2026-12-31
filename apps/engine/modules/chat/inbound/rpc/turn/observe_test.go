@@ -2,6 +2,7 @@ package turn
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,9 +107,9 @@ func TestObserveDuringAnotherWriteAnswersNothingNew(t *testing.T) {
 		}
 	}
 	// Another task's admission, outside the calls that serve the observation.
-	other := owned.Binding
+	other := contracted(owned.Binding)
 	other.TaskID, other.TurnID, other.OperationID = "other-task", "other-turn", "other"
-	if _, err := f.facade.Create(context.Background(), published(t, other)); err != nil {
+	if _, err := f.facade.AdmitReadIntent(context.Background(), other, strings.Repeat("a", 64)); err != nil {
 		t.Fatal(err)
 	}
 	if !asked || f.physical.observes != 0 {

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -60,27 +60,15 @@ func mapSendAuthorization(selected SendAuthorization) capability.SendAuthorizati
 	}
 }
 
-// CreateAuthorized captures the final Send guard in the existing Chat lifecycle.
-func (f *Facade) CreateAuthorized(ctx context.Context, input Input, authorization SendAuthorization) (*Handle, error) {
-	if f == nil || f.service == nil || authorization == nil {
-		return nil, failure(lifecycle.Invalid)
-	}
-	out, err := f.service.Authorized(ctx, toInput(input), mapSendAuthorization(authorization))
-	if out == nil {
-		return nil, failure(err)
-	}
-	return &Handle{facade: f, current: out}, failure(err)
-}
-
 // StageReadIntent promotes a preview for a consumer that has checks of its own
 // left: the returned turn is not queued and cannot Send until Confirm.
 func (f *Facade) StageReadIntent(ctx context.Context, r *ReadIntent, input Input, authorization SendAuthorization) (*Handle, error) {
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil || authorization == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	staged, err := f.service.Stage(ctx, r.actual, toInput(input), mapSendAuthorization(authorization))
+	staged, err := r.actual.Stage(ctx, toInput(input), mapSendAuthorization(authorization))
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: staged}, nil
+	return &Handle{current: staged, source: r.actual}, nil
 }

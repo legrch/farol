@@ -18,12 +18,14 @@ import (
 	"testing"
 	"time"
 
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -127,7 +129,7 @@ func object(t *testing.T, raw []byte) *document.Object {
 type desktop struct {
 	t       *testing.T
 	script  script
-	service *service.Service
+	service *service.Capability
 
 	mu     sync.Mutex
 	held   *document.Object
@@ -157,14 +159,15 @@ func compose(t *testing.T, held *document.Object, scripted script) *desktop {
 }
 
 func (d *desktop) begin() {
-	d.service = service.New(service.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Desktop: d,
-		Authority: hold{d, "authority"}, Slot: hold{d, "slot"}, Timers: d, BuildID: build})
+	d.service = service.New(service.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Desktop: d, Changed: d.Changed,
+		Authority: hold{d, "authority"}, Slot: hold{d, "slot"}, Timers: d, BuildID: build,
+		Now: func() time.Time { now, _ := time.Parse(time.RFC3339Nano, at); return now }})
 }
 
 func (d *desktop) close() {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	if _, err := d.service.Close(ctx, service.CloseCommand{}); err != nil {
+	if err := d.service.Close(ctx); err != nil {
 		d.t.Error(err)
 	}
 }
@@ -270,7 +273,7 @@ func (w watched) Done() <-chan struct{} {
 // ownerStop is the owner's Stop around the ordinary command, which leaves the
 // settings as the ordinary Stop does. finish runs before the Stop is answered.
 func (d *desktop) ownerStop(ctx context.Context, noop bool, view func(), finish func()) {
-	if _, err := d.service.Stop(ctx, service.StopCommand{}); err != nil {
+	if err := d.service.Stop(ctx); err != nil {
 		d.t.Error(err)
 	}
 	if !noop {
@@ -281,9 +284,7 @@ func (d *desktop) ownerStop(ctx context.Context, noop bool, view func(), finish 
 	}
 	view()
 	finish()
-	if _, err := d.service.Stopped(context.Background(), service.StoppedCommand{}); err != nil {
-		d.t.Error(err)
-	}
+	d.service.Stopped(0)
 }
 
 // stopDuring is an owner's Stop that arrives while the connector part of a run
@@ -396,7 +397,11 @@ func (d *desktop) Reread(ctx context.Context) *document.Object { return d.Curren
 // Owed: no write of this script left an approval unpublished.
 func (d *desktop) Owed(context.Context) bool { return false }
 
-func (d *desktop) RecordDrained(context.Context) connector.Recorded {
+// Record writes what a drain publishes, or withdraws the check of a folder.
+func (d *desktop) Record(_ context.Context, change request.Change) connector.Recorded {
+	if change.Kind == "check" {
+		return d.withdrawn(change)
+	}
 	_, reply := d.answer("record", d.script.Record, "ok")
 	d.note("record-drained")
 	if reply != "ok" {
@@ -404,9 +409,7 @@ func (d *desktop) RecordDrained(context.Context) connector.Recorded {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	next, err := settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
-		return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForVerification}, at)
-	})(d.held)
+	next, err := change.Applied(d.held)
 	if err != nil {
 		d.t.Error(err)
 		return connector.Recorded{Status: connector.RecordRefused}
@@ -415,30 +418,49 @@ func (d *desktop) RecordDrained(context.Context) connector.Recorded {
 	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
-func (d *desktop) Check(_ context.Context, command settings.CheckCommand) connector.Recorded {
+// withdrawn takes away the check of the folder whose check the change removes.
+func (d *desktop) withdrawn(change request.Change) connector.Recorded {
+	before := d.Current(context.Background())
+	next, err := change.Applied(before)
+	if err != nil {
+		d.t.Error("not a withdrawal", err)
+		return connector.Recorded{Status: connector.RecordRefused}
+	}
+	checks := map[string]bool{}
+	for _, member := range next.List("computer.workspaces") {
+		folder := member.(*document.Object)
+		checks[folder.Text("workspaceId")] = folder.Get("accessCheck") != nil
+	}
+	workspaceID := ""
+	for _, member := range before.List("computer.workspaces") {
+		folder := member.(*document.Object)
+		if folder.Get("accessCheck") != nil && !checks[folder.Text("workspaceId")] {
+			workspaceID += folder.Text("workspaceId")
+		}
+	}
 	_, reply := d.answer("withdraw", d.script.Withdraw, "ok")
-	d.note("withdraw:" + short(command.WorkspaceID))
-	if command.Success || command.BuildID != build {
-		d.t.Errorf("not a withdrawal: %+v", command)
+	d.note("withdraw:" + short(workspaceID))
+	if workspaceID == "" {
+		d.t.Error("not a withdrawal")
 	}
 	if reply != "ok" {
 		return connector.Recorded{Status: connector.RecordRefused}
 	}
 	d.write(func(held *document.Object) *document.Object {
-		return folders(revised(held), command.WorkspaceID, func(folder *document.Object) *document.Object {
+		return folders(revised(held), workspaceID, func(folder *document.Object) *document.Object {
 			return folder.Without("accessCheck")
 		})
 	})
 	return connector.Recorded{Status: connector.RecordDone, Document: d.Current(context.Background())}
 }
 
-func (d *desktop) State() capability.ResumeState {
-	return capability.ResumeState{Running: d.flag("running"), Unresolved: d.flag("unresolved"), Starting: d.flag("starting")}
+func (d *desktop) State() connector.Process {
+	return connector.Process{Running: d.flag("running"), Unresolved: d.flag("unresolved"), Starting: d.flag("starting")}
 }
 
-func (d *desktop) Start(ctx context.Context, repair, resume bool) capability.ResumeAnswer {
+func (d *desktop) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
 	call, reply := d.answer("start", d.script.Start, "started")
-	d.note(fmt.Sprintf("start repair=%v resume=%v", repair, resume))
+	d.note(fmt.Sprintf("start repair=%v resume=%v", asked.Repair, asked.Resume))
 	if d.hook("start", call) != nil {
 		d.stopDuring()
 		select {
@@ -447,13 +469,13 @@ func (d *desktop) Start(ctx context.Context, repair, resume bool) capability.Res
 		case <-time.After(limit):
 			d.t.Error("the start was not cancelled")
 		}
-		return capability.ResumeAnswer{Status: connector.RecordRefused}
+		return capability.ConnectionAnswer{Status: connector.RecordRefused}
 	}
 	switch reply {
 	case "unknown":
-		return capability.ResumeAnswer{Status: connector.RecordUnknown}
+		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
 	case "refused":
-		return capability.ResumeAnswer{Status: connector.RecordRefused}
+		return capability.ConnectionAnswer{Status: connector.RecordRefused}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -461,10 +483,10 @@ func (d *desktop) Start(ctx context.Context, repair, resume bool) capability.Res
 	d.held = revised(d.held).With("setup.connect.unavailable", nil).With("connectors.secureMcp.runtime",
 		object(d.t, []byte(`{"state":"ready","connectorGeneration":3,"computerGeneration":7,"runtimeGeneration":"`+runtime+
 			`","buildId":"`+build+`","observedAt":"`+at+`"}`)))
-	return capability.ResumeAnswer{Status: connector.RecordDone}
+	return capability.ConnectionAnswer{Status: connector.RecordDone}
 }
 
-func (d *desktop) Stop(context.Context) capability.ResumeAnswer {
+func (d *desktop) Drain(context.Context) capability.ConnectionAnswer {
 	call, reply := d.answer("stop", d.script.Stop, "ok")
 	d.note("stop")
 	if d.hook("stop", call) != nil {
@@ -472,12 +494,12 @@ func (d *desktop) Stop(context.Context) capability.ResumeAnswer {
 	}
 	// The rows record a stop which did not confirm, never one that sent nothing.
 	if reply != "ok" {
-		return capability.ResumeAnswer{Status: connector.RecordUnknown}
+		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.flags["running"] = false
-	return capability.ResumeAnswer{Status: connector.RecordDone}
+	return capability.ConnectionAnswer{Status: connector.RecordDone}
 }
 
 func (d *desktop) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
@@ -492,8 +514,8 @@ func (d *desktop) Identify(context.Context, string) (authority.RootIdentity, boo
 	return *d.inode, false, nil
 }
 
-func (d *desktop) Facts() capability.ResumeFacts {
-	return capability.ResumeFacts{Closed: d.flag("closed"), Editing: d.flag("editing"), Task: d.flag("task")}
+func (d *desktop) Facts() host.Facts {
+	return host.Facts{Closed: d.flag("closed"), Editing: d.flag("editing"), Task: d.flag("task")}
 }
 
 func (d *desktop) Changed() { d.note("changed") }
@@ -559,21 +581,18 @@ func (d *desktop) Ticker(time.Duration) (<-chan time.Time, func()) {
 func (d *desktop) idle() {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	if _, err := d.service.Idle(ctx, service.IdleQuery{}); err != nil {
+	if err := d.service.Idle(ctx); err != nil {
 		d.t.Error(err)
 	}
 }
 
 // view is what a command's reply tells the window.
 func (d *desktop) view() json.RawMessage {
-	answer, err := d.service.View(context.Background(), service.ViewQuery{})
-	if err != nil {
-		d.t.Fatal(err)
-	}
-	if answer.Check == "" {
+	check, _ := d.service.View(context.Background())
+	if check == "" {
 		return json.RawMessage("null")
 	}
-	return json.RawMessage(`"` + answer.Check + `"`)
+	return json.RawMessage(`"` + check + `"`)
 }
 
 func (d *desktop) edit(write string) {
@@ -614,24 +633,20 @@ func (d *desktop) run(s step) observed {
 		if environment == "" {
 			environment = "preview"
 		}
-		result, err := d.service.Launch(ctx, service.LaunchCommand{Environment: environment, BuildEnvironment: "preview",
+		result, err := d.service.Launch(ctx, capability.ConnectionLaunch{Environment: environment, BuildEnvironment: "preview",
 			PreviousRunClean: s.Clean == nil || *s.Clean, Settled: s.Settled == nil || *s.Settled})
 		if err != nil {
 			d.t.Fatal(err)
 		}
-		out.Outcome = new(string(result.Outcome))
+		out.Outcome = new(result)
 	case "command":
 		d.edit(s.Write)
 		out.View = d.view()
-		if _, err := d.service.Answered(ctx, service.AnsweredCommand{}); err != nil {
-			d.t.Fatal(err)
-		}
+		d.service.Answered()
 	case "stop":
 		d.ownerStop(ctx, false, func() { out.View = d.view() }, func() {})
 	case "supersede":
-		if _, err := d.service.Supersede(ctx, service.SupersedeCommand{}); err != nil {
-			d.t.Fatal(err)
-		}
+		d.service.Supersede()
 	case "set":
 		d.set(s.Facts)
 	case "restart":
@@ -826,7 +841,7 @@ func TestAWriteBesideTheCheckOfAMarkIsDecidedByTheDrainedRuntime(t *testing.T) {
 			d := compose(t, marked, script{Facts: facts{Running: &running}})
 			defer d.close()
 			d.beside = func() { d.write(row.write) }
-			result, err := d.service.Launch(context.Background(), service.LaunchCommand{Environment: "preview",
+			result, err := d.service.Launch(context.Background(), capability.ConnectionLaunch{Environment: "preview",
 				BuildEnvironment: "preview", PreviousRunClean: true, Settled: true})
 			if err != nil {
 				t.Fatal(err)
@@ -835,12 +850,12 @@ func TestAWriteBesideTheCheckOfAMarkIsDecidedByTheDrainedRuntime(t *testing.T) {
 			if !slices.Contains(events, "stop") || !slices.Contains(events, "record-drained") || d.beside != nil {
 				t.Fatal(events)
 			}
-			want := service.Outcome("passed")
+			want := "passed"
 			if row.starts {
 				want = "started"
 			}
-			if result.Outcome != want || slices.Contains(events, "start repair=false resume=true") != row.starts {
-				t.Fatal(result.Outcome, events)
+			if result != want || slices.Contains(events, "start repair=false resume=true") != row.starts {
+				t.Fatal(result, events)
 			}
 		})
 	}

@@ -19,15 +19,14 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
+	publicationapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/publication"
 	pub "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -113,10 +112,10 @@ func (f fixtureTaskSource) Resolve(context.Context, sourcect.Request) (*sourcect
 	return f.result, nil
 }
 
-// sourceAnswer is the owner's answer over copies of a source and a read.
-func sourceAnswer(source *sourcect.CodexSource, read *sourcect.ReadReference) *sourcect.Response {
+// sourceAnswer is the owner's answer over a copy of a source.
+func sourceAnswer(source *sourcect.CodexSource) *sourcect.Response {
 	answer := &sourcect.Response{Status: "absent"}
-	if source != nil || read != nil {
+	if source != nil {
 		answer.Status = "available"
 	}
 	if source != nil {
@@ -129,23 +128,19 @@ func sourceAnswer(source *sourcect.CodexSource, read *sourcect.ReadReference) *s
 		}
 		answer.Source = &copied
 	}
-	if read != nil {
-		answer.Read = new(*read)
-	}
 	return answer
 }
 
-// derivedPair is what a publication carries of a source and its read under one
+// derivedPublication is what a publication carries of a source under one
 // approval.
-func derivedPair(p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference, approval authority.Approval) (*pub.Publication, *pub.Read, error) {
-	owner := publicationpeer.Sources{Owner: fixtureTaskSource{sourceAnswer(source, read)}}
-	profile := publicationsvc.Profile{Publication: publicationsvc.New(owner), ProfileID: p.ingress.peer.ProfileId}
-	return profile.Joined(context.Background(), &pub.Facts{Snapshot: []byte("{}")}, publishedGrant(approval))
+func derivedPublication(p *taskPublicationFixture, source *sourcect.CodexSource, approval authority.Approval) (*pub.Publication, error) {
+	owner := publicationpeer.Sources{Owner: fixtureTaskSource{sourceAnswer(source)}}
+	return publicationapp.New(owner, p.ingress.peer.ProfileId).Joined(context.Background(), &pub.Facts{Snapshot: []byte("{}")}, publishedGrant(approval))
 }
 
-func (p *taskPublicationFixture) sourceFacts(t *testing.T, source *sourcect.CodexSource, read *sourcect.ReadReference) *computerpeer.DocumentFacts {
+func (p *taskPublicationFixture) sourceFacts(t *testing.T, source *sourcect.CodexSource) *computerpeer.DocumentFacts {
 	t.Helper()
-	p.ingress.taskCurrentSource = fixtureTaskSource{sourceAnswer(source, read)}
+	p.ingress.taskCurrentSource = fixtureTaskSource{sourceAnswer(source)}
 	return &computerpeer.DocumentFacts{Snapshot: []byte("{}")}
 }
 
@@ -156,7 +151,7 @@ func (p *taskPublicationFixture) publish(t *testing.T, m *sourcect.CodexSource) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := p.ingress.Publish(context.Background(), fmt.Sprintf("publish-%d", p.sequence), publishing{withdrawn: *d, SettingsRevision: fmt.Sprint(p.sequence), Approval: p.approval, Facts: p.sourceFacts(t, m, nil)})
+	r, err := p.ingress.Publish(context.Background(), fmt.Sprintf("publish-%d", p.sequence), publishing{withdrawn: *d, SettingsRevision: fmt.Sprint(p.sequence), Approval: p.approval, Facts: p.sourceFacts(t, m)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,16 +243,17 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 				if e != nil {
 					t.Fatal(e)
 				}
-				_, e = p.ingress.Publish(context.Background(), "restricted-publish", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata, nil)})
+				_, e = p.ingress.Publish(context.Background(), "restricted-publish", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata)})
 				if e == nil || p.store.updates != 1 {
 					t.Fatal("unsupported restriction published", e)
 				}
 			case "crossed":
+				next := p.ingress.rootState().Revision() + 1
 				p.ingress.guard.mu.Lock()
-				p.ingress.rootState().SetRevision(p.ingress.rootState().Revision() + 1)
+				p.ingress.rootState().SetRevision(next)
 				p.ingress.guard.mu.Unlock()
 			case "same-fence":
-				_, e := p.ingress.Publish(context.Background(), "second-publish", publishing{withdrawn: withdrawn{Fence: receipt.Fence, StoreRevision: receipt.StoreRevision}, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata, nil)})
+				_, e := p.ingress.Publish(context.Background(), "second-publish", publishing{withdrawn: withdrawn{Fence: receipt.Fence, StoreRevision: receipt.StoreRevision}, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata)})
 				if e == nil || p.store.updates != 1 {
 					t.Fatal("same fence republished", e)
 				}
@@ -291,7 +287,7 @@ func TestTaskPublicationCopiesCallerMetadataAndPoisonsUnknownCommit(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = p.ingress.Publish(context.Background(), "unknown-publish", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata, nil)})
+	_, err = p.ingress.Publish(context.Background(), "unknown-publish", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata)})
 	if err == nil {
 		t.Fatal("controlled lost storage ACK accepted")
 	}
@@ -343,7 +339,7 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 		t.Helper()
 		claims, updates := operationClaims(p.ingress), p.store.updates
 		out, err := p.ingress.Publish(ctx, operation, in)
-		if out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) || operationClaims(p.ingress) != claims || p.store.updates != updates {
+		if out != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) || operationClaims(p.ingress) != claims || p.store.updates != updates {
 			t.Fatal(what, out, err)
 		}
 	}
@@ -380,7 +376,7 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 	claims = operationClaims(p.ingress)
 	in := request(next.Fence)
 	in.StoreRevision = next.StoreRevision
-	if out, err := p.ingress.Publish(ctx, "publish-receipt", in); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) ||
+	if out, err := p.ingress.Publish(ctx, "publish-receipt", in); out != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) ||
 		operationClaims(p.ingress) != claims || p.store.updates != 1 || p.ingress.known() != published {
 		t.Fatal("reused publication ID", out, err)
 	}
@@ -507,8 +503,8 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 	close(store.release)
 	current := <-published
 	got := <-waiting
-	var refused *workspacect.Failure
-	if current == nil || got.out != nil || failure.Of(got.err) != failure.Refused || !errors.As(got.err, &refused) || !reflect.DeepEqual(error(refused), workspacect.StoreUnavailable()) || operationClaimed(p.ingress, "admit-old") || p.ingress.rootState().Active() {
+	var refused *workspacedomain.Failure
+	if current == nil || got.out != nil || failure.Of(got.err) != failure.Refused || !errors.As(got.err, &refused) || !reflect.DeepEqual(error(refused), workspacedomain.Unavailable()) || operationClaimed(p.ingress, "admit-old") || p.ingress.rootState().Active() {
 		t.Fatal("old receipt after the publication", current, got.out, got.err)
 	}
 	if out, err := admit("admit-current", "current-turn", *current); err != nil || out == nil || !p.ingress.rootState().Active() {
@@ -539,7 +535,7 @@ func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 			done := make(chan error, 1)
 			arrange(p, func() {
 				go func() {
-					_, err := p.ingress.root.DeactivateAfterAdmission(ctx, publication.DeactivateAfterAdmissionCommand{OperationID: "document-change"})
+					_, _, err := p.ingress.root.DeactivateAfterAdmission(ctx, "document-change")
 					done <- err
 				}()
 				select {
@@ -601,10 +597,10 @@ func pendingWithdrawal(t *testing.T, root *ComputerIngress) <-chan error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		_, err := root.root.DeactivateAfterAdmission(context.Background(), publication.DeactivateAfterAdmissionCommand{OperationID: "document-change"})
+		_, _, err := root.root.DeactivateAfterAdmission(context.Background(), "document-change")
 		done <- err
 	}()
-	for deadline := time.Now().Add(time.Second); !publication.Borrow(root.root).Withdrawing(); time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(time.Second); !root.root.Withdrawing(); time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Error("withdrawal never barred the fence")
 			break
@@ -683,7 +679,7 @@ func (g *rootClaimProbe) Unlock() {
 func probeRootClaims(t *testing.T, root *ComputerIngress) *rootClaimProbe {
 	t.Helper()
 	probe := &rootClaimProbe{root: root}
-	claims, err := claimcap.New(claimcap.Dependencies{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := claimcap.New(claimcap.Dependencies{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspacedomain.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -703,7 +699,7 @@ func (g *rootClaimProbe) take() []rootClaimSite {
 
 // heldRoute is the route a root holds even while the root is unknown, when
 // Selected refuses it. The root is as unknown afterwards as before.
-func heldRoute(s *ComputerIngress) *execution.Route {
+func heldRoute(s *ComputerIngress) *execution.Capability {
 	unknown := s.rootState().Unknown()
 	s.rootState().SetUnknown(false)
 	defer s.rootState().SetUnknown(unknown)
@@ -821,16 +817,13 @@ func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
 		resolved bool
 	}{
 		"task source": {edit: func(t *testing.T, p *taskPublicationFixture, r *publishing) {
-			r.Facts = p.sourceFacts(t, &p.metadata, nil)
+			r.Facts = p.sourceFacts(t, &p.metadata)
 			r.Facts.NowMillis = 9007199254740992
 		}, want: task.ErrUnavailable},
 		"codex selection": {edit: func(t *testing.T, p *taskPublicationFixture, r *publishing) {
 			source := p.metadata
 			source.VerifiedWorkspaceID = "other"
-			r.Facts = p.sourceFacts(t, &source, nil)
-		}, want: task.ErrUnavailable, resolved: true},
-		"codex read": {edit: func(t *testing.T, p *taskPublicationFixture, r *publishing) {
-			r.Facts = p.sourceFacts(t, &p.metadata, &sourcect.ReadReference{ThreadID: "thread id", TurnID: "turn"})
+			r.Facts = p.sourceFacts(t, &source)
 		}, want: task.ErrUnavailable, resolved: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -863,7 +856,7 @@ func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
 // publishedJoin is the one call the join pins below make, so their expectations
 // stay fixed when the join changes its owner.
 func publishedJoin(p *taskPublicationFixture, m *sourcect.CodexSource, approval authority.Approval) (*codexclient.AuthoritySnapshot, error) {
-	joined, _, err := derivedPair(p, m, nil, approval)
+	joined, err := derivedPublication(p, m, approval)
 	return codexclient.Published(joined), err
 }
 
@@ -1075,10 +1068,10 @@ func TestTaskPublicationReadRefusesAbsentCallersAndRoutes(t *testing.T) {
 	}
 }
 
-// currentCodexAuthority is the authority half of one current publication read.
+// currentCodexAuthority reads the root's publication in one visit, as Task's
+// peer does.
 func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
-	a, _, err := s.currentCodexPublication(ctx, hostID, scratch)
-	return a, err
+	return publicationpeer.New(s.contract(), envelope.ValidID).Current(ctx, hostID, scratch)
 }
 
 // publishedGrant is the grant a publication's join is given: Task's mapping of

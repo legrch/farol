@@ -5,10 +5,14 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
@@ -89,7 +93,7 @@ func (p sinkProvider) DispatchObserved(ctx context.Context, d client.Dispatch, p
 	return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
 }
 
-func executionOwner(t *testing.T, store repo.AdmissionJournal, sink *executionSink) (*Owner, *Route, *tasksvc.Service) {
+func executionOwner(t *testing.T, store repo.AdmissionJournal, sink *executionSink) (*Owner, *Route, capability.HandoffTurn) {
 	t.Helper()
 	o, err := New(store, "task")
 	if err != nil {
@@ -99,11 +103,8 @@ func executionOwner(t *testing.T, store repo.AdmissionJournal, sink *executionSi
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := tasksvc.NewOwned(r, filesystemAuthority{filesystemBinding(task.Codex)}, map[task.Provider]client.Provider{task.Codex: sinkProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, sink}}, intent.Fingerprint, providerclient.NewProgress)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = s.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "bounded fixture", Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
+	s := turnOver(t, r, filesystemAuthority{filesystemBinding(task.Codex)}, sinkProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, sink})
+	_, err = s.Apply(filesystemCtx, createEffect("bounded fixture"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,4 +209,42 @@ func observed(ctx context.Context, journal interface {
 		return task.Task{}, err
 	}
 	return next, journal.Observe(ctx, *before, next)
+}
+
+// turnOver is the effect turn of the route, as composition builds one.
+func turnOver(t *testing.T, route *Route, authority peer.Authority, provider client.Provider) capability.HandoffTurn {
+	t.Helper()
+	turns, err := turn.New(intent.Fingerprint, providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
+	if err != nil {
+		t.Fatal(err)
+	}
+	built, err := turns.Build(route, asClient{provider: provider}, authority, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return built
+}
+
+// asClient is a provider as the client of a lifetime. A turn reaches nothing
+// else of it.
+type asClient struct {
+	client.ProfileClient
+	provider client.Provider
+}
+
+func (c asClient) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
+	return c.provider.Supports(ctx, b)
+}
+
+func (c asClient) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+	return c.provider.DispatchObserved(ctx, d, progress, record)
+}
+
+func (c asClient) Observe(ctx context.Context, b task.Binding, at task.Reference) (client.Observation, error) {
+	return c.provider.Observe(ctx, b, at)
+}
+
+func createEffect(message string) capability.HandoffEffect {
+	return capability.HandoffEffect{Action: task.Create, OperationID: "create", TaskID: "task", Message: message,
+		Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}}
 }

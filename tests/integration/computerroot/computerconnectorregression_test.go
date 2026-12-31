@@ -14,11 +14,9 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -38,7 +36,7 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal("read-only connector failed with installed mutation owner", err)
 	}
-	ceiling, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).ExecutionCeiling(context.Background())
+	ceiling, err := connectorSlotHandle(t, s).Attachment().Owner.ExecutionCeiling(context.Background())
 	if err != nil || ceiling.Participant.MutationOwnership != authority.NoOwnership {
 		t.Fatal("read-only participant gained mutation ownership", err)
 	}
@@ -56,7 +54,7 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T) {
 	s, journal, _, endpoint, in := newConnectorFixture(t)
 	journal.clock.now = journal.approval.ExpiresAt.Add(time.Second)
-	var unpublished *session.Unpublished
+	var unpublished *connectordomain.Unpublished
 	if opened, err := s.Open(context.Background(), "expired-open", in); opened != nil || !errors.As(err, &unpublished) {
 		t.Fatal("pure constructor refusal lost exact phase", opened, err)
 	}
@@ -387,7 +385,7 @@ func connectorRecoveryReserved(s *computerConnector) bool {
 }
 
 func connectorStoreUnavailable(err error) bool {
-	var store *workspacect.Failure
+	var store *workspacedomain.Failure
 	return errors.As(err, &store) && store.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 }
 
@@ -622,7 +620,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			ctx := test.setup(t, s, j, p, &in)
 			out, err := s.Open(ctx, "refused-open", in)
 			class := "none"
-			var store *workspacect.Failure
+			var store *workspacedomain.Failure
 			var coded *authority.Failure
 			switch {
 			case err == nil:

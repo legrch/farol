@@ -16,9 +16,11 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	launch "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -49,7 +51,7 @@ func methodsOf(membership Membership) (map[string]envelope.Method, error) {
 // owners are what admits a connection. Without a lifetime there is no root to
 // admit to.
 type owners struct {
-	lifetime *app.Service
+	lifetime capability.LaunchRoot
 	fence    capability.ExecutionFence
 	patience time.Duration
 }
@@ -57,8 +59,8 @@ type owners struct {
 // Session ends with the test where the test does not end it.
 func (o owners) Session(t *testing.T, shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
 	t.Helper()
-	methods, end := Sessions(func() *app.Connection {
-		return app.Connect(o.lifetime, app.ConnectionDependencies{Gate: &sync.Mutex{}, Fence: o.fence, Timers: clock.System{}, Patience: o.patience})
+	methods, end := Sessions(func() *app.Service {
+		return app.New(app.Dependencies{Gate: &sync.Mutex{}, Root: o.lifetime, Fence: o.fence, Timers: clock.System{}, Patience: o.patience})
 	}, methodsOf)(shared)
 	t.Cleanup(end)
 	return methods, end
@@ -67,8 +69,8 @@ func (o owners) Session(t *testing.T, shared map[string]envelope.Method) (map[st
 // product is the owners of one launch root as the core composes them.
 type product struct {
 	root     string
-	lifetime *app.Service
-	fence    *fence.Service
+	lifetime *launch.Capability
+	fence    *fence.Capability
 }
 
 func compose(t *testing.T) *product {
@@ -89,7 +91,7 @@ func compose(t *testing.T) *product {
 		t.Fatal(err)
 	}
 	raised := fence.New(store, time.Now)
-	lifetime, err := app.New(repo, fence.Borrow(raised))
+	lifetime, err := launch.New(repo, raised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,40 +99,41 @@ func compose(t *testing.T) *product {
 }
 
 // seen is the revision a desktop that is up to date carries.
-func (p *product) seen(t *testing.T) app.Revision {
+func (p *product) seen(t *testing.T) connector.StartRevision {
 	t.Helper()
-	now, err := p.lifetime.Proof(ctx, app.ProofQuery{})
+	now, err := p.lifetime.Revision(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return now.Revision
+	return now
 }
 
 func (p *product) prepare(t *testing.T, digest string) {
 	t.Helper()
-	if _, err := p.lifetime.Prepare(ctx, app.PrepareCommand{Digest: digest, Seen: p.seen(t)}); err != nil {
+	if err := p.lifetime.Prepare(ctx, digest, p.seen(t)); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func (p *product) stop(t *testing.T) {
 	t.Helper()
-	if _, err := p.lifetime.Stop(ctx, app.StopCommand{}); err != nil {
+	if _, err := p.lifetime.BeginStop(ctx); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func (p *product) confirm() error {
-	now, err := p.lifetime.Proof(ctx, app.ProofQuery{})
+	now, err := p.lifetime.Revision(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = p.lifetime.Confirm(ctx, app.ConfirmCommand{Seen: now.Revision, Patience: 20 * time.Millisecond})
-	return err
+	bounded, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	return p.lifetime.ConfirmStop(bounded, now)
 }
 
 func (p *product) raise() error {
-	_, err := p.fence.Raise(ctx, fence.RaiseCommand{Operation: execution.Operation{ID: "summary", Task: "task"}})
+	err := p.fence.Raise(ctx, execution.Operation{ID: "summary", Task: "task"})
 	return err
 }
 
@@ -178,7 +181,7 @@ func over(t *testing.T, from owners) *connection {
 }
 
 func (p *product) owners() owners {
-	return owners{lifetime: p.lifetime, fence: fence.Borrow(p.fence)}
+	return owners{lifetime: p.lifetime, fence: p.fence}
 }
 
 func (p *product) connect(t *testing.T) *connection {

@@ -7,10 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	ledgerrules "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
 
 const (
@@ -120,7 +122,22 @@ func (o outcome) Observe(context.Context) (bool, <-chan struct{}, error) {
 	return o.unknown, o.changed, o.err
 }
 
-func idlePreview() (bool, func(), error) { return false, func() {}, nil }
+// lane is the read-only task's slot: busy refuses it, held is what it keeps and
+// released says what a command left.
+type lane struct {
+	held     *capability.Preview
+	busy     bool
+	released []*capability.Preview
+}
+
+func (l *lane) Take() (*capability.Preview, error) {
+	if l.busy {
+		return nil, read.ErrBusy
+	}
+	return l.held, nil
+}
+
+func (l *lane) Release(held *capability.Preview) { l.released = append(l.released, held) }
 
 func stored() *conversation.Record {
 	return &conversation.Record{State: conversation.RecordRetained, OperationID: operation, Address: address, UpdatedAt: "2026-12-22T10:00:00.000Z"}
@@ -129,7 +146,7 @@ func stored() *conversation.Record {
 // started is one run of the app over the disk.
 func started(t *testing.T, d *disk) *Service {
 	t.Helper()
-	service, err := New(Dependencies{Reserve: idlePreview, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: d, Shared: &d.shared, Clock: stopped{}, Log: silent{}})
+	service, err := New(Dependencies{Previews: &lane{}, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: d, Shared: &d.shared, Clock: stopped{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,9 +158,9 @@ func written(record *conversation.Record) *disk {
 }
 
 func TestNewNeedsEveryPort(t *testing.T) {
-	whole := Dependencies{Reserve: idlePreview, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: &disk{}, Shared: &ledger{}, Clock: stopped{}, Log: silent{}}
+	whole := Dependencies{Previews: &lane{}, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: &disk{}, Shared: &ledger{}, Clock: stopped{}, Log: silent{}}
 	for name, without := range map[string]func(*Dependencies){
-		"reserve":  func(p *Dependencies) { p.Reserve = nil },
+		"reserve":  func(p *Dependencies) { p.Previews = nil },
 		"settings": func(p *Dependencies) { p.Settings = nil },
 		"gate":     func(p *Dependencies) { p.Gate = nil },
 		"records":  func(p *Dependencies) { p.Records = nil },

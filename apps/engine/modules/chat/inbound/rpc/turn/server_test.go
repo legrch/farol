@@ -17,21 +17,22 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -55,14 +56,14 @@ import (
 
 // newTurns composes the service as boot does, but over a fixed account clock and
 // what a test chooses.
-func newTurns(service *chatlifecycle.Service, peer wire.Context, owner string, choose ...func(*turnsvc.Dependencies)) (*turnsvc.Service, error) {
+func newTurns(service *chatlifecycle.Capability, peer wire.Context, owner string, choose ...func(*turnsvc.Dependencies)) (*turnsvc.Service, error) {
 	parts := turnsvc.Dependencies{
-		Conversations: chatlifecycle.NewConversations(service),
+		Conversations: service,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
 		Resolver: selection.New(intent.SHA256{}),
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
 		Consent:  consent.New(model.Browser{}),
-		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: gate.New(),
+		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: gate.New(), Pages: gate.New(),
 	}
 	for _, change := range choose {
 		change(&parts)
@@ -72,10 +73,10 @@ func newTurns(service *chatlifecycle.Service, peer wire.Context, owner string, c
 
 // served are the methods over turns and their steps, and what they were opened from, as boot opens
 // them.
-func served(t *testing.T, turns *turnsvc.Service, steps Steps) (map[string]rpc.Method, map[string]envelope.Method) {
+func served(t *testing.T, turns *turnsvc.Service) (map[string]rpc.Method, map[string]envelope.Method) {
 	t.Helper()
 	server := connect.NewServer()
-	New(turns, steps).Register(server)
+	New(turns).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		chatv1connect.TurnServiceStartProcedure, chatv1connect.TurnServiceCreateProcedure, chatv1connect.TurnServiceObserveProcedure,
 		chatv1connect.TurnServiceStateProcedure, chatv1connect.TurnServiceResultProcedure, chatv1connect.TurnServiceEventsProcedure,
@@ -128,9 +129,9 @@ func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.Jour
 	j.revision = w.Revision
 	j.entries = append(j.entries, w.Entry)
 	if j.after != nil {
-		j.after(w.Entry.Kind)
+		j.after(string(w.Entry.Kind))
 	}
-	if w.Entry.Kind == j.fail {
+	if string(w.Entry.Kind) == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
 	return &repo.JournalReceipt{Write: w}, nil
@@ -217,36 +218,109 @@ type chatFixture struct {
 	opened   map[string]rpc.Method
 	methods  map[string]envelope.Method
 	turns    *turnsvc.Service
-	sender   *dispatch.Service
 	facade   *conversation.Facade
 	shared   *conversation.Turns
 	journal  *chatJournal
 	physical *chatPhysical
+	// minted holds every identity the service asked for.
+	minted *[]string
 }
 
-// held is one retained turn as a test drives it.
+// held is one retained turn as a test drives it: its handle and the service of
+// the turns.
 type held struct {
-	conversation.Turn
-	turns *turnsvc.Service
+	ID      string
+	Binding domainturn.TurnBinding
+	turns   *turnsvc.Service
 }
 
-func (h held) Send(ctx context.Context, deadline uint64) error {
-	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.ID, DeadlineMillis: deadline})
+func (h held) Send(ctx context.Context) error {
+	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.ID})
+	return err
+}
+
+func (h held) Observe(ctx context.Context, deadline uint64) error {
+	_, err := h.turns.Observe(ctx, turnsvc.ObserveCommand{Handle: h.ID, DeadlineMillis: deadline})
+	return err
+}
+
+func (h held) Events(ctx context.Context, after uint64) ([]stream.Frame, error) {
+	out, err := h.turns.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: h.ID, After: after})
+	if err != nil {
+		return nil, err
+	}
+	return out.Frames, nil
+}
+
+func (h held) Result(ctx context.Context) (*domainconversation.Result, error) {
+	out, err := h.turns.Read(ctx, turnsvc.ReadQuery{Handle: h.ID})
+	if err != nil {
+		return nil, err
+	}
+	return &out.Result, nil
+}
+
+func (h held) State(ctx context.Context) (domainconversation.State, error) {
+	out, err := h.turns.State(ctx, turnsvc.StateQuery{Handle: h.ID})
+	if err != nil {
+		return domainconversation.State{}, err
+	}
+	return out.State, nil
+}
+
+func (h held) Acknowledge(ctx context.Context, resultID string) error {
+	_, err := h.turns.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: h.ID, ResultID: resultID})
 	return err
 }
 
 // wire is the turn as the desktop names it.
 func (h held) wire(t *testing.T) wire.ChatHandle {
 	t.Helper()
-	return shown[wire.ChatHandle](t, handle(h.ID, domainturn.TurnBinding(h.Binding)))
+	return shown[wire.ChatHandle](t, handle(h.ID, h.Binding))
 }
 
 func (f *chatFixture) get(id string) (held, error) {
-	turn, err := f.shared.Get(id)
+	out, err := f.turns.State(context.Background(), turnsvc.StateQuery{Handle: id})
 	if err != nil {
 		return held{}, err
 	}
-	return held{Turn: turn, turns: f.turns}, nil
+	return held{ID: id, Binding: out.Binding, turns: f.turns}, nil
+}
+
+// staged is a turn that the contract admits beside the wire and does not queue.
+func (f *chatFixture) staged(t *testing.T, input conversation.Input) *conversation.Handle {
+	t.Helper()
+	ctx := context.Background()
+	admitted, err := f.facade.AdmitReadIntent(ctx, input.Binding, strings.Repeat("a", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := f.facade.StageReadIntent(ctx, admitted, input, func(ctx context.Context, current *conversation.SendCurrent) error {
+		return current.WithCurrent(ctx, func(*conversation.Binding) error { return nil })
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return live
+}
+
+// page gives the turn its page and does not send it: its caller leaves once the
+// page is there, so the message still waits.
+func (f *chatFixture) page(t *testing.T, id string) {
+	t.Helper()
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	after, prepares := f.journal.after, f.physical.prepares
+	defer func() { f.journal.after = after }()
+	f.journal.after = func(kind string) {
+		if kind == "prepared" {
+			leave()
+		}
+	}
+	out, err := f.turns.Send(ctx, turnsvc.SendCommand{Handle: id})
+	if err != nil || out.Sent || f.physical.prepares != prepares+1 {
+		t.Fatal("prepare", out, err, f.physical.prepares)
+	}
 }
 
 func newChatFixture(t *testing.T, choose ...func(*turnsvc.Dependencies)) *chatFixture {
@@ -273,17 +347,22 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	if err != nil {
 		t.Fatal(err)
 	}
+	minted := &[]string{}
+	choose = append(choose, func(parts *turnsvc.Dependencies) {
+		newID := parts.NewID
+		parts.NewID = func() (string, error) {
+			id, err := newID()
+			*minted = append(*minted, id)
+			return id, err
+		}
+	})
 	turns, err := newTurns(service, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner", choose...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	facade := conversation.New(chatlifecycle.For(service))
-	sender, err := dispatch.New(dispatch.Dependencies{Gate: gate.New(), Turns: turnsvc.Dispatched{Turns: turns}, Clock: chatClock{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	opened, methods := served(t, turns, sender)
-	return &chatFixture{opened: opened, methods: methods, turns: turns, sender: sender, facade: facade, shared: conversation.NewTurns(facade, turnsvc.Registry{Turns: turns}), journal: journal, physical: physical}
+	facade := conversation.New(service)
+	opened, methods := served(t, turns)
+	return &chatFixture{opened: opened, methods: methods, turns: turns, minted: minted, facade: facade, shared: conversation.NewTurns(turnsvc.For(turns)), journal: journal, physical: physical}
 }
 
 func chatInput(tools bool) wire.ChatCreate {
@@ -304,32 +383,29 @@ func (f *chatFixture) admitted(t *testing.T, operation string, input wire.ChatCr
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := f.facade.PrepareNext(ctx, 10000)
-	if err != nil || p.Binding.TaskID != h.Binding.TaskId {
-		t.Fatal("prepare", p, err)
-	}
+	f.page(t, h.HandleId)
 	actual, err := f.get(h.HandleId)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = actual.Conversation.Send(ctx, 10000); err != nil {
+	if err = actual.Send(ctx); err != nil {
 		t.Fatal("send", err)
 	}
 	for n := 0; n < 2; n++ {
-		if err = actual.Conversation.Observe(ctx, 10000); err != nil {
+		if err = actual.Observe(ctx, 10000); err != nil {
 			t.Fatal("observe before tool", err)
 		}
 	}
-	frames, err := actual.Conversation.Events(ctx, 0)
+	frames, err := actual.Events(ctx, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	useful := false
 	for _, frame := range frames {
-		if frame.Type == "response.completed" {
+		if strings.Contains(string(frame.Data), "response.completed") {
 			t.Fatal("premature completion")
 		}
-		if frame.Type == "response.output_text.delta" && strings.Contains(string(frame.JSON), "Useful before tool") {
+		if strings.Contains(string(frame.Data), "response.output_text.delta") && strings.Contains(string(frame.Data), "Useful before tool") {
 			useful = true
 		}
 	}
@@ -339,43 +415,43 @@ func (f *chatFixture) admitted(t *testing.T, operation string, input wire.ChatCr
 	return actual
 }
 
-func (f *chatFixture) finish(t *testing.T, h held) *conversation.Result {
+func (f *chatFixture) finish(t *testing.T, h held) *domainconversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for n := 0; n < 2; n++ {
-		if err := h.Conversation.Observe(ctx, 10000); err != nil {
+		if err := h.Observe(ctx, 10000); err != nil {
 			t.Fatal("observe after tool", err)
 		}
 	}
-	result, err := h.Conversation.Result(ctx)
+	result, err := h.Result(ctx)
 	if err != nil || !result.Complete || result.Acknowledged {
 		t.Fatal("result", result, err)
 	}
-	if err = h.Conversation.Acknowledge(ctx, result.ResultID); err != nil {
+	if err = h.Acknowledge(ctx, result.ResultID); err != nil {
 		t.Fatal("result ACK", err)
 	}
-	if err = h.Conversation.Observe(ctx, 10000); err != nil {
+	if err = h.Observe(ctx, 10000); err != nil {
 		t.Fatal("quiescence", err)
 	}
 	return result
 }
 
-func (f *chatFixture) counted() *turnsvc.CountResult {
-	out, err := f.turns.Count(context.Background(), turnsvc.CountQuery{})
-	if err != nil {
-		panic(err)
+// retained counts the turns a caller can reach: an identity that was never
+// retained as a handle is refused.
+func (f *chatFixture) retained() int {
+	n := 0
+	for _, id := range *f.minted {
+		if _, err := f.turns.State(context.Background(), turnsvc.StateQuery{Handle: id}); !errors.Is(err, turnsvc.ErrHandleRefused) {
+			n++
+		}
 	}
-	return out
+	return n
 }
-
-func (f *chatFixture) retained() int { return f.counted().Retained }
-
-func (f *chatFixture) claimed() int { return f.counted().Claimed }
 
 func (f *chatFixture) count(kind string) int {
 	n := 0
 	for _, e := range f.journal.entries {
-		if e.Kind == kind {
+		if string(e.Kind) == kind {
 			n++
 		}
 	}
@@ -483,10 +559,7 @@ func (f *chatStartFixture) owned(t *testing.T, h wire.ChatHandle) held {
 func (f *chatStartFixture) prepare(t *testing.T, h wire.ChatHandle) held {
 	t.Helper()
 	actual := f.owned(t, h)
-	p, err := f.facade.PrepareNext(context.Background(), 10000)
-	if err != nil || p == nil || p.Binding != actual.Binding {
-		t.Fatal("prepare original owner", p, err)
-	}
+	f.page(t, h.HandleId)
 	return actual
 }
 
@@ -611,24 +684,31 @@ func picked(t *testing.T, w wire.BrowserSelection) domainselection.Selection {
 	return chosen(message)
 }
 
-func publishedResolution(t *testing.T, w wire.BrowserResolution) conversation.ModelResolution {
+func publishedResolution(t *testing.T, w wire.BrowserResolution) domainselection.ModelResolution {
 	t.Helper()
 	message := &chatv1.TurnResolution{}
 	if err := contract(w, message); err != nil {
 		t.Fatal(err)
 	}
-	r := resolution(message)
-	return conversation.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: conversation.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
+	return resolution(message)
 }
 
 // published is a turn that the contract admits beside the wire.
 func published(t *testing.T, b conversation.Binding) conversation.Input {
 	t.Helper()
 	w := chatInput(false)
-	return conversation.Input{Binding: b, Required: conversation.RequiredControls{Model: true, Effort: true, Mode: true}, Selection: conversation.Selection(picked(t, w.Selection)), Resolution: publishedResolution(t, w.Resolution), Prompt: w.Prompt}
+	return conversation.Input{Binding: b, Required: conversation.RequiredControls{Model: true, Effort: true, Mode: true}, Selection: conversation.Selection(picked(t, w.Selection)), Resolution: beside(publishedResolution(t, w.Resolution)), Prompt: w.Prompt}
 }
 
-func finishTurn(t *testing.T, h *conversation.Handle) *conversation.Result {
+func beside(r domainselection.ModelResolution) conversation.ModelResolution {
+	return conversation.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: conversation.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
+}
+
+func contracted(b domainturn.TurnBinding) conversation.Binding {
+	return conversation.Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+}
+
+func finishTurn(t *testing.T, h held) *domainconversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for range 4 {
@@ -637,7 +717,7 @@ func finishTurn(t *testing.T, h *conversation.Handle) *conversation.Result {
 		}
 	}
 	r, err := h.Result(ctx)
-	if err != nil || r == nil || !r.Complete || r.Acknowledged || r.Outcome != "completed" || r.ConversationID == "" {
+	if err != nil || r == nil || !r.Complete || r.Acknowledged || r.Outcome != "completed" || r.ProviderConversationID == "" {
 		t.Fatal("completed result before ACK", r, err)
 	}
 	if err := h.Acknowledge(ctx, r.ResultID); err != nil {
@@ -646,33 +726,31 @@ func finishTurn(t *testing.T, h *conversation.Handle) *conversation.Result {
 	if err := h.Observe(ctx, 10000); err != nil {
 		t.Fatal("injected quiescence/settlement", err)
 	}
-	if err := h.WithState(ctx, func(s conversation.State) error {
-		if !s.DeliveryAcknowledged || !s.LifecycleSettled || !s.Released || !s.FollowReady {
-			t.Fatal("Follow before actual ACK/settlement/release", s)
-		}
-		return nil
-	}); err != nil {
+	state, err := h.State(ctx)
+	if err != nil {
 		t.Fatal("settled first turn", err)
+	}
+	if !state.DeliveryAcknowledged || !state.LifecycleSettled || !state.Released || !state.FollowReady {
+		t.Fatal("Follow before actual ACK/settlement/release", state)
 	}
 	return r
 }
 
-func assertRefusedSend(t *testing.T, f *chatFixture, h *conversation.Handle, binding conversation.Binding, sends int) {
+func assertRefusedSend(t *testing.T, f *chatFixture, h held, binding domainturn.TurnBinding, sends int) {
 	t.Helper()
 	ctx := context.Background()
 	r, err := h.Result(ctx)
 	if err != nil || r == nil || r.Binding != binding || r.Outcome != "failed" || r.Code != "SEND_NOT_SENT" || r.Complete || r.Acknowledged || f.physical.sends != sends {
 		t.Fatal("known final refusal or physical Send count changed", r, f.physical.sends, err)
 	}
-	if sends == 0 && (r.ConversationID != "" || r.UserTurnID != "" || r.ReplyID != "" || r.Text != "") {
+	if sends == 0 && (r.ProviderConversationID != "" || r.ProviderUserTurnID != "" || r.ProviderReplyID != "" || r.Text != "") {
 		t.Fatal("never-sent result invented provider output", r)
 	}
 	entries, prepares, observes := len(f.journal.entries), f.physical.prepares, f.physical.observes
-	// This explicit prohibited replay probe must refuse locally, with no new
+	// This explicit prohibited replay probe is answered locally, with no new
 	// verification, journal write or Exchange Send. It is not a provider retry.
-	err = h.Send(ctx, 10000)
-	var failure *conversation.Failure
-	if !errors.As(err, &failure) || failure.Retry != "never" || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.journal.entries) != entries {
+	err = h.Send(ctx)
+	if err != nil || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.journal.entries) != entries {
 		t.Fatal("known refusal admitted a replay", err)
 	}
 }
@@ -702,18 +780,7 @@ func wired(t *testing.T) (*chatFixture, wire.ChatHandle) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Its caller leaves once the page is there, so the message still waits.
-	ctx, leave := context.WithCancel(context.Background())
-	defer leave()
-	f.journal.after = func(kind string) {
-		if kind == "prepared" {
-			leave()
-		}
-	}
-	defer func() { f.journal.after = nil }()
-	if out, err := f.sender.Send(ctx, dispatch.SendCommand{Handle: h.HandleId}); err != nil || out.Sent || f.physical.prepares != 1 {
-		t.Fatal(out, err, f.physical.prepares)
-	}
+	f.page(t, h.HandleId)
 	return f, *h
 }
 
@@ -721,7 +788,7 @@ func soon() string { return envelope.Decimal(uint64(time.Now().Add(10 * time.Sec
 
 func send(t *testing.T, f *chatFixture, h wire.ChatHandle) {
 	t.Helper()
-	if out, err := f.sender.Send(context.Background(), dispatch.SendCommand{Handle: h.HandleId}); err != nil || !out.Sent {
+	if out, err := f.turns.Send(context.Background(), turnsvc.SendCommand{Handle: h.HandleId}); err != nil || !out.Sent {
 		t.Fatal(out, err)
 	}
 }
@@ -819,7 +886,7 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	f, h := wired(t)
 	ctx, leave := context.WithCancel(context.Background())
 	leave()
-	writes, claims := len(f.journal.entries), f.claimed()
+	writes := len(f.journal.entries)
 	all := bodies()
 	all["create"] = func(string) any { return chatInput(false) }
 	for method, body := range all {
@@ -836,7 +903,11 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_invalid" {
 		t.Fatal(out, err)
 	}
-	if len(f.journal.entries) != writes || f.claimed() != claims || f.physical.sends != 0 || f.physical.observes != 0 {
+	if len(f.journal.entries) != writes || f.physical.sends != 0 || f.physical.observes != 0 {
 		t.Fatal("a caller that left reached an owner")
+	}
+	// No call spent the operation it named.
+	if _, err := f.create(context.Background(), "left", chatInput(false)); err != nil {
+		t.Fatal("a caller that left spent the operation", err)
 	}
 }

@@ -3,7 +3,6 @@ package settings
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/exchange"
@@ -24,14 +23,12 @@ func (s *Server) Next(ctx context.Context, in *computerv1.SettingsDocumentNext) 
 	}
 	waiting, done := context.WithDeadline(ctx, until)
 	defer done()
-	shown, err := s.owner.Next(waiting, service.NextQuery{After: in.GetAfter(), Settled: in.GetSettled()})
+	shown := s.owner.Next(waiting, in.GetAfter(), in.GetSettled())
 	switch {
-	case err != nil:
-		return nil, err
 	case shown.Quiet:
 		return nil, errQuiet
 	case shown.Unsettled:
 		return nil, errUnsettled
 	}
-	return state(shown.SnapshotResult), nil
+	return state(shown.Shown), nil
 }

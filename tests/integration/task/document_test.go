@@ -15,28 +15,27 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
-	"github.com/legrch/farol/apps/engine/boot/bind"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -117,13 +116,11 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 
 // unconnected is the owner of the authority over a connector that neither runs
 // nor starts.
-var unconnected = authoritysvc.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Connector: idleConnector{}})}
+var unconnected = reservationcap.New(reservationcap.Dependencies{Starts: idleConnector{}})
 
-type idleConnector struct{ capability.ExecutionConnector }
+type idleConnector struct{ capability.AuthorityStarts }
 
-func (idleConnector) Running() bool { return false }
-
-func (idleConnector) Starting() bool { return false }
+func (idleConnector) State() connector.Process { return connector.Process{} }
 
 func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
@@ -148,12 +145,12 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
-	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
+	writer := settingscap.New(settingscap.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
+	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}
-	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource)
-	if !settingssvc.Attach(writer, served) {
+	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource, nil)
+	if !writer.Attach(served) {
 		t.Fatal("not bound")
 	}
 	methods := settingsMethods(t, writer, settingsrpc.Claims())
@@ -203,15 +200,12 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	// The narrowing: its write lands and both readings after it fail.
 	files.fail = 2
 	// It is an exclusion of a path, as the owner of the authority makes it.
-	narrow, err := settingssvc.Changes{Settings: writer}.Applied(authority.Change{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
-		Input: []byte(`{"workspaceId":"` + writtenFolder + `","excludedPaths":["/a/b"]}`)})
+	narrowing, err := request.Owned(authority.Change{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
+		Input: []byte(`{"workspaceId":"` + writtenFolder + `","excludedPaths":["/a/b"]}`)}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	narrowed, err := narrow(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	narrowed := writer.Record(ctx, narrowing)
 	saved, err := opened.Load()
 	if err != nil || narrowed.Status != connector.RecordUnknown || !strings.Contains(string(document.Compact(saved)), `"/a/b"`) {
 		t.Fatal("the narrowing did not reach the file unread", narrowed.Status, narrowed.Code, err)
@@ -269,12 +263,12 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
-	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
+	writer := settingscap.New(settingscap.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
+	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}
-	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource)
-	if !settingssvc.Attach(writer, served) {
+	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource, nil)
+	if !writer.Attach(served) {
 		t.Fatal("not bound")
 	}
 	methods := settingsMethods(t, writer, settingsrpc.Claims())
@@ -293,7 +287,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	// reader is one Settings read of a receipt: each call is a check it makes
 	// while its native IO runs.
 	reader := func(receipt wire.ComputerAuthorityPublication) func() error {
-		held, err := (publication.Folders{Root: ingress.root}).Lease(ctx, mapping.PublicationFromWire(receipt))
+		held, err := ingress.root.Lease(ctx, mapping.PublicationFromWire(receipt))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -328,17 +322,13 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	admitted := make(chan error, 1)
 	go func() { admitted <- admit("claimed", *first) }()
 	<-blocked
-	remove, err := settingssvc.Changes{Settings: writer}.Applied(authority.Change{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: []byte(`{"workspaceId":"` + writtenFolder + `"}`)})
+	removal, err := request.Owned(authority.Change{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: []byte(`{"workspaceId":"` + writtenFolder + `"}`)}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	removed := make(chan connector.Recorded, 1)
 	go func() {
-		answer, err := remove(ctx)
-		if err != nil {
-			t.Error("the removal", err)
-		}
-		removed <- answer
+		removed <- writer.Record(ctx, removal)
 	}()
 
 	// Well inside the wait's bound of two seconds.
@@ -379,7 +369,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 }
 
 // settingsMethods are the settings methods over owner as boot opens them.
-func settingsMethods(t *testing.T, owner *settingssvc.Service, claim func(string) error) map[string]envelope.Method {
+func settingsMethods(t *testing.T, owner *settingscap.Capability, claim func(string) error) map[string]envelope.Method {
 	t.Helper()
 	methods, err := invocation.Open(bind.Settings(owner, claim))
 	if err != nil {

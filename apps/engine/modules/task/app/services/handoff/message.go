@@ -24,17 +24,12 @@ type MessageResult struct {
 
 // Message steers the running turn. Codex took it when the receipt is known, which
 // does not say that the turn acts on it.
-func (call oneCall) Message(ctx context.Context, c MessageCommand) (*MessageResult, error) {
-	s := call.s
-	receipt, err := s.change(ctx, call.caller, capability.HandoffEffect{Action: task.Message, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message}, s.follow)
-	if err != nil {
-		return nil, err
-	}
-	return &MessageResult{TaskID: c.TaskID, DispatchID: c.DispatchID, Accepted: true, Receipt: receipt}, nil
-}
-
-func (c *Connector) Message(ctx context.Context, d MessageCommand) (*MessageResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, task.Message, func(ctx context.Context, calls calls) (*MessageResult, error) {
-		return calls.Message(ctx, d)
+func (s *Service) Message(ctx context.Context, c MessageCommand) (*MessageResult, error) {
+	return changed(ctx, s, c.DeadlineMillis, task.Message, func(ctx context.Context, one call) (*MessageResult, error) {
+		receipt, err := one.Effects.Follow(ctx, one.by, capability.HandoffEffect{Action: task.Message, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message})
+		if err != nil {
+			return nil, err
+		}
+		return &MessageResult{TaskID: c.TaskID, DispatchID: c.DispatchID, Accepted: true, Receipt: receipt}, nil
 	})
 }

@@ -11,7 +11,9 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -22,13 +24,13 @@ import (
 
 // Server holds the one owner of the key.
 type Server struct {
-	custody *service.Service
+	custody *custody.Capability
 	// state is the settings document as its owner now shows it.
 	state func(context.Context) (*computerv1.SettingsState, error)
 }
 
 // New returns the server over custody, whose answers carry what state reads.
-func New(custody *service.Service, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
+func New(custody *custody.Capability, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
 	return &Server{custody, state}
 }
 
@@ -55,17 +57,17 @@ func call[Body any](request string) invocation.Call[Body, *computerv1.CustodyAns
 	}
 }
 
-var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
+var statuses = map[connector.RecordStatus]string{connector.RecordDone: "done", connector.RecordRefused: "refused", connector.RecordUnknown: "unknown"}
 
-// answered is one outcome with the settings; a method adds what only it answers.
-func (s *Server) answered(ctx context.Context, outcome service.Outcome) (*computerv1.CustodyAnswer, error) {
+// answered is one answer of the owner with the settings; a method adds what only it answers.
+func (s *Server) answered(ctx context.Context, answer capability.KeyAnswer) (*computerv1.CustodyAnswer, error) {
 	state, err := s.state(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.CustodyAnswer{Status: statuses[outcome.Status], State: state}
-	if outcome.Code != "" {
-		out.Code = &outcome.Code
+	out := &computerv1.CustodyAnswer{Status: statuses[answer.Status], State: state}
+	if answer.Code != "" {
+		out.Code = &answer.Code
 	}
 	return out, nil
 }

@@ -1,8 +1,9 @@
 package process
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 func TestStartRefusesWhatItDidByHand(t *testing.T) {

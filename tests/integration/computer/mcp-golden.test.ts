@@ -9,7 +9,6 @@ import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { buildComputerMcp } from "../../fixtures/computer-mcp-process.ts";
 import {
   answerData,
-  codexSelection,
   command,
   receipt,
   revision,
@@ -77,7 +76,6 @@ const removal = ["computer.workspace.remove"];
 const processes = named("computer.process.", "start read cancel");
 const connection = ["computer.connector.verification"];
 const diagnostics = ["operation.log.lookup"];
-const codex = ["task.codex.selected.read"];
 const taskReads = named(
   "task.handoff.",
   "catalogue list status result operation",
@@ -89,16 +87,11 @@ const everything = [
   ...processes,
   ...connection,
   ...diagnostics,
-  ...codex,
   ...taskReads,
   ...taskEffects,
 ];
-const selected = (value: Fields) => {
-  (value.opened as Fields).codexRead = codexSelection;
-};
 const full = (script?: Options["script"]): Options => ({
   capabilities: everything,
-  launch: selected,
   ...(script ? { script } : {}),
 });
 
@@ -155,8 +148,6 @@ const calls: readonly (readonly [string, Fields])[] = [
   ["computer_shell_start", startArgs("command-1")],
   ["computer_shell_read", target],
   ["computer_shell_cancel", { ...target, cancelOperationId: "cancel-1" }],
-  ["codex_selected_thread_read", {}],
-  ["codex_selected_thread_read", { includeResult: true }],
   ["coding_project_list", {}],
   ["coding_task_list", { limit: 10 }],
   [
@@ -212,7 +203,6 @@ const toolSets: readonly (readonly [string, Options])[] = [
   ["processes", { capabilities: processes }],
   ["connection-status", { capabilities: connection }],
   ["diagnostic-lookup", { capabilities: diagnostics }],
-  ["codex-read", { capabilities: codex, launch: selected }],
   ["tasks-catalogue", { capabilities: ["task.handoff.catalogue"] }],
   [
     "tasks-reads-without-result",
@@ -506,12 +496,12 @@ COMPUTER_MUTATION_OPERATION_CONFLICT COMPUTER_MUTATION_OPERATION_NOT_FOUND
 PROCESS_NATIVE_REFUSED PROCESS_PREPARATION_UNAVAILABLE PROCESS_UNAVAILABLE
 PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_WORKSPACE_STALE
 PROCESS_PREPARATION_SCOPE_REFUSED PROCESS_FILESYSTEM_UNSUPPORTED
-PROCESS_INVOCATION_CONFLICT PROCESS_HANDLE_MISMATCH
+PROCESS_HANDLE_MISMATCH
 PROCESS_CONTROL_LIFETIME_MISMATCH PROCESS_ALREADY_EXITED
 PROCESS_RESULT_UNAVAILABLE TASK_NOT_FOUND TASK_OPERATION_CONFLICT
 TASK_OPERATION_IN_PROGRESS TASK_PROJECT_BUSY TASK_REVISION_CHANGED
 TASK_STATE_REFUSED TASK_CAPABILITY_UNAVAILABLE TASK_UNAVAILABLE
-selected_codex_read_unavailable COMPUTER_CONNECTION_CHECK_BUSY
+COMPUTER_CONNECTION_CHECK_BUSY
 COMPUTER_CONNECTION_CHECK_REFUSED
 connector_unavailable response_timeout GOLDEN_UNKNOWN_CODE`.split(/\s+/u);
 
@@ -549,7 +539,6 @@ it("has its words for every code and outcome", async () => {
       computer_shell_start: { ...startArgs(`op-${n}`), write: true },
       computer_shell_read: target,
       computer_shell_cancel: { ...target, cancelOperationId: `op-${n}` },
-      codex_selected_thread_read: {},
       coding_task_operation_read: { operationId: uuid(1) },
       coding_task_message: { ...task, message: "Synthetic." },
       coding_task_stop: task,
@@ -599,7 +588,6 @@ it("has its words for every code and outcome", async () => {
     ["computer_workspace_search", "WORKSPACE_FILE_TOO_LARGE"],
     ["computer_workspace_search", "WORKSPACE_INVALID_REQUEST"],
     ["coding_task_operation_read", "TASK_NOT_FOUND"],
-    ["codex_selected_thread_read", "TASK_UNAVAILABLE"],
     ["computer_shell_start", "AUTHORITY_PATH_DENIED"],
   ] as const)
     await ask(tool, { code });
@@ -1183,8 +1171,6 @@ it("does not serve an engine it cannot join", async () => {
       "a task method twice",
       offering("task.handoff.catalogue", "task.handoff.catalogue"),
     ],
-    ["a Codex read not selected", offering(...codex)],
-    ["a selection without the method", () => start({ launch: selected })],
   ]);
 });
 

@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -25,34 +25,34 @@ import (
 type history struct {
 	calls  int
 	offset uint32
-	key    repo.HistoryKey
-	page   *handoff.HistoryListing
+	key    app.ReadQuery
+	page   *app.ListResult
 	result *domainconversation.Result
 	err    error
 }
 
-func (s *history) List(_ context.Context, offset uint32) (*handoff.HistoryListing, error) {
+func (s *history) List(_ context.Context, query app.ListQuery) (*app.ListResult, error) {
 	s.calls++
-	s.offset = offset
+	s.offset = query.Offset
 	if s.err != nil {
 		return nil, s.err
 	}
 	if s.page != nil {
 		return s.page, nil
 	}
-	return &handoff.HistoryListing{Entries: []handoff.HistorySummary{}}, nil
+	return &app.ListResult{Entries: []app.Entry{}}, nil
 }
 
-func (s *history) Read(_ context.Context, key repo.HistoryKey) (*domainconversation.Result, error) {
+func (s *history) Read(_ context.Context, key app.ReadQuery) (*app.ReadResult, error) {
 	s.calls++
 	s.key = key
 	if s.err != nil {
 		return nil, s.err
 	}
 	if s.result != nil {
-		return s.result, nil
+		return &app.ReadResult{Result: *s.result}, nil
 	}
-	return nil, handoff.Refused
+	return nil, domainhandoff.Refused
 }
 
 // served are the methods over s, opened as boot does.

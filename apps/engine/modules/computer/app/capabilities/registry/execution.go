@@ -85,8 +85,6 @@ func (a *attempt) Finish(ctx context.Context, attempt capability.ToolAttempt, an
 func (a *attempt) recorded() client.JournalCall {
 	call := client.JournalCall{Source: "ChatGPT", Kind: a.tool.Name, Target: a.target()}
 	switch a.tool.Family {
-	case catalogue.Codex:
-		call.Source = "Codex"
 	case catalogue.Tasks:
 		call.RequestID = a.id
 	case catalogue.Workspace:

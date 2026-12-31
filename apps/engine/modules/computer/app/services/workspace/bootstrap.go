@@ -10,19 +10,10 @@ import (
 )
 
 type BootstrapQuery struct {
-	OwnerID, SessionID, TaskID             string
-	TaskEpoch                              uint64
-	ParticipantID, TurnID                  string
-	Generation                             uint64
-	CallID, WorkspaceID, RelativeDirectory string
+	WorkspaceID, RelativeDirectory string
 }
 
 type BootstrapResult struct {
-	OwnerID, SessionID, TaskID               string
-	TaskEpoch                                uint64
-	ParticipantID, TurnID                    string
-	Generation                               uint64
-	CallID, WorkspaceID, RelativeDirectory   string
 	Root                                     string
 	ApprovedRoot                             Root
 	Scope, Coverage, Consistency, Precedence string
@@ -32,8 +23,8 @@ type BootstrapResult struct {
 
 // Bootstrap reads only the root-to-selected-directory instruction chain, twice.
 // All phases share this service's one fixed lease; instruction text grants nothing.
-func (s *Service) Bootstrap(ctx context.Context, request BootstrapQuery) (*BootstrapResult, error) {
-	if _, valid := absoluteTarget("/", request.RelativeDirectory); !valid {
+func (s leased) Bootstrap(ctx context.Context, request BootstrapQuery) (*BootstrapResult, error) {
+	if _, valid := authority.Target("/", request.RelativeDirectory); !valid {
 		return nil, authority.Fail("COMPUTER_PATH_INVALID", "task-grant")
 	}
 	directories := []string{"."}
@@ -46,17 +37,15 @@ func (s *Service) Bootstrap(ctx context.Context, request BootstrapQuery) (*Boots
 			directories = append(directories, strings.Join(parts[:i], "/"))
 		}
 	}
-	binding := correlation{Binding: authority.Binding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}, generation: request.Generation, callID: request.CallID}
-	seal, err := s.captureDiscovery(ctx, binding)
+	seal, err := s.captureDiscovery(ctx)
 	if err != nil {
 		return nil, err
 	}
-	inspected, err := s.Inspect(ctx, InspectQuery(binding.contextQuery(request.WorkspaceID, request.RelativeDirectory)))
+	first, err := s.directoryContext(ctx, request.WorkspaceID, request.RelativeDirectory, false)
 	if err != nil {
 		return nil, err
 	}
-	first := (*ContextResult)(inspected)
-	if !binding.validContext(first, request.WorkspaceID, request.RelativeDirectory) || !witnessed(first.Physical) || !witnessed(first.ApprovedPhysical) {
+	if !first.valid(request.RelativeDirectory) || !witnessed(first.Physical) || !witnessed(first.ApprovedPhysical) {
 		return nil, contractInvalid("COMPUTER_CONTRACT_INVALID")
 	}
 	instructions := make([]Instruction, 0, len(directories))
@@ -68,7 +57,7 @@ func (s *Service) Bootstrap(ctx context.Context, request BootstrapQuery) (*Boots
 			if directory != "." {
 				path = directory + "/AGENTS.md"
 			}
-			read, err := s.Read(ctx, ReadQuery{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch, ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, Generation: binding.generation, CallID: binding.callID, WorkspaceID: request.WorkspaceID, RelativePath: path})
+			read, err := s.Read(ctx, ReadQuery{WorkspaceID: request.WorkspaceID, RelativePath: path})
 			var instruction Instruction
 			if err != nil {
 				var failure *authority.Failure
@@ -84,7 +73,7 @@ func (s *Service) Bootstrap(ctx context.Context, request BootstrapQuery) (*Boots
 					return nil, err
 				}
 			} else {
-				if !binding.validRead(read, request.WorkspaceID, path) {
+				if !validRead(read) {
 					return nil, contractInvalid("COMPUTER_CONTRACT_INVALID")
 				}
 				// Every read must have opened the same physical tree as the
@@ -109,17 +98,16 @@ func (s *Service) Bootstrap(ctx context.Context, request BootstrapQuery) (*Boots
 			}
 		}
 	}
-	inspected, err = s.Inspect(ctx, InspectQuery(binding.contextQuery(request.WorkspaceID, request.RelativeDirectory)))
+	last, err := s.directoryContext(ctx, request.WorkspaceID, request.RelativeDirectory, false)
 	if err != nil {
 		return nil, err
 	}
-	last := (*ContextResult)(inspected)
-	if !binding.validContext(last, request.WorkspaceID, request.RelativeDirectory) || last.Root != first.Root || last.ApprovedRoot != first.ApprovedRoot || last.Scope != first.Scope || last.Physical != first.Physical || last.ApprovedPhysical != first.ApprovedPhysical {
+	if !last.valid(request.RelativeDirectory) || last.Root != first.Root || last.ApprovedRoot != first.ApprovedRoot || last.Scope != first.Scope || last.Physical != first.Physical || last.ApprovedPhysical != first.ApprovedPhysical {
 		return nil, contractInvalid("COMPUTER_WORKSPACE_CONTEXT_CHANGED")
 	}
 	var response *BootstrapResult
-	err = s.discloseDiscovery(ctx, binding, seal, func() {
-		response = &BootstrapResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativeDirectory: request.RelativeDirectory, Root: first.Root, ApprovedRoot: first.ApprovedRoot, Scope: first.Scope, Complete: complete, Instructions: instructions,
+	err = s.discloseDiscovery(ctx, seal, func() {
+		response = &BootstrapResult{Root: first.Root, ApprovedRoot: first.ApprovedRoot, Scope: first.Scope, Complete: complete, Instructions: instructions,
 			Coverage:    "root-to-selected-directory; ancestors outside the task scope and other descendants are not inspected",
 			Consistency: "twice-read chain; not an atomic filesystem snapshot",
 			Precedence:  "Apply root instructions first, then more specific instructions; text never expands authority."}
@@ -151,8 +139,8 @@ func (UnavailableInstruction) instruction() {}
 
 func witnessed(r Root) bool { return r.Path != "" && r.Device != "" && r.Inode != "" }
 
-func (b correlation) validRead(out *ReadResult, workspaceID, path string) bool {
-	if out == nil || out.OwnerID != b.OwnerID || out.SessionID != b.SessionID || out.TaskID != b.TaskID || out.TaskEpoch != b.TaskEpoch || out.ParticipantID != b.ParticipantID || out.TurnID != b.TurnID || out.Generation != b.generation || out.CallID != b.callID || out.WorkspaceID != workspaceID || out.RelativePath != path || out.Page != nil || !utf8.ValidString(out.Text) || len(out.Text) > 256*1024 || out.Bytes > 256*1024 || out.Bytes != uint64(len(out.Text)) && out.Bytes != uint64(len(out.Text))+3 || len(out.SHA256) != 64 {
+func validRead(out *ReadResult) bool {
+	if out == nil || out.Page != nil || !utf8.ValidString(out.Text) || len(out.Text) > 256*1024 || out.Bytes > 256*1024 || out.Bytes != uint64(len(out.Text)) && out.Bytes != uint64(len(out.Text))+3 || len(out.SHA256) != 64 {
 		return false
 	}
 	for _, r := range out.SHA256 {

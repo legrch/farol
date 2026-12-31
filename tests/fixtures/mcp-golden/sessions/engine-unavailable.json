@@ -221,7 +221,7 @@
         "jsonrpc": "2.0",
         "id": 17,
         "method": "tools/call",
-        "params": { "name": "codex_selected_thread_read", "arguments": {} }
+        "params": { "name": "coding_project_list", "arguments": {} }
       }
     },
     {
@@ -229,32 +229,13 @@
         "jsonrpc": "2.0",
         "id": 18,
         "method": "tools/call",
-        "params": {
-          "name": "codex_selected_thread_read",
-          "arguments": { "includeResult": true }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 19,
-        "method": "tools/call",
-        "params": { "name": "coding_project_list", "arguments": {} }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 20,
-        "method": "tools/call",
         "params": { "name": "coding_task_list", "arguments": { "limit": 10 } }
       }
     },
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 21,
+        "id": 19,
         "method": "tools/call",
         "params": {
           "name": "coding_task_status",
@@ -269,7 +250,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 22,
+        "id": 20,
         "method": "tools/call",
         "params": {
           "name": "coding_task_operation_read",
@@ -280,7 +261,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 23,
+        "id": 21,
         "method": "tools/call",
         "params": {
           "name": "coding_task_create",
@@ -296,7 +277,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 24,
+        "id": 22,
         "method": "tools/call",
         "params": {
           "name": "coding_task_message",
@@ -312,7 +293,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 25,
+        "id": 23,
         "method": "tools/call",
         "params": {
           "name": "coding_task_continue",
@@ -328,7 +309,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 26,
+        "id": 24,
         "method": "tools/call",
         "params": {
           "name": "coding_task_stop",
@@ -411,7 +392,6 @@
               "computer.process.cancel",
               "computer.connector.verification",
               "operation.log.lookup",
-              "task.codex.selected.read",
               "task.handoff.catalogue",
               "task.handoff.list",
               "task.handoff.status",
@@ -1100,7 +1080,7 @@
       "frame": {
         "jsonrpc": "2.0",
         "id": "<WIRE_21>",
-        "method": "task.codex.selected.read",
+        "method": "task.handoff.catalogue",
         "params": {
           "body": {},
           "context": { "profileId": "profile", "backendGeneration": "backend" }
@@ -1125,9 +1105,9 @@
       "frame": {
         "jsonrpc": "2.0",
         "id": "<WIRE_22>",
-        "method": "task.codex.selected.read",
+        "method": "task.handoff.list",
         "params": {
-          "body": { "includeResult": true },
+          "body": { "limit": 10 },
           "context": { "profileId": "profile", "backendGeneration": "backend" }
         }
       }
@@ -1150,9 +1130,12 @@
       "frame": {
         "jsonrpc": "2.0",
         "id": "<WIRE_23>",
-        "method": "task.handoff.catalogue",
+        "method": "task.handoff.status",
         "params": {
-          "body": {},
+          "body": {
+            "taskId": "t-000000000000000000000001",
+            "includeEvidence": true
+          },
           "context": { "profileId": "profile", "backendGeneration": "backend" }
         }
       }
@@ -1175,9 +1158,9 @@
       "frame": {
         "jsonrpc": "2.0",
         "id": "<WIRE_24>",
-        "method": "task.handoff.list",
+        "method": "task.handoff.operation",
         "params": {
-          "body": { "limit": 10 },
+          "body": { "operationId": "00000000-0000-4000-8000-000000000003" },
           "context": { "profileId": "profile", "backendGeneration": "backend" }
         }
       }
@@ -1200,59 +1183,6 @@
       "frame": {
         "jsonrpc": "2.0",
         "id": "<WIRE_25>",
-        "method": "task.handoff.status",
-        "params": {
-          "body": {
-            "taskId": "t-000000000000000000000001",
-            "includeEvidence": true
-          },
-          "context": { "profileId": "profile", "backendGeneration": "backend" }
-        }
-      }
-    },
-    {
-      "from": "engine",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_25>",
-        "result": {
-          "requestId": "<WIRE_25>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "unavailable",
-          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
-        }
-      }
-    },
-    {
-      "from": "server",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_26>",
-        "method": "task.handoff.operation",
-        "params": {
-          "body": { "operationId": "00000000-0000-4000-8000-000000000003" },
-          "context": { "profileId": "profile", "backendGeneration": "backend" }
-        }
-      }
-    },
-    {
-      "from": "engine",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_26>",
-        "result": {
-          "requestId": "<WIRE_26>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "unavailable",
-          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
-        }
-      }
-    },
-    {
-      "from": "server",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_27>",
         "method": "task.handoff.create",
         "params": {
           "body": {
@@ -1270,9 +1200,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_27>",
+        "id": "<WIRE_25>",
         "result": {
-          "requestId": "<WIRE_27>",
+          "requestId": "<WIRE_25>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "operationId": "00000000-0000-4000-8000-000000000003",
           "status": "unavailable",
@@ -1284,7 +1214,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_28>",
+        "id": "<WIRE_26>",
         "method": "task.handoff.message",
         "params": {
           "body": {
@@ -1302,9 +1232,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_28>",
+        "id": "<WIRE_26>",
         "result": {
-          "requestId": "<WIRE_28>",
+          "requestId": "<WIRE_26>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "operationId": "00000000-0000-4000-8000-000000000004",
           "status": "unavailable",
@@ -1316,7 +1246,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_29>",
+        "id": "<WIRE_27>",
         "method": "task.handoff.continue",
         "params": {
           "body": {
@@ -1334,9 +1264,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_29>",
+        "id": "<WIRE_27>",
         "result": {
-          "requestId": "<WIRE_29>",
+          "requestId": "<WIRE_27>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "operationId": "00000000-0000-4000-8000-000000000005",
           "status": "unavailable",
@@ -1348,7 +1278,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_30>",
+        "id": "<WIRE_28>",
         "method": "task.handoff.stop",
         "params": {
           "body": {
@@ -1365,9 +1295,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_30>",
+        "id": "<WIRE_28>",
         "result": {
-          "requestId": "<WIRE_30>",
+          "requestId": "<WIRE_28>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "operationId": "00000000-0000-4000-8000-000000000006",
           "status": "unavailable",
@@ -1379,7 +1309,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_31>",
+        "id": "<WIRE_29>",
         "method": "operation.log.flush",
         "params": {
           "body": { "writer": "<TIME>-<UUID_7>", "closing": true },
@@ -1391,9 +1321,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_31>",
+        "id": "<WIRE_29>",
         "result": {
-          "requestId": "<WIRE_31>",
+          "requestId": "<WIRE_29>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "ok",
           "data": { "saved": true, "drained": true }
@@ -1404,7 +1334,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_32>",
+        "id": "<WIRE_30>",
         "method": "computer.member.leave",
         "params": {
           "body": { "effectsUnresolved": false },
@@ -1416,9 +1346,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_32>",
+        "id": "<WIRE_30>",
         "result": {
-          "requestId": "<WIRE_32>",
+          "requestId": "<WIRE_30>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "ok",
           "data": {}
@@ -1945,36 +1875,10 @@
     },
     {
       "event": {
-        "source": "Codex",
-        "kind": "codex_selected_thread_read",
+        "source": "ChatGPT",
+        "kind": "coding_project_list",
         "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "stated": { "outcome": "pending", "code": null },
-        "lifecycle": { "id": "<UUID_31>", "phase": "started" }
-      }
-    },
-    {
-      "event": {
-        "source": "Codex",
-        "kind": "codex_selected_thread_read",
-        "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "answered": {
-          "value": {
-            "code": "selected_codex_read_unavailable",
-            "status": "unavailable"
-          }
-        },
-        "lifecycle": { "id": "<UUID_31>", "phase": "observed" }
-      }
-    },
-    {
-      "event": {
-        "source": "Codex",
-        "kind": "codex_selected_thread_read",
-        "target": {},
+        "requestId": "<UUID_31>",
         "at": "<TIME>",
         "durationMs": "<DURATION>",
         "stated": { "outcome": "pending", "code": null },
@@ -1983,14 +1887,15 @@
     },
     {
       "event": {
-        "source": "Codex",
-        "kind": "codex_selected_thread_read",
+        "source": "ChatGPT",
+        "kind": "coding_project_list",
         "target": {},
+        "requestId": "<UUID_31>",
         "at": "<TIME>",
         "durationMs": "<DURATION>",
         "answered": {
           "value": {
-            "code": "selected_codex_read_unavailable",
+            "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
             "status": "unavailable"
           }
         },
@@ -2000,7 +1905,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_project_list",
+        "kind": "coding_task_list",
         "target": {},
         "requestId": "<UUID_33>",
         "at": "<TIME>",
@@ -2012,7 +1917,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_project_list",
+        "kind": "coding_task_list",
         "target": {},
         "requestId": "<UUID_33>",
         "at": "<TIME>",
@@ -2029,7 +1934,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_list",
+        "kind": "coding_task_status",
         "target": {},
         "requestId": "<UUID_35>",
         "at": "<TIME>",
@@ -2041,7 +1946,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_list",
+        "kind": "coding_task_status",
         "target": {},
         "requestId": "<UUID_35>",
         "at": "<TIME>",
@@ -2058,7 +1963,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_status",
+        "kind": "coding_task_operation_read",
         "target": {},
         "requestId": "<UUID_37>",
         "at": "<TIME>",
@@ -2070,7 +1975,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_status",
+        "kind": "coding_task_operation_read",
         "target": {},
         "requestId": "<UUID_37>",
         "at": "<TIME>",
@@ -2087,7 +1992,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_operation_read",
+        "kind": "coding_task_create",
         "target": {},
         "requestId": "<UUID_39>",
         "at": "<TIME>",
@@ -2099,7 +2004,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_operation_read",
+        "kind": "coding_task_create",
         "target": {},
         "requestId": "<UUID_39>",
         "at": "<TIME>",
@@ -2116,7 +2021,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_create",
+        "kind": "coding_task_message",
         "target": {},
         "requestId": "<UUID_41>",
         "at": "<TIME>",
@@ -2128,7 +2033,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_create",
+        "kind": "coding_task_message",
         "target": {},
         "requestId": "<UUID_41>",
         "at": "<TIME>",
@@ -2145,7 +2050,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_message",
+        "kind": "coding_task_continue",
         "target": {},
         "requestId": "<UUID_43>",
         "at": "<TIME>",
@@ -2157,7 +2062,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_message",
+        "kind": "coding_task_continue",
         "target": {},
         "requestId": "<UUID_43>",
         "at": "<TIME>",
@@ -2174,7 +2079,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_continue",
+        "kind": "coding_task_stop",
         "target": {},
         "requestId": "<UUID_45>",
         "at": "<TIME>",
@@ -2186,7 +2091,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_continue",
+        "kind": "coding_task_stop",
         "target": {},
         "requestId": "<UUID_45>",
         "at": "<TIME>",
@@ -2198,35 +2103,6 @@
           }
         },
         "lifecycle": { "id": "<UUID_46>", "phase": "observed" }
-      }
-    },
-    {
-      "event": {
-        "source": "ChatGPT",
-        "kind": "coding_task_stop",
-        "target": {},
-        "requestId": "<UUID_47>",
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "stated": { "outcome": "pending", "code": null },
-        "lifecycle": { "id": "<UUID_48>", "phase": "started" }
-      }
-    },
-    {
-      "event": {
-        "source": "ChatGPT",
-        "kind": "coding_task_stop",
-        "target": {},
-        "requestId": "<UUID_47>",
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "answered": {
-          "value": {
-            "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
-            "status": "unavailable"
-          }
-        },
-        "lifecycle": { "id": "<UUID_48>", "phase": "observed" }
       }
     }
   ],
@@ -2245,11 +2121,11 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"requestId\":\"<UUID_49>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"No result came back. The owner's connection check may have been counted; calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol.\"}"
+            "text": "{\"requestId\":\"<UUID_47>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"No result came back. The owner's connection check may have been counted; calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol.\"}"
           }
         ],
         "structuredContent": {
-          "requestId": "<UUID_49>",
+          "requestId": "<UUID_47>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "unavailable",
           "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
@@ -2392,11 +2268,11 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"requestId\":\"<UUID_50>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"ok\",\"data\":{\"lookup\":\"unavailable\"}}"
+            "text": "{\"requestId\":\"<UUID_48>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"ok\",\"data\":{\"lookup\":\"unavailable\"}}"
           }
         ],
         "structuredContent": {
-          "requestId": "<UUID_50>",
+          "requestId": "<UUID_48>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "ok",
           "data": { "lookup": "unavailable" }
@@ -2565,42 +2441,21 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"requestId\":\"<UUID_51>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"selected_codex_read_unavailable\",\"retry\":\"never\",\"message\":\"Nothing was read or changed: calling it again is safe. The selected Codex turn cannot be read now: ask the owner.\"}"
+            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_31>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"Nothing was read or changed: calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol.\"}"
           }
         ],
         "structuredContent": {
-          "requestId": "<UUID_51>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "unavailable",
-          "code": "selected_codex_read_unavailable",
+          "requestId": "<UUID_31>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
           "retry": "never",
-          "message": "Nothing was read or changed: calling it again is safe. The selected Codex turn cannot be read now: ask the owner."
+          "message": "Nothing was read or changed: calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol."
         },
         "isError": true
       },
       "jsonrpc": "2.0",
       "id": 17
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"requestId\":\"<UUID_52>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"unavailable\",\"code\":\"selected_codex_read_unavailable\",\"retry\":\"never\",\"message\":\"Nothing was read or changed: calling it again is safe. The selected Codex turn cannot be read now: ask the owner.\"}"
-          }
-        ],
-        "structuredContent": {
-          "requestId": "<UUID_52>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "unavailable",
-          "code": "selected_codex_read_unavailable",
-          "retry": "never",
-          "message": "Nothing was read or changed: calling it again is safe. The selected Codex turn cannot be read now: ask the owner."
-        },
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 18
     },
     {
       "result": {
@@ -2621,7 +2476,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 19
+      "id": 18
     },
     {
       "result": {
@@ -2642,14 +2497,14 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 20
+      "id": 19
     },
     {
       "result": {
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_37>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"Nothing was read or changed: calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol.\"}"
+            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_37>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This says nothing about what became of that request. Nothing was read or changed: calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol.\"}"
           }
         ],
         "structuredContent": {
@@ -2658,7 +2513,29 @@
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
           "retry": "never",
-          "message": "Nothing was read or changed: calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol."
+          "message": "This says nothing about what became of that request. Nothing was read or changed: calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol."
+        },
+        "isError": true
+      },
+      "jsonrpc": "2.0",
+      "id": 20
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_39>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000003\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This call did not do what was asked. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId.\"}"
+          }
+        ],
+        "structuredContent": {
+          "status": "unavailable",
+          "requestId": "<UUID_39>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000003",
+          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+          "retry": "never",
+          "message": "This call did not do what was asked. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId."
         },
         "isError": true
       },
@@ -2670,16 +2547,17 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_39>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This says nothing about what became of that request. Nothing was read or changed: calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol.\"}"
+            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_41>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000004\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This call did not do what was asked. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId.\"}"
           }
         ],
         "structuredContent": {
           "status": "unavailable",
-          "requestId": "<UUID_39>",
+          "requestId": "<UUID_41>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000004",
           "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
           "retry": "never",
-          "message": "This says nothing about what became of that request. Nothing was read or changed: calling it again is safe. Farol could not read its own records. If it happens again, ask the owner to restart Farol."
+          "message": "This call did not do what was asked. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId."
         },
         "isError": true
       },
@@ -2691,14 +2569,14 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_41>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000003\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This call did not do what was asked. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId.\"}"
+            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_43>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000005\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This call did not do what was asked. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId.\"}"
           }
         ],
         "structuredContent": {
           "status": "unavailable",
-          "requestId": "<UUID_41>",
+          "requestId": "<UUID_43>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "operationId": "00000000-0000-4000-8000-000000000003",
+          "operationId": "00000000-0000-4000-8000-000000000005",
           "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
           "retry": "never",
           "message": "This call did not do what was asked. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId."
@@ -2713,56 +2591,12 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_43>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000004\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This call did not do what was asked. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId.\"}"
-          }
-        ],
-        "structuredContent": {
-          "status": "unavailable",
-          "requestId": "<UUID_43>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "operationId": "00000000-0000-4000-8000-000000000004",
-          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
-          "retry": "never",
-          "message": "This call did not do what was asked. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId."
-        },
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 24
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_45>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000005\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This call did not do what was asked. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId.\"}"
+            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_45>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000006\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This call did not stop the turn. Read coding_task_status before any other request. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId.\"}"
           }
         ],
         "structuredContent": {
           "status": "unavailable",
           "requestId": "<UUID_45>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "operationId": "00000000-0000-4000-8000-000000000005",
-          "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
-          "retry": "never",
-          "message": "This call did not do what was asked. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId."
-        },
-        "isError": true
-      },
-      "jsonrpc": "2.0",
-      "id": 25
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"status\":\"unavailable\",\"requestId\":\"<UUID_47>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000006\",\"code\":\"COMPUTER_AUTHORITY_STORE_UNAVAILABLE\",\"retry\":\"never\",\"message\":\"This call did not stop the turn. Read coding_task_status before any other request. Farol could not read its own records. If it happens again, ask the owner to restart Farol. A new request needs a new operationId.\"}"
-          }
-        ],
-        "structuredContent": {
-          "status": "unavailable",
-          "requestId": "<UUID_47>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "operationId": "00000000-0000-4000-8000-000000000006",
           "code": "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
@@ -2772,7 +2606,7 @@
         "isError": true
       },
       "jsonrpc": "2.0",
-      "id": 26
+      "id": 24
     }
   ],
   "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",

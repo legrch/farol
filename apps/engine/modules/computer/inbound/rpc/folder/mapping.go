@@ -3,12 +3,13 @@ package folder
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/exchange"
 )
 
-var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
+var statuses = map[connector.RecordStatus]string{connector.RecordDone: "done", connector.RecordRefused: "refused", connector.RecordUnknown: "unknown"}
 
 func optional(text string) *string {
 	if text == "" {
@@ -24,7 +25,7 @@ func (s *Server) shown(ctx context.Context) (*computerv1.SettingsState, error) {
 }
 
 // answered is the plain answer of one outcome.
-func (s *Server) answered(ctx context.Context, outcome service.Outcome) (*computerv1.FolderAnswer, error) {
+func (s *Server) answered(ctx context.Context, outcome connector.Outcome) (*computerv1.FolderAnswer, error) {
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err
@@ -32,7 +33,7 @@ func (s *Server) answered(ctx context.Context, outcome service.Outcome) (*comput
 	return &computerv1.FolderAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state}, nil
 }
 
-func (s *Server) previewed(ctx context.Context, outcome service.Outcome, found *service.Preview) (*computerv1.FolderPreviewAnswer, error) {
+func (s *Server) previewed(ctx context.Context, outcome connector.Outcome, found *rules.Preview) (*computerv1.FolderPreviewAnswer, error) {
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err
@@ -45,7 +46,7 @@ func (s *Server) previewed(ctx context.Context, outcome service.Outcome, found *
 	return out, nil
 }
 
-func (s *Server) mutated(ctx context.Context, outcome service.Outcome, mutation *service.Mutation) (*computerv1.FolderMutationAnswer, error) {
+func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutation *rules.Mutation) (*computerv1.FolderMutationAnswer, error) {
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err

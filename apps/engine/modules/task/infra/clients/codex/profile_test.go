@@ -4,18 +4,12 @@ package codex
 import (
 	"context"
 	"errors"
-	"slices"
 	"testing"
 	"time"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/child"
 )
 
 type foreignSelection struct{ clientport.ProfileSelection }
@@ -51,7 +45,7 @@ func TestProfileClientsHandOutTheOriginalClientOrNone(t *testing.T) {
 			return c.client, c.err
 		}}
 		handle, err := clients.Open(sealed, func(context.Context, task.Binding) error { return nil }, fixtureDispatchCheck)
-		if err != c.err || (handle == nil) != (c.client == nil) || ProfileClient(handle) != c.client {
+		if original, _ := handle.(*Client); err != c.err || (handle == nil) != (c.client == nil) || original != c.client {
 			t.Fatal(name, handle, err)
 		}
 	}
@@ -72,7 +66,7 @@ func TestNativeClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 			t.Fatal(name, "stop reported without its grant")
 		}
 		handle, err := NewNative().Clients.Open(sealed, allow, fixtureDispatchCheck)
-		if err != nil || ProfileClient(handle).interrupt != q {
+		if err != nil || handle.(*Client).interrupt != q {
 			t.Fatal(name, "native client lost or invented the grant", err)
 		}
 		if err := handle.Close(context.Background()); err != nil {
@@ -109,7 +103,7 @@ func TestPublishedCompositionOffersNoStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer handle.Close(context.Background())
-	client := ProfileClient(handle)
+	client := handle.(*Client)
 	r, err := client.Cancel(context.Background(), cancelDispatch(client.selection, "published-stop"), func(task.Reference) error { return nil })
 	if !errors.Is(err, task.ErrUnsupported) || r.Code != "TASK_CONTROL_NOT_QUALIFIED" || client.interrupt != (InterruptQualification{}) {
 		t.Fatal("production composition offers stop", r, err)
@@ -133,178 +127,6 @@ func TestProfileAuthorityIsBuiltOnlyWhenAsked(t *testing.T) {
 	}
 }
 
-func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
-	ctx := context.Background()
-	snapshot := authoritySnapshot()
-	snapshot.Interrupt = authorityInterrupt(snapshot.Selection)
-	ref := control.Reference{ThreadID: "thread-exact", TurnID: "turn-exact"}
-	reads := 0
-	current, exact := snapshot, ref
-	var currentErr error
-	read := ProfileRead{Source: "publication", HostID: "cpu-host", ScratchRoot: "/cpu/scratch", ScratchDevice: 4, ScratchInode: 5,
-		Current: func(_ context.Context, host, scratch string) (AuthoritySnapshot, control.Reference, error) {
-			if host != "cpu-host" || scratch != "/cpu/scratch" {
-				t.Fatal("publication read over another selection", host, scratch)
-			}
-			reads++
-			return current, exact, currentErr
-		},
-		Verifier: func() SelectionVerifier {
-			return authorityVerifier(func(context.Context, Selection) error { return nil })
-		},
-		Now: func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) },
-	}
-	for _, unqualified := range []ProfileRead{{ScratchInode: 5}, {ScratchDevice: 4}} {
-		unqualified.Current = read.Current
-		if _, err := unqualified.Seal(ctx); err != task.ErrIdentity || reads != 0 {
-			t.Fatal("unqualified scratch was read", err)
-		}
-	}
-	currentErr = task.ErrUnknown
-	if _, err := read.Seal(ctx); err != task.ErrUnknown {
-		t.Fatal(err)
-	}
-	currentErr, reads = nil, 0
-	seal, err := read.Seal(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	qualified := snapshot.WithScratchIdentity(4, 5)
-	selected := readSelection(snapshot.Selection.Binding, ref)
-	if reads != 1 || seal.Source != any("publication") || seal.Snapshot != any(qualified.sealed()) || seal.Selected != any(selected) || SelectedProfile(seal.Selection).Selection != qualified.Selection || SelectedProfile(seal.Selection).Interrupt != qualified.Interrupt {
-		t.Fatal("publication sealed differently", seal)
-	}
-	var fenced error
-	fences := 0
-	grant, err := seal.Authority(func(context.Context) error { fences++; return fenced })
-	if err != nil {
-		t.Fatal(err)
-	}
-	reads = 0
-	if err := grant(ctx, qualified.Selection.Binding); err != nil || reads == 0 || fences != 2*reads {
-		t.Fatal("current read is not fenced on both sides", err, reads, fences)
-	}
-	exact.TurnID = "moved"
-	if err := grant(ctx, qualified.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
-		t.Fatal("moved thread kept its grant", err)
-	}
-	exact, fenced, reads = ref, task.ErrUnavailable, 0
-	if err := grant(ctx, qualified.Selection.Binding); !errors.Is(err, task.ErrUnavailable) || reads != 0 {
-		t.Fatal("fenced lifetime was read", err, reads)
-	}
-
-	// The reader is bound to the sealed selection and the lifetime's grant.
-	client, _ := newFixture(t)
-	own := readSelection(client.selection.Binding, ref)
-	read.Current = func(context.Context, string, string) (AuthoritySnapshot, control.Reference, error) {
-		s := snapshot
-		s.Selection = client.selection
-		return s, ref, nil
-	}
-	read.ScratchDevice, read.ScratchInode = 4, 5
-	sealed, err := read.Seal(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	granted := 0
-	reader, err := sealed.Reader(client, func(_ context.Context, b task.Binding) error {
-		granted++
-		if b != client.selection.Binding {
-			t.Fatal("grant asked for another binding")
-		}
-		return task.ErrState
-	})
-	if err != nil || granted != 0 {
-		t.Fatal(err)
-	}
-	if got := reader.(*SelectedThreadReader); got.selected != own {
-		t.Fatal(got.selected)
-	} else if err := got.recheck(ctx, own); err != task.ErrState || granted != 1 {
-		t.Fatal(err, granted)
-	} else if err := got.recheck(ctx, thread.Selection{}); err != task.ErrIdentity || granted != 1 {
-		t.Fatal("foreign selection reached the grant", err)
-	}
-	if reader, err := sealed.Reader(nil, func(context.Context, task.Binding) error { return nil }); reader != nil || err == nil {
-		t.Fatal("reader without its client", reader, err)
-	}
-}
-
-func TestPublishedReadNeedsACurrentOwnerAndACopiedGrant(t *testing.T) {
-	s := testSelection()
-	granted := &AuthoritySnapshot{Selection: s, HostGeneration: 3}
-	ref := control.Reference{ThreadID: "thread", TurnID: "turn"}
-	for _, c := range []struct {
-		current bool
-		granted *AuthoritySnapshot
-	}{{false, granted}, {true, nil}} {
-		if out, err := publishedRead(c.current, c.granted, ref); err != task.ErrUnavailable || out != (peer.SelectedPublication{}) {
-			t.Fatal(out, err)
-		}
-	}
-	out, err := publishedRead(true, granted, ref)
-	if err != nil || out.Binding != s.Binding || out.Reference != (task.Reference{ThreadID: "thread", TurnID: "turn"}) || out.Authority != any(*granted) {
-		t.Fatal(out, err)
-	}
-	// The fence of a selected read compares this value: proofs that join the
-	// publication leave it as it was.
-	granted.Message, granted.Interrupt, granted.Measured = messageQualification(s), authorityInterrupt(s), true
-	proven, err := publishedRead(true, granted, ref)
-	if err != nil || proven.Authority != out.Authority {
-		t.Fatal("proofs changed what the read is sealed to", proven, err)
-	}
-	granted.HostGeneration++
-	if moved, err := publishedRead(true, granted, ref); err != nil || moved.Authority == out.Authority {
-		t.Fatal("a later grant compares equal to the published one", moved, err)
-	}
-}
-
-// A selected read is sealed to everything but the proofs: its claim and its
-// authority hold when they join, before and after the seal.
-func TestASealedReadHoldsWhenProofsJoin(t *testing.T) {
-	ctx := context.Background()
-	plain := authoritySnapshot()
-	proven := plain
-	proven.Message, proven.Interrupt, proven.Measured = messageQualification(plain.Selection), authorityInterrupt(plain.Selection), true
-	current := plain
-	ref := control.Reference{ThreadID: "thread", TurnID: "turn"}
-	read := ProfileRead{Source: "publication", ScratchDevice: 4, ScratchInode: 5,
-		Current: func(context.Context, string, string) (AuthoritySnapshot, control.Reference, error) {
-			return current.WithScratchIdentity(4, 5), ref, nil
-		},
-		Verifier: func() SelectionVerifier {
-			return authorityVerifier(func(context.Context, Selection) error { return nil })
-		},
-		Now: func() time.Time { return plain.Selection.GrantedAt.Add(time.Minute) }}
-	open := func() (clientport.ProfileSeal, func() error) {
-		seal, err := read.Seal(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		grant, err := seal.Authority(func(context.Context) error { return nil })
-		if err != nil {
-			t.Fatal(err)
-		}
-		return seal, func() error { return grant(ctx, plain.WithScratchIdentity(4, 5).Selection.Binding) }
-	}
-	before, early := open()
-	current = proven
-	after, late := open()
-	if before.Snapshot != after.Snapshot || before.Source != after.Source || before.Selected != after.Selected {
-		t.Fatal("the claim would take another reader", before.Snapshot, after.Snapshot)
-	}
-	for name, ask := range map[string]func() error{"sealed before": early, "sealed after": late} {
-		if err := ask(); err != nil {
-			t.Fatal(name, err)
-		}
-	}
-	current = plain
-	current.ComputerGeneration++
-	current.GrantComputerGeneration, current.VerifiedComputerGeneration = current.ComputerGeneration, current.ComputerGeneration
-	if err := early(); !errors.Is(err, task.ErrIdentity) {
-		t.Fatal("another publication kept the read", err)
-	}
-}
-
 func TestProfileCurrentNamesTheGrantOfItsAuthority(t *testing.T) {
 	snapshot := authoritySnapshot()
 	snapshot.Interrupt = authorityInterrupt(snapshot.Selection)
@@ -315,114 +137,6 @@ func TestProfileCurrentNamesTheGrantOfItsAuthority(t *testing.T) {
 	}
 	if a, err := authority(); err != nil || a == nil {
 		t.Fatal(a, err)
-	}
-}
-
-func TestPublishedTurnAsksTheLifetimeBeforeEveryPublicationRead(t *testing.T) {
-	ctx := context.Background()
-	snapshot := authoritySnapshot()
-	var calls []string
-	var withdrawn, unread error
-	source := PublishedTurn{HostID: "cpu-host", ScratchRoot: "/cpu/scratch",
-		Current: func(_ context.Context, host, scratch string) (AuthoritySnapshot, error) {
-			if host != "cpu-host" || scratch != "/cpu/scratch" {
-				t.Fatal("publication read over another route", host, scratch)
-			}
-			calls = append(calls, "read")
-			return snapshot, unread
-		},
-		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }),
-		Now:      func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) }}
-	available := func(context.Context) error { calls = append(calls, "available"); return withdrawn }
-	selection, authority, err := source.Follow(ctx, available)
-	if err != nil || selection.Binding() != snapshot.Selection.Binding || !slices.Equal(calls, []string{"available", "read"}) {
-		t.Fatal(selection, err, calls)
-	}
-	a, err := authority()
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls = nil
-	if b, err := a.Resolve(ctx, authorityRequest(snapshot)); err != nil || b != snapshot.Selection.Binding || len(calls) < 2 || calls[0] != "available" || calls[1] != "read" {
-		t.Fatal(b, err, calls)
-	}
-	withdrawn, calls = task.ErrUnavailable, nil
-	if _, err := a.Resolve(ctx, authorityRequest(snapshot)); err == nil || slices.Contains(calls, "read") {
-		t.Fatal("withdrawn lifetime read the publication", err, calls)
-	}
-	if selection, authority, err = source.Follow(ctx, available); selection != nil || authority != nil || err != task.ErrUnavailable {
-		t.Fatal(selection, err)
-	}
-	withdrawn, unread = nil, task.ErrUnknown
-	if selection, authority, err = source.Follow(ctx, available); selection != nil || authority != nil || err != task.ErrUnknown {
-		t.Fatal(selection, err)
-	}
-}
-
-func TestProfileReadOverCarriesTheScratchIdentity(t *testing.T) {
-	read := ProfileRead{Source: "publication", HostID: "cpu-host"}
-	over := read.Over(store.SelectedScratch{Path: "/cpu/scratch", Device: 4, Inode: 5})
-	if over.ScratchRoot != "/cpu/scratch" || over.ScratchDevice != 4 || over.ScratchInode != 5 || over.Source != read.Source || over.HostID != read.HostID {
-		t.Fatal(over)
-	}
-	if read.ScratchRoot != "" || read.ScratchInode != 0 {
-		t.Fatal("selection rewrote the composed read")
-	}
-}
-
-// The owner reads what is carried only inside its gate, and a refusal of the
-// gate, of the carried pair or of the read publishes nothing.
-func TestPublishedOwnerReadsUnderItsGate(t *testing.T) {
-	granted := &AuthoritySnapshot{Selection: testSelection()}
-	held, current, reads := false, true, 0
-	var gated, refused error
-	gate := func(_ context.Context, inspect func(bool) error) error {
-		if gated != nil {
-			return gated
-		}
-		held = true
-		defer func() { held = false }()
-		return inspect(current)
-	}
-	owner := PublishedOwner(gate, func() (*AuthoritySnapshot, control.Reference, error) {
-		if !held {
-			t.Fatal("read outside the gate")
-		}
-		reads++
-		return granted, control.Reference{ThreadID: "thread", TurnID: "turn"}, refused
-	})
-	out, err := owner(context.Background())
-	if err != nil || reads != 1 || out.Reference != (task.Reference{ThreadID: "thread", TurnID: "turn"}) || out.Authority != any(*granted) {
-		t.Fatal(out, err, reads)
-	}
-	current = false
-	if out, err = owner(context.Background()); err != task.ErrUnavailable || out != (peer.SelectedPublication{}) {
-		t.Fatal("a slot without a binding published", out, err)
-	}
-	current, refused = true, task.ErrState
-	if out, err = owner(context.Background()); err != task.ErrState || out != (peer.SelectedPublication{}) {
-		t.Fatal("carried refusal", out, err)
-	}
-	gated = task.ErrUnknown
-	if out, err = owner(context.Background()); err != task.ErrUnknown || out != (peer.SelectedPublication{}) || reads != 3 {
-		t.Fatal("gate refusal", out, err, reads)
-	}
-}
-
-type profileTestStoppable struct{ *Client }
-
-func (profileTestStoppable) Supports(context.Context, task.Binding) (task.Capabilities, error) {
-	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
-}
-
-func TestChatCodexOffersNoStop(t *testing.T) {
-	stoppable := profileTestStoppable{&Client{}}
-	got, err := ForChat(stoppable).Supports(context.Background(), task.Binding{})
-	if err != nil || got != (task.Capabilities{Create: true, Continue: true, Message: true}) {
-		t.Fatal(got, err)
-	}
-	if !child.Missing(ForChat(nil)) || !child.Missing(ForChat((*Client)(nil))) {
-		t.Fatal("an absent provider was wrapped into a present one")
 	}
 }
 

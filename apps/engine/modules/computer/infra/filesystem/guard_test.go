@@ -3,6 +3,10 @@ package filesystem
 import (
 	"context"
 	"errors"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	requested "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"sync"
 	"testing"
 	"time"
@@ -11,7 +15,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -136,35 +139,52 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 			Policy: authority.Policy{ExpiresAt: now.Add(time.Minute), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: a.Capabilities, Network: a.Network, Commands: a.Commands}}}
 	o := &publicationOwners{approval: a, participant: p, binding: b, now: now, connector: route == "connector"}
 	j := &publicationJournal{owners: o}
-	var op mutationsvc.Operation = mutationsvc.Write{RelativePath: path, Content: "new"}
+	var op mutation.Operation = mutation.Write{RelativePath: path, Content: "new"}
 	operation := mutation.WriteKind
 	if kind != "create" {
 		f.work.children["note.md"] = f.file("old")
 		hash := payloadHash([]byte("old"))
-		op = mutationsvc.Write{RelativePath: path, Content: "new", ExpectedSHA256: &hash}
+		op = mutation.Write{RelativePath: path, Content: "new", ExpectedSHA256: &hash}
 		if kind == "edit" {
-			op = mutationsvc.Edit{RelativePath: path, ExpectedSHA256: hash, Edits: []mutationsvc.TextEdit{{OldText: "old", NewText: "new"}}}
+			op = mutation.Edit{RelativePath: path, ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
 			operation = mutation.EditKind
 		}
 	}
+	engine := mutationcap.New(mutationcap.Dependencies{
+		Writes: capability.MutationOwners{Repository: struct {
+			repo.MutationRepository
+			repo.ProcessJournal
+		}{MutationRepository: j}, Native: m, Digester: Digester{}},
+		Gate:  func() mutationcap.Gate { return &sync.Mutex{} },
+		Clock: func() port.Clock { return o },
+		Identity: func() authority.PublicationIdentity {
+			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
+		},
+		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) { return o, nil },
+	})
+	// The settings write is an edit of texts: it makes no other change.
 	if route == "settings" {
-		s, err := mutationsvc.NewForOwnerExecution(context.Background(), mutationsvc.OwnerSelection{OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer", ComputerGeneration: 7}, o, j, m, Digester{}, &sync.Mutex{}, o)
+		s, err := engine.Open(context.Background(), "op", 7, wire.Publication{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return m, f, o, j, func() error {
-			_, err := s.Execute(context.Background(), mutationsvc.OwnerCommand{WorkspaceID: "work", Operation: op})
+			_, err := s.Execute(context.Background(), "work", op.(mutation.Edit))
 			return err
 		}
 	}
-	selection := mutationsvc.ConnectorSelection{ConnectorOwner: mutationsvc.ConnectorOwner{OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7,
+	selection := mutation.Selection{Owner: mutation.Owner{OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7,
 		Origin: mutation.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: "call", Generation: 1, Operation: operation}}
-	s, err := mutationsvc.NewForConnectorExecution(selection, o, j, m, Digester{}, &sync.Mutex{}, o)
+	s, err := engine.Attempt(selection, o)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return m, f, o, j, func() error {
-		_, err := s.Execute(context.Background(), mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: op})
+		edit, err := requested.NewEdit("work", op)
+		if err != nil {
+			return err
+		}
+		_, err = s.Execute(context.Background(), edit)
 		return err
 	}
 }
@@ -172,6 +192,9 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 func TestMutationPublicationPureWithdrawalAtSyscall(t *testing.T) {
 	for _, route := range []string{"settings", "connector"} {
 		for _, kind := range []string{"create", "replace", "edit"} {
+			if route == "settings" && kind != "edit" {
+				continue
+			}
 			t.Run(route+"/"+kind, func(t *testing.T) {
 				m, f, o, j, execute := publicationFixture(t, route, kind)
 				var done chan struct{}
@@ -218,6 +241,9 @@ func TestMutationPublicationPureWithdrawalAtSyscall(t *testing.T) {
 func TestMutationPublicationPureAuthorityChangedDuringStaging(t *testing.T) {
 	for _, route := range []string{"settings", "connector"} {
 		for _, kind := range []string{"create", "replace", "edit"} {
+			if route == "settings" && kind != "edit" {
+				continue
+			}
 			for _, change := range []string{"withdraw", "generation", "owner", "root", "write access", "exclusion"} {
 				t.Run(route+"/"+kind+"/"+change, func(t *testing.T) {
 					_, f, o, j, execute := publicationFixture(t, route, kind)
@@ -326,6 +352,9 @@ func TestMutationPublicationPureMalformedGuard(t *testing.T) {
 func TestMutationPublicationPureGuardedUndoKeepsKnownConflict(t *testing.T) {
 	for _, route := range []string{"settings", "connector"} {
 		for _, kind := range []string{"replace", "edit"} {
+			if route == "settings" && kind != "edit" {
+				continue
+			}
 			t.Run(route+"/"+kind, func(t *testing.T) {
 				_, f, _, j, execute := publicationFixture(t, route, kind)
 				foreign := f.file("foreign")
@@ -352,6 +381,9 @@ func TestMutationPublicationPureGuardedUndoKeepsKnownConflict(t *testing.T) {
 func TestMutationPublicationPureUnknownRemainsFenced(t *testing.T) {
 	for _, route := range []string{"settings", "connector"} {
 		for _, kind := range []string{"create", "replace", "edit"} {
+			if route == "settings" && kind != "edit" {
+				continue
+			}
 			t.Run(route+"/"+kind, func(t *testing.T) {
 				_, f, _, j, execute := publicationFixture(t, route, kind)
 				if kind == "create" {

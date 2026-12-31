@@ -21,31 +21,30 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
+	taskcapability "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
-	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/socket"
+	holding "github.com/legrch/farol/tests/support/admission"
 	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
@@ -58,21 +57,32 @@ type computerConnector struct {
 }
 
 func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
+	return composeTimedConnector(ctx, root, journal, clock, systemclock.System{}, start, originalStop, restriction)
+}
+
+// composeTimedConnector is composeConnector over the timers of the session's
+// renewal that the test chooses.
+func composeTimedConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, timers computerclient.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
 	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateEdits, root.lateCommands, root.lateShell,
-		func() *selection.HostRead { return nil }, func() *handoffsvc.Run { return nil }, BuildID, journal, clock, start, originalStop, restriction)
+		func(taskcapability.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, journal, clock, timers, start, originalStop, holding.Restriction(restriction))
 	if err != nil {
 		return nil, err
 	}
 	return &computerConnector{Connector: connector, root: root}, nil
 }
 
+// hold holds the connector's one admission until the release.
+func (s *computerConnector) hold(ctx context.Context) (func(), error) {
+	return holding.Hold(ctx, s.Service)
+}
+
 // Open, Close and what follows ask the session as the start, the original Stop's
 // owner and the checks do, in the wire's values these tests are written in.
 func (s *computerConnector) Open(ctx context.Context, operation string, in wire.ComputerConnectorOpen) (*wire.ComputerConnectorOpened, error) {
 	if envelope.ValidateValue("ComputerConnectorOpen", in) != nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, workspacedomain.Unavailable()
 	}
-	command := session.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
+	command := connectordomain.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
 		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, LifecycleRoot: in.LifecycleRoot}
 	if in.RecoveryFrom != nil {
 		from := mapping.BindingFromWire(*in.RecoveryFrom)
@@ -82,13 +92,13 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if err != nil {
 		return nil, err
 	}
-	opened := connectorinfra.OpenedToWire(out.Opened)
+	opened := connectorinfra.OpenedToWire(out)
 	return &opened, nil
 }
 
 func (s *computerConnector) Close(ctx context.Context, operation string, in wire.ComputerConnectorClose) (*wire.ComputerConnectorClosed, error) {
 	if envelope.ValidateValue("ComputerConnectorClose", in) != nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, workspacedomain.Unavailable()
 	}
 	parent, id := "", s.Edits().Identity()
 	if in.OriginalStopParent != nil {
@@ -100,9 +110,9 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 		receipt.Recovery, closed.Recovery = recovery, &recovery
 		return connectorinfra.Digest{}.CloseDigest(receipt)
 	}
-	_, err := session.For(s.Service, acknowledge).Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
+	_, err := s.Service.Close(ctx, connectordomain.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID})
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID}, acknowledge)
 	if err != nil {
 		return nil, err
 	}
@@ -110,11 +120,11 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 }
 
 func (s *computerConnector) VerifyOriginalClose(ctx context.Context, parentID, operationID, receiptDigest, backendGeneration, runtimeID string) error {
-	return session.Stops{Sessions: s.Service}.VerifyOriginalClose(ctx, parentID, operationID, receiptDigest, backendGeneration, runtimeID)
+	return s.Service.VerifyOriginalClose(ctx, parentID, operationID, receiptDigest, backendGeneration, runtimeID)
 }
 
 func (s *computerConnector) CurrentStopBinding(ctx context.Context) (capability.StopConnectorBinding, error) {
-	return session.Stops{Sessions: s.Service}.CurrentStopBinding(ctx)
+	return s.Service.CurrentStopBinding(ctx)
 }
 
 // Methods are the host-pipe methods the runtime registers for this connector.
@@ -156,7 +166,6 @@ func publishedMethods() socket.Published {
 		"operation.log.labels":             nil,
 		"operation.log.lookup":             nil,
 		"operation.log.flush":              nil,
-		"task.codex.selected.read":         nil,
 		"task.handoff.catalogue":           nil,
 		"task.handoff.list":                nil,
 		"task.handoff.status":              nil,
@@ -174,7 +183,7 @@ func publishedMethods() socket.Published {
 // computer.member.join, leave and observe stand on no list.
 func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 	want := publishedMethods()
-	got, err := socket.Publish(connectorrpc.Published(), auditrpc.Published(), selectionrpc.Published(), handoffrpc.Published())
+	got, err := socket.Publish(connectorrpc.Published(), auditrpc.Published(), handoffrpc.Published())
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("published methods = %v, %v", got, err)
 	}
@@ -693,7 +702,7 @@ type connectorSlot = session.Slot[*container.ConnectorParts]
 // boot wiring or to reach the boot parts it needs (owner, guard, route).
 func connectorSlotHandle(t *testing.T, s *computerConnector) *connectorSlot {
 	t.Helper()
-	release, err := session.FixtureOf(s.Service).Hold(context.Background())
+	release, err := s.hold(context.Background())
 	if err != nil {
 		t.Fatal("no usable current slot", err)
 	}
@@ -703,10 +712,6 @@ func connectorSlotHandle(t *testing.T, s *computerConnector) *connectorSlot {
 		t.Fatal("no usable current slot")
 	}
 	return (*connectorSlot)(current.UnsafePointer())
-}
-
-func (s *computerConnector) sessionFixture() session.Fixture[*container.ConnectorParts] {
-	return session.FixtureOf(s.Service)
 }
 
 // connectorListFixture lists the approved workspace through the socket
@@ -728,7 +733,7 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 	if value := connectorListFixture(t, endpoint.methods, out); value.Status != "ok" || native.Calls != 1 {
 		t.Fatal("list did not reach selected owner", value)
 	}
-	if _, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Reconnect(context.Background()); err != nil || connectorSlotHandle(t, s).Attachment().Route != route {
+	if _, err := connectorSlotHandle(t, s).Attachment().Owner.Reconnect(context.Background()); err != nil || connectorSlotHandle(t, s).Attachment().Route != route {
 		t.Fatal("reconnect replaced route", err)
 	}
 	if _, err := s.Open(context.Background(), "duplicate", in); err == nil || j.publications != 1 {
@@ -835,7 +840,7 @@ func TestComputerConnectorCloseFailureRetainsFenceAndNeverRetries(t *testing.T) 
 	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err == nil {
 		t.Fatal("unknown close accepted")
 	}
-	if _, err := connectorsvc.Borrow(owner).Reconnect(context.Background()); err == nil {
+	if _, err := owner.Reconnect(context.Background()); err == nil {
 		t.Fatal("close retained positive authority")
 	}
 	if err := s.Shutdown(); err == nil || endpoint.closes != 1 || j.withdrawals != 1 {
@@ -990,7 +995,7 @@ func connectorGateResultOf(t *testing.T, name string, done <-chan connectorGateR
 // as status "unknown", code "owner_outcome_unknown".
 func connectorGateRequireUnavailable(t *testing.T, name string, r connectorGateResult) {
 	t.Helper()
-	var failure *workspacect.Failure
+	var failure *workspacedomain.Failure
 	if r.out != nil || !errors.As(r.err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || failure.Source != "authority-store" || failure.Retry != "never" {
 		t.Fatalf("%s: outcome %+v err %v, want the store-unavailable failure and no outcome", name, r.out, r.err)
 	}
@@ -1022,7 +1027,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	hold := func() {
 		t.Helper()
 		var err error
-		if release, err = s.sessionFixture().Hold(context.Background()); err != nil {
+		if release, err = s.hold(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1130,7 +1135,7 @@ func connectorGateExercise(t *testing.T, s *computerConnector, name string, stat
 		return done
 	}
 	before := state()
-	release, err := s.sessionFixture().Hold(context.Background())
+	release, err := s.hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1145,7 +1150,7 @@ func connectorGateExercise(t *testing.T, s *computerConnector, name string, stat
 	if after := state(); after != before {
 		t.Fatalf("%s changed state while refused:\n%s\n%s", name, before, after)
 	}
-	if release, err = s.sessionFixture().Hold(context.Background()); err != nil {
+	if release, err = s.hold(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	done = connectorGateQueue(t, name, func() <-chan connectorGateResult { return run(context.Background()) })
@@ -1176,7 +1181,7 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 	// the slot reads usable until Shutdown retires it.
 	retired := func() bool { return endpoint.closes != 0 || j.withdrawals != 0 }
 	for _, mode := range []string{"context ends", "admission freed"} {
-		release, err := s.sessionFixture().Hold(context.Background())
+		release, err := s.hold(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1237,7 +1242,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		t.Fatal(err)
 	}
 	var selections atomic.Int32
-	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 		selections.Add(1)
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
@@ -1453,7 +1458,7 @@ func connectorGateCount() int {
 func connectorAdmissionHeld(s *computerConnector) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	release, err := s.sessionFixture().Hold(ctx)
+	release, err := s.hold(ctx)
 	if err != nil {
 		return 1
 	}
@@ -1475,7 +1480,7 @@ func connectorGateBlocked(n int) bool {
 }
 
 func connectorGateClass(r connectorGateResult) string {
-	var failure *workspacect.Failure
+	var failure *workspacedomain.Failure
 	switch {
 	case r.out == nil && errors.As(r.err, &failure):
 		return "failure " + failure.Code
@@ -1585,7 +1590,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	host := []string{
@@ -1884,7 +1889,7 @@ func connectorOpenWaitsInRefresh() bool {
 	for _, g := range strings.Split(string(buffer), "\n\n") {
 		header, _, _ := strings.Cut(g, "\n")
 		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) &&
-			strings.Contains(g, "publication.Session[...].RefreshApproval(") && strings.Contains(g, "session.(*Service[...]).Open(") {
+			strings.Contains(g, "publication.Session[...].RefreshApproval(") && strings.Contains(g, "session.(*Capability[...]).Open(") {
 			return true
 		}
 	}
@@ -2013,7 +2018,7 @@ func TestComputerConnectorRouteRefusalsKeepTheirCodes(t *testing.T) {
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+	s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
 	got := routeRefusals("host", s.Methods())
@@ -2069,7 +2074,7 @@ func TestConnectorVerificationWithoutFoldersUnderFullCommands(t *testing.T) {
 				t.Fatal(err)
 			}
 			if shell {
-				s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
+				s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 					t.Fatal("discovery requested a shell")
 					return nil, nil, errors.New("unexpected shell")
 				}

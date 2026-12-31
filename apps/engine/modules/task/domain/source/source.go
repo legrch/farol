@@ -13,8 +13,6 @@ type Saved struct {
 	ComputerGeneration string
 	Workspaces         []Workspace
 	Verified           any
-	Reachable          string
-	OutcomeUnknown     bool
 }
 
 // Workspace is one saved workspace.
@@ -68,9 +66,4 @@ type CodexSource struct {
 	VerifiedComputerGeneration string
 	Access                     string
 	ProjectBoundCreateStatus   bool
-}
-
-type ReadReference struct {
-	ThreadID string
-	TurnID   string
 }

@@ -18,3 +18,9 @@ type Original struct {
 	Variant        Variant
 	History        []any
 }
+
+// Answers says whether the original is the one kept for the summary asked for.
+func (o Original) Answers(ask SummaryAsk) bool {
+	return ask.Binding == o.Binding && ask.Request.OperationID == o.OperationID &&
+		ask.Request.Source == o.Source && ask.Request.SourceBoundary == o.SourceBoundary
+}

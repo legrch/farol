@@ -6,13 +6,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
+	domain "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -50,7 +52,7 @@ func (*runningBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.O
 	}
 	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
 }
-func runningFacade(t *testing.T) (*conversation.Facade, *runningBrowser, *journal, *memoryresults.Store, conversation.Input) {
+func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *journal, *memoryresults.Store, conversation.Input) {
 	t.Helper()
 	_, _, input := fixture(t)
 	input.Selection.ToolsEnabled = true
@@ -66,37 +68,46 @@ func runningFacade(t *testing.T) (*conversation.Facade, *runningBrowser, *journa
 	if err != nil {
 		t.Fatal(err)
 	}
-	return conversation.New(lifecycle.For(s)), b, j, memory, input
+	return s, b, j, memory, input
 }
-func runningHandle(t *testing.T) (*conversation.Handle, *runningBrowser, *journal, *memoryresults.Store, conversation.Binding) {
+
+// runningHandle is a turn that has been sent and has its first delta.
+func runningHandle(t *testing.T) (*conversation.Handle, *turn.Service, *runningBrowser, *journal, *memoryresults.Store, conversation.Binding) {
 	t.Helper()
-	f, b, j, m, i := runningFacade(t)
+	s, b, j, m, i := runningFacade(t)
+	f, service, turns := turnsOver(t, s)
 	ctx := context.Background()
-	h, err := f.Create(ctx, i)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.PrepareNext(ctx, 100); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.Send(ctx, 100); err != nil {
+	h := mustPromote(t, f, i)
+	mustRetain(t, turns, "handle", i.Binding, h, nil)
+	if _, err := service.Send(ctx, turn.SendCommand{Handle: "handle"}); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
-		if err := h.Observe(ctx, 100); err != nil {
-			t.Fatal(err)
-		}
+		observeTurn(t, service)
 	}
-	return h, b, j, m, i.Binding
+	return h, service, b, j, m, i.Binding
+}
+func observeTurn(t *testing.T, service *turn.Service) {
+	t.Helper()
+	if _, err := service.Observe(context.Background(), turn.ObserveCommand{Handle: "handle", DeadlineMillis: 100}); err != nil {
+		t.Fatal(err)
+	}
 }
 func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
-	h, b, j, m, bound := runningHandle(t)
+	h, service, b, j, m, bound := runningHandle(t)
 	ctx := context.Background()
-	frames, err := h.Events(ctx, 0)
+	events := func() ([]stream.Frame, error) {
+		out, err := service.ReadEvents(ctx, turn.ReadEventsQuery{Handle: "handle"})
+		if err != nil {
+			return nil, err
+		}
+		return out.Frames, nil
+	}
+	frames, err := events()
 	if err != nil || len(frames) != 4 {
 		t.Fatal("missing incremental prefix")
 	}
-	if !strings.Contains(string(frames[3].JSON), "Inspecting fixture") {
+	if !strings.Contains(string(frames[3].Data), "Inspecting fixture") {
 		t.Fatal("missing useful delta")
 	}
 	current, err := h.Admission()
@@ -114,18 +125,20 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
-		if err := h.Observe(ctx, 100); err != nil {
-			t.Fatal(err)
-		}
+		observeTurn(t, service)
 	}
-	result, err := h.Result(ctx)
-	if err != nil || !result.Complete || result.Text != "Inspecting fixture; read result explained." || result.Binding != bound || result.ConversationID != "conversation" || result.UserTurnID != "user" || result.ReplyID != "reply" {
+	read, err := service.Read(ctx, turn.ReadQuery{Handle: "handle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := read.Result
+	if !result.Complete || result.Text != "Inspecting fixture; read result explained." || result.Binding != toRetainBinding(bound) || result.ProviderConversationID != "conversation" || result.ProviderUserTurnID != "user" || result.ProviderReplyID != "reply" {
 		t.Fatalf("result=%+v %v", result, err)
 	}
-	request := store.RetainRequest{Binding: toRetainBinding(bound), Result: turn.Result{ID: result.ResultID, Outcome: turn.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
-	selection := domainselection.Selection(result.Requested)
+	request := store.RetainRequest{Binding: toRetainBinding(bound), Result: domain.Result{ID: result.ResultID, Outcome: domain.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
+	selection := result.Requested
 	observed := fixtureFacts(selection).Projection()
-	request.Conversation = domainconversation.Retained{ProviderConversationID: result.ConversationID, ProviderUserTurnID: result.UserTurnID, ProviderReplyID: result.ReplyID, Requested: selection, Observed: observed, Complete: true,
+	request.Conversation = domainconversation.Retained{ProviderConversationID: result.ProviderConversationID, ProviderUserTurnID: result.ProviderUserTurnID, ProviderReplyID: result.ProviderReplyID, Requested: selection, Observed: observed, Complete: true,
 		Evidence: domainselection.Evidence{Requested: selection, Admitted: selection, Observed: observed, ResolutionSource: "unknown", AdmissionSource: "chat-policy", PinnedSource: "configured-pinned-scope", ObservationSource: "field-facts", EvidenceID: "witness"}}
 	if _, err := m.Retain(ctx, request); !errors.Is(err, retained.Conflict) {
 		t.Fatalf("actual bytes were not retained: %v", err)
@@ -135,12 +148,12 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	if err != nil || receipt == nil || receipt.Bytes != len(result.Text) {
 		t.Fatalf("retained receipt=%+v %v", receipt, err)
 	}
-	frames, err = h.Events(ctx, 0)
+	frames, err = events()
 	if err != nil || len(frames) != 9 {
 		t.Fatalf("frames=%d %v", len(frames), err)
 	}
 	for _, frame := range frames {
-		if _, err := h.AcknowledgeFrame(ctx, frame.Sequence); err != nil {
+		if _, err := service.AcknowledgeFrame(ctx, turn.AcknowledgeFrameCommand{Handle: "handle", Sequence: frame.Sequence}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -153,10 +166,8 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Observe(ctx, 100); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.Acknowledge(ctx, result.ResultID); err != nil {
+	observeTurn(t, service)
+	if _, err := service.Acknowledge(ctx, turn.AcknowledgeCommand{Handle: "handle", ResultID: result.ResultID}); err != nil {
 		t.Fatal(err)
 	}
 	if effects != 1 || b.sends != 1 || j.revision == 0 {
@@ -168,6 +179,6 @@ func TestAHandleWithoutATurnOwnsNoAdmission(t *testing.T) {
 		t.Fatal("forged admission")
 	}
 }
-func toRetainBinding(b conversation.Binding) turn.TurnBinding {
-	return turn.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+func toRetainBinding(b conversation.Binding) domain.TurnBinding {
+	return domain.TurnBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }

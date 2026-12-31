@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -15,23 +14,20 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/tests/support/files"
 )
 
 var listBody = naming(`"workspaceId":"workspace","relativePath":"a <b>/🌊"`)
 
-// lists answers with what fill adds to the identity that was asked for.
+// lists answers with what fill adds to a plain answer.
 func lists(fill func(*workspacesvc.ListResult)) answers {
 	return func(u *useCases) {
-		u.list = func(q workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
-			out := &workspacesvc.ListResult{OwnerID: q.OwnerID, SessionID: q.SessionID, TaskID: q.TaskID, TaskEpoch: q.TaskEpoch, ParticipantID: q.ParticipantID,
-				TurnID: q.TurnID, Generation: q.Generation, CallID: q.CallID, WorkspaceID: q.WorkspaceID, RelativePath: q.RelativePath}
+		u.list = func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+			out := &workspacesvc.ListResult{}
 			fill(out)
 			return out, nil
 		}
@@ -65,26 +61,20 @@ func listExchanges() map[string]exchange {
 		"one count":     unshown(folder.Unshown{Unnamed: 4294967295}),
 		"stopped early": unshown(folder.Unshown{StoppedEarly: true}),
 
-		"path for a name":      entries("nested/file"),
-		"path outside":         entries("../private"),
-		"this folder":          entries("."),
-		"the folder above":     entries("../"),
-		"no name":              entries(""),
-		"only a slash":         entries("/"),
-		"two slashes":          entries("folder//"),
-		"backslash":            entries(`a\b`),
-		"file and folder":      entries("a", "a/"),
-		"control character":    entries("bad\nname"),
-		"delete character":     entries("bad\x7fname"),
-		"name over its bound":  entries(strings.Repeat("🌊", 64)),
-		"name outside UTF-8":   entries("\xff"),
-		"broken after a name":  entries("good", "\xff"),
-		"another path":         lists(func(out *workspacesvc.ListResult) { out.RelativePath = "other" }),
-		"another workspace":    lists(func(out *workspacesvc.ListResult) { out.WorkspaceID = "other" }),
-		"identity left behind": lists(func(out *workspacesvc.ListResult) { *out = workspacesvc.ListResult{} }),
-	}
-	for _, field := range identityFields {
-		given["crossed "+field] = lists(func(out *workspacesvc.ListResult) { crossed(out, field) })
+		"path for a name":     entries("nested/file"),
+		"path outside":        entries("../private"),
+		"this folder":         entries("."),
+		"the folder above":    entries("../"),
+		"no name":             entries(""),
+		"only a slash":        entries("/"),
+		"two slashes":         entries("folder//"),
+		"backslash":           entries(`a\b`),
+		"file and folder":     entries("a", "a/"),
+		"control character":   entries("bad\nname"),
+		"delete character":    entries("bad\x7fname"),
+		"name over its bound": entries(strings.Repeat("🌊", 64)),
+		"name outside UTF-8":  entries("\xff"),
+		"broken after a name": entries("good", "\xff"),
 	}
 	return joined(exchanges(listBody, plain), answered(listBody, given),
 		map[string]exchange{
@@ -108,12 +98,11 @@ func TestListAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	var asked workspacesvc.ListQuery
 	use := &useCases{list: func(query workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
 		asked = query
-		return nil, nil
+		return nil, errors.New("asked")
 	}}
-	over(List(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
+	over(List(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(listBody)})
-	if want := (workspacesvc.ListQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
-		Generation: math.MaxUint64, CallID: "call", WorkspaceID: "workspace", RelativePath: "a <b>/🌊"}); asked != want {
+	if want := (workspacesvc.ListQuery{WorkspaceID: "workspace", RelativePath: "a <b>/🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
@@ -152,15 +141,15 @@ func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *accessrepo
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
 	native := &listNativeFixture{result: store.ListResponse{Entries: []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"}, Truncated: true}}
-	contract := workspacect.New(workspacesvc.New(access, native, fake.Clock{At: now}))
+	contract := contracted(t, discoveryAccess{Repository: access, binding: authority.Binding{Identity: participant.Grant.Identity, ParticipantID: "participant", TurnID: "turn"}}, native, now)
 	calls := new(int)
-	method := List(opened(t))(func(_ context.Context, in workspacect.ListRequest) (*workspacect.Contract, error) {
+	method := List(opened(t))(Route{take: func(_ context.Context, expected authority.Binding, _ authority.Capability) (workspaces, error) {
 		*calls++
-		if in.TaskEpoch != 9007199254740993 || in.Generation != ^uint64(0) {
+		if expected.TaskEpoch != 9007199254740993 {
 			t.Fatal("counter narrowed")
 		}
 		return contract, nil
-	}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
+	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	request := wire.ComputerListRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: "."}
 	return method, native, access, request, calls
 }
@@ -241,10 +230,10 @@ func TestListWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 	}
 	sentinel := errors.New("original admission unknown")
 	attempts := 0
-	method = List(opened(t))(func(context.Context, workspacect.ListRequest) (*workspacect.Contract, error) {
+	method = List(opened(t))(Route{take: func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
 		attempts++
 		return nil, sentinel
-	}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
+	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	out, err = method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: raw})
 	if out != nil || !errors.Is(err, sentinel) || attempts != 1 {
 		t.Fatal("factory unknown changed or retried")

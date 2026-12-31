@@ -3,7 +3,7 @@ package mutation
 import (
 	"context"
 
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -21,10 +21,10 @@ func (s *Server) Edit(ctx context.Context, in *computerv1.ConnectorEdit) (*compu
 	if len(in.GetEdits()) == 0 || len(in.GetEdits()) > maximumEdits {
 		return nil, errRequest
 	}
-	edits := make([]mutationct.TextEdit, len(in.GetEdits()))
+	edits := make([]state.TextEdit, len(in.GetEdits()))
 	for i, v := range in.GetEdits() {
-		edits[i] = mutationct.TextEdit{OldText: v.GetOldText(), NewText: v.GetNewText()}
+		edits[i] = state.TextEdit{OldText: v.GetOldText(), NewText: v.GetNewText()}
 	}
 	return s.mutate(ctx, in.GetExecution(), in.GetCallId(), in.GetWorkspaceId(),
-		mutationct.Edit{RelativePath: in.GetRelativePath(), ExpectedSHA256: in.GetExpectedSha256(), Edits: edits})
+		state.Edit{RelativePath: in.GetRelativePath(), ExpectedSHA256: in.GetExpectedSha256(), Edits: edits})
 }

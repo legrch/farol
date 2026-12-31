@@ -6,30 +6,42 @@ import (
 	"strings"
 	"testing"
 
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
 
 // These use the actual Chat owner/adapter with CPU storage fixtures only. The
 // fixture lease models serialization but proves no native flock/rename/fsync.
-func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *app.Service, *app.Handle) {
+func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *app.Capability, capability.ReadTurn) {
 	t.Helper()
 	ctx := context.Background()
 	if bound {
-		r, p, s, _, c, i := homeCodecOwner(t)
+		// Promotion keeps the original admission's handle for the reader.
+		r, p, s, h, i := readIntentCodecOwner(t)
+		c, err := promoteOn(s, ctx, h, i)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := prepareOn(s, ctx, 100); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Send(ctx, 100); err != nil {
+			t.Fatal(err)
+		}
 		if err := c.Observe(ctx, 100); err != nil {
 			t.Fatal(err)
 		}
 		completeCodecConversation(t, c)
 		// A repeated acknowledgement keeps the first revision in the proof.
-		if err := c.Acknowledge(ctx, i.Binding.OperationID); err != nil {
+		if err := acknowledgeOn(ctx, c, i.Binding.OperationID); err != nil {
 			t.Fatal(err)
 		}
-		return r, p, s, c.AdmissionOwner().(*app.Handle)
+		return r, p, s, h
 	}
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
@@ -110,7 +122,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	if err != nil || freshRecord.Retirement != nil || len(freshRecord.Writes) != 0 || len(freshRecord.Incarnations) != 2 {
 		t.Fatal("history restored as live state", freshRecord, err)
 	}
-	if _, err := admitOn(newOwner, context.Background(), binding(), digest); !errors.Is(err, app.Code("CHAT_LIFECYCLE_MISMATCH")) {
+	if _, err := admitOn(newOwner, context.Background(), binding(), digest); !errors.Is(err, domainlifecycle.Code("CHAT_LIFECYCLE_MISMATCH")) {
 		t.Fatal("old incarnation admitted", err)
 	}
 	b := binding()
@@ -155,7 +167,7 @@ func TestRetirementPublicationLostReplyCancellationOrCloseUnknownStayFenced(t *t
 			case "close":
 				p.closeFault = true
 			}
-			if proof, err := retired(s, ctx); proof != nil || !errors.Is(err, app.Unsettled) {
+			if proof, err := retired(s, ctx); proof != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal("unknown retirement minted proof", proof, err)
 			}
 			stored, err := decode(p.raw, r.owner.limits)
@@ -166,7 +178,7 @@ func TestRetirementPublicationLostReplyCancellationOrCloseUnknownStayFenced(t *t
 			if _, err := r.Retire(context.Background(), *stored.Retirement); !errors.Is(err, Unknown) || p.replaces != replaces {
 				t.Fatal("retirement replay", err)
 			}
-			if _, err := retired(s, context.Background()); !errors.Is(err, app.Unsettled) || p.replaces != replaces {
+			if _, err := retired(s, context.Background()); !errors.Is(err, domainlifecycle.Unsettled) || p.replaces != replaces {
 				t.Fatal("owner retry", err)
 			}
 			if _, err := claimFixture(t, p); !errors.Is(err, Refused) {
@@ -233,7 +245,7 @@ func TestFreshSuccessorLostReplyCannotUseOldRetirementProofAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.replaceFault = true
-	if newOwner, err := app.New(context.Background(), next, app.Dependencies{Gate: gate.New(), Journal: newRepo}); newOwner != nil || !errors.Is(err, app.Unsettled) {
+	if newOwner, err := app.New(context.Background(), next, app.Dependencies{Gate: gate.New(), Journal: newRepo}); newOwner != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("uncertain empty publication became live", newOwner, err)
 	}
 	if err := newRepo.Close(); err != nil {
@@ -370,8 +382,8 @@ func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
 }
 
 // retired returns the original proof only on success.
-func retired(s *app.Service, ctx context.Context) (repo.CleanRetirement, error) {
-	out, err := app.Retire(ctx, s)
+func retired(s *app.Capability, ctx context.Context) (repo.CleanRetirement, error) {
+	out, err := s.Retire(ctx)
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")
 	}

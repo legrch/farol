@@ -14,17 +14,18 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -84,9 +85,9 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	file, err := store.Open(config)
 	must(t, err)
 	saved := owner.New(owner.Dependencies{Documents: file, NewID: func() string { return liveEdit }})
-	_, err = saved.Initialize(ctx, owner.InitializeCommand{})
+	_ = saved.Initialize(ctx, false)
 	must(t, err)
-	slots := owner.Deliveries{Settings: saved, Scope: settings.Scope{ProfileID: liveProfile, OwnerID: "owner-desktop"}}
+	slots := saved.Slot(settings.Scope{ProfileID: liveProfile, OwnerID: "owner-desktop"})
 	before, err := slots.Load(ctx)
 	must(t, err)
 	computer, generation := before.Current.ComputerID, before.Current.Generation
@@ -98,7 +99,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
 	claims, err := claimcap.New(claimcap.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: envelope.ValidID,
-		Unavailable: workspacect.StoreUnavailable})
+		Unavailable: workspacedomain.Unavailable})
 	must(t, err)
 	claim := func(operation string) error {
 		_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
@@ -106,12 +107,13 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	}
 	root, err := publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State: &sync.Mutex{},
-		Claims: func(publicationsvc.Gate, func() bool) (publicationsvc.Claims, error) {
-			return publicationsvc.ClaimFunc(claim), nil
+		Claims: func(publicationsvc.Gate, func() bool) (func(string) error, error) {
+			return claim, nil
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }), Codec: connectorinfra.Digest{},
 		Identity: identity, Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
-		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: publicationsvc.PublicationUnknown})
+		Unavailable: workspacedomain.Unavailable, PublicationUnknown: publicationrules.Unknown,
+		Native: func() bool { return true }})
 	must(t, err)
 
 	var found syscall.Stat_t
@@ -122,17 +124,15 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	native := filesystem.New(house)
 	writer, err := filesystem.NewMutableWithFilePolicy(house, authority.LegacyProtectedFiles)
 	must(t, err)
-	source := publicationsvc.Source{Root: root, Native: native}
-	mutations, err := container.WriteOwner(mutationsvc.Root{ID: mutationsvc.RootOf(&struct{ int }{}), Identity: identity,
+	mutations, err := container.WriteOwner(mutationcap.Dependencies{ID: mutationcap.RootOf(&struct{ int }{}), Identity: identity,
 		Renew: func(ctx context.Context) error {
-			_, err := root.Refresh(ctx, publicationsvc.RefreshCommand{Attached: true})
-			return err
+			return root.Refresh(ctx)
 		},
-		Authority: source.Approval, Clock: func() port.Clock { return nil }, Fallback: accessrepo.Clock{},
+		Authority: root.Approval, Clock: func() port.Clock { return nil }, Fallback: accessrepo.Clock{},
 		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}}, claim, claims)
 	must(t, err)
 
-	withdrawn, err := root.Deactivate(ctx, publicationsvc.DeactivateCommand{OperationID: "withdraw"})
+	fence, revision, err := root.Deactivate(ctx, "withdraw")
 	must(t, err)
 	must(t, syscall.Stat(work, &found))
 	approval := authority.Approval{OwnerID: "owner-desktop", ComputerID: computer, Generation: generation,
@@ -140,17 +140,18 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(found.Dev), Inode: fmt.Sprint(found.Ino)}}},
 		Capabilities: []authority.Capability{authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.UnixMilli(time.Now().Add(time.Hour).UnixMilli())}
-	_, err = (publicationsvc.Publisher{Root: root, Prepare: func(context.Context) (*publicationsvc.Prepared, error) {
-		return &publicationsvc.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
-			ExpectedRevision: fmt.Sprint(withdrawn.StoreRevision), SettingsRevision: fmt.Sprint(before.Revision), Renewable: true}, nil
-	}}).Publish(ctx, publicationsvc.PublishCommand{OperationID: "publish"})
+	_, err = root.Publish(ctx, "publish", func(context.Context) (*publicationrules.Prepared, error) {
+		return &publicationrules.Prepared{Approval: approval, Fence: fmt.Sprint(fence),
+			ExpectedRevision: fmt.Sprint(revision), SettingsRevision: fmt.Sprint(before.Revision), Renewable: true}, nil
+	})
 	must(t, err)
 
-	published := publicationsvc.Folders{Root: root}
-	edits, err := deliverysvc.NewFolders(mutations, slots, published)
+	published := root
+	edits, err := mutations.Delivery(slots, published)
 	must(t, err)
 
-	browser := browsesvc.Folders{Publication: published, Native: native, Clock: func() port.Clock { return accessrepo.Clock{} }}
+	browser := browsecap.New(browsecap.Dependencies{Publication: published, Native: func() computerstore.Folders { return native },
+		Clock: func() port.Clock { return accessrepo.Clock{} }})
 	content, err := browser.Snapshot(ctx,
 		capability.FolderScope{Generation: generation, WorkspaceID: liveWorkspace, RelativePath: "note.md"})
 	must(t, err)

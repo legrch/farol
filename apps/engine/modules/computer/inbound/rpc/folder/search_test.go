@@ -5,11 +5,12 @@ import (
 	"testing"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 func TestSearchAnswersItsMatches(t *testing.T) {
-	owner := &recorder{outcome: service.Outcome{Status: service.Done}, matches: []folder.Match{
+	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, matches: []folder.Match{
 		{Path: "a", Line: 3, Text: "x", Truncated: true}, {Path: "b\xff", Line: 18446744073709551615, Text: "y\xfe"}}}
 	methods := served(t, owner)
 	body := `{"workspaceId":"w","relativePath":".","pattern":"x"}`

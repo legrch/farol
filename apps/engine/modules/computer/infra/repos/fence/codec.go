@@ -139,22 +139,3 @@ func (r *Repo) Write(record domain.Record) error {
 		return true, domain.Doubtful(r.sync(dir))
 	})
 }
-
-// Reserve writes the marker under its own name: a half-written one fences as a
-// whole one does.
-func (r *Repo) Reserve(name, operation string) error {
-	raw, err := ipc.Stringify(struct {
-		Schema      int    `json:"schema"`
-		OperationID string `json:"operationId"`
-	}{1, operation})
-	if err != nil {
-		return err
-	}
-	return r.change(func(dir int) (bool, error) {
-		made, err := r.create(dir, name, raw)
-		if err == nil {
-			err = r.sync(dir)
-		}
-		return made, err
-	})
-}

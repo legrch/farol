@@ -173,7 +173,7 @@ func TestACallThatPanicsLeavesNothingHeld(t *testing.T) {
 			_ = m.Serve(ctx, class, false, func(context.Context, Under) { panic("call") })
 		}()
 		m.fence.balanced(t, 1)
-		if err := depart(m.Connection); err != nil {
+		if err := depart(m.Service); err != nil {
 			t.Fatal(class, err)
 		}
 	}
@@ -181,7 +181,7 @@ func TestACallThatPanicsLeavesNothingHeld(t *testing.T) {
 
 func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 	m := joined(t)
-	m.lifetime = unread{m.owner}
+	m.deps.Root = unread{m.owner}
 	for _, class := range fencedClasses {
 		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, domain.ErrStopping) {
 			t.Fatal(class, err)

@@ -4,7 +4,8 @@ import (
 	"context"
 	"maps"
 
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/netgex/rpc"
 )
@@ -36,7 +37,7 @@ func (p Pipes) Host() map[string]envelope.Method {
 }
 
 // Socket is what the process of one attachment calls, under its path authority.
-func (p Pipes) Socket(authorize func(context.Context, workspacect.ReadRequest) string) map[string]envelope.Method {
+func (p Pipes) Socket(authorize func(context.Context, *computerv1.ReadRequest) string) map[string]envelope.Method {
 	if p.Owner == nil {
 		return nil
 	}

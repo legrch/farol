@@ -17,8 +17,9 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	fences "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	fences "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -62,7 +63,7 @@ func bounded(t *testing.T) context.Context {
 // product is the real engine side: the connector listener over the lifecycle
 // owners of one launch root, as the core composes them.
 type product struct {
-	lifetime *app.Service
+	lifetime *lifetimes.Capability
 	listener client.ConnectorTransport
 	file     string
 	digest   string
@@ -94,7 +95,7 @@ func compose(t *testing.T) *product {
 		t.Fatal(err)
 	}
 	raised := fences.New(store, time.Now)
-	lifetime, err := app.New(repository, fences.Borrow(raised))
+	lifetime, err := lifetimes.New(repository, raised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,8 +116,8 @@ func compose(t *testing.T) *product {
 		}},
 	}
 	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"}
-	sessions := members.Sessions(func() *app.Connection {
-		return app.Connect(lifetime, app.ConnectionDependencies{Gate: &sync.Mutex{}, Fence: fences.Borrow(raised), Timers: clock.System{}, Patience: 20 * time.Millisecond})
+	sessions := members.Sessions(func() *app.Service {
+		return app.New(app.Dependencies{Gate: &sync.Mutex{}, Root: lifetime, Fence: raised, Timers: clock.System{}, Patience: 20 * time.Millisecond})
 	}, member)
 	serving, cancel := context.WithCancel(context.Background())
 	started, err := server.Listen(server.Published(), sessions)(serving, binding, methods)
@@ -142,11 +143,11 @@ func compose(t *testing.T) *product {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now, err := lifetime.Proof(ctx, app.ProofQuery{})
+	now, err := lifetime.Revision(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lifetime.Prepare(ctx, app.PrepareCommand{Digest: p.digest, Seen: now.Revision}); err != nil {
+	if err := lifetime.Prepare(ctx, p.digest, now); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -266,7 +267,7 @@ func TestTheRealEngineSaysThatAStopArrived(t *testing.T) {
 	if err := member.Join(ctx, p.digest); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.lifetime.Stop(ctx, app.StopCommand{}); err != nil {
+	if _, err := p.lifetime.BeginStop(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if stopping, err := member.Observe(ctx, func() {}); err != nil || !stopping {

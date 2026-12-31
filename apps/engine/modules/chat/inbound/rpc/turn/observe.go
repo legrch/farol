@@ -3,7 +3,7 @@ package turn
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/exchange"
@@ -22,7 +22,7 @@ func (s *Server) Observe(ctx context.Context, in *chatv1.TurnObserve) (*chatv1.T
 	if _, err := exchange.Deadline(deadline); err != nil {
 		deadline = 0
 	}
-	if _, err := s.steps.Observe(ctx, dispatch.ObserveCommand{Handle: in.GetHandleId(), DeadlineMillis: deadline}); err != nil {
+	if _, err := s.turns.Observe(ctx, turnsvc.ObserveCommand{Handle: in.GetHandleId(), DeadlineMillis: deadline}); err != nil {
 		return nil, err
 	}
 	return &chatv1.TurnObserved{}, nil

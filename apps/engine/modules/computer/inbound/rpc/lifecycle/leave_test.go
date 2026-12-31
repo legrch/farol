@@ -6,8 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	launch "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
@@ -71,11 +70,11 @@ func TestAnEndedConnectionGivesTheLifetimeUpWhateverWasRecorded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			lifetime, err := app.New(kept{repo, fail.unmark, fail.sync}, fence.Borrow(p.fence))
+			lifetime, err := launch.New(kept{repo, fail.unmark, fail.sync}, p.fence)
 			if err != nil {
 				t.Fatal(err)
 			}
-			c := over(t, owners{lifetime: lifetime, fence: fence.Borrow(p.fence)})
+			c := over(t, owners{lifetime: lifetime, fence: p.fence})
 			expect(t, c.join(t, a), "ok")
 			p.stop(t)
 			if fail.leaves {

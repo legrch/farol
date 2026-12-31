@@ -12,12 +12,8 @@ import (
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
-
-// TaskRuntimeFailure is the name the composition tests read a refusal by.
-type TaskRuntimeFailure = profilesvc.Failure
 
 // Private one-task in-memory backing port, not a shipping persistence engine.
 type TaskRuntimeTestMemory struct {
@@ -167,13 +163,6 @@ func (a *TaskRuntimeTestAuthority) Recheck(_ context.Context, b task.Binding) er
 		return a.ErrorRead
 	}
 	if b != a.Binding {
-		return task.ErrIdentity
-	}
-	return nil
-}
-
-func (*TaskRuntimeTestAuthority) RecheckParent(_ context.Context, p task.Parent) error {
-	if p != (task.Parent{ThreadID: "parent", TurnID: "parent-turn"}) {
 		return task.ErrIdentity
 	}
 	return nil

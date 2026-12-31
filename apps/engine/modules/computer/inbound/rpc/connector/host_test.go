@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -18,7 +18,7 @@ func TestOwnedNeedsEveryOwner(t *testing.T) {
 	if err := Owned(true, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := Owned(true, false); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+	if err := Owned(true, false); !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 		t.Fatal(err)
 	}
 }
@@ -32,7 +32,7 @@ func TestChatHostServesOnlyItsOwnRoot(t *testing.T) {
 	blind, foreign, stranger := complete, complete, complete
 	blind.Facade, foreign.Peer.BackendGeneration, stranger.Owner = false, "other", "other"
 	for name, host := range map[string]ChatHost{"facade": blind, "peer": foreign, "owner": stranger} {
-		if err := host.Serves(peer, "owner"); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if err := host.Serves(peer, "owner"); !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Fatal(name, err)
 		}
 	}
@@ -46,7 +46,7 @@ func TestShutdownClosesTheLogBeforeCheckingForASession(t *testing.T) {
 		if _, ok := ctx.Deadline(); !ok {
 			t.Fatal("unbounded shutdown")
 		}
-		return Settle(ctx, func() { closed = true }, func() *sessionsvc.Service[int] {
+		return Settle(ctx, func() { closed = true }, func() *sessionsvc.Capability[int] {
 			if !closed {
 				t.Fatal("session checked while the log was open")
 			}
@@ -59,7 +59,7 @@ func TestShutdownClosesTheLogBeforeCheckingForASession(t *testing.T) {
 }
 
 func TestCompositionFailureDoesNotPublishTheCause(t *testing.T) {
-	if CompositionFailure(nil) != nil || !reflect.DeepEqual(CompositionFailure(errors.New("journal")), workspacect.StoreUnavailable()) {
+	if CompositionFailure(nil) != nil || !reflect.DeepEqual(CompositionFailure(errors.New("journal")), workspacedomain.Unavailable()) {
 		t.Fatal("unexpected refusal")
 	}
 }

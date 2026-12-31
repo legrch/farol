@@ -4,13 +4,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // The owners around one start of the connector and its recovery, as their owner
@@ -21,16 +20,9 @@ import (
 // StartRecords is the settings document's owner as a start uses it. Every
 // change is one turn of that owner under the connector rule that decides it.
 type StartRecords interface {
-	// Current is the document, nil where the settings cannot be shown. It waits
-	// for no turn.
-	Current(context.Context) *document.Object
+	SettingsRecord
 	// Withheld reports that nothing is served until the owner's next change.
 	Withheld(context.Context) bool
-	Stopped(context.Context, connector.Stop, time.Time) connector.Recorded
-	Runtime(context.Context, connector.RuntimeObservation, time.Time) connector.Recorded
-	CredentialMissing(context.Context) connector.Recorded
-	App(context.Context, connector.AppSelection) connector.Recorded
-	Client(context.Context, connector.ClientSelection, time.Time) connector.Recorded
 }
 
 // StartReservation is the owner of a change of the authority as a start asks
@@ -171,13 +163,7 @@ type LaunchRecovery interface {
 // StartDesktop is what only the desktop knows. All but Resources answer from
 // memory.
 type StartDesktop interface {
-	// Closed reports a Quit.
-	Closed() bool
-	// Configuring reports a configuration request being served.
-	Configuring() bool
-	// Fresh reports a session that never owned a tunnel an earlier run left.
-	Fresh() bool
-	LaunchRecovery
+	Facts() host.Facts
 	// Resources confirms the current execution resources before a start.
 	Resources(context.Context) (client.TunnelResources, error)
 }

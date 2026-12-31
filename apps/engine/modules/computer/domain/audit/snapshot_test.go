@@ -2,6 +2,7 @@ package audit
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -83,6 +84,84 @@ func TestATailIsCompletedOnlyByAReReadOfTheSameFragment(t *testing.T) {
 	}{"short read": {full, int64(len(full)) + 1}, "no newline": {fragment, 4}, "another fragment": {[]byte("{\"c\":2}\n"), 8}, "ends before": {[]byte("{\n"), 2}} {
 		if _, ok := Completed(c.tail, fragment, c.length); ok {
 			t.Errorf("%s completed", name)
+		}
+	}
+}
+
+func held(revision string, entries ...string) Held {
+	out := Held{Revision: revision}
+	for _, each := range entries {
+		out.Entries = append(out.Entries, []byte(each))
+	}
+	return out
+}
+
+func TestWrittenKeepsTheBytesOfARowThatReadsAsBefore(t *testing.T) {
+	first, second := Entry{ID: "a", At: 1}, Entry{ID: "b", At: 2}
+	last := Held{Rows: []Entry{first, second}}
+	last.Entries = Written(last.Rows, Held{})
+	changed := second
+	changed.At = 3
+	for name, c := range map[string]struct {
+		rows []Entry
+		same []bool
+	}{
+		"as read": {[]Entry{first, second}, []bool{true, true}},
+		"moved":   {[]Entry{second, first}, []bool{true, true}},
+		"changed": {[]Entry{first, changed}, []bool{true, false}},
+		"new":     {[]Entry{{ID: "c"}, first}, []bool{false, true}},
+	} {
+		for n, got := range Written(c.rows, last) {
+			kept := slices.ContainsFunc(last.Entries, func(each []byte) bool { return identical(each, got) })
+			if string(got) != string(Marshal(c.rows[n])) || kept != c.same[n] {
+				t.Error(name, n, string(got), kept)
+			}
+		}
+	}
+}
+
+func TestADeltaIsNamedRunsAndTheRest(t *testing.T) {
+	base := held("1", "a", "b", "c")
+	for name, c := range map[string]struct {
+		read []int
+		add  string
+		want []string
+	}{
+		"a run and a new one": {[]int{0, 1, 2}, "d", []string{"[0,3]", "d"}},
+		"two runs":            {[]int{1, 2, 0}, "", []string{"[1,2]", "[0,1]"}},
+		"nothing shorter":     {[]int{0}, "", nil},
+	} {
+		var read Held
+		for _, place := range c.read {
+			read.Entries = append(read.Entries, base.Entries[place])
+		}
+		if c.add != "" {
+			read.Entries = append(read.Entries, []byte(c.add))
+		}
+		var got []string
+		for _, each := range Lacking(base, read) {
+			got = append(got, string(each))
+		}
+		if !slices.Equal(got, c.want) {
+			t.Error(name, got)
+		}
+	}
+	if !Alike(base, base) || Alike(base, held("1", "a", "b", "c")) {
+		t.Fatal("alike is of the very same bytes")
+	}
+}
+
+func TestAPageIsCutAtItsRoomAndCarriesOn(t *testing.T) {
+	long := strings.Repeat("&", pageRoom/6)
+	read := held("r", long, long, "x")
+	first := read.Page("", 0)
+	if len(first.Entries) != 1 || first.Next != "r:1:" || sent([]byte("<\u2028")) != 13 {
+		t.Fatal(len(first.Entries), first.Next, sent([]byte("<\u2028")))
+	}
+	for cursor, want := range map[string]int{"r:1:": 1, "r:2:": 1, "r:0:": 0, "r:3:": 0, "r:x:": 0, "s:1:": 0, "r:1:q": 0} {
+		page, ok := Further([]Held{read}, cursor)
+		if ok != (want > 0) || ok && len(page.Entries) < want {
+			t.Error(cursor, ok)
 		}
 	}
 }

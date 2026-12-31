@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // world is every port of one Service. Each port call is logged, and then runs
@@ -36,6 +38,9 @@ type world struct {
 	ids               int
 	now               time.Time
 	service           *Service
+	// approvals is the clock of later account approvals, opened the one the
+	// last account was opened with.
+	approvals, opened peer.IntentClock
 }
 
 type heldGate struct {
@@ -62,9 +67,12 @@ func (w *world) approval() authority.Approval {
 var publication = wire.Publication{Fence: "7", StoreRevision: "4", Generation: "3"}
 
 // Root.
-func (w *world) Known() (wire.Publication, authority.Approval, bool) {
+func (w *world) Known() *rules.Known {
 	_ = w.at("known")
-	return publication, w.approval(), !w.unpublished
+	if w.unpublished {
+		return nil
+	}
+	return &rules.Known{Publication: publication, Approval: w.approval()}
 }
 
 func (w *world) Unknown() bool { return w.unknown }
@@ -175,7 +183,8 @@ func (o *ownerFake) turn(id, name string) currentFunc {
 	}
 }
 
-func (o *ownerFake) Account(peer.IntentClock) (peer.IntentAccount, error) {
+func (o *ownerFake) Account(clock peer.IntentClock) (peer.IntentAccount, error) {
+	o.w.opened = clock
 	if err := o.w.at("account-open"); err != nil {
 		return nil, err
 	}
@@ -190,7 +199,7 @@ func (o *ownerFake) Promote(_ context.Context, in intent.Promotion, authorize fu
 	return o, nil
 }
 
-func (o *ownerFake) Retain(id string, before func(context.Context) error) (intent.Handle, error) {
+func (o *ownerFake) Retain(_ context.Context, id string, before func(context.Context) error) (intent.Handle, error) {
 	err := o.w.at("retain")
 	o.before = before
 	if o.registered != nil {
@@ -263,6 +272,8 @@ type leaseFake struct {
 
 func (l leaseFake) Binding() authority.Binding { return l.binding }
 
+func (l leaseFake) Deadline() time.Time { return l.w.now }
+
 func (l leaseFake) WithSnapshot(ctx context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
 	if err := l.w.at("access"); err != nil {
 		return err
@@ -278,7 +289,7 @@ type issuerFake struct {
 	current peer.CurrentTaskAdmission
 }
 
-func (i issuerFake) Admit(ctx context.Context, kind authority.Capability) (capability.ExecutionAccessRepository, error) {
+func (i issuerFake) Admit(ctx context.Context, kind authority.Capability) (capability.Execution, error) {
 	if kind != authority.Read {
 		return nil, errors.New("kind")
 	}
@@ -318,7 +329,7 @@ func (w *world) dependencies() Dependencies {
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},
-		Clock: clockFake{w}, Approvals: clockFake{w},
+		Clock: clockFake{w}, Approvals: func() peer.IntentClock { return w.approvals },
 		NewID:       func() (string, error) { w.ids++; return fmt.Sprintf("id-%d", w.ids), w.at("id") },
 		ValidID:     func(id string) bool { return id != "" },
 		Unavailable: func() error { return errRoot },
@@ -442,5 +453,98 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 		if s, err := New(d); s != nil || !errors.Is(err, errDependencies) {
 			t.Fatal(i, s, err)
 		}
+	}
+}
+
+func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	if err := Share(w.service, chatFake{w, "second"}); !errors.Is(err, errRoot) {
+		t.Fatal("shared Chat replaced", err)
+	}
+	if err := Share(w.service, nil); !errors.Is(err, errRoot) {
+		t.Fatal("missing Chat shared", err)
+	}
+	if err := Attach(w.service, nil); !errors.Is(err, errRoot) {
+		t.Fatal("missing Chat attached", err)
+	}
+	if _, err := w.service.Admit(ctx, admitCommand("admit")); err != nil || w.logged("shared-admit") != 1 || w.logged("attached-admit") != 0 {
+		t.Fatal("preview admitted outside the shared Chat", err, w.log)
+	}
+	late, err := New(w.dependencies())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = late.Admit(ctx, admitCommand("admit")); !errors.Is(err, errRoot) {
+		t.Fatal("admitted without Chat", err)
+	}
+	// An unshared Chat admits, but nothing can look its preview up, and it can
+	// no longer be shared.
+	w.unknown, w.active = false, false
+	w.revision = 4
+	if err = Attach(late, chatFake{w, "attached"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := late.Admit(ctx, admitCommand("late"))
+	if err != nil || w.logged("attached-admit") != 1 {
+		t.Fatal(err, w.log)
+	}
+	if _, err = late.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: out.Receipt}); outcome(err) != "read_intent_unavailable" {
+		t.Fatal(err)
+	}
+	if err = Share(late, chatFake{w, "shared"}); !errors.Is(err, errRoot) {
+		t.Fatal("Chat shared after a preview", err)
+	}
+}
+
+func TestPreviewIsSelectedOnlyByItsWholeReceipt(t *testing.T) {
+	ctx := context.Background()
+	w, receipt := admitted(t)
+	changes := map[string]func(*intent.Receipt){
+		"owner": func(r *intent.Receipt) { r.OwnerID = "other" }, "session": func(r *intent.Receipt) { r.SessionID = "other" },
+		"task": func(r *intent.Receipt) { r.TaskID = "other" }, "epoch": func(r *intent.Receipt) { r.TaskEpoch = "2" },
+		"participant": func(r *intent.Receipt) { r.ParticipantID = "other" }, "turn": func(r *intent.Receipt) { r.TurnID = "other" },
+		"generation": func(r *intent.Receipt) { r.Generation = "2" }, "operation": func(r *intent.Receipt) { r.OperationID = "other" },
+		"store": func(r *intent.Receipt) { r.StoreRevision = "99" },
+	}
+	for name, change := range changes {
+		crossed := receipt
+		change(&crossed)
+		if _, err := w.service.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: crossed}); outcome(err) != "read_intent_not_owned" {
+			t.Fatal(name, err)
+		}
+	}
+	if w.logged("claim") != 0 {
+		t.Fatal("unowned receipt claimed")
+	}
+	w.unknown = true
+	if _, err := w.service.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: receipt}); outcome(err) != "read_intent_unavailable" {
+		t.Fatal(err)
+	}
+	if !slices.Equal(w.log, nil) {
+		t.Fatal("refused lookup reached a port", w.log)
+	}
+}
+
+func TestFixtureReadsOneService(t *testing.T) {
+	w := newWorld(t)
+	if w.service.chat != (chatFake{w, "attached"}) || w.service.shared == nil {
+		t.Fatal("Chat owners")
+	}
+	if _, ok := w.service.captured["admit"]; ok {
+		t.Fatal("preview before admission")
+	}
+	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := w.service.lookup(out.Receipt)
+	if err != nil || p.account != nil || p.accountReceipt != nil || p.modelCapture != nil {
+		t.Fatal(err)
+	}
+	clock := &clockFake{w}
+	w.approvals = clock
+	if _, err = w.service.Approve(context.Background(), approveCommand(out.Receipt)); err != nil || w.opened != clock {
+		t.Fatal("approval clock not replaced", err)
 	}
 }

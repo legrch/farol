@@ -2,6 +2,7 @@ package audit
 
 import (
 	"encoding/json"
+	"time"
 )
 
 const (
@@ -38,6 +39,47 @@ type Event struct {
 type Statement struct {
 	Outcome string  `json:"outcome"`
 	Code    *string `json:"code"`
+}
+
+// What became of one entry of an append.
+const (
+	AppendKept    = "kept"
+	AppendRefused = "refused"
+	AppendUnknown = "unknown"
+)
+
+// Item is one event a writer recorded and the workspace identifier its caller
+// used, nil where the operation named none.
+type Item struct {
+	Event     []byte
+	Workspace *string
+}
+
+// Own is what a row of the engine's own says. Code is empty where there is none.
+type Own struct {
+	Source, Kind, Outcome, Code string
+	Took                        time.Duration
+	Lifecycle                   *Lifecycle
+}
+
+// Event is the event of the row, made at a time.
+func (o Own) Event(at time.Time) Event {
+	milliseconds := max(o.Took.Round(time.Millisecond).Milliseconds(), 0)
+	event := Event{At: at.UnixMilli(), DurationMs: milliseconds, Source: o.Source, Kind: o.Kind,
+		Stated: Statement{Outcome: o.Outcome}, Lifecycle: o.Lifecycle}
+	if o.Code != "" {
+		event.Stated.Code = &o.Code
+	}
+	return event
+}
+
+// codexSource is who a row about a check of Codex says it is of.
+const codexSource = "Codex"
+
+// CodexRefusal is the row of a schema proof of the chosen Codex that refused
+// with code, after a check that took so long. Its kind names the proof.
+func CodexRefusal(proof, code string, took time.Duration) Own {
+	return Own{Source: codexSource, Kind: "host.codex-" + proof + "-schema", Outcome: SchemaRefused(code), Code: code, Took: took}
 }
 
 // ended is what one event says of how its operation ended. Exactly one of the

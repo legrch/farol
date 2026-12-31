@@ -5,22 +5,19 @@ import (
 	"errors"
 	"time"
 
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
-	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -42,12 +39,11 @@ func (r *container) release() error {
 		desktoplifetime.Owned(computers.folderAdmissions.Guide, sealGuide),
 		desktoplifetime.Owned(computers.connection, closeConnection),
 		desktoplifetime.Owned(computers.folderAdmissions.Guide, closeGuide),
-		desktoplifetime.Owned(computers.settings, settingssvc.RetireSettings),
-		r.withdrawAndCloseRead,
+		desktoplifetime.Owned(computers.settings, (*settingscap.Capability).Retire),
+		r.withdrawAndCloseHandoff,
 		desktoplifetime.Owned(computers.connector, (*Connector).Shutdown),
-		desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Service) error {
-			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
-			return err
+		desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Capability) error {
+			return s.FreezeAdmissions(context.Background())
 		}),
 		// The contexts and the live tasks go once all work of the run is joined, and
 		// before the claim and the profile, which a successor takes first.
@@ -72,8 +68,8 @@ func (r *container) release() error {
 // runtime lifetime. The first failed step ends it.
 func (r *container) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
 	chats, computers := r.chat(), r.computer()
-	// Task's original selected read/client and every read handler must be
-	// joined before Chat retirement can snapshot or publish any receipt.
+	// Task's clients and every handoff call must be joined before Chat
+	// retirement can snapshot or publish any receipt.
 	if err := r.closeOwnWork(); err != nil {
 		return nil, err
 	}
@@ -86,7 +82,7 @@ func (r *container) freezeForRetirement(ctx context.Context) (repo.CleanRetireme
 	// Close the reader before any retirement IO. This releases its gate before
 	// Capture takes the handoff gate; no reverse lock ordering.
 	chats.historyAuthority.Close()
-	if _, err := computers.settingsDelivery.FreezeForRetirement(ctx, delivery.FreezeForRetirementCommand{}); err != nil {
+	if err := computers.settingsDelivery.FreezeForRetirement(ctx); err != nil {
 		return nil, err
 	}
 	commands := computers.connector.Commands()
@@ -100,42 +96,42 @@ func (r *container) freezeForRetirement(ctx context.Context) (repo.CleanRetireme
 	if _, err := chats.tabs.SealContexts(ctx, registry.SealContextsCommand{}); err != nil {
 		return nil, err
 	}
-	if _, err := chats.lifecycle.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
+	if err := chats.lifecycle.FreezeAdmissions(ctx); err != nil {
 		return nil, err
 	}
-	retired, err := chatlifecycle.Retire(ctx, chats.lifecycle)
+	retired, err := chats.lifecycle.Retire(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if err := chats.browser.QuiescePolling(); err != nil {
 		return nil, err
 	}
-	retireDocument := desktoplifetime.Owned(computers.settings, settingssvc.RetireSettings)
+	retireDocument := desktoplifetime.Owned(computers.settings, (*settingscap.Capability).Retire)
 	if err := retireDocument(); err != nil {
 		return nil, err
 	}
 	return retired, nil
 }
 
-// withdrawAndCloseRead ends the access of a closing run before it waits for the
-// selected Codex read. The changes of the handoff end first, for what they came
-// to is recorded under the publication.
-func (r *container) withdrawAndCloseRead() error {
+// withdrawAndCloseHandoff ends the access of a closing run before it waits for
+// the end of the handoff. The changes of the handoff end first, for what they
+// came to is recorded under the publication.
+func (r *container) withdrawAndCloseHandoff() error {
 	computers, tasks := r.computer(), r.task()
 	tasks.handoff.Settle(context.Background())
 	withdrawn := desktoplifetime.Owned(computers.ingress, func(s *ComputerIngress) error {
-		_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
+		_, err := s.root.Withdraw()
 		return err
 	})()
-	return errors.Join(withdrawn, r.closeCodexRead())
+	return errors.Join(withdrawn, r.closeHandoff())
 }
 
-// closeOwnWork ends the selected Codex read and then what Farol does by itself
-// with the connection and with the settings, before anything a start or a
-// publication would write to is frozen.
+// closeOwnWork ends the handoff and then what Farol does by itself with the
+// connection and with the settings, before anything a start or a publication
+// would write to is frozen.
 func (r *container) closeOwnWork() error {
 	computers := r.computer()
-	if err := r.closeCodexRead(); err != nil {
+	if err := r.closeHandoff(); err != nil {
 		return err
 	}
 	err := errors.Join(
@@ -146,19 +142,15 @@ func (r *container) closeOwnWork() error {
 	if err != nil {
 		return err
 	}
-	return desktoplifetime.Owned(computers.settings, settingssvc.StopOwnWork)()
+	return desktoplifetime.Owned(computers.settings, func(s *settingscap.Capability) error {
+		return s.StopOwnWork(context.Background())
+	})()
 }
 
-// closeCodexRead shuts the read before the handoff ends the lifetime they share,
-// ends the handoff, which joins its calls, and then ends the read, which lets go
-// of the scratch. Each is asked whatever the one before it said, and what every
-// one of them left is told.
-func (r *container) closeCodexRead() error {
-	tasks := r.task()
-	_, shut := tasks.codexRead.Shut(context.Background(), selection.ShutCommand{})
-	retired := tasks.handoff.Retire(context.Background())
-	_, err := tasks.codexRead.Close(context.Background(), selection.CloseCommand{})
-	return errors.Join(shut, retired, err)
+// closeHandoff ends the handoff, which joins its calls, ends the lifetime and
+// lets go of the scratch. Every asker is told what the first came to.
+func (r *container) closeHandoff() error {
+	return r.task().handoff.Retire(context.Background())
 }
 
 // releaseStore ends the tunnel client of this run and only then lets go of the
@@ -167,7 +159,7 @@ func (r *container) closeCodexRead() error {
 // until this process ends, which also closes the pipe of the client's anchor.
 func (r *container) releaseStore() error {
 	computers := r.computer()
-	err := desktoplifetime.Owned(computers.tunnel, closeTunnel)()
+	err := desktoplifetime.Owned(computers.desktopTunnel, closeTunnel)()
 	if err != nil {
 		return err
 	}
@@ -210,9 +202,8 @@ func closeGuide(s *guidesvc.Service) error {
 
 // closeConnection ends what Farol does by itself with the connection. It stops
 // no connector: the tunnel ends with its own owner.
-func closeConnection(s *connectionsvc.Service) error {
-	_, err := s.Close(context.Background(), connectionsvc.CloseCommand{})
-	return err
+func closeConnection(s *connectioncap.Capability) error {
+	return s.Close(context.Background())
 }
 
 // closeTunnel ends the tunnel client and joins its calls.

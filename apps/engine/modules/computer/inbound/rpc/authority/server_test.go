@@ -9,23 +9,28 @@ import (
 	"testing/synctest"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // recorder answers every command and notes what it was asked.
 type recorder struct {
-	applied  []service.ApplyCommand
+	applied  []authoritycap.ApplyCommand
 	acquired []service.AcquireCommand
 	released []service.ReleaseCommand
-	change   service.ApplyResult
+	change   authoritycap.ApplyResult
 	hold     service.AcquireResult
 	fails    error
 	// during runs while the owner has a command.
@@ -42,7 +47,7 @@ func (r *recorder) answered() error {
 	return r.fails
 }
 
-func (r *recorder) Apply(_ context.Context, command service.ApplyCommand) (*service.ApplyResult, error) {
+func (r *recorder) Apply(_ context.Context, command authoritycap.ApplyCommand) (*authoritycap.ApplyResult, error) {
 	r.applied = append(r.applied, command)
 	return &r.change, r.answered()
 }
@@ -65,10 +70,10 @@ func (r *recorder) state(ctx context.Context) (*computerv1.SettingsState, error)
 func (r *recorder) asked() int { return len(r.applied) + len(r.acquired) + len(r.released) }
 
 // opened are the methods over owner, opened as boot does.
-func opened(t *testing.T, owner Owner, state func(context.Context) (*computerv1.SettingsState, error)) map[string]envelope.Method {
+func opened(t *testing.T, changes Changes, holds Holds, state func(context.Context) (*computerv1.SettingsState, error)) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
-	New(owner, state).Register(server)
+	New(changes, holds, state).Register(server)
 	methods, err := rpc.Bind(server, invocation.Name, computerv1connect.AuthorityServiceChangeAuthorityProcedure,
 		computerv1connect.AuthorityServiceHoldAuthorityProcedure, computerv1connect.AuthorityServiceReleaseAuthorityProcedure)
 	if err != nil {
@@ -79,12 +84,12 @@ func opened(t *testing.T, owner Owner, state func(context.Context) (*computerv1.
 
 func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 	t.Helper()
-	return opened(t, owner, owner.state)
+	return opened(t, owner, owner, owner.state)
 }
 
 // answering is a recorder whose answers have the shapes of the wire.
 func answering() *recorder {
-	return &recorder{change: service.ApplyResult{Status: service.Done}, hold: service.AcquireResult{Status: service.Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}}
+	return &recorder{change: authoritycap.ApplyResult{Status: authoritycap.Done}, hold: service.AcquireResult{Status: authoritycap.Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}}
 }
 
 const (
@@ -207,48 +212,44 @@ func TestAFailedCommandIsNoRefusal(t *testing.T) {
 
 // still is a desktop that is open and at rest, beside a connector that never runs.
 type still struct {
-	capability.AuthorityDesktop
-	capability.ExecutionConnector
+	capability.Admissions
+	capability.AuthorityStarts
 	capability.OriginalStops
 }
 
-func (still) Closed() bool   { return false }
-func (still) Running() bool  { return false }
-func (still) Starting() bool { return false }
+func (still) Facts() host.Facts        { return host.Facts{} }
+func (still) State() connector.Process { return connector.Process{} }
 
 // holds is the owner of the authority over slot, beside a desktop at rest.
-func holds(slot *admission.Slot) *service.Service {
+func holds(slot *admission.Slot) (*service.Service, *reservation.Capability) {
 	ids := 0
-	return service.New(service.Dependencies{Desktop: still{}, Connector: still{}, Stops: still{}, Slot: slot,
+	held := reservation.New(reservation.Dependencies{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: slot})
+	return service.New(service.Dependencies{Desktop: still{}, Slot: slot,
 		AfterFunc: context.AfterFunc,
-		NewID:     func() string { ids++; return "hold-" + strconv.Itoa(ids) }})
+		NewID:     func() string { ids++; return "hold-" + strconv.Itoa(ids) }}), held
 }
 
-func reserved(t *testing.T, owner *service.Service) bool {
+func reserved(t *testing.T, held *reservation.Capability) bool {
 	t.Helper()
-	got, err := owner.Taken(t.Context(), service.TakenQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return got.Taken
+	return held.Held(t.Context())
 }
 
 // A hold whose answer is lost is known by nobody: it is given back at once, over a
 // connection that stays, and what became of the call is not known by it.
 func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
 	slot, lost := new(admission.Slot), errors.New("lost")
-	owner := holds(slot)
+	owner, held := holds(slot)
 	taken := 0
-	methods := opened(t, owner, func(context.Context) (*computerv1.SettingsState, error) {
-		if reserved(t, owner) || slot.Busy() {
+	methods := opened(t, new(recorder), owner, func(context.Context) (*computerv1.SettingsState, error) {
+		if reserved(t, held) || slot.Busy() {
 			taken++
 		}
 		return nil, lost
 	})
 	for i, kind := range []string{"check"} {
 		out, err := methods[holdName].Handle(t.Context(), envelope.Request{OperationID: kind, Body: json.RawMessage(`{"kind":"` + kind + `"}`)})
-		if out != nil || !errors.Is(err, lost) || taken != i+1 || reserved(t, owner) || slot.Busy() {
-			t.Fatal(kind, out, err, taken, reserved(t, owner), slot.Busy())
+		if out != nil || !errors.Is(err, lost) || taken != i+1 || reserved(t, held) || slot.Busy() {
+			t.Fatal(kind, out, err, taken, reserved(t, held), slot.Busy())
 		}
 		if again := call(t, t.Context(), methods, holdName, kind, `{"kind":"`+kind+`"}`); again.Status != "unknown" || again.Code != codeRepeated {
 			t.Fatal(kind, again)
@@ -261,16 +262,16 @@ func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
 func TestAHoldIsOfTheConnectionItWasTakenOver(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		slot := new(admission.Slot)
-		owner := holds(slot)
-		methods := opened(t, owner, new(recorder).state)
+		owner, reservation := holds(slot)
+		methods := opened(t, new(recorder), owner, new(recorder).state)
 		connection, end := context.WithCancel(t.Context())
 		other, leave := context.WithCancel(t.Context())
 		defer end()
 		answers(t, call(t, connection, methods, holdName, "two", `{"kind":"check"}`), `{"status":"done","id":"hold-1",`+shownState+`}`)
 		held := func(check bool) {
 			t.Helper()
-			if synctest.Wait(); reserved(t, owner) || slot.Busy() != check {
-				t.Fatal(reserved(t, owner), slot.Busy())
+			if synctest.Wait(); reserved(t, reservation) || slot.Busy() != check {
+				t.Fatal(reserved(t, reservation), slot.Busy())
 			}
 		}
 		held(true)

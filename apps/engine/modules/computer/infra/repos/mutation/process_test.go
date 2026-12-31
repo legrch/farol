@@ -11,10 +11,11 @@ import (
 	"testing"
 	"time"
 
+	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -27,10 +28,10 @@ import (
 func processFixture() (*Repository, *memory, processdomain.ConnectorScope, processdomain.Intent) {
 	r, m, _ := fixture()
 	s := processdomain.ConnectorScope{Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2}, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 7, Generation: 4}
-	i := processdomain.Intent{OperationID: "op", Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"}, Seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/workspace/code", Cwd: "/workspace/code/sub", RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 123456789)}
+	i := processdomain.Intent{OperationID: "op", Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"}, Seal: processdomain.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/workspace/code", Cwd: "/workspace/code/sub", RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 123456789)}
 	return r, m, s, i
 }
-func processAdapter(t *testing.T, r *Repository, s processdomain.ConnectorScope) processsvc.Reservation {
+func processAdapter(t *testing.T, r *Repository, s processdomain.ConnectorScope) repo.ProcessReservation {
 	t.Helper()
 	a, err := r.ConnectorProcessReservation(s)
 	if err != nil || a == nil {
@@ -38,7 +39,7 @@ func processAdapter(t *testing.T, r *Repository, s processdomain.ConnectorScope)
 	}
 	return a
 }
-func processReceipt(t *testing.T, a processsvc.Reservation, i processdomain.Intent, status repo.ReservationStatus) {
+func processReceipt(t *testing.T, a repo.ProcessReservation, i processdomain.Intent, status repo.ReservationStatus) {
 	t.Helper()
 	out, err := a.Reserve(context.Background(), i)
 	if err != nil || out == nil || out.Status != status || out.Intent.OperationID != i.OperationID || out.Intent.Binding != i.Binding || out.Intent.Seal != i.Seal || !out.Intent.Deadline.Equal(i.Deadline) {
@@ -385,7 +386,7 @@ func (e *processTestLease) WithSnapshot(_ context.Context, _ string, inspect fun
 }
 
 type processTestSelected struct {
-	seal     processsvc.Seal
+	seal     processdomain.Seal
 	calls    int
 	err      error
 	child    *processTestChild
@@ -394,9 +395,9 @@ type processTestSelected struct {
 
 var _ client.Selected = (*processTestSelected)(nil)
 
-func (p *processTestSelected) Seal() processsvc.Seal { return p.seal }
-func (p *processTestSelected) Invocation() processsvc.Invocation {
-	return processsvc.Invocation{RuntimeID: "runtime", SessionID: "selected-session", ModelID: "selected-model", AdmissionID: "authority"}
+func (p *processTestSelected) Seal() processdomain.Seal { return p.seal }
+func (p *processTestSelected) Invocation() processdomain.Invocation {
+	return processdomain.Invocation{RuntimeID: "runtime", SessionID: "selected-session", ModelID: "selected-model", AdmissionID: "authority"}
 }
 func (p *processTestSelected) Spawn(ctx context.Context, req client.Spawn) (client.Child, error) {
 	p.calls++
@@ -413,11 +414,11 @@ func (p *processTestSelected) Spawn(ctx context.Context, req client.Spawn) (clie
 type processTestChild struct{ reads int }
 
 func (c *processTestChild) Handle() string { return "selected-child" }
-func (c *processTestChild) Read(context.Context, client.Window) (*processsvc.Observation, error) {
+func (c *processTestChild) Read(context.Context, client.Window) (*processdomain.Observation, error) {
 	c.reads++
 	// Root wait without cohort proof is deliberately insufficient for terminal.
 	exitCode := 0
-	return &processsvc.Observation{Handle: c.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &exitCode, OutputDrained: true, GroupCleanup: processdomain.CleanupUnverified, DescendantCleanup: processdomain.CleanupUnverified}, nil
+	return &processdomain.Observation{Handle: c.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &exitCode, OutputDrained: true, GroupCleanup: processdomain.CleanupUnverified, DescendantCleanup: processdomain.CleanupUnverified}, nil
 }
 func (c *processTestChild) Cancel(context.Context) (*client.CancelReceipt, error) {
 	return &client.CancelReceipt{Handle: c.Handle(), Status: processdomain.CancelStatusRequested}, nil
@@ -427,6 +428,45 @@ func processServiceFixture(i processdomain.Intent, s processdomain.ConnectorScop
 	e := &processTestLease{intent: i, p: authority.Participant{ParticipantID: i.Binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership, Grant: authority.Grant{Identity: i.Binding.Identity, AuthorityID: "authority", ComputerID: s.ComputerID, ComputerGeneration: s.ComputerGeneration, Policy: policy}},
 		a: authority.Approval{OwnerID: s.OwnerID, ComputerID: s.ComputerID, Generation: s.ComputerGeneration, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: i.Seal.WorkspaceID, Root: i.Seal.Root, Access: authority.ReadAccess, RootIdentity: i.Seal.RootIdentity, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: policy.ExpiresAt}}
 	return e, &processTestSelected{seal: i.Seal, child: &processTestChild{}}, fake.Clock{At: i.Deadline.Add(-time.Second)}
+}
+
+// processCommand is the command of one selected operation over its own engine.
+func processCommand(operation string, scope processdomain.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, clock port.Clock) (capability.Process, error) {
+	engine := processcap.New(processcap.Dependencies{Gate: func() processcap.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return clock }})
+	return engine.Open(capability.ProcessStart{OperationID: operation, Scope: scope, Lease: lease, Prepared: prepared, Reservations: reservations})
+}
+
+// processReader is the command's own lease with READ added to what it allows.
+// Its workspace observation is the sealed root: no physical root is looked at.
+type processReader struct {
+	*processTestLease
+	scope processdomain.ConnectorScope
+	seal  processdomain.Seal
+}
+
+func processRead(command capability.Process, scope processdomain.ConnectorScope, lease *processTestLease, seal processdomain.Seal, handle string) (*processdomain.Reading, error) {
+	reader := processReader{lease, scope, seal}
+	return command.Read(context.Background(), reader, reader, handle, processdomain.Window{})
+}
+
+func (r processReader) ConnectorScope() processdomain.ReadScope {
+	s := r.scope
+	connection := s.ConnectionID
+	if connection == "" {
+		connection = s.Host.ConnectionID()
+	}
+	return processdomain.ReadScope{ConnectionID: connection, Host: s.Host, OwnerID: s.OwnerID, ComputerID: s.ComputerID, ComputerGeneration: s.ComputerGeneration}
+}
+func (r processReader) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+	return r.processTestLease.WithSnapshot(ctx, id, func(snapshot port.AccessSnapshot) error {
+		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
+		p.Grant.Capabilities = append(p.Grant.Capabilities, authority.Read)
+		a.Capabilities = append(a.Capabilities, authority.Read)
+		return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+	})
+}
+func (r processReader) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
+	return &client.ObservedWorkspace{WorkspaceID: r.seal.WorkspaceID, Root: r.seal.Root, RootIdentity: r.seal.RootIdentity}, nil
 }
 func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T) {
 	for _, mode := range []string{"started", "lost-spawn-ack", "lost-reserve-ack", "incomplete-cohort"} {
@@ -440,27 +480,27 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 				m.createErr = errors.New("lost ack")
 				m.visibleBeforeError = true
 			}
-			service, err := processsvc.New(i.OperationID, e, p, processAdapter(t, r, s), &sync.Mutex{}, clock)
+			service, err := processCommand(i.OperationID, s, e, p, processAdapter(t, r, s), clock)
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, first := service.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: i.OperationID})
+			out, first := service.Dispatch(context.Background())
 			if mode == "started" || mode == "incomplete-cohort" {
-				if first != nil || out == nil || out.Handle != "selected-child" || p.calls != 1 || p.deadline != i.Deadline {
+				if first != nil || out != "selected-child" || p.calls != 1 || p.deadline != i.Deadline {
 					t.Fatal("first start", out, first)
 				}
 				if mode == "incomplete-cohort" {
-					read, err := service.Output(context.Background(), processsvc.OutputCommand{Handle: "selected-child"})
+					read, err := processRead(service, s, e, i.Seal, "selected-child")
 					if err != nil || read == nil || read.State != processdomain.Unknown {
 						t.Fatal("reservation implied terminal", read, err)
 					}
 				}
 			} else {
 				var f *processdomain.Failure
-				if out != nil || !errors.As(first, &f) || !f.Unknown {
+				if out != "" || !errors.As(first, &f) || !f.Unknown {
 					t.Fatal("original uncertainty lost", first)
 				}
-				_, second := service.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: i.OperationID})
+				_, second := service.Dispatch(context.Background())
 				if second != first {
 					t.Fatal("original unknown forgotten")
 				}
@@ -470,13 +510,13 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 			successor := newRepository(m)
 			fresh := processAdapter(t, successor, s)
 			processReceipt(t, fresh, i, repo.Existing)
-			restarted, err := processsvc.New(i.OperationID, e, p, fresh, &sync.Mutex{}, clock)
+			restarted, err := processCommand(i.OperationID, s, e, p, fresh, clock)
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err = restarted.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: i.OperationID})
+			out, err = restarted.Dispatch(context.Background())
 			var f *processdomain.Failure
-			if out != nil || !errors.As(err, &f) || !f.Unknown || f.Code != "PROCESS_RESERVATION_UNKNOWN" {
+			if out != "" || !errors.As(err, &f) || !f.Unknown || f.Code != "PROCESS_RESERVATION_UNKNOWN" {
 				t.Fatal("restart minted permission", out, err)
 			}
 			wantCalls := 1
@@ -747,7 +787,7 @@ func TestLegacyTerminalEncodingDoesNotGainSupervisorMeaning(t *testing.T) {
 		t.Fatal("old representation changed", err)
 	}
 	got, envelope, err := decodeProcessTerminal(raw)
-	if err != nil || envelope.Version != 5 || got.State() != processsvc.Terminal {
+	if err != nil || envelope.Version != 5 || got.State() != processdomain.Terminal {
 		t.Fatal("old complete result is not compatible", err)
 	}
 	envelope.Version = 6
@@ -765,7 +805,7 @@ func (*processTestSelected) MatchesPolicy(port.AccessSnapshot) bool { return tru
 
 func TestFullReservationSurvivesRestart(t *testing.T) {
 	r, m, s, i := processFixture()
-	i.Seal = processsvc.Seal{Digest: i.Seal.Digest, Full: true, Write: true, Cwd: "/"}
+	i.Seal = processdomain.Seal{Digest: i.Seal.Digest, Full: true, Write: true, Cwd: "/"}
 	processReceipt(t, processAdapter(t, r, s), i, repo.Reserved)
 	if err := r.Close(); err != nil {
 		t.Fatal(err)

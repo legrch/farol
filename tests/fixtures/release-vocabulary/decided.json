@@ -1,6 +1,40 @@
 {
   "computer-journal": [
     {
+      "why": "The rules of one command moved into the process domain the codec imports: refusal codes and reasons answered to the caller, and members of the in-memory refusal and window values. The journal codec writes none of them: it stores the reservation intent and the completed result, neither of which carries a refusal or a window.",
+      "added": [
+        "FilesystemUnsupported",
+        "NativeRefusalReason",
+        "PROCESS_CANCELLED",
+        "PROCESS_FILESYSTEM_UNSUPPORTED",
+        "PROCESS_INPUT_INVALID",
+        "PROCESS_NATIVE_REFUSED",
+        "PROCESS_NATIVE_UNAVAILABLE",
+        "PROCESS_OUTCOME_UNKNOWN",
+        "PROCESS_PREPARATION_AUTHORIZATION_CHANGED",
+        "PROCESS_PREPARATION_DEADLINE",
+        "PROCESS_PREPARATION_POLICY_MISMATCH",
+        "PROCESS_PREPARATION_SCOPE_REFUSED",
+        "PROCESS_PREPARATION_UNAVAILABLE",
+        "PROCESS_PREPARATION_UNKNOWN",
+        "PROCESS_PREPARATION_WORKSPACE_STALE",
+        "PROCESS_RESULT_UNAVAILABLE",
+        "PROCESS_UNAVAILABLE",
+        "Tail",
+        "Unknown",
+        "admission_policy",
+        "confinement_policy",
+        "cwd_fence",
+        "directory_policy",
+        "executable_integrity",
+        "filesystem_policy",
+        "helper_preflight",
+        "runtime_integrity",
+        "unclassified",
+        "workspace_root_identity"
+      ]
+    },
+    {
       "why": "Full is the in-memory seal flag. Only a Full operation writes full in its reservation and terminal intent. The previous release rejects an unknown seal member, so it cannot resume or replay that operation. Restricted records keep their exact encoding.",
       "added": ["Full", "full"]
     },
@@ -1196,9 +1230,6 @@
         "CHECKPOINT_STALE_EPOCH",
         "CHECKPOINT_SUMMARIZER_BINDING_MISMATCH",
         "CONTEXT_INVALID_TRANSITION",
-        "CONTEXT_OPERATION_CONFLICT",
-        "CONTEXT_OPERATION_INVALID",
-        "CONTEXT_OPERATION_IN_PROGRESS",
         "CONTEXT_RETIREMENT_STORE_FAILED",
         "CONTEXT_SUMMARY_CLEANUP_FAILED",
         "Checkpoint",
@@ -1327,6 +1358,16 @@
     {
       "why": "Not new: the mode of a thread without a named one was already saved as this word; the rule moved from the service to the domain.",
       "added": ["default"]
+    },
+    {
+      "why": "Reached through the rules of domain/session: a code that is only shown, a field and a value of the summary receipt held in memory, and codes that an earlier version stored and that are only read. Nothing writes them into the store.",
+      "added": [
+        "CONTEXT_STATE_UNREADABLE",
+        "Outcome",
+        "SUMMARY_CHECKPOINT_REFUSED",
+        "SUMMARY_SOURCE_CURSOR_MISSING",
+        "not_submitted"
+      ]
     }
   ],
   "task-journal": [

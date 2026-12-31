@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 func runningConnection() Connection {
@@ -70,5 +71,40 @@ func TestObservationBelongsToTheSessionThatWasSampled(t *testing.T) {
 	c.Process.Session.Open = false
 	if c.CanSample("build", nil) {
 		t.Fatal("admitted a closed session")
+	}
+}
+
+func TestAConnectorIsLiveWhileItRunsIsOpenOrIsRecovered(t *testing.T) {
+	for name, row := range map[string]struct {
+		process connector.Process
+		want    bool
+	}{
+		"none":     {connector.Process{Starting: true}, false},
+		"running":  {connector.Process{Running: true}, true},
+		"open":     {connector.Process{Session: connector.Session{Open: true}}, true},
+		"recovery": {connector.Process{Recovering: true}, true},
+	} {
+		if got := Live(row.process); got != row.want {
+			t.Error(name, got)
+		}
+	}
+}
+
+func TestOnlyAnUnknownRuntimeWithoutAnOpenEffectHasAnEndedClient(t *testing.T) {
+	unknown := document.New().With("connectors.secureMcp.runtime",
+		document.New(document.Pair{Key: "state", Value: "outcome_unknown"}))
+	for name, row := range map[string]struct {
+		document *document.Object
+		process  connector.Process
+		want     bool
+	}{
+		"nothing saved": {nil, connector.Process{}, false},
+		"no runtime":    {document.New(), connector.Process{}, false},
+		"unknown":       {unknown, connector.Process{}, true},
+		"unresolved":    {unknown, connector.Process{Unresolved: true}, false},
+	} {
+		if got := ClientEnded(row.document, row.process); got != row.want {
+			t.Error(name, got)
+		}
 	}
 }

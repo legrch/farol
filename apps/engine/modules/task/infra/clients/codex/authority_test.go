@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -130,9 +129,6 @@ func TestSelectionAuthorityConstructorIsInertAndParentIsAbsent(t *testing.T) {
 		Now:         func() time.Time { panic("constructor clock") }})
 	if err != nil || a == nil {
 		t.Fatalf("constructor: %v", err)
-	}
-	if _, ok := any(a).(peer.Authority); ok {
-		t.Fatal("selection adapter must not supply Parent authority")
 	}
 }
 
@@ -466,6 +462,29 @@ func TestSelectionAuthorityMessageBindsFullOriginalSelection(t *testing.T) {
 	if a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: unbound, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return unbound, nil },
 		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: time.Now}); a != nil || !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal("unbound message proof accepted", err)
+	}
+}
+
+// An authority is sealed to everything but the proofs: it holds when they join
+// and not when the publication is another one.
+func TestSelectionAuthorityHoldsWhenProofsJoin(t *testing.T) {
+	ctx := context.Background()
+	plain := authoritySnapshot()
+	current := plain
+	a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: plain, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return current, nil },
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: func() time.Time { return plain.Selection.GrantedAt.Add(time.Minute) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	current.Message, current.Interrupt, current.Measured = messageQualification(plain.Selection), authorityInterrupt(plain.Selection), true
+	if err := a.Recheck(ctx, plain.Selection.Binding); err != nil {
+		t.Fatal("a joined proof took the grant away", err)
+	}
+	current = plain
+	current.ComputerGeneration++
+	current.GrantComputerGeneration, current.VerifiedComputerGeneration = current.ComputerGeneration, current.ComputerGeneration
+	if err := a.Recheck(ctx, plain.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("another publication kept the authority", err)
 	}
 }
 

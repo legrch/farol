@@ -10,8 +10,9 @@ import (
 	"testing"
 	"time"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -105,7 +106,7 @@ func TestConnectorProcessLifecycleRetainsAfterOriginalConnectorClosed(t *testing
 	if publisher.result.Scope != journal.scope || publisher.result.Intent != journal.intent || string(publisher.result.Observation.Stdout) != "saved" {
 		t.Fatal("original result changed")
 	}
-	if out, err := s.observeProcess(context.Background(), originalSlot, start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
+	if out, err := s.observeProcess(context.Background(), originalSlot, start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {
 		t.Fatal("private retention restored old disclosure authority")
 	}
 	if s.Commands().DrainProcesses(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
@@ -119,7 +120,7 @@ func TestConnectorProcessLifecycleReadDoesNotTriggerPublication(t *testing.T) {
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
-	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); err != nil || out.State != processct.Terminal {
+	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); err != nil || out.State != processdomain.Terminal {
 		t.Fatal("controlled terminal read failed", err)
 	}
 	if publisher.publishes != 0 || s.mutations().fixture().Records()[start.OperationID].Settled {
@@ -142,8 +143,8 @@ func TestConnectorProcessLifecycleLostStartDisclosureRetainsOriginal(t *testing.
 	if start != nil || err == nil || child.spawns != 1 {
 		t.Fatal("fixture did not lose original disclosure")
 	}
-	var failure *processct.Failure
-	if !errors.As(err, &failure) || failure.Code != "PROCESS_OUTCOME_UNKNOWN" || failure.Outcome != "outcome_unknown" || failure.Retry != "never" {
+	var failure *processdomain.Failure
+	if !errors.As(err, &failure) || failure.Code != "PROCESS_OUTCOME_UNKNOWN" || !failure.Unknown {
 		t.Fatal("dispatched process was classified as refused", err)
 	}
 	outcome := processrpc.ProcessOutcome(err)
@@ -188,7 +189,7 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 			published := publisher.publishes
 			child.completionErr, child.readErr, publisher.err, publisher.after = nil, nil, nil, nil
 			publisher.digest = strings.Repeat("a", 64)
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("fresh live read erased collection uncertainty")
 			}
 			if s.Commands().DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
@@ -265,7 +266,7 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 	originalDone := make(chan struct{})
 	s := &computerConnector{root: &ComputerIngress{mutations: withLedger(&SettingsMutationIngress{},
 		map[string]*settingsMutationOperation{
-			"process-operation": {Process: processsvc.Fixture{CollectionDone: originalDone}.Attempt()},
+			"process-operation": {Process: commandcap.Fixture{CollectionDone: originalDone}.Attempt()},
 		},
 	)}}
 	collectionDone := processCollectionDone(s, "process-operation")
@@ -308,7 +309,7 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 				child.cancelErr = errors.New("lost original cancel ACK")
 			}
 			type cancelResult struct {
-				out *processct.CancelResponse
+				out *processsvc.CancelResult
 				err error
 			}
 			cancelled := make(chan cancelResult, 1)
@@ -330,7 +331,7 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 				if publisher.publishes != 0 || s.mutations().fixture().Records()[start.OperationId].Settled || s.Commands().DrainProcesses(context.Background()) == nil {
 					t.Fatal("unknown cancel was upgraded by terminal output")
 				}
-			} else if publisher.publishes != 1 || result.out == nil || result.out.Status != processct.CancelRequested || s.Commands().DrainProcesses(context.Background()) != nil {
+			} else if publisher.publishes != 1 || result.out == nil || result.out.Status != processdomain.CancelStatusRequested || s.Commands().DrainProcesses(context.Background()) != nil {
 				t.Fatal("known original cancel failed terminal retention")
 			}
 		})
@@ -407,7 +408,7 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 			}
 			connectorExactOutcome(t, mode, connectorMutationInvoke(t, s, "computer.process.cancel", "late-cancel", processWireCancel(t, s)), want)
 			record, _ := processSnapshot(s, "wire-process")
-			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.Process.Process().Busy || processsvc.Inspect(record.Process).CancelUnknown || !record.Settled || publisher.publishes != 1 {
+			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.Process.Process().Busy || commandcap.Inspect(record.Process).CancelUnknown || !record.Settled || publisher.publishes != 1 {
 				t.Fatal("late cancel claimed, signalled or changed settlement")
 			}
 		})

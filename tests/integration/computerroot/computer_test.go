@@ -10,10 +10,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -26,12 +27,12 @@ import (
 )
 
 // ComputerRoute names the selected route as these tests hold it.
-type ComputerRoute = executionsvc.Route
+type ComputerRoute = executionsvc.Capability
 
 // ComputerForChat takes the actual admitted handle's published facade and the
 // already qualified native state owner. The immutable seal comes from its
 // original admission, never decoded startup metadata or request correlation.
-func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal executionsvc.Ceiling, native *filesystem.Workspace) (*executionsvc.Route, error) {
+func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal connectordomain.ExecutionCeiling, native *filesystem.Workspace) (*executionsvc.Capability, error) {
 	if err := connectorrpc.Owned(store != nil, current != nil, native != nil); err != nil {
 		return nil, err
 	}
@@ -44,7 +45,7 @@ func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal exec
 
 // ComputerForTask selects the exact delegated task facade once, independently
 // of every desktop request. Boot keeps this route for that owner's lifetime.
-func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal executionsvc.Ceiling, native *filesystem.Workspace) (*executionsvc.Route, error) {
+func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal connectordomain.ExecutionCeiling, native *filesystem.Workspace) (*executionsvc.Capability, error) {
 	if err := connectorrpc.Owned(store != nil, current != nil, native != nil); err != nil {
 		return nil, err
 	}
@@ -136,7 +137,7 @@ func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authori
 	access.PutParticipant(*participant)
 	current := &computerCurrentFixture{binding: &binding}
 	native := &workspacefixture.Workspace{}
-	route, err := executionsvc.NewRoute(access, current, executionsvc.Ceiling{Participant: *participant, Approval: approval}, native, clock)
+	route, err := executionsvc.NewRoute(access, current, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval}, native, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,28 +175,36 @@ func readComputerMethod(route *ComputerRoute) envelope.Method {
 }
 
 func TestComputerRootRequiresConcreteNativeAndSelectedOwners(t *testing.T) {
-	if _, err := ComputerForChat(nil, nil, executionsvc.Ceiling{}, nil); err == nil {
+	if _, err := ComputerForChat(nil, nil, connectordomain.ExecutionCeiling{}, nil); err == nil {
 		t.Fatal("missing Chat owner admitted")
 	}
-	if _, err := ComputerForTask(nil, nil, executionsvc.Ceiling{}, nil); err == nil {
+	if _, err := ComputerForTask(nil, nil, connectordomain.ExecutionCeiling{}, nil); err == nil {
 		t.Fatal("missing Task owner admitted")
 	}
 	// One missing owner beside complete ones is the unavailable refusal.
 	store, native := &accessrepo.Store{}, &filesystem.Workspace{}
 	chat, task := &chatct.Current{}, &taskct.Contract{}
-	for name, compose := range map[string]func() (*executionsvc.Route, error){
-		"chat store": func() (*executionsvc.Route, error) { return ComputerForChat(nil, chat, executionsvc.Ceiling{}, native) },
-		"chat current": func() (*executionsvc.Route, error) {
-			return ComputerForChat(store, nil, executionsvc.Ceiling{}, native)
+	for name, compose := range map[string]func() (*executionsvc.Capability, error){
+		"chat store": func() (*executionsvc.Capability, error) {
+			return ComputerForChat(nil, chat, connectordomain.ExecutionCeiling{}, native)
 		},
-		"chat native": func() (*executionsvc.Route, error) { return ComputerForChat(store, chat, executionsvc.Ceiling{}, nil) },
-		"task store":  func() (*executionsvc.Route, error) { return ComputerForTask(nil, task, executionsvc.Ceiling{}, native) },
-		"task current": func() (*executionsvc.Route, error) {
-			return ComputerForTask(store, nil, executionsvc.Ceiling{}, native)
+		"chat current": func() (*executionsvc.Capability, error) {
+			return ComputerForChat(store, nil, connectordomain.ExecutionCeiling{}, native)
 		},
-		"task native": func() (*executionsvc.Route, error) { return ComputerForTask(store, task, executionsvc.Ceiling{}, nil) },
+		"chat native": func() (*executionsvc.Capability, error) {
+			return ComputerForChat(store, chat, connectordomain.ExecutionCeiling{}, nil)
+		},
+		"task store": func() (*executionsvc.Capability, error) {
+			return ComputerForTask(nil, task, connectordomain.ExecutionCeiling{}, native)
+		},
+		"task current": func() (*executionsvc.Capability, error) {
+			return ComputerForTask(store, nil, connectordomain.ExecutionCeiling{}, native)
+		},
+		"task native": func() (*executionsvc.Capability, error) {
+			return ComputerForTask(store, task, connectordomain.ExecutionCeiling{}, nil)
+		},
 	} {
-		if route, err := compose(); route != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if route, err := compose(); route != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Error(name, route, err)
 		}
 	}
@@ -286,11 +295,11 @@ func TestSettingsAuthorityNeedsNative(t *testing.T) {
 				request.Publication.Fence = "2"
 			}
 			lease, err := root.settingsAuthority(context.Background(), request.Publication)
-			var refusal *publication.Refusal
+			var refusal *publicationrules.Refusal
 			if lease != nil || err == nil || errors.As(err, &refusal) != (missing == "receipt") {
 				t.Fatal(lease, err)
 			}
-			if missing != "receipt" && !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			if missing != "receipt" && !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 				t.Fatal(err)
 			}
 		})
@@ -304,7 +313,7 @@ func TestComputerRootSelectsOnlyAKnownInstalledRoute(t *testing.T) {
 	root := withClaims(&ComputerIngress{})
 	refused := func(step string) {
 		t.Helper()
-		if out, err := root.route.Selected(); out != nil || !reflect.DeepEqual(workspacerpc.RouteFailure(err), workspacect.StoreUnavailable()) {
+		if out, err := root.route.Selected(); out != nil || !reflect.DeepEqual(workspacerpc.RouteFailure(err), workspacedomain.Unavailable()) {
 			t.Fatal(step, out, err)
 		}
 	}
@@ -339,7 +348,7 @@ func TestComputerRootSelectsItsRouteUnderTheStateLock(t *testing.T) {
 // A runtime without a root has no publication to close and says so.
 func TestAbsentComputerRootRefusesItsRetirementFreeze(t *testing.T) {
 	var root *ComputerIngress
-	if err := root.freezeForRetirement(context.Background()); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+	if err := root.freezeForRetirement(context.Background()); !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 		t.Fatal(err)
 	}
 }

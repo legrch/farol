@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/pkg/profile"
 )
 
-// readSelection stands for the Task module's selected read.
+// readSelection stands for the Task module's Codex host slot.
 type readSelection struct{ valid bool }
 
 func (r *readSelection) Valid() bool { return r.valid }

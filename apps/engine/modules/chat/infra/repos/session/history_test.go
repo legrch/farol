@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func attemptAt(operation string, phase Progress) Attempt {
@@ -16,41 +17,13 @@ func attemptAt(operation string, phase Progress) Attempt {
 	}
 }
 
-func TestASummarySendOnlyMovesForwardAndKeepsItsMessages(t *testing.T) {
-	s := opened(t, root(t))
-	text := func(v string) *string { return &v }
-	attempt := attemptAt("operation-1", Prepared)
-	check(t, s.PutAttempt(ctx, attempt))
-	check(t, s.PutAttempt(ctx, attempt))
-	attempt.Phase, attempt.ConversationURL, attempt.TurnUserID = PossibleSend, text("url"), text("user")
-	check(t, s.PutAttempt(ctx, attempt))
-	for _, change := range []func(*Attempt){
-		func(a *Attempt) { a.Phase = Prepared }, func(a *Attempt) { a.ConversationURL = nil },
-		func(a *Attempt) { a.TurnUserID = text("x") }, func(a *Attempt) { a.Source = session.CanonicalHistory },
-		func(a *Attempt) { a.SourceBoundary = "x" },
-	} {
-		next := attempt
-		change(&next)
-		refusal(t, s.PutAttempt(ctx, next), "CONTEXT_SUMMARY_ATTEMPT_CONFLICT")
-	}
-	attempt.Phase, attempt.TurnAssistantID = Unresolved, text("reply")
-	check(t, s.PutAttempt(ctx, attempt))
-	got, found, err := s.Attempt(ctx, binding, "operation-1")
-	check(t, err)
-	if !found || got.Phase != Unresolved || *got.TurnAssistantID != "reply" {
-		t.Errorf("%v %+v", found, got)
-	}
-	attempt.TurnUserID = nil
-	refusal(t, s.PutAttempt(ctx, attempt), "CONTEXT_SUMMARY_ATTEMPT_INVALID")
-}
-
 func TestListsEveryAttemptAndRefusesPastAnUnreadableOne(t *testing.T) {
 	s := opened(t, root(t))
 	if got, err := s.Attempts(ctx, binding); len(got) != 0 || err != nil {
 		t.Fatal(got, err)
 	}
 	for _, operation := range []string{"operation-1", "operation-2"} {
-		check(t, s.PutAttempt(ctx, attemptAt(operation, Prepared)))
+		laid(t, Keyed(s.layout.Attempts(binding), operation), retained.Attempt(attemptAt(operation, Prepared)))
 	}
 	if got, err := s.Attempts(ctx, binding); len(got) != 2 || err != nil {
 		t.Fatal(got, err)
@@ -95,68 +68,8 @@ func raced(t *testing.T, dir string, first, second func(*Store) error) (error, e
 	return <-one, <-two
 }
 
-// Two writers of one context never leave less evidence than the further one
-// recorded.
+// A task that is deleted beside an admission keeps what was admitted.
 func TestASecondWriterCannotRollEvidenceBack(t *testing.T) {
-	text := func(v string) *string { return &v }
-	prepared := attemptAt("operation-1", Prepared)
-	sent := prepared
-	sent.Phase, sent.ConversationURL = PossibleSend, text("url")
-	unresolved := sent
-	unresolved.Phase, unresolved.TurnUserID = Unresolved, text("user")
-	summary := Summary{OperationID: "operation-1", Binding: binding, ProviderOperationID: "provider-1", SourceCursor: "cursor-1", Content: content("goal")}
-	other := summary
-	other.SourceCursor = "cursor-2"
-	put := func(a Attempt) func(*Store) error { return func(s *Store) error { return s.PutAttempt(ctx, a) } }
-	stored := func(t *testing.T, s *Store) (Attempt, bool) {
-		t.Helper()
-		got, found, err := s.Attempt(ctx, binding, "operation-1")
-		check(t, err)
-		return got, found
-	}
-
-	t.Run("summary attempt", func(t *testing.T) {
-		dir := root(t)
-		check(t, put(prepared)(opened(t, dir)))
-		one, two := raced(t, dir, put(sent), put(unresolved))
-		check(t, one)
-		check(t, two)
-		if got, _ := stored(t, opened(t, dir)); got.Phase != Unresolved || got.TurnUserID == nil {
-			t.Errorf("%+v", got)
-		}
-	})
-	t.Run("received summary", func(t *testing.T) {
-		dir := root(t)
-		keep := func(v Summary) func(*Store) error { return func(s *Store) error { return s.PutSummary(ctx, v) } }
-		one, two := raced(t, dir, keep(summary), keep(other))
-		check(t, one)
-		refusal(t, two, "CONTEXT_SUMMARY_ID_CONFLICT")
-		got, _, err := opened(t, dir).Summary(ctx, binding, "operation-1")
-		check(t, err)
-		if got.SourceCursor != "cursor-1" {
-			t.Errorf("%+v", got)
-		}
-	})
-	t.Run("deleted attempt", func(t *testing.T) {
-		dir := root(t)
-		check(t, put(prepared)(opened(t, dir)))
-		one, two := raced(t, dir, put(sent), func(s *Store) error { return s.DeleteAttempt(ctx, binding, "operation-1") })
-		check(t, one)
-		check(t, two)
-		if got, found := stored(t, opened(t, dir)); found {
-			t.Errorf("came back: %+v", got)
-		}
-	})
-	t.Run("deleted summary", func(t *testing.T) {
-		dir := root(t)
-		one, two := raced(t, dir, func(s *Store) error { return s.PutSummary(ctx, summary) },
-			func(s *Store) error { return s.DeleteSummary(ctx, binding, "operation-1") })
-		check(t, one)
-		check(t, two)
-		if _, found, err := opened(t, dir).Summary(ctx, binding, "operation-1"); found || err != nil {
-			t.Error("came back", err)
-		}
-	})
 	t.Run("deleted task", func(t *testing.T) {
 		dir := root(t)
 		var admitted session.Admitted

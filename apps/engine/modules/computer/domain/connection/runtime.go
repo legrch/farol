@@ -1,6 +1,10 @@
 package connection
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+)
 
 // Connection pairs the saved settings with what this engine actually runs.
 // A saved confirmation neither proves liveness nor permits a start.
@@ -52,4 +56,17 @@ func (c Connection) CanSample(build string, evidence *Evidence) bool {
 // The caller checks the saved revision before asking for the process again.
 func (c Connection) Accepts(current connector.Process, poll *Polling) bool {
 	return c.Process == current && !current.Ended && poll != nil && poll.Binding == c.Process.Session.Binding
+}
+
+// Live reports a connector of this engine that runs, whose client died and whose
+// session is still open, or that a recovery is giving back.
+func Live(process connector.Process) bool {
+	return process.Running || process.Session.Open || process.Recovering
+}
+
+// ClientEnded reports a saved runtime of unknown outcome whose tunnel client a
+// confirmed halt has ended: no client runs, and the start owner holds no effect
+// without a known end. A confirmed halt alone does not say the second.
+func ClientEnded(current *document.Object, process connector.Process) bool {
+	return current != nil && settings.Unsettled(current) && !process.Unresolved
 }

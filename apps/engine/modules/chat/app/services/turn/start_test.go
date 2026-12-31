@@ -190,7 +190,7 @@ func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 	cmd := started("operation")
 	out, err := r.Start(context.Background(), cmd)
 	var refused *Refusal
-	if out != nil || !errors.As(err, &refused) || refused.Code != "chat_start_port_unanswered" || !errors.Is(err, errUnanswered) || strings.Join(s.trace, " ") != "resolve open identify approve" || r.counts(t) != (CountResult{Claimed: 1}) {
+	if out != nil || !errors.As(err, &refused) || refused.Code != "chat_start_port_unanswered" || !errors.Is(err, errUnanswered) || strings.Join(s.trace, " ") != "resolve open identify approve" || r.counts(t) != (retained{Claimed: 1}) {
 		t.Fatal(out, err, s.trace)
 	}
 	// The capture is asked under the approval just minted and the facts it was

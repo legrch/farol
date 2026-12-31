@@ -1,0 +1,72 @@
+package command
+
+import (
+	"testing"
+
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/tests/support/commandfixture"
+)
+
+// cancelFixture is a settled command of the harness's slot with its child.
+func cancelFixture(t *testing.T) (*harness, *Attempt) {
+	t.Helper()
+	h := newHarness(t)
+	f := commandfixture.NewOwned(t, nil, nil, true)
+	p := staged{Owner: h.slot, Origin: commandfixture.Scope(), Service: f.S, CollectionDone: make(chan struct{})}.Attempt()
+	h.stage("operation", p, true)
+	return h, p
+}
+
+func TestControlClaimsOneCancellationUntilItEnds(t *testing.T) {
+	h, p := cancelFixture(t)
+	control, err := h.capability().Control("operation", "owned-child", h.slot)
+	if err != nil || control.Exited() || control.Full() || !p.cancelling || h.l.Records["operation"].Settled {
+		t.Fatal("not claimed", err)
+	}
+	_, err = h.capability().Control("operation", "owned-child", h.slot)
+	if commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
+		t.Fatal("claimed twice", err)
+	}
+	control.End(false)
+	if p.cancelling || p.cancelUnknown || !h.l.Records["operation"].Settled {
+		t.Fatal("the claim was not released")
+	}
+	if control, err = h.capability().Control("operation", "owned-child", h.slot); err != nil {
+		t.Fatal(err)
+	}
+	control.End(true)
+	if !p.cancelUnknown || h.l.Records["operation"].Settled {
+		t.Fatal("an unknown cancel was settled")
+	}
+}
+
+func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
+	h, p := cancelFixture(t)
+	refused := func() *processdomain.Failure {
+		_, err := h.capability().Control("operation", "owned-child", h.slot)
+		return commandfixture.FailureOf(t, err)
+	}
+	result := processdomain.Completion{Scope: commandfixture.Scope(), Intent: processdomain.Intent{OperationID: "operation"}}
+	editAttempt(p, func(f *staged) { f.Result, f.Publication = &result, "digest" })
+	if f := refused(); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.Claims) != 0 {
+		t.Fatal("an invalid retained result was controlled", f)
+	}
+	editAttempt(p, func(f *staged) { f.Publication, f.PublishAttempted = "", true })
+	if f := refused(); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
+		t.Fatal("lost publication was controlled", f)
+	}
+	// An unknown cancel is answered before the published exit: without the
+	// flag this released result would say that the child already exited.
+	result.Observation.Handle, p.released = "owned-child", &released{}
+	editAttempt(p, func(f *staged) { f.Publication, f.CancelUnknown = "digest", true })
+	if f := refused(); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.Claims) != 0 || !p.cancelUnknown {
+		t.Fatal("an unknown cancel was settled by a published exit", f)
+	}
+	// With the flag gone the released result is the child's exit: nothing is
+	// claimed.
+	editAttempt(p, func(f *staged) { f.CancelUnknown = false })
+	control, err := h.capability().Control("operation", "owned-child", h.slot)
+	if err != nil || !control.Exited() || p.cancelling {
+		t.Fatal("an exited child was claimed", err)
+	}
+}

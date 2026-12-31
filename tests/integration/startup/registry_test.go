@@ -28,7 +28,8 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 		if named {
 			launch.StateDirectory = state
 		}
-		runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-registry", boot.BuildID)
+		client, desktop := container.Tunnel()
+		runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-registry", boot.BuildID, client, desktop)
 		if err != nil {
 			t.Fatal(err)
 		}

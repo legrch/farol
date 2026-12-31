@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
@@ -30,7 +30,7 @@ func (r *AccountRefusal) Error() string { return r.Code }
 // approvals is what Account asks of the approval owner it opened.
 type approvals interface {
 	client.AccountOwner
-	Revoke(context.Context, approval.RevokeCommand) (*approval.RevokeResult, error)
+	Revoke(context.Context, uint64) (uint64, error)
 }
 
 // Account is one private, in-memory explicit account approval owner. Trusted
@@ -40,7 +40,7 @@ type Account struct{ owner approvals }
 // service is the owner, or the nil one that refuses a zero Account.
 func (a *Account) service() approvals {
 	if a.owner == nil {
-		return approval.For(nil)
+		return (*approval.Capability)(nil)
 	}
 	return a.owner
 }
@@ -51,7 +51,7 @@ func NewAccount(scope AccountScope, gate AccountGate, clock AccountClock) (*Acco
 	if err != nil {
 		return nil, err
 	}
-	return &Account{owner: approval.For(owner)}, nil
+	return &Account{owner: owner}, nil
 }
 
 // AccountGrant is one approval's private live grant. It has no fields a
@@ -80,11 +80,7 @@ func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, 
 	if a == nil {
 		return 0, domainapproval.Invalid
 	}
-	revoked, err := a.service().Revoke(ctx, approval.RevokeCommand{ExpectedRevision: expectedRevision})
-	if err != nil {
-		return 0, err
-	}
-	return revoked.Revision, nil
+	return a.service().Revoke(ctx, expectedRevision)
 }
 
 // WithCurrent runs inspect while this exact grant is current for the scope, the

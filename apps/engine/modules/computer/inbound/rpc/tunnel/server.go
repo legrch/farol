@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -21,16 +22,23 @@ import (
 type Owner interface {
 	Probe(context.Context, service.ProbeCommand) (*service.ProbeResult, error)
 	Observe(context.Context, service.ObserveQuery) (*service.ObserveResult, error)
-	Check(context.Context, service.CheckQuery) (*service.CheckResult, error)
+}
+
+// Checker is the judged health check of the tunnel's owner.
+type Checker interface {
+	Check(context.Context, string) (*tunnel.Check, error)
 }
 
 var _ Owner = (*service.Service)(nil)
 
-// Server holds the one owner of the tunnel.
-type Server struct{ owner Owner }
+// Server holds the desktop's use cases of the tunnel and the check of its owner.
+type Server struct {
+	owner   Owner
+	checker Checker
+}
 
-// New returns the server over owner.
-func New(owner Owner) *Server { return &Server{owner: owner} }
+// New returns the server over owner and checker.
+func New(owner Owner, checker Checker) *Server { return &Server{owner: owner, checker: checker} }
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.

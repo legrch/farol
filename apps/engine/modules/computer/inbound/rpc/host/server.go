@@ -12,7 +12,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -23,10 +23,10 @@ import (
 const codeRepeated = "computer_desktop_repeated"
 
 // Server holds the one owner of the facts.
-type Server struct{ owner *app.Service }
+type Server struct{ owner *app.Capability }
 
 // New returns the server over owner.
-func New(owner *app.Service) *Server { return &Server{owner} }
+func New(owner *app.Capability) *Server { return &Server{owner} }
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.

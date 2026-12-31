@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
@@ -183,7 +184,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 		t.Fatal(err)
 	}
 	conversations, err := saved.New(saved.Dependencies{
-		Reserve:  func() (bool, func(), error) { return false, func() {}, nil },
+		Previews: preview.New(&sync.Mutex{}),
 		Settings: silent{}, Gate: &sync.Mutex{}, Records: saves, Shared: shared{owner}, Clock: clock.System{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)

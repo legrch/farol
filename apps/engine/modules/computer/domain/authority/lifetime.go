@@ -14,6 +14,20 @@ const VerificationExecutionLifetime = 120 * time.Second
 const ProcessExecutionLifetime = 10 * time.Minute
 const FullExecutionLifetime = 12 * time.Hour
 
+// ExecutionLifetime is how long one execution of kind lasts under the grant and
+// the approval it was admitted by.
+func ExecutionLifetime(kind Capability, g Grant, a Approval) time.Duration {
+	lifetime := OrdinaryExecutionLifetime
+	if kind == Verify {
+		lifetime = VerificationExecutionLifetime
+	} else if kind == Shell && g.Commands == FullCommands {
+		lifetime = FullExecutionLifetime
+	} else if kind == Shell && a.FilePolicy == RootScopedFiles {
+		lifetime = ProcessExecutionLifetime
+	}
+	return lifetime
+}
+
 // Reissue derives through the existing policy mechanism. Only the admitted
 // ceiling's expiry changes; current owner approval independently bounds it.
 func Reissue(a Approval, ceiling Admission, now time.Time, lifetime time.Duration) (*Grant, error) {

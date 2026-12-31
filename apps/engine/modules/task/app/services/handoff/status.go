@@ -34,41 +34,36 @@ type StatusResult struct {
 }
 
 // Status observes a running turn, or says that it did not.
-func (call oneCall) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
-	s := call.s
-	found, reader, err := s.told(ctx, call.caller, q.TaskID)
-	if err != nil {
-		return nil, err
-	}
-	out, err := s.stated(ctx, call.caller, reader, found, q.IncludeEvidence)
-	if err := s.closing(ctx, call.caller, reader, err); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *Connector) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
-	return seen(ctx, c, func(ctx context.Context, calls calls) (*StatusResult, error) {
-		return calls.Status(ctx, q)
+func (s *Service) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
+	return seen(ctx, s, func(ctx context.Context, one call) (*StatusResult, error) {
+		found, reader, err := one.told(ctx, q.TaskID)
+		if err != nil {
+			return nil, err
+		}
+		out, err := s.stated(ctx, one, reader, found, q.IncludeEvidence)
+		if err := one.closing(ctx, reader, err); err != nil {
+			return nil, err
+		}
+		return out, nil
 	})
 }
 
 // stated is the status of a row that may be told under reader. What it looks at
 // and reads is over the observing grant, what it offers is not.
-func (s *Service) stated(ctx context.Context, caller capability.HandoffCaller, reader *capability.HandoffGrant, found *repo.Snapshot, evidence bool) (*StatusResult, error) {
+func (s *Service) stated(ctx context.Context, one call, reader *capability.HandoffGrant, found *repo.Snapshot, evidence bool) (*StatusResult, error) {
 	looking, end := s.looking(ctx)
 	defer end()
 	var observing *capability.HandoffGrant
-	if unsettled(found) || evidence {
-		observing = s.witnessing(looking, found.Task.Binding)
+	if found.Task.Unsettled(found.Pending) || evidence {
+		observing = s.witnessing(looking, one, found.Task.Binding)
 	}
-	found, observing, observed, err := s.observe(ctx, looking, observing, found)
+	found, observing, observed, err := one.observe(ctx, looking, observing, found)
 	if err != nil {
 		return nil, err
 	}
 	stored := repo.ProfileTask{Snapshot: *found}
 	if found.Pending != "" {
-		op, err := s.operation(ctx, reader, found.Pending)
+		op, err := one.Observation.Operation(ctx, reader, found.Pending)
 		if err != nil {
 			return nil, task.ErrUnknown
 		}
@@ -81,7 +76,7 @@ func (s *Service) stated(ctx context.Context, caller capability.HandoffCaller, r
 			// A turn whose work cannot be read is still a turn that ended.
 			out.EvidenceState = evidenceUnreadable
 			if observing != nil {
-				if read, err := s.d.Lifetime.Evidence(looking, scope(observing, found.Task.Admission.Binding), found.Task.Reference); err == nil && observing.Authority.Recheck(looking, observing.Selection.Binding()) == nil {
+				if read, err := one.Lifetime.Evidence(looking, capability.HandoffScope{Grant: observing, Turn: found.Task.Admission.Binding.Current()}, found.Task.Reference); err == nil && observing.Authority.Recheck(looking, observing.Selection.Binding()) == nil {
 					out.Evidence, out.EvidenceState = &read, evidenceRead
 				}
 			}
@@ -89,8 +84,8 @@ func (s *Service) stated(ctx context.Context, caller capability.HandoffCaller, r
 	}
 	// Last, for the route may go while Codex is read. Waiting for it is a part of
 	// the look: it never takes the time that is kept to tell the stored row.
-	out.Capabilities = s.offered(looking, caller, found)
-	out.MayNeedApproval = s.mayAsk(looking, found)
+	out.Capabilities = s.offered(looking, one, found)
+	out.MayNeedApproval = s.mayAsk(looking, one, found)
 	return out, nil
 }
 
@@ -98,16 +93,16 @@ func (s *Service) stated(ctx context.Context, caller capability.HandoffCaller, r
 // saved route, so nothing else offers one, and a route that does not hold for
 // this caller offers nothing, which fails no status. Neither does a look whose
 // time is over.
-func (s *Service) offered(looking context.Context, caller capability.HandoffCaller, found *repo.Snapshot) task.Capabilities {
-	if !s.rights.Control || looking.Err() != nil {
+func (s *Service) offered(looking context.Context, one call, found *repo.Snapshot) task.Capabilities {
+	if !s.d.Rights.Control || looking.Err() != nil {
 		return task.Capabilities{}
 	}
-	grant, err := s.enter(looking, caller)
+	grant, err := one.Access.Enter(looking, one.by)
 	if err != nil {
 		return task.Capabilities{}
 	}
-	offered := s.now(looking, grant, found)
-	if s.disclose(looking, caller, grant) != nil {
+	offered := one.Effects.Offered(looking, grant, found)
+	if one.Access.Disclose(looking, one.by, grant) != nil {
 		return task.Capabilities{}
 	}
 	return offered
@@ -117,14 +112,14 @@ func (s *Service) offered(looking context.Context, caller capability.HandoffCall
 // own policy is not stored, so an unknown one may need approval: only the live
 // saved route of the row's binding, where its turns ask nobody, says otherwise,
 // and it is not waited for after the look.
-func (s *Service) mayAsk(looking context.Context, found *repo.Snapshot) bool {
+func (s *Service) mayAsk(looking context.Context, one call, found *repo.Snapshot) bool {
 	if found.Task.Lifecycle != task.Running {
 		return false
 	}
 	if looking.Err() != nil {
 		return true
 	}
-	grant, err := s.granted(looking)
+	grant, err := one.Access.Current(looking, s.d.Grants)
 	return err != nil || !grant.Selection.Binding().Same(found.Task.Binding) || grant.ApprovalPolicy != "never"
 }
 

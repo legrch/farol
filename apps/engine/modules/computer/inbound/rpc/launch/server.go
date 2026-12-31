@@ -6,8 +6,9 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifecycle "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,17 +17,17 @@ import (
 
 // Lifetime is the owner of the launch root's lifetime as the desktop reads it.
 type Lifetime interface {
-	Observe(context.Context, app.ObserveQuery) (*app.ObserveResult, error)
+	Observe(context.Context) (capability.LaunchState, error)
 }
 
 // Fence says whether a record of a summary phase stands.
 type Fence interface {
-	Standing(context.Context, fence.StandingQuery) (*fence.StandingResult, error)
+	Standing(context.Context) (bool, error)
 }
 
 var (
-	_ Lifetime = (*app.Service)(nil)
-	_ Fence    = (*fence.Service)(nil)
+	_ Lifetime = (*lifecycle.Capability)(nil)
+	_ Fence    = (*fence.Capability)(nil)
 )
 
 // Server holds the owners of one launch root.

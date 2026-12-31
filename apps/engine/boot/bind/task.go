@@ -5,14 +5,13 @@ import (
 
 	handoffapp "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	ownerapp "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	routeapp "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
-	selectionapp "github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	codexrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/codex"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
 	modelrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/model"
 	policyrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/policy"
 	routerpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/route"
-	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -64,21 +63,9 @@ func Route(routes *routeapp.Service, claim func(string) error) invocation.Group 
 	}
 }
 
-// Selection is the selected Codex read of one connector slot, where the launch
-// has one that could be sealed and named.
-func Selection(slot *selectionapp.Slot) invocation.Group {
-	return invocation.Group{
-		Register:   func(server *connect.Server) { selectionrpc.New(slot).Register(server) },
-		Procedures: []string{taskv1connect.SelectionServiceReadProcedure},
-		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(selectionrpc.Selection(slot) != nil, func() map[string]envelope.Method { return selectionrpc.Methods(opened) })}
-		},
-	}
-}
-
 // Handoff is the tasks that no Chat turn started, for one connector slot: what the
 // owner granted decides which of the methods it has.
-func Handoff(tasks *handoffapp.Connector) invocation.Group {
+func Handoff(tasks *handoffapp.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { handoffrpc.New(tasks).Register(server) },
 		Procedures: []string{
@@ -90,16 +77,16 @@ func Handoff(tasks *handoffapp.Connector) invocation.Group {
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
-				envelope.When(tasks.Sees(), func() map[string]envelope.Method { return handoffrpc.Reads(opened) }),
-				envelope.When(tasks.Creates(), func() map[string]envelope.Method { return handoffrpc.Starts(opened) }),
-				envelope.When(tasks.Controls(), func() map[string]envelope.Method { return handoffrpc.Changes(opened) }),
+				envelope.When(handoffapp.Rights(tasks).See, func() map[string]envelope.Method { return handoffrpc.Reads(opened) }),
+				envelope.When(handoffapp.Rights(tasks).Creates(), func() map[string]envelope.Method { return handoffrpc.Starts(opened) }),
+				envelope.When(handoffapp.Rights(tasks).Controls(), func() map[string]envelope.Method { return handoffrpc.Changes(opened) }),
 			}
 		},
 	}
 }
 
 // HandoffOwner is the same tasks for their owner, where this launch has a handoff.
-func HandoffOwner(owned *handoffapp.Desktop) invocation.Group {
+func HandoffOwner(owned *ownerapp.Service) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { handoffrpc.NewOwner(owned).Register(server) },
 		Procedures: []string{taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceReleaseProcedure, taskv1connect.OwnerServiceStopProcedure},

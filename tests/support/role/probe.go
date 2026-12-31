@@ -37,15 +37,15 @@ type Probe struct {
 var steps = map[string]string{
 	"fresh claim":      "apps/engine/modules/chat/infra/native/fresh.Start",
 	"handoff store":    "apps/engine/modules/chat/infra/repos/handoff.New",
-	"handoff open":     "apps/engine/modules/chat/app/services/handoff.Opening.Open",
+	"handoff open":     "apps/engine/modules/chat/app/capabilities/handoff.(*Capability).Open",
 	"journal":          "apps/engine/modules/chat/infra/repos/lifecycle.New",
 	"results":          "apps/engine/modules/chat/infra/result.NewNative",
-	"chat lifecycle":   "apps/engine/modules/chat/app/services/lifecycle.New",
+	"chat lifecycle":   "apps/engine/modules/chat/app/capabilities/lifecycle.New",
 	"mutation store":   "apps/engine/modules/computer/infra/repos/mutation.New",
 	"mutation history": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).FreshHistory",
 	// Only a retirement replaces a journal; no start reaches it.
 	"journal replacement": "apps/engine/modules/chat/infra/repos/lifecycle.(*disk).replace",
-	"settings freeze":     "apps/engine/modules/computer/app/services/settings.(*Service).Read",
+	"settings freeze":     "apps/engine/modules/computer/app/capabilities/settings.(*Capability).Read",
 	// A retired read asks its lease again after the store answered it.
 	"archive recheck": "apps/engine/modules/chat/app/services/archive.recheck",
 }

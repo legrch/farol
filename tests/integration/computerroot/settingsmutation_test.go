@@ -15,18 +15,21 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/edit"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -38,18 +41,18 @@ import (
 
 // settingsMutationOperation is the data of one ledger record, which only the
 // test seam reaches.
-type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *processsvc.Attempt]
+type settingsMutationOperation = ledgercap.Fields[*writecap.Attempt, *commandcap.Attempt]
 
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
 
 // writeOwner is the mutation owner a runtime composes, as its neighbours ask it.
 type writeOwner interface {
-	Edits() *delivery.Edits
-	EditWriter(mutationsvc.RootID) mutationsvc.Writer
-	CommandWriter() processsvc.Writer
-	Joined(mutationsvc.RootID) bool
-	Delivery(delivery.Store) (*delivery.Capability, error)
+	Edits() *edit.Capability
+	EditWriter(mutationcap.RootID) writecap.Writer
+	CommandWriter() commandcap.Writer
+	Joined(mutationcap.RootID) bool
+	Delivery(repo.DeliveryStore, computercapability.FolderPublication) (*delivery.Capability, error)
 	Retire() error
 }
 
@@ -58,9 +61,9 @@ type writeOwner interface {
 // owner's own.
 type SettingsMutationIngress struct {
 	writeOwner
-	*ledgercap.Capability[*mutationsvc.Attempt, *processsvc.Attempt]
+	*ledgercap.Capability[*writecap.Attempt, *commandcap.Attempt]
 	computer     *ComputerIngress
-	held         *mutationsvc.Root
+	held         *mutationcap.Dependencies
 	dependencies *computercapability.MutationOwners
 }
 
@@ -74,29 +77,29 @@ func (s *SettingsMutationIngress) owned() writeOwner {
 }
 
 // edit makes one edit through the owner itself, in the values of a delivery.
-func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*delivery.Outcome, error) {
+func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*state.Outcome, error) {
 	edits := make([]state.TextEdit, len(in.Edits))
 	for i, v := range in.Edits {
 		edits[i] = state.TextEdit{OldText: v.OldText, NewText: v.NewText}
 	}
-	return s.owned().Edits().Execute(ctx, delivery.Selection{OperationID: operation}, delivery.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
-		Operation: delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
+	return s.owned().Edits().Execute(ctx, computercapability.EditSelection{OperationID: operation}, computercapability.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
+		Operation: state.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 }
 
 // settingsReading names one original edit as its delivery reads it.
 type settingsReading struct {
-	delivery.Selection
-	delivery.Observation
+	computercapability.EditSelection
+	computercapability.EditObservation
 }
 
-func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReading) (*delivery.Outcome, error) {
-	return s.owned().Edits().Observe(ctx, in.Selection, in.Observation)
+func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReading) (*state.Outcome, error) {
+	return s.owned().Edits().Observe(ctx, in.EditSelection, in.EditObservation)
 }
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
-func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Capability, error) {
-	return mutations.owned().Delivery(store)
+func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.DeliveryStore, publication computercapability.FolderPublication) (*delivery.Capability, error) {
+	return mutations.owned().Delivery(store, publication)
 }
 
 // Real root/app/contract and framed Server with injected journal and native
@@ -117,7 +120,7 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 
 func settingsRead(operation string, in wire.ComputerSettingsEditRequest) settingsReading {
 	generation, _ := strconv.ParseUint(in.Publication.Generation, 10, 64)
-	return settingsReading{delivery.Selection{OperationID: operation, ComputerGeneration: generation}, delivery.Observation{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}}
+	return settingsReading{computercapability.EditSelection{OperationID: operation, ComputerGeneration: generation}, computercapability.EditObservation{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}}
 }
 
 func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
@@ -303,7 +306,7 @@ func TestSettingsMutationWithdrawalWhileNativeGuardWaits(t *testing.T) {
 	defer release()
 	s.dependencies.Native = held
 	type answer struct {
-		offer delivery.Offer
+		offer computercapability.FolderOffer
 		err   error
 	}
 	edit := make(chan answer, 1)
@@ -322,7 +325,7 @@ func TestSettingsMutationWithdrawalWhileNativeGuardWaits(t *testing.T) {
 	release()
 	select {
 	case late := <-edit:
-		if late.err == nil && (late.offer.Outcome == nil || late.offer.Outcome.Phase == "completed") {
+		if late.err == nil && (late.offer.Phase == "" || late.offer.Phase == "completed") {
 			t.Fatalf("late mutation disclosed success %+v", late.offer)
 		}
 	case <-time.After(5 * time.Second):
@@ -409,7 +412,7 @@ func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 // these helpers, not the pins.
 // fixture reads the operation ledger without its lock, as tests read its
 // fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *processsvc.Attempt] {
+func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*writecap.Attempt, *commandcap.Attempt] {
 	return ledgercap.FixtureOf(s.Capability)
 }
 
@@ -443,17 +446,17 @@ func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publica
 
 // poison marks the root unknown, as a Store effect of unknown outcome does.
 func (s *ComputerIngress) poison() {
-	_, _ = s.root.Poison(context.Background(), publication.PoisonCommand{})
+	s.root.Poison()
 }
 
 // revoked reads the root's revocation as its claim set does.
 func (s *ComputerIngress) revoked() bool { return s.rootState().Unknown() }
 
 // known is the root's live publication record, nil without one.
-func (s *ComputerIngress) known() *publication.Known { return s.rootState().Known() }
+func (s *ComputerIngress) known() *publicationrules.Known { return s.rootState().Known() }
 
 // setKnown replaces the root's publication record.
-func (s *ComputerIngress) setKnown(known *publication.Known) { s.rootState().SetKnown(known) }
+func (s *ComputerIngress) setKnown(known *publicationrules.Known) { s.rootState().SetKnown(known) }
 
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
@@ -466,7 +469,7 @@ func (s *ComputerIngress) attachedRenewal() *publication.Renewal { return s.root
 // withKnown installs a publication record on a literal root, as Publish
 // does.
 func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
-	root.setKnown(&publication.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
+	root.setKnown(&publicationrules.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
 	return root
 }
 
@@ -481,7 +484,7 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 	if err != nil {
 		panic(err)
 	}
-	*owner.held = mutationsvc.Root{Fallback: accessrepo.Clock{}}
+	*owner.held = mutationcap.Dependencies{Fallback: accessrepo.Clock{}}
 	owner.computer = nil
 	*s = *owner
 	for id, record := range records {
@@ -492,7 +495,7 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 
 // heldLedger runs fn once with the ledger Gate held, through a view of the
 // ledger's own.
-func heldLedger(s *SettingsMutationIngress, fn func(repo.LedgerHeld[*processsvc.Attempt])) {
+func heldLedger(s *SettingsMutationIngress, fn func(repo.LedgerHeld[*commandcap.Attempt])) {
 	view, err := s.Capability.Processes()
 	if err != nil {
 		panic(err)
@@ -501,7 +504,7 @@ func heldLedger(s *SettingsMutationIngress, fn func(repo.LedgerHeld[*processsvc.
 }
 
 func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State)) {
-	heldLedger(s, func(held repo.LedgerHeld[*processsvc.Attempt]) { change(held.State()) })
+	heldLedger(s, func(held repo.LedgerHeld[*commandcap.Attempt]) { change(held.State()) })
 }
 
 // ledgerState is a copy of the ledger's admission state.
@@ -626,8 +629,8 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := s.edit(context.Background(), "preclaimed", in)
-	var failure *workspacect.Failure
-	if out != nil || !errors.As(err, &failure) || *failure != *workspacect.StoreUnavailable().(*workspacect.Failure) {
+	var failure *workspacedomain.Failure
+	if out != nil || !errors.As(err, &failure) || *failure != *workspacedomain.Unavailable().(*workspacedomain.Failure) {
 		t.Fatal("preclaimed edit did not return the claim refusal", out, err)
 	}
 	record, ok := ledgerRecord(s, "preclaimed")
@@ -775,7 +778,7 @@ func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
 	} {
 		root, deps := identified(), complete
 		edit(&root, &deps)
-		if out, err := settingsMutations(root, deps); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if out, err := settingsMutations(root, deps); out != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Error(name, out, err)
 		}
 	}
@@ -818,11 +821,11 @@ func TestSettingsMutationLedgerRulesTakeNoRootLock(t *testing.T) {
 }
 
 func TestAnAbsentOwnerRefusesAllWriters(t *testing.T) {
-	absent, err := container.WriteOwner(mutationsvc.Root{}, nil, nil)
+	absent, err := container.WriteOwner(mutationcap.Dependencies{}, nil, nil)
 	if absent != nil || err == nil {
 		t.Fatal(absent, err)
 	}
-	if absent.EditWriter(mutationsvc.RootID{}).Editing() || absent.CommandWriter().Records != nil || absent.Joined(mutationsvc.RootID{}) {
+	if absent.EditWriter(mutationcap.RootID{}).Editing() || absent.CommandWriter().Records != nil || absent.Joined(mutationcap.RootID{}) {
 		t.Fatal("absent owner admitted a mutation")
 	}
 	if err := absent.Retire(); err != nil {

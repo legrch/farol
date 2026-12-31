@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-func terminalFixture(t *testing.T, out, errout []byte) (*Repository, *memory, processsvc.TerminalResult, domain.Identity, string) {
+func terminalFixture(t *testing.T, out, errout []byte) (*Repository, *memory, processdomain.Completion, domain.Identity, string) {
 	t.Helper()
 	r, m, scope, intent := processFixture()
 	v := terminalValue(out, errout)
@@ -27,7 +27,7 @@ func terminalFixture(t *testing.T, out, errout []byte) (*Repository, *memory, pr
 	}
 	return r, m, v, id, key
 }
-func publishTerminal(t *testing.T, r *Repository, v processsvc.TerminalResult) string {
+func publishTerminal(t *testing.T, r *Repository, v processdomain.Completion) string {
 	t.Helper()
 	digest, err := r.PublishProcessTerminal(context.Background(), v)
 	if err != nil || !domain.SHA256(digest) {
@@ -35,7 +35,7 @@ func publishTerminal(t *testing.T, r *Repository, v processsvc.TerminalResult) s
 	}
 	return digest
 }
-func sameTerminal(t *testing.T, a, b *processsvc.TerminalResult) {
+func sameTerminal(t *testing.T, a, b *processdomain.Completion) {
 	t.Helper()
 	if a == nil || b == nil || a.Scope != b.Scope || a.Intent.Binding != b.Intent.Binding || a.Intent.Seal != b.Intent.Seal ||
 		a.Intent.OperationID != b.Intent.OperationID || !a.Intent.Deadline.Equal(b.Intent.Deadline) || !reflect.DeepEqual(terminalMetadata(a.Observation), terminalMetadata(b.Observation)) ||
@@ -49,8 +49,8 @@ func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
 		stdout, stderr int
 	}{
 		{"empty", 0, 0}, {"one-byte", 1, 0}, {"chunk-boundary", processOutputChunkBytes, 0},
-		{"above-64-KiB", 70001, 39001}, {"four-MiB-stdout", processsvc.MaximumOutput, 0},
-		{"four-MiB-stderr", 0, processsvc.MaximumOutput}, {"four-MiB-129-chunks", processsvc.MaximumOutput - 1, 1},
+		{"above-64-KiB", 70001, 39001}, {"four-MiB-stdout", processdomain.MaximumOutput, 0},
+		{"four-MiB-stderr", 0, processdomain.MaximumOutput}, {"four-MiB-129-chunks", processdomain.MaximumOutput - 1, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			size := test.stdout + test.stderr
@@ -174,16 +174,16 @@ func TestProcessTerminalRequiresOriginalExactReservation(t *testing.T) {
 	}
 }
 func TestProcessTerminalChangedResultImmutableAndConcurrentDuplicates(t *testing.T) {
-	changes := map[string]func(*processsvc.TerminalResult){
-		"handle":    func(v *processsvc.TerminalResult) { v.Observation.Handle += "2" },
-		"exit":      func(v *processsvc.TerminalResult) { *v.Observation.ExitCode = 9 },
-		"signal":    func(v *processsvc.TerminalResult) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = 9 },
-		"stdout":    func(v *processsvc.TerminalResult) { v.Observation.Stdout[0] ^= 1 },
-		"stderr":    func(v *processsvc.TerminalResult) { v.Observation.Stderr[0] ^= 1 },
-		"limit":     func(v *processsvc.TerminalResult) { v.Observation.OutputLimitReached = true },
-		"cancel":    func(v *processsvc.TerminalResult) { v.Observation.CancelRequested = true },
-		"timeout":   func(v *processsvc.TerminalResult) { v.Observation.TimedOut = true },
-		"authority": func(v *processsvc.TerminalResult) { v.Observation.AuthorityLost = true },
+	changes := map[string]func(*processdomain.Completion){
+		"handle":    func(v *processdomain.Completion) { v.Observation.Handle += "2" },
+		"exit":      func(v *processdomain.Completion) { *v.Observation.ExitCode = 9 },
+		"signal":    func(v *processdomain.Completion) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = 9 },
+		"stdout":    func(v *processdomain.Completion) { v.Observation.Stdout[0] ^= 1 },
+		"stderr":    func(v *processdomain.Completion) { v.Observation.Stderr[0] ^= 1 },
+		"limit":     func(v *processdomain.Completion) { v.Observation.OutputLimitReached = true },
+		"cancel":    func(v *processdomain.Completion) { v.Observation.CancelRequested = true },
+		"timeout":   func(v *processdomain.Completion) { v.Observation.TimedOut = true },
+		"authority": func(v *processdomain.Completion) { v.Observation.AuthorityLost = true },
 	}
 	for name, change := range changes {
 		t.Run(name, func(t *testing.T) {

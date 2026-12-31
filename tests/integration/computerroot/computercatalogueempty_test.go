@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -53,7 +53,7 @@ func TestComputerEmptyCatalogueRetainsAdmissionGates(t *testing.T) {
 			case "wrong turn":
 				request.TurnId = "other"
 			case "refresh refused":
-				route.BeforeAdmission = func(context.Context) error { return workspacect.StoreUnavailable() }
+				route.BeforeAdmission = func(context.Context) error { return workspacedomain.Unavailable() }
 			}
 			out := computerInvoke(t, workspacerpc.RouteOf(route).Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.catalogue"], request)
 			if out.Status != "refused" || native.Calls != 0 {

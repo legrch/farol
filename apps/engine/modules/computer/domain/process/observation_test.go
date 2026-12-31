@@ -1,6 +1,9 @@
 package process
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+)
 
 func TestObservationCompletionKeepsCleanupEvidenceApart(t *testing.T) {
 	base := Observation{Root: RootExited, Waited: true, OutputDrained: true, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed}
@@ -139,6 +142,99 @@ func TestConsistentRefusesAnUnknownWord(t *testing.T) {
 		change(&o)
 		if o.Coherent() || o.Consistent(Unknown) {
 			t.Error(name)
+		}
+	}
+}
+
+func TestSupervisorObservationValidation(t *testing.T) {
+	code := 0
+	base := Observation{Handle: "child", Supervisor: SupervisorExited, Root: RootExited, Waited: true,
+		ExitCode: &code, OutputDrained: true, GroupCleanup: CleanupUnverified, DescendantCleanup: CleanupUnverified}
+	if !base.Answers("child", Window{}) || base.Completed() != Exited {
+		t.Fatal("valid supervised result rejected")
+	}
+	for _, change := range []func(*Observation){
+		func(o *Observation) { o.Supervisor = "other" },
+		func(o *Observation) {
+			o.Root, o.Waited, o.ExitCode = RootRunning, false, nil
+		},
+		func(o *Observation) { o.OutputDrained = false },
+		func(o *Observation) { o.Waited = false },
+		func(o *Observation) { o.ExitSignal = 9 },
+	} {
+		bad := base
+		change(&bad)
+		if bad.Answers("child", Window{}) {
+			t.Fatal("contradictory supervisor facts accepted", bad)
+		}
+	}
+}
+
+// Between the end of a command and the end of its supervisor the cleanup is not
+// proven, but it is not pending either.
+func TestAnEndedCommandUnderItsSupervisor(t *testing.T) {
+	code := 0
+	out := Observation{Handle: "child", Supervisor: SupervisorRunning, Root: RootExited, Waited: true,
+		ExitCode: &code, OutputDrained: true, GroupCleanup: CleanupUnverified, DescendantCleanup: CleanupUnverified}
+	if !out.Answers("child", Window{}) {
+		t.Fatal("a known end rejected")
+	}
+	out.GroupCleanup, out.DescendantCleanup = CleanupPending, CleanupPending
+	if out.Answers("child", Window{}) {
+		t.Fatal("an ended command with a cleanup pending accepted")
+	}
+}
+
+func TestSliceCopiesBoundedWindows(t *testing.T) {
+	o := Observation{Stdout: bytes.Repeat([]byte{'a'}, WindowBytes+2), Stderr: []byte("err")}
+	stdout, stderr := o.Slice(Window{StdoutOffset: 1, StderrOffset: 3})
+	if len(stdout) != WindowBytes || len(stderr) != 0 {
+		t.Fatal("window bounds", len(stdout), len(stderr))
+	}
+	stdout[0] = 'b'
+	if o.Stdout[1] != 'a' {
+		t.Fatal("the window shares the stream")
+	}
+}
+
+func TestDoubtfulAndLiveStates(t *testing.T) {
+	for name, test := range map[string]struct {
+		o        Observation
+		doubtful bool
+		live     State
+	}{
+		"running":            {Observation{Root: RootRunning, GroupCleanup: CleanupPending, DescendantCleanup: CleanupPending}, false, Running},
+		"unknown supervisor": {Observation{Supervisor: SupervisorUnknown, Root: RootRunning}, true, Running},
+		"unverified alone":   {Observation{Root: RootRunning, GroupCleanup: CleanupUnverified}, true, Unknown},
+		"ended undrained":    {Observation{Root: RootExited}, true, Unknown},
+		"under supervisor":   {Observation{Supervisor: SupervisorRunning, Root: RootExited, GroupCleanup: CleanupUnverified}, false, Running},
+		"confirmed":          {Observation{Root: RootExited, Waited: true, OutputDrained: true, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed}, false, Terminal},
+	} {
+		if test.o.Doubtful() != test.doubtful || test.o.Live(false) != test.live || test.o.Live(true) != Unknown {
+			t.Error(name, test.o.Doubtful(), test.o.Live(false))
+		}
+	}
+}
+
+func TestSameEndTellsEndsApart(t *testing.T) {
+	code, other := 0, 1
+	base := Observation{Handle: "child", Root: RootExited, ExitCode: &code, StdoutBytes: 3}
+	same := base
+	equal := 0
+	same.ExitCode, same.Stdout = &equal, []byte("page")
+	if !base.SameEnd(same) {
+		t.Fatal("pages of one end told apart")
+	}
+	for _, change := range []func(*Observation){
+		func(o *Observation) { o.ExitCode = &other },
+		func(o *Observation) { o.ExitCode = nil },
+		func(o *Observation) { o.StdoutBytes++ },
+		func(o *Observation) { o.TimedOut = true },
+	} {
+		next := base
+		change(&next)
+		if base.SameEnd(next) {
+			t.Fatal("another end taken for the same", next)
 		}
 	}
 }

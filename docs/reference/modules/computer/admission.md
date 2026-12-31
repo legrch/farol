@@ -54,7 +54,7 @@ below are already trusted owner objects/values, not parsed request bodies:
     if err != nil {
         return err
     }
-    issuer, err := executionsvc.New(accessOwner, current, clock, admittedCeiling)
+    issuer, err := execution.New(accessOwner, current, clock, admittedCeiling)
     if err != nil {
         return err
     }

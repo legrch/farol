@@ -138,8 +138,8 @@ const applicationServeFlags = "-account-home value\n    \taccount home where it 
 	"  -build-environment value\n    \ttrusted desktop build channel\n" +
 	"  -check-settings value\n    \tcheck saved settings before recovery without opening a native profile\n" +
 	"  -child-launch string\n    \texact child launch identity\n" +
-	"  -codex-read-host value\n    \toptional trusted selected Codex host slot; requires codex-read-temp\n" +
-	"  -codex-read-temp value\n    \texact canonical trusted temp parent for the optional Codex read selection\n" +
+	"  -codex-read-host value\n    \toptional trusted Codex host slot of the coding tasks; requires codex-read-temp\n" +
+	"  -codex-read-temp value\n    \texact canonical trusted temp parent for the Codex host slot of the coding tasks\n" +
 	"  -computer string\n    \ttrusted current Computer identity; empty takes the one the profile or the settings record, else a new one\n" +
 	"  -home string\n    \texplicit independent selected HOME\n" +
 	"  -host-lifetime string\n    \ttrusted initiating host lifetime\n" +

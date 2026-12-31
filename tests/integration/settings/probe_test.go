@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"os"
 	"path/filepath"
 	"sync"
@@ -14,9 +15,9 @@ import (
 	"testing"
 	"time"
 
+	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -99,20 +100,20 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 
 	// The next engine: another writer over the same file and publication.
 	tasks, d := &carrying{}, &desktop{t: t}
-	next := service.New(service.Dependencies{Documents: c.file, Held: c.file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d,
+	next := settingscap.New(settingscap.Dependencies{Documents: c.file, Held: c.file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d,
 		Delivery: true, WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer }, Now: time.Now,
 		Codex: probepeer.Codex{Task: probect.New(probesvc.New(probesvc.Dependencies{Probe: client}))}})
-	answered(next.Initialize(t.Context(), service.InitializeCommand{}))
-	service.Attach(next, publicationsvc.NewDocuments(publicationsvc.DocumentDependencies{Root: c.root,
+	next.Initialize(t.Context(), false)
+	next.Attach(documentcap.New(documentcap.Dependencies{Root: c.root,
 		Gate: &sync.Mutex{}, Tasks: tasks, NewID: envelope.NewID, Now: time.Now}))
-	answered(next.Enable(t.Context(), service.EnableCommand{On: true}))
-	published := answered(next.Publish(t.Context(), service.PublishCommand{}))
-	if published.Status != service.Done || published.Served.Kind != settings.ServedGranted {
+	next.Enable(t.Context(), true)
+	published := next.Publish(t.Context(), settingscap.Left{})
+	if published.Status != settingscap.Done || published.Served.Kind != settings.ServedGranted {
 		t.Fatal(published.Code, published.Served.Kind)
 	}
 	waiting, done := context.WithTimeout(t.Context(), 20*time.Second)
 	defer done()
-	shown := answered(next.Next(waiting, service.NextQuery{After: published.Sequence}))
+	shown := next.Next(waiting, published.Sequence, false)
 	carried := tasks.carried()
 	if carried == nil || carried.ExecutableSHA256 != digest || carried.MessageLacking || carried.Message == nil || carried.Interrupt == nil ||
 		carried.Message.SchemaSHA256 != proven.Message.SchemaSHA256 || carried.Interrupt.SchemaSHA256 != proven.Interrupt.SchemaSHA256 {
@@ -126,8 +127,8 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 	if after := string(document.Compact(c.saved())); after != before {
 		t.Fatal("the check was saved: ", after)
 	}
-	answered(next.Publish(t.Context(), service.PublishCommand{}))
-	answered(next.StopOwnWork(t.Context(), service.StopOwnWorkCommand{}))
+	next.Publish(t.Context(), settingscap.Left{})
+	must(t, next.StopOwnWork(t.Context()))
 	if ran, err := os.ReadFile(filepath.Join(directory, "started")); err != nil || string(ran) != "--version\napp-server\n" {
 		t.Fatal("ran ", string(ran), err)
 	}
@@ -159,7 +160,7 @@ func (c *composed) choose(proven codex.Probed) {
 			return d.With("nativeHosts.taskRoute", route).With("revision", d.Count("revision")+1), nil
 		},
 	} {
-		if made := answered((service.Writer{Settings: c.owner, Edit: edit}).Change(context.Background(), service.ChangeCommand{})); made.Status != service.Done {
+		if made := c.owner.Change(context.Background(), request.Change{Edit: edit}); made.Status != settingscap.Done {
 			c.t.Fatal("the choice was not saved: ", made.Code)
 		}
 	}

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 func TestCloseEndsTheTunnelAndTakesNoMoreWork(t *testing.T) {
@@ -16,7 +18,7 @@ func TestCloseEndsTheTunnelAndTakesNoMoreWork(t *testing.T) {
 	if calls := s.owner.said(); calls[len(calls)-1] != "shutdown" {
 		t.Fatal(calls)
 	}
-	if got := s.probe(ProbeCommand{Host: host}); got.Refused != withdrawn {
+	if got := s.probe(ProbeCommand{Host: host}); got.Refused != tunnel.CodeWithdrawn {
 		t.Fatal(got)
 	}
 }

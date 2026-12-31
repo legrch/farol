@@ -4,26 +4,29 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // PrepareCommand asks to preview an edit in one folder.
 type PrepareCommand struct {
-	Facts       Facts
+	Facts       rules.Facts
 	WorkspaceID string
 }
 
 // PrepareResult is the preview that already waits, or the folder whose file the
 // desktop has to choose.
 type PrepareResult struct {
-	Outcome
-	Preview *Preview
+	connector.Outcome
+	Preview *rules.Preview
 	Root    string
 }
 
 // Prepare admits a preview before the desktop opens its file picker.
 func (s *Service) Prepare(ctx context.Context, command PrepareCommand) (*PrepareResult, error) {
-	refuse := func(code string) (*PrepareResult, error) { return &PrepareResult{Outcome: refused(code)}, nil }
+	refuse := func(code string) (*PrepareResult, error) {
+		return &PrepareResult{Outcome: connector.Declined(code)}, nil
+	}
 	if command.Facts.Closed {
 		return refuse(rules.CodeAuthority)
 	}
@@ -53,18 +56,10 @@ func (s *Service) Prepare(ctx context.Context, command PrepareCommand) (*Prepare
 				return refuse(rules.CodeInProgress)
 			}
 			shown := waiting.Preview
-			return &PrepareResult{Outcome: done(), Preview: &shown}, nil
+			return &PrepareResult{Outcome: connector.Succeeded(), Preview: &shown}, nil
 		}
 		s.preview = nil
 	}
-	s.choosing = &choice{workspaceID: w.WorkspaceID, root: w.Root, generation: state.Computer.Generation}
-	return &PrepareResult{Outcome: done(), Root: w.Root}, nil
-}
-
-// bound reports the folder still approved at the path and generation the file
-// was asked for.
-func (s *Service) bound(ctx context.Context, c choice) bool {
-	state, shown := s.state(ctx)
-	w := state.Folder(c.workspaceID)
-	return shown && w != nil && state.Computer.Generation == c.generation && w.Root == c.root
+	s.choosing = &rules.Choice{WorkspaceID: w.WorkspaceID, Root: w.Root, Generation: state.Computer.Generation}
+	return &PrepareResult{Outcome: connector.Succeeded(), Root: w.Root}, nil
 }

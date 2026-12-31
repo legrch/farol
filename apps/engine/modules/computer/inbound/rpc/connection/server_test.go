@@ -10,17 +10,16 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
-	"github.com/legrch/netgex/rpc"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 // recorder answers every command and remembers what it was asked.
@@ -30,12 +29,12 @@ type recorder struct {
 	until time.Time
 	over  error
 	// outcome is what a command answers; Done where none is set.
-	outcome service.Outcome
+	outcome connectiondomain.Outcome
 	run     string
 	folders *connector.LaunchWithdrawal
-	step    service.Step
-	connect service.ConnectResult
-	watched service.WatchResult
+	step    connectiondomain.Step
+	connect connectiondomain.Connected
+	watched connectioncap.WatchResult
 	// fails is what every command fails with, lost what a read of the state does.
 	fails, lost error
 	reads       int
@@ -53,48 +52,53 @@ func (r *recorder) note(ctx context.Context, command any) error {
 	return r.fails
 }
 
-func (r *recorder) answer() service.Outcome {
+func (r *recorder) answer() connectiondomain.Outcome {
 	out := r.outcome
-	var none service.Status
+	var none connectioncap.Status
 	if out.Status == none {
-		out.Status = service.Done
+		out.Status = connectioncap.Done
 	}
 	return out
 }
 
-func (r *recorder) Start(ctx context.Context, c service.StartCommand) (*service.StartResult, error) {
-	return &service.StartResult{Outcome: r.answer()}, r.note(ctx, c)
+func (r *recorder) Start(ctx context.Context, c connectioncap.StartCommand) connectiondomain.Outcome {
+	r.note(ctx, c)
+	return r.answer()
 }
-func (r *recorder) Stop(ctx context.Context, c service.StopCommand) (*service.StopResult, error) {
-	return &service.StopResult{Outcome: r.answer()}, r.note(ctx, c)
+func (r *recorder) Stop(ctx context.Context, c connectioncap.StopCommand) *connectioncap.StopResult {
+	r.note(ctx, c)
+	return &connectioncap.StopResult{Outcome: r.answer()}
 }
-func (r *recorder) Connect(ctx context.Context, c service.ConnectCommand) (*service.ConnectResult, error) {
+func (r *recorder) Connect(ctx context.Context, c connectioncap.ConnectCommand) connectiondomain.Connected {
+	r.note(ctx, c)
 	out := r.connect
 	out.Outcome, out.Step = r.answer(), r.step
 	if out.Step == "" {
 		out.Step = "complete"
 	}
-	return &out, r.note(ctx, c)
+	return out
 }
-func (r *recorder) Watch(ctx context.Context, q service.WatchQuery) (*service.WatchResult, error) {
+func (r *recorder) Watch(ctx context.Context, after uint64) *connectioncap.WatchResult {
+	r.note(ctx, after)
 	out := r.watched
-	return &out, r.note(ctx, q)
+	return &out
 }
-func (r *recorder) Signal(ctx context.Context, c service.SignalCommand) (*service.SignalResult, error) {
-	return &service.SignalResult{}, r.note(ctx, c)
+func (r *recorder) Signal(ctx context.Context, event connectioncap.Event) { r.note(ctx, event) }
+func (r *recorder) Launch(ctx context.Context, c connectioncap.LaunchCommand) (*connectioncap.LaunchResult, error) {
+	return &connectioncap.LaunchResult{Outcome: r.answer(), Run: r.run, Folders: r.folders}, r.note(ctx, c)
 }
-func (r *recorder) Launch(ctx context.Context, c service.LaunchCommand) (*service.LaunchResult, error) {
-	return &service.LaunchResult{Outcome: r.answer(), Run: r.run, Folders: r.folders}, r.note(ctx, c)
+func (r *recorder) Supersede()                      { r.note(context.Background(), superseded{}) }
+func (r *recorder) Close(ctx context.Context) error { return r.note(ctx, closed{}) }
+func (r *recorder) Commanded(ctx context.Context, answered bool) {
+	r.note(ctx, commanded{answered})
 }
-func (r *recorder) Supersede(ctx context.Context, c service.SupersedeCommand) (*service.SupersedeResult, error) {
-	return &service.SupersedeResult{}, r.note(ctx, c)
-}
-func (r *recorder) Close(ctx context.Context, c service.CloseCommand) (*service.CloseResult, error) {
-	return &service.CloseResult{}, r.note(ctx, c)
-}
-func (r *recorder) Commanded(ctx context.Context, c service.CommandedCommand) (*service.CommandedResult, error) {
-	return &service.CommandedResult{}, r.note(ctx, c)
-}
+
+// The words that carry no command of their own, as the recorder keeps them.
+type (
+	superseded struct{}
+	closed     struct{}
+	commanded  struct{ answered bool }
+)
 
 // shownState is the state of every answer as the desktop reads it.
 const shownState = `"state":{"sequence":"1","served":"none"}`
@@ -261,7 +265,11 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 func TestAFailureIsNoAnswer(t *testing.T) {
 	lost := errors.New("lost")
 	for name, body := range effects {
-		fails := []*recorder{{fails: lost}}
+		var fails []*recorder
+		// Of the words to the owner only the close can fail.
+		if name == "computer.resume.signal" {
+			body, fails = `{"kind":"close"}`, []*recorder{{fails: lost}}
+		}
 		if slices.Contains([]string{"computer.connector.start", "computer.connector.stop", "computer.connector.connect"}, name) {
 			fails = append(fails, &recorder{lost: lost})
 		}

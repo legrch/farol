@@ -2,28 +2,32 @@ package process
 
 import (
 	"context"
-	"errors"
 	"strconv"
+	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// StartCommand starts one selected process. Requests cannot inject a slot,
-// lease, scope, journal or replacement producer.
+// StartCommand starts one connector shell command. It is the owner-bound path
+// for connector commands: requests cannot inject a slot, lease, scope, journal
+// or replacement producer.
 type StartCommand struct {
-	KeepStdinOpen       bool
 	OperationID, CallID string
-	// Audit is the already filtered command the ledger may keep.
-	Audit AuditCommand
+	Input               processdomain.ShellInput
+	Full                bool
 }
 
 // StartResult is the started original child.
-type StartResult struct{ Response *DispatchResult }
+type StartResult struct{ Handle string }
 
-// Start joins the current connector, its execution route, the shared
+// Start checks the shell input, confirms the slot, projects the audit command
+// and starts the selected launch whose seal matches the input.
+//
+// It joins the current connector, its execution route, the shared
 // operation ledger and the durable reservation before ONE selected Dispatch.
 // The ledger admits the attempt and the root's claim set claims its ID; any
 // later error keeps that attempt consumed, and an error after Dispatch was
@@ -32,7 +36,29 @@ type StartResult struct{ Response *DispatchResult }
 func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
 	on := s.on
 	c := on.c
-	if !c.slot(on.slot) || ctx == nil || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) || s.choose == nil {
+	if on.slot != nil && cmd.Full != (on.slot.Commands() == authority.FullCommands) {
+		return nil, refuse("PROCESS_ACCESS_MISMATCH")
+	}
+	if ctx == nil || on.slot == nil || on.selected == nil {
+		return nil, refuse("PROCESS_INPUT_INVALID")
+	}
+	request, ok := command.New(cmd.Input, cmd.Full)
+	if !ok {
+		return nil, refuse("PROCESS_INPUT_INVALID")
+	}
+	if s.confirm == nil {
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	}
+	if err := s.confirm(ctx); err != nil {
+		return nil, err
+	}
+	in := request.Input()
+	// Full commands can print the entire login environment. Keep only the mode.
+	var audit output.CommandExcerpt
+	if !cmd.Full {
+		audit = c.filter(ctx, in.Command)
+	}
+	if !c.slot(on.slot) || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	generation, err := strconv.ParseUint(on.slot.Publication().Generation, 10, 64)
@@ -53,191 +79,103 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	// belongs to the backend lifetime and has a separate Stop.
 	ctx, endStart := context.WithCancel(ctx)
 	defer endStart()
-	attempt := newAttempt(on.slot, generation, execution.ParticipantID, cmd.Audit)
-	attempt.full = full
-	attempt.endStart = endStart
-	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
-		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
-			_, exists := held.Attempt(operation)
-			return ledger.AdmitConnectorProcess(*held.State(), held.Entries(), exists, held.Len(), attempt.participant, attempt.full)
-		}})
-	switch {
-	case decision == ledger.AtCapacity:
-		return nil, refuse("PROCESS_UNAVAILABLE")
-	case decision != ledger.Admitted:
-		return nil, uncertain()
-	}
-	draining := false
-	finish := func(err error, beforeStart bool) {
-		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-			attempt.endStart = nil
-			if !beforeStart && attempt.service != nil {
-				attempt.handle = attempt.service.handle
-			}
-			draining = held.State().Draining
-			held.Finish(operation, ledger.Outcome{Failure: err, Settled: beforeStart})
-			if beforeStart {
-				close(attempt.collectionDone)
-			}
-		})
-	}
+	started, err := c.d.Commands.Begin(ctx, capability.CommandAttempt{OperationID: operation, Participant: execution.ParticipantID,
+		Generation: generation, Full: full, Owner: on.slot, Excerpt: audit, End: endStart})
 	if err != nil {
-		finish(err, true)
 		return nil, err
 	}
 	lease, err := on.slot.Admit(ctx, authority.Shell)
 	if err != nil {
-		finish(err, true)
+		started.Refuse(err)
 		return nil, err
 	}
-	if lease == nil || lease.Binding().ParticipantID != attempt.participant {
+	if lease == nil || lease.Binding().ParticipantID != execution.ParticipantID {
 		err = refuse("AUTHORITY_TASK_MISMATCH")
-		finish(err, true)
+		started.Refuse(err)
 		return nil, err
 	}
 	// Copy original provenance once and pass the identical value to both owners.
-	selected := processdomain.ConnectorScope{ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID,
+	identity := c.d.Identity()
+	selected := processdomain.ConnectorScope{ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: identity.OwnerID, ComputerID: identity.ComputerID,
 		CallID: cmd.CallID, ComputerGeneration: generation, Generation: callGeneration}
-	c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { attempt.execution.Origin = selected })
-	reservation, err := c.d.Journal.ConnectorProcessReservation(selected)
-	if err != nil || reservation == nil {
-		err = refuse("PROCESS_UNAVAILABLE")
-		finish(err, true)
-		return nil, err
-	}
-	prepared, workspace, err := s.choose(ctx, lease)
-	if err != nil || prepared == nil || prepared.Seal().Full != full || workspace == nil && !full {
-		err = Preparation(err)
-		finish(err, true)
-		return nil, err
-	}
-	service, err := NewForConnector(operation, selected, lease, prepared, reservation, c.d.Gate(), c.d.Clock)
+	reservation, err := started.Originate(selected)
 	if err != nil {
-		finish(err, true)
 		return nil, err
 	}
+	prepared, workspace, err := on.selected(ctx, lease, in)
+	switch {
+	case err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full:
+	case !request.Matches(prepared.Seal()):
+		err = refuse("PROCESS_PREPARATION_SCOPE_REFUSED")
+	}
+	if err != nil || prepared == nil || prepared.Seal().Full != full || workspace == nil && !full {
+		err = processdomain.Preparation(err, context.DeadlineExceeded, context.Canceled)
+		started.Refuse(err)
+		return nil, err
+	}
+	var background capability.Execution
 	if full {
-		owner, ok := on.slot.(interface{ Background(Execution) Execution })
-		if ok {
-			service.background = owner.Background(lease)
-		}
-		if service.background == nil || service.background.Binding() != lease.Binding() || !service.background.Deadline().Equal(lease.Deadline()) {
+		background = on.slot.Background(lease)
+		if background == nil || background.Binding() != lease.Binding() || !background.Deadline().Equal(lease.Deadline()) {
 			err = refuse("PROCESS_UNAVAILABLE")
-			finish(err, true)
+			started.Refuse(err)
 			return nil, err
 		}
 	}
-	blocked := false
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-		attempt.service, attempt.workspace = service, workspace
-		attempt.inputOpen = attempt.full && cmd.KeepStdinOpen
-		attempt.startedAt = c.d.Clock.Now().UnixMilli()
-		// Retirement or recovery may have begun during preparation.
-		blocked = ledger.StartBlocked(*held.State())
-	})
-	if blocked {
-		err = refuse("PROCESS_UNAVAILABLE")
-		finish(err, true)
-		return nil, err
-	}
-	out, err := service.Dispatch(ctx, DispatchCommand{OperationID: operation})
+	service, err := c.d.Engine.Open(capability.ProcessStart{OperationID: operation, Scope: selected, Lease: lease, Background: background,
+		Prepared: prepared, Reservations: reservation})
 	if err != nil {
-		out, err = nil, engine(err)
-	} else if out == nil {
-		err = uncertain()
-	}
-	// An operation the journal already held started nothing here. The attempt
-	// has no child to collect or settle, and later reads are of the stored
-	// result. The caller is still told that the outcome is not known.
-	if service.recorded {
-		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
-			attempt.earlier, attempt.service, attempt.workspace = true, nil, nil
-		})
-		finish(err, true)
+		started.Refuse(err)
 		return nil, err
 	}
-	// Once Dispatch was entered, errors can follow durable reservation or
-	// dispatch. Even terminal memory observation is not a durable result
-	// publication. Keep retirement fenced until the existing repository owns
-	// qualified settlement.
-	finish(err, false)
-	// Drain could not select a child while dispatch was pending. Even a
-	// lost start response can leave the original child in our custody.
-	if draining && service.started {
-		c.stopForDrain(c.d.Lifetime, attempt)
-		err = uncertain()
-	}
-	// The original child remains owned even when final Dispatch disclosure
-	// fails. Its backend-lifetime collector never renews execution or READ.
-	go c.collect(attempt, service, operation)
+	handle, err := started.Run(ctx, service, workspace, in.KeepStdinOpen)
 	if err != nil {
 		return nil, err
 	}
-	return &StartResult{Response: out}, nil
+	if !c.valid(handle) {
+		return nil, uncertain()
+	}
+	return &StartResult{Handle: handle}, nil
 }
 
-// starter binds one trusted selection to the live slot that admits it.
+// starter binds the confirmation of one execution to the live slot and its
+// shell.
 type starter struct {
-	on     Slotted
-	choose Selection
+	on      Slotted
+	confirm func(context.Context) error
 }
 
-func (on Slotted) ForStart(choose Selection) starter {
-	return starter{on: on, choose: choose}
+// ForStart binds the confirmation of one execution.
+func (on Slotted) ForStart(confirm func(context.Context) error) starter {
+	return starter{on: on, confirm: confirm}
 }
 
-// Dispatched is the start's acknowledgement; an absent result has none.
-func (r *StartResult) Dispatched() *DispatchResult {
-	if r == nil {
-		return nil
+// filter filters the audit command. Audit is best effort: a slow filter
+// must not hold a process start or Quit. Worker capacity is shared with
+// terminal projection and stays bounded even if a filter never returns.
+func (c *Service) filter(ctx context.Context, value string) output.CommandExcerpt {
+	filter := c.d.Filter
+	if filter == nil {
+		return output.ProjectCommand(value, nil)
 	}
-	return r.Response
-}
-
-// Preparation classifies a refused preparation. It never discloses an
-// underlying message, command, path or source: only these closed facts cross
-// the selection wrappers. Uncertain outcomes stay uncertain, and no
-// classification grants permission to retry. Classifying twice changes
-// nothing.
-func Preparation(err error) error {
-	code, unsure := "PROCESS_PREPARATION_UNAVAILABLE", false
-	var reason processdomain.NativeRefusalReason
-	var service *processdomain.Failure
-	var denied *authority.Failure
-	var native *processdomain.NativeFailure
-	switch {
-	case errors.As(err, &service) && service != nil:
-		code, unsure, reason = service.Code, service.Unknown, service.NativeRefusalReason
-	case errors.As(err, &denied) && denied != nil:
-		code = denied.Code
-	case errors.As(err, &native) && native != nil:
-		unsure = native.Unknown
-		if native.FilesystemUnsupported {
-			code = "PROCESS_FILESYSTEM_UNSUPPORTED"
-		}
-		if unsure {
-			code = "PROCESS_OUTCOME_UNKNOWN"
-		}
-	case errors.Is(err, context.DeadlineExceeded):
-		code = "PROCESS_PREPARATION_DEADLINE"
-	case errors.Is(err, context.Canceled):
-		code = "PROCESS_CANCELLED"
-	}
-	switch code {
-	case "PROCESS_PREPARATION_UNAVAILABLE", "PROCESS_PREPARATION_POLICY_MISMATCH", "PROCESS_FILESYSTEM_UNSUPPORTED",
-		"PROCESS_PREPARATION_WORKSPACE_STALE", "PROCESS_PREPARATION_SCOPE_REFUSED",
-		"PROCESS_PREPARATION_DEADLINE", "PROCESS_PREPARATION_AUTHORIZATION_CHANGED",
-		"PROCESS_CANCELLED", "PROCESS_NATIVE_REFUSED", "PROCESS_PREPARATION_UNKNOWN", "PROCESS_OUTCOME_UNKNOWN",
-		"AUTHORITY_EXPIRED", "AUTHORITY_OWNER_MISMATCH", "AUTHORITY_TASK_MISMATCH",
-		"AUTHORITY_COMPUTER_MISMATCH", "AUTHORITY_INFLATION_DENIED", "AUTHORITY_NETWORK_DENIED",
-		"AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_COMMAND_DENIED", "AUTHORITY_PATH_DENIED",
-		"AUTHORITY_MUTATION_OWNERSHIP_DENIED", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
-		"COMPUTER_PARTICIPANT_NOT_FOUND", "COMPUTER_APPROVAL_NOT_FOUND", "WORKSPACE_REQUEST_CANCELLED":
+	select {
+	case c.d.Slots <- struct{}{}:
 	default:
-		code = "PROCESS_PREPARATION_UNAVAILABLE"
-		if unsure {
-			code = "PROCESS_OUTCOME_UNKNOWN"
-		}
+		return output.CommandExcerpt{}
 	}
-	return &processdomain.Failure{Code: code, Unknown: unsure, NativeRefusalReason: reason}
+	done := make(chan output.CommandExcerpt, 1)
+	go func() {
+		defer func() { <-c.d.Slots }()
+		done <- output.ProjectCommand(value, filter)
+	}()
+	timer, stop := c.d.Timers.Timer(100 * time.Millisecond)
+	defer stop()
+	select {
+	case command := <-done:
+		return command
+	case <-ctx.Done():
+		return output.CommandExcerpt{}
+	case <-timer:
+		return output.CommandExcerpt{}
+	}
 }

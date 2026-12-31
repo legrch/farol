@@ -10,27 +10,28 @@ import { ProductConfigurationResultSchema } from "../../apps/desktop/ipc/configu
 // Stop, so a new one fails here until it has its place.
 const computer = "apps/engine/modules/computer";
 const owners = [
-  "app/services/start",
-  "app/services/connection",
-  "app/services/custody",
-  "app/services/authority",
+  "app/capabilities/authority",
+  "app/capabilities/reservation",
+  "app/capabilities/start",
+  "app/capabilities/connection",
+  "app/capabilities/custody",
+  "domain/connection",
   "domain/connector",
 ];
 // The files of those packages that answer none of these commands, each with what
 // it answers instead. Every other file of theirs is read, a new one included.
 const elsewhere = new Map([
-  ["app/services/authority/acquire.go", "the desktop's hold for an update"],
-  ["app/services/authority/codex.go", "the owner's choice of a Codex"],
-  ["app/services/connection/admit.go", "whether a health check may begin"],
-  ["app/services/connection/client.go", "the choice of a tunnel client"],
-  ["app/services/connection/judge.go", "what a health check found"],
+  ["app/capabilities/start/log.go", "what the operations log is told"],
+  ["app/capabilities/connection/admit.go", "whether a health check may begin"],
+  ["app/capabilities/connection/client.go", "the choice of a tunnel client"],
+  ["app/capabilities/connection/judge.go", "what a health check found"],
   ["domain/connector/close.go", "why a recovery starts nothing"],
   ["domain/connector/health.go", "the health check of the window"],
   ["domain/connector/publication.go", "the publication of a session"],
   ["domain/connector/selection.go", "the choice of the ChatGPT app"],
   ["domain/connector/stop.go", "the saved mark of a drained runtime"],
 ]);
-const stop = ["app/services/connection/stop.go"];
+const stop = ["app/capabilities/connection/stop.go"];
 const start = owners
   .flatMap((directory) =>
     fs
@@ -117,10 +118,12 @@ function codesOf(file: string): string[] {
 }
 
 function answers(files: readonly string[]): string[] {
-  // A record that refuses is answered with the settings service's own code.
-  const records = [...constants("app/services/settings").values()].filter(
-    (code) => !folders.has(code) && code !== saved,
-  );
+  // A record that refuses is answered with the settings owner's own code.
+  // The code of an error that no rule ruled is declared beside the rules.
+  const records = [
+    ...constants("app/capabilities/settings").values(),
+    constants("domain/settings").get("CodeUnavailable")!,
+  ].filter((code) => !folders.has(code) && code !== saved);
   return [...new Set([...files.flatMap(codesOf), ...records])]
     .filter((code) => !inputs.has(code))
     .sort();

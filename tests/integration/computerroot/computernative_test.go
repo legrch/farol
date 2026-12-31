@@ -14,23 +14,24 @@ import (
 	"testing"
 	"time"
 
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"golang.org/x/sys/unix"
+
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
-	"golang.org/x/sys/unix"
 )
 
 // Actual native stores, Chat owner/gate/known journal receipt, Computer policy,
@@ -82,7 +83,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	}
 	binding := turn.TurnBinding{ProfileID: profile, BackendGeneration: backend, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "admit-turn", TurnGeneration: 11}
 	intent := sha256.Sum256([]byte("bounded-native-fixture"))
-	handle, err := chatlifecycle.For(owner).Admit(ctx, binding, hex.EncodeToString(intent[:]))
+	handle, err := owner.Admit(ctx, binding, hex.EncodeToString(intent[:]))
 	if err != nil || handle == nil {
 		t.Fatalf("known Chat admission: %v", err)
 	}
@@ -107,7 +108,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route, err := ComputerForChat(store, chatct.New(admitted), execution.Ceiling{Participant: *participant, Approval: approval}, filesystem.New(home))
+	route, err := ComputerForChat(store, chatct.New(admitted), connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval}, filesystem.New(home))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,8 +125,8 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	out := invoke("computer.workspace.read", read)
 	// Authorization is a separate policy-only operation: a missing file is not
 	// opened and legacy protected names remain withheld.
-	probe := workspacect.ReadRequest{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: 7, ParticipantID: binding.ParticipantID,
-		TurnID: binding.TurnID, Generation: 11, CallID: "read-note", WorkspaceID: "work", RelativePath: "missing-diagnostic-fixture.md"}
+	probe := &computerv1.ReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: 7, ParticipantId: binding.ParticipantID,
+		TurnId: binding.TurnID, Generation: 11, CallId: "read-note", WorkspaceId: "work", RelativePath: "missing-diagnostic-fixture.md"}
 	if granted := workspacerpc.RouteOf(route).Authorize(ctx, probe); len(granted) != 64 {
 		t.Fatalf("diagnostic authorization refused: %q", granted)
 	}

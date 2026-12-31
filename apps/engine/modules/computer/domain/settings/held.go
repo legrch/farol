@@ -31,6 +31,16 @@ func (r Reduction) Over(next *document.Object) (*document.Object, error) {
 // None reports that nothing is held.
 func (h HeldAccess) None() bool { return !h.Unknown && len(h.Reductions) == 0 }
 
+// Same reports that both hold the same, in whatever order.
+func (h HeldAccess) Same(other HeldAccess) bool {
+	within := func(all, some []Reduction) bool {
+		return !slices.ContainsFunc(some, func(one Reduction) bool {
+			return !slices.ContainsFunc(all, func(other Reduction) bool { return other.Same(one) })
+		})
+	}
+	return h.Unknown == other.Unknown && within(h.Reductions, other.Reductions) && within(other.Reductions, h.Reductions)
+}
+
 // fewerCommands reports that the owner's choice of the commands in after is less
 // than the one in before, whatever the folder checks make of either.
 func fewerCommands(before, after *document.Object) bool {

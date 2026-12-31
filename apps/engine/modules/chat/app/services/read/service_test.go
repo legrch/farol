@@ -5,11 +5,11 @@ import (
 	"errors"
 	"slices"
 	"strconv"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
@@ -29,6 +29,22 @@ var (
 	errLost = errors.New("lost")
 	no      = failure.New(failure.Refused, "read_intent_no")
 )
+
+// slot is the preview's slot as the capability keeps it.
+type slot struct {
+	held *capability.Preview
+	busy bool
+}
+
+func (s *slot) Take() (*capability.Preview, error) {
+	if s.busy {
+		return nil, rules.ErrBusy
+	}
+	s.busy = true
+	return s.held, nil
+}
+
+func (s *slot) Release(held *capability.Preview) { s.held, s.busy = held, false }
 
 // world is every port of one Service. Each call is said, and fails with the
 // error set for it.
@@ -149,7 +165,7 @@ func (s sending) Send(_ context.Context, handle string) error {
 func (w *world) NowMillis() uint64 { return w.now }
 
 func (w *world) parts() Dependencies {
-	return Dependencies{Gate: &sync.Mutex{}, Tasks: held{w}, Intents: w, Models: models{w}, Sender: sending{w}, Clock: w,
+	return Dependencies{Previews: &slot{}, Tasks: held{w}, Intents: w, Models: models{w}, Sender: sending{w}, Clock: w,
 		NewID: func() (string, error) { w.ids++; return "id-" + strconv.Itoa(w.ids), w.fail["id"] }}
 }
 
@@ -202,7 +218,7 @@ func approved(t *testing.T) *world {
 
 func TestAServiceNeedsAllItsPorts(t *testing.T) {
 	for name, drop := range map[string]func(*Dependencies){
-		"gate": func(d *Dependencies) { d.Gate = nil }, "tasks": func(d *Dependencies) { d.Tasks = nil }, "intents": func(d *Dependencies) { d.Intents = nil },
+		"previews": func(d *Dependencies) { d.Previews = nil }, "tasks": func(d *Dependencies) { d.Tasks = nil }, "intents": func(d *Dependencies) { d.Intents = nil },
 		"models": func(d *Dependencies) { d.Models = nil }, "sender": func(d *Dependencies) { d.Sender = nil }, "clock": func(d *Dependencies) { d.Clock = nil }, "ids": func(d *Dependencies) { d.NewID = nil },
 	} {
 		parts := (&world{t: t}).parts()

@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -42,7 +43,7 @@ func issued(t *testing.T, folder folderApproval, now time.Time, change func(*aut
 	stored.PutParticipant(participant)
 	stored.PutApproval(approval)
 	turn := currentTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
-	service, err := execution.New(stored, turn, at(now), execution.Ceiling{Participant: participant, Approval: approval})
+	service, err := execution.New(stored, turn, at(now), connectordomain.ExecutionCeiling{Participant: participant, Approval: approval})
 	if err != nil {
 		t.Fatal(folder, err)
 	}

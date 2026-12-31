@@ -479,3 +479,24 @@ func TestOnlyAnUntouchedAdmissionIsBare(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyACompletedDeliveredAndSettledTurnIsFollowable(t *testing.T) {
+	done := Snapshot{HasResult: true, Result: Result{Outcome: Completed}, DeliveryAcknowledged: true, LifecycleSettled: true}
+	if !done.Followable() {
+		t.Fatal("completed turn")
+	}
+	for name, change := range map[string]func(*Snapshot){
+		"no result":      func(s *Snapshot) { s.HasResult = false },
+		"refused":        func(s *Snapshot) { s.Result.Outcome = Refused },
+		"unknown":        func(s *Snapshot) { s.Result.Outcome = UnknownOutcome },
+		"unacknowledged": func(s *Snapshot) { s.DeliveryAcknowledged = false },
+		"unsettled":      func(s *Snapshot) { s.LifecycleSettled = false },
+		"open call":      func(s *Snapshot) { s.OutstandingCallID = "call" },
+	} {
+		s := done
+		change(&s)
+		if s.Followable() {
+			t.Error(name)
+		}
+	}
+}

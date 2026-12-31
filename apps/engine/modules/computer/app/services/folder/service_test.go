@@ -11,12 +11,14 @@ import (
 	"testing"
 	"time"
 
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -65,10 +67,12 @@ type world struct {
 	failed   error
 	// taken: another holds the authority. holding counts the holds of it, and
 	// writing runs while the settings are written.
-	taken     bool
-	holding   int
-	writing   func()
-	found     capability.FolderRoot
+	taken   bool
+	holding int
+	writing func()
+	found   capability.FolderRoot
+	// timeout is the context function of both owners.
+	timeout   func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 	offered   *capability.FolderOffer
 	notReady  error
 	ackFailed error
@@ -106,14 +110,28 @@ func opened(t *testing.T, name string) (*world, *Service) {
 	if w.doc == nil {
 		t.Fatal("no document", name)
 	}
-	return w, New(Dependencies{WithTimeout: context.WithTimeout, Records: w, Roots: w, Browser: w, Edits: w, Journal: w, Connector: w, Authority: w,
-		BuildID: strings.Repeat("a", 64), Home: "/farol-folders/home",
-		Now: func() time.Time { return w.now },
-		NewID: func() string {
-			w.ids++
-			return "00000000-0000-4000-9000-" + strconv.Itoa(100000000000+w.ids)
-		}})
+	w.timeout = context.WithTimeout
+	newID := func() string {
+		w.ids++
+		return "00000000-0000-4000-9000-" + strconv.Itoa(100000000000+w.ids)
+	}
+	now := func() time.Time { return w.now }
+	folders := foldercap.New(foldercap.Dependencies{WithTimeout: w.within, Records: w, Roots: w, Browser: w, Connector: w, Authority: w,
+		BuildID: strings.Repeat("a", 64), Home: "/farol-folders/home", Now: now, NewID: newID})
+	return w, New(Dependencies{WithTimeout: w.within, Records: w, Browser: w, Edits: w, Journal: w, Folders: folders, Now: now, NewID: newID})
 }
+
+func (w *world) within(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return w.timeout(ctx, limit)
+}
+
+// writes counts the changes that were asked of the settings.
+func (w *world) writes() int {
+	return w.called("add") + w.called("check") + w.called("bind") + w.called("verify") + w.called("withdraw")
+}
+
+// folders is the capability that s reads through.
+func folders(s *Service) *foldercap.Capability { return s.deps.Folders.(*foldercap.Capability) }
 
 func (w *world) HoldChange(context.Context) (func(), bool) {
 	if w.taken {
@@ -156,45 +174,31 @@ func (w *world) write(kind string, change settings.Change) connector.Recorded {
 	}
 	next, err := change(w.doc)
 	if err != nil {
-		return connector.Recorded{Status: Refused, Code: err.Error(), Document: w.doc}
+		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: w.doc}
 	}
 	w.doc = next
-	return connector.Recorded{Status: Done, Document: next}
+	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
-func (w *world) Add(_ context.Context, c settings.AddCommand) connector.Recorded {
-	return w.write("add", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Add(s, c) }))
-}
-
-func (w *world) Check(_ context.Context, c settings.CheckCommand) connector.Recorded {
-	return w.write("check", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Check(s, c) }))
-}
-
-func (w *world) Bind(_ context.Context, c settings.BindCommand) connector.Recorded {
-	return w.write("bind", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Bind(s, c) }))
-}
-
-func (w *world) Verify(_ context.Context, c capability.FolderVerification) connector.Recorded {
-	if c.Revision != nil && *c.Revision != w.doc.Count("revision") {
-		w.note("verify")
-		return connector.Recorded{Status: Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
+// named is how a change is noted.
+func named(change request.Change) string {
+	if change.Kind == "drift" {
+		return "withdraw"
 	}
-	return w.write("verify", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Verify(s, c.Command) }))
+	return change.Kind
 }
 
-func (w *world) Withdraw(_ context.Context, o []settings.Observation, closed bool) connector.Recorded {
-	if closed {
-		w.note("withdraw")
-		return connector.Recorded{Status: Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
+// Record notes the change by its kind and applies it. One decided over another
+// revision, or while the admission is closed, writes nothing.
+func (w *world) Record(_ context.Context, change request.Change) connector.Recorded {
+	if change.Closed || change.Revision != nil && *change.Revision != w.doc.Count("revision") {
+		w.note(named(change))
+		return connector.Recorded{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
 	}
-	return w.write("withdraw", settings.Withdrawal(o))
+	return w.write(named(change), change.Applied)
 }
 
-func (w *world) MarkUnknown(_ context.Context, workspaceID string) connector.Recorded {
-	return w.write("uncertain", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.MarkUnknown(s, workspaceID) }))
-}
-
-func (w *world) Read(context.Context, capability.FolderPending) (*capability.FolderRecorded, error) {
+func (w *world) Read(context.Context, rules.Pending) (*capability.FolderRecorded, error) {
 	w.note("journal")
 	if w.reading != nil {
 		w.reading()
@@ -202,11 +206,11 @@ func (w *world) Read(context.Context, capability.FolderPending) (*capability.Fol
 	return w.journal, w.unreadable
 }
 
-func (w *world) ClearEdit(context.Context, string) connector.Recorded {
+func (w *world) Clear(context.Context, string) connector.Recorded {
 	return w.write("clear", settings.ClearEdit)
 }
 
-func (w *world) ReleaseEdit(context.Context, string) { w.note("release") }
+func (w *world) Release(context.Context, string) { w.note("release") }
 
 func (w *world) Identity(root string) (authority.RootIdentity, error) {
 	if mounted := w.hung[root]; mounted != nil {
@@ -307,7 +311,7 @@ func (w *world) Apply(context.Context, capability.FolderEdit) (*capability.Folde
 	return w.offer("edit")
 }
 
-func (w *world) Observe(context.Context, capability.FolderPending) (*capability.FolderOffer, error) {
+func (w *world) Observe(context.Context, rules.Pending) (*capability.FolderOffer, error) {
 	return w.offer("observe")
 }
 
@@ -330,7 +334,7 @@ func must[T any](t *testing.T) func(T, error) T {
 	}
 }
 
-func expect(t *testing.T, got Outcome, status Status, code string) {
+func expect(t *testing.T, got connector.Outcome, status connector.RecordStatus, code string) {
 	t.Helper()
 	if got.Status != status || got.Code != code {
 		t.Fatalf("answered %d %q, want %d %q", got.Status, got.Code, status, code)
@@ -342,9 +346,6 @@ func expect(t *testing.T, got Outcome, status Status, code string) {
 type limited struct {
 	*world
 	writes map[string]bool
-	// leave is the caller of a withdrawal, who goes as its write begins: he still
-	// ends the looks before it.
-	leave context.CancelFunc
 }
 
 func (l limited) seen(ctx context.Context, kind string) {
@@ -355,79 +356,263 @@ func (l limited) seen(ctx context.Context, kind string) {
 	}
 }
 
-func (l limited) Add(ctx context.Context, c settings.AddCommand) connector.Recorded {
-	l.seen(ctx, "add")
-	return l.world.Add(ctx, c)
+func (l limited) Record(ctx context.Context, change request.Change) connector.Recorded {
+	l.seen(ctx, named(change))
+	return l.world.Record(ctx, change)
 }
 
-func (l limited) Check(ctx context.Context, c settings.CheckCommand) connector.Recorded {
-	l.seen(ctx, "check")
-	return l.world.Check(ctx, c)
-}
-
-func (l limited) Bind(ctx context.Context, c settings.BindCommand) connector.Recorded {
-	l.seen(ctx, "bind")
-	return l.world.Bind(ctx, c)
-}
-
-func (l limited) Verify(ctx context.Context, c capability.FolderVerification) connector.Recorded {
-	l.seen(ctx, "verify")
-	return l.world.Verify(ctx, c)
-}
-
-func (l limited) Withdraw(ctx context.Context, o []settings.Observation, closed bool) connector.Recorded {
-	l.leave()
-	l.seen(ctx, "withdraw")
-	return l.world.Withdraw(ctx, o, closed)
-}
-
-func (l limited) MarkUnknown(ctx context.Context, workspaceID string) connector.Recorded {
-	l.seen(ctx, "uncertain")
-	return l.world.MarkUnknown(ctx, workspaceID)
-}
-
-func (l limited) ClearEdit(ctx context.Context, operationID string) connector.Recorded {
+func (l limited) Clear(ctx context.Context, operationID string) connector.Recorded {
 	l.seen(ctx, "clear")
-	return l.world.ClearEdit(ctx, operationID)
+	return l.world.Clear(ctx, operationID)
 }
 
-func (l limited) ReleaseEdit(ctx context.Context, operationID string) {
+func (l limited) Release(ctx context.Context, operationID string) {
 	l.seen(ctx, "release")
-	l.world.ReleaseEdit(ctx, operationID)
+	l.world.Release(ctx, operationID)
 }
 
 func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	present, leave := context.WithCancel(context.Background())
-	defer leave()
 	writes := map[string]bool{}
 	over := func(document string) (*world, *Service) {
 		w, s := opened(t, document)
-		s.deps.Records = limited{w, writes, leave}
+		s.deps.Records = limited{w, writes}
 		return w, s
 	}
-	_, s := over("ready")
-	_, _ = s.Verify(ended, VerifyCommand{WorkspaceID: folderA})
-	_, _ = s.Check(ended, CheckCommand{WorkspaceID: folderA})
-	_, _ = s.Verify(ended, VerifyCommand{WorkspaceID: "00000000-0000-4000-8000-00000000000b"})
-	w, s := over("ready")
-	delete(w.disk, "/farol-folders/a")
-	_, _ = For(s, func() Facts { return Facts{} }).Withdraw(present, WithdrawCommand{})
-	w, s = over("legacy")
+	w, s := over("legacy")
 	w.journal = &capability.FolderRecorded{Phase: "prepared"}
 	_, _ = s.Observe(context.Background(), ObserveQuery{OperationID: pendedA})
 	_, _ = s.Acknowledge(context.Background(), AcknowledgeCommand{OperationID: pendedA})
 	w, s = over("write")
 	w.offered = completed
 	_, _ = s.Apply(ended, ApplyCommand{OperationID: previewed(t, s), OldText: "a", NewText: "b"})
-	w, s = over("ready")
-	picked := must[*PickResult](t)(s.Pick(context.Background(), PickCommand{Picked: Picked{Answer: rules.PickChosen, Root: "/farol-folders/c",
-		Label: "c", Identity: w.disk["/farol-folders/c"]}}))
-	_, _ = s.Add(ended, AddCommand{SelectionID: picked.SelectionID})
-	for _, kind := range []string{"add", "check", "bind", "verify", "withdraw", "uncertain", "clear", "release"} {
+	for _, kind := range []string{"uncertain", "clear", "release"} {
 		if !writes[kind] {
 			t.Error(kind, "was not reached")
+		}
+	}
+}
+
+const hungRoot = "/farol-folders/a"
+
+// expiring replaces the bound of a command's reads by one the test ends.
+func expiring(w *world) <-chan context.CancelFunc {
+	bounds := make(chan context.CancelFunc, 16)
+	w.timeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+		if limit != rules.ReadLimit {
+			return context.WithTimeout(ctx, limit)
+		}
+		bounded, end := context.WithCancel(ctx)
+		bounds <- end
+		return bounded, end
+	}
+	return bounds
+}
+
+// receive fails the test instead of waiting for good.
+func receive[T any](t *testing.T, from <-chan T, what string) (got T) {
+	t.Helper()
+	select {
+	case got = <-from:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no", what)
+	}
+	return got
+}
+
+// returned waits until the read of root that was left to run has returned.
+func returned(t *testing.T, s *Service, root string) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); s.deps.Folders.Hangs(root); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no return of the read")
+		}
+	}
+}
+
+// onFirst hangs the first read of a folder that is made.
+func (w *world) onFirst(entered, mounted chan struct{}) {
+	first := true
+	w.during = func() {
+		if first {
+			first = false
+			entered <- struct{}{}
+			<-mounted
+		}
+	}
+}
+
+func checkOf(t *testing.T, s *Service) connector.Outcome {
+	return must[*capability.FolderCheckResult](t)(folders(s).Check(context.Background(), capability.FolderCheckCommand{WorkspaceID: folderA})).Outcome
+}
+
+func TestEveryCommandAnswersAtItsBound(t *testing.T) {
+	ctx := context.Background()
+	refusal := func(code string) connector.Outcome {
+		return connector.Outcome{Status: connector.RecordRefused, Code: code}
+	}
+	for _, one := range []struct {
+		name, document, root string
+		hang                 func(w *world, entered, mounted chan struct{})
+		run                  func(*testing.T, *world, *Service) connector.Outcome
+		late, next           connector.Outcome
+	}{
+		{"list", "ready", hungRoot, (*world).onFirst,
+			func(t *testing.T, _ *world, s *Service) connector.Outcome {
+				return must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA})).Outcome
+			}, refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
+		{"search", "ready", hungRoot, (*world).onFirst,
+			func(t *testing.T, _ *world, s *Service) connector.Outcome {
+				return must[*SearchResult](t)(s.Search(ctx, SearchQuery{WorkspaceID: folderA, Pattern: "x"})).Outcome
+			}, refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
+		{"preview", "write", hungRoot, (*world).onFirst,
+			func(t *testing.T, _ *world, s *Service) connector.Outcome {
+				admitted := must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
+				expect(t, admitted.Outcome, connector.RecordDone, "")
+				return must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen,
+					Path: admitted.Root + "/a.txt"})).Outcome
+			}, refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
+	} {
+		t.Run(one.name, func(t *testing.T) {
+			w, s := opened(t, one.document)
+			bounds := expiring(w)
+			entered, mounted := make(chan struct{}, 16), make(chan struct{})
+			release := func() {
+				if mounted != nil {
+					close(mounted)
+					mounted = nil
+				}
+			}
+			defer release()
+			one.hang(w, entered, mounted)
+			before := w.doc
+			run := func() <-chan connector.Outcome {
+				answered := make(chan connector.Outcome, 1)
+				go func() { answered <- one.run(t, w, s) }()
+				return answered
+			}
+
+			first := run()
+			receive(t, entered, "read")
+			receive(t, bounds, "bound")()
+			if got := receive(t, first, "answer at the bound"); got != one.late {
+				t.Fatal(got)
+			}
+			if !s.deps.Folders.Hangs(one.root) {
+				t.Fatal("not hung")
+			}
+
+			// The same root is refused at once: no bound of it has to end, and
+			// nothing is read.
+			reads, looks := len(w.calls), w.looked.Load()
+			if got := receive(t, run(), "refusal at once"); got != one.next {
+				t.Fatal(got)
+			}
+			if len(w.calls) != reads || w.looked.Load() != looks {
+				t.Fatal("read again", w.calls, w.looked.Load())
+			}
+
+			release()
+			returned(t, s, one.root)
+			if w.writes() != 0 || w.doc != before || s.preview != nil {
+				t.Fatal("the late result was used", w.calls)
+			}
+			if got := receive(t, run(), "answer once it returned"); got.Status != connector.RecordDone {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+// Reads of one root that are within their bound do not refuse each other.
+func TestOnlyAReadThatWasGivenUpRefusesTheNext(t *testing.T) {
+	ctx := context.Background()
+	w, s := opened(t, "ready")
+	entered, mounted := make(chan struct{}, 1), make(chan struct{})
+	w.onFirst(entered, mounted)
+	first := make(chan connector.Outcome, 1)
+	go func() { first <- checkOf(t, s) }()
+	receive(t, entered, "read")
+	expect(t, must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA})).Outcome, connector.RecordDone, "")
+	close(mounted)
+	if got := receive(t, first, "answer"); got.Status != connector.RecordDone {
+		t.Fatal(got)
+	}
+}
+
+// An edit is not sent into a root whose read still hangs.
+func TestNoEditIsSentIntoARootThatHangs(t *testing.T) {
+	ctx := context.Background()
+	w, s := opened(t, "write")
+	w.offered = completed
+	id := previewed(t, s)
+	bounds := expiring(w)
+	entered, mounted := make(chan struct{}, 1), make(chan struct{})
+	w.onFirst(entered, mounted)
+	listed := make(chan connector.Outcome, 1)
+	go func() { listed <- must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA})).Outcome }()
+	receive(t, entered, "read")
+	receive(t, bounds, "bound")()
+	receive(t, listed, "answer")
+	expect(t, apply(t, s, id).Outcome, connector.RecordRefused, rules.CodeMutationFailed)
+	if w.called("edit") != 0 || w.called("release") != 0 || s.editing {
+		t.Fatal("sent or held", w.calls, s.editing)
+	}
+	close(mounted)
+	returned(t, s, hungRoot)
+	// The refusal consumed the preview.
+	expect(t, apply(t, s, id).Outcome, connector.RecordRefused, rules.CodePreviewNotFound)
+	w.timeout = context.WithTimeout
+	expect(t, apply(t, s, previewed(t, s)).Outcome, connector.RecordDone, "")
+	if w.called("edit") != 1 {
+		t.Fatal(w.calls)
+	}
+}
+
+// previewed prepares and chooses one file of folder A.
+func previewed(t *testing.T, s *Service) string {
+	t.Helper()
+	ctx := context.Background()
+	admitted := must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
+	expect(t, admitted.Outcome, connector.RecordDone, "")
+	result := must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen, Path: admitted.Root + "/a.txt"}))
+	expect(t, result.Outcome, connector.RecordDone, "")
+	return result.Preview.OperationID
+}
+
+func apply(t *testing.T, s *Service, id string) *ApplyResult {
+	t.Helper()
+	return must[*ApplyResult](t)(s.Apply(context.Background(), ApplyCommand{OperationID: id, OldText: "a", NewText: "b"}))
+}
+
+func TestOnlyAVerifiedFolderIsRead(t *testing.T) {
+	ctx := context.Background()
+	w, s := opened(t, "ready")
+	for id, code := range map[string]string{"absent": rules.CodeNotFound, folderC: rules.CodeUnverified} {
+		expect(t, must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: id})).Outcome, connector.RecordRefused, code)
+		expect(t, must[*SearchResult](t)(s.Search(ctx, SearchQuery{WorkspaceID: id})).Outcome, connector.RecordRefused, code)
+	}
+	if len(w.calls) != 0 {
+		t.Fatal(w.calls)
+	}
+	list := must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA, RelativePath: "."}))
+	found := must[*SearchResult](t)(s.Search(ctx, SearchQuery{WorkspaceID: folderA, RelativePath: ".", Pattern: "x"}))
+	if len(list.Entries) != 1 || len(found.Matches) != 1 {
+		t.Fatal(list.Code, found.Code)
+	}
+}
+
+// Only a record that may have taken effect holds its acknowledgement back.
+func TestASettledHistoricalRecordNeedsNoMark(t *testing.T) {
+	for name, record := range map[string]*capability.FolderRecorded{
+		"never admitted": nil, "failed": {Phase: "failed", Failure: "WORKSPACE_MUTATION_CONFLICT"},
+	} {
+		w, s := opened(t, "legacy")
+		w.journal = record
+		got := must[*AcknowledgeResult](t)(s.Acknowledge(context.Background(), AcknowledgeCommand{OperationID: pendedA})).Outcome
+		if got.Status != connector.RecordDone || w.doc.Flag(marked) {
+			t.Error(name, got, w.calls)
 		}
 	}
 }

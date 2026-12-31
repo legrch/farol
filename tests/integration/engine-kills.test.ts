@@ -459,7 +459,7 @@ async function kill(flow: Flow, place: Place): Promise<void> {
     ) {
       // Not as it should be: a key change is fenced before the key's file is
       // written, and only the engine that did so can end that (`Configure` in
-      // app/services/custody). Lost in between, it leaves a connector that no
+      // app/capabilities/custody). Lost in between, it leaves a connector that no
       // key the owner enters and no next launch connects again.
       expect(refusal(await saves(last)), "the key once more").toBe(
         "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",

@@ -3,6 +3,8 @@ package launch
 import (
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestDecodeTakesOneExactPairFromANativeBackend(t *testing.T) {
@@ -16,7 +18,7 @@ func TestDecodeTakesOneExactPairFromANativeBackend(t *testing.T) {
 	if err := temp.Set("/app/tmp"); err != nil {
 		t.Fatal(err)
 	}
-	if selected, err := Decode(host, temp, true); err != nil || selected == nil || *selected != (Read{HostID: "codex", TrustedTemp: "/app/tmp", Handoff: HandoffRights{See: true, Create: true}, JournalOnly: true}) {
+	if selected, err := Decode(host, temp, true); err != nil || selected == nil || *selected != (Read{HostID: "codex", TrustedTemp: "/app/tmp", Handoff: task.HandoffRights{See: true, Create: true}}) {
 		t.Fatal("exact pair", selected, err)
 	}
 	twice := host
@@ -63,12 +65,4 @@ func TestReadComposesOnlyASelection(t *testing.T) {
 	if len(composed) != 1 || composed[0] != selected {
 		t.Fatal("selection lost", composed)
 	}
-}
-
-func TestOrdinaryLaunchDoesNotOfferProviderHistory(t *testing.T) {
-	r, err := Decode(Flag{Value: "codex", Count: 1}, Flag{Value: "/private/temp", Count: 1}, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.OfferTurn(func(host string) { t.Fatal(host) })
 }

@@ -4,12 +4,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"google.golang.org/protobuf/encoding/protojson"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -57,7 +56,7 @@ func seconds(value float64) string {
 	return strings.TrimRight(strings.TrimRight(strconv.FormatFloat(value, 'f', 9, 64), "0"), ".")
 }
 
-func state(seen service.Snapshot) *computerv1.TunnelState {
+func state(seen tunnel.Snapshot) *computerv1.TunnelState {
 	shown := &computerv1.TunnelState{Running: seen.Running, Unresolved: seen.Unresolved, RuntimeGeneration: optional(seen.RuntimeGeneration),
 		Stops: seen.Stops, Revision: seen.Revision}
 	if exit := seen.Exit; exit != nil {

@@ -1,0 +1,72 @@
+package settings_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+)
+
+// memory is the settings file in memory. moved replaces what the next reads
+// see, as another writer of the file would.
+type memory struct {
+	saved, moved    *document.Object
+	refuses, broken bool
+	writes          int
+}
+
+func (m *memory) Load() (*document.Object, error) {
+	switch {
+	case m.broken:
+		return nil, errors.New("input/output error")
+	case m.moved != nil:
+		return m.moved, nil
+	}
+	return m.saved, nil
+}
+
+func (m *memory) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+	if m.refuses {
+		return false, errors.New("disk full")
+	}
+	for _, check := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
+		if check != nil {
+			if err := check(); err != nil {
+				return false, err
+			}
+		}
+	}
+	m.saved, m.writes = next, m.writes+1
+	return true, nil
+}
+
+func (m *memory) SaveConditional(_, _ *document.Object, _ repo.DocumentFence) repo.DocumentWrite {
+	return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
+}
+
+func (m *memory) Fence()      {}
+func (m *memory) Room() error { return nil }
+
+// Approved says no approval was ever held: a first run.
+func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
+
+// owned is the owner of the document that file holds, before it has read it.
+func owned(file *memory) *app.Capability {
+	return app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+}
+
+func TestEveryNeighbourShowsTheOwnersDocument(t *testing.T) {
+	ctx := context.Background()
+	owner := owned(&memory{})
+	if owner.Current(ctx) != nil {
+		t.Fatal("shows a document before the owner read the file")
+	}
+	owner.Initialize(ctx, false)
+	if got := owner.Current(ctx); got == nil || got.Count("revision") != owner.Snapshot(ctx).Document.Count("revision") {
+		t.Fatal(got)
+	}
+}

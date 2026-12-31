@@ -2,30 +2,54 @@ package delivery
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// ApplyCommand is one original edit under the publication it was previewed in.
-type ApplyCommand struct {
-	OperationID string
-	Publication wire.Publication
-	WorkspaceID string
-	Operation   Edit
+// Apply saves the pending edit, sends it once and offers its outcome.
+func (d *Capability) Apply(ctx context.Context, edit capability.FolderEdit) (*capability.FolderOffer, error) {
+	if err := d.open(ctx); err != nil {
+		return nil, err
+	}
+	publication, err := d.published(ctx, edit.Generation)
+	if err != nil {
+		return nil, proven(ctx, err)
+	}
+	offer, err := d.send(ctx, edit, publication)
+	if err != nil {
+		return nil, proven(ctx, err)
+	}
+	return offer, nil
 }
 
-type ApplyResult struct{ Offer Offer }
+// published answers the receipt an edit is dispatched under. The mutation owner
+// renews the approval and takes the lease of this receipt itself, so a
+// withdrawal after the look is refused there. A refusal here is before anything
+// is saved or sent.
+func (d *Capability) published(ctx context.Context, generation uint64) (wire.Publication, error) {
+	found, err := d.dependencies.Publication.Acknowledged(ctx, generation)
+	err = rules.Unpublished(err)
+	var refusal *rules.Failure
+	if errors.As(err, &refusal) && !refusal.Unknown {
+		err = fmt.Errorf("%w: %w", capability.EditUnsent, err)
+	}
+	return found, err
+}
 
-// Apply saves the pending publication, dispatches its edit once and offers the
-// outcome.
-func (d *Capability) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, error) {
+// send is the part of Apply under Gate.
+func (d *Capability) send(ctx context.Context, edit capability.FolderEdit, publication wire.Publication) (*capability.FolderOffer, error) {
 	d.dependencies.Gate.Lock()
 	defer d.dependencies.Gate.Unlock()
 	if d.frozen {
 		return nil, errEffectUnsettled
 	}
-	if _, exists := d.publications[cmd.OperationID]; exists || len(d.publications) >= maxAttempts {
+	if _, exists := d.publications[edit.OperationID]; exists || len(d.publications) >= maxAttempts {
 		return nil, errConsumed
 	}
 	if err := d.initialize(ctx); err != nil {
@@ -35,27 +59,28 @@ func (d *Capability) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult,
 		}
 		return nil, err
 	}
-	generation, err := strconv.ParseUint(cmd.Publication.Generation, 10, 64)
+	generation, err := strconv.ParseUint(publication.Generation, 10, 64)
 	if err != nil {
 		return nil, errInvalid
 	}
 	// Reserve before asking the owner of the attempts; a refused original Apply cannot be
 	// silently repaired by another payload with the same operation identity.
-	d.publications[cmd.OperationID] = cmd.Publication
+	d.publications[edit.OperationID] = publication
 	identity := d.dependencies.Identity
-	selection := Selection{OperationID: cmd.OperationID, ProfileID: identity.ProfileID, OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, ComputerGeneration: generation}
-	permit, err := d.owner.begin(ctx, selection, EditInput{WorkspaceID: cmd.WorkspaceID, Operation: cmd.Operation})
+	selection := capability.EditSelection{OperationID: edit.OperationID, ProfileID: identity.ProfileID, OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, ComputerGeneration: generation}
+	permit, err := d.owner.begin(ctx, selection, capability.EditInput{WorkspaceID: edit.WorkspaceID, Operation: state.Edit{RelativePath: edit.RelativePath,
+		ExpectedSHA256: edit.BeforeSHA256, Edits: []state.TextEdit{{OldText: edit.OldText, NewText: edit.NewText}}}})
 	if err != nil {
 		return nil, err
 	}
-	if _, err = d.owner.execute(ctx, permit); err != nil {
+	if _, err = d.owner.execute(ctx, permit, d.publications[edit.OperationID]); err != nil {
 		return nil, &unsettled{cause: err}
 	}
 	offer, err := d.offer(ctx, permit.Binding())
 	if err != nil {
 		return nil, &unsettled{cause: err}
 	}
-	return &ApplyResult{Offer: offer}, nil
+	return offer, nil
 }
 
 // unsettled is an Apply that failed after its pending publication was saved: the

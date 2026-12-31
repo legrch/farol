@@ -20,18 +20,27 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/netgex/rpc"
+
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accesscap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
+	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
+	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
+	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -49,8 +58,6 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
-	"golang.org/x/sys/unix"
 )
 
 // host is one approved folder with two repositories in it, each with one task of
@@ -86,7 +93,7 @@ func (h *host) Agent(ctx context.Context, q execution.AgentQuery) (*execution.Ag
 	stored.PutParticipant(participant)
 	stored.PutApproval(approval)
 	turn := hostTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
-	service, err := execution.New(stored, turn, h, execution.Ceiling{Participant: participant, Approval: approval})
+	service, err := execution.New(stored, turn, h, connectordomain.ExecutionCeiling{Participant: participant, Approval: approval})
 	if err != nil {
 		return nil, err
 	}
@@ -195,8 +202,8 @@ func (*answering) NewTurn(context.Context, task.Binding, task.Reference, string)
 
 type unjoined struct{}
 
-func (unjoined) Joined(context.Context, *taskpublication.Facts, taskpublication.Grant) (*taskpublication.Publication, *taskpublication.Read, error) {
-	return nil, nil, nil
+func (unjoined) Joined(context.Context, *taskpublication.Facts, taskpublication.Grant) (*taskpublication.Publication, error) {
+	return nil, nil
 }
 
 type wrapped struct {
@@ -270,31 +277,46 @@ func hosted(t *testing.T) *host {
 		t.Fatal(err)
 	}
 	journal := &taskrepo.Profile{Journal: stored, Retire: stored.Close}
-	lifetime := profile.New(profile.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
-		Bound: func() bool { return true }, Journal: journal, Clients: h, Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
-		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
 	limits := budget.New(time.Now, context.WithDeadline)
-	served, err := profile.NewHandoff(lifetime, tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: limits}.Build)
+	turns, err := turncap.New(intent.Fingerprint, providerclient.NewProgress, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lifetime, err := profilecap.New(profilecap.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
+		Bound: func() bool { return true }, Journal: journal, Clients: h, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Turns: turns,
+		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	agents := &publicationpeer.AgentGrants{Agents: publicationpeer.Agents{Publication: publicationpeer.New(h, func(string) bool { return true }), Settings: settings.JSONDecoder{}, Now: time.Now},
 		HostID: "host", Now: time.Now}
-	run := handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true, Create: true}, Grants: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
+	may, err := accesscap.New(accesscap.Dependencies{Origin: h.origin(), Work: h, Agents: agents, Clock: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	looks, err := observation.New(observation.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime, Access: may, Grants: h, Clock: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func(launched func()) (capability.HandoffParts, error) {
+		changes, err := effect.New(effect.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime, Access: may, Observation: looks,
+			Revisions: h, IDs: id.Random{}, Clock: h, Budget: limits, Launched: launched})
+		return capability.HandoffParts{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime,
+			Access: may, Observation: looks, Effects: changes}, err
+	}
+	run := handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Clock: h, WithDeadline: context.WithDeadline,
 		Retire: func(ctx context.Context, join func(context.Context) bool) error {
-			_, err := lifetime.Close(ctx, profile.CloseCommand{})
+			err := lifetime.Close(ctx)
 			join(ctx)
 			return err
 		},
-		Open: func() (handoffsvc.Dependencies, error) {
-			return handoffsvc.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: served, Grants: h, Work: h,
-				Agents: agents, Revisions: h, IDs: id.Random{}, Clock: h}, nil
-		}})
+		Open: open})
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil
 	}
-	connector := run.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(h)), Read: lease, Write: lease,
-		Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
+	connector := handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: h, Revisions: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
+		Slot: capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(h)), Read: lease, Write: lease,
+			Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}})
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })
 	for _, project := range []string{"one", "two"} {
 		h.binding = task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: project, WorkspaceID: "work",

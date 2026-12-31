@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -65,7 +63,7 @@ func pollingCall(t *testing.T, s *computerConnector, ctx context.Context, reques
 	}
 	if ctx == nil {
 		// No pipe has a call without a context: the session itself refuses it.
-		_, err := s.Service.Polling(ctx, session.PollingQuery{Binding: mapping.BindingFromWire(request.Binding)})
+		_, err := s.Service.Polling(ctx, mapping.BindingFromWire(request.Binding), nil, nil, nil)
 		return nil, err
 	}
 	return s.Methods()["computer.connector.polling"].Handle(ctx, envelope.Request{Body: raw, OperationID: operation})
@@ -184,7 +182,7 @@ func TestPollingRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			*ctx = ended
 		}},
 		{"withdrawn owner", observeOwnerRefused, func(t *testing.T, s *computerConnector, _ *wire.ComputerConnectorPollingRequest, _ *context.Context) {
-			if err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Withdraw(context.Background()); err != nil {
+			if err := connectorSlotHandle(t, s).Attachment().Owner.Withdraw(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -250,7 +248,7 @@ func TestPollingValidatesTheWireBeforeTheAdmission(t *testing.T) {
 	good := wire.ComputerConnectorPollingRequest{Binding: opened.Endpoint.Binding, Samples: pollingSamples(pollingText(1), pollingText(2), pollingText(3))}
 	raw := mustHealthJSON(t, good)
 	binding := string(mustHealthJSON(t, opened.Endpoint.Binding))
-	release, err := s.sessionFixture().Hold(context.Background())
+	release, err := s.hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

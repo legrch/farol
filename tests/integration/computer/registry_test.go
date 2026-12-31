@@ -10,9 +10,9 @@ import (
 	"os"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/dispatch"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -22,11 +22,11 @@ import (
 
 // goServer is the Go server with the two tools of the recorded transcripts.
 func goServer() command.Command {
-	service, err := dispatch.New(dispatch.Dependencies{Entry: connector.Entry{Timers: clock.System{}}, Tools: fixtures{}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
+	opener, err := dispatch.New(dispatch.Dependencies{Entry: connector.Entry{Timers: clock.System{}}, Tools: fixtures{}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
 	if err != nil {
 		panic(err)
 	}
-	return server.New(service)
+	return server.New(opener)
 }
 
 func serveUnderTest(args []string) int {

@@ -9,32 +9,23 @@ import (
 )
 
 type ReadQuery struct {
-	OwnerID, SessionID, TaskID        string
-	TaskEpoch                         uint64
-	ParticipantID, TurnID             string
-	Generation                        uint64
-	CallID, WorkspaceID, RelativePath string
-	Range                             *Range
+	WorkspaceID, RelativePath string
+	Range                     *Range
 }
 
 type ReadResult struct {
-	OwnerID, SessionID, TaskID        string
-	TaskEpoch                         uint64
-	ParticipantID, TurnID             string
-	Generation                        uint64
-	CallID, WorkspaceID, RelativePath string
-	Text                              string
-	Bytes                             uint64
-	SHA256                            string
-	FileSHA256                        string
-	Page                              *Page
+	Text       string
+	Bytes      uint64
+	SHA256     string
+	FileSHA256 string
+	Page       *Page
 	// Physical and ApprovedPhysical are the live roots this read opened;
 	// internal, so one operation's phases stay on one directory tree.
 	Physical, ApprovedPhysical Root
 }
 
-func (s *Service) Read(ctx context.Context, request ReadQuery) (*ReadResult, error) {
-	caller := caller{identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, participantID: request.ParticipantID, workspaceID: request.WorkspaceID, relativePath: request.RelativePath}
+func (s leased) Read(ctx context.Context, request ReadQuery) (*ReadResult, error) {
+	caller := s.caller(request.WorkspaceID, request.RelativePath)
 	admitted, err := s.admit(ctx, caller, authority.Read)
 	if err != nil {
 		return nil, err
@@ -67,7 +58,7 @@ func (s *Service) Read(ctx context.Context, request ReadQuery) (*ReadResult, err
 	}
 	var response *ReadResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &ReadResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Text: result.Text, Bytes: result.Bytes, SHA256: result.SHA256, FileSHA256: result.FileSHA256,
+		response = &ReadResult{Text: result.Text, Bytes: result.Bytes, SHA256: result.SHA256, FileSHA256: result.FileSHA256,
 			Physical:         Root{Path: result.Physical.Path, Device: result.Physical.Device, Inode: result.Physical.Inode},
 			ApprovedPhysical: Root{Path: result.ApprovedPhysical.Path, Device: result.ApprovedPhysical.Device, Inode: result.ApprovedPhysical.Inode}}
 		if result.Page != nil {
@@ -94,13 +85,4 @@ type Range struct {
 type Page struct {
 	Offset, Size uint64
 	NextOffset   *uint64
-}
-
-func nativeReadFailure(err error) error {
-	out := nativeFailure(err).(*authority.Failure)
-	var classified *authority.Failure
-	if errors.As(err, &classified) && classified != nil && classified.Code == "WORKSPACE_PATH_REFUSED" && classified.Source == "native-workspace" && authority.SafeWorkspaceReadDiagnostic(classified.Stage, classified.Reason) {
-		out.Stage, out.Reason = classified.Stage, classified.Reason
-	}
-	return out
 }

@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // A workspace refusal keeps its code and every other result keeps the shared
@@ -16,8 +16,8 @@ func TestObservationOutcomeTable(t *testing.T) {
 		err          error
 		status, code string
 	}{
-		"workspace":    {workspacect.StoreUnavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		"unknown root": {&publicationsvc.Uncertain{Cause: workspacect.StoreUnavailable()}, "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"workspace":    {workspacedomain.Unavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"unknown root": {&publication.Uncertain{Cause: workspacedomain.Unavailable()}, "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		"policy":       {authority.Fail("AUTHORITY_EXPIRED", "task-grant"), "refused", "AUTHORITY_EXPIRED"},
 	} {
 		out, err := observationRefusal(tc.err)
@@ -29,8 +29,8 @@ func TestObservationOutcomeTable(t *testing.T) {
 		"unclassified": errors.New("unclassified"),
 		// The renewal in the same call may have been stored: its cause, however
 		// well known, says nothing of that.
-		"uncertain renewal": &publicationsvc.Uncertain{Cause: workspacect.StoreUnavailable(), Claimed: true},
-		"uncertain policy":  &publicationsvc.Uncertain{Cause: authority.Fail("AUTHORITY_EXPIRED", "task-grant"), Claimed: true},
+		"uncertain renewal": &publication.Uncertain{Cause: workspacedomain.Unavailable(), Claimed: true},
+		"uncertain policy":  &publication.Uncertain{Cause: authority.Fail("AUTHORITY_EXPIRED", "task-grant"), Claimed: true},
 	} {
 		if out, err := observationRefusal(raw); out != nil || err != raw {
 			t.Fatal(name, out, err)
@@ -44,7 +44,7 @@ func TestObservationOutcomeTable(t *testing.T) {
 // The health and the polling name no code of a folder: the session's own refusal
 // is a lost result there.
 func TestAnObservationKeepsTheSharedMapping(t *testing.T) {
-	for _, lost := range []error{workspacect.StoreUnavailable(), errors.New("unclassified")} {
+	for _, lost := range []error{workspacedomain.Unavailable(), errors.New("unclassified")} {
 		if out, err := refusal(lost); out != nil || err != lost {
 			t.Fatal(out, err)
 		}

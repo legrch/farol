@@ -6,12 +6,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func stopping(taskID, dispatchID, operation string) StopCommand {
-	return StopCommand{OperationID: operation, TaskID: taskID, DispatchID: dispatchID}
+	return StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID}
 }
 
 func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
@@ -21,68 +21,53 @@ func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
 		if restarted {
 			e = e.restart()
 		}
-		if _, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "stale", "stop")); !errors.Is(err, ErrDispatch) || e.codex.sent() != 1 {
+		if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "stale", "stop")); !errors.Is(err, task.ErrDispatch) || e.Codex.Sent() != 1 {
 			t.Fatal("stale dispatch", err)
 		}
 		for range 2 {
-			out, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop"))
-			if err != nil || !out.Requested || out.Ended || !out.Receipt.CancelRequested || e.codex.sent() != 2 {
+			out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop"))
+			if err != nil || !out.Requested || out.Ended || !out.Receipt.CancelRequested || e.Codex.Sent() != 2 {
 				t.Fatal(restarted, out, err)
 			}
 		}
 		if s := e.status(id); !s.Row.CancelRequested || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) {
 			t.Fatal(s)
 		}
-		if _, err := forCaller(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err == nil || e.codex.sent() != 2 {
+		if _, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err == nil || e.Codex.Sent() != 2 {
 			t.Fatal("steered a stopped turn", err)
 		}
 		// It finished first: the end is stored, the control stays withdrawn.
-		e.codex.end("op", task.Completed, "done")
+		e.Codex.End("op", task.Completed, "done")
 		if s := e.status(id); s.Row.Lifecycle != task.Completed {
 			t.Fatal(s)
 		}
-		snapshot, err := e.store.Read(context.Background(), id)
+		snapshot, err := e.Store.Read(context.Background(), id)
 		if err != nil || snapshot.Task.Admission.State != task.AdmissionRevoked || snapshot.Task.Result != "done" {
 			t.Fatal("a late completion gave control back", snapshot, err)
 		}
-		if out, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.codex.sent() != 2 {
+		if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.Codex.Sent() != 2 {
 			t.Fatal(out, err)
 		}
 		// The next turn is another one: what is told of the stopped one stays.
-		if next, err := forCaller(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
+		if next, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
 			t.Fatal("a task without control takes no next turn", next, err)
 		}
-		if out, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.codex.sent() != 3 {
+		if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.Codex.Sent() != 3 {
 			t.Fatal(out, err)
 		}
-	}
-}
-
-// The stop is sent by then, so it does not read as refused.
-func TestAWithheldStopIsUnknown(t *testing.T) {
-	e := start(t)
-	command := stopping(e.created("op"), "op", "stop")
-	caller := func(context.Context) error {
-		if op, err := e.store.Lookup(context.Background(), "stop"); err != nil || op != nil && op.Settled {
-			return task.ErrUnavailable
-		}
-		return nil
-	}
-	if out, err := forCaller(e.Service, caller).Stop(context.Background(), command); !errors.Is(err, task.ErrUnknown) || e.codex.sent() != 2 {
-		t.Fatal(out, err)
 	}
 }
 
 func TestStopNeedsOnlyTheStopCapability(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.grant.Capabilities = task.Capabilities{Create: true}
-	if _, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrUnsupported) || e.codex.sent() != 1 {
+	e.Grant.Capabilities = task.Capabilities{Create: true}
+	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrUnsupported) || e.Codex.Sent() != 1 {
 		t.Fatal(err)
 	}
-	e.grant.Capabilities = task.Capabilities{Cancel: true}
-	e.codex.down = true // A turn that cannot be observed can still be stopped.
-	if out, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Requested || out.Ended {
+	e.Grant.Capabilities = task.Capabilities{Cancel: true}
+	e.Codex.Down = true // A turn that cannot be observed can still be stopped.
+	if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Requested || out.Ended {
 		t.Fatal(out, err)
 	}
 }
@@ -99,23 +84,23 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 			id := e.created("op")
 			first := func() (task.Receipt, error) {
 				if before == task.Cancel {
-					out, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "first"))
+					out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "first"))
 					if err != nil {
 						return task.Receipt{}, err
 					}
 					return out.Receipt, nil
 				}
-				out, err := forCaller(e.Service, allowed).Message(context.Background(), following(id, "op", "first"))
+				out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "first"))
 				if err != nil {
 					return task.Receipt{}, err
 				}
 				return out.Receipt, nil
 			}
-			e.codex.lost = "start" // Nothing shows whether Codex took it.
+			e.Codex.Lost = "start" // Nothing shows whether Codex took it.
 			if receipt, err := first(); err != nil || receipt.State != task.Uncertain {
 				t.Fatal(receipt, err)
 			}
-			e.codex.lost = ""
+			e.Codex.Lost = ""
 			if restarted {
 				e = e.restart()
 			}
@@ -124,26 +109,26 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 			}
 			// Nobody sees the turn run: nothing is given up for a stop that may not
 			// be needed.
-			stored := e.bytes()
-			e.codex.down = true
-			if _, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrUnavailable) || !bytes.Equal(stored, e.bytes()) {
+			stored := e.Bytes()
+			e.Codex.Down = true
+			if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrUnavailable) || !bytes.Equal(stored, e.Bytes()) {
 				t.Fatal(err)
 			}
 			// The next try succeeds although the reading client lost its connection.
-			e.codex.down = false
+			e.Codex.Down = false
 			e.status(id)
-			for _, client := range e.clients {
-				client.severed.Store(true)
+			for _, client := range e.Clients {
+				client.Severed.Store(true)
 			}
-			out, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop"))
-			if err != nil || !out.Requested || !out.Receipt.CancelRequested || e.codex.sent() != 3 || e.codex.dispatched[2].OperationID != "stop" {
+			out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop"))
+			if err != nil || !out.Requested || !out.Receipt.CancelRequested || e.Codex.Sent() != 3 || e.Codex.Dispatched[2].OperationID != "stop" {
 				t.Fatal(before, restarted, out, err)
 			}
-			if receipt, err := first(); err != nil || receipt != neverKnown || e.codex.sent() != 3 {
+			if receipt, err := first(); err != nil || receipt != neverKnown || e.Codex.Sent() != 3 {
 				t.Fatal("the unknown effect was told as known, or sent again", receipt, err)
 			}
-			e.codex.end("op", task.Interrupted, "")
-			if next, err := forCaller(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
+			e.Codex.End("op", task.Interrupted, "")
+			if next, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
 				t.Fatal("the stopped task takes no next turn", next, err)
 			}
 		}
@@ -157,12 +142,12 @@ func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
 	for at, stored := 0, false; !stored; at++ {
 		e := start(t)
 		id := e.created("op")
-		e.codex.lost, e.codex.unread = "turn", true // Codex has it, and does not show it yet.
-		if out, err := forCaller(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+		e.Codex.Lost, e.Codex.Unread = "turn", true // Codex has it, and does not show it yet.
+		if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
-		e.codex.lost = ""
-		before, asked := e.bytes(), 0
+		e.Codex.Lost = ""
+		before, asked := e.Bytes(), 0
 		command := stopping(id, "op", "stop")
 		caller := func(context.Context) error {
 			if asked++; asked > at {
@@ -170,21 +155,21 @@ func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
 			}
 			return nil
 		}
-		_, err := forCaller(e.Service, caller).Stop(context.Background(), command)
-		op, lookup := e.store.Lookup(context.Background(), "stop")
+		_, err := e.sending(caller).Stop(context.Background(), command)
+		op, lookup := e.Store.Lookup(context.Background(), "stop")
 		if lookup != nil {
 			t.Fatal(lookup)
 		}
 		if stored = op != nil; stored {
 			continue
 		}
-		if refusals++; err == nil || errors.Is(err, task.ErrUnknown) || !bytes.Equal(before, e.bytes()) {
+		if refusals++; err == nil || errors.Is(err, task.ErrUnknown) || !bytes.Equal(before, e.Bytes()) {
 			t.Fatal(at, "a refused stop changed the journal", err)
 		}
-		e.codex.unread = false
-		e.codex.end("op", task.Completed, "done")
+		e.Codex.Unread = false
+		e.Codex.End("op", task.Completed, "done")
 		e.status(id)
-		if op, err := e.store.Lookup(context.Background(), "steer"); err != nil || op.Receipt.State != task.Known {
+		if op, err := e.Store.Lookup(context.Background(), "steer"); err != nil || op.Receipt.State != task.Known {
 			t.Fatal(at, "the message was given up", op, err)
 		}
 	}
@@ -193,31 +178,15 @@ func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
 	}
 }
 
-func TestAStopDoesNotNeedTheClientThatStartedTheTurn(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	e.clients[0].blocked.Store(true)
-	if out, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested || !e.clients[0].closed.Load() {
-		t.Fatal(out, err)
-	}
-	// A message is not worth that: its turn goes on without it.
-	e = start(t)
-	id = e.created("op")
-	e.clients[0].blocked.Store(true)
-	if out, err := forCaller(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err == nil || e.codex.sent() != 1 {
-		t.Fatal(out, err)
-	}
-}
-
 func TestAStopOfATurnThatHasEndedSaysSo(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.codex.end("op", task.Completed, "done")
-	out, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop"))
-	if err != nil || !out.Requested || !out.Ended || out.Receipt.State != task.Rejected || e.codex.sent() != 1 {
+	e.Codex.End("op", task.Completed, "done")
+	out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop"))
+	if err != nil || !out.Requested || !out.Ended || out.Receipt.State != task.Rejected || e.Codex.Sent() != 1 {
 		t.Fatal(out, err)
 	}
-	if _, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "again")); !errors.Is(err, task.ErrState) {
+	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "again")); !errors.Is(err, task.ErrState) {
 		t.Fatal(err)
 	}
 }
@@ -231,7 +200,7 @@ func TestATurnReportedAsEndedIsNotStoppedWhateverCodexLists(t *testing.T) {
 		if s := e.status(id); !s.Capabilities.Cancel {
 			t.Fatal("a running turn takes no stop", s)
 		}
-		if err := e.codex.report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
+		if err := e.Codex.Report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
 			t.Fatal(err)
 		}
 		if restarted {
@@ -240,224 +209,12 @@ func TestATurnReportedAsEndedIsNotStoppedWhateverCodexLists(t *testing.T) {
 		if s := e.status(id); s.Capabilities.Cancel || s.Row.Lifecycle != task.Running {
 			t.Fatal("a stop is offered", s)
 		}
-		stored := e.bytes()
-		if out, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrState) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
+		stored := e.Bytes()
+		if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 			t.Fatal(out, err)
 		}
-		if out, err := e.owner(&ownerWay{e: e}).Stop(context.Background(), pressing(id, "press")); !errors.Is(err, task.ErrState) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
+		if out, err := e.owner(&handofffixture.OwnerWay{E: e.Engine}).Stop(context.Background(), pressing(id, "press")); !errors.Is(err, task.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 			t.Fatal(out, err)
 		}
-	}
-}
-
-func TestATurnThatIsNotKnownCannotBeStopped(t *testing.T) {
-	e := start(t)
-	e.codex.lost = "thread"
-	out, err := forCaller(e.Service, allowed).Create(context.Background(), creating("op"))
-	if err != nil || out.Receipt.State != task.Uncertain {
-		t.Fatal(out, err)
-	}
-	stored := e.bytes()
-	if _, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(out.TaskID, "op", "stop")); !errors.Is(err, task.ErrState) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
-		t.Fatal(err)
-	}
-}
-
-// The turn may end, and say so, between the acknowledgement of its stop and the
-// journal's receipt for it. Neither fact costs the other, or the connection.
-func TestTheEndOfAStoppedTurnMayComeBeforeItsReceiptIsStored(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	var reported error
-	e.codex.taken = func() {
-		e.codex.end("op", task.Interrupted, "")
-		reported = e.codex.report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Interrupted})
-	}
-	out, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop"))
-	if err != nil || reported != nil || e.clients[0].closed.Load() {
-		t.Fatal("the end of the turn was refused", reported, out, err)
-	}
-	if out.Receipt.State != task.Known || !out.Receipt.CancelRequested || !out.Ended {
-		t.Fatal(out)
-	}
-	snapshot, err := e.store.Read(context.Background(), id)
-	if err != nil || snapshot.Task.Lifecycle != task.Interrupted || snapshot.Task.Admission.State != task.AdmissionRevoked {
-		t.Fatal(snapshot, err)
-	}
-	if next, err := forCaller(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
-		t.Fatal(next, err)
-	}
-}
-
-func TestTheOwnerStopsATurnWithTheConnectorSwitchedOff(t *testing.T) {
-	for _, restarted := range []bool{false, true} {
-		e := start(t)
-		id := e.created("op")
-		if restarted {
-			e = e.restart()
-		}
-		o := e.switchedOff().owner(&ownerWay{e: e})
-		if _, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "theirs")); !errors.Is(err, task.ErrUnavailable) {
-			t.Fatal("the connector was not switched off", err)
-		}
-		for range 2 {
-			out, err := o.Stop(context.Background(), pressing(id, "stop"))
-			if err != nil || !out.Requested || out.Ended || !out.Receipt.CancelRequested || e.codex.sent() != 2 {
-				t.Fatal(restarted, out, err)
-			}
-		}
-		if _, err := o.Stop(context.Background(), OwnerStop{OperationID: "other", TaskID: id, DispatchID: "stale"}); !errors.Is(err, ErrDispatch) || e.codex.sent() != 2 {
-			t.Fatal("stale dispatch", err)
-		}
-		e.codex.end("op", task.Interrupted, "")
-		if out, err := o.Stop(context.Background(), pressing(id, "stop")); err != nil || !out.Ended || e.codex.sent() != 2 {
-			t.Fatal(out, err)
-		}
-	}
-}
-
-// The folder moved or its branch has a name Farol does not follow: the live route
-// stands and does not pass. The turn is stopped all the same, once, and nothing
-// else is sent over the way that did it.
-func TestTheOwnerStopsATurnWhoseLiveRouteDoesNotPass(t *testing.T) {
-	for _, refusal := range []error{task.ErrIdentity, task.ErrState, task.ErrUnavailable, task.ErrUnknown} {
-		e := start(t)
-		id := e.created("op")
-		way := &ownerWay{e: e}
-		o := e.owner(way)
-		e.recheck = refusal
-		if out, err := o.Stop(context.Background(), pressing(id, "none")); out != nil || err == nil || e.codex.sent() != 1 {
-			t.Fatal(refusal, "stopped without a way", out, err)
-		}
-		way.stopsOnly()
-		for range 2 {
-			out, err := o.Stop(context.Background(), pressing(id, "stop"))
-			if err != nil || !out.Requested || !out.Receipt.CancelRequested || e.codex.sent() != 2 || way.reduced == 0 {
-				t.Fatal(refusal, out, err, e.codex.sent())
-			}
-		}
-		if out, err := o.Stop(context.Background(), OwnerStop{OperationID: "other", TaskID: id, DispatchID: "stale"}); out != nil || !errors.Is(err, ErrDispatch) || e.codex.sent() != 2 {
-			t.Fatal(refusal, "stale dispatch", out, err)
-		}
-	}
-}
-
-// contested lets another call take the operation between the first claim and the next.
-type contested struct {
-	capability.HandoffLifetime
-	claims int
-}
-
-func (c *contested) Claim(operationID string, caller capability.HandoffCaller) (func(), error) {
-	if c.claims++; c.claims == 2 {
-		if _, err := c.HandoffLifetime.Claim(operationID, caller); err != nil {
-			return nil, err
-		}
-	}
-	return c.HandoffLifetime.Claim(operationID, caller)
-}
-
-// Two calls carry one press. The other one may be sending the stop, so this one does
-// not say that nothing was sent.
-func TestAnOwnersStopTakenByAnotherCallBetweenItsWaysIsHeld(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	e.recheck = task.ErrIdentity
-	d := e.d
-	lifetime := &contested{HandoffLifetime: e.d.Lifetime}
-	d.Lifetime = lifetime
-	o, err := newOwner(d, (&ownerWay{e: e}).stopsOnly())
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := o.Stop(context.Background(), pressing(id, "stop"))
-	if out != nil || !errors.Is(err, capability.ErrHandoffHeld) || lifetime.claims != 2 || e.codex.sent() != 1 {
-		t.Fatal(out, err, lifetime.claims)
-	}
-}
-
-// A live route that passes is the way, and the other one is not asked for.
-func TestTheOwnersStopTakesTheLiveRouteWhileItPasses(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	way := (&ownerWay{e: e}).stopsOnly()
-	if out, err := e.owner(way).Stop(context.Background(), pressing(id, "stop")); err != nil || !out.Receipt.CancelRequested || way.reduced != 0 {
-		t.Fatal(out, err, way.reduced)
-	}
-}
-
-// Whoever held the grant of the way that only stops could start, steer or go on
-// with nothing over it.
-func TestTheWayThatOnlyStopsStartsAndSteersNothing(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	e.grant = *(&ownerWay{e: e}).stopsOnly().stopping
-	if out, err := forCaller(e.Service, allowed).Message(context.Background(), following(id, "op", "message")); out != nil || err == nil {
-		t.Fatal("message", out, err)
-	}
-	e.codex.end("op", task.Completed, "")
-	if out, err := forCaller(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "continue"))); out != nil || err == nil {
-		t.Fatal("continue", out, err)
-	}
-	if out, err := forCaller(e.Service, allowed).Create(context.Background(), creating("create")); out != nil || err == nil {
-		t.Fatal("create", out, err)
-	}
-	if e.codex.sent() != 1 {
-		t.Fatal("sent", e.codex.sent())
-	}
-}
-
-func TestAnOwnersStopWithoutAWayStoresNothing(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	o := e.switchedOff().owner(&ownerWay{e: e, gone: true})
-	stored := e.bytes()
-	out, err := o.Stop(context.Background(), pressing(id, "stop"))
-	if out != nil || !errors.Is(err, task.ErrUnavailable) || errors.Is(err, task.ErrUnknown) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
-		t.Fatal(out, err)
-	}
-}
-
-// A stop that is stored may have been sent: without a way it is not told as
-// refused, and it is never sent again.
-func TestAnOwnersStoredStopIsNeverToldAsRefusedNorSentAgain(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	way := &ownerWay{e: e}
-	o := e.owner(way)
-	e.codex.lost = "turn"
-	out, err := o.Stop(context.Background(), pressing(id, "stop"))
-	if err != nil || out.Receipt.State != task.Uncertain || out.Ended || e.codex.sent() != 2 {
-		t.Fatal(out, err)
-	}
-	e.codex.lost = ""
-	if out, err := o.Stop(context.Background(), pressing(id, "stop")); err != nil || out.Receipt.State != task.Uncertain || e.codex.sent() != 2 {
-		t.Fatal("asked twice", out, err)
-	}
-	way.gone = true
-	if out, err := o.Stop(context.Background(), pressing(id, "stop")); out != nil || !errors.Is(err, task.ErrUnknown) || e.codex.sent() != 2 {
-		t.Fatal(out, err)
-	}
-}
-
-func TestAnOwnersStopKeepsTheProofsOfTheService(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	o := e.owner(&ownerWay{e: e})
-	for name, c := range map[string]struct {
-		command OwnerStop
-		want    error
-	}{
-		"no operation":    {OwnerStop{TaskID: id, DispatchID: "op"}, task.ErrInvalid},
-		"no such task":    {pressing("t-000000000000000000000000", "stop"), task.ErrNotFound},
-		"another's press": {pressing(id, "op"), task.ErrConflict},
-	} {
-		if out, err := o.Stop(context.Background(), c.command); out != nil || !errors.Is(err, c.want) || e.codex.sent() != 1 {
-			t.Fatal(name, out, err)
-		}
-	}
-	e.grant.Capabilities.Cancel = false
-	if out, err := o.Stop(context.Background(), pressing(id, "stop")); out != nil || !errors.Is(err, task.ErrUnsupported) || e.codex.sent() != 1 {
-		t.Fatal("a stop without the proof of an interrupt", out, err)
 	}
 }

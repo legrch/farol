@@ -4,11 +4,15 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -18,36 +22,21 @@ import (
 
 // AuthorityRecords is the settings document's owner as a change uses it.
 type AuthorityRecords interface {
-	// Current is the document, nil where the settings cannot be shown. It waits
-	// for no turn.
-	Current(context.Context) *document.Object
+	SettingsRecord
 	// Stop writes the stopped document of an original stop in one turn of that
 	// owner. The receipt is that of a RecordDone alone.
 	Stop(context.Context, StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt)
-	// Missed tells that owner of a command of the computer's owner that is
+	// Miss tells that owner of a command of the computer's owner that is
 	// refused before its change reaches the settings.
-	Missed(context.Context)
-}
-
-// AuthorityChanges is the settings document's owner as the changes that an admitted
-// command makes of it.
-type AuthorityChanges interface {
-	// Applied reads one change, which apply makes once the command is admitted. It
-	// reads only what a command of the authority applies; its error is an input
-	// that is no change, and then nothing was asked for.
-	Applied(authority.Change) (apply func(context.Context) (connector.Recorded, error), err error)
-	// Announced tells that owner of a change that Applied reads: before anything
-	// is stopped for it, and by unmade where it is then not made. An input that is
-	// no change announces nothing.
-	Announced(authority.Change) func(context.Context) (unmade func(refused bool) (code string))
-	// SaveRoute saves the Task route over the revision its owner approved, and
-	// ForgetRoute forgets it, also where there is none.
-	SaveRoute(ctx context.Context, route *document.Object, revision uint64, now string) (connector.Recorded, error)
-	ForgetRoute(context.Context) (connector.Recorded, error)
-	// AnnouncedRoute is Announced for a route, and for its removal where it is nil.
-	AnnouncedRoute(route *document.Object) func(context.Context) (unmade func(refused bool) (code string))
-	// ByOwner marks what is announced and made under it as the owner's own write.
-	ByOwner(context.Context) context.Context
+	Miss(context.Context)
+	// Announce tells that owner of a change before anything is stopped for it,
+	// and by unmade where it is then not made: refused says that the answer is a
+	// refusal, and otherwise nobody knows what became of what was asked before
+	// the change. The code unmade then returns, where there is one, says that a
+	// restart may give back what was taken away.
+	Announce(context.Context, request.Change) (unmade func(refused bool) (code string))
+	// SaveRoute saves the Task route over the revision its owner approved.
+	SaveRoute(ctx context.Context, route *document.Object, revision uint64, now string) connector.Recorded
 }
 
 // AuthorityCodex is the settings document's owner as a command has a Codex checked
@@ -79,16 +68,12 @@ type CodexChecked struct {
 // AuthorityFolders is the folders' owner as an admitted command has a folder
 // approved or verified.
 type AuthorityFolders interface {
-	Add(context.Context, AuthorityFacts, authority.Addition) (AuthorityAdded, error)
-	Verify(context.Context, AuthorityFacts, authority.Verification) (connector.AuthorityVerified, error)
+	Add(context.Context, folder.Facts, authority.Addition) (AuthorityAdded, error)
+	Verify(context.Context, folder.Facts, authority.Verification) (connector.AuthorityVerified, error)
 	// Identify says which directory stands at an approved path, as
 	// ResumeFolders.Identify does.
 	Identify(ctx context.Context, root string) (identity authority.RootIdentity, unread bool, err error)
 }
-
-// AuthorityFacts is the desktop's admissions as a folder command judges them, and
-// whether another holds the connector's slot.
-type AuthorityFacts struct{ Connecting, Closed, Editing bool }
 
 // AuthorityAdded names the approved folder.
 type AuthorityAdded struct {
@@ -155,25 +140,12 @@ type Halted struct {
 	Revision connector.StartRevision
 }
 
-// ExecutionConnector is the connector as a change of the authority asks about
-// it and stops it.
-type ExecutionConnector interface {
-	Running() bool
-	// Busy reports a task that holds the connector's one slot.
-	Busy() bool
-	// Starting reports a start in progress. A start holds the slot, so Starting
-	// implies Busy.
-	Starting() bool
-	// Unresolved reports an earlier process effect of unknown outcome. It answers
-	// from memory, without a lock: a drain asks it inside the settings turn.
-	Unresolved() bool
-	// Claim takes the slot, so that no start, check or verification runs; false
-	// where another task holds it.
-	Claim() (release func(), ok bool)
-	// EndChecks ends the hold of every check that lasts between its calls.
-	EndChecks()
-	// Binding is the running connector's; false where none runs.
-	Binding() (wire.Binding, bool)
+// AuthorityStarts is the owner of the connector's starts and stops as a change
+// of the authority asks about the connector and stops it.
+type AuthorityStarts interface {
+	// State answers from memory, without a lock that a stop or a start holds: a
+	// drain asks it inside the settings turn.
+	State() connector.Process
 	// Halt stops the connector under the original stop, as the one owner of its
 	// stops does: the lifecycle, the tunnel, what is served and the connector. An
 	// error is a stop that is not confirmed. A close that left no receipt answers
@@ -185,6 +157,53 @@ type ExecutionConnector interface {
 	// restricts or a tunnel runs: nothing was asked. An error is a Stop that is
 	// not confirmed.
 	StopIdle(context.Context) (asked bool, err error)
+}
+
+// AuthoritySession is the open connector session as a change of the authority
+// asks about it.
+type AuthoritySession interface {
+	// Binding is the running connector's; false where none runs.
+	Binding() (wire.Binding, bool)
+}
+
+// AuthoritySlot is the connector's one slot as a change of the authority uses
+// it: its checks, and the change itself.
+type AuthoritySlot interface {
+	CheckSlot
+	// Busy reports a task that holds the slot.
+	Busy() bool
+	// Claim takes the slot, so that no start, check or verification runs; false
+	// where another task holds it.
+	Claim() (release func(), ok bool)
+	// EndChecks ends the hold of every check that lasts between its calls.
+	EndChecks()
+}
+
+// Holder is what holds the reservation: a change of the authority or a
+// connector start. When two interleave exactly one proceeds, so that neither
+// starts carrying the authority the other is about to replace.
+type Holder string
+
+const (
+	HolderChange Holder = "authority-change"
+	HolderStart  Holder = "connector-start"
+)
+
+// Held names who holds the reservation that was asked for and, for a change,
+// its command.
+type Held struct {
+	HeldBy  Holder
+	Running admission.Command
+}
+
+// AuthorityReservation is the one reservation as the change of the authority
+// takes it.
+type AuthorityReservation interface {
+	// Take takes it without waiting. A nil release is a refusal, and held says
+	// who has it.
+	Take(Holder, admission.Command) (release func(), held Held)
+	// Changing reports that somebody holds it now.
+	Changing() bool
 }
 
 // KeyReservation is the owner of a change of the authority as a connector key
@@ -204,20 +223,13 @@ type ChangeReservation interface {
 }
 
 // Admissions is what the desktop's own admissions say, as this process holds
-// it. Closed answers from memory, without a lock: a drain asks it inside the
-// settings turn. The facts are pushed by computer.desktop.facts,
-// served in the order it was sent. A change runs as long as a stop takes, so the
-// transport serves change, hold and release as Concurrent methods: none waits
-// behind another, and none holds a push back.
+// it, and the desktop as a command of the computer's owner asks it. The facts
+// are pushed by computer.desktop.facts, served in the order it was sent. A
+// change runs as long as a stop takes, so the transport serves change, hold and
+// release as Concurrent methods: none waits behind another, and none holds a
+// push back.
 type Admissions interface {
-	// Closed reports a Quit. It is set before Quit goes
-	// on.
-	Closed() bool
-}
-
-// AuthorityDesktop is the desktop as a command of the computer's owner
-type AuthorityDesktop interface {
-	Admissions
-	// Facts answers from memory.
-	Facts() ResumeFacts
+	// Facts answers from memory, without a lock of another owner: a drain asks
+	// it inside the settings turn. A Quit is set in it before Quit goes on.
+	Facts() host.Facts
 }

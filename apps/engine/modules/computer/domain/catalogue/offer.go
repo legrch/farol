@@ -15,14 +15,11 @@ import (
 var (
 	ErrMutations = failure.New(failure.Refused, "connector_mutation_capabilities_invalid")
 	ErrProcesses = failure.New(failure.Refused, "connector_process_capabilities_invalid")
-	ErrCodex     = failure.New(failure.Refused, "selected_codex_read_selection_invalid")
 	ErrTasks     = failure.New(failure.Refused, "TASK_CAPABILITY_UNAVAILABLE")
 	// errGeneration refuses a launch without a connector generation for an
 	// engine that offers changes or commands.
 	errGeneration = failure.New(failure.Refused, "invalid_connector_generation")
 )
-
-const selectedRead = "task.codex.selected.read"
 
 var (
 	mutations  = []string{"computer.workspace.write", "computer.workspace.edit", "computer.workspace.mutation.read"}
@@ -40,9 +37,8 @@ type Offer struct {
 	ShellRefusal string
 }
 
-// Judge reads what the engine says it serves on this connection. codex says
-// that the connection was opened with a selected Codex turn.
-func Judge(capabilities []string, codex bool) (Offer, error) {
+// Judge reads what the engine says it serves on this connection.
+func Judge(capabilities []string) (Offer, error) {
 	times := map[string]int{}
 	for _, name := range capabilities {
 		times[name]++
@@ -54,9 +50,6 @@ func Judge(capabilities []string, codex bool) (Offer, error) {
 			}
 		}
 		return count
-	}
-	if codex != (times[selectedRead] > 0) || times[selectedRead] > 1 {
-		return Offer{}, ErrCodex
 	}
 	effects := among(taskEffect)
 	if slices.ContainsFunc(slices.Concat(taskReads, taskEffect), func(name string) bool { return times[name] > 1 }) ||
@@ -82,13 +75,9 @@ func Judge(capabilities []string, codex bool) (Offer, error) {
 // Eligible is what the engine offers to a connection that was opened so, where
 // that can be served.
 func Eligible(capabilities []string, opened connector.Opened) (Offer, error) {
-	offer, err := Judge(capabilities, opened.CodexRead != nil)
+	offer, err := Judge(capabilities)
 	if err != nil {
 		return Offer{}, err
-	}
-	if read := opened.CodexRead; read != nil &&
-		(read.Binding.Provider != "codex" || read.Binding.HostID != "codex" || read.Binding.ProfileID != opened.Endpoint.Binding.ProfileID) {
-		return Offer{}, ErrCodex
 	}
 	// The engine tells the connector of a change or of a command by its
 	// generation, so zero names none. Compared as a number: "00" is zero too.

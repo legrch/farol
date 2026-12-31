@@ -37,10 +37,10 @@ var causes = words([][2]string{
 	{"computer_mcp_aborted_before_dispatch computer_mcp_aborted_after_dispatch WORKSPACE_REQUEST_CANCELLED WORKSPACE_MUTATION_CANCELLED TASK_REQUEST_CANCELLED PROCESS_CANCELLED", "The call was cancelled before it finished."},
 	{"computer_mcp_handler_failed owner_outcome_unknown", "Farol failed while handling this call."},
 	{"backpressure handler_backpressure request_deadline_expired", "Farol is busy: wait a few seconds before the next call."},
-	{"invalid_computer_result crossed_computer_response invalid_connector_mutation_response invalid_connector_process_response selected_codex_read_response_crossed selected_codex_read_response_invalid crossed_connector_verification invalid_connector_verification crossed_connector_status_check connector_mutation_result_crossed owner_output_invalid", "Farol's answer did not pass its check, so it is not shown. Tell the owner if it happens again."},
+	{"invalid_computer_result crossed_computer_response invalid_connector_mutation_response invalid_connector_process_response crossed_connector_verification invalid_connector_verification crossed_connector_status_check connector_mutation_result_crossed owner_output_invalid", "Farol's answer did not pass its check, so it is not shown. Tell the owner if it happens again."},
 	{"owner_output_bound", "The answer is too large to send: ask for a smaller part."},
 	{"capability_unavailable connector_method_unsupported", "This connection does not offer this: tell the owner."},
-	{"invalid_computer_request invalid_computer_call invalid_connector_mutation_request invalid_connector_process_request invalid_bootstrap_request invalid_catalogue_request invalid_list_request invalid_read_request invalid_search_request invalid_ingress_request invalid_request invalid_request_frame oversized_request invalid_deadline duplicate_request_id reserved_request_id selected_codex_read_input_invalid invalid_connector_status_check_id COMPUTER_INVALID_REQUEST COMPUTER_PATH_INVALID COMPUTER_CONTRACT_INVALID WORKSPACE_INVALID_REQUEST PROCESS_INPUT_INVALID TASK_INPUT_INVALID TASK_RUNTIME_INPUT_INVALID TASK_INVALID", "Farol does not take these arguments: correct them. A path is relative to the workspace and has no '..'."},
+	{"invalid_computer_request invalid_computer_call invalid_connector_mutation_request invalid_connector_process_request invalid_bootstrap_request invalid_catalogue_request invalid_list_request invalid_read_request invalid_search_request invalid_ingress_request invalid_request invalid_request_frame oversized_request invalid_deadline duplicate_request_id reserved_request_id invalid_connector_status_check_id COMPUTER_INVALID_REQUEST COMPUTER_PATH_INVALID COMPUTER_CONTRACT_INVALID WORKSPACE_INVALID_REQUEST PROCESS_INPUT_INVALID TASK_INPUT_INVALID TASK_RUNTIME_INPUT_INVALID TASK_INVALID", "Farol does not take these arguments: correct them. A path is relative to the workspace and has no '..'."},
 	{"AUTHORITY_EXPIRED", "This call ran out of time, or the access this connection was given has expired. If the next call fails the same way, ask the owner to connect this Mac again in Setup → Connect this Mac."},
 	{"AUTHORITY_OWNER_MISMATCH AUTHORITY_TASK_MISMATCH AUTHORITY_COMPUTER_MISMATCH AUTHORITY_INFLATION_DENIED COMPUTER_PARTICIPANT_NOT_FOUND COMPUTER_APPROVAL_NOT_FOUND COMPUTER_APPROVAL_INVALID COMPUTER_WORKSPACE_CONTEXT_CHANGED", "Access changed since this connection started. Call computer_workspace_catalogue; if it fails the same way, ask the owner to connect this Mac again in Setup → Connect this Mac."},
 	{denied, "The owner's access does not allow this here (computer_workspace_catalogue lists the folders approved now). Do not work around it: ask the owner, who sets Access and Commands in Setup → Workspaces."},
@@ -71,12 +71,11 @@ var causes = words([][2]string{
 	{"COMPUTER_MUTATION_OPERATION_NOT_FOUND", "Farol has no record of this operationId here. A change still on its way is not recorded yet: read the file before you send it again."},
 	{"PROCESS_NATIVE_REFUSED PROCESS_NATIVE_UNAVAILABLE", "macOS did not let the command run (see nativeRefusalReason): tell the owner."},
 	{"PROCESS_PREPARATION_UNAVAILABLE", "Farol could not prepare a command here. See with computer_workspace_list that the workspace and relativeCwd are still there; if they are, ask the owner."},
-	{"PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_PENDING PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_NOT_PREPARED", "Farol cannot do this with a command now. If it happens again, ask the owner."},
+	{"PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING", "Farol cannot do this with a command now. If it happens again, ask the owner."},
 	{"PROCESS_PREPARATION_POLICY_MISMATCH PROCESS_PREPARATION_AUTHORIZATION_CHANGED", "The workspace or its access changed meanwhile: call computer_workspace_catalogue again; if it fails the same way, ask the owner to check Commands for this workspace in Setup → Workspaces."},
 	{"PROCESS_PREPARATION_WORKSPACE_STALE", "A command needs a passed check of every folder of this connection, not only the one it runs in. Ask the owner to open Setup → Workspaces and press Check access on each folder that has not passed, or to select Commands there if it is not selected."},
 	{"PROCESS_PREPARATION_SCOPE_REFUSED", "Commands may not run here: the folder may no longer be approved (computer_workspace_catalogue lists those that are), or a command may not start in this relativeCwd. Otherwise ask the owner."},
 	{"PROCESS_FILESYSTEM_UNSUPPORTED", "Farol cannot run commands on the disk this workspace is on: do not try again, tell the owner."},
-	{"PROCESS_INVOCATION_CONFLICT PROCESS_INVOCATION_MISMATCH PROCESS_OPERATION_MISMATCH", "This operationId belongs to another command: read that one before you start anything."},
 	{"PROCESS_HANDLE_MISMATCH", "This handle does not belong to this operationId: use the pair computer_shell_start returned."},
 	{"PROCESS_CONTROL_LIFETIME_MISMATCH", "An earlier connection started this command: it can be read, not cancelled, and stops after 10 minutes at most."},
 	{"PROCESS_ALREADY_EXITED", "The command had already ended."},
@@ -101,7 +100,6 @@ var causes = words([][2]string{
 	{"TASK_STATE_REFUSED TASK_DISPATCH_CHANGED TASK_IDENTITY_MISMATCH TASK_RUNTIME_IDENTITY_MISMATCH", "The task is not in a state for this, or the dispatchId is not the current one: read coding_task_status."},
 	{"TASK_CAPABILITY_UNAVAILABLE TASK_RUNTIME_CAPABILITY_UNAVAILABLE", "This action is not offered now: do only what capabilities names in coding_project_list or coding_task_status."},
 	{"TASK_UNAVAILABLE TASK_RUNTIME_UNAVAILABLE TASK_RUNTIME_OWNER_UNAVAILABLE TASK_RUNTIME_AUTHORITY_UNAVAILABLE TASK_RUNTIME_PROVIDER_UNAVAILABLE TASK_RUNTIME_RESERVATION_UNAVAILABLE TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE", "Coding tasks are not available now. If it stays so, ask the owner."},
-	{"selected_codex_read_unavailable selected_codex_read_selection_invalid", "The selected Codex turn cannot be read now: ask the owner."},
 	{"COMPUTER_CONNECTION_CHECK_BUSY", "Farol is starting or changing the connection: wait a moment before the next call."},
 	{"COMPUTER_CONNECTION_CHECK_REFUSED COMPUTER_CONNECTION_CHECK_SEND_UNRECORDED", "Farol did not count this call for a connection check: the owner can run it again in Setup → Add to ChatGPT."},
 })
@@ -114,7 +112,6 @@ var ofTool = map[string]string{
 	"computer_workspace_search WORKSPACE_INVALID_REQUEST":         "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, drop \\b, keep ?, * and + off a group that holds | or a repetition, and put no repetition inside an alternative or beside another.",
 	"computer_mutation_read COMPUTER_MUTATION_OPERATION_CONFLICT": "This operationId belongs to another change: use the workspaceId and relativePath it was sent with.",
 	"coding_task_operation_read TASK_NOT_FOUND":                   "This connection is shown no such request, which does not prove that nothing ran: do not send it again; look at coding_task_list.",
-	"codex_selected_thread_read TASK_UNAVAILABLE":                 "The selected Codex turn cannot be read now: ask the owner.",
 }
 
 // ofReason is where the engine says why the system refused, and it is the

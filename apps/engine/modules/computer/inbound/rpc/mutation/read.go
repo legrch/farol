@@ -4,7 +4,7 @@ import (
 	"context"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -19,10 +19,15 @@ func (s *Server) Read(ctx context.Context, in *computerv1.ConnectorMutationRead)
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := mutationct.ConnectorObserve(s.writes().Observe(ctx, service.ObserveQuery{OperationID: in.GetOperationId(),
-		Request: service.ConnectorObservation{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}}))
+	out, err := s.writes().Observe(ctx, service.ObserveQuery{OperationID: in.GetOperationId(),
+		Request: service.ConnectorObservation{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}})
+	var held *state.ConnectorOutcome
+	if out != nil {
+		held = out.Response
+	}
+	held, err = connectorAnswered(held, out != nil, err)
 	if err != nil {
 		return nil, err
 	}
-	return MutationResult(s.slot, in.GetCallId(), in.GetOperationId(), in.GetWorkspaceId(), in.GetRelativePath(), nil, out)
+	return MutationResult(s.slot, in.GetCallId(), in.GetOperationId(), in.GetWorkspaceId(), in.GetRelativePath(), nil, held)
 }

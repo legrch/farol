@@ -1,4 +1,5 @@
-// Package workspace defines the bounds of a workspace search.
+// Package workspace defines the bounds of a workspace search and the failure of
+// a workspace call that may cross the module boundary.
 package workspace
 
 import (

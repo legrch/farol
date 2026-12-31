@@ -3,8 +3,12 @@ package workspace
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
@@ -13,36 +17,27 @@ import (
 
 var bootstrapping = operation[wire.ComputerBootstrapRequest, *computerv1.BootstrapResponse]{
 	name: "Bootstrap", invalid: "invalid_bootstrap_request", departed: "transport", staying: true, envelope: correlated,
-	refusal: func(request *wire.ComputerBootstrapRequest, decided *workspacect.Failure) any {
+	refusal: func(request *wire.ComputerBootstrapRequest, decided *workspacedomain.Failure) any {
 		return wire.ComputerBootstrapRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
 	result: bootstrapResult,
 }
 
 // Bootstrap is the desktop method of the opened bootstrap.
-func Bootstrap(opened map[string]rpc.Method) func(workspacect.Factory[workspacect.BootstrapRequest], wire.Context) desktopenvelope.Method {
-	return serve[workspacect.BootstrapRequest](opened, "computer.workspace.bootstrap", bootstrapping)
+func Bootstrap(opened map[string]rpc.Method) func(Route, wire.Context) desktopenvelope.Method {
+	return serve(opened, "computer.workspace.bootstrap", bootstrapping)
 }
 
 // Bootstrap reads the instructions of one folder, all under the lease of this
 // operation. Their text selects no contract and grants nothing.
 func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (*computerv1.BootstrapResponse, error) {
-	request := bootstrapRequest(in)
-	contract, call, err := lease(ctx, request)
+	service, call, err := lease(ctx, bindingOf(in), authority.Read)
 	if err != nil {
 		return nil, err
 	}
-	out, err := contract.Bootstrap(ctx, request)
+	out, err := service.Bootstrap(ctx, workspacesvc.BootstrapQuery{WorkspaceID: in.GetWorkspaceId(), RelativeDirectory: in.GetRelativeDirectory()})
 	if err != nil {
-		return nil, call.failed(err)
-	}
-	if out == nil {
-		return nil, errMissing
-	}
-	// A mismatched owner result is unknown, never disclosed as success.
-	if request != (workspacect.BootstrapRequest{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID,
-		TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativeDirectory: out.RelativeDirectory}) {
-		return nil, errCrossed
+		return nil, call.failed(workspacedomain.Disclosed(err))
 	}
 	root, err := approvedRoot(out.ApprovedRoot)
 	if err != nil || len(out.Instructions) > 33 || !written(out.Root, out.Scope, out.Coverage, out.Consistency, out.Precedence) {
@@ -51,38 +46,38 @@ func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (
 	instructions := make([]*computerv1.Instruction, 0, len(out.Instructions))
 	for _, entry := range out.Instructions {
 		mapped, err := instruction(entry)
-		if err != nil {
+		if errors.Is(err, errInvalid) {
 			return nil, err
+		}
+		if err != nil {
+			return nil, call.failed(err)
 		}
 		instructions = append(instructions, mapped)
 	}
-	return &computerv1.BootstrapResponse{OwnerId: out.OwnerID, SessionId: out.SessionID, TaskId: out.TaskID, TaskEpoch: out.TaskEpoch,
-		ParticipantId: out.ParticipantID, TurnId: out.TurnID, Generation: out.Generation, CallId: out.CallID, WorkspaceId: out.WorkspaceID, RelativeDirectory: out.RelativeDirectory,
+	return &computerv1.BootstrapResponse{OwnerId: in.GetOwnerId(), SessionId: in.GetSessionId(), TaskId: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
+		ParticipantId: in.GetParticipantId(), TurnId: in.GetTurnId(), Generation: in.GetGeneration(), CallId: in.GetCallId(), WorkspaceId: in.GetWorkspaceId(), RelativeDirectory: in.GetRelativeDirectory(),
 		Root: out.Root, ApprovedRoot: root, Scope: out.Scope, Complete: out.Complete, Instructions: instructions,
 		Coverage: out.Coverage, Consistency: out.Consistency, Precedence: out.Precedence}, nil
 }
 
-func bootstrapRequest(in *computerv1.BootstrapRequest) workspacect.BootstrapRequest {
-	return workspacect.BootstrapRequest{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
-		ParticipantID: in.GetParticipantId(), TurnID: in.GetTurnId(), Generation: in.GetGeneration(), CallID: in.GetCallId(), WorkspaceID: in.GetWorkspaceId(), RelativeDirectory: in.GetRelativeDirectory()}
-}
-
 // instruction is entry as its variant in the contract. One the module does not
 // publish is an error, never a guess.
-func instruction(entry workspacect.Instruction) (*computerv1.Instruction, error) {
+func instruction(entry workspacesvc.Instruction) (*computerv1.Instruction, error) {
 	switch entry := entry.(type) {
-	case workspacect.ReadInstruction:
+	case workspacesvc.ReadInstruction:
 		if written(entry.RelativePath, entry.Text) {
 			return &computerv1.Instruction{Outcome: &computerv1.Instruction_Read{Read: &computerv1.InstructionRead{RelativePath: entry.RelativePath, Text: entry.Text, Bytes: entry.Bytes}}}, nil
 		}
-	case workspacect.MissingInstruction:
+	case workspacesvc.MissingInstruction:
 		if written(entry.RelativePath) {
 			return &computerv1.Instruction{Outcome: &computerv1.Instruction_NotFound{NotFound: &computerv1.InstructionMissing{RelativePath: entry.RelativePath}}}, nil
 		}
-	case workspacect.UnavailableInstruction:
+	case workspacesvc.UnavailableInstruction:
 		if written(entry.RelativePath, entry.Code) {
 			return &computerv1.Instruction{Outcome: &computerv1.Instruction_Unavailable{Unavailable: &computerv1.InstructionUnavailable{RelativePath: entry.RelativePath, Code: entry.Code}}}, nil
 		}
+	default:
+		return nil, workspacedomain.ContractInvalid()
 	}
 	return nil, errInvalid
 }

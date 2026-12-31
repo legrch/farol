@@ -25,3 +25,23 @@ func TestDisclosedHidesUnclassifiedDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+func TestBoundedRefusalsKeepTheirCodeBehindTheBoundary(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err          error
+		code, source string
+	}{
+		"bounded": {Bounded("COMPUTER_MUTATION_IN_PROGRESS", "operation-store"), "COMPUTER_MUTATION_IN_PROGRESS", "operation-store"},
+		"request": {InvalidRequest(), "COMPUTER_INVALID_REQUEST", "contract"},
+		"unknown": {UnknownOutcome(), "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store"},
+	} {
+		var marked *Boundary
+		var f *authority.Failure
+		if !errors.As(tc.err, &marked) || !errors.As(marked.Unwrap(), &f) || f.Code != tc.code || f.Source != tc.source || marked.Error() != marked.Err.Error() {
+			t.Error(name, tc.err)
+		}
+	}
+	if (&Boundary{}).Error() != "connector_mutation_boundary" {
+		t.Error((&Boundary{}).Error())
+	}
+}

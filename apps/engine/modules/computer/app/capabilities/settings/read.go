@@ -1,0 +1,43 @@
+package settings
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+)
+
+// Reading is the slot of a composition: ok, unavailable or unsupported.
+type Reading struct {
+	Status string
+	Slot   settings.Slot
+	// Folders is every approved folder with when it last passed its check.
+	Folders map[string]string
+}
+
+// Read answers the slot only while the file still holds what is current.
+func (s *Capability) Read(ctx context.Context, scope settings.Scope) *Reading {
+	s.turn.lock()
+	defer s.turn.unlock()
+	unavailable := &Reading{Status: "unavailable"}
+	if !s.readable() {
+		return unavailable
+	}
+	current := s.current()
+	if s.lost() || current == nil || ctx.Err() != nil {
+		return unavailable
+	}
+	saved, err := s.deps.Documents.Load()
+	// A loss is marked without a turn, so it can arrive during the reading.
+	if err != nil || ctx.Err() != nil || saved == nil || !document.Same(saved, current) || s.unmoved(current) != nil {
+		return unavailable
+	}
+	slot, err := settings.Project(current, scope)
+	switch {
+	case s.unmoved(current) != nil:
+		return unavailable
+	case err != nil:
+		return &Reading{Status: "unsupported"}
+	}
+	return &Reading{Status: "ok", Slot: slot, Folders: settings.FolderChecks(current)}
+}

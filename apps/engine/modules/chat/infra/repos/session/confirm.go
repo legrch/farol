@@ -14,8 +14,6 @@ const (
 	completionCorrupt           = Code("CONTEXT_COMPLETION_CORRUPT")
 )
 
-func equal(a, b *string) bool { return a == b || (a != nil && b != nil && *a == *b) }
-
 // accepted reads the same proof when saving a transition and when recovering it.
 func (s *Store) accepted(current session.Session) (session.Envelope, bool, error) {
 	done, ok := current.Completed()

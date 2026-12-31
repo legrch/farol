@@ -78,8 +78,7 @@ type SelectionAuthorityOptions struct {
 	Now         func() time.Time
 }
 
-// SelectionAuthority supplies only Resolve/Recheck. It deliberately does not
-// implement peer.Authority: Root must compose the actual existing Parent peer.
+// SelectionAuthority supplies only Resolve/Recheck, which is peer.Authority.
 // It owns no admission, provider client, journal, lifecycle or retry policy.
 type SelectionAuthority struct {
 	selected AuthoritySnapshot
@@ -126,14 +125,6 @@ func (s AuthoritySnapshot) rebound(change func(*Selection)) AuthoritySnapshot {
 	if message {
 		s.Message.Selection = s.Selection
 	}
-	return s
-}
-
-// sealed is the snapshot without the proofs of the controls of a turn. They
-// arrive while an engine runs and say nothing of what a read may see, so a sealed
-// read is held to everything else.
-func (s AuthoritySnapshot) sealed() AuthoritySnapshot {
-	s.Message, s.Interrupt, s.Measured = MessageQualification{}, InterruptQualification{}, false
 	return s
 }
 

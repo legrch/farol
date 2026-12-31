@@ -10,33 +10,6 @@ export const sha256 = (text: string) =>
 
 export const taskId = "t-000000000000000000000001";
 export const revision = "0123456789abcdef0123456789abcdef01234567";
-export const codexSelection = {
-  binding: {
-    provider: "codex",
-    profileId: "profile",
-    hostId: "codex",
-    projectId: "project",
-    workspaceId: "workspace",
-    project: {
-      path: "/work/project",
-      device: "1",
-      inode: "2",
-      gitCommonDirectory: "/work/project/.git",
-    },
-    writer: {
-      path: "/work/project",
-      device: "1",
-      inode: "2",
-      gitCommonDirectory: "/work/project/.git",
-    },
-    modelAlias: "scripted",
-    model: "scripted",
-    effort: "",
-    configDigest: "synthetic",
-  },
-  reference: { threadId: "thread-1", turnId: "turn-1" },
-};
-
 const root = "/work/project";
 const approvedRoot = { path: root, device: "1", inode: "2" };
 export const receipt = (change: Fields = {}) => ({
@@ -256,16 +229,6 @@ export function answerData(
         status: "found",
         stage: "target",
         reason: "link_not_supported",
-      };
-    case "task.codex.selected.read":
-      return {
-        selection: codexSelection,
-        lifecycle: "completed",
-        text: body.includeResult === true ? "Synthetic result." : "",
-        source: "stored",
-        snapshot: "non_atomic",
-        retained: false,
-        resultEvidence: "provider_history",
       };
     case "task.handoff.catalogue":
       return {

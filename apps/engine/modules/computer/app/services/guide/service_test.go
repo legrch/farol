@@ -7,8 +7,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
@@ -20,7 +21,7 @@ type fixture struct {
 	calls            []string
 	stops, confirmed uint64
 	owed, added      bool
-	returning        *resume.Connection
+	returning        *permission
 	before           func(access.Step)
 	read             func()
 	fail, status     string
@@ -106,17 +107,41 @@ func (f *fixture) NewlyAdded(id string, generation uint64) bool {
 	return true
 }
 
-func (f *fixture) withResume(t *testing.T) {
-	owner := resume.New(resume.Dependencies{})
-	t.Cleanup(func() { _, _ = owner.Close(context.Background(), resume.CloseCommand{}) })
-	f.deps.Resume = resume.NewGuide(owner)
-	f.returning = &resume.Connection{Owner: owner}
+func (f *fixture) withResume() {
+	f.returning = &permission{}
+	f.deps.Resume = f.returning
+}
+
+// permission answers for the owner of the resume: one start for each live
+// connector that a change ended, and none once the owner stopped it.
+type permission struct{ owed, stopped bool }
+
+func (p *permission) Ended(live bool) { p.owed = p.owed || live }
+
+func (p *permission) Stop(context.Context) error {
+	p.stopped = true
+	return nil
+}
+
+func (p *permission) OwesGuide() bool { return p.owed && !p.stopped }
+
+func (p *permission) GivesBack() connector.Refusal {
+	if !p.OwesGuide() {
+		return connector.RefusedStart
+	}
+	p.owed = false
+	return ""
 }
 
 func (f *fixture) OwnerStops() uint64     { return f.stops }
 func (f *fixture) ConfirmedStops() uint64 { return f.confirmed }
 func (f *fixture) OwesGuide() bool        { return f.owed }
-func (f *fixture) GuideDocument(context.Context) *document.Object {
+
+// Record is no part of the guide, which only reads.
+func (f *fixture) Record(context.Context, request.Change) connector.Recorded {
+	panic("the guide records nothing")
+}
+func (f *fixture) Current(context.Context) *document.Object {
 	if f.read != nil {
 		f.read()
 	}
@@ -139,8 +164,13 @@ func (f *fixture) StartGuide(ctx context.Context, n uint64) capability.GuideOutc
 	return f.ApplyGuide(ctx, access.Step{Kind: "start"})
 }
 
-func (f *fixture) CheckGuide(ctx context.Context, s access.Step) capability.GuideOutcome {
-	return f.ApplyGuide(ctx, s)
+func (f *fixture) Check(ctx context.Context, c capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
+	got := f.ApplyGuide(ctx, access.Step{Kind: "check", WorkspaceID: c.WorkspaceID, CheckID: c.CheckID, Generation: c.Generation})
+	status := map[string]connector.RecordStatus{"done": connector.RecordDone, "failed": connector.RecordDone, "refused": connector.RecordRefused}[got.Status]
+	if status == 0 {
+		status = connector.RecordUnknown
+	}
+	return &capability.FolderCheckResult{Outcome: connector.Outcome{Status: status, Code: got.Code}}, nil
 }
 
 func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capability.GuideOutcome {

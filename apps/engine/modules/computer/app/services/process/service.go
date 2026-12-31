@@ -1,63 +1,135 @@
+// Package process holds the connector process operations of one root (Start,
+// Read, List, Input and Cancel): each asks the commands' capability for the
+// attempt on the root's operation ledger and runs it on its own command of the
+// process engine, both reached through ports.
 package process
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"context"
+	"strconv"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-const MaximumOutput = processdomain.MaximumOutput
-
-const windowBytes = processdomain.WindowBytes
-
-func fail(code string, unknown bool) error {
-	return &processdomain.Failure{Code: code, Unknown: unknown}
+// Dependencies are the ports of the connector process operations. Without the
+// Commands, or while they are not ready, every operation refuses.
+type Dependencies struct {
+	// Commands are the attempts on the root's operation ledger.
+	Commands capability.Commands
+	// Engine is the engine of each command.
+	Engine capability.ProcessEngine
+	// Identity is the root's.
+	Identity func() client.ConnectorIdentity
+	// Claim claims an operation ID in the root's one claim set.
+	Claim func(string) error
+	// Observe selects the fixed physical workspace observer of an original
+	// seal, for a cold read.
+	Observe func(processdomain.Seal) (client.ObservationWorkspace, error)
+	// Filter projects audit text; nil makes audit text unavailable.
+	Filter output.Filter
+	Timers client.Timers
+	// Slots bounds the audit workers shared by command and terminal
+	// projection.
+	Slots chan struct{}
+	// Valid accepts an operation or handle identifier.
+	Valid func(string) bool
 }
 
-type State = processdomain.State
+// Service is the connector process operations over one root's commands.
+type Service struct{ d Dependencies }
 
-const Terminal = processdomain.Terminal
+// New returns the operations over d.
+func New(d Dependencies) *Service { return &Service{d: d} }
 
-type Service struct {
-	lease                                                  Execution
-	background                                             Execution
-	prepared                                               client.Prepared
-	preparer                                               client.InvocationPreparer
-	scope                                                  client.Scope
-	connector                                              *processdomain.ConnectorScope
-	invocation                                             *Invocation
-	reservations                                           Reservation
-	gate                                                   Gate
-	clock                                                  port.Clock
-	intent                                                 processdomain.Intent
-	pending, started, uncertain, terminal, cancelAttempted bool
-	handle                                                 string
-	child                                                  client.Child
-	refusal                                                error
-	cancellation                                           *client.CancelReceipt
-	cancelFailure                                          error
-	completionAttempted, completionPending, completed      bool
-	completionOwner                                        *ownedSelection
-	completionFailure                                      error
-	// recorded: the journal held the operation before this engine reserved it,
-	// so the engine never had a child.
-	recorded bool
-	// spawning: the producer was asked for the child.
-	spawning bool
+// Slotted is the operations on one live slot. It is made for one request and
+// never stored: the slot and the shell are what composition serves, never what a
+// caller names.
+type Slotted struct {
+	c    *Service
+	slot capability.Slot
+	// selected is the qualified shell producer of Shell, nil for none.
+	selected capability.ShellSelection
 }
 
-// New captures one already selected operation. Callers cannot replace its
-// lease, prepared launch, deadline, task/turn or participant on reconnect.
-func New(operationID string, lease Execution, prepared client.Prepared, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
-	if !identifier(operationID) || lease == nil || prepared == nil || reservations == nil || gate == nil || clock == nil {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
+// For binds the slot and the shell the operations of one request run on.
+func For(c *Service, slot capability.Slot, selected capability.ShellSelection) Slotted {
+	return Slotted{c: c, slot: slot, selected: selected}
+}
+
+// slot reports a ready slot of this root.
+func (c *Service) slot(slot capability.Slot) bool {
+	return c != nil && c.d.Commands != nil && c.d.Commands.Ready() && slot != nil && slot.Ready() && identifier(slot.ConnectionID()) && slot.Host().ProfileID == c.d.Identity().ProfileID
+}
+
+func (c *Service) valid(id string) bool { return c != nil && c.d.Valid != nil && c.d.Valid(id) }
+
+func identifier(v string) bool { return processdomain.Identifier(v) }
+
+func refuse(code string) error { return &processdomain.Failure{Code: code} }
+
+func uncertain() error { return &processdomain.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true} }
+
+// lease admits one READ lease on the slot's route.
+func (on Slotted) lease(ctx context.Context) (*readLease, error) {
+	c := on.c
+	if !c.slot(on.slot) || ctx == nil || ctx.Err() != nil {
+		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	binding := lease.Binding()
-	seal := prepared.Seal()
-	deadline := lease.Deadline()
-	if !identifier(binding.OwnerID) || !identifier(binding.SessionID) || !identifier(binding.TaskID) || !identifier(binding.ParticipantID) || !identifier(binding.TurnID) || !seal.Valid() || deadline.UnixMilli() <= 0 {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
+	generation, err := strconv.ParseUint(on.slot.Publication().Generation, 10, 64)
+	if err != nil || generation > 9007199254740991 {
+		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	return &Service{lease: lease, prepared: prepared, reservations: reservations, gate: gate, clock: clock,
-		intent: processdomain.Intent{OperationID: operationID, Binding: binding, Seal: seal, Deadline: deadline}}, nil
+	kind := authority.Read
+	if on.slot.Commands() == authority.FullCommands {
+		kind = capability.FullObservation
+	}
+	lease, err := on.slot.Admit(ctx, kind)
+	if err != nil {
+		return nil, err
+	}
+	if lease == nil {
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	}
+	identity := c.d.Identity()
+	return &readLease{Execution: lease, scope: processdomain.ReadScope{
+		ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, ComputerGeneration: generation}}, nil
+}
+
+// readLease is one admitted READ lease on a live slot with its immutable
+// read scope. Its WithSnapshot already enters the current connector's host
+// guard through the lease's existing owner; a second nested host guard would
+// deadlock.
+type readLease struct {
+	capability.Execution
+	scope processdomain.ReadScope
+}
+
+// ConnectorScope is the lease's immutable read scope.
+func (l *readLease) ConnectorScope() processdomain.ReadScope { return l.scope }
+
+// fullAccess checks this slot's current authority, independent of the original
+// execution. Full covers every folder. No Workspace command uses this shortcut.
+func (on Slotted) fullAccess(ctx context.Context, inspect func() error) error {
+	lease, err := on.lease(ctx)
+	if err != nil {
+		return err
+	}
+	if on.slot.Commands() != authority.FullCommands {
+		return refuse("PROCESS_UNAVAILABLE")
+	}
+	return on.c.d.Engine.Authorize(ctx, lease, inspect)
+}
+
+// current refuses with stale unless the slot's host guard is still current.
+func current(ctx context.Context, slot capability.Slot, stale error) error {
+	return slot.Current(ctx, func(current bool) error {
+		if !current {
+			return stale
+		}
+		return nil
+	})
 }

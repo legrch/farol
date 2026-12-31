@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
@@ -29,7 +29,7 @@ var reported = conversation.ContextSummary{Presence: conversation.Reported, Epoc
 func TestEachTaskShowsWhatWasFoundOfItsContext(t *testing.T) {
 	w, kept := keeping(t, 2)
 	first, second := w.recovered().Tasks[0].ID, w.recovered().Tasks[1].ID
-	kept.found = client.ContextRecovery{Restored: true, Shown: map[string]conversation.ContextSummary{first: reported, "gone": reported}}
+	kept.found = capability.ContextRecovery{Restored: true, Shown: map[string]conversation.ContextSummary{first: reported, "gone": reported}}
 	saves := w.disk.saves
 	got := w.recovered()
 	// A task without a view shows none, and nothing is written for it.
@@ -44,35 +44,22 @@ func TestEachTaskShowsWhatWasFoundOfItsContext(t *testing.T) {
 		t.Fatal(w.disk.saves - saves)
 	}
 	// Nothing to show clears what a task showed.
-	kept.found = client.ContextRecovery{Restored: true}
+	kept.found = capability.ContextRecovery{Restored: true}
 	if got := w.recovered(); got.Tasks[0].Context != (conversation.ContextSummary{Presence: conversation.Cleared}) {
 		t.Fatal(summaries(got))
 	}
 	// Nothing concluded changes nothing.
-	kept.found = client.ContextRecovery{}
+	kept.found = capability.ContextRecovery{}
 	saves = w.disk.saves
 	if w.recovered(); w.disk.saves != saves {
 		t.Fatal("written")
 	}
 }
 
-func TestContextsThatCannotBeReadAreShownBlocked(t *testing.T) {
-	w, kept := keeping(t, 2)
-	first := w.recovered().Tasks[0].ID
-	kept.found = client.ContextRecovery{Restored: true, Shown: map[string]conversation.ContextSummary{first: reported}}
-	w.recovered()
-	kept.found = client.ContextRecovery{Code: "CONTEXT_STATE_UNREADABLE"}
-	want := []conversation.ContextSummary{{Presence: conversation.Reported, Epoch: 3, Phase: conversation.ContextBlocked,
-		Code: "CONTEXT_STATE_UNREADABLE"}, {}}
-	if got := summaries(w.recovered()); !slices.Equal(got, want) {
-		t.Fatal(got)
-	}
-}
-
 func TestAContextThatIsNotSavedDoesNotFailTheRest(t *testing.T) {
 	w, kept := keeping(t, 2)
 	tasks := w.recovered().Tasks
-	kept.found = client.ContextRecovery{Restored: true,
+	kept.found = capability.ContextRecovery{Restored: true,
 		Shown: map[string]conversation.ContextSummary{tasks[0].ID: reported, tasks[1].ID: reported}}
 	saves := w.disk.saves
 	w.disk.next = func(conversation.Stored) error { return repo.ErrRegistryUnsaved }
@@ -111,7 +98,7 @@ func TestARegistryThatWasNotReadNamesNoTasks(t *testing.T) {
 func TestAContextWhoseSaveIsInDoubtEndsTheRecoveryUnknown(t *testing.T) {
 	w, kept := keeping(t, 2)
 	tasks := w.read().Tasks
-	kept.found = client.ContextRecovery{Restored: true,
+	kept.found = capability.ContextRecovery{Restored: true,
 		Shown: map[string]conversation.ContextSummary{tasks[0].ID: reported, tasks[1].ID: reported}}
 	saves := w.disk.saves
 	w.disk.unsynced = true

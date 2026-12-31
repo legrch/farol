@@ -6,17 +6,17 @@ import (
 	"reflect"
 	"testing"
 
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // The answer is the example the desktop reads in its own test.
 func TestOwnerListAnswersTheSharedExample(t *testing.T) {
 	owned := &ownerScript{}
-	owned.rows = []handoffsvc.OwnedRow{
-		{Row: handoffsvc.Row{TaskID: "t-000000000000000000000001", DispatchID: "dispatch-1", Lifecycle: task.Running, Revision: 3}, Folder: "/fixture/project",
+	owned.rows = []ownersvc.Row{
+		{TaskID: "t-000000000000000000000001", DispatchID: "dispatch-1", Lifecycle: task.Running, Folder: "/fixture/project",
 			StartedAt: millis("2026-12-24T01:00:00Z"), SeenAt: millis("2026-12-24T01:05:00Z"), Reported: task.Completed},
-		{Row: handoffsvc.Row{TaskID: "t-000000000000000000000002", Lifecycle: task.Unknown, Pending: task.Create}, Folder: "/fixture/other"},
+		{TaskID: "t-000000000000000000000002", Lifecycle: task.Unknown, Pending: task.Create, Folder: "/fixture/other"},
 	}
 	raw, err := os.ReadFile("../../../../../../../tests/fixtures/desktop/task-handoff.json")
 	if err != nil {
@@ -41,10 +41,10 @@ func TestOwnerListAnswersTheSharedExample(t *testing.T) {
 func TestAnInventoryNamesOnlyWhatIsKnown(t *testing.T) {
 	owned := &ownerScript{}
 	answers(t, owner(t, owned, "task.owner.list", "", struct{}{}), "ok", `{"rows":[]}`)
-	owned.rows = []handoffsvc.OwnedRow{
-		{Row: handoffsvc.Row{TaskID: id24, DispatchID: "dispatch", Lifecycle: task.Running, Pending: task.Message, CancelRequested: true}, Folder: "/fixture/\xffproject",
+	owned.rows = []ownersvc.Row{
+		{TaskID: id24, DispatchID: "dispatch", Lifecycle: task.Running, Pending: task.Message, CancelRequested: true, Folder: "/fixture/\xffproject",
 			StartedAt: millis("2026-12-24T01:00:00Z") + 7, SeenAt: millis("2026-12-24T01:05:00Z"), Reported: task.Failed, CanStop: true},
-		{Row: handoffsvc.Row{TaskID: id24, Lifecycle: task.Unknown}, Folder: "/f"},
+		{TaskID: id24, Lifecycle: task.Unknown, Folder: "/f"},
 	}
 	answers(t, owner(t, owned, "task.owner.list", "", struct{}{}), "ok",
 		`{"rows":[{"taskId":"`+id24+`","dispatchId":"dispatch","lifecycle":"running","pending":"message","reportedLifecycle":"failed","cancelRequested":true,`+

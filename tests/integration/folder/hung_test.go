@@ -11,15 +11,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	bound "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	slots "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -54,29 +58,25 @@ func (first) Approved(context.Context) (bool, error) { return false, nil }
 // quiet is a desktop with nothing under way, no stop to keep and a connector
 // that does not run; its slot is the real one.
 type quiet struct {
-	capability.ExecutionConnector
+	capability.AuthorityStarts
 	capability.ExecutionLifecycle
 	capability.OriginalStops
-	owner.Folders
+	*owner.Capability
 	slot *slots.Slot
 }
 
-func (quiet) Facts() capability.ResumeFacts  { return capability.ResumeFacts{} }
+func (quiet) Facts() host.Facts              { return host.Facts{} }
 func (quiet) QuietForUpdate() (func(), bool) { return func() {}, true }
-func (quiet) Closed() bool                   { return false }
 func (quiet) Running() bool                  { return false }
-func (quiet) Starting() bool                 { return false }
-func (quiet) Unresolved() bool               { return false }
-func (q quiet) Busy() bool                   { return q.slot.Busy() }
-func (q quiet) Claim() (func(), bool)        { return q.slot.Claim() }
-func (q quiet) EndChecks()                   { q.slot.EndChecks() }
+func (quiet) State() connector.Process       { return connector.Process{} }
+func (quiet) Binding() (bound.Binding, bool) { return bound.Binding{}, false }
 
 func (quiet) StopIdle(context.Context) (bool, error)           { return true, nil }
 func (quiet) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
 func (quiet) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
-func (quiet) Missed(context.Context) {}
+func (quiet) Miss(context.Context) {}
 func (quiet) Stop(context.Context, capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	panic("nothing runs that a change would stop")
 }
@@ -91,13 +91,13 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	must(t, err)
 	saved := owner.New(owner.Dependencies{Documents: file, History: first{},
 		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
-	_, err = saved.Initialize(ctx, owner.InitializeCommand{})
+	_ = saved.Initialize(ctx, false)
 	must(t, err)
-	records := owner.Folders{Settings: saved}
+	records := saved
 	measured, err := measure.Roots{}.Identity(root)
 	must(t, err)
-	added := records.Add(ctx, settings.AddCommand{WorkspaceID: hungFolder, Root: root, Label: "Work",
-		Home: home, Access: authority.ReadAccess, RootIdentity: &measured})
+	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: hungFolder, Root: root, Label: "Work",
+		Home: home, Access: authority.ReadAccess, RootIdentity: &measured}))
 	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
@@ -106,7 +106,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	slot := &slots.Slot{}
 	// The bound of the folder reads ends when the test says so.
 	bounds := make(chan context.CancelFunc, 1)
-	folders := service.New(service.Dependencies{Records: records, Roots: disk, Connector: quiet{slot: slot}, Slot: slot,
+	folders := foldercap.New(foldercap.Dependencies{Records: records, Roots: disk, Connector: quiet{slot: slot}, Slot: slot,
 		BuildID: buildID, Home: home, Now: func() time.Time { return start }, NewID: profile.NewID,
 		WithTimeout: func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 			if limit != 20*time.Second {
@@ -116,10 +116,11 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			bounds <- end
 			return bounded, end
 		}})
-	beside := quiet{Folders: records, slot: slot}
-	route, err := invocation.Open(bind.Authority(authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
-		Connector: beside, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: service.Approvals{Folders: folders},
-		Commanded: func(context.Context, bool) {}}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))
+	beside := quiet{Capability: records, slot: slot}
+	route, err := invocation.Open(bind.Authority(authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
+		Starts: beside, Session: beside, Slot: slot,
+		Reservation: reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: slot, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Folders: folders,
+		Commanded: func(context.Context, bool) {}}), authorityowner.New(authorityowner.Dependencies{Desktop: beside, Slot: slot}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))
 	must(t, err)
 	operations := 0
 	change := func(command map[string]any, rest map[string]any) <-chan wire.ComputerAuthorityChanged {

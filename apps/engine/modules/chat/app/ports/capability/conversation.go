@@ -9,10 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-type ConversationOwner interface {
-	WithConversation(context.Context, func(domainconversation.State) error) error
-}
-
 var (
 	// ErrBusy: work in flight held a call off. Nothing was lost, and the same call
 	// may be made again.
@@ -64,4 +60,34 @@ type Conversations interface {
 	// ErrFull and ErrBusy name no turn: nothing was reserved. After any other error
 	// a page may be reserved.
 	PrepareNext(ctx context.Context, deadline uint64) (*turn.TurnBinding, error)
+}
+
+// ReadTurns admits the bare turn of a read intent.
+type ReadTurns interface {
+	// Admit opens a turn that nothing queues. No error is classified, and without
+	// a turn one may still have been written.
+	Admit(ctx context.Context, binding turn.TurnBinding, digest string) (ReadTurn, error)
+}
+
+// ReadTurn is one admitted read intent: its turn's live owner until it is staged
+// or withdrawn.
+type ReadTurn interface {
+	BoundTurn
+	// Stage binds input and the Send guard to the turn, and writes nothing: after
+	// an error there is no staged turn and the bare one stands. An exact repeat
+	// returns the same turn.
+	Stage(ctx context.Context, input domainconversation.Input, authorization SendAuthorization) (StagedTurn, error)
+	// Withdraw cancels and acknowledges a turn that was never staged. After an
+	// error a write may have been made, and it is not repeated as a new
+	// cancellation; a repeat after a known withdrawal only observes it.
+	Withdraw(context.Context) error
+}
+
+// StagedTurn is a turn that its consumer has not confirmed yet.
+type StagedTurn interface {
+	LiveConversation
+	// Confirm queues the turn if live answers true, and cancels it otherwise. A
+	// busy owner (CHAT_LIFECYCLE_BUSY) wrote nothing, so the call may be made
+	// again. After any other error it is not.
+	Confirm(ctx context.Context, live func() bool) error
 }

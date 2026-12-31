@@ -9,7 +9,8 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -19,10 +20,10 @@ import (
 
 // Owner is the one writer of the settings document as the desktop reaches it.
 type Owner interface {
-	Record(context.Context, service.RecordCommand) (*service.RecordResult, error)
-	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
-	Next(context.Context, service.NextQuery) (*service.NextResult, error)
-	Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error)
+	Ask(context.Context, request.Asked) settingscap.Outcome
+	Publish(context.Context, settingscap.Left) *settingscap.Published
+	Next(ctx context.Context, after uint64, settled bool) *settingscap.Awaited
+	Snapshot(context.Context) *settingscap.Shown
 }
 
 // Server holds the one owner of the document.

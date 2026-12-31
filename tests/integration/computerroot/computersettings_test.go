@@ -10,7 +10,7 @@ import (
 
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -331,8 +331,8 @@ func leaseFixture(t *testing.T) (*ComputerIngress, *leaseStoreFixture, wire.Comp
 }
 
 func settingsUnavailable(err error) bool {
-	var failure *workspacect.Failure
-	return errors.As(err, &failure) && *failure == workspacect.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
+	var failure *workspacedomain.Failure
+	return errors.As(err, &failure) && *failure == workspacedomain.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
 }
 
 // P10d pin. The owner approval Store read is entered holding the approval

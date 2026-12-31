@@ -7,6 +7,15 @@ package, installation or live qualification is included. Lead owns canonical
 native/race/aggregate checks, cumulative review, commit and integration.
 Existing refused/unknown operations remain frozen.
 
+## Where the operations live
+
+Under `apps/engine/modules/computer`, `app/services/mutation` holds the two
+operations of a connector, `Mutate` and `Observe`, and nothing else.
+`app/capabilities/write` owns their attempts on the root's operation ledger and
+is the home of the connector's session: the root's identity, its ledger and what
+it composes. `app/capabilities/mutation` is the engine of one edit, and its
+`Dependencies` are what the composing root supplies the mutation owner.
+
 ## Selected execution and durable intent
 
 `mutation.New` captures one trusted operation ID,

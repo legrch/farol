@@ -10,7 +10,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
@@ -78,7 +77,7 @@ func TestNativeOriginalStopWithdrawalCancelledAfterCommitIsUnknown(t *testing.T)
 	defer cancel()
 	commits := 0
 	f.store.disk.syncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
-	_, err := owner.WithdrawOriginalStop(ctx, connectorsvc.WithdrawOriginalStopCommand{ParentID: original.OperationID})
+	err := owner.WithdrawOriginalStop(ctx, original.OperationID)
 	requireUnknownAtTheDesktop(t, err)
 	var first *authority.Failure
 	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || !errors.Is(err, stop.ErrStopUnknown) {
@@ -87,7 +86,7 @@ func TestNativeOriginalStopWithdrawalCancelledAfterCommitIsUnknown(t *testing.T)
 	if !f.store.current.Participants[f.participant.ParticipantID].Revoked || !f.store.poisoned {
 		t.Fatal("committed withdrawal or its fence was lost")
 	}
-	if _, err = owner.WithdrawOriginalStop(context.Background(), connectorsvc.WithdrawOriginalStopCommand{ParentID: original.OperationID}); err == nil || commits != 1 {
+	if err = owner.WithdrawOriginalStop(context.Background(), original.OperationID); err == nil || commits != 1 {
 		t.Fatal("original withdrawal was repeated", err, commits)
 	}
 }

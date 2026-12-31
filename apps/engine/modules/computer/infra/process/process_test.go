@@ -18,7 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	processcontract "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 // All tests inject the private OS boundary and manual timer. NONE invokes
@@ -357,13 +356,13 @@ func TestWatchdogPreservesPreflightNativeReason(t *testing.T) {
 	f.preparer.boundary.measure = func(context.Context, Command, *confinedLaunch) (launchMeasurement, error) {
 		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalRuntimeIntegrity}
 	}
-	_, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
+	_, err := f.route.Dispatch(context.Background())
 	if err == nil || err.Error() != "PROCESS_NATIVE_REFUSED" {
 		t.Fatal(err)
 	}
-	// Public contract is independently mapped and cannot disclose a native message.
-	var failure *processcontract.Failure
-	if !errors.As(err, &failure) || failure.NativeRefusalReason != "runtime_integrity" || failure.Retry != "never" || f.host.calls.Load() != 0 {
+	// The public failure cannot disclose a native message.
+	var failure *processdomain.Failure
+	if !errors.As(err, &failure) || failure.NativeRefusalReason != processdomain.RefusalRuntimeIntegrity || failure.Unknown || f.host.calls.Load() != 0 {
 		t.Fatalf("preflight reason lost: %#v", failure)
 	}
 }
@@ -374,9 +373,9 @@ func TestWatchdogKeepsGenericPreflightRefusalCode(t *testing.T) {
 	f.preparer.boundary.measure = func(context.Context, Command, *confinedLaunch) (launchMeasurement, error) {
 		return nil, &processdomain.NativeFailure{FilesystemUnsupported: true}
 	}
-	_, err := f.route.Start(context.Background(), processcontract.StartRequest{OperationID: "operation"})
-	var failure *processcontract.Failure
-	if !errors.As(err, &failure) || failure.Code != "PROCESS_NATIVE_REFUSED" || failure.NativeRefusalReason != "filesystem_policy" || failure.Retry != "never" || f.host.calls.Load() != 0 {
+	_, err := f.route.Dispatch(context.Background())
+	var failure *processdomain.Failure
+	if !errors.As(err, &failure) || failure.Code != "PROCESS_NATIVE_REFUSED" || failure.NativeRefusalReason != processdomain.RefusalFilesystemPolicy || failure.Unknown || f.host.calls.Load() != 0 {
 		t.Fatalf("preflight public semantics changed: %#v", failure)
 	}
 }

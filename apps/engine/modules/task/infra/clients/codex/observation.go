@@ -13,21 +13,20 @@ import (
 )
 
 func (c *Client) Observe(parent context.Context, b task.Binding, ref task.Reference) (client.Observation, error) {
-	return c.observe(parent, b, ref, nil, true)
+	return c.observe(parent, b, ref, true)
 }
 
 // Lifecycle answers with the client.TurnFinder contract: Observe without a read
 // of the turn's items.
 func (c *Client) Lifecycle(parent context.Context, b task.Binding, ref task.Reference) (task.Lifecycle, error) {
-	seen, err := c.observe(parent, b, ref, nil, false)
+	seen, err := c.observe(parent, b, ref, false)
 	return seen.Lifecycle, err
 }
 
-// observe keeps an optional sealed read selection inside the original Client
-// gate/budget and carries one connection witness through the last awaited check.
-// Public Observe retains its existing producer port and binding-only authority.
-// The final text of a completed turn is read only where final asks for it.
-func (c *Client) observe(parent context.Context, b task.Binding, ref task.Reference, recheckSelection func(context.Context) error, final bool) (client.Observation, error) {
+// observe keeps one look inside the original Client gate/budget and holds it to
+// the connection it began on. The final text of a completed turn is read only
+// where final asks for it.
+func (c *Client) observe(parent context.Context, b task.Binding, ref task.Reference, final bool) (client.Observation, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
 		return client.Observation{}, task.ErrUnknown
@@ -36,34 +35,14 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 	if b != c.selection.Binding || !ref.Complete(task.Codex) || !providerID(ref.ThreadID) || !providerID(ref.TurnID) {
 		return client.Observation{}, task.ErrIdentity
 	}
-	if recheckSelection != nil {
-		if err := recheckSelection(ctx); err != nil {
-			return client.Observation{}, err
-		}
-	}
 	if err := c.verify(ctx); err != nil {
 		return client.Observation{}, task.ErrUnknown
 	}
 	if err := c.ensure(ctx); err != nil {
 		return client.Observation{}, task.ErrUnknown
 	}
-	qualified := qualification{connection: c.connection, epoch: c.connection.epoch.Load()}
+	epoch := c.connection.epoch.Load()
 	read := c.rpc
-	if recheckSelection != nil {
-		read = func(ctx context.Context, method string, params any) (map[string]json.RawMessage, error) {
-			return c.rpcChecked(ctx, method, params, func() error {
-				// After binding checks, frame construction and write-lock waiting:
-				// the sealed selection must still authorize this exact history read.
-				if err := qualified.check(c); err != nil {
-					return err
-				}
-				if err := recheckSelection(ctx); err != nil {
-					return err
-				}
-				return c.readWitness(ctx, qualified)
-			})
-		}
-	}
 	if err := c.member(ctx, read, b, ref.ThreadID); err != nil {
 		return client.Observation{}, task.ErrUnknown
 	}
@@ -74,21 +53,21 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 	text, unreadable := "", false
 	if lifecycle == task.Completed && final {
 		// Few items at a time only for a handed off task, which only a publication
-		// with the message proof has: what reads a selected or a delegated turn
-		// asks for as many calls as ever.
+		// with the message proof has: what reads a delegated turn asks for as many
+		// calls as ever.
 		limit, pages := pageSize, maxPages
-		if recheckSelection == nil && c.message.valid(c.selection) {
+		if c.message.valid(c.selection) {
 			limit, pages = evidencePageLimit, evidencePageCount
 		}
 		text, err = readFinal(ctx, read, ref, limit, pages)
 		switch {
 		case errors.Is(err, errFinalUnreadable):
 			unreadable = true
-		case err != nil && recheckSelection == nil && c.connection.oversized.Load():
+		case err != nil && c.connection.oversized.Load():
 			// One page too large for the transport ended the connection, so the
 			// thread cannot be asked again. Nothing of the page is told, and the
 			// turn's end was read under the check above.
-			if c.verify(ctx) != nil || c.connection.epoch.Load() != qualified.epoch {
+			if c.verify(ctx) != nil || c.connection.epoch.Load() != epoch {
 				return client.Observation{}, task.ErrUnknown
 			}
 			return client.Observation{Reference: ref, Lifecycle: lifecycle, Unreadable: true}, nil
@@ -101,28 +80,10 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 	if err := c.member(ctx, read, b, ref.ThreadID); err != nil {
 		return client.Observation{}, task.ErrUnknown
 	}
-	if err := c.current(ctx, qualified.epoch); err != nil {
+	if err := c.current(ctx, epoch); err != nil {
 		return client.Observation{}, task.ErrUnknown
 	}
-	if recheckSelection != nil {
-		if err := recheckSelection(ctx); err != nil {
-			return client.Observation{}, err
-		}
-		if err := c.readWitness(ctx, qualified); err != nil {
-			return client.Observation{}, task.ErrUnknown
-		}
-	}
 	return client.Observation{Reference: ref, Lifecycle: lifecycle, Result: text, Unreadable: unreadable}, nil
-}
-
-// readWitness is value-only and runs after the last awaited selection check.
-// It never acquires a newer epoch or invokes a grant/native/provider callback.
-func (c *Client) readWitness(ctx context.Context, qualified qualification) error {
-	now := c.now()
-	if ctx.Err() != nil || c.lifetime.Err() != nil || c.closed.Load() || now.Before(c.selection.GrantedAt) || !now.Before(c.selection.ExpiresAt) {
-		return task.ErrUnknown
-	}
-	return qualified.check(c)
 }
 
 type historyRead func(context.Context, string, any) (map[string]json.RawMessage, error)

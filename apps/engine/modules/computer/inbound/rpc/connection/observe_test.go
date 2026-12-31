@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -24,11 +24,11 @@ func TestAnObservationAnswersWhatWasSeen(t *testing.T) {
 	observed := func() string { return `{"after":"0","deadlineMillis":"` + soon() + `"}` }
 	answers(t, call(t, methods, observation, "", observed()), `{"sequence":"0","running":false,"unresolved":false,"starting":false,`+
 		`"busy":false,"reserved":false,"restoring":false,"keepsStopping":false,"restarts":[],"reports":[]}`)
-	owner.watched = service.WatchResult{Sequence: 7, Busy: true, Reserved: true, Restoring: true,
+	owner.watched = connectioncap.WatchResult{Sequence: 7, Busy: true, Reserved: true, Restoring: true,
 		Folder: "waiting", Earlier: "closing",
 		Process: connector.Process{Running: true, Unresolved: true, Starting: true, KeepsStopping: true,
 			Runtime: "runtime", Session: connector.Session{Binding: bound, Ended: connector.EndedByOwner}, Restarts: connector.Restarts{5}},
-		Reports: []service.Report{
+		Reports: []connectiondomain.Reported{
 			{Sequence: 1, Report: connectiondomain.Report{Binding: bound, ComputerGeneration: 2,
 				ConnectorGeneration: 18446744073709551615, Code: "CODE", Disposition: "disposition"}},
 			{Sequence: 2, Report: connectiondomain.Report{Binding: bound, Code: "CODE"}},
@@ -45,7 +45,7 @@ func TestAnObservationWaitsUntilItsDeadline(t *testing.T) {
 	methods := served(t, owner)
 	until := time.Now().Add(10 * time.Second).UnixMilli()
 	call(t, methods, observation, "", `{"after":"9","deadlineMillis":"`+strconv.FormatInt(until, 10)+`"}`)
-	if owner.until.UnixMilli() != until || owner.calls[0] != (service.WatchQuery{After: 9}) {
+	if owner.until.UnixMilli() != until || owner.calls[0] != uint64(9) {
 		t.Fatal(owner.until, owner.calls)
 	}
 	far := strconv.FormatInt(time.Now().Add(exchange.MaxWait+time.Minute).UnixMilli(), 10)
@@ -60,7 +60,7 @@ func TestAnObservationWaitsUntilItsDeadline(t *testing.T) {
 }
 
 func TestObserveDuringAndAfterARefusedRepair(t *testing.T) {
-	owner := &recorder{step: "repair", outcome: service.Outcome{Status: service.Refused}}
+	owner := &recorder{step: "repair", outcome: connectiondomain.Outcome{Status: connectioncap.Refused}}
 	methods := served(t, owner)
 	observe := func(outcome string) {
 		t.Helper()
@@ -72,7 +72,7 @@ func TestObserveDuringAndAfterARefusedRepair(t *testing.T) {
 	}
 	owner.asked = func() {
 		owner.asked = nil
-		owner.watched = service.WatchResult{Step: owner.step, Busy: true, Sequence: 1}
+		owner.watched = connectioncap.WatchResult{Step: owner.step, Busy: true, Sequence: 1}
 		observe("")
 	}
 	made := call(t, methods, connectMethod, "repair", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`)
@@ -83,7 +83,7 @@ func TestObserveDuringAndAfterARefusedRepair(t *testing.T) {
 	owner.watched.Outcome = owner.outcome.Status
 	owner.watched.Sequence++
 	observe("refused")
-	owner.outcome = service.Outcome{Status: service.Done}
+	owner.outcome = connectiondomain.Outcome{Status: connectioncap.Done}
 	if halted := call(t, methods, stop, "disconnect", `{"kind":"owner"}`); halted.Status != "ok" {
 		t.Fatal(halted.Status)
 	}

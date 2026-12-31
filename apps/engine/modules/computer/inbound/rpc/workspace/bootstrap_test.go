@@ -3,25 +3,23 @@ package workspace
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"strings"
 	"testing"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 var bootstrapBody = naming(`"workspaceId":"workspace","relativeDirectory":"a <b>/🌊"`)
 
-// bootstraps answers with what fill adds to the identity that was asked for.
+// bootstraps answers with what fill adds to a plain answer.
 func bootstraps(fill func(*workspacesvc.BootstrapResult)) answers {
 	return func(u *useCases) {
-		u.bootstrap = func(q workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
-			out := &workspacesvc.BootstrapResult{OwnerID: q.OwnerID, SessionID: q.SessionID, TaskID: q.TaskID, TaskEpoch: q.TaskEpoch, ParticipantID: q.ParticipantID,
-				TurnID: q.TurnID, Generation: q.Generation, CallID: q.CallID, WorkspaceID: q.WorkspaceID, RelativeDirectory: q.RelativeDirectory,
-				Root: "/disposable/<a>", ApprovedRoot: workspacesvc.Root{Path: "/disposable/<a>", Device: "18446744073709551615", Inode: "0"},
+		u.bootstrap = func(workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
+			out := &workspacesvc.BootstrapResult{Root: "/disposable/<a>", ApprovedRoot: workspacesvc.Root{Path: "/disposable/<a>", Device: "18446744073709551615", Inode: "0"},
 				Scope: "subtree", Complete: true, Coverage: "selected chain", Consistency: "twice-read", Precedence: "root first"}
 			fill(out)
 			return out, nil
@@ -78,15 +76,9 @@ func bootstrapExchanges() map[string]exchange {
 		"no coverage":                bootstraps(func(out *workspacesvc.BootstrapResult) { out.Coverage = "" }),
 		"consistency over its bound": bootstraps(func(out *workspacesvc.BootstrapResult) { out.Consistency = strings.Repeat("x", 4097) }),
 		"precedence outside UTF-8":   bootstraps(func(out *workspacesvc.BootstrapResult) { out.Precedence = "\xff" }),
-		"another folder":             bootstraps(func(out *workspacesvc.BootstrapResult) { out.RelativeDirectory = "other" }),
-		"another workspace":          bootstraps(func(out *workspacesvc.BootstrapResult) { out.WorkspaceID = "other" }),
-		"identity left behind":       bootstraps(func(out *workspacesvc.BootstrapResult) { *out = workspacesvc.BootstrapResult{} }),
 	}
 	for name, root := range brokenRoots() {
 		given[name] = bootstraps(func(out *workspacesvc.BootstrapResult) { out.ApprovedRoot = root })
-	}
-	for _, field := range identityFields {
-		given["crossed "+field] = bootstraps(func(out *workspacesvc.BootstrapResult) { crossed(out, field) })
 	}
 	return leavingAtAdmission(joined(exchanges(bootstrapBody, plain), answered(bootstrapBody, given), refusedBodies(plain, map[string]string{
 		"no folder":       naming(`"workspaceId":"workspace","relativeDirectory":""`),
@@ -108,20 +100,19 @@ func TestBootstrapAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	var asked workspacesvc.BootstrapQuery
 	use := &useCases{bootstrap: func(query workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
 		asked = query
-		return nil, nil
+		return nil, errors.New("asked")
 	}}
-	over(Bootstrap(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
+	over(Bootstrap(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(bootstrapBody)})
-	if want := (workspacesvc.BootstrapQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
-		Generation: math.MaxUint64, CallID: "call", WorkspaceID: "workspace", RelativeDirectory: "a <b>/🌊"}); asked != want {
+	if want := (workspacesvc.BootstrapQuery{WorkspaceID: "workspace", RelativeDirectory: "a <b>/🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
 
 // The variants are closed on both sides of the contract.
 func TestOnlyAPublishedInstructionIsShown(t *testing.T) {
-	for _, entry := range []workspacect.Instruction{nil, (*workspacect.ReadInstruction)(nil), &workspacect.MissingInstruction{RelativePath: "AGENTS.md"}, struct{ workspacect.Instruction }{},
-		workspacect.ReadInstruction{RelativePath: "AGENTS.md", Text: "\xff"}, workspacect.MissingInstruction{RelativePath: "\xff"}, workspacect.UnavailableInstruction{RelativePath: "AGENTS.md", Code: "\xff"}} {
+	for _, entry := range []workspacesvc.Instruction{nil, (*workspacesvc.ReadInstruction)(nil), &workspacesvc.MissingInstruction{RelativePath: "AGENTS.md"}, struct{ workspacesvc.Instruction }{},
+		workspacesvc.ReadInstruction{RelativePath: "AGENTS.md", Text: "\xff"}, workspacesvc.MissingInstruction{RelativePath: "\xff"}, workspacesvc.UnavailableInstruction{RelativePath: "AGENTS.md", Code: "\xff"}} {
 		if mapped, err := instruction(entry); mapped != nil || err == nil {
 			t.Errorf("%T became %v", entry, mapped)
 		}

@@ -15,3 +15,12 @@ func (a Approval) WithoutFolders() bool { return approvalPolicy(a).WithoutFolder
 func (p Policy) WithoutFolders() bool {
 	return len(p.Workspaces) == 0 && len(p.ExcludedPaths) == 0 && p.Commands == FullCommands && p.Network == ApprovedNetwork && len(p.Capabilities) == 1 && p.Capabilities[0] == Shell
 }
+
+// Folderless reports that the approval and the participant both name no folder.
+// A full approval produces an empty participant when no writer is composed.
+func Folderless(a Approval, p Participant) bool {
+	if p.Grant.Policy.NoAccess() && p.MutationOwnership == NoOwnership {
+		return a.NoAccess() || a.WithoutFolders()
+	}
+	return a.WithoutFolders() && p.Grant.Policy.WithoutFolders() && p.MutationOwnership == TaskOwnership
+}

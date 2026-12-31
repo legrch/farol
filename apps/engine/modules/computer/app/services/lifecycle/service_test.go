@@ -3,54 +3,62 @@
 package lifecycle
 
 import (
-	"bufio"
 	"context"
 	"errors"
-	"io"
-	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	fence "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	launch "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	fence "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	"github.com/legrch/farol/pkg/fake"
 )
 
-func (f *faults) Marker(name string) (bool, error) {
-	held, err := f.Repo.Marker(name)
-	if hook := f.marked; hook != nil {
-		f.marked = nil
-		hook()
-	}
-	return held, err
+// open is an execution fence that admits everything, and counts what it admitted
+// and what was given up.
+type open struct {
+	mu              sync.Mutex
+	admitted, given int
+	// admitting runs before an admission, and release is how each is given up.
+	admitting func()
+	release   error
+	// refusal, where set, is the answer of an admission.
+	refusal error
+	// giveWay is what the last admission was told.
+	giveWay func(error)
 }
 
-func TestNewNeedsAnIdentity(t *testing.T) {
-	if _, err := New(noIdentity{}, nil); !errors.Is(err, fs.ErrPermission) || failure.Of(err) != failure.Refused {
-		t.Fatal(err)
-	}
+type admitted struct {
+	*open
+	once sync.Once
 }
 
-type noIdentity struct{ repo.Lifecycle }
+func (a *admitted) Release() error {
+	a.once.Do(func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.given++
+	})
+	return a.release
+}
 
-// faults is the real repo with failures and interruptions at chosen steps.
-type faults struct {
-	*markers.Repo
-	sync, unmark, release error
-	// Each runs once: before a mark, and before the lock is given up.
-	marking, releasing func(name string)
-	// Each runs once: before the exclusive lock is asked for, after a lock was
-	// given up, as the fenced work is read, and after a marker was read.
-	locking, unlocked, fenced, marked func()
+// membership is one connection to a prepared launch root, with its fence and
+// its timers in the hands of the test.
+type membership struct {
+	*Service
+	owner  *launch.Capability
+	files  *markers.Repo
+	fence  *open
+	timers *fake.Timers
+	root   string
 }
 
 var (
@@ -60,67 +68,8 @@ var (
 	errDisk = errors.New("disk")
 )
 
-func (f *faults) Fenced() ([]string, error) {
-	if hook := f.fenced; hook != nil {
-		f.fenced = nil
-		hook()
-	}
-	return f.Repo.Fenced()
-}
-
-type broken struct {
-	repo.LifetimeLock
-	owner *faults
-}
-
-func (b broken) Release() error {
-	if hook := b.owner.releasing; hook != nil {
-		b.owner.releasing = nil
-		hook("")
-	}
-	err := errors.Join(b.LifetimeLock.Release(), b.owner.release)
-	if hook := b.owner.unlocked; hook != nil {
-		b.owner.unlocked = nil
-		hook()
-	}
-	return err
-}
-
-func (f *faults) Lock(ctx context.Context, exclusive bool, wait time.Duration) (repo.LifetimeLock, error) {
-	if hook := f.locking; hook != nil && exclusive {
-		f.locking = nil
-		hook()
-	}
-	lock, err := f.Repo.Lock(ctx, exclusive, wait)
-	if err != nil {
-		return nil, err
-	}
-	return broken{lock, f}, nil
-}
-
-func (f *faults) Mark(name string) (bool, error) {
-	if hook := f.marking; hook != nil {
-		f.marking = nil
-		hook(name)
-	}
-	return f.Repo.Mark(name)
-}
-
-func (f *faults) Sync() error {
-	if f.sync != nil {
-		return f.sync
-	}
-	return f.Repo.Sync()
-}
-
-func (f *faults) Unmark(name string) error {
-	if f.unmark != nil {
-		return f.unmark
-	}
-	return f.Repo.Unmark(name)
-}
-
-func fixture(t *testing.T) (*Service, *faults, string) {
+// fixture is one owner of a new launch root, and its markers.
+func fixture(t *testing.T) (*launch.Capability, *markers.Repo, string) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err == nil {
@@ -129,159 +78,162 @@ func fixture(t *testing.T) (*Service, *faults, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return at(t, root)
-}
-
-// at is one more owner of a root.
-func at(t *testing.T, root string) (*Service, *faults, string) {
-	t.Helper()
 	history, err := files.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	real, err := markers.New(root)
+	repo, err := markers.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo := &faults{Repo: real}
-	s, err := New(repo, fence.Borrow(fence.New(history, time.Now)))
+	s, err := launch.New(repo, fence.New(history, time.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s, repo, root
 }
 
-// current is the revision an asker that is up to date carries.
-func current(s *Service) Revision {
-	revision := Revision{Lifetime: s.id}
-	s.with(func(state *domain.State) { revision.Stop = state.Stops() })
+func current(t *testing.T, s *launch.Capability) connector.StartRevision {
+	t.Helper()
+	revision, err := s.Revision(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return revision
 }
 
-func prepare(s *Service, digest string) error {
-	_, err := s.Prepare(ctx, PrepareCommand{Digest: digest, Seen: current(s)})
-	return err
-}
-
-func confirm(s *Service, wait time.Duration) error {
-	_, err := s.Confirm(ctx, ConfirmCommand{Seen: current(s), Patience: wait})
-	return err
-}
-
-func join(t *testing.T, s *Service, digest string) *Member {
+func prepare(t *testing.T, s *launch.Capability) error {
 	t.Helper()
-	result, err := s.Join(ctx, JoinCommand{Digest: digest})
-	if err != nil {
-		t.Fatal(err)
+	return s.Prepare(ctx, a, current(t, s))
+}
+
+// confirm confirms the newest Stop; wait, where set, bounds the wait for the
+// members.
+func confirm(t *testing.T, s *launch.Capability, wait time.Duration) error {
+	t.Helper()
+	bounded := ctx
+	if wait > 0 {
+		var cancel context.CancelFunc
+		bounded, cancel = context.WithTimeout(ctx, wait)
+		defer cancel()
 	}
-	return result.Member
+	return s.ConfirmStop(bounded, current(t, s))
 }
 
-func observe(t *testing.T, s *Service) ObserveResult {
+func stop(t *testing.T, s *launch.Capability) {
 	t.Helper()
-	result, err := s.Observe(ctx, ObserveQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return *result
-}
-
-func stop(t *testing.T, s *Service) {
-	t.Helper()
-	if _, err := s.Stop(ctx, StopCommand{}); err != nil {
+	if _, err := s.BeginStop(ctx); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func (noIdentity) Identity() (string, error) { return "", fs.ErrPermission }
+func connected(t *testing.T) membership {
+	t.Helper()
+	s, repo, root := fixture(t)
+	if err := prepare(t, s); err != nil {
+		t.Fatal(err)
+	}
+	m := membership{owner: s, files: repo, fence: &open{}, timers: &fake.Timers{}, root: root}
+	m.Service = New(Dependencies{Gate: &sync.Mutex{}, Root: s, Fence: m.fence, Timers: m.timers})
+	t.Cleanup(func() { end(t, m.Service) })
+	return m
+}
 
-func freshStart(s *Service) error {
-	_, err := Starting(s, func(context.Context) error { return nil }, nil).Fresh(ctx, FreshCommand{})
+func joined(t *testing.T) membership {
+	t.Helper()
+	m := connected(t)
+	if _, err := m.Admit(ctx, AdmitCommand{Digest: a}); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func depart(c *Service) error {
+	_, err := c.Depart(ctx, DepartCommand{})
 	return err
 }
 
-// TestMain also runs the test binary as a Computer MCP process: it joins the
-// prepared contract and lives until it is killed. It keeps no reference to its
-// membership and collects garbage, as a caller that dropped it would.
-func TestMain(m *testing.M) {
-	root := os.Getenv("LIFETIME_MEMBER_ROOT")
-	if root == "" {
-		os.Exit(m.Run())
+// other is one more owner of the root, whose Stop is only its marker.
+func (m membership) other(t *testing.T) *launch.Capability {
+	t.Helper()
+	store, err := files.New(m.root)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if code := serve(root, os.Getenv("LIFETIME_MEMBER_LEAVE") != ""); code != 0 {
-		os.Exit(code)
+	s, err := launch.New(m.files, fence.New(store, time.Now))
+	if err != nil {
+		t.Fatal(err)
 	}
-	collect()
-	_, _ = os.Stdout.WriteString("joined\n")
-	_, _ = io.Copy(io.Discard, os.Stdin)
-	os.Exit(0)
+	return s
 }
 
-// serve joins, and may fail to leave. It returns nothing that holds the member.
-func serve(root string, leave bool) int {
-	history, err := files.New(root)
-	if err != nil {
-		return 2
+// unread is a lifetime whose markers cannot be read.
+type unread struct{ capability.LaunchRoot }
+
+func (unread) Observe(context.Context) (capability.LaunchState, error) {
+	return capability.LaunchState{}, errDisk
+}
+
+// looks tells of every finished look at the lifetime.
+type looks struct {
+	capability.LaunchRoot
+	done chan struct{}
+}
+
+func (l looks) Observe(ctx context.Context) (capability.LaunchState, error) {
+	defer func() { l.done <- struct{}{} }()
+	return l.LaunchRoot.Observe(ctx)
+}
+
+// looking tells the test of the looks of this connection from here on.
+func (m membership) looking() chan struct{} {
+	done := make(chan struct{}, 64)
+	m.deps.Root = looks{m.owner, done}
+	return done
+}
+
+func (m membership) looked(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody looked for a Stop")
 	}
-	repo, err := markers.New(root)
-	if err != nil {
-		return 2
-	}
-	faulty := &faults{Repo: repo}
-	s, err := New(faulty, fence.Borrow(fence.New(history, time.Now)))
-	if err != nil {
-		return 3
-	}
-	joined, err := s.Join(ctx, JoinCommand{Digest: a})
-	if err != nil {
-		return 4
-	}
-	if leave {
-		faulty.unmark = errDisk
-		if _, err := forMember(s, joined.Member).Leave(ctx, LeaveCommand{}); err == nil {
-			return 5
+}
+
+// fire delivers the i-th timer once it was asked for.
+func (m membership) fire(t *testing.T, i int) {
+	t.Helper()
+	for until := time.Now().Add(5 * time.Second); !m.timers.Fire(i, time.Time{}); time.Sleep(time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("the timer was not asked for", i)
 		}
 	}
-	return 0
 }
 
-// collect runs the collector and lets what it queued run.
-func collect() {
-	for range 2 {
-		runtime.GC()
-		time.Sleep(50 * time.Millisecond)
+func (o *open) Admit(_ context.Context, giveWay func(error)) (repo.FenceLock, error) {
+	if o.admitting != nil {
+		o.admitting()
 	}
+	if o.refusal != nil {
+		return nil, o.refusal
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.admitted++
+	o.giveWay = giveWay
+	return &admitted{open: o}, nil
 }
 
-// process starts another member of the root and returns how to kill it.
-func process(t *testing.T, root string, environment ...string) (kill func()) {
-	t.Helper()
-	child := exec.Command(os.Args[0], "-test.run=^$")
-	child.Env = append(append(os.Environ(), "LIFETIME_MEMBER_ROOT="+root), environment...)
-	input, err := child.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	output, err := child.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := child.Start(); err != nil {
-		t.Fatal(err)
-	}
-	kill = sync.OnceFunc(func() {
-		_ = child.Process.Kill()
-		_ = child.Wait()
-		_ = input.Close()
-	})
-	t.Cleanup(kill)
-	if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || line != "joined\n" {
-		t.Fatal(line, err)
-	}
-	return kill
-}
-
-func beginOf(s *Service, ctx context.Context, cmd BeginCommand, start func(context.Context) error) error {
-	_, err := Starting(s, start, nil).Begin(ctx, cmd)
+// Serve runs one call of the member.
+func (m membership) Serve(ctx context.Context, class Class, saysOutcome bool, run func(context.Context, Under)) error {
+	_, err := For(m.Service, run).Serve(ctx, ServeCommand{Class: class, SaysOutcome: saysOutcome})
 	return err
+}
+
+func end(t *testing.T, c *Service) {
+	t.Helper()
+	if _, err := c.End(ctx, EndCommand{}); err != nil {
+		t.Error(err)
+	}
 }

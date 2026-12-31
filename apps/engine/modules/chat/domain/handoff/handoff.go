@@ -137,6 +137,10 @@ func sameValue[T comparable](a, b *T) bool {
 	return *a == *b
 }
 
+// HistoryKey selects a previously completed turn, not an active handle. Profile
+// and owner are pinned by the CURRENT read lease, never selected by the request.
+type HistoryKey struct{ BackendGeneration, OperationID string }
+
 // Head is the newest record of a handoff chain with its persisted digest.
 type Head struct {
 	Record *Record

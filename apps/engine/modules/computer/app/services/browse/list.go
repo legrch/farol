@@ -2,18 +2,20 @@ package browse
 
 import (
 	"context"
-	"errors"
-	"slices"
-	"strings"
-	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
-// ListQuery reads one approved directory; it changes no state.
-type ListQuery struct{ WorkspaceID, RelativePath string }
+// ListQuery reads one approved directory under the publication its caller holds;
+// it changes no state.
+type ListQuery struct {
+	Publication               wire.Publication
+	WorkspaceID, RelativePath string
+}
+
+// ListResult is what the directory holds.
 type ListResult struct {
 	WorkspaceID, RelativePath string
 	Root                      string
@@ -22,180 +24,33 @@ type ListResult struct {
 	WritableByOthers bool
 	Entries          []string
 	Truncated        bool
-	// GitMetadata is what a verification of the workspace root approves. Only
-	// an inspection of that root reads it.
-	GitMetadata *authority.GitMetadata
 }
 
-// List dispatches exactly one native listing between two current-approval reads;
-// an inspection of a workspace root asks once more before it reads Git.
-// The fixed lease gates dispatch and disclosure through the injected clock. It
-// does not create an ambient timer or promise to interrupt blocked native IO;
-// native execution retains the caller's cancellation context.
-func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error) {
-	return s.directory(ctx, query, false)
-}
-
-// inspect checks one approved directory and returns its physical access,
-// without collecting child entries; it changes no state.
-func (s *Service) inspect(ctx context.Context, workspaceID, relativePath string) (*ListResult, error) {
-	return s.directory(ctx, ListQuery{WorkspaceID: workspaceID, RelativePath: relativePath}, true)
-}
-
-func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bool) (*ListResult, error) {
-	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
-		return nil, unavailable()
+// List refreshes the approval, then takes the lease of the publication, then
+// reads under it. A root without a workspace renews nothing. An ended call is the
+// renewal's to refuse. A failure of the renewal or of the lease comes back as it
+// is, any other as Unread.
+func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+	if !s.d.Folders.Ready() {
+		return nil, &Unread{Cause: browsing.Unavailable()}
 	}
-	if err := active(ctx, s.clock.Now()); err != nil {
+	if err := s.d.Renew(ctx); err != nil {
 		return nil, err
 	}
-	if !identifier(query.WorkspaceID) || !relative(query.RelativePath) {
-		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
-	}
-	var initial authority.Approval
-	var descriptor store.Descriptor
-	var target string
-	var deadline time.Time
-	var historyApproved bool
-	err := s.withCurrent(ctx, func(a authority.Approval) error {
-		now := s.clock.Now()
-		if err := active(ctx, now); err != nil {
-			return err
-		}
-		w, found := authority.FindApproved(a, query.WorkspaceID)
-		if !found {
-			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
-		}
-		target = join(w.Root, query.RelativePath)
-		if err := authority.AuthorizeOwnerList(a, query.WorkspaceID, target, now); err != nil {
-			return err
-		}
-		initial = a.Clone()
-		historyApproved = w.GitHistoryApproved
-		deadline = now.Add(authority.OrdinaryExecutionLifetime)
-		if a.ExpiresAt.Before(deadline) {
-			deadline = a.ExpiresAt
-		}
-		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
-			deadline = d
-		}
-		descriptor = store.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
-			ApprovedRoot: port.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
-		for _, e := range a.ExcludedPaths {
-			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
-				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(e.Path, w.Root+"/"))
-			}
-		}
-		return nil
-	})
+	current, err := s.d.Lease(ctx, q.Publication)
 	if err != nil {
 		return nil, err
 	}
-	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
-		return nil, err
-	}
-	nativeRequest := store.ListRequest{Workspace: descriptor, RelativePath: query.RelativePath}
-	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
-	var checked *store.ListResponse
-	if inspectOnly {
-		binding, failure := s.native.Inspect(ctx, nativeRequest)
-		err = failure
-		checked = &store.ListResponse{Binding: binding}
-	} else {
-		checked, err = s.native.List(ctx, nativeRequest)
-	}
+	out, err := s.d.Folders.Listing(ctx, current, q.WorkspaceID, q.RelativePath)
 	if err != nil {
-		return nil, err
+		return nil, &Unread{Cause: err}
 	}
-	if checked == nil || checked.Binding == nil || len(checked.Entries) > 500 {
-		return nil, malformed()
-	}
-	binding := *checked.Binding
-	// Keep empty listings representable as a JSON array at the wire boundary.
-	entries := append([]string{}, checked.Entries...)
-	truncated := checked.Truncated
-	if binding.RelativePath != query.RelativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
-		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
-	}
-	root := witnessedRoot(binding)
-	var metadata *authority.GitMetadata
-	if inspectOnly && query.RelativePath == "." {
-		// The Git layout is a second read, so it is admitted like the first.
-		if err = s.stillAdmitted(ctx, initial, query.WorkspaceID, target, deadline, nil); err != nil {
-			return nil, err
-		}
-		if metadata, err = s.discover(ctx, root, historyApproved); err != nil {
-			return nil, err
-		}
-	}
-	seen := map[string]bool{}
-	for _, entry := range entries {
-		name := strings.TrimSuffix(entry, "/")
-		if len(entry) > 1024 || !relative(name) || name == "." || strings.Contains(name, "/") || seen[name] {
-			return nil, malformed()
-		}
-		seen[name] = true
-		if err := authority.AuthorizeOwnerList(initial, query.WorkspaceID, target+"/"+name, s.clock.Now()); err != nil {
-			return nil, err
-		}
-	}
-	var result *ListResult
-	err = s.stillAdmitted(ctx, initial, query.WorkspaceID, target, deadline, func() {
-		result = &ListResult{WorkspaceID: query.WorkspaceID, RelativePath: query.RelativePath,
-			Root: root.Path, RootIdentity: authority.RootIdentity{Device: root.Device, Inode: root.Inode},
-			WritableByOthers: binding.WritableByOthers, Entries: slices.Clone(entries), Truncated: truncated,
-			GitMetadata: metadata}
-	})
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
+	return &ListResult{WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath, Root: out.Root, RootIdentity: out.RootIdentity,
+		WritableByOthers: out.WritableByOthers, Entries: out.Entries, Truncated: out.Truncated}, nil
 }
 
-// stillAdmitted asks the lease and the current approval again, running admitted
-// while that approval is held.
-func (s *Service) stillAdmitted(ctx context.Context, initial authority.Approval, workspaceID, target string, deadline time.Time, admitted func()) error {
-	err := s.withCurrent(ctx, func(current authority.Approval) error {
-		now := s.clock.Now()
-		if err := liveLease(ctx, now, deadline); err != nil {
-			return err
-		}
-		if !authority.SameApprovalPolicy(initial, current) {
-			return authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-approval")
-		}
-		if err := authority.AuthorizeOwnerList(current, workspaceID, target, now); err != nil {
-			return err
-		}
-		if admitted != nil {
-			admitted()
-		}
-		return nil
-	})
-	// A successful callback is insufficient: the enclosing port must also succeed.
-	if err != nil {
-		return err
-	}
-	return liveLease(ctx, s.clock.Now(), deadline)
-}
+// Unread is a failure of the reading itself: the root was asked before it and is
+// known. It does not unwrap, so nobody takes its cause for one of the root.
+type Unread struct{ Cause error }
 
-// discover reads the Git layout of the inspected root. A layout that is not
-// followed grants nothing and the folder still passes. A path that no longer
-// names the inspected folder publishes nothing.
-func (s *Service) discover(ctx context.Context, root port.Root, historyApproved bool) (*authority.GitMetadata, error) {
-	found, err := s.native.GitMetadata(ctx, root, historyApproved)
-	var refused *authority.Failure
-	if errors.As(err, &refused) && refused.Code != "WORKSPACE_ROOT_CHANGED" && ctx.Err() == nil {
-		return nil, nil
-	}
-	return found, err
-}
-
-// witnessedRoot reports the approved root's path with the identity this
-// operation measured natively (path-bound approval: the saved pair is only
-// the approval record). A native result without a witness keeps the record.
-func witnessedRoot(binding store.DirectoryBinding) port.Root {
-	if binding.ApprovedPhysical.Device == "" || binding.ApprovedPhysical.Inode == "" {
-		return binding.ApprovedRoot
-	}
-	return port.Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode}
-}
+func (u *Unread) Error() string { return "the folder was not read: " + u.Cause.Error() }

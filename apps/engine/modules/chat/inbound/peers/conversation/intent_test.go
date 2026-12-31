@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 )
@@ -24,7 +26,7 @@ func promote(ctx context.Context, f *conversation.Facade, r *conversation.ReadIn
 }
 
 func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) {
-	f, b, i := fixture(t)
+	f, service, turns, b, i := sharedTurns(t)
 	ctx := context.Background()
 	r, err := f.AdmitReadIntent(ctx, i.Binding, strings.Repeat("a", 64))
 	if err != nil {
@@ -58,21 +60,16 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 	if _, err := promote(ctx, f, r, i); err != nil || b.sends != 0 {
 		t.Fatal("duplicate promotion", err)
 	}
-	prepared, err := f.PrepareNext(ctx, 100)
-	if err != nil || prepared.Binding != i.Binding {
-		t.Fatal(prepared, err)
-	}
-	if err := h.Send(ctx, 100); err != nil {
+	mustRetain(t, turns, "handle", i.Binding, h, nil)
+	if _, err := service.Send(ctx, turn.SendCommand{Handle: "handle"}); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 3; n++ {
-		if err := h.Observe(ctx, 100); err != nil {
-			t.Fatal(err)
-		}
+		observeTurn(t, service)
 	}
-	result, err := h.Result(ctx)
-	if err != nil || !result.Complete || result.Binding != i.Binding || result.Text != "<answer>\nline two" {
-		t.Fatal(result, err)
+	read, err := service.Read(ctx, turn.ReadQuery{Handle: "handle"})
+	if err != nil || !read.Result.Complete || read.Result.Binding != toRetainBinding(i.Binding) || read.Result.Text != "<answer>\nline two" {
+		t.Fatal(read, err)
 	}
 	if err := current.WithCurrent(ctx, func(got *admission.TaskBinding) error {
 		if got != nil {
@@ -82,18 +79,14 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Acknowledge(ctx, result.ResultID); err != nil {
+	if _, err := service.Acknowledge(ctx, turn.AcknowledgeCommand{Handle: "handle", ResultID: read.Result.ResultID}); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Observe(ctx, 100); err != nil {
-		t.Fatal(err)
-	}
-	next := i
-	next.Binding.OperationID, next.Binding.TurnID = "next-operation", "next-turn"
-	next.Binding.TurnGeneration++
-	next.Prompt = "fixture follow-up"
-	if follow, err := f.Follow(ctx, h, next); err != nil || follow == nil {
-		t.Fatal("promoted handle lost facade for Follow", err)
+	observeTurn(t, service)
+	previous := "handle"
+	follow, err := service.Create(ctx, turn.CreateCommand{OperationID: "next-operation", SessionID: i.Binding.SessionID, Previous: &previous, Prompt: "fixture follow-up", Required: domainselection.RequiredControls{Model: true, Effort: true}, Selection: domainselection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}})
+	if err != nil || follow == nil {
+		t.Fatal("promoted turn cannot be followed", err)
 	}
 	if b.sends != 1 {
 		t.Fatal("read/replay/follow redispatched")

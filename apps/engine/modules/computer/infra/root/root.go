@@ -4,6 +4,7 @@ package root
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -25,9 +26,10 @@ type Root struct {
 		RLock()
 		RUnlock()
 	}
-	Store    func() access.Held
-	Native   func() store.Files
-	Clock    func() port.Clock
-	Identity func() authority.PublicationIdentity
-	Claim    func(operation string) error
+	Store     func() access.Held
+	Native    func() store.Files
+	Clock     func() port.Clock
+	Approvals func() peer.IntentClock
+	Identity  func() authority.PublicationIdentity
+	Claim     func(operation string) error
 }

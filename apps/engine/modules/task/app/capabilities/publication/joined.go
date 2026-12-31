@@ -1,0 +1,39 @@
+package publication
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+// Joined is what the publication of facts carries for this profile: nil facts
+// for one that says nothing of Task, and the grant of the approval published
+// with them. No selection is an absent source, which clears an earlier one. It
+// asks the source's owner for the source of the facts, adds what was measured
+// beside them and joins it with the grant. Every failure is a refusal: there is
+// no fallback to an earlier source.
+func (c *Capability) Joined(ctx context.Context, facts *publication.Facts, grant publication.Grant) (*publication.Publication, error) {
+	if facts == nil {
+		return nil, nil
+	}
+	if c.sources == nil || ctx == nil || ctx.Err() != nil || facts.NowMillis < -int64(publication.MaxGeneration) || facts.NowMillis > int64(publication.MaxGeneration) {
+		return nil, task.ErrUnavailable
+	}
+	source, err := c.sources.Source(ctx, facts.Snapshot, facts.NowMillis, grant.JournalOnly)
+	if ctx.Err() != nil || err != nil {
+		return nil, task.ErrUnavailable
+	}
+	if source != nil {
+		// Nothing of the controls is saved: they come beside the saved facts.
+		if !source.WellFormed(grant.JournalOnly) || !facts.Controls.WellFormed() {
+			return nil, task.ErrUnavailable
+		}
+		source = source.With(facts.Controls)
+	}
+	selection, err := publication.Join(c.profileID, source, grant)
+	if err != nil {
+		return nil, err
+	}
+	return selection, nil
+}

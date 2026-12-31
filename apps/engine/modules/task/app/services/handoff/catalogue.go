@@ -16,39 +16,34 @@ type CatalogueResult struct {
 	Reason  string
 }
 
-func (call oneCall) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
-	s := call.s
-	grant, err := s.enter(ctx, call.caller)
-	if err != nil {
-		// No grant is an empty catalogue; a caller that may not ask is refused.
-		if call.caller == nil {
+func (s *Service) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
+	return seen(ctx, s, func(ctx context.Context, one call) (*CatalogueResult, error) {
+		grant, err := one.Access.Enter(ctx, one.by)
+		if err != nil {
+			// No grant is an empty catalogue; a caller that may not ask is refused.
+			if one.by.Caller == nil {
+				return nil, err
+			}
+			if err := one.by.Caller(ctx); err != nil {
+				return nil, err
+			}
+			return &CatalogueResult{Reason: task.ErrUnsupported.Error()}, nil
+		}
+		b := grant.Selection.Binding()
+		revision, err := s.d.Revisions.Head(ctx, b.Writer)
+		if err != nil {
+			revision = ""
+		}
+		if err := one.Access.Disclose(ctx, one.by, grant); err != nil {
 			return nil, err
 		}
-		if err := call.caller(ctx); err != nil {
-			return nil, err
+		available := grant.Capabilities.Granted(grant.Control)
+		if revision == "" {
+			available.Create = false
 		}
-		return &CatalogueResult{Reason: task.ErrUnsupported.Error()}, nil
-	}
-	b := grant.Selection.Binding()
-	revision, err := s.d.Revisions.Head(ctx, b.Writer)
-	if err != nil {
-		revision = ""
-	}
-	if err := s.disclose(ctx, call.caller, grant); err != nil {
-		return nil, err
-	}
-	available := controls(grant)
-	if revision == "" {
-		available.Create = false
-	}
-	return &CatalogueResult{Project: &Project{ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Folder: b.Writer.Path, Revision: revision,
-		Provider: b.Provider, Model: b.Model, Sandbox: grant.Sandbox, ApprovalPolicy: grant.ApprovalPolicy, ExpiresAt: grant.ExpiresAt,
-		See: grant.See, Control: grant.Control, Capabilities: available}}, nil
-}
-
-func (c *Connector) Catalogue(ctx context.Context, q CatalogueQuery) (*CatalogueResult, error) {
-	return seen(ctx, c, func(ctx context.Context, calls calls) (*CatalogueResult, error) {
-		return calls.Catalogue(ctx, q)
+		return &CatalogueResult{Project: &Project{ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Folder: b.Writer.Path, Revision: revision,
+			Provider: b.Provider, Model: b.Model, Sandbox: grant.Sandbox, ApprovalPolicy: grant.ApprovalPolicy, ExpiresAt: grant.ExpiresAt,
+			See: grant.See, Control: grant.Control, Capabilities: available}}, nil
 	})
 }
 

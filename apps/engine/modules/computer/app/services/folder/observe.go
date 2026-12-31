@@ -7,18 +7,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // ObserveQuery asks what became of the undelivered edit.
 type ObserveQuery struct {
-	Facts       Facts
+	Facts       rules.Facts
 	OperationID string
 }
 
 // ObserveResult is its answer.
 type ObserveResult struct {
-	Outcome
-	Mutation *Mutation
+	connector.Outcome
+	Mutation *rules.Mutation
 	// Historical says the answer is from the desktop's own journal.
 	Historical bool
 }
@@ -27,7 +28,7 @@ type ObserveResult struct {
 func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResult, error) {
 	held, code := s.undelivered(ctx, query.Facts, query.OperationID)
 	if code != "" {
-		return &ObserveResult{Outcome: refused(code)}, nil
+		return &ObserveResult{Outcome: connector.Declined(code)}, nil
 	}
 	if held.Backend == "" {
 		return s.historical(ctx, held), nil
@@ -35,9 +36,9 @@ func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 	offer, err := s.deps.Edits.Observe(ctx, held)
 	switch {
 	case errors.Is(err, capability.EditUnsent):
-		return &ObserveResult{Outcome: refused(rules.CodeResultPending)}, nil
+		return &ObserveResult{Outcome: connector.Declined(rules.CodeResultPending)}, nil
 	case err != nil || offer == nil:
-		return &ObserveResult{Outcome: unknown(rules.CodeMutationUnknown)}, nil
+		return &ObserveResult{Outcome: connector.Uncertain(rules.CodeMutationUnknown)}, nil
 	}
 	outcome, mutation := s.delivered(*offer, true)
 	return &ObserveResult{Outcome: outcome, Mutation: mutation}, nil
@@ -46,47 +47,49 @@ func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 // historical answers from the desktop's own journal. A record that is only
 // prepared or unknown is offered once the Computer carries the mark of an edit
 // that may have taken effect.
-func (s *Service) historical(ctx context.Context, held capability.FolderPending) *ObserveResult {
-	answer := func(outcome Outcome) *ObserveResult { return &ObserveResult{Outcome: outcome, Historical: true} }
+func (s *Service) historical(ctx context.Context, held rules.Pending) *ObserveResult {
+	answer := func(outcome connector.Outcome) *ObserveResult {
+		return &ObserveResult{Outcome: outcome, Historical: true}
+	}
 	// A request that has ended reads and marks nothing.
 	if ctx.Err() != nil {
-		return answer(refused(rules.CodeResultPending))
+		return answer(connector.Declined(rules.CodeResultPending))
 	}
 	found, err := s.deps.Journal.Read(ctx, held)
 	switch {
 	case err != nil:
-		return answer(unknown(rules.CodeMutationUnknown))
+		return answer(connector.Uncertain(rules.CodeMutationUnknown))
 	case found == nil:
-		return answer(Outcome{Status: Done, Code: rules.CodeNotAdmitted})
+		return answer(connector.Outcome{Status: connector.RecordDone, Code: rules.CodeNotAdmitted})
 	case found.Phase == "completed" && found.Written != nil:
-		result := answer(done())
-		result.Mutation = &Mutation{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Written: *found.Written,
+		result := answer(connector.Succeeded())
+		result.Mutation = &rules.Mutation{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Written: *found.Written,
 			ResultRetention: "durable", Redelivered: true}
 		return result
 	case found.Phase == "failed":
-		return answer(Outcome{Status: Done, Code: rules.Mutations.Code(found.Failure)})
-	case unsettled(*found):
+		return answer(connector.Outcome{Status: connector.RecordDone, Code: rules.Mutations.Code(found.Failure)})
+	case rules.Unsettled(found.Phase):
 		return answer(s.uncertain(ctx, held.WorkspaceID))
 	}
-	return answer(unknown(rules.CodeMutationUnknown))
+	return answer(connector.Uncertain(rules.CodeMutationUnknown))
 }
 
 // uncertain offers the outcome of an edit that may have taken effect only once
 // the mark stands: an acknowledgement takes the record of the edit away.
-func (s *Service) uncertain(ctx context.Context, workspaceID string) Outcome {
+func (s *Service) uncertain(ctx context.Context, workspaceID string) connector.Outcome {
 	kept, cancel := s.kept(ctx)
 	defer cancel()
 	if marked, _ := s.marked(kept, workspaceID); marked {
-		return unknown(rules.CodeMutationUnknown)
+		return connector.Uncertain(rules.CodeMutationUnknown)
 	}
-	written := s.deps.Records.MarkUnknown(kept, workspaceID)
+	written := s.deps.Records.Record(kept, request.Uncertain(workspaceID))
 	// An uncertain write is settled by what the document then reads.
 	marked, shown := s.marked(kept, workspaceID)
 	switch {
 	case written.Status == connector.RecordDone || marked:
-		return unknown(rules.CodeMutationUnknown)
+		return connector.Uncertain(rules.CodeMutationUnknown)
 	case written.Status == connector.RecordUnknown && !shown:
-		return unknown(rules.CodeResultPending)
+		return connector.Uncertain(rules.CodeResultPending)
 	}
-	return refused(rules.CodeResultPending)
+	return connector.Declined(rules.CodeResultPending)
 }

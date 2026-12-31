@@ -120,8 +120,8 @@ func TestReadBuildsNativeAuthorityAndIndependentResponse(t *testing.T) {
 	if d.Root != "/work/src" || d.ApprovedRoot.Path != "/work" || d.ApprovedRoot.Device != "1" || d.ApprovedRoot.Inode != "2" || d.ExactFilePaths != nil || len(d.DeniedPaths) != 2 {
 		t.Fatalf("wrong descriptor: %#v", d)
 	}
-	if n.ctx != ctx || n.reads != 1 || result.CallID != r.CallID || result.Generation != r.Generation || result.TurnID != r.TurnID || result.WorkspaceID != r.WorkspaceID || result.Page.NextOffset == n.read.Page.NextOffset {
-		t.Fatal("lost correlation/context or aliased response")
+	if n.ctx != ctx || n.reads != 1 || result.Page.NextOffset == n.read.Page.NextOffset {
+		t.Fatal("lost context or aliased response")
 	}
 	if n.readRequest.Range.Offset != 2 || n.readRequest.Range.Length != 4 {
 		t.Fatal("lost byte range")

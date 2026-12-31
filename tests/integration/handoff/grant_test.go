@@ -316,14 +316,14 @@ func TestSavedAnswerSurvivesAReplacedSocket(t *testing.T) {
 		}
 		m.result(made, "create-1", "saved answer")
 		for method, body := range map[string]any{
-			"task.handoff.create":      m.creating("another"),
-			"task.handoff.message":     following(made, "create-1", "correction"),
-			"task.handoff.continue":    following(made, "create-1", "next"),
-			"task.handoff.stop":        stopping(made, "create-1"),
-			"task.codex.selected.read": wire.Empty{},
+			"task.handoff.create":   m.creating("another"),
+			"task.handoff.message":  following(made, "create-1", "correction"),
+			"task.handoff.continue": following(made, "create-1", "next"),
+			"task.handoff.stop":     stopping(made, "create-1"),
+			"task.owner.list":       wire.Empty{},
 		} {
 			operation := ""
-			if method != "task.codex.selected.read" {
+			if method != "task.owner.list" {
 				operation = m.next("forbidden")
 			}
 			out := m.chat.call(method, body, operation)

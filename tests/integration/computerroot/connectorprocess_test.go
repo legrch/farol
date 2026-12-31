@@ -17,17 +17,17 @@ import (
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	capability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -36,12 +36,12 @@ import (
 
 // The process family's former boot methods, rebuilt over the app operations
 // so these tests keep driving them by their old names.
-type connectorProcessSelection = processsvc.Selection
+type connectorProcessSelection = func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error)
 
 // Keep the admitted execution fixed while the fixture changes its witnesses.
 type connectorProcessObservation struct {
 	capability.Slot
-	lease processsvc.Execution
+	lease capability.Execution
 }
 
 func (o *connectorProcessObservation) Admit(ctx context.Context, kind authority.Capability) (capability.Execution, error) {
@@ -53,65 +53,90 @@ func (o *connectorProcessObservation) Admit(ctx context.Context, kind authority.
 
 // connectorProcessRefusal is a settled process refusal of code.
 func connectorProcessRefusal(code string) error {
-	return &processct.Failure{Code: code, Outcome: "refused", Retry: "never"}
+	return &process.Failure{Code: code}
 }
 
 func connectorProcessUnknown() error {
-	return &processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}
+	return &process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
 }
 
-func connectorPreparationFailure(err error) error {
-	return processct.ConnectorFailure(processsvc.Preparation(processct.ServiceFailure(err)))
+// startedProcess is one started command: the operation the test named and the
+// handle the start answered.
+type startedProcess struct{ OperationID, Handle string }
+
+func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection) (*startedProcess, error) {
+	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, "")
 }
 
-func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection) (*processct.StartResponse, error) {
-	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, processsvc.AuditCommand{})
-}
-
-func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command processsvc.AuditCommand) (*processct.StartResponse, error) {
-	var selected processsvc.Selection
+func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command string) (*startedProcess, error) {
+	var selected computercapability.ShellSelection
 	if selectLaunch != nil {
-		selected = func(ctx context.Context, lease processsvc.Execution) (client.Prepared, client.ObservationWorkspace, error) {
-			prepared, workspace, err := selectLaunch(ctx, lease)
-			return prepared, workspace, processct.ServiceFailure(err)
+		selected = func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+			return selectLaunch(ctx, lease)
 		}
 	}
-	return processct.ConnectorStart(processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).ForStart(selected).Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call, Audit: command}))
+	start := processsvc.For(s.Runs(), s.SlotPort(slot), selected).ForStart(func(context.Context) error { return nil })
+	out, err := start.Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call,
+		Input: process.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: command}})
+	if err != nil {
+		return nil, err
+	}
+	return &startedProcess{OperationID: operation, Handle: out.Handle}, nil
 }
 
-func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) processsvc.AuditCommand {
-	out, _ := s.Commands().Connector().Project(ctx, processsvc.ProjectQuery{Command: value})
-	return out.Command
+// processEnd is how one process ended, as the operations log asks for it.
+func (s *computerConnector) processEnd(ctx context.Context, operation, build, runtime string) (audit.Fact, bool) {
+	return s.Commands().ProcessEnd(ctx, audit.Reference{OperationID: operation, BuildID: build, RuntimeID: runtime})
 }
 
-func (s *computerConnector) processTerminalAudit(operation, build, runtime string) (process.TerminalAudit, bool) {
-	out, _ := s.Commands().Connector().Audit(processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
-	return out.Audit, out.Observed
-}
-
-func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, operation, build, runtime string) (process.AuditDetails, bool) {
-	out, _ := s.Commands().Connector().Details(ctx, processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
-	return out.Details, out.Available
+// detailsUnavailable reports an end whose details say that no excerpt could be
+// filtered.
+func detailsUnavailable(end audit.Fact) bool {
+	if end.Damaged || end.Details == nil {
+		return false
+	}
+	for _, value := range []audit.Excerpt{end.Details.Command, end.Details.Stdout, end.Details.Stderr} {
+		if value.State != "unavailable" || value.Reason == nil || *value.Reason != "filter_unavailable" || value.Text != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *computerConnector) processObservation(ctx context.Context, slot *connectorSlot) (*connectorProcessObservation, error) {
 	route := s.SlotPort(slot)
 	out, err := route.Admit(ctx, authority.Read)
 	if err != nil {
-		return nil, processct.ConnectorFailure(err)
+		return nil, err
 	}
 	return &connectorProcessObservation{Slot: route, lease: out}, nil
 }
 
-func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processct.ReadRequest,
-	selectWorkspace func(processsvc.Seal) (client.ObservationWorkspace, error)) (*processct.ReadResponse, error) {
+func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processWindow,
+	selectWorkspace func(process.Seal) (client.ObservationWorkspace, error)) (*process.Reading, error) {
 	observing := *s.Connector
 	observing.Observe = selectWorkspace
-	on := processsvc.For(observing.Commands().Connector(), selected, nil)
-	return processct.ConnectorRead(on.Read(ctx, processsvc.ReadQuery{OperationID: operation, Request: processsvc.OutputCommand(request)}))
+	on := processsvc.For(observing.Runs(), selected, nil)
+	out, err := on.Read(ctx, request.query(operation))
+	if err != nil {
+		return nil, err
+	}
+	return out.Reading, nil
 }
 
-func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, out *processct.ReadResponse) (*wire.ComputerConnectorProcessResult, error) {
+// processWindow names one window of one child's output.
+type processWindow struct {
+	Tail                       bool
+	Handle                     string
+	StdoutOffset, StderrOffset uint64
+}
+
+func (w processWindow) query(operation string) processsvc.ReadQuery {
+	return processsvc.ReadQuery{OperationID: operation, Handle: w.Handle,
+		Window: process.Window{Tail: w.Tail, StdoutOffset: w.StdoutOffset, StderrOffset: w.StderrOffset}}
+}
+
+func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, out *process.Reading) (*wire.ComputerConnectorProcessResult, error) {
 	if slot == nil {
 		return nil, connectorProcessUnknown()
 	}
@@ -157,12 +182,12 @@ type storedProcessJournalDouble struct {
 	lookups int
 }
 
-func (j *storedProcessJournalDouble) LoadProcessTerminal(context.Context, mutation.Identity) (*processsvc.TerminalResult, error) {
+func (j *storedProcessJournalDouble) LoadProcessTerminal(context.Context, mutation.Identity) (*process.Completion, error) {
 	j.lookups++
 	return nil, nil
 }
 
-func (j *connectorProcessJournalDouble) ConnectorProcessReservation(scope process.ConnectorScope) (processsvc.Reservation, error) {
+func (j *connectorProcessJournalDouble) ConnectorProcessReservation(scope process.ConnectorScope) (computerrepo.ProcessReservation, error) {
 	j.selections++
 	j.scope = scope
 	return j, nil
@@ -186,7 +211,7 @@ func (j *connectorProcessJournalDouble) Reserve(_ context.Context, intent proces
 type connectorProcessNativeDouble struct {
 	s             *computerConnector
 	journal       *connectorProcessJournalDouble
-	seal          processsvc.Seal
+	seal          process.Seal
 	selects       int
 	spawns        int
 	reads         int
@@ -209,7 +234,7 @@ type connectorProcessNativeDouble struct {
 	stderrData  []byte
 	// paged, when set, is the whole Read: a child that answers in windows and
 	// may be read while the root is busy.
-	paged func(client.Window) (*processsvc.Observation, error)
+	paged func(client.Window) (*process.Observation, error)
 }
 
 func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) error {
@@ -222,7 +247,7 @@ func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) er
 	}
 }
 
-func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease processsvc.Execution) (client.Prepared, client.ObservationWorkspace, error) {
+func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 	n.selects++
 	if lease == nil {
 		return nil, nil, errors.New("missing original lease")
@@ -230,7 +255,7 @@ func (n *connectorProcessNativeDouble) selectLaunch(_ context.Context, lease pro
 	return n, n, nil
 }
 
-func (n *connectorProcessNativeDouble) Seal() processsvc.Seal { return n.seal }
+func (n *connectorProcessNativeDouble) Seal() process.Seal { return n.seal }
 
 func (n *connectorProcessNativeDouble) Handle() string { return "retained-child" }
 
@@ -283,7 +308,7 @@ func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*clien
 	return &client.ObservedWorkspace{WorkspaceID: n.seal.WorkspaceID, Root: n.seal.Root, RootIdentity: n.seal.RootIdentity}, nil
 }
 
-func (n *connectorProcessNativeDouble) Read(_ context.Context, window client.Window) (*processsvc.Observation, error) {
+func (n *connectorProcessNativeDouble) Read(_ context.Context, window client.Window) (*process.Observation, error) {
 	if n.paged != nil {
 		return n.paged(window)
 	}
@@ -304,7 +329,7 @@ func (n *connectorProcessNativeDouble) Read(_ context.Context, window client.Win
 	if stderr == nil {
 		stderr = []byte("err")
 	}
-	out := &processsvc.Observation{Handle: n.Handle(), Root: process.RootRunning, GroupCleanup: process.CleanupPending, DescendantCleanup: process.CleanupPending,
+	out := &process.Observation{Handle: n.Handle(), Root: process.RootRunning, GroupCleanup: process.CleanupPending, DescendantCleanup: process.CleanupPending,
 		Stdout: stdout, Stderr: stderr, StdoutOffset: window.StdoutOffset, StderrOffset: window.StderrOffset,
 		StdoutNext: window.StdoutOffset + uint64(len(stdout)), StderrNext: window.StderrOffset + uint64(len(stderr)), StdoutBytes: window.StdoutOffset + uint64(len(stdout)), StderrBytes: window.StderrOffset + uint64(len(stderr))}
 	if n.terminal {
@@ -349,7 +374,7 @@ func connectorProcessFixture(t *testing.T, stored ...*storedProcessJournalDouble
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), waiting: make(chan struct{}), seal: processsvc.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
+	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), waiting: make(chan struct{}), seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
 	t.Cleanup(func() {
 		s.Cancel()
 		s.mutations().fixture().Gate().Lock()
@@ -384,7 +409,7 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	if s.root.processes == nil {
 		// The family tests select their launch themselves; Open needs only a
 		// process composition to bind the process routes.
-		s.root.processes = func(context.Context, processsvc.Execution, connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
+		s.root.processes = func(context.Context, capability.Execution, connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 			return nil, nil, errors.New("the process fixture selects through the family function")
 		}
 	}
@@ -392,7 +417,7 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	connectorOpen(t, s, "open-"+suffix, input)
 }
 
-func startConnectorProcessFixture(t *testing.T, s *computerConnector, n *connectorProcessNativeDouble) *processct.StartResponse {
+func startConnectorProcessFixture(t *testing.T, s *computerConnector, n *connectorProcessNativeDouble) *startedProcess {
 	t.Helper()
 	out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "process-call", n.selectLaunch)
 	if err != nil || out == nil || out.Handle != n.Handle() {
@@ -425,14 +450,14 @@ func TestConnectorProcessRootReconnectKeepsOneOriginal(t *testing.T) {
 	input.RuntimeId = "new-runtime"
 	selectConnectorProcessSlot(t, s, access, input, "reconnected")
 	native.terminal = true
-	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle})
-	if err != nil || out == nil || out.State != processct.Terminal || out.StdoutBase64 != "c2F2ZWQ=" || out.StderrBase64 != "ZXJy" || out.ExitCode == nil || *out.ExitCode != 7 {
+	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
+	if err != nil || out == nil || out.State != process.Terminal || string(out.Observation.Stdout) != "saved" || string(out.Observation.Stderr) != "err" || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 {
 		t.Fatal("retained observation refused", out, err)
 	}
 	if journal.intent != original || journal.scope != scope || journal.selections != 1 || journal.reserves != 1 || native.selects != 1 || native.spawns != 1 || native.probes != 2 {
 		t.Fatal("reconnect renewed intent or repeated an effect")
 	}
-	if out, err := s.observeProcess(context.Background(), firstSlot, start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
+	if out, err := s.observeProcess(context.Background(), firstSlot, start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {
 		t.Fatal("old slot disclosed")
 	}
 	if s.mutations().freezeForRetirement() == nil {
@@ -477,7 +502,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 				s.mutations().fixture().Put("file", &settingsMutationOperation{ConnectorScope: true, Settled: true})
 				start.OperationID = "file"
 			}
-			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle})
+			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
 			if out != nil || err == nil || native.spawns != 1 || journal.reserves != 1 || journal.loads != 0 {
 				t.Fatal("current boundary disclosed or re-executed", out, err)
 			}
@@ -492,17 +517,17 @@ func TestConnectorProcessRootUnknownAndMutationOwnersStaySeparate(t *testing.T) 
 	s, _, journal, native, _ := connectorProcessFixture(t)
 	start := startConnectorProcessFixture(t, s, native)
 	native.readErr = &process.NativeFailure{Unknown: true}
-	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle}); out != nil || err == nil {
+	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {
 		t.Fatal("unknown child became success")
 	}
 	native.readErr, native.terminal = nil, true
-	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processct.ReadRequest{Handle: start.Handle})
+	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
 	if err != nil {
-		var failure *processct.Failure
-		if out != nil || !errors.As(err, &failure) || failure.Code != "PROCESS_OUTCOME_UNKNOWN" || failure.Outcome != "outcome_unknown" || failure.Retry != "never" {
+		var failure *process.Failure
+		if out != nil || !errors.As(err, &failure) || failure.Code != "PROCESS_OUTCOME_UNKNOWN" || !failure.Unknown {
 			t.Fatal("unexpected unknown outcome", out, err)
 		}
-	} else if out == nil || out.State != processct.Unknown {
+	} else if out == nil || out.State != process.Unknown {
 		t.Fatal("unknown was cleared", out, err)
 	}
 	if out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), start.OperationID, mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); out != nil || err == nil || journal.loads != 0 {
@@ -524,7 +549,7 @@ func TestConnectorProcessRootOriginalReservationAndPendingFreeze(t *testing.T) {
 			case "withdraw-before-spawn":
 				native.beforeSpawn = connectorSlotHandle(t, s).Attachment().Guard.Close
 			case "freeze-during-selection":
-				selectLaunch = func(ctx context.Context, lease processsvc.Execution) (client.Prepared, client.ObservationWorkspace, error) {
+				selectLaunch = func(ctx context.Context, lease capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 					if s.mutations().freezeForRetirement() == nil {
 						t.Fatal("pending selection retired")
 					}
@@ -552,14 +577,14 @@ func TestConnectorProcessRootRecordedOperationStaysObservable(t *testing.T) {
 			s, _, journal, native, _ := connectorProcessFixture(t, stored)
 			journal.recorded, journal.rebound = mode == "same binding", mode == "after a restart"
 			out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "call", native.selectLaunch)
-			var refused *processct.Failure
-			if out != nil || !errors.As(err, &refused) || refused.Outcome != "outcome_unknown" || native.spawns != 0 {
+			var refused *process.Failure
+			if out != nil || !errors.As(err, &refused) || !refused.Unknown || native.spawns != 0 {
 				t.Fatal("a recorded operation was started again", out, err)
 			}
 			if disposition, err := s.mutations().Capability.RecoveryDisposition(context.Background(), false); err != nil || disposition != ledgerdomain.SettledLedger {
 				t.Fatal("an attempt that started nothing held a new connection", disposition, err)
 			}
-			read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processct.ReadRequest{Handle: "original-handle"})
+			read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processWindow{Handle: "original-handle"})
 			if read != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_RESULT_UNAVAILABLE" || stored.lookups != 1 {
 				t.Fatal("the stored result was not looked up", read, err, stored.lookups)
 			}
@@ -582,7 +607,7 @@ func TestConnectorRefusedIDHidesNoStoredResult(t *testing.T) {
 		}
 		loads := journal.loads
 		_, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "process-operation", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
-		var classified *mutationct.Failure
+		var classified *authority.Failure
 		if journal.loads != loads+1 || errors.As(err, &classified) && classified.Code == "COMPUTER_MUTATION_OPERATION_CONFLICT" {
 			t.Fatal("the stored edit was not looked up", err, journal.loads-loads)
 		}
@@ -603,8 +628,8 @@ func TestConnectorRefusedIDHidesNoStoredResult(t *testing.T) {
 		if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "process-operation", "call", connectorWriteFixture()); out != nil || err == nil {
 			t.Fatal("a recorded operation was run again", out, err)
 		}
-		read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processct.ReadRequest{Handle: "original-handle"})
-		var refused *processct.Failure
+		read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processWindow{Handle: "original-handle"})
+		var refused *process.Failure
 		if read != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_RESULT_UNAVAILABLE" || stored.lookups != 1 {
 			t.Fatal("the stored command result was not looked up", read, err, stored.lookups)
 		}
@@ -646,12 +671,12 @@ func connectorPreparationCases() []struct {
 		{"cancelled", context.Canceled, "PROCESS_CANCELLED", "refused"},
 		{"authorization", authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "/private/fixture token=fixture-private"), "AUTHORITY_COMPUTER_MISMATCH", "refused"},
 		{"native-refused", &process.Failure{Code: "PROCESS_NATIVE_REFUSED"}, "PROCESS_NATIVE_REFUSED", "refused"},
-		{"unknown", &processct.Failure{Code: "PROCESS_PREPARATION_UNKNOWN", Outcome: "outcome_unknown", Retry: "automatic"}, "PROCESS_PREPARATION_UNKNOWN", "outcome_unknown"},
+		{"unknown", &process.Failure{Code: "PROCESS_PREPARATION_UNKNOWN", Unknown: true}, "PROCESS_PREPARATION_UNKNOWN", "outcome_unknown"},
 		{"native-unknown", &process.NativeFailure{Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 		{"native-filesystem", &process.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", "refused"},
 		{"unknown-filesystem", &process.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 		{"raw-secret", errors.New("synthetic token=fixture-private command=private /private/fixture"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
-		{"contract-secret", &processct.Failure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Outcome: "refused", Retry: "automatic"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
+		{"contract-secret", &process.Failure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"service-secret", &process.Failure{Code: "/private/fixture token=fixture-private"}, "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"authority-secret", authority.Fail("SECRET_TOKEN_FIXTURE_PRIVATE", "computer-policy"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"unlisted-unknown", &process.Failure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
@@ -662,12 +687,12 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 	for _, tc := range connectorPreparationCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _, journal, native, _ := connectorProcessFixture(t)
-			selection := func(context.Context, processsvc.Execution) (client.Prepared, client.ObservationWorkspace, error) {
+			selection := func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 				return nil, nil, tc.err
 			}
 			out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "preparation-operation", "preparation-call", selection)
-			var failure *processct.Failure
-			if out != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Outcome != tc.outcome || failure.Retry != "never" || err.Error() != tc.code || journal.reserves != 0 || native.spawns != 0 {
+			var failure *process.Failure
+			if out != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Unknown != (tc.outcome == "outcome_unknown") || err.Error() != tc.code || journal.reserves != 0 || native.spawns != 0 {
 				t.Fatal("preparation classification was lost or leaked")
 			}
 			if out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "preparation-operation", "another-call", selection); out != nil || err == nil {
@@ -692,8 +717,8 @@ func TestConnectorProcessLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	startConnectorProcessFixture(t, s, native)
 	claims, reserves, selects, spawns := operationClaims(s.root), journal.reserves, native.selects, native.spawns
 	out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "over-ceiling", "over-call", native.selectLaunch)
-	var failure *processct.Failure
-	if out != nil || !errors.As(err, &failure) || *failure != (processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown", Retry: "never"}) {
+	var failure *process.Failure
+	if out != nil || !errors.As(err, &failure) || *failure != (process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}) {
 		t.Fatal("full ledger did not return the process ceiling result", out, err)
 	}
 	if ledgerSize(s.mutations()) != 4096 || operationClaimed(s.root, "over-ceiling") || operationClaims(s.root) != claims ||
@@ -731,7 +756,7 @@ func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
 func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
 	t.Helper()
 	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations()}
-	claims, err := claimcap.New(claimcap.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := claimcap.New(claimcap.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspacedomain.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -782,12 +807,20 @@ func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
 
 // observeProcess and cancelProcess read and cancel one connector process
 // operation through the process service.
-func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
-	return processct.ConnectorRead(processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Read(ctx, processsvc.ReadQuery{OperationID: operation, Request: processsvc.OutputCommand(request)}))
+func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processWindow) (*process.Reading, error) {
+	out, err := processsvc.For(s.Runs(), s.SlotPort(slot), nil).Read(ctx, request.query(operation))
+	if err != nil {
+		return nil, err
+	}
+	return out.Reading, nil
 }
 
-func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {
-	return processct.ConnectorCancel(processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Cancel(ctx, processsvc.CancelCommand{CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
+func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processsvc.CancelResult, error) {
+	out, err := processsvc.For(s.Runs(), s.SlotPort(slot), nil).Cancel(ctx, processsvc.CancelCommand{CancelOperationID: cancelOperation, OperationID: operation, Handle: handle})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // connectorShellRequest is the shell input the composed tests select with.

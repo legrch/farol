@@ -46,9 +46,10 @@ The native journal and handoff writers take the shared
 [Chat root lock](../../../startup-recovery.md#chat-root-lock) before they create a
 claim, so neither shares a Chat root with a fresh session.
 
-Composition obtains an `Owner` with `lifecycle.For(service)`. It opens conversations
-with `Owner.Create` or `Owner.Authorized` and starts a successor with `Owner.Follow`.
-`Owner.Admit` opens a bare read intent using the trusted owner/session/task/
+`app/capabilities/lifecycle.Capability` answers the ports
+`capability.Conversations` and `capability.ReadTurns`. It opens conversations
+with `Create` or `CreateAuthorized` and starts a successor with `Follow`.
+`Admit` opens a bare read intent using the trusted owner/session/task/
 TaskEpoch/participant/turn/operation identity and intent digest. These fields
 must come from the real ordinary Chat request lifecycle, not be copied from an
 incoming Computer body, provider status or an ambient latest-task lookup. The
@@ -57,7 +58,7 @@ known exact journal append precede handle publication. Known duplicate admission
 returns the same handle without another journal write; a changed epoch,
 participant, digest or other identity conflicts. Closed routes cannot reopen.
 
-Each `Handle` has private owner/identity state and immutable `Binding()`. Only the
+Each admitted handle (`capability.ReadTurn`) has private owner/identity state and immutable `Binding()`. Only the
 exact registered handle is current; a struct copy or another owner's handle is
 refused. There is no public handle constructor or lookup by request IDs. Capture
 this handle once via `app/capabilities/admission.New(handle)` and then
@@ -92,7 +93,7 @@ receipt.
 
 This guard grants no Computer access and creates no read intent, model engine or
 registry. File-derived conversations retain their existing Computer/disclosure
-guard. `Owner.Authorized` captures the function port before journal admission;
+guard. `CreateAuthorized` captures the function port before journal admission;
 legacy unguarded admission cannot replay that binding. A late invalid callback or
 context clears an earlier positive disclosure check under the owning gate.
 
@@ -121,7 +122,9 @@ confirmed leaves the owner unknown: no receipt, and no write is repeated.
 The compound `chat.conversation.start` wire effect now resolves the existing Go
 model policy, mints the private account approval and calls `Conversations.CreateAuthorized`.
 `apps/engine/modules/chat/inbound/rpc/turn` serves it;
-`apps/engine/modules/chat/app/services/turn` owns the handle registry and its order.
+`apps/engine/modules/chat/app/services/turn` owns the handle registry, the one Send
+of each turn and its order. `inbound/peers/conversation.Turns` retains a turn that
+was admitted there through `turn.For(service).Retain`.
 It returns the original handle and immutable selection before Prepare or Send.
 The normal host's explicit inspect/confirm flow supplies the observed principal;
 it grants no Computer access. Nothing in Farol withdraws that approval: it ends
@@ -142,13 +145,13 @@ account/profile qualification remains open.
 
 | Case subset                            | Executable source evidence                                                                                                                                                                                                                                  | Layer and remaining witness                                                                               |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval` in `inbound/rpc/turn/start_test.go` and `app/services/turn/consent_test.go` of `apps/engine/modules/chat` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
+| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval` in `inbound/rpc/turn/start_test.go` and `app/services/turn/service_test.go` of `apps/engine/modules/chat` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
 | M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `apps/engine/modules/chat/inbound/rpc/turn/start_test.go`                                                                                                                             | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
 | M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/inbound/rpc/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/chat/conversation.test.ts`                                 | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
 | Explicit confirmation                  | `apps/desktop/chat/account/confirmation.test.ts` and `apps/desktop/chat/account/verification.test.ts`                                                                                                                                                       | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
 
 The injected `TestChatAccountAuthorization*` tests in
-`apps/engine/modules/chat/app/services/turn/consent_test.go` map the M03 account-recheck subset to
+`apps/engine/modules/chat/app/services/turn/service_test.go` map the M03 account-recheck subset to
 actual private approval and final Send capabilities. They include requested
 account mismatch, revocation/replacement/expiry, crossed lineage, exact Follow
 after ACK/settlement, and an expired first-turn capability. The three-turn case
@@ -163,11 +166,11 @@ A read intent is a bare admission that a Computer preview reads through before
 anything is sent. Its promotion takes two steps, because the consumer still has
 checks of its own left after Chat has returned the turn:
 
-1. `Owner.Stage` captures the immutable input, selection and final Send
+1. `ReadTurn.Stage` captures the immutable input, selection and final Send
    check on the exact admitted handle. It writes nothing and the turn stays
    `Admitted`, outside the queue. An exact repeat returns the same staged
    conversation; changed input conflicts.
-2. `Conversation.Confirm(ctx, live)` writes the one `promote-conversation` entry
+2. `StagedTurn.Confirm(ctx, live)` writes the one `promote-conversation` entry
    and, while that write is still pending, asks `live`. True publishes the
    promoted handle. False writes the ordinary `cancel` entry from the same pending
    candidate (`NOT_DISPATCHED`) and then publishes the handle as cancelled.
@@ -175,13 +178,13 @@ checks of its own left after Chat has returned the turn:
    a refused turn. Repeating it after known writes does nothing. A lost write of
    either entry fences the owner and is never repeated.
 
-A staged turn keeps its bare admission. `Service.PrepareNext` serves other queued
-turns in order. The staged turn refuses Send, `Owner.Withdraw`, transitions and
+A staged turn keeps its bare admission. `PrepareNext` serves other queued
+turns in order. The staged turn refuses Send, `ReadTurn.Withdraw`, transitions and
 delivery reads with `CHAT_TRANSITION` (`CHAT_LIFECYCLE_UNSETTLED` once the owner
 is unknown). It blocks retirement and has no expiry. The journal holds only the
 admission and a restart restores no queue.
 
-The context of `Conversation.Confirm` bounds only the wait for the writer. Once a write
+The context of `StagedTurn.Confirm` bounds only the wait for the writer. Once a write
 starts, neither entry receives the caller's deadline or cancellation; `live` is
 what sees a gone caller. A crash between the two entries leaves a
 `promote-conversation` without its `cancel`. Replay holds that turn as it holds
@@ -207,8 +210,8 @@ fence check takes, and overtaking it fences Chat as with any pending write.
 
 ### Waiting for another write
 
-Another conversation's write holds Chat's one writer. `Owner.Stage` and
-`Conversation.Confirm` then answer `CHAT_LIFECYCLE_BUSY` before any change.
+Another conversation's write holds Chat's one writer. `ReadTurn.Stage` and
+`StagedTurn.Confirm` then answer `CHAT_LIFECYCLE_BUSY` before any change.
 Computer's peer adapter repeats exactly that answer every 10 ms until the
 caller's context ends or two seconds pass, holding Computer's effects gate and no
 Chat gate. Every other answer is final. The writer is held for a whole browser
@@ -338,22 +341,22 @@ unknown; even a later successful reply cannot restore membership. Browser errors
 and raw adapter diagnostics never become journal text. There is no eval, script,
 URL, cookie or storage capability. No second Chromium/DOM engine is introduced.
 
-`Conversation.Send`, `Conversation.Observe` and `Conversation.Acknowledge` operate
-on the original turn. The private `Handle.transition` accepts Enqueue, Accept,
-AwaitOwner, Delta, Acknowledge, Settle and Release. It checks the fields and
-route before writing metadata. `Conversation.Observe` validates one event
+`LiveConversation.Send`, `Observe` and `AcknowledgeResult` operate
+on the original turn. The private `transition` of its handle takes one step: Enqueue,
+Accept, AwaitOwner, Delta, Acknowledge, Settle or Release. It writes metadata
+only when the step's answer names the handle's own turn. `Observe` validates one event
 against the captured view and document generation. The handle can record
-provider identity on first acceptance and uses `Handle.finish` for terminal events.
+provider identity on first acceptance and uses `finish` for terminal events.
 
 Historical journals can contain `resume`, `request-computer`, `resolve-computer`
 and `settle-prepared`. Replay validates these entries. The general cancellation
 helper `cancelOn` exists only in tests. Live cancellation belongs to specific
-paths such as `Owner.Withdraw`, a refused promotion, an undispatched Prepare
+paths such as `ReadTurn.Withdraw`, a refused promotion, an undispatched Prepare
 and retirement of a turn that never started.
 
 ## Result, delivery and slot reuse
 
-`Handle.finish` derives terminal state under the gate, withdraws membership and
+The handle's `finish` derives terminal state under the gate, withdraws membership and
 copies bounded result bytes into the retention port before committing metadata.
 Known retention must match route, result and byte count. Unknown retention or its
 late reply cannot publish result-ready or settled absence. Repeated completion cannot
@@ -363,8 +366,8 @@ Activity remains content-free. Retirement re-reads the retained bytes before
 publishing its handoff. A stored file alone cannot establish a completed result,
 delivery ACK, settled lifecycle or reusable worker.
 
-`Conversation.Acknowledge` records delivery of the exact result. A bound turn
-also needs confirmed quiescence from `Conversation.Observe`. Whichever arrives
+`LiveConversation.AcknowledgeResult` records delivery of the exact result. A bound turn
+also needs confirmed quiescence from `Observe`. Whichever arrives
 last triggers release. A turn with an unknown outcome keeps its reservation.
 After slot reuse the old binding cannot open the new document.
 
@@ -389,7 +392,8 @@ This conservative behavior also blocks other work under that lifecycle owner;
 automatic cancellation or recovery after overflow is not implemented.
 
 The M10 capacity subset is executable in
-`app/services/lifecycle/conversation_test.go`:
+`app/capabilities/lifecycle/conversation_test.go`, the first one in
+`create_test.go`:
 
 - `TestConversationPromptByteBoundaries` checks 8191/8192/8193-byte ASCII,
   Cyrillic, emoji and escaped-control inputs before actual fixture Send.

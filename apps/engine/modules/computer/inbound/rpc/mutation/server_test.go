@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -28,7 +28,8 @@ const private = "fixture-private-content"
 
 type slotStub struct{}
 
-func (slotStub) Host() domain.Host { return domain.Host{} }
+func (slotStub) Background(capability.Execution) capability.Execution { return nil }
+func (slotStub) Host() domain.Host                                    { return domain.Host{} }
 func (slotStub) Publication() connectorwire.Publication {
 	return connectorwire.Publication{Generation: "3"}
 }
@@ -61,9 +62,9 @@ func route(t *testing.T) *routed {
 	t.Helper()
 	r := &routed{}
 	server := connect.NewServer()
-	New(func() *service.Connector {
+	New(func() *service.Service {
 		r.built++
-		return service.NewConnector(service.ConnectorDependencies{Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
+		return service.New(service.Dependencies{Valid: envelope.ValidID, Unavailable: workspacedomain.Unavailable})
 	}, slotStub{}, func(context.Context, connectorwire.Execution) error {
 		r.checked++
 		return r.fails

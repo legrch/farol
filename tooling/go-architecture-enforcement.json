@@ -279,6 +279,11 @@
   "baseline": [
     {
       "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/authority",
+      "detail": "No other production package uses Writer"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/claim",
       "detail": "No other production package uses Fixture"
     },
@@ -286,6 +291,26 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/claim",
       "detail": "No other production package uses FixtureOf"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/command",
+      "detail": "No other production package uses Attempt.CollectionDone"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/command",
+      "detail": "No other production package uses Attempt.CollectionErr"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/command",
+      "detail": "No other production package uses Fixture"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/command",
+      "detail": "No other production package uses Inspect"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -304,353 +329,103 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/authority",
-      "detail": "No other production package uses Writer"
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses Capability.Deactivate"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/folder",
-      "detail": "No other production package uses For"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses Fixture"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
-      "detail": "No other production package uses Fixture.SetApprovals"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
-      "detail": "No other production package uses FixtureOf"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses ConnectorDependencies"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses ConnectorOwner"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses ConnectorSelection"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses NewConnector"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses NewConnectorObserver"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses NewForConnectorExecution"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses NewForOwnerExecution"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses NewOwnerObserver"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses OwnerSelection"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/mutation",
-      "detail": "No other production package uses OwnerService"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Attempt.CollectionDone"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Attempt.CollectionErr"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses AuditInput"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Connector.Audit"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ConnectorDependencies"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Fixture"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Inspect"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses NewConnector"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses NewForConnector"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Preparation"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ProjectAudit"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ProjectAuditCommand"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ProjectAuditWithCommand"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Selection"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Slotted.ForStart"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Amendment"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Fixture"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses Fixture.GuardGate"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses Fixture.Renewal"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses Fixture.SetActive"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses Fixture.SetExhausted"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses Fixture.SetKnown"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses Fixture.SetRevision"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses Fixture.SetUnknown"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses Fixture.WithRenewalCurrent"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses FixtureOf"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Prepared"
+      "file": "apps/engine/modules/computer/app/capabilities/resume",
+      "detail": "No other production package uses Capability.Idle"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Publisher"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Service.Deactivate"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Service.DeactivateAfterAdmission"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Service.Refresh"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses Service.Idle"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
+      "file": "apps/engine/modules/computer/app/capabilities/session",
       "detail": "No other production package uses Closed"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses Fixture"
+      "file": "apps/engine/modules/computer/app/capabilities/settings",
+      "detail": "No other production package uses Capability.Cut"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses Fixture.CheckRecovery"
+      "file": "apps/engine/modules/computer/app/capabilities/settings",
+      "detail": "No other production package uses Capability.Enable"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses FixtureOf"
+      "file": "apps/engine/modules/computer/app/capabilities/settings",
+      "detail": "No other production package uses Capability.Retract"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses For"
+      "file": "apps/engine/modules/computer/app/capabilities/settings",
+      "detail": "No other production package uses Capability.StartRestore"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses Unpublished"
+      "file": "apps/engine/modules/computer/app/capabilities/settings",
+      "detail": "No other production package uses Capability.Withhold"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses ParseChange"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Service.Cut"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Service.Enable"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Service.Initialize"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Service.Miss"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Service.Retract"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Service.StartRestore"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Service.StopOwnWork"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Service.Withhold"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
+      "file": "apps/engine/modules/computer/app/capabilities/settings",
       "detail": "No other production package uses StopWriter"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/settings",
-      "detail": "No other production package uses Writer"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/start",
-      "detail": "No other production package uses ForRecovery"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/task/app/services/policy",
       "detail": "No other production package uses CatalogueFailure"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/task",
-      "detail": "No other production package uses NewOwned"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/task",
-      "detail": "No other production package uses Service.CancelExact"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/task",
-      "detail": "No other production package uses Service.ContinueExact"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/task",
-      "detail": "No other production package uses Service.MessageExact"
     }
   ]
 }

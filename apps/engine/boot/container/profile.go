@@ -2,16 +2,22 @@ package container
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
-	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
+	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -19,74 +25,34 @@ import (
 	"github.com/legrch/farol/pkg/profile"
 )
 
-// TaskProfile joins one backend's trusted values to Task's profile lifetime,
-// which owns the journal owners, the original clients, the dispatch recheck and
-// close. container must not expose it until trusted selection is connected.
-type TaskProfile struct {
-	lifetime *profilesvc.Service
-	journal  *taskrepo.Profile
-}
-
-// OpenTaskProfile uses only the selected profile's already qualified fixed Task
-// child, and opens its clients from the composition that holds the grant's check.
-// It never creates a missing profile child or restores active admissions.
-// Physical storage qualification/exclusive old-writer handoff are separate gates.
-func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner string, chat *ChatIngress, clients *codexclient.ProfileClients) (*TaskProfile, error) {
-	journal, err := taskchild.Open(bound(peer, owner, chat), peer.ProfileId, qualified, taskrepo.OpenSelected, taskchild.Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
+// OpenProfile composes the lifetime of the selected profile's already qualified
+// fixed Task child, and opens its clients from the composition that holds the
+// grant's check. It never creates a missing profile child or restores active
+// admissions. Physical storage qualification/exclusive old-writer handoff are
+// separate gates.
+func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, chat *ChatIngress, clients *codexclient.ProfileClients) (capability.Profile, error) {
+	journal, err := taskchild.Open(parentpeer.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID), peer.ProfileId, qualified, taskrepo.OpenSelected)
 	if err != nil {
 		return nil, err
 	}
-	owned := &taskrepo.Profile{Journal: journal, Retire: journal.Close}
-	return NewTaskProfile(TaskLifetime(peer, owner, chat, owned, clients, &sync.Mutex{}, &atomic.Bool{}), owned), nil
-}
-
-// TaskLifetime joins the profile to the backend of this Chat.
-func TaskLifetime(peer wire.Context, owner string, chat *ChatIngress, journal repo.ProfileJournal, clients clientport.ProfileClients, gate *sync.Mutex, closed *atomic.Bool) *profilesvc.Service {
-	return profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
-		Bound:   func() bool { return bound(peer, owner, chat) },
-		Journal: journal, Clients: clients, Gate: gate, Closed: closed,
+	turns, err := turn.New(intent.Fingerprint, progress.NewProgress, budget.New(time.Now, context.WithDeadline))
+	if err != nil {
+		return nil, errors.Join(err, journal.Close())
+	}
+	opened, err := profilecap.New(profilecap.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
+		Bound:   func() bool { return parentpeer.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
+		Journal: &taskrepo.Profile{Journal: journal, Retire: journal.Close}, Clients: clients, Turns: turns,
+		Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
 		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
 		Missing: taskchild.Missing})
-}
-
-// bound reports that peer, owner and chat still name one backend.
-func bound(peer wire.Context, owner string, chat *ChatIngress) bool {
-	return profilesvc.Bound(peer, owner, chat, profilesvc.Judges[wire.Context]{Owner: envelope.ValidID, Missing: taskchild.Missing,
-		Peer: func(peer wire.Context) error { return envelope.ValidateValue("Context", peer) }})
-}
-
-// NewTaskProfile serves one lifetime with the journal it was built over.
-func NewTaskProfile(lifetime *profilesvc.Service, journal *taskrepo.Profile) *TaskProfile {
-	return &TaskProfile{lifetime: lifetime, journal: journal}
-}
-
-func (p *TaskProfile) service() *profilesvc.Service {
-	return profilesvc.Held(p, func(p *TaskProfile) *profilesvc.Service { return p.lifetime })
-}
-
-// Close retires the Task lifetime; the outer profile owner stays open.
-func (p *TaskProfile) Close(ctx context.Context) error {
-	return profilesvc.Retire(ctx, p != nil, p.service())
+	if err != nil {
+		return nil, errors.Join(err, journal.Close())
+	}
+	return opened, nil
 }
 
 // taskPublication is Task's view of a root's publication; a missing root has
 // none.
 func taskPublication(published *publicationct.Contract) publicationpeer.Publication {
 	return publicationpeer.New(published, envelope.ValidID)
-}
-
-// claimRead names the publication the lifetime's one read is claimed over.
-func (p *TaskProfile) claimRead(current *publicationct.Contract, read codexclient.ProfileRead) profilesvc.Read {
-	origin, source := taskPublication(current).Claim(read)
-	return profilesvc.Read{Lifetime: p.service(), Origin: origin, Source: source}
-}
-
-// NewTaskReads joins the selected read to the lifetime open returns and to this
-// publication, over the scratch of each selection.
-func NewTaskReads(current *publicationct.Contract, read codexclient.ProfileRead, open func() (*TaskProfile, error)) *profilesvc.Reads {
-	return &profilesvc.Reads{Published: current != nil, Port: codexclient.ClaimedPort,
-		Open: func() (*profilesvc.Service, func(store.SelectedScratch) profilesvc.Read, error) {
-			p, err := open()
-			return p.service(), func(root store.SelectedScratch) profilesvc.Read { return p.claimRead(current, read.Over(root)) }, err
-		}}
 }

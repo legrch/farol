@@ -1,0 +1,199 @@
+package document
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	systemclock "github.com/legrch/farol/pkg/clock"
+)
+
+const documentComputer = "00000000-0000-4000-8000-000000000001"
+
+func kept(t *testing.T, folder string) *document.Object {
+	t.Helper()
+	first, err := document.Default(documentComputer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if folder == "" {
+		return first
+	}
+	value, err := document.Decode([]byte(folder))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := document.Parse(first.With("computer.workspaces", []any{value}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parsed
+}
+
+const unbound = `{"workspaceId":"00000000-0000-4000-8000-000000000002","root":"/a","label":"A","access":"read","excludedPaths":[]}`
+
+var bound = strings.Replace(unbound, `"excludedPaths":[]`, `"excludedPaths":[],"rootIdentity":{"device":"1","inode":"2"}`, 1)
+
+var (
+	errUnavailable = errors.New("unavailable")
+	errStatus      = errors.New("status")
+)
+
+type selection struct{ name string }
+
+// root is what the publication owner of a test is composed over: a Store that
+// confirms each approval, the receipt's codec and a claim set.
+type root struct {
+	repo.PublicationStore
+	identity   authority.PublicationIdentity
+	status     repo.ApprovalStatus
+	statusErr  error
+	statuses   int
+	updates    []authority.Approval
+	claimed    []string
+	refuse     error // the next claim refusal
+	afterClaim func()
+}
+
+func (r *root) Status(context.Context) (repo.ApprovalStatus, error) {
+	r.statuses++
+	return r.status, r.statusErr
+}
+
+func (r *root) UpdateApproval(_ context.Context, revision uint64, a authority.Approval) error {
+	r.status = repo.ApprovalStatus{Revision: revision + 1, Generation: a.Generation, ApprovalPresent: true}
+	r.updates = append(r.updates, a)
+	return nil
+}
+
+func (r *root) Now() time.Time { return time.Time{} }
+
+func (r *root) ApprovalDigest(authority.Approval) (string, error) { return "digest", nil }
+
+func (r *root) claim(operation string) error {
+	if r.afterClaim != nil {
+		defer r.afterClaim()
+	}
+	if r.refuse != nil {
+		err := r.refuse
+		r.refuse = nil
+		return err
+	}
+	r.claimed = append(r.claimed, operation)
+	return nil
+}
+
+// documented is the capability over a real publication owner, and the owner of
+// the tasks that its publications ask.
+type documented struct {
+	*root
+	*Capability
+	owner     *publication.Capability
+	at        time.Time
+	facts     []*peer.DocumentFacts
+	approvals []authority.Approval
+	served    []string
+	fails     error
+	noID      error
+}
+
+// state is the root's state as a currentness check reads it.
+func (d *documented) state(t *testing.T) (state rules.Current) {
+	t.Helper()
+	if err := d.owner.WithCurrent(t.Context(), func(held rules.Current) error {
+		state = held
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
+// stuckRoot is a root whose fence cannot move.
+type stuckRoot struct{ capability.DocumentPublication }
+
+func (stuckRoot) Withdraw() (uint64, error) { return 0, errUnavailable }
+
+func (d *documented) Carry(_ context.Context, facts *peer.DocumentFacts, approval authority.Approval) (any, error) {
+	d.facts, d.approvals = append(d.facts, facts), append(d.approvals, approval)
+	d.served = append(d.served, d.Served().Kind)
+	if d.fails != nil {
+		return nil, d.fails
+	}
+	return &selection{name: fmt.Sprint("task ", len(d.facts))}, nil
+}
+
+func newDocumented(t *testing.T) *documented {
+	t.Helper()
+	d := &documented{root: &root{status: repo.ApprovalStatus{Revision: 7}}, at: time.UnixMilli(1000)}
+	d.identity = authority.PublicationIdentity{OwnerID: "owner-desktop", ComputerID: documentComputer}
+	owner, err := publication.New(publication.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
+		State:  &sync.Mutex{},
+		Claims: func(publication.Gate, func() bool) (func(string) error, error) { return d.claim, nil },
+		Store:  d.root, Codec: d.root,
+		Identity: func() authority.PublicationIdentity { return d.identity },
+		Clock:    func() port.Clock { return d.root }, Timers: systemclock.System{},
+		NewID:              func() (string, error) { return "renewal", nil },
+		Unavailable:        func() error { return errUnavailable },
+		PublicationUnknown: rules.Unknown,
+		Native:             func() bool { return true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.owner = owner
+	operations := 0
+	d.Capability = New(Dependencies{Root: owner, Gate: &sync.Mutex{}, Tasks: d, Now: func() time.Time { return d.at },
+		NewID: func() (string, error) { operations++; return fmt.Sprint("operation-", operations), d.noID }})
+	return d
+}
+
+func (d *documented) publish(t *testing.T, saved *document.Object, measured *settings.Controls) (bool, error) {
+	t.Helper()
+	publisher, err := d.Withdraw(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Served().Kind != settings.ServedNone || d.state(t).Active {
+		t.Fatal("a withdrawn approval is still served")
+	}
+	return publisher.Publish(t.Context(), saved, measured)
+}
+
+func TestOnlySuccessfulPublicationsAndAmendmentsWakeTheReader(t *testing.T) {
+	d := newDocumented(t)
+	wakes := 0
+	d.dependencies.Published = func() {
+		if d.Served().Publication == nil {
+			t.Fatal("woke before publication")
+		}
+		wakes++
+	}
+	saved := kept(t, bound)
+	if done, err := d.publish(t, saved, nil); !done || err != nil || wakes != 1 {
+		t.Fatal(done, err, wakes)
+	}
+	d.fails = errors.New("unavailable")
+	if done, err := d.Amend(t.Context(), saved, nil); done || err == nil || wakes != 1 {
+		t.Fatal(done, err, wakes)
+	}
+	d.fails = nil
+	if done, err := d.Amend(t.Context(), saved, &settings.Controls{ExecutableSHA256: "x"}); !done || err != nil || wakes != 2 {
+		t.Fatal(done, err, wakes)
+	}
+	if done, err := d.publish(t, saved, nil); !done || err != nil || wakes != 3 {
+		t.Fatal(done, err, wakes)
+	}
+}

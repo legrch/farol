@@ -1,0 +1,433 @@
+package continuity
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+)
+
+var (
+	bg      = context.Background()
+	binding = session.Binding{
+		OwnerID: "owner-1", TaskID: "thread-1", HostThreadID: "thread-1", SessionID: "thread-1",
+		ProviderProfileID: "profile-1", ModelID: "chatgpt-web/model-1", Mode: "model-1",
+	}
+	request = session.Request{OperationID: "operation-1", Source: session.RetainedAgent, SourceBoundary: "message-9"}
+	command = compactCommand{Binding: binding, Request: request}
+	failed  = errors.New("port failed")
+)
+
+func content() any {
+	return session.Content{Goal: "goal", NextSafeStep: "continue"}.Value()
+}
+
+func summarizer(engine, provider, boundary string) any {
+	return codec.Object{
+		{Name: "providerOperationId", Value: "provider-1"}, {Name: "sourceBoundary", Value: boundary},
+		{Name: "sourceCursor", Value: "cursor-1"}, {Name: "engine", Value: engine}, {Name: "provider", Value: provider},
+		{Name: "observedModel", Value: nil}, {Name: "observedEffort", Value: nil},
+	}
+}
+
+func completed() session.SummaryReceipt {
+	return session.SummaryReceipt{
+		Outcome: session.ReceiptCompleted, ProviderOperationID: "provider-1", SourceCursor: "cursor-1", Content: content(),
+		Summarizer: summarizer("current_chatgpt", "chatgpt-web", request.SourceBoundary),
+	}
+}
+
+// launch is the continuity of one launch over doubles that keep nothing, where
+// deps names none.
+func launch(deps Dependencies) *Capability {
+	if deps.Store == nil {
+		deps.Store = newMemory()
+	}
+	if deps.Tasks == nil {
+		deps.Tasks = stored{}
+	}
+	if deps.Traces == nil {
+		deps.Traces = &traces{}
+	}
+	if deps.Fences == nil {
+		deps.Fences = &fences{}
+	}
+	if deps.Records == nil {
+		deps.Records = &records{}
+	}
+	deps.Clock, deps.IDs = &outside{}, &outside{}
+	return New(deps)
+}
+
+func fenceOf(r *Capability) *session.Fence {
+	fence, concluded := r.Concluded()
+	if !concluded {
+		return nil
+	}
+	return &fence
+}
+
+func TestALaunchWithoutAStoreRecoversAndConcludesNothing(t *testing.T) {
+	var absent *Capability
+	_, recovered := absent.Recover(context.Background(), nil, false)
+	removed := absent.Delete(context.Background(), "task")
+	for _, err := range []error{recovered, removed} {
+		if failure.Of(err) != failure.Unavailable {
+			t.Fatal(err)
+		}
+	}
+	if fenceOf(absent) != nil {
+		t.Fatal("concluded")
+	}
+}
+
+// The last record is what sends the next launch into the store, so none comes
+// down before the missing ones were raised, or something else stands.
+func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
+	for name, c := range map[string]struct {
+		run          bool
+		none         bool
+		tasks        stored
+		fail, unheld bool
+		follow       bool
+	}{
+		"not run":                     {},
+		"nothing stood":               {run: true, none: true, follow: true},
+		"reconciled":                  {run: true, follow: true},
+		"the store was not read":      {run: true, tasks: stored{tasksErr: failed}},
+		"a task was not read":         {run: true, tasks: stored{tasks: []session.TaskBinding{{Key: "k"}}}},
+		"held by the sentinel":        {run: true, fail: true, follow: true},
+		"not even the sentinel holds": {run: true, fail: true, unheld: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			records := &fences{standing: !c.none, fail: c.fail, unheld: c.unheld}
+			var r *Capability
+			down := func() {
+				r.lower(context.Background(), "operation")
+				r.release(context.Background(), "task")
+			}
+			during, tasks := 0, c.tasks
+			tasks.during = func() { down(); during = len(records.lowered) + len(records.released) }
+			r = launch(Dependencies{Tasks: tasks, Fences: records})
+			down()
+			if len(records.lowered)+len(records.released) != 0 {
+				t.Fatal("before it ran")
+			}
+			if c.run {
+				if _, err := r.Recover(context.Background(), nil, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			down()
+			if during != 0 || (len(records.lowered) == 1) != c.follow || (len(records.released) == 1) != c.follow {
+				t.Fatal(during, records.lowered, records.released)
+			}
+		})
+	}
+}
+
+// memory is a store in memory. fail names a call, and its ordinal, that fails.
+type memory struct {
+	mu          sync.Mutex
+	sessions    map[session.Binding]session.Session
+	checkpoints map[string]session.Envelope
+	originals   map[string]session.Original
+	admissions  map[string]session.Admission
+	leased      map[string]bool
+	fail        string
+	calls       []string
+	saved       []session.Phase
+}
+
+func newMemory() *memory {
+	return &memory{
+		sessions: map[session.Binding]session.Session{}, checkpoints: map[string]session.Envelope{},
+		originals: map[string]session.Original{}, admissions: map[string]session.Admission{}, leased: map[string]bool{},
+	}
+}
+
+// enter records a call and says whether it is the one to fail.
+func (m *memory) enter(call string) error {
+	m.calls = append(m.calls, call)
+	name, nth, _ := strings.Cut(m.fail, "#")
+	if name != call {
+		return nil
+	}
+	seen := 0
+	for _, made := range m.calls {
+		if made == call {
+			seen++
+		}
+	}
+	if want, _ := strconv.Atoi(nth); nth == "" || seen == want {
+		return failed
+	}
+	return nil
+}
+
+func (m *memory) Load(_ context.Context, b session.Binding) (session.Session, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.enter("load"); err != nil {
+		return session.Session{}, false, err
+	}
+	for stored, s := range m.sessions {
+		if stored.TaskID == b.TaskID {
+			return s, true, nil
+		}
+	}
+	return session.Session{}, false, nil
+}
+
+func (m *memory) Save(_ context.Context, next session.Session, grant *session.Grant) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.enter("save"); err != nil {
+		return err
+	}
+	if m.leased[next.Binding.TaskID] && grant == nil {
+		return failed
+	}
+	m.sessions[next.Binding] = next
+	m.saved = append(m.saved, next.Phase)
+	return nil
+}
+
+func (m *memory) DeleteCheckpoint(_ context.Context, b session.Binding, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.enter("deleteCheckpoint"); err != nil {
+		return err
+	}
+	delete(m.checkpoints, b.TaskID+"/"+id)
+	return nil
+}
+
+func (m *memory) Admit(_ context.Context, b session.Binding, epoch int64, r session.Request) (session.Admitted, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.enter("admit"); err != nil {
+		return session.Admitted{}, err
+	}
+	if m.leased[b.TaskID] {
+		return session.Admitted{}, nil
+	}
+	asked := session.Admission{Binding: b, SourceEpoch: epoch, Request: r}
+	for _, key := range []string{b.TaskID + "/" + strconv.FormatInt(epoch, 10), b.TaskID + "/" + r.SourceBoundary} {
+		if admitted, ok := m.admissions[key]; ok {
+			if conflict := admitted.Conflict(asked); conflict != "" && !m.sessions[b].Abandoned(admitted) {
+				return session.Admitted{Conflict: conflict}, nil
+			}
+		}
+		m.admissions[key] = asked
+	}
+	m.leased[b.TaskID] = true
+	return session.Admitted{Grant: &session.Grant{SessionKey: b.TaskID, Token: "token"}, Admission: asked}, nil
+}
+
+func (m *memory) Release(_ context.Context, grant session.Grant) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.enter("release"); err != nil {
+		return err
+	}
+	delete(m.leased, grant.SessionKey)
+	return nil
+}
+
+func (m *memory) PutCheckpoint(_ context.Context, c session.Envelope) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.enter("putCheckpoint"); err != nil {
+		return err
+	}
+	if _, err := session.ValidateEnvelope(c.Value(), contentBytes); err != nil {
+		return err
+	}
+	m.checkpoints[c.Binding.TaskID+"/"+c.CheckpointID] = c
+	return nil
+}
+
+func (m *memory) Source(_ context.Context, b session.Binding, operation string) (session.Original, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.enter("source"); err != nil {
+		return session.Original{}, false, err
+	}
+	o, ok := m.originals[b.TaskID+"/"+operation]
+	return o, ok, nil
+}
+
+// outside names what a compaction stores; fail names a call that fails.
+type outside struct{ fail map[string]error }
+
+func (o *outside) Now() time.Time              { return time.UnixMilli(1000) }
+func (o *outside) Checkpoint() (string, error) { return "checkpoint-1", o.fail["id"] }
+
+// traces is what a summary turn recorded; fail names one call that fails.
+type traces struct {
+	attempts  map[string]session.Attempt
+	summaries map[string]session.Summary
+	fail      string
+	// effects is each conclusion it was asked for.
+	effects []string
+}
+
+func (t *traces) err(call string) error {
+	if t.fail == call {
+		return failed
+	}
+	return nil
+}
+
+func (t *traces) Attempt(_ context.Context, _ session.Binding, op string) (session.Attempt, bool, error) {
+	a, ok := t.attempts[op]
+	return a, ok, t.err("attempt")
+}
+
+func (t *traces) DeleteAttempt(_ context.Context, _ session.Binding, op string) error {
+	if err := t.err("deleteAttempt"); err != nil {
+		return err
+	}
+	delete(t.attempts, op)
+	return nil
+}
+
+func (t *traces) Summary(_ context.Context, _ session.Binding, op string) (session.Summary, bool, error) {
+	s, ok := t.summaries[op]
+	return s, ok, t.err("summary")
+}
+
+func (t *traces) DeleteSummary(_ context.Context, _ session.Binding, op string) error {
+	t.effects = append(t.effects, "conclude")
+	if err := t.err("deleteSummary"); err != nil {
+		return err
+	}
+	delete(t.summaries, op)
+	return nil
+}
+
+type stored struct {
+	tasks       []session.TaskBinding
+	attempts    []session.Attempt
+	tasksErr    error
+	attemptsErr error
+	deleted     *[]string
+	deleteErr   error
+	sweepErr    error
+	// removed is the binding of each deleted task; swept, bound and gone are
+	// what each sweep was given and took; during runs inside one.
+	removed *[]session.Binding
+	swept   *[]session.Inventory
+	bound   *[]session.Binding
+	gone    *[]string
+	during  func()
+}
+
+func (s stored) Tasks(context.Context) ([]session.TaskBinding, error) { return s.tasks, s.tasksErr }
+
+func (s stored) DeleteTask(_ context.Context, b session.Binding) error {
+	if s.deleted != nil {
+		*s.deleted = append(*s.deleted, b.TaskID)
+	}
+	if s.removed != nil {
+		*s.removed = append(*s.removed, b)
+	}
+	return s.deleteErr
+}
+
+func (s stored) Sweep(_ context.Context, live session.Inventory, bindingFor func(string) session.Binding) (session.Swept, error) {
+	if s.during != nil {
+		s.during()
+	}
+	if s.swept != nil {
+		*s.swept = append(*s.swept, live)
+	}
+	if s.bound != nil {
+		*s.bound = append(*s.bound, bindingFor("task"))
+	}
+	if s.sweepErr != nil {
+		return session.Swept{}, s.sweepErr
+	}
+	if !live.Loaded {
+		return session.Swept{}, nil
+	}
+	if s.gone != nil {
+		*s.gone = append(*s.gone, bindingFor("gone").TaskID)
+	}
+	return session.Swept{Deleted: []string{bindingFor("gone").TaskID}}, nil
+}
+
+func (s stored) Attempts(context.Context, session.Binding) ([]session.Attempt, error) {
+	return s.attempts, s.attemptsErr
+}
+
+type fences struct {
+	reconciled   [][]client.FencedSummary
+	raised       []string
+	lowered      []string
+	released     []string
+	fail, unheld bool
+	deaf         bool
+	// standing and unlisted are what Standing answers; listed counts it.
+	standing bool
+	unlisted error
+	listed   int
+	// during runs while Standing lists.
+	during func()
+}
+
+func (f *fences) Raise(_ context.Context, op, _ string) error {
+	if f.unheld {
+		return failed
+	}
+	f.raised = append(f.raised, op)
+	return nil
+}
+
+func (f *fences) Lower(_ context.Context, op string) error {
+	f.lowered = append(f.lowered, op)
+	return nil
+}
+
+func (f *fences) Release(_ context.Context, task string) error {
+	if f.deaf {
+		return failed
+	}
+	f.released = append(f.released, task)
+	return nil
+}
+
+func (f *fences) Standing(context.Context) (bool, error) {
+	f.listed++
+	if f.during != nil {
+		f.during()
+	}
+	return f.standing, f.unlisted
+}
+
+func (f *fences) Reconcile(_ context.Context, open []client.FencedSummary) error {
+	if f.fail {
+		return failed
+	}
+	f.reconciled = append(f.reconciled, open)
+	return nil
+}
+
+type records struct{ count int }
+
+func (r *records) PutRecovery(context.Context, repo.Recovery) error {
+	r.count++
+	return nil
+}
+
+func ptr(value string) *string { return &value }

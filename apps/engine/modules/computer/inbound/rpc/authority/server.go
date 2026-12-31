@@ -1,39 +1,50 @@
 // Package authority is the typed inbound adapter of a change of the Computer's
-// authority: the computer.authority.* methods over its one owner, one for a command
-// of the computer's owner, for a hold that excludes one and for its release.
+// authority: the computer.authority.* methods over its two owners, the change for a
+// command of the computer's owner and the service for a hold that excludes one and
+// for its release.
 package authority
 
 import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
-// Owner is the owner of the authority as the desktop reaches it.
-type Owner interface {
-	Apply(context.Context, service.ApplyCommand) (*service.ApplyResult, error)
+// Changes is the owner of a change of the authority as the desktop reaches it.
+type Changes interface {
+	Apply(context.Context, authoritycap.ApplyCommand) (*authoritycap.ApplyResult, error)
+}
+
+// Holds is the owner of the holds that the desktop keeps by name.
+type Holds interface {
 	Acquire(context.Context, service.AcquireCommand) (*service.AcquireResult, error)
 	Release(context.Context, service.ReleaseCommand) (*service.ReleaseResult, error)
 }
 
-var _ Owner = (*service.Service)(nil)
+var (
+	_ Changes = (*authoritycap.Capability)(nil)
+	_ Holds   = (*service.Service)(nil)
+)
 
-// Server holds the one owner of the authority.
+// Server holds the two owners of the authority.
 type Server struct {
-	authority Owner
+	changes Changes
+	holds   Holds
 	// state is the settings document as its owner now shows it.
 	state func(context.Context) (*computerv1.SettingsState, error)
 }
 
-// New returns the server over authority, whose answers carry what state reads.
-func New(authority Owner, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
-	return &Server{authority, state}
+// New returns the server over these owners, whose answers carry what state reads.
+func New(changes Changes, holds Holds, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
+	return &Server{changes, holds, state}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

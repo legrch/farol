@@ -1,0 +1,649 @@
+package mutation
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+)
+
+// All effects below use the existing injected execution fixture. No disk,
+// process, provider, live policy or connector route is qualified by these tests.
+type connectorFixture struct {
+	executionFixture
+	connector *connectorService
+}
+
+func newConnectorFixture(t *testing.T) connectorFixture {
+	t.Helper()
+	f := newExecutionFixture(t)
+	return connectorFixture{f, f.service}
+}
+
+// The new trusted current-read port needs a value-only stub. Its guard uses
+// the fixture's inside flag to catch journal/native calls inside callbacks.
+type connectorCurrentGuard struct {
+	t     *testing.T
+	lease *testLease
+	owner state.Owner
+	calls int
+	hook  func(int, func() error) error
+}
+
+func (g *connectorCurrentGuard) WithMutationObservation(_ context.Context, id state.Identity, workspace, path string, inspect func() error) error {
+	g.t.Helper()
+	if id != g.owner.Identity() || workspace != "work" || path != "note.md" {
+		g.t.Fatalf("current read guard received wrong identity/target: %#v %q %q", id, workspace, path)
+	}
+	g.calls++
+	g.lease.inside = true
+	defer func() { g.lease.inside = false }()
+	if g.hook != nil {
+		return g.hook(g.calls, inspect)
+	}
+	return inspect()
+}
+
+func (f connectorFixture) current(t *testing.T) *connectorCurrentGuard {
+	return &connectorCurrentGuard{t: t, lease: f.lease, owner: f.selection.Owner}
+}
+
+func connectorPreparedRecord(t *testing.T, f connectorFixture) *state.State {
+	t.Helper()
+	b := state.Binding{Identity: f.selection.Identity(), ComputerGeneration: f.selection.ComputerGeneration,
+		WorkspaceID: "work", RelativePath: "note.md", Connector: f.selection.Origin, RequestDigest: strings.Repeat("a", 64)}
+	s, err := state.NewPrepared(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func connectorCompletedRecord(t *testing.T, f connectorFixture) *state.State {
+	t.Helper()
+	s, err := connectorPreparedRecord(t, f).Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (removeTestDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
+
+func (removeTestDigest) Digest(client.MutationDigestInput) (string, error) {
+	return strings.Repeat("a", 64), nil
+}
+
+func (l connectorRejectedSnapshotLease) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+	l.calls++
+	l.inside = true
+	defer func() { l.inside = false }()
+	p, a := l.p.Clone(), l.a.Clone()
+	invalidApproval := a.Clone()
+	invalidApproval.Generation++
+	_ = inspect(port.AccessSnapshot{Participant: &p, Approval: &invalidApproval})
+	if l.validSecond {
+		_ = inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+	}
+	return nil // Deliberately swallow every callback error.
+}
+
+func TestConnectorObservationFinalFenceWinsAfterDiskLoad(t *testing.T) {
+	for _, mode := range []string{"pending", "lost-admit", "memory-only"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newConnectorFixture(t)
+			f.store.record = connectorCompletedRecord(t, f)
+			guard := f.current(t)
+			// Inject a concurrent engine state change after Load, before disclosure.
+			// This qualifies policy ordering, not actual runtime concurrency.
+			guard.hook = func(call int, inspect func() error) error {
+				if call == 2 {
+					e := f.connector.engine
+					e.gate.Lock()
+					e.attempt.Begin(f.store.record.Binding())
+					switch mode {
+					case "lost-admit":
+						e.attempt.Finish(nil, "", unknown("operation-store"))
+					case "memory-only":
+						e.attempt.Finish(connectorCompletedRecord(t, f), "memory_only", nil)
+					}
+					e.gate.Unlock()
+				}
+				return inspect()
+			}
+			observer, err := f.connector.Observer(guard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := observer.Observe(context.Background(), "work", "note.md")
+			if mode == "memory-only" {
+				if err != nil || out == nil || out.Publication != "memory_only" || out.Origin != f.selection.Origin {
+					t.Fatalf("final cache lost to loaded disk: %#v %v", out, err)
+				}
+			} else {
+				if out != nil {
+					t.Fatal("final fence disclosed loaded disk")
+				}
+				want := "COMPUTER_MUTATION_IN_PROGRESS"
+				if mode == "lost-admit" {
+					want = "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"
+				}
+				requireCode(t, err, want)
+			}
+			if guard.calls != 2 || f.store.loads != 1 || f.store.admissions != 0 || f.store.saves != 0 || f.native.calls != 0 {
+				t.Fatal("final fence observation had effects")
+			}
+		})
+	}
+}
+
+func TestConnectorObservationPreparedMissingCorruptAndCrossedRecords(t *testing.T) {
+	for _, mode := range []string{"prepared", "missing", "corrupt", "owner", "profile", "computer", "operation", "workspace", "path"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newConnectorFixture(t)
+			prepared := connectorPreparedRecord(t, f)
+			f.store.record = prepared
+			want := "COMPUTER_MUTATION_OPERATION_CONFLICT"
+			switch mode {
+			case "prepared":
+				want = ""
+			case "missing":
+				f.store.record = nil
+				want = "COMPUTER_MUTATION_OPERATION_NOT_FOUND"
+			case "corrupt":
+				f.store.record = &state.State{}
+				want = "COMPUTER_MUTATION_STORE_UNAVAILABLE"
+			default:
+				b := prepared.Binding()
+				switch mode {
+				case "owner":
+					b.Identity.OwnerID = "other"
+				case "profile":
+					b.Identity.ProfileID = "other"
+				case "computer":
+					b.Identity.ComputerID = "other"
+				case "operation":
+					b.Identity.OperationID = "other"
+				case "workspace":
+					b.WorkspaceID = "other"
+				case "path":
+					b.RelativePath = "other.md"
+				}
+				var err error
+				f.store.record, err = state.NewPrepared(b)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			guard := f.current(t)
+			observer, err := newConnectorObserver(f.selection.Owner, f.store, guard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := observer.Observe(context.Background(), "work", "note.md")
+			if want == "" {
+				if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Publication != "durable" || out.Receipt != nil || out.Failure == nil || out.Failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || out.Origin != f.selection.Origin || f.store.record.Phase() != state.Prepared {
+					t.Fatalf("prepared became execution permission/tombstone: %#v %v", out, err)
+				}
+			} else {
+				if out != nil {
+					t.Fatal("invalid record disclosed")
+				}
+				requireCode(t, err, want)
+			}
+			if guard.calls != 2 || f.store.loads != 1 || f.store.admissions != 0 || f.store.saves != 0 || f.native.calls != 0 {
+				t.Fatal("cold observation changed record or executed")
+			}
+		})
+	}
+	f := newConnectorFixture(t)
+	guard := f.current(t)
+	observer, err := f.connector.Observer(guard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := observer.Observe(context.Background(), "work", "../escape")
+	if out != nil {
+		t.Fatal("invalid path disclosed")
+	}
+	requireCode(t, err, "COMPUTER_INVALID_REQUEST")
+	if guard.calls != 0 || f.store.loads != 0 || f.store.admissions != 0 || f.store.saves != 0 || f.native.calls != 0 {
+		t.Fatal("invalid path reached guard or journal")
+	}
+}
+
+func TestConnectorMutationAtMostOnceAndOriginalOrigin(t *testing.T) {
+	f := newConnectorFixture(t)
+	for i := 0; i < 2; i++ {
+		out, err := execute(context.Background(), f.connector, f.request)
+		if err != nil || out == nil || out.Phase != "completed" || out.Publication != "durable" || out.Origin != f.selection.Origin || out.ComputerGeneration != 7 || out.RelativePath != "note.md" || out.WorkspaceID != "work" || out.OperationID != "op" || out.Receipt == nil || out.Receipt.AfterSHA256 != writtenHash {
+			t.Fatalf("original result lost: %#v %v", out, err)
+		}
+		out.Origin.CallID = "changed"
+		out.Receipt.AfterSHA256 = "changed"
+	}
+	b := f.store.record.Binding()
+	retained, _, err := f.connector.engine.inspect(nil)
+	if err != nil || retained == nil || b.Identity != f.selection.Identity() || b.Connector != f.selection.Origin || retained.Binding() != b || f.store.admissions != 1 || f.store.saves != 1 || f.native.calls != 1 {
+		t.Fatal("replayed effect or changed stored origin")
+	}
+	f.request.Operation = state.Write{RelativePath: "note.md", Content: "different"}
+	out, err := execute(context.Background(), f.connector, f.request)
+	if out != nil {
+		t.Fatal("changed payload disclosed")
+	}
+	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
+	if f.store.admissions != 1 || f.store.saves != 1 || f.native.calls != 1 {
+		t.Fatal("changed payload repeated an effect")
+	}
+}
+
+type removeTestDigest struct{}
+
+func TestConnectorRemoveOriginalOperationIsNotReplayed(t *testing.T) {
+	f := newConnectorFixture(t)
+	selection := f.selection
+	selection.Origin.Operation = state.RemoveKind
+	service, err := newForConnectorExecution(selection, f.lease, f.store, f.native, removeTestDigest{}, &sync.Mutex{}, f.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := strings.Repeat("a", 64)
+	f.native.run = func(ctx context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
+		if err := r.BeforePublish(ctx); err != nil {
+			return nil, err
+		}
+		return &store.MutationReceipt{Operation: "remove", RelativePath: r.Operation.Path(), BeforeSHA256: &hash}, nil
+	}
+	request := command{WorkspaceID: "work", Operation: state.Remove{RelativePath: "note.md", ExpectedSHA256: hash}}
+	for i := 0; i < 2; i++ {
+		out, err := execute(context.Background(), service, request)
+		if err != nil || out == nil || out.Phase != "completed" || out.Publication != "durable" || out.Receipt == nil || out.Receipt.Operation != "remove" || out.Receipt.BeforeSHA256 == nil || *out.Receipt.BeforeSHA256 != hash || out.Receipt.AfterSHA256 != "" {
+			t.Fatalf("bad retained result: %+v %v", out, err)
+		}
+	}
+	if f.native.calls != 1 || f.store.admissions != 1 || f.store.saves != 1 {
+		t.Fatal("remove was replayed")
+	}
+}
+
+func TestConnectorRemoveUnknownNeverRepeats(t *testing.T) {
+	f := newConnectorFixture(t)
+	selection := f.selection
+	selection.Origin.Operation = state.RemoveKind
+	service, err := newForConnectorExecution(selection, f.lease, f.store, f.native, removeTestDigest{}, &sync.Mutex{}, f.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.native.run = func(context.Context, store.MutationRequest) (*store.MutationReceipt, error) {
+		return nil, authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace")
+	}
+	request := command{WorkspaceID: "work", Operation: state.Remove{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}}
+	for i := 0; i < 2; i++ {
+		out, err := execute(context.Background(), service, request)
+		if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Failure == nil || out.Failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
+			t.Fatalf("unknown outcome lost: %+v %v", out, err)
+		}
+	}
+	if f.native.calls != 1 || f.store.admissions != 1 {
+		t.Fatal("unknown remove was replayed")
+	}
+}
+
+func TestConnectorMutationFullUint64ConnectorGenerationPreserved(t *testing.T) {
+	for name, generation := range map[string]uint64{"above-js-safe-integer": 9007199254740993, "max-uint64": ^uint64(0)} {
+		t.Run(name, func(t *testing.T) {
+			f := newConnectorFixture(t)
+			s := f.selection
+			s.Origin.ConnectorGeneration = generation
+			service, err := newForConnectorExecution(s, f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
+			if err != nil {
+				t.Fatal("valid uint64 connector generation rejected", err)
+			}
+			for i := 0; i < 2; i++ {
+				out, err := execute(context.Background(), service, f.request)
+				if err != nil || out == nil || out.Phase != "completed" || out.Origin != s.Origin || out.Origin.ConnectorGeneration != generation {
+					t.Fatalf("connector generation narrowed: %#v %v", out, err)
+				}
+			}
+			f.clock.now = f.lease.deadline
+			observer, err := service.Observer(f.current(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := observer.Observe(context.Background(), "work", "note.md")
+			if err != nil || out == nil || out.Origin != s.Origin || out.Origin.ConnectorGeneration != generation || f.store.record.Binding().Connector != s.Origin {
+				t.Fatalf("observer narrowed original connector generation: %#v %v", out, err)
+			}
+			if f.store.admissions != 1 || f.store.saves != 1 || f.store.loads != 0 || f.native.calls != 1 {
+				t.Fatal("large generation replayed or observed with effects")
+			}
+		})
+	}
+}
+
+func TestConnectorMutationComputerGuardsBeforeAdmissionPublicationDisclosure(t *testing.T) {
+	for name, change := range map[string]func(*testLease){
+		"grant-generation":    func(l *testLease) { l.p.Grant.ComputerGeneration++ },
+		"approval-generation": func(l *testLease) { l.a.Generation++ },
+		"both-generations":    func(l *testLease) { l.p.Grant.ComputerGeneration++; l.a.Generation++ },
+		"both-computers":      func(l *testLease) { l.p.Grant.ComputerID = "other"; l.a.ComputerID = "other" },
+	} {
+		for _, stage := range []string{"before-admission", "after-admission", "publication", "disclosure"} {
+			t.Run(name+"/"+stage, func(t *testing.T) {
+				f := newConnectorFixture(t)
+				switch stage {
+				case "before-admission":
+					change(f.lease)
+				case "after-admission":
+					f.store.admitHook = func() { change(f.lease) }
+				default:
+					f.native.run = func(ctx context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
+						if stage == "publication" {
+							change(f.lease)
+						}
+						if err := r.BeforePublish(ctx); err != nil {
+							return nil, err
+						}
+						if stage == "disclosure" {
+							change(f.lease)
+						}
+						return &store.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+					}
+				}
+				out, err := execute(context.Background(), f.connector, f.request)
+				if out != nil {
+					t.Fatal("revoked computer result disclosed")
+				}
+				requireCode(t, err, "AUTHORITY_COMPUTER_MISMATCH")
+				if stage == "before-admission" {
+					if f.store.admissions != 0 || f.store.saves != 0 || f.native.calls != 0 {
+						t.Fatal("revoked computer admitted")
+					}
+				} else {
+					want := state.Failed
+					if stage == "disclosure" {
+						want = state.Completed
+					}
+					if f.store.admissions != 1 || f.store.saves != 1 || f.store.record.Phase() != want {
+						t.Fatal("guard lost settled outcome")
+					}
+					if stage == "after-admission" && f.native.calls != 0 {
+						t.Fatal("revocation missed before dispatch")
+					}
+					if stage != "after-admission" && f.native.calls != 1 {
+						t.Fatal("wrong dispatch count")
+					}
+				}
+				calls := f.native.calls
+				_, _ = execute(context.Background(), f.connector, f.request)
+				if f.native.calls != calls {
+					t.Fatal("replayed after revocation")
+				}
+			})
+		}
+	}
+}
+
+func TestConnectorMutationChangedOriginStableIdentityRefuses(t *testing.T) {
+	for name, change := range map[string]func(*state.Selection, *testLease){
+		"runtime":              func(s *state.Selection, _ *testLease) { s.Origin.RuntimeID = "reconnected" },
+		"connector-generation": func(s *state.Selection, _ *testLease) { s.Origin.ConnectorGeneration++ },
+		"call":                 func(s *state.Selection, _ *testLease) { s.Origin.CallID = "later-call" },
+		"turn": func(s *state.Selection, l *testLease) {
+			s.Origin.TurnID = "later-turn"
+			l.binding.TurnID = "later-turn"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newConnectorFixture(t)
+			if _, err := execute(context.Background(), f.connector, f.request); err != nil {
+				t.Fatal(err)
+			}
+			s := f.selection
+			change(&s, f.lease)
+			if s.Identity() != f.selection.Identity() {
+				t.Fatal("origin changed stable identity")
+			}
+			other, err := newForConnectorExecution(s, f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := execute(context.Background(), other, f.request)
+			if out != nil {
+				t.Fatal("changed origin accepted")
+			}
+			requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
+			if f.native.calls != 1 || f.store.saves != 1 || f.store.admissions != 2 || f.store.record.Binding().Connector != f.selection.Origin {
+				t.Fatal("changed origin dispatched or replaced result")
+			}
+		})
+	}
+}
+
+func TestConnectorMutationExecutionCallbackMustSettleOnce(t *testing.T) {
+	for _, mode := range []string{"zero", "twice", "ignored rejection", "late error"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newConnectorFixture(t)
+			service, err := newForConnectorExecution(f.selection, callbackLease{testLease: f.lease, mode: mode}, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := execute(context.Background(), service, f.request)
+			if out != nil || err == nil || f.store.admissions != 0 || f.store.saves != 0 || f.native.calls != 0 {
+				t.Fatalf("unsettled callback admitted: %#v %v", out, err)
+			}
+		})
+	}
+}
+
+type connectorRejectedSnapshotLease struct {
+	*testLease
+	validSecond bool
+}
+
+func TestConnectorMutationRejectedSnapshotCannotHideBehindValidSecond(t *testing.T) {
+	for _, validSecond := range []bool{false, true} {
+		t.Run(map[bool]string{false: "swallowed-invalid-single", true: "rejected-first-valid-second"}[validSecond], func(t *testing.T) {
+			f := newConnectorFixture(t)
+			lease := connectorRejectedSnapshotLease{testLease: f.lease, validSecond: validSecond}
+			service, err := newForConnectorExecution(f.selection, lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := execute(context.Background(), service, f.request)
+			if out != nil {
+				t.Fatal("rejected snapshot disclosed result")
+			}
+			want := "AUTHORITY_COMPUTER_MISMATCH"
+			if validSecond {
+				want = "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
+			}
+			requireCode(t, err, want)
+			if f.lease.calls != 1 || f.store.admissions != 0 || f.store.saves != 0 || f.native.calls != 0 {
+				t.Fatal("rejected wrapper callback admitted an effect")
+			}
+		})
+	}
+}
+
+func TestConnectorObservationAfterLeaseExpiryPreservesOriginalOrigin(t *testing.T) {
+	for _, retained := range []bool{false, true} {
+		t.Run(map[bool]string{false: "cold", true: "retained"}[retained], func(t *testing.T) {
+			f := newConnectorFixture(t)
+			if _, err := execute(context.Background(), f.connector, f.request); err != nil {
+				t.Fatal(err)
+			}
+			f.clock.now = f.lease.deadline
+			out, err := execute(context.Background(), f.connector, f.request)
+			if out != nil {
+				t.Fatal("expired write lease disclosed")
+			}
+			requireCode(t, err, "AUTHORITY_EXPIRED")
+			guard := f.current(t)
+			var observer capability.MutationObserver
+			if retained {
+				observer, err = f.connector.Observer(guard)
+			} else {
+				observer, err = newConnectorObserver(f.selection.Owner, f.store, guard)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			leaseCalls := f.lease.calls
+			for i := 0; i < 2; i++ {
+				out, err = observer.Observe(context.Background(), "work", "note.md")
+				if err != nil || out == nil || out.Origin != f.selection.Origin || out.Phase != "completed" || out.Publication != "durable" || out.Receipt == nil || out.Receipt.AfterSHA256 != writtenHash {
+					t.Fatalf("metadata lost original origin/result: %#v %v", out, err)
+				}
+				out.Origin.CallID = "observer-call"
+				out.Receipt.AfterSHA256 = "changed"
+			}
+			wantLoads := 2
+			if retained {
+				wantLoads = 0
+			}
+			if guard.calls != 4 || f.lease.calls != leaseCalls || f.store.loads != wantLoads || f.store.admissions != 1 || f.store.saves != 1 || f.native.calls != 1 {
+				t.Fatal("metadata observer renewed lease or caused effects")
+			}
+		})
+	}
+}
+
+func TestConnectorObservationRetainedFencesBeatDisk(t *testing.T) {
+	for _, mode := range []string{"pending", "lost-admit", "memory-only"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newConnectorFixture(t)
+			guard := f.current(t)
+			observer, err := f.connector.Observer(guard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch mode {
+			case "pending":
+				f.native.run = func(ctx context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
+					f.store.record = connectorCompletedRecord(t, f)
+					out, err := observer.Observe(ctx, "work", "note.md")
+					if out != nil {
+						t.Fatal("pending result disclosed disk completion")
+					}
+					requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
+					if f.store.loads != 0 || f.store.saves != 0 {
+						t.Fatal("pending observer loaded/saved disk")
+					}
+					if err := r.BeforePublish(ctx); err != nil {
+						return nil, err
+					}
+					return &store.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+				}
+			case "lost-admit":
+				f.store.admitErr = errors.New("lost admission ACK")
+			case "memory-only":
+				f.store.saveErr = errors.New("lost terminal ACK")
+			}
+			out, err := execute(context.Background(), f.connector, f.request)
+			if mode == "lost-admit" {
+				requireCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
+			} else if err != nil || out == nil {
+				t.Fatal("fixture execution failed", err)
+			}
+			if mode == "pending" {
+				return
+			}
+			f.store.record = connectorCompletedRecord(t, f)
+			f.clock.now = f.lease.deadline
+			for i := 0; i < 2; i++ {
+				out, err = observer.Observe(context.Background(), "work", "note.md")
+				if mode == "lost-admit" {
+					if out != nil {
+						t.Fatal("lost-admit fence upgraded from disk")
+					}
+					requireCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
+				} else if err != nil || out == nil || out.Publication != "memory_only" || out.Phase != "completed" || out.Origin != f.selection.Origin {
+					t.Fatalf("memory-only upgraded from disk: %#v %v", out, err)
+				}
+			}
+			wantEffects := 1
+			if mode == "lost-admit" {
+				wantEffects = 0
+			}
+			if f.store.loads != 0 || f.store.admissions != 1 || f.store.saves != wantEffects || f.native.calls != wantEffects {
+				t.Fatal("retained fence observation caused effects")
+			}
+		})
+	}
+}
+
+func TestConnectorObservationPreparedPeerLaterCompletionRequiresOriginalBinding(t *testing.T) {
+	for _, mode := range []string{"exact", "origin-runtime", "origin-call", "digest", "computer-generation"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newConnectorFixture(t)
+			prepared := connectorPreparedRecord(t, f)
+			f.store.record = prepared
+			out, err := execute(context.Background(), f.connector, f.request)
+			peer, _, peerErr := f.connector.engine.attempt.Begin(prepared.Binding())
+			if err != nil || out == nil || out.Phase != "outcome_unknown" || peerErr != nil || peer == nil || peer.Phase() != state.Prepared {
+				t.Fatalf("prepared peer not retained read-only: %#v %v", out, err)
+			}
+			f.clock.now = f.lease.deadline
+			guard := f.current(t)
+			observer, err := f.connector.Observer(guard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err = observer.Observe(context.Background(), "work", "note.md")
+			if err != nil || out == nil || out.Phase != "outcome_unknown" || f.store.record.Phase() != state.Prepared {
+				t.Fatal("prepared observer changed peer", err)
+			}
+			f.store.record = nil
+			out, err = observer.Observe(t.Context(), "work", "note.md")
+			if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Publication != "durable" {
+				t.Fatalf("lost prepared observation: %#v %v", out, err)
+			}
+			b := prepared.Binding()
+			switch mode {
+			case "origin-runtime":
+				b.Connector.RuntimeID = "other-runtime"
+			case "origin-call":
+				b.Connector.CallID = "other-call"
+			case "digest":
+				b.RequestDigest = strings.Repeat("b", 64)
+			case "computer-generation":
+				b.ComputerGeneration++
+			}
+			changed, err := state.NewPrepared(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			terminal, err := changed.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Simulate a peer's later disk completion, never this observer's Save.
+			f.store.record = terminal
+			out, err = observer.Observe(context.Background(), "work", "note.md")
+			if mode == "exact" {
+				if err != nil || out == nil || out.Phase != "completed" || out.Publication != "durable" || out.Origin != f.selection.Origin {
+					t.Fatalf("exact peer completion lost: %#v %v", out, err)
+				}
+			} else {
+				if out != nil {
+					t.Fatal("crossed binding upgraded unknown to completion")
+				}
+				requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
+			}
+			original, _, inspectErr := f.connector.engine.inspect(prepared)
+			if inspectErr != nil || original == nil || original.Binding() != prepared.Binding() || guard.calls != 6 || f.store.loads != 3 || f.store.admissions != 1 || f.store.saves != 0 || f.native.calls != 0 {
+				t.Fatal("prepared observation rebound, published or executed")
+			}
+		})
+	}
+}

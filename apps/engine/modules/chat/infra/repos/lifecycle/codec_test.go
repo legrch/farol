@@ -9,12 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -72,7 +74,7 @@ func (*providerCodecBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbro
 	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{e}}, nil
 }
 
-func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *providerCodecBrowser, *app.Conversation, conversation.Input) {
+func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Capability, *providerCodecBrowser, capability.LiveConversation, conversation.Input) {
 	t.Helper()
 	ctx := context.Background()
 	p := &physicalFixture{}
@@ -81,10 +83,12 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, 
 		t.Fatal(err)
 	}
 	browser := &providerCodecBrowser{}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: browser, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	routes := &pages{Browser: browser}
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	pagesOf[s] = routes
 	i := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	c, err := createOn(s, ctx, i)
 	if err != nil {
@@ -116,7 +120,7 @@ func codecRoundtrip(t *testing.T, r *Repository, p *physicalFixture) record {
 	return stored
 }
 
-func completeCodecConversation(t *testing.T, c *app.Conversation) {
+func completeCodecConversation(t *testing.T, c capability.LiveConversation) {
 	t.Helper()
 	ctx := context.Background()
 	// Accepted was already observed; delta, completion and quiescence follow.
@@ -129,7 +133,7 @@ func completeCodecConversation(t *testing.T, c *app.Conversation) {
 	if err != nil || result == nil || !result.Complete || result.ProviderConversationID != codecProviderCID || result.Text != codecFixtureAnswer {
 		t.Fatal("bound result lost identity/content", result, err)
 	}
-	if err := c.Acknowledge(ctx, result.ResultID); err != nil {
+	if err := acknowledgeOn(ctx, c, result.ResultID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -289,7 +293,7 @@ func assertInvalidProviderRecord(t *testing.T, changed record, limits Limits) {
 func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T) {
 	r, p, _, browser, c, _ := homeCodecOwner(t)
 	p.replaceFault = true
-	if err := c.Observe(context.Background(), 100); !errors.Is(err, app.Unsettled) {
+	if err := c.Observe(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("lost journal reply became known acceptance", err)
 	}
 	published := codecRoundtrip(t, r, p)
@@ -298,28 +302,30 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 		t.Fatal("lost reply discarded published CID")
 	}
 	replaces := p.replaces
-	if err := c.Send(context.Background(), 100); !errors.Is(err, app.Unsettled) || browser.sends != 1 || p.replaces != replaces {
+	if err := c.Send(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) || browser.sends != 1 || p.replaces != replaces {
 		t.Fatal("unknown acceptance retried effect/publication", err)
 	}
 	if err := c.WithConversation(context.Background(), func(conversation.State) error {
 		t.Fatal("unknown acceptance exposed known provider ownership")
 		return nil
-	}); !errors.Is(err, app.Unsettled) {
+	}); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("unknown acceptance lost fence", err)
 	}
 }
 
-func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *app.Handle, conversation.Input) {
+func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Capability, capability.ReadTurn, conversation.Input) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	routes := &pages{Browser: &providerCodecBrowser{}}
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	pagesOf[s] = routes
 	i := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	h, err := admitOn(s, context.Background(), i.Binding, digest)
 	if err != nil {
@@ -608,21 +614,23 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 		t.Fatal(err)
 	}
 	browser := &unsentCodecBrowser{unsent: true}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: browser, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	routes := &pages{Browser: browser}
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	pagesOf[s] = routes
 	input := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	if _, err := createOn(s, ctx, input); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := s.PrepareNext(ctx, app.PrepareNextCommand{DeadlineMillis: 100}); err != app.Unavailable || out == nil {
+	if out, err := s.PrepareNext(ctx, 100); !errors.Is(err, domainlifecycle.Unavailable) || out == nil {
 		t.Fatal(out, err)
 	}
 	stored := codecRoundtrip(t, r, p)
 	kinds := []string{}
 	for _, w := range stored.Writes {
-		kinds = append(kinds, w.Entry.Kind)
+		kinds = append(kinds, string(w.Entry.Kind))
 	}
 	if !reflect.DeepEqual(kinds, []string{"admit", "enqueue", "cancel"}) {
 		t.Fatal(kinds)
@@ -675,7 +683,7 @@ func unknownSendRecord(t *testing.T) record {
 	b := binding()
 	appendWrite := func(kind string, before, after turn.Snapshot, effect, intent string) {
 		n := uint64(len(value.Writes))
-		value.Writes = append(value.Writes, repo.JournalWrite{Scope: scope, PreviousRevision: n, Revision: n + 1, Entry: repo.JournalEntry{Binding: b, Kind: kind, Before: before, After: after, Effect: effect, IntentDigest: intent, Closed: after.HasResult}})
+		value.Writes = append(value.Writes, repo.JournalWrite{Scope: scope, PreviousRevision: n, Revision: n + 1, Entry: repo.JournalEntry{Binding: b, Kind: journal.Kind(kind), Before: before, After: after, Effect: effect, IntentDigest: intent, Closed: after.HasResult}})
 	}
 	after, err := q.Admit(identity(b), digest)
 	if err != nil {

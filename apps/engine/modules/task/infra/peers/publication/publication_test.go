@@ -8,9 +8,7 @@ import (
 
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
@@ -42,12 +40,11 @@ func (s *scripted) WithCurrent(_ context.Context, inspect func(publicationct.Cur
 
 func admitted(id string) bool { return id == "host" }
 
-// selected is a publication at fence three carrying one selection and exact
-// read.
+// selected is a publication at fence three carrying one selection.
 func selected() (*scripted, *Selection) {
 	snapshot := &codexclient.AuthoritySnapshot{State: codexclient.AuthorityReady, HostGeneration: 7}
 	snapshot.Selection.Binding.Model = "published"
-	carried := &Selection{Codex: snapshot, Read: &publication.Read{ThreadID: "thread", TurnID: "turn"}}
+	carried := &Selection{Codex: snapshot}
 	return &scripted{identity: publicationct.Identity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner"},
 		current: publicationct.Current{Published: true, Fence: "3", Revision: 3, Carried: carried}}, carried
 }
@@ -72,27 +69,16 @@ func TestOriginNamesThePublicationAsItIsNow(t *testing.T) {
 	}
 }
 
-func TestCurrentBindsOneVisitToTheRouteAndCopiesTheRead(t *testing.T) {
+func TestCurrentBindsOneVisitToTheRoute(t *testing.T) {
 	ctx := context.Background()
 	source, carried := selected()
 	p := New(source, admitted)
-	got, read, err := p.Current(ctx, "host", "/private/scratch")
+	got, err := p.Current(ctx, "host", "/private/scratch")
 	if err != nil || source.visits != 1 || got.Selection.Binding.HostID != "host" || got.Selection.ScratchRoot != "/private/scratch" || got.HostGeneration != 7 {
 		t.Fatal(got, err, source.visits)
 	}
-	if read == nil || read == carried.Read || *read != *carried.Read || carried.Codex.Selection.ScratchRoot != "" {
-		t.Fatal("the publication was shared or rewritten", read, carried)
-	}
-	a, ref, err := p.Authority(ctx, "host", "/private/scratch")
-	if err != nil || source.visits != 2 || a != got || ref != (controlct.Reference{ThreadID: "thread", TurnID: "turn"}) {
-		t.Fatal(a, ref, err)
-	}
-	carried.Read = nil
-	if _, read, err := p.Current(ctx, "host", "/private/scratch"); err != nil || read != nil {
-		t.Fatal("absent pair was invented", read, err)
-	}
-	if a, ref, err := p.Authority(ctx, "host", "/private/scratch"); err != task.ErrUnavailable || a != (codexclient.AuthoritySnapshot{}) || ref != (controlct.Reference{}) {
-		t.Fatal("absent pair was named", a, ref, err)
+	if carried.Codex.Selection.ScratchRoot != "" {
+		t.Fatal("the publication was rewritten", carried)
 	}
 }
 
@@ -120,11 +106,8 @@ func TestCurrentRefusesEachUnreadableVisit(t *testing.T) {
 		source, _ := selected()
 		c.change(source)
 		p := New(source, admitted)
-		if got, read, err := p.Current(ctx, "host", "/private/scratch"); err != c.want || got != (codexclient.AuthoritySnapshot{}) || read != nil {
-			t.Fatal(name, got, read, err)
-		}
-		if a, ref, err := p.Authority(ctx, "host", "/private/scratch"); err != c.want || a != (codexclient.AuthoritySnapshot{}) || ref != (controlct.Reference{}) {
-			t.Fatal(name, a, ref, err)
+		if got, err := p.Current(ctx, "host", "/private/scratch"); err != c.want || got != (codexclient.AuthoritySnapshot{}) {
+			t.Fatal(name, got, err)
 		}
 	}
 }
@@ -144,7 +127,7 @@ func TestCurrentRefusesBeforeAVisit(t *testing.T) {
 		"host":      {ctx, "other", "/private/scratch"},
 		"scratch":   {ctx, "host", "/"},
 	} {
-		if _, _, err := p.Current(c.ctx, c.host, c.scratch); err != task.ErrUnavailable {
+		if _, err := p.Current(c.ctx, c.host, c.scratch); err != task.ErrUnavailable {
 			t.Fatal(name, err)
 		}
 	}
@@ -152,42 +135,8 @@ func TestCurrentRefusesBeforeAVisit(t *testing.T) {
 		t.Fatal("a refused caller visited the publication", source.visits)
 	}
 	var missing *publicationct.Contract
-	if _, _, err := New(missing, admitted).Current(ctx, "host", "/private/scratch"); err != task.ErrUnavailable {
+	if _, err := New(missing, admitted).Current(ctx, "host", "/private/scratch"); err != task.ErrUnavailable {
 		t.Fatal("a missing root was read", err)
-	}
-}
-
-// A turn reads the publication afresh, so a withdrawal between two checks of
-// one read is seen by the second.
-func TestTurnReadsThePublicationAfresh(t *testing.T) {
-	ctx := context.Background()
-	source, _ := selected()
-	turn := New(source, admitted).Turn(codexclient.PublishedTurn{HostID: "host", ScratchRoot: "/private/scratch"})
-	if turn.HostID != "host" || turn.ScratchRoot != "/private/scratch" {
-		t.Fatal("the turn's route was lost", turn)
-	}
-	if got, err := turn.Current(ctx, turn.HostID, turn.ScratchRoot); err != nil || got.Selection.ScratchRoot != turn.ScratchRoot {
-		t.Fatal(got, err)
-	}
-	source.current.Revision++
-	if got, err := turn.Current(ctx, turn.HostID, turn.ScratchRoot); err != task.ErrUnavailable || got != (codexclient.AuthoritySnapshot{}) {
-		t.Fatal("a withdrawn publication was read again", got, err)
-	}
-}
-
-// One root's reads name one source, so a lifetime's claim is shared between
-// them and never with another root's.
-func TestReadNamesTheRootItIsOver(t *testing.T) {
-	ctx := context.Background()
-	source, _ := selected()
-	other, _ := selected()
-	read := codexclient.ProfileRead{HostID: "host", ScratchRoot: "/private/scratch"}
-	first := New(source, admitted).Read(read)
-	if first.Source != any(source) || first.HostID != "host" || first.Source != New(source, admitted).Read(read).Source || first.Source == New(other, admitted).Read(read).Source {
-		t.Fatal("the source does not name the root", first.Source)
-	}
-	if _, ref, err := first.Current(ctx, "host", "/private/scratch"); err != nil || ref != (controlct.Reference{ThreadID: "thread", TurnID: "turn"}) || source.visits != 1 || other.visits != 0 {
-		t.Fatal(ref, err)
 	}
 }
 
@@ -198,22 +147,8 @@ func TestAnAbsentPublicationRefuses(t *testing.T) {
 		if got := p.Origin(); got != (codex.ProfileOrigin{}) {
 			t.Fatal(name, "has an origin", got)
 		}
-		if _, read, err := p.Current(context.Background(), "host", "/scratch"); read != nil || err != task.ErrUnavailable {
-			t.Fatal(name, read, err)
+		if _, err := p.Current(context.Background(), "host", "/scratch"); err != task.ErrUnavailable {
+			t.Fatal(name, err)
 		}
-	}
-}
-
-func TestProfileCommandsNameTheRootAtSelection(t *testing.T) {
-	source, _ := selected()
-	p := New(source, admitted)
-	origin, turn := p.Published(codexclient.PublishedTurn{})
-	if origin.OwnerID != "owner" || turn.Current == nil {
-		t.Fatal(origin)
-	}
-	source.identity.OwnerID = "other"
-	claimed, read := p.Claim(codexclient.ProfileRead{})
-	if claimed.OwnerID != "other" || read.Source != source {
-		t.Fatal(claimed, read.Source)
 	}
 }

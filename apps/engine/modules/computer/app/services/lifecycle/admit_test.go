@@ -12,7 +12,7 @@ import (
 
 func TestAConnectionIsAMemberOnce(t *testing.T) {
 	m := connected(t)
-	if err := depart(m.Connection); !errors.Is(err, domain.ErrUnjoined) {
+	if err := depart(m.Service); !errors.Is(err, domain.ErrUnjoined) {
 		t.Fatal(err)
 	}
 	// A refused join leaves it free to join.
@@ -25,7 +25,7 @@ func TestAConnectionIsAMemberOnce(t *testing.T) {
 		}
 	}
 	for _, want := range []error{nil, domain.ErrUnjoined} {
-		if err := depart(m.Connection); !errors.Is(err, want) {
+		if err := depart(m.Service); !errors.Is(err, want) {
 			t.Fatal(err, want)
 		}
 	}
@@ -35,15 +35,15 @@ func TestAConnectionIsAMemberOnce(t *testing.T) {
 }
 
 func TestALaunchWithoutARootAdmitsNobody(t *testing.T) {
-	c := Connect(nil, ConnectionDependencies{Gate: &sync.Mutex{}})
+	c := New(Dependencies{Gate: &sync.Mutex{}})
 	if _, err := c.Admit(ctx, AdmitCommand{Digest: a}); !errors.Is(err, domain.ErrAbsent) {
 		t.Fatal(err)
 	}
-	if err := c.Serve(ctx, working, false, nil); !errors.Is(err, domain.ErrUnjoined) {
+	if err := (membership{Service: c}).Serve(ctx, working, false, nil); !errors.Is(err, domain.ErrUnjoined) {
 		t.Fatal(err)
 	}
 	if _, err := c.Watch(ctx, WatchQuery{}); !errors.Is(err, domain.ErrUnjoined) {
 		t.Fatal(err)
 	}
-	c.End()
+	end(t, c)
 }

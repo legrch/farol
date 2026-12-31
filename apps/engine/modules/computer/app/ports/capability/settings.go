@@ -4,9 +4,21 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
+
+// SettingsRecord is the owner of the settings document as a neighbour asks it.
+type SettingsRecord interface {
+	// Current is the document the owner shows, nil where it shows none. It waits
+	// for no turn.
+	Current(context.Context) *document.Object
+	// Record makes one change. It answers what became of it, never an error.
+	Record(context.Context, request.Change) connector.Recorded
+}
 
 // SettingsEngine is the owner engine of the edits, over the owner's journal and
 // native writer as they are when it is asked.
@@ -31,3 +43,8 @@ type SettingsExecution interface {
 // away is written while no stop is confirmed: the settings keep what may still
 // run, as of unknown outcome. Any value marks it.
 type NothingStopped struct{}
+
+// ByOwner is the key of a context under which what is announced and made is the
+// owner's own write: what it takes away is marked until it is saved. Any value
+// marks it.
+type ByOwner struct{}

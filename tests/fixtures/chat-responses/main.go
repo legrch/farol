@@ -16,9 +16,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -90,7 +90,7 @@ func (s *state) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalR
 		return nil, errors.New("fixture_revision_conflict")
 	}
 	s.revision = w.Revision
-	s.receipt.Commits[w.Entry.Kind]++
+	s.receipt.Commits[string(w.Entry.Kind)]++
 	return &repo.JournalReceipt{Write: w}, nil
 }
 
@@ -189,7 +189,7 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	if err != nil {
 		return nil, nil, err
 	}
-	services := bind.ChatServices{Turns: ingress.Service, Sender: ingress.Sender}
+	services := bind.ChatServices{Turns: ingress.Service}
 	if scenario == "reciprocal" {
 		services.Browser = exchange
 	}

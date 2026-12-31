@@ -8,10 +8,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
@@ -180,7 +180,6 @@ type triedGate struct{ sync.Mutex }
 // registry is one service over scripted conversations. Its IDs count up.
 type registry struct {
 	*Service
-	views   Registry
 	chats   *scriptedChats
 	consent *scriptedConsent
 	// gate is the registry's own.
@@ -194,14 +193,18 @@ func newRegistry(t *testing.T) *registry {
 	var err error
 	r.Service, err = New(Dependencies{
 		Conversations: r.chats, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner",
-		Resolver: willing{}, Owners: willing{}, Consent: r.consent, Clock: &accountClock{now: 1}, Gate: r.gate,
+		Resolver: willing{}, Owners: willing{}, Consent: r.consent, Clock: &accountClock{now: 1}, Gate: r.gate, Pages: &triedGate{},
 		NewID: func() (string, error) { minted++; return fmt.Sprintf("id-%d", minted), nil },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.views = Registry{Turns: r.Service}
 	return r
+}
+
+// retain keeps a conversation under handle, as a peer does.
+func (r *registry) retain(handle string, binding turn.TurnBinding, live capability.LiveConversation, beforeSend func(context.Context) error) error {
+	return For(r.Service).Retain(handle, binding, live, beforeSend)
 }
 
 func (r *registry) create(t *testing.T, operation string) *CreateResult {
@@ -267,9 +270,9 @@ func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.Jour
 	j.revision = w.Revision
 	j.entries = append(j.entries, w.Entry)
 	if j.after != nil {
-		j.after(w.Entry.Kind)
+		j.after(string(w.Entry.Kind))
 	}
-	if w.Entry.Kind == j.fail {
+	if string(w.Entry.Kind) == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
 	return &repo.JournalReceipt{Write: w}, nil
@@ -290,7 +293,9 @@ type chatPhysical struct {
 	observes      int
 	prepares      int
 	distinctViews bool
-	verifyHook    func()
+	// prepared is the conversation the last prepared page shows.
+	prepared   string
+	verifyHook func()
 	// unsent: no desktop is given a command.
 	unsent bool
 }
@@ -310,6 +315,7 @@ func (p *chatPhysical) Exchange(_ context.Context, c bridge.Command) (bridge.Rep
 		if r.Target.Mode == "owned-saved" {
 			state, cid = "bound", r.Target.ConversationID
 		}
+		p.prepared = cid
 		return bridge.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: bridge.Binding{ProviderState: state, Lease: r.Lease, ViewID: view, ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
 	case bridge.VerifySendCommand:
 		if p.verifyHook != nil {
@@ -353,7 +359,7 @@ func (p *chatPhysical) Exchange(_ context.Context, c bridge.Command) (bridge.Rep
 }
 
 type chatFixture struct {
-	service  *lifecycle.Service
+	service  *lifecycle.Capability
 	journal  *chatJournal
 	physical *chatPhysical
 }
@@ -385,11 +391,11 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	return &chatFixture{service: service, journal: journal, physical: physical}
 }
 
-func (f *chatFixture) follow(ctx context.Context, previous *lifecycle.Conversation, input domainconversation.Input) (*lifecycle.Conversation, error) {
-	return lifecycle.For(f.service).Follow(ctx, previous, input)
+func (f *chatFixture) follow(ctx context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
+	return f.service.Follow(ctx, previous, input)
 }
 
-func finishTurn(t *testing.T, h *lifecycle.Conversation) *domainconversation.Result {
+func finishTurn(t *testing.T, h capability.LiveConversation) *domainconversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for range 4 {
@@ -401,7 +407,7 @@ func finishTurn(t *testing.T, h *lifecycle.Conversation) *domainconversation.Res
 	if err != nil || r == nil || !r.Complete || r.Acknowledged || r.Outcome != "completed" || r.ProviderConversationID == "" {
 		t.Fatal("completed result before ACK", r, err)
 	}
-	if err := h.Acknowledge(ctx, r.ResultID); err != nil {
+	if err := acknowledgeOn(ctx, h, r.ResultID); err != nil {
 		t.Fatal("business result ACK", err)
 	}
 	if err := h.Observe(ctx, 10000); err != nil {
@@ -418,7 +424,7 @@ func finishTurn(t *testing.T, h *lifecycle.Conversation) *domainconversation.Res
 	return r
 }
 
-func assertRefusedSend(t *testing.T, f *chatFixture, h *lifecycle.Conversation, binding turn.TurnBinding, sends int) {
+func assertRefusedSend(t *testing.T, f *chatFixture, h capability.LiveConversation, binding turn.TurnBinding, sends int) {
 	t.Helper()
 	ctx := context.Background()
 	r, err := h.Result(ctx)
@@ -435,4 +441,10 @@ func assertRefusedSend(t *testing.T, f *chatFixture, h *lifecycle.Conversation, 
 	if err == nil || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.journal.entries) != entries {
 		t.Fatal("known refusal admitted a replay", err)
 	}
+}
+
+// acknowledgeOn takes the delivery of a result as its admitted recipient.
+func acknowledgeOn(ctx context.Context, c capability.LiveConversation, resultID string) error {
+	binding, _ := c.Admission()
+	return c.AcknowledgeResult(ctx, binding, resultID)
 }

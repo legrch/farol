@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -389,7 +389,7 @@ func shownState(t *testing.T, runtime *role.Runtime) wire.SettingsDocumentState 
 // caller was answered until what came of it is shown.
 func restored(t *testing.T) {
 	t.Helper()
-	admitting := runtime.FuncForPC(reflect.ValueOf((*settingssvc.Service).StartRestore).Pointer()).Name()
+	admitting := runtime.FuncForPC(reflect.ValueOf((*settingscap.Capability).StartRestore).Pointer()).Name()
 	stacks := make([]byte, 1<<22)
 	for deadline := time.Now().Add(10 * time.Second); bytes.Contains(stacks[:runtime.Stack(stacks, true)], []byte(admitting)); time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {

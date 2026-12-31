@@ -9,25 +9,28 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	settingsrequest "github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // owners stand in for the two owners: what each was asked, and what it says.
 type owners struct {
-	capability.AuthorityChanges
-	capability.AuthorityDesktop
+	capability.Admissions
 	capability.AuthorityRecords
 	capability.OriginalStops
-	capability.ExecutionConnector
+	capability.AuthorityStarts
+	capability.AuthoritySlot
 	capability.ExecutionLifecycle
 	savedRevision uint64
-	shown         settings.SnapshotResult
+	shown         settings.Shown
 	saved         settings.Outcome
 	refuses       string
 	code          string
@@ -35,15 +38,22 @@ type owners struct {
 
 	asked   []string
 	command string
-	route   settings.RouteCommand
+	route   savedRoute
 	// announced is the route, and written the one in a document after the change.
 	announced  *document.Object
 	written    any
 	supersedes bool
-	retracted  settings.RetractCommand
+	retracted  struct{ Unknown bool }
 }
 
 var errLost = errors.New("private")
+
+// savedRoute is what the last SaveRoute carried.
+type savedRoute struct {
+	Route    *document.Object
+	Revision *uint64
+	Now      string
+}
 
 func (o *owners) reached(call string) error {
 	o.asked = append(o.asked, call)
@@ -62,50 +72,56 @@ func applied(change func(*document.Object) (*document.Object, error)) any {
 	return after.Get("nativeHosts.taskRoute")
 }
 
-func (o *owners) Snapshot(context.Context, settings.SnapshotQuery) (*settings.SnapshotResult, error) {
-	return &o.shown, o.reached("snapshot")
-}
-func (o *owners) SaveRoute(_ context.Context, route *document.Object, revision uint64, now string) (connector.Recorded, error) {
-	command := settings.RouteCommand{Route: route, Revision: &revision, Now: now}
-	o.route = command
-	if o.savedRevision != revision {
-		return connector.Recorded{Status: connector.RecordRefused, Code: invalid}, o.reached("route")
+func (o *owners) Snapshot(context.Context) *settings.Shown {
+	if o.reached("snapshot") != nil {
+		return nil
 	}
-	return o.answer(), o.reached("route")
+	return &o.shown
+}
+func (o *owners) SaveRoute(_ context.Context, route *document.Object, revision uint64, now string) connector.Recorded {
+	o.route = savedRoute{Route: route, Revision: &revision, Now: now}
+	lost := o.reached("route")
+	switch {
+	case lost != nil:
+		return connector.Recorded{}
+	case o.savedRevision != revision:
+		return connector.Recorded{Status: connector.RecordRefused, Code: invalid}
+	}
+	return o.answer()
 }
 func (o *owners) answer() connector.Recorded {
 	return connector.Recorded{Status: map[settings.Status]connector.RecordStatus{
 		settings.Done: connector.RecordDone, settings.Refused: connector.RecordRefused, settings.Unknown: connector.RecordUnknown,
 	}[o.saved.Status], Code: o.saved.Code}
 }
-func (o *owners) ForgetRoute(context.Context) (connector.Recorded, error) {
-	o.written, o.supersedes = applied(domain.ClearRoute), true
-	return o.answer(), o.reached("change")
+func (o *owners) Record(_ context.Context, change settingsrequest.Change) connector.Recorded {
+	o.written, o.supersedes = applied(change.Decided()), change.Supersedes
+	if o.reached("change") != nil {
+		return connector.Recorded{}
+	}
+	return o.answer()
 }
-func (o *owners) AnnouncedRoute(route *document.Object) func(context.Context) func(bool) string {
-	return func(context.Context) func(bool) string {
-		o.announced = route
-		_ = o.reached("announce")
-		return func(refused bool) string {
-			o.retracted = settings.RetractCommand{Unknown: !refused}
-			if o.reached("retract") != nil {
-				return ""
-			}
-			return o.code
+func (o *owners) Announce(_ context.Context, change settingsrequest.Change) func(bool) string {
+	o.announced, _ = applied(change.Decided()).(*document.Object)
+	_ = o.reached("announce")
+	return func(refused bool) string {
+		o.retracted = struct{ Unknown bool }{!refused}
+		if o.reached("retract") != nil {
+			return ""
 		}
+		return o.code
 	}
 }
-func (o *owners) ByOwner(ctx context.Context) context.Context { return settings.Changes{}.ByOwner(ctx) }
-func (o *owners) Closed() bool                                { return false }
-func (o *owners) Running() bool                               { return false }
-func (o *owners) Busy() bool                                  { return false }
-func (o *owners) Starting() bool                              { return false }
-func (o *owners) Current(context.Context) *document.Object    { return nil }
+func (o *owners) Facts() host.Facts                        { return host.Facts{} }
+func (o *owners) State() connector.Process                 { return connector.Process{} }
+func (o *owners) Binding() (wire.Binding, bool)            { return wire.Binding{}, false }
+func (o *owners) EndChecks()                               {}
+func (o *owners) Busy() bool                               { return false }
+func (o *owners) Current(context.Context) *document.Object { return nil }
 func (o *owners) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
 func (o *owners) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
-func (o *owners) Unresolved() bool                                 { return false }
 func (o *owners) Claim() (func(), bool)                            { return func() {}, true }
 func (o *owners) StopIdle(context.Context) (bool, error) {
 	return o.refuses == "", o.reached("idle")
@@ -119,9 +135,10 @@ func (a admission) Admit(_ context.Context, query authority.AdmitQuery) (*author
 	a.command = string(query.Kind)
 	return &authority.AdmitResult{Code: a.refuses}, a.reached("admit")
 }
-func (a admission) service() *authority.Service {
+func (a admission) service() *authority.Capability {
 	return authority.New(authority.Dependencies{
-		Records: a.owners, Changes: a.owners, Connector: a.owners, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
+		Reservation: reservationcap.New(reservationcap.Dependencies{}),
+		Records:     a.owners, Starts: a.owners, Slot: a.owners, Session: a.owners, Ended: func(bool) {}, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
 	})
 }
 
@@ -132,11 +149,11 @@ func (a admission) RecordRoute(ctx context.Context, command authority.RecordRout
 	return a.service().RecordRoute(ctx, command)
 }
 
-func (a admission) ClearRoute(ctx context.Context, command authority.ClearRouteCommand) (*authority.ClearRouteResult, error) {
+func (a admission) ClearRoute(ctx context.Context) (*authority.ClearRouteResult, error) {
 	if err := a.reached("authority"); err != nil {
 		return nil, err
 	}
-	return a.service().ClearRoute(ctx, command)
+	return a.service().ClearRoute(ctx)
 }
 
 func open() (*Contract, *owners) {
@@ -291,8 +308,8 @@ func TestAdmitsAsksForAnApproval(t *testing.T) {
 
 func TestAnAbsentOwnerRefuses(t *testing.T) {
 	_, o := open()
-	var none *settings.Service
-	var nobody *authority.Service
+	var none *settings.Capability
+	var nobody *authority.Capability
 	for name, c := range map[string]*Contract{"nil": nil, "no settings": New(nil, admission{o}), "no authority": New(o, nil), "typed": New(none, admission{o}), "typed authority": New(o, nobody)} {
 		ctx := context.Background()
 		_, facts := c.Facts(ctx)

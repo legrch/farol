@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -29,15 +31,15 @@ type mutationLedger struct {
 }
 
 type mutationRecord struct {
-	attempt          *Attempt
+	attempt          *writecap.Attempt
 	pending, settled bool
 	failure          error
 	rested           bool
 }
 
-func (l *mutationLedger) Admit(_ context.Context, a repo.LedgerAdmission[*Attempt]) (ledger.Refusal, error) {
+func (l *mutationLedger) Admit(_ context.Context, a repo.LedgerAdmission[*writecap.Attempt]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
-	l.With(func(held repo.LedgerHeld[*Attempt]) {
+	l.With(func(held repo.LedgerHeld[*writecap.Attempt]) {
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
 			l.records[a.OperationID] = &mutationRecord{attempt: a.Attempt, pending: true}
 		}
@@ -49,7 +51,7 @@ func (l *mutationLedger) Admit(_ context.Context, a repo.LedgerAdmission[*Attemp
 	return refusal, l.claim
 }
 
-func (l *mutationLedger) With(fn func(repo.LedgerHeld[*Attempt])) {
+func (l *mutationLedger) With(fn func(repo.LedgerHeld[*writecap.Attempt])) {
 	l.gate.Lock()
 	defer l.gate.Unlock()
 	fn(mutationHeld{l})
@@ -57,13 +59,14 @@ func (l *mutationLedger) With(fn func(repo.LedgerHeld[*Attempt])) {
 
 type mutationHeld struct{ l *mutationLedger }
 
-func (h mutationHeld) Attempt(id string) (*Attempt, bool) {
+func (h mutationHeld) Attempt(id string) (*writecap.Attempt, bool) {
 	r := h.l.records[id]
 	if r == nil {
 		return nil, false
 	}
 	return r.attempt, true
 }
+
 func (h mutationHeld) Entry(id string) ledger.Entry {
 	r := h.l.records[id]
 	if r == nil {
@@ -71,42 +74,61 @@ func (h mutationHeld) Entry(id string) ledger.Entry {
 	}
 	return ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.rested || r.attempt.Earlier(), Rested: r.rested}
 }
+
 func (h mutationHeld) Failure(id string) error { return h.l.records[id].failure }
+
 func (h mutationHeld) Finish(id string, o ledger.Outcome) {
 	r := h.l.records[id]
 	r.failure, r.pending, r.settled = o.Failure, false, o.Settled
 }
-func (h mutationHeld) Fail(id string, err error)      { h.l.records[id].failure = err }
+
+func (h mutationHeld) Fail(id string, err error) { h.l.records[id].failure = err }
+
 func (h mutationHeld) Settle(id string, settled bool) { h.l.records[id].settled = settled }
-func (h mutationHeld) State() *ledger.State           { return &h.l.state }
-func (h mutationHeld) Len() int                       { return len(h.l.records) }
-func (h mutationHeld) Entries() ledger.Entries        { return func(func(ledger.Entry) bool) {} }
-func (h mutationHeld) Attempts() func(func(string, *Attempt) bool) {
-	return func(func(string, *Attempt) bool) {}
+
+func (h mutationHeld) State() *ledger.State { return &h.l.state }
+
+func (h mutationHeld) Len() int { return len(h.l.records) }
+
+func (h mutationHeld) Entries() ledger.Entries { return func(func(ledger.Entry) bool) {} }
+
+func (h mutationHeld) Attempts() func(func(string, *writecap.Attempt) bool) {
+	return func(func(string, *writecap.Attempt) bool) {}
 }
 
 // mutationSlot is one live slot whose route admits the fixture's lease.
 type mutationSlot struct {
-	lease  execution
+	lease  capability.Execution
 	ready  bool
 	denied error
 }
 
+func (*mutationSlot) Background(capability.Execution) capability.Execution { return nil }
+
 func (s *mutationSlot) Host() connector.Host {
 	return connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 2}
 }
+
 func (s *mutationSlot) Publication() wire.Publication {
 	return wire.Publication{Generation: "7"}
 }
-func (s *mutationSlot) Execution() wire.Execution    { return wire.Execution{Generation: "90"} }
-func (s *mutationSlot) Binding() wire.Binding        { return wire.Binding{} }
+
+func (s *mutationSlot) Execution() wire.Execution { return wire.Execution{Generation: "90"} }
+
+func (s *mutationSlot) Binding() wire.Binding { return wire.Binding{} }
+
 func (s *mutationSlot) Commands() authority.Commands { return authority.NoCommands }
-func (s *mutationSlot) Sealed() authority.Approval   { return authority.Approval{} }
-func (s *mutationSlot) Routed() bool                 { return s.ready }
-func (s *mutationSlot) Ready() bool                  { return s.ready }
+
+func (s *mutationSlot) Sealed() authority.Approval { return authority.Approval{} }
+
+func (s *mutationSlot) Routed() bool { return s.ready }
+
+func (s *mutationSlot) Ready() bool { return s.ready }
+
 func (s *mutationSlot) Current(_ context.Context, inspect func(bool) error) error {
 	return inspect(true)
 }
+
 func (s *mutationSlot) Admit(context.Context, authority.Capability) (capability.Execution, error) {
 	if s.denied != nil {
 		return nil, s.denied
@@ -117,8 +139,8 @@ func (s *mutationSlot) Admit(context.Context, authority.Capability) (capability.
 type mutationHarness struct {
 	f    executionFixture
 	l    *mutationLedger
-	d    ConnectorDependencies
-	c    *Connector
+	d    Dependencies
+	c    *Service
 	slot *mutationSlot
 }
 
@@ -126,22 +148,46 @@ func newMutationHarness(t *testing.T) *mutationHarness {
 	t.Helper()
 	f := newExecutionFixture(t)
 	l := &mutationLedger{records: map[string]*mutationRecord{}}
-	d := ConnectorDependencies{Ledger: l, OwnerID: "owner", ComputerID: "computer", ProfileID: "profile", Repository: f.store, Native: f.native,
-		Digester: testDigest{}, Clock: f.clock, Gate: func() Gate { return &sync.Mutex{} }, Valid: func(v string) bool { return v != "" && v != "bad id" }}
-	return &mutationHarness{f: f, l: l, d: d, c: NewConnector(d), slot: &mutationSlot{lease: f.lease, ready: true}}
+	d := Dependencies{Writes: writes(l), Identity: identity("owner"), Engine: engineOf(f.engine(testDigest{})),
+		Digester: digesterOf(testDigest{}), Clock: func() port.Clock { return f.clock }, Valid: func(v string) bool { return v != "" && v != "bad id" }}
+	return &mutationHarness{f: f, l: l, d: d, c: New(d), slot: &mutationSlot{lease: f.lease, ready: true}}
+}
+
+func identity(owner string) func() client.ConnectorIdentity {
+	return func() client.ConnectorIdentity {
+		return client.ConnectorIdentity{OwnerID: owner, ComputerID: "computer", ProfileID: "profile"}
+	}
+}
+
+func engineOf(engine capability.MutationEngine) func() capability.MutationEngine {
+	return func() capability.MutationEngine { return engine }
+}
+
+func digesterOf(digester client.MutationDigester) func() client.MutationDigester {
+	return func() client.MutationDigester { return digester }
 }
 
 func (h *mutationHarness) command(id string) MutateCommand {
-	return MutateCommand{OperationID: id, CallID: "call", Request: ConnectorCommand{WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}}
+	return MutateCommand{OperationID: id, CallID: "call", Request: ConnectorCommand{WorkspaceID: "work", Operation: domain.Write{RelativePath: "note.md", Content: "new"}}}
 }
 
 func boundaryCode(t *testing.T, err error, code string) {
 	t.Helper()
-	var marked *Boundary
+	var marked *domain.Boundary
 	if !errors.As(err, &marked) {
 		t.Fatalf("not a boundary error: %v", err)
 	}
 	requireCode(t, marked.Err, code)
+}
+
+func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
+	cause := errors.New("cause")
+	if !errors.Is(&Unsettled{Cause: &domain.Boundary{Err: cause}}, cause) || (&domain.Boundary{}).Error() == "" || (&Unsettled{}).Error() != "connector_mutation_unsettled" {
+		t.Fatal("markers")
+	}
+	if settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "durable", Phase: "completed"}}, nil) != true || settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "memory", Phase: "completed"}}, nil) {
+		t.Fatal("settlement")
+	}
 }
 
 func TestMutateRunsOnceAndKeepsItsEngine(t *testing.T) {
@@ -151,7 +197,7 @@ func TestMutateRunsOnceAndKeepsItsEngine(t *testing.T) {
 		t.Fatal("mutation", out, err)
 	}
 	r := h.l.records["op"]
-	if r.pending || r.attempt.Service() == nil || r.attempt.Workspace() != "work" || r.attempt.Path() != "note.md" || r.attempt.Generation() != 7 || r.settled != settled(out.Response, nil) {
+	if r.pending || r.attempt.Unran() || r.attempt.Workspace() != "work" || r.attempt.Path() != "note.md" || r.attempt.Generation() != 7 || r.settled != settled(out.Response, nil) {
 		t.Fatal("finished attempt lost its engine or target")
 	}
 	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("op")); len(h.l.claims) != 1 {
@@ -186,23 +232,13 @@ func TestMutateFinishesSettledBeforeTheEngine(t *testing.T) {
 	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("op")); err != denied {
 		t.Fatal("admission error was not kept", err)
 	}
-	if r := h.l.records["op"]; r.pending || !r.settled || r.failure != denied || r.attempt.Service() != nil {
+	if r := h.l.records["op"]; r.pending || !r.settled || r.failure != denied || !r.attempt.Unran() {
 		t.Fatal("refused attempt was not settled without an engine")
 	}
 	h.l.claim = errors.New("claimed")
 	h.slot.denied = nil
 	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("claimed")); err != h.l.claim || !h.l.records["claimed"].settled {
 		t.Fatal("claim refusal", err)
-	}
-}
-
-func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
-	cause := errors.New("cause")
-	if !errors.Is(&Unsettled{Cause: &Boundary{Err: cause}}, cause) || (&Boundary{}).Error() == "" || (&Unsettled{}).Error() != "connector_mutation_unsettled" {
-		t.Fatal("markers")
-	}
-	if settled(&ConnectorResult{Publication: "durable", Phase: "completed"}, nil) != true || settled(&ConnectorResult{Publication: "memory", Phase: "completed"}, nil) {
-		t.Fatal("settlement")
 	}
 }
 
@@ -226,9 +262,9 @@ func TestMutateRequestLimit(t *testing.T) {
 		if tc.name == "no digester" {
 			h.d.Digester = nil
 		} else {
-			h.d.Digester = sizedDigest{size: tc.size, err: tc.failed, measured: &measured}
+			h.d.Digester = digesterOf(sizedDigest{size: tc.size, err: tc.failed, measured: &measured})
 		}
-		c := NewConnector(h.d)
+		c := New(h.d)
 		// The route denies after admission, so no engine runs.
 		h.slot.denied = errors.New("route")
 		_, err := For(c, h.slot).Mutate(context.Background(), h.command(tc.name))
@@ -278,10 +314,11 @@ func TestMutatePinsVersionBeforeAdmission(t *testing.T) {
 	before := strings.Repeat("a", 64)
 	hash := before
 	digest := &versionDigest{}
-	h.d.Digester = digest
-	h.c = NewConnector(h.d)
+	h.d.Digester = digesterOf(digest)
+	h.d.Engine = engineOf(h.f.engine(digest))
+	h.c = New(h.d)
 	cmd := h.command("op")
-	cmd.Request.Operation = Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
+	cmd.Request.Operation = domain.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
 	h.f.lease.hook = func(int) { hash = strings.Repeat("b", 64) }
 	h.f.native.run = func(_ context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
 		if err := domain.CheckPrecondition(r.Operation, &before); err != nil {
@@ -319,3 +356,15 @@ func TestLostResultAcknowledgementKeepsTheOnlyCopy(t *testing.T) {
 }
 
 func (*mutationSlot) ConnectionID() string { return "chatgpt" }
+
+// An attempt whose engine was refused holds no engine at all, so the journal is
+// known to hold nothing of it.
+func TestARefusedEngineLeavesAnUnranAttempt(t *testing.T) {
+	h := newMutationHarness(t)
+	h.d.Identity = identity("other")
+	_, err := For(New(h.d), h.slot).Mutate(context.Background(), h.command("op"))
+	requireCode(t, err, "AUTHORITY_TASK_MISMATCH")
+	if r := h.l.records["op"]; r.pending || !r.settled || !r.attempt.Unran() || h.f.store.admissions != 0 {
+		t.Fatal("a refused engine was retained", r.attempt)
+	}
+}

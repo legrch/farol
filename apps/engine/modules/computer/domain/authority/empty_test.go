@@ -86,3 +86,30 @@ func TestEmptyApprovalRenewalRetainsNoAccessAndCurrentConsent(t *testing.T) {
 		t.Fatal("renewal added file access")
 	}
 }
+
+func TestFolderlessNeedsNoFolderOnEitherSide(t *testing.T) {
+	shellOnly := Approval{Commands: FullCommands, Network: ApprovedNetwork, Capabilities: []Capability{Shell}}
+	nothing := Approval{Commands: NoCommands, Network: NoNetwork}
+	foldered := Approval{Workspaces: []ApprovedWorkspace{{WorkspaceID: "work"}}}
+	empty := Participant{MutationOwnership: NoOwnership, Grant: Grant{Policy: Policy{Commands: NoCommands, Network: NoNetwork}}}
+	shell := Participant{MutationOwnership: TaskOwnership, Grant: Grant{Policy: approvalPolicy(shellOnly)}}
+	unowned := shell
+	unowned.MutationOwnership = NoOwnership
+	for name, tc := range map[string]struct {
+		approval    Approval
+		participant Participant
+		want        bool
+	}{
+		"empty on both sides":          {nothing, empty, true},
+		"empty participant, shell":     {shellOnly, empty, true},
+		"empty participant, folders":   {foldered, empty, false},
+		"shell on both sides":          {shellOnly, shell, true},
+		"shell participant, no access": {nothing, shell, false},
+		"shell without ownership":      {shellOnly, unowned, false},
+		"empty participant that owns":  {nothing, Participant{MutationOwnership: TaskOwnership, Grant: empty.Grant}, false},
+	} {
+		if got := Folderless(tc.approval, tc.participant); got != tc.want {
+			t.Fatal(name, got)
+		}
+	}
+}

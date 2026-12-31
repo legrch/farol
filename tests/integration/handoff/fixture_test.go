@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/container"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -184,19 +183,19 @@ func (f *fixture) install(t *testing.T) {
 
 // client is one engine's connection to the host. Its Close proves that the proxy
 // it started has exited. It is composed as boot composes one: the grant's check
-// and the client come from container.SelectedCodex, and a selection authority
+// and the client come from codex.NewNative, and a selection authority
 // verifies the host again on every check. The journal and parent checks of an
 // engine are absent.
 func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 	t.Helper()
 	s := f.selection
-	read, native := container.SelectedCodex(s.Binding.HostID)
+	native := codex.NewNative()
 	published := codex.AuthoritySnapshot{State: codex.AuthorityReady, Selection: s, Approved: true, Access: codex.WorkspaceWrite,
 		HostGeneration: 1, ComputerGeneration: 1, GrantHostGeneration: 1, GrantComputerGeneration: 1,
 		VerifiedWorkspaceID: s.Binding.WorkspaceID, VerifiedComputerGeneration: 1, Followup: f.followup, Interrupt: f.interrupt, Message: f.message,
 		Handoff: codex.HandoffQualification{ExecutablePath: s.ExecutablePath, ExecutableSHA256: s.ExecutableSHA256,
 			Protocol: s.Protocol, SchemaSHA256: s.SchemaSHA256, HostGeneration: 1, ProjectBoundCreateStatus: true}}
-	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: read.Verifier(), Now: read.Now,
+	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: native.Verifier(), Now: time.Now,
 		ReadCurrent: func(context.Context) (codex.AuthoritySnapshot, error) { return published, nil }})
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +211,7 @@ func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := codex.ProfileClient(handle)
+	client := handle.(*codex.Client)
 	t.Cleanup(func() { stop(t, client) })
 	return client, native
 }

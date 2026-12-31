@@ -1,6 +1,10 @@
 package authority
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+)
 
 // AcquireCommand asks for a hold that the desktop keeps by its name.
 type AcquireCommand struct {
@@ -18,12 +22,12 @@ type AcquireResult struct {
 
 // Acquire takes a hold without waiting for it. What a refusal took is given back.
 func (s *Service) Acquire(_ context.Context, command AcquireCommand) (*AcquireResult, error) {
-	result := &AcquireResult{Status: Refused, Code: codeTransition}
+	result := &AcquireResult{Status: connector.RecordRefused, Code: codeTransition}
 	release := s.check(result)
 	if release == nil {
 		return result, nil
 	}
-	result.Status, result.Code, result.ID = Done, "", s.deps.NewID()
+	result.Status, result.Code, result.ID = connector.RecordDone, "", s.deps.NewID()
 	s.keep(command.Connection, result.ID, release)
 	return result, nil
 }
@@ -32,7 +36,7 @@ func (s *Service) Acquire(_ context.Context, command AcquireCommand) (*AcquireRe
 // refused. The owner's Stop or removal ends it, and then its release gives nothing
 // back.
 func (s *Service) check(result *AcquireResult) func() {
-	if s.deps.Desktop.Closed() {
+	if s.deps.Desktop.Facts().Closed {
 		return nil
 	}
 	release, claimed := s.deps.Slot.Hold(func() {})

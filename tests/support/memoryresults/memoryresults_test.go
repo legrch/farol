@@ -10,13 +10,16 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -412,7 +415,7 @@ func (*journalFixture) Retire(context.Context, journal.RetirementWrite) (*journa
 
 const deadline = 1000000
 
-func serviceFixture(t *testing.T, limits result.Limits) (*lifecycle.Service, *Store, *exchangeFixture, *journalFixture, conversation.Input) {
+func serviceFixture(t *testing.T, limits result.Limits) (*lifecycle.Capability, *Store, *exchangeFixture, *journalFixture, conversation.Input) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -425,15 +428,17 @@ func serviceFixture(t *testing.T, limits result.Limits) (*lifecycle.Service, *St
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := lifecycle.New(ctx, scopeFixture(), lifecycle.Dependencies{Gate: gate.New(), Journal: journal, Browser: adapter, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	routes := &pages{Browser: adapter}
+	service, err := lifecycle.New(ctx, scopeFixture(), lifecycle.Dependencies{Gate: gate.New(), Journal: journal, Browser: routes, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	pagesOf[service] = routes
 	input := conversation.Input{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true}, Binding: bindingFixture(), Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard"}, Prompt: "private fixture prompt"}
 	return service, memory, exchange, journal, input
 }
 
-func finishFixture(t *testing.T, c *lifecycle.Conversation) {
+func finishFixture(t *testing.T, c capability.LiveConversation) {
 	t.Helper()
 	if err := c.Send(context.Background(), deadline); err != nil {
 		t.Fatal(err)
@@ -468,7 +473,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	if string(stored.payload) != delivered.Text || stored.receipt.Binding != input.Binding || stored.receipt.Result.ID != delivered.ResultID || stored.receipt.Bytes != len(delivered.Text) {
 		t.Fatal("real bytes missing behind delivery receipt")
 	}
-	if err := first.Acknowledge(ctx, "wrong-result"); err == nil {
+	if err := acknowledgeOn(ctx, first, "wrong-result"); err == nil {
 		t.Fatal("wrong client ACK accepted")
 	}
 	afterWrongACK, err := first.Result(ctx)
@@ -482,7 +487,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	if _, err := followOn(service, ctx, first, nextInput); err == nil {
 		t.Fatal("slot reused before ACK/settlement")
 	}
-	if err := first.Acknowledge(ctx, delivered.ResultID); err != nil {
+	if err := acknowledgeOn(ctx, first, delivered.ResultID); err != nil {
 		t.Fatal(err)
 	}
 	if len(memory.entries) != 1 || string(memory.entries[input.Binding.OperationID].payload) != delivered.Text {
@@ -564,10 +569,10 @@ func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.
 			t.Fatal(err)
 		}
 	}
-	if err := c.Observe(ctx, deadline); !errors.Is(err, lifecycle.Unsettled) {
+	if err := c.Observe(ctx, deadline); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("storage failure became known result", err)
 	}
-	if got, err := c.Result(ctx); got != nil || !errors.Is(err, lifecycle.Unsettled) {
+	if got, err := c.Result(ctx); got != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("false completed delivery", err)
 	}
 	before := len(exchange.calls)
@@ -632,18 +637,40 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	}
 }
 
-func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*domainbrowser.Binding, error) {
-	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
-	if r == nil {
+// pages keeps the route that each owner's browser was last asked to prepare.
+type pages struct {
+	client.Browser
+	last domainbrowser.Binding
+}
+
+func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+	reply, err := p.Browser.Prepare(r)
+	if reply != nil {
+		p.last = reply.Binding
+	}
+	return reply, err
+}
+
+var pagesOf = map[*lifecycle.Capability]*pages{}
+
+func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*domainbrowser.Binding, error) {
+	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}
-	return &r.Binding, err
+	page := pagesOf[s].last
+	return &page, nil
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input conversation.Input) (*lifecycle.Conversation, error) {
-	return lifecycle.For(s).Create(ctx, input)
+func createOn(s *lifecycle.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
+	return s.Create(ctx, input)
 }
 
-func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input conversation.Input) (*lifecycle.Conversation, error) {
-	return lifecycle.For(s).Follow(ctx, previous, input)
+func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
+	return s.Follow(ctx, previous, input)
+}
+
+// acknowledgeOn takes the delivery of a result as its admitted recipient.
+func acknowledgeOn(ctx context.Context, c capability.LiveConversation, resultID string) error {
+	binding, _ := c.Admission()
+	return c.AcknowledgeResult(ctx, binding, resultID)
 }

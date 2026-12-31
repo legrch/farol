@@ -1,0 +1,40 @@
+package command
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+)
+
+// Begin admits one attempt on the root's shared operation ledger, whose claim
+// set claims its ID. A refused claim finishes the admitted record as before the
+// start.
+func (r *Capability) Begin(ctx context.Context, cmd capability.CommandAttempt) (capability.StartedCommand, error) {
+	c, _ := r.read()
+	if !c.ready() {
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	}
+	operation := cmd.OperationID
+	attempt := newAttempt(cmd.Owner, cmd.Generation, cmd.Participant, cmd.Excerpt)
+	attempt.full = cmd.Full
+	attempt.endStart = cmd.End
+	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
+		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
+			_, exists := held.Attempt(operation)
+			return ledger.AdmitConnectorProcess(*held.State(), held.Entries(), exists, held.Len(), attempt.participant, attempt.full)
+		}})
+	switch {
+	case decision == ledger.AtCapacity:
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	case decision != ledger.Admitted:
+		return nil, uncertain()
+	}
+	begun := &started{c: c, attempt: attempt, operation: operation}
+	if err != nil {
+		begun.finish(err, true)
+		return nil, err
+	}
+	return begun, nil
+}

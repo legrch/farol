@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"reflect"
 	"testing"
 
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -34,6 +35,31 @@ func TestSendVerificationMustEchoTheExactRequest(t *testing.T) {
 		change(proof)
 		if ValidVerification(request, proof) {
 			t.Error("crossed witness admitted:", name)
+		}
+	}
+}
+
+func TestEvidenceClaimsOnlyWhatWasResolvedAndVerified(t *testing.T) {
+	requested := conversationSelection()
+	resolution := domainselection.ModelResolution{TranslationID: "translation"}
+	facts := domainselection.Facts{Model: domainselection.ControlFact{Value: "model", Literal: "Model", Source: domainselection.FactPublicControl}, ObservedAtMillis: 1}
+	unknown := domainselection.Evidence{Requested: requested, ResolutionSource: "unknown", AdmissionSource: "unknown", ObservationSource: "unknown", PinnedSource: "configured-pinned-scope", Observed: (domainselection.Facts{}).Projection()}
+	resolved := unknown
+	resolved.Resolution, resolved.ResolutionSource = resolution, "configured"
+	verified := resolved
+	verified.Admitted, verified.AdmissionSource = requested, "chat-policy"
+	verified.Observed, verified.ObservationSource, verified.EvidenceID = facts.Projection(), "field-facts", "evidence"
+	for name, c := range map[string]struct {
+		verification SendVerification
+		resolution   domainselection.ModelResolution
+		want         domainselection.Evidence
+	}{
+		"nothing":  {SendVerification{}, domainselection.ModelResolution{}, unknown},
+		"resolved": {SendVerification{Observed: facts}, resolution, resolved},
+		"verified": {SendVerification{Observed: facts, EvidenceID: "evidence"}, resolution, verified},
+	} {
+		if got := c.verification.Evidence(requested, c.resolution); !reflect.DeepEqual(got, c.want) {
+			t.Error(name, got)
 		}
 	}
 }

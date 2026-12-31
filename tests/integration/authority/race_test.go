@@ -13,21 +13,23 @@ import (
 	"testing"
 	"time"
 
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -126,11 +128,8 @@ func (r racingTunnel) State() tunneldomain.State {
 }
 
 // The facts of a desktop with nothing under way, a key and an empty journal.
-func (*racing) Closed() bool                   { return false }
-func (*racing) Facts() capability.ResumeFacts  { return capability.ResumeFacts{} }
+func (*racing) Facts() host.Facts              { return host.Facts{} }
 func (*racing) QuietForUpdate() (func(), bool) { return func() {}, true }
-func (*racing) Configuring() bool              { return false }
-func (*racing) Fresh() bool                    { return false }
 func (*racing) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
@@ -155,10 +154,12 @@ func (idleJournal) ForgetReleasedStop(context.Context) error { return nil }
 // around is both real owners over one settings file whose connector is stopped.
 type around struct {
 	*racing
-	saved   *owner.Service
-	records owner.Starts
-	changes *service.Service
-	stops   lateStops
+	saved   *owner.Capability
+	records *owner.Capability
+	changes *authoritycap.Capability
+	// reservation is the one holder of a change.
+	reservation *reservationcap.Capability
+	stops       lateStops
 }
 
 func composed(t *testing.T) *around {
@@ -185,20 +186,22 @@ func composed(t *testing.T) *around {
 	a := &around{racing: &racing{}}
 	a.saved = owner.New(owner.Dependencies{Documents: file, NewID: name, Tasks: unselected{}, Models: models,
 		Publication: func(ctx context.Context) (func(), string) {
-			return service.Reservation{Authority: a.changes}.HoldPublication(ctx)
+			return a.reservation.HoldPublication(ctx)
 		}})
-	_, err = a.saved.Initialize(context.Background(), owner.InitializeCommand{})
+	_ = a.saved.Initialize(context.Background(), false)
 	must(t, err)
 
 	world, slot, lifecycle := a.racing, new(admission.Slot), launchRoot(t, root)
 	tunnel := racingTunnel{world}
-	a.changes = service.New(service.Dependencies{Records: owner.Authorities{Settings: a.saved}, Stops: idleJournal{}, Continuity: world,
-		Lifecycle: lifecycle, Connector: start.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &a.stops, Ended: func(bool) {}},
-		Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
-	a.records = owner.Starts{Settings: a.saved}
-	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: service.Reservation{Authority: a.changes}, Slot: slot,
-		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Desktop: world,
-		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name})
+	a.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: world, Slot: slot, Stops: idleJournal{}, Starts: &a.stops,
+		Records: a.saved})
+	a.changes = authoritycap.New(authoritycap.Dependencies{Records: a.saved, Stops: idleJournal{}, Continuity: world, Reservation: a.reservation,
+		Lifecycle: lifecycle, Starts: &a.stops, Session: world, Slot: slot, Ended: func(bool) {},
+		Desktop: world, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
+	a.records = a.saved
+	a.stops.Capability = start.New(start.Dependencies{Records: a.records, Reservation: a.reservation, Slot: slot,
+		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Desktop: world, Recovery: world,
+		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name, RowID: name})
 	return a
 }
 
@@ -242,7 +245,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	ctx := context.Background()
 	a := composed(t)
 	served := &approval{}
-	owner.Attach(a.saved, served)
+	a.saved.Attach(served)
 	methods, err := invocation.Open(bind.Settings(a.saved, settingsrpc.Claims()))
 	if err != nil {
 		t.Fatal(err)
@@ -263,7 +266,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	}
 	starts := func() string {
 		t.Helper()
-		began, err := a.stops.Start(ctx, start.StartCommand{})
+		began := a.stops.Start(ctx, capability.ConnectionStart{})
 		must(t, err)
 		if began.Status == connector.RecordDone {
 			return "done"
@@ -285,10 +288,10 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	if served.withdrawn != 0 || served.published != 0 {
 		t.Fatalf("under the connector %d withdrawn, %d published", served.withdrawn, served.published)
 	}
-	if stopped, err := a.stops.Stop(ctx, start.StopCommand{Owner: true}); err != nil || stopped.Status != connector.RecordDone {
+	if stopped := a.stops.Stop(ctx, capability.ConnectionStop{Owner: true}); stopped.Status != connector.RecordDone {
 		t.Fatal(stopped, err)
 	}
-	if withdrawn := a.records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != connector.RecordDone {
+	if withdrawn := a.records.Record(ctx, request.Stopped(connector.Stop{Purpose: connector.StopRequested}, time.Now())); withdrawn.Status != connector.RecordDone {
 		t.Fatal(withdrawn.Code)
 	}
 
@@ -319,12 +322,12 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		value, err := document.Decode([]byte(`{"kind":"computer.rename",` + text + `}`))
 		must(t, err)
 		command, _ := value.(*document.Object)
-		rename, err := owner.Changes{Settings: saved}.Applied(authority.Change{Kind: "rename",
-			Now: "2026-12-23T00:00:00.000Z", Input: []byte("{" + text + "}")})
+		rename, err := request.Owned(authority.Change{Kind: "rename",
+			Now: "2026-12-23T00:00:00.000Z", Input: []byte("{" + text + "}")}, buildID)
 		must(t, err)
 
-		var change *service.ChangeResult
-		var began *start.StartResult
+		var change *authoritycap.ChangeResult
+		var began capability.ConnectionAnswer
 		var both sync.WaitGroup
 		gun := make(chan struct{})
 		// The head start moves from one side to the other, so that the two meet
@@ -333,7 +336,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		both.Go(func() {
 			<-gun
 			time.Sleep(lead)
-			change, _ = (service.Writer{Authority: changes, Apply: func(ctx context.Context) (connector.Recorded, error) {
+			change, _ = (authoritycap.Writer{Authority: changes, Apply: func(ctx context.Context) (connector.Recorded, error) {
 				world.set(func() {
 					world.changing = true
 					if world.serving || world.running {
@@ -341,13 +344,13 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 					}
 				})
 				defer world.set(func() { world.changing = false })
-				return rename(ctx)
-			}}).Change(ctx, service.ChangeCommand{Command: command})
+				return saved.Record(ctx, rename), error(nil)
+			}}).Change(ctx, authoritycap.ChangeCommand{Command: command})
 		})
 		both.Go(func() {
 			<-gun
 			time.Sleep(-lead)
-			began, _ = stops.Start(ctx, start.StartCommand{})
+			began = stops.Start(ctx, capability.ConnectionStart{})
 		})
 		close(gun)
 		both.Wait()
@@ -355,10 +358,10 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		if len(world.crossed) != 0 {
 			t.Fatal(round, world.crossed)
 		}
-		if change.Status == service.Unknown || began.Status == start.Unknown {
+		if change.Status == authoritycap.Unknown || began.Status == connector.RecordUnknown {
 			t.Fatal(round, change.Status, change.Code, began.Status, began.Code)
 		}
-		if change.Status == service.Done {
+		if change.Status == authoritycap.Done {
 			made++
 		}
 		if began.Status == connector.RecordDone {
@@ -368,10 +371,10 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 				t.Fatal(round, "serves generation", began.Evidence.ComputerGeneration, "of", now)
 			}
 		}
-		if stopped, err := stops.Stop(ctx, start.StopCommand{Owner: true}); err != nil || stopped.Status != connector.RecordDone {
+		if stopped := stops.Stop(ctx, capability.ConnectionStop{Owner: true}); stopped.Status != connector.RecordDone {
 			t.Fatal(round, stopped, err)
 		}
-		if withdrawn := records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != connector.RecordDone {
+		if withdrawn := records.Record(ctx, request.Stopped(connector.Stop{Purpose: connector.StopRequested}, time.Now())); withdrawn.Status != connector.RecordDone {
 			t.Fatal(round, withdrawn.Code)
 		}
 	}
@@ -382,4 +385,4 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 }
 
 // lateStops is the owner of the starts, composed after the owner that asks it.
-type lateStops struct{ *start.Service }
+type lateStops struct{ *start.Capability }

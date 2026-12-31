@@ -8,6 +8,14 @@ const (
 	PreviewLifetime = 10 * time.Minute
 )
 
+// How long one command waits for the folders it reads, and the launch check for
+// all of them: under the desktop's wait for the answer of a command that writes,
+// with time left for the write.
+const ReadLimit = 20 * time.Second
+
+// How long a record write may take once its request no longer bounds it.
+const RecordLimit = 10 * time.Second
+
 // Expired reports that until has passed at the moment at, on the monotonic
 // clock or on the wall clock. The monotonic one stands still while the machine
 // sleeps, and the wall one can be set back, so neither alone ends a thing.

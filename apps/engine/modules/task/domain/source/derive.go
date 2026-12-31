@@ -24,18 +24,6 @@ func (f Saved) Codex() bool {
 	return f.Route != nil && f.Host != nil && text(f.Route["harness"]) == "codex"
 }
 
-// Read is the exact thread and turn the route names, of a host that was reached
-// with no outcome left unknown.
-func (f Saved) Read() *ReadReference {
-	if f.Reachable == "reachable" && !f.OutcomeUnknown {
-		thread, turn := text(f.Route["observeThreadId"]), text(f.Route["observeTurnId"])
-		if thread != "" && turn != "" {
-			return &ReadReference{ThreadID: thread, TurnID: turn}
-		}
-	}
-	return nil
-}
-
 // Derive is the source that the saved facts admit at now under model, or nil.
 func Derive(f Saved, now int64, model *Selection, journalOnly bool) *CodexSource {
 	r, h := f.Route, f.Host

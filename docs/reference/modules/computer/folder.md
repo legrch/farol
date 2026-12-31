@@ -8,17 +8,22 @@ each of them answers `SETTINGS_UNAVAILABLE`.
 
 - `domain/folder` holds the refusal codes and their mapping, the lifetime of a
   pick (5 minutes) and of an edit preview (10 minutes) and the input rules.
-- `app/services/folder` is the one owner from the click to the saved result:
-  discard and pick, add, check, verify, the withdrawal of vanished folders, list,
-  search, the preview, approval and cancel of one edit, its observation and
-  acknowledgement. It answers done, refused (nothing was written or sent) or
+- `app/capabilities/folder` owns what is picked, added and measured of a folder:
+  discard and pick, add, check, verify, identification and the withdrawal of
+  vanished folders, with the bounded reads and the account of the roots that
+  hang. The authority's owner, the connection, the guide and the resume have it
+  through their ports. It answers done, refused (nothing was written or sent) or
   unknown.
+- `app/services/folder` owns list, search, and the preview, approval, cancel,
+  observation and acknowledgement of one edit. It reads folders through the port
+  `FolderReads`, which the capability answers.
 - `inbound/rpc/folder` serves it, one `computer.folder.*` method per operation, under
   the contract `api/proto/computer/v1/folder.proto`.
-- The owners answer its other ports, each as `Folders`: `app/services/settings`
-  the record, `app/services/browse` the reads and `app/capabilities/delivery` the
-  edit, the last two under the publication in force at the asked generation, which
-  `app/services/publication` answers. `infra/repos/folder` measures a saved root
+- The owners answer its other ports: `app/capabilities/settings` as `Folders` the
+  record, `app/capabilities/delivery` the edit, and `app/capabilities/browse`
+  the reads. The reads and the edit are under the
+  publication in force at the asked generation, which `app/capabilities/publication`
+  answers. `infra/repos/folder` measures a saved root
   and reads the journal the desktop wrote itself before it delivered edits through
   Go.
 
@@ -122,7 +127,7 @@ again so the window can offer Disconnect.
 
 A file system call on a dead network volume never returns and cannot be
 cancelled. A command reads folders within one bound of 20 seconds
-(`app/services/folder/read.go`) and then answers. The read runs on beside it;
+(`app/capabilities/folder`) and then answers. The read runs on beside it;
 what it finds later is dropped, and it writes nothing: no record and no renewal
 of the approval, for the read is told to end. Nothing is withdrawn because of a
 time-out, and the reservation and the connector's slot are given back with the
@@ -266,9 +271,9 @@ Decided differences:
 
 `startFolders` (`apps/engine/boot/container/settings.go`) composes the commands for a launch
 that serves a settings document: `Records` over the settings writer;
-`publication.Folders` for the reads and the edit; `delivery.NewFolders` over the
-mutation owner and `settings.Deliveries`, which stores the pending edit through
-the same writer; `Journal` of
+the publication of the root for the reads and the edit; the delivery of the
+mutation owner over `Slot` of the settings owner, which the Settings step composed just
+before and which stores the pending edit through the same writer; `Journal` of
 `infra/repos/folder` over the state directory's `workspace-mutations`; and the
 roots of this machine. A mutation owner composes one delivery, so this is the
 only one: retirement freezes it in process, and no wire method delivers, observes

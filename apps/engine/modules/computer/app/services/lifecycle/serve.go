@@ -9,25 +9,49 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
-// Serve runs one call of the member by the rules of its class, or refuses it
+// ServeCommand says what a call is to the membership.
+type ServeCommand struct {
+	Class Class
+	// SaysOutcome is set for a settling change that reports its own outcome.
+	SaysOutcome bool
+}
+
+type ServeResult struct{}
+
+// Serve runs the call of the member by the rules of its class, or refuses it
 // without running it. An error of a call that ran takes the place of what the
-// call answered. A settling change that reports its own outcome sets saysOutcome.
-func (c *Connection) Serve(ctx context.Context, class Class, saysOutcome bool, run func(context.Context, Under)) error {
+// call answered.
+func (on serving) Serve(ctx context.Context, cmd ServeCommand) (*ServeResult, error) {
+	c := on.service
 	if !c.enter(1) {
-		return domain.ErrUnjoined
+		return nil, domain.ErrUnjoined
 	}
 	defer c.enter(-1)
-	switch class {
+	var err error
+	switch cmd.Class {
 	case Recording:
-		run(ctx, Under{})
-		return nil
+		on.run(ctx, Under{})
 	case Searching:
-		return c.search(ctx, run)
+		err = c.search(ctx, on.run)
 	case Settling:
-		return c.settle(ctx, saysOutcome, run)
+		err = c.settle(ctx, cmd.SaysOutcome, on.run)
+	default:
+		err = c.fenced(ctx, on.run, false, nil, nil)
 	}
-	return c.fenced(ctx, run, false, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &ServeResult{}, nil
 }
+
+// serving binds what one call of the member runs to its membership.
+type serving struct {
+	service *Service
+	run     func(context.Context, Under)
+}
+
+// For is the serving of one call, which run dispatches.
+func For(s *Service, run func(context.Context, Under)) serving { return serving{s, run} }
 
 // Class is what a call of a member is to the fence, and to a Stop.
 type Class uint8
@@ -58,11 +82,11 @@ type Under struct {
 // it is dispatched refuses it; one that arrives while it runs leaves its
 // outcome unknown, unless it is a change that was told of the Stop and says that
 // itself. giveWay is set for a call that only reads.
-func (c *Connection) fenced(ctx context.Context, run func(context.Context, Under), saysOutcome bool, ending <-chan struct{}, giveWay func(error)) error {
+func (c *Service) fenced(ctx context.Context, run func(context.Context, Under), saysOutcome bool, ending <-chan struct{}, giveWay func(error)) error {
 	if c.stopping(ctx) {
 		return domain.ErrStopping
 	}
-	held, err := c.Fence.Admit(ctx, giveWay)
+	held, err := c.deps.Fence.Admit(ctx, giveWay)
 	if err != nil {
 		return err
 	}
@@ -87,8 +111,8 @@ func (c *Connection) fenced(ctx context.Context, run func(context.Context, Under
 
 // settle runs a call that ends its own wait at a Stop, and tells it of one.
 // Its context stays: a change still has to store and to answer what it knows.
-func (c *Connection) settle(ctx context.Context, saysOutcome bool, run func(context.Context, Under)) error {
-	now, err := c.lifetime.Observe(ctx, ObserveQuery{})
+func (c *Service) settle(ctx context.Context, saysOutcome bool, run func(context.Context, Under)) error {
+	now, err := c.deps.Root.Observe(ctx)
 	if err != nil {
 		return domain.ErrStopping
 	}
@@ -104,8 +128,8 @@ func (c *Connection) settle(ctx context.Context, saysOutcome bool, run func(cont
 // seconds, holding the fence and the membership they wait for. It reads only, so
 // they come first: the search is refused with the reason and nothing it found
 // is disclosed.
-func (c *Connection) search(ctx context.Context, run func(context.Context, Under)) error {
-	now, err := c.lifetime.Observe(ctx, ObserveQuery{})
+func (c *Service) search(ctx context.Context, run func(context.Context, Under)) error {
+	now, err := c.deps.Root.Observe(ctx)
 	if err != nil {
 		return domain.ErrStopping
 	}
@@ -129,9 +153,9 @@ func (c *Connection) search(ctx context.Context, run func(context.Context, Under
 }
 
 // enter counts calls under way, and refuses a new one outside a membership.
-func (c *Connection) enter(calls int) bool {
-	c.Gate.Lock()
-	defer c.Gate.Unlock()
+func (c *Service) enter(calls int) bool {
+	c.deps.Gate.Lock()
+	defer c.deps.Gate.Unlock()
 	if calls > 0 && (c.member == nil || c.left) {
 		return false
 	}
@@ -141,8 +165,8 @@ func (c *Connection) enter(calls int) bool {
 
 // endAtStop calls end once a Stop stands, and returns with ctx. Another owner's
 // Stop is only its marker, so that is looked at as well.
-func (c *Connection) endAtStop(ctx context.Context, raised <-chan struct{}, end func()) {
-	look, stop := c.Timers.Ticker(watch)
+func (c *Service) endAtStop(ctx context.Context, raised <-chan struct{}, end func()) {
+	look, stop := c.deps.Timers.Ticker(watch)
 	defer stop()
 	for {
 		select {

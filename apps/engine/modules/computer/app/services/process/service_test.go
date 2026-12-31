@@ -3,224 +3,249 @@ package process
 import (
 	"context"
 	"errors"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
-// Every producer below is an in-memory boundary double. These tests do NOT
-// spawn native children or qualify a sandbox, journal, provider or supervisor.
-type clock struct{ now time.Time }
-
-func (c *clock) Now() time.Time { return c.now }
-
-type execution struct {
-	binding             authority.Binding
-	deadline            time.Time
-	p                   authority.Participant
-	a                   authority.Approval
-	inCallback, revoked bool
-	count               int
-	rawError            error
-	after               func()
+// The use cases run over the real capability of the commands, one ledger double
+// and doubles of everything outside the module.
+type connectorHarness struct {
+	l        *commandfixture.Ledger[*commandcap.Attempt]
+	c        *Service
+	d        Dependencies
+	commands *commandcap.Capability
+	// owner is what the capability is built of; journal is read at each call.
+	owner   commandcap.Dependencies
+	journal repo.ProcessJournal
+	slot    *commandfixture.Slot
+	owned   commandfixture.Owned
 }
 
-func (e *execution) Binding() authority.Binding { return e.binding }
-
-func (e *execution) Deadline() time.Time { return e.deadline }
-
-func (e *execution) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
-	if e.rawError != nil {
-		return e.rawError
-	}
-	e.inCallback = true
-	defer func() { e.inCallback = false }()
-	times := 1
-	if e.count != 0 {
-		times = e.count
-	}
-	var err error
-	for i := 0; i < times; i++ {
-		if e.revoked {
-			err = inspect(port.AccessSnapshot{})
-			continue
-		}
-		p, a := e.p.Clone(), e.a.Clone()
-		err = inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
-	}
-	if e.after != nil {
-		e.after()
-	}
-	return err
+// records is the commands' view of the ledger double.
+type records struct {
+	l *commandfixture.Ledger[*commandcap.Attempt]
 }
 
-type reservation struct {
-	e       *execution
-	status  repo.ReservationStatus
-	calls   int
-	before  func()
-	corrupt bool
-	err     error
-}
+func (r records) Processes() (repo.Ledger[*commandcap.Attempt], error) { return r.l, nil }
 
-func (r *reservation) Reserve(_ context.Context, intent processdomain.Intent) (*repo.ProcessReceipt, error) {
-	if r.e.inCallback {
-		panic("journal under authority gate")
-	}
-	r.calls++
-	if r.before != nil {
-		r.before()
-	}
-	if r.err != nil {
-		return nil, r.err
-	}
-	if r.corrupt {
-		intent.OperationID = "different"
-	}
-	return &repo.ProcessReceipt{Status: r.status, Intent: intent}, nil
-}
-
-type prepared struct {
-	e        *execution
-	seal     Seal
-	child    *child
-	calls    int
-	err      error
-	before   func()
-	deadline time.Time
-}
-
-// MatchesPolicy finds the policy of every snapshot unchanged.
-func (*prepared) MatchesPolicy(port.AccessSnapshot) bool { return true }
-
-func (p *prepared) Seal() Seal { return p.seal }
-
-func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
-	if p.e.inCallback {
-		panic("spawn under authority gate")
-	}
-	p.calls++
-	p.deadline = r.Deadline
-	if p.before != nil {
-		p.before()
-	}
-	if err := r.Check(ctx); err != nil {
-		return nil, &processdomain.NativeFailure{}
-	}
-	if p.err != nil {
-		return nil, p.err
-	}
-	return p.child, nil
-}
-
-type child struct {
-	handle                 string
-	e                      *execution
-	observation            Observation
-	reads, cancels         int
-	afterRead              func()
-	readError, cancelError error
-	cancelStatus           CancelStatus
-}
-
-func (c *child) Handle() string {
-	if c.handle != "" {
-		return c.handle
-	}
-	return "owned-child"
-}
-
-func (c *child) Read(_ context.Context, w client.Window) (*Observation, error) {
-	if c.e.inCallback {
-		panic("native read under authority gate")
-	}
-	c.reads++
-	if c.afterRead != nil {
-		c.afterRead()
-	}
-	if c.readError != nil {
-		return nil, c.readError
-	}
-	out := c.observation
-	out.Handle = c.Handle()
-	out.StdoutOffset = w.StdoutOffset
-	out.StderrOffset = w.StderrOffset
-	return &out, nil
-}
-
-func (c *child) Cancel(context.Context) (*client.CancelReceipt, error) {
-	c.cancels++
-	if c.cancelError != nil {
-		return nil, c.cancelError
-	}
-	return &client.CancelReceipt{Handle: c.Handle(), Status: c.cancelStatus}, nil
-}
-
-func setup(t *testing.T) (*Service, *clock, *execution, *reservation, *prepared) {
+func newConnectorHarness(t *testing.T) *connectorHarness {
 	t.Helper()
-	now := time.UnixMilli(1900000000000)
-	c := &clock{now}
-	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
-	policy := authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/workspace/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
-	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main, MutationOwnership: authority.NoOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 4, Policy: policy}}
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
-	e := &execution{binding: binding, deadline: now.Add(15 * time.Second), p: participant, a: approval}
-	r := &reservation{e: e, status: repo.Reserved}
-	p := &prepared{e: e, seal: Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}}
-	p.child = &child{e: e, cancelStatus: processdomain.CancelStatusRequested, observation: Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}}
-	service, err := New("operation", e, p, r, &sync.Mutex{}, c)
+	owned := commandfixture.NewOwned(t, nil, nil, false)
+	l := commandfixture.NewLedger[*commandcap.Attempt]()
+	h := &connectorHarness{l: l, journal: &commandfixture.Journal{}, owned: owned,
+		slot: &commandfixture.Slot{Id: 1, Served: commandfixture.Scope().Host, Live: true, Lease: commandfixture.ReadAuthority(owned.Clock, owned.Lease.Execution)}}
+	identity := func() client.ConnectorIdentity {
+		return client.ConnectorIdentity{OwnerID: "owner", ComputerID: "computer", ProfileID: "profile"}
+	}
+	slots := make(chan struct{}, 2)
+	h.owner = commandcap.Dependencies{Writer: func() commandcap.Writer { return commandcap.WriterOf(records{l}, h.journal) },
+		Identity: identity, Clock: func() port.Clock { return owned.Clock }, Timers: commandfixture.Timers{}, Codec: commandfixture.Measured{},
+		Lifetime: t.Context(), Slots: slots, Valid: identifier}
+	h.d = Dependencies{Engine: commandfixture.Engine(nil, owned.Clock), Identity: identity,
+		Claim:  func(id string) error { l.Claims = append(l.Claims, id); return l.Claim },
+		Timers: commandfixture.Timers{}, Slots: slots, Valid: identifier}
+	h.compose()
+	return h
+}
+
+// compose builds the commands and the operations over them again.
+func (h *connectorHarness) compose() {
+	h.commands = commandcap.New(h.owner)
+	h.d.Commands = h.commands
+	h.c = New(h.d)
+}
+
+// stage inserts a finished record of operation with attempt p.
+func (h *connectorHarness) stage(operation string, p *commandcap.Attempt, settled bool) {
+	h.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) {
+		h.l.Records[operation] = &commandfixture.Record[*commandcap.Attempt]{Attempt: p, Settled: settled}
+	})
+}
+
+// admit admits one pending attempt through the commands. Its claim is not one
+// of the claims a test counts.
+func (h *connectorHarness) admit(t *testing.T, operation, participant string, full bool) capability.StartedCommand {
+	t.Helper()
+	claims := len(h.l.Claims)
+	started, err := h.commands.Begin(t.Context(), capability.CommandAttempt{OperationID: operation, Participant: participant, Generation: 4,
+		Full: full, Owner: h.slot, End: func() {}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return service, c, e, r, p
+	h.l.Claims = h.l.Claims[:claims]
+	return started
 }
 
-func start(t *testing.T, s *Service) {
+// held is a child whose collector waits for the test's verdict: nil lets it
+// wait for the child, an error ends it there.
+type held struct {
+	capability.Process
+	verdict chan error
+}
+
+func (c held) Wait(ctx context.Context) error {
+	if err := <-c.verdict; err != nil {
+		return err
+	}
+	return c.Process.Wait(ctx)
+}
+
+// holding is child with its collector held until the test ends.
+func holding(t *testing.T, child capability.Process) held {
+	out := held{Process: child, verdict: make(chan error, 1)}
+	t.Cleanup(func() {
+		select {
+		case out.verdict <- errors.New("the test ended"):
+		default:
+		}
+	})
+	return out
+}
+
+// run takes one command of the harness's slot as far as a start does, through
+// the commands' own port: admitted, originated and dispatched once, with its
+// collector on child. It answers the attempt and what the run answered.
+func (h *connectorHarness) run(t *testing.T, operation string, full bool, child capability.Process, workspace client.ObservationWorkspace) (*commandcap.Attempt, error) {
 	t.Helper()
-	out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"})
-	if err != nil || out == nil || out.Handle != "owned-child" {
-		t.Fatalf("start: %v %v", out, err)
+	journal := h.journal
+	// A journal of the test that cannot reserve is lent one for this run.
+	if r, err := journal.ConnectorProcessReservation(commandfixture.Scope()); err != nil || r == nil {
+		h.journal = &commandfixture.Journal{Reservation: h.owned.R}
+	}
+	started := h.admit(t, operation, "participant", full)
+	_, err := started.Originate(commandfixture.Scope())
+	h.journal = journal
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = started.Run(t.Context(), child, workspace, full)
+	return h.l.Records[operation].Attempt, err
+}
+
+// inspect reads the waits of p under the ledger gate.
+func (h *connectorHarness) inspect(p *commandcap.Attempt) commandcap.Fixture {
+	var out commandcap.Fixture
+	h.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) { out = commandcap.Inspect(p) })
+	return out
+}
+
+// spied is the commands as the use cases ask them, keeping what they were
+// given: the excerpt of a start and how each input ended.
+type spied struct {
+	capability.Commands
+	begun capability.CommandAttempt
+	pipe  ended
+}
+
+// ended is the pipe as the ends of its inputs leave it.
+type ended struct {
+	sent          int
+	open, unknown bool
+}
+
+func (s *spied) Begin(ctx context.Context, attempt capability.CommandAttempt) (capability.StartedCommand, error) {
+	s.begun = attempt
+	return s.Commands.Begin(ctx, attempt)
+}
+
+func (s *spied) Write(write capability.CommandWrite) (capability.CommandInput, error) {
+	input, err := s.Commands.Write(write)
+	if err != nil {
+		return nil, err
+	}
+	return spiedInput{CommandInput: input, pipe: &s.pipe}, nil
+}
+
+type spiedInput struct {
+	capability.CommandInput
+	pipe *ended
+}
+
+func (i spiedInput) End(sent, known, closed bool) {
+	if sent {
+		i.pipe.sent++
+		i.pipe.unknown, i.pipe.open = !known, known && !closed
+	}
+	i.CommandInput.End(sent, known, closed)
+}
+
+func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
+	c := New(Dependencies{Valid: identifier})
+	ctx := context.Background()
+	slot := &commandfixture.Slot{Live: true, Served: commandfixture.Scope().Host}
+	if _, err := For(c, slot, selection(nil, nil, nil)).ForStart(confirmed).Start(ctx, StartCommand{OperationID: "op", CallID: "call", Input: processdomain.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+		t.Fatal("start without ports")
+	}
+	if _, err := For(c, slot, nil).Read(ctx, ReadQuery{OperationID: "op"}); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
+		t.Fatal("read without ports")
+	}
+	if _, err := For(c, slot, nil).Cancel(ctx, CancelCommand{CancelOperationID: "c", OperationID: "op", Handle: "h"}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+		t.Fatal("cancel without ports")
+	}
+	if err := commandcap.New(commandcap.Dependencies{Valid: identifier}).DrainProcesses(ctx); err != nil {
+		t.Fatal("drain without a ledger has nothing to do")
 	}
 }
 
-func unknown(t *testing.T, err error) {
-	t.Helper()
-	var failure *processdomain.Failure
-	if !errors.As(err, &failure) || !failure.Unknown {
-		t.Fatalf("not classified unknown: %v", err)
+// Without its journal a connector refuses as one without a ledger does, and a
+// drain still counts the attempts the ledger holds.
+func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
+	h := newConnectorHarness(t)
+	ctx := context.Background()
+	lease, err := For(h.c, h.slot, nil).lease(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-// Path-bound approval: a reboot renumbers the volume, so the approval's saved
-// pair goes stale while the seal carries the live preparation witness. Start
-// joins the approval by workspace ID and path and still dispatches once.
-func TestStartAcceptsRenumberedSavedPairAndDispatchesOnce(t *testing.T) {
-	s, _, e, _, p := setup(t)
-	e.a.Workspaces[0].RootIdentity.Device = "16777233"
-	start(t, s)
-	if p.calls != 1 {
-		t.Fatal("renumbered saved pair did not dispatch exactly once")
+	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
+	h.journal = nil
+	c := New(h.d)
+	if c.d.Commands.Ready() {
+		t.Fatal("ready without a journal")
 	}
-}
-
-// Pure policy-correlation double. It does not produce native qualification.
-type policyPrepared struct {
-	*prepared
-	matches bool
-	checks  int
-}
-
-func (p *policyPrepared) MatchesPolicy(snapshot port.AccessSnapshot) bool {
-	if !p.e.inCallback || snapshot.Participant == nil || snapshot.Approval == nil {
-		panic("policy comparison outside coherent snapshot")
+	handle := "h"
+	selected := func(context.Context, capability.Execution, processdomain.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+		return nil, nil, nil
 	}
-	p.checks++
-	return p.matches
+	for name, tc := range map[string]struct {
+		call func() error
+		code string
+	}{
+		"start": {func() error {
+			_, err := For(c, h.slot, selected).ForStart(confirmed).Start(ctx, named(h, "op"))
+			return err
+		}, "PROCESS_INPUT_INVALID"},
+		"read": {func() error {
+			_, err := For(c, h.slot, nil).Read(ctx, ReadQuery{OperationID: "op", Handle: handle})
+			return err
+		}, "PROCESS_UNAVAILABLE"},
+		"cold": {func() error {
+			_, err := c.cold(ctx, lease, ReadQuery{OperationID: "op", Handle: handle}, nil)
+			return err
+		}, "PROCESS_INPUT_INVALID"},
+		"cancel": {func() error {
+			_, err := For(c, h.slot, nil).Cancel(ctx, CancelCommand{CancelOperationID: "c", OperationID: "op", Handle: "h"})
+			return err
+		}, "PROCESS_INPUT_INVALID"},
+	} {
+		if f := commandfixture.FailureOf(t, tc.call()); f.Code != tc.code || f.Unknown {
+			t.Error(name, f)
+		}
+	}
+	if len(h.l.Claims) != 0 || len(h.l.Records) != 0 {
+		t.Fatal("a refused operation was recorded", h.l.Claims)
+	}
+	h.stage("op", commandcap.Fixture{CollectionDone: make(chan struct{})}.Attempt(), false)
+	bounded, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+	defer cancel()
+	if err := h.commands.DrainProcesses(bounded); err == nil {
+		t.Fatal("a running command was drained", err)
+	}
 }

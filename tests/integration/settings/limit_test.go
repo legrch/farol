@@ -12,11 +12,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -56,9 +56,9 @@ func full(t *testing.T) (*composed, string) {
 	must(t, err)
 	for i := 2; i <= authority.ApprovedWorkspaces; i++ {
 		root, identity := another(t, base, i)
-		added := service.Folders{Settings: c.owner}.Add(context.Background(), settings.AddCommand{
+		added := c.owner.Record(context.Background(), request.Added(settings.AddCommand{
 			WorkspaceID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i+100), Root: root, Label: "More", Home: "/nonexistent-home",
-			Access: authority.ReadAccess, RootIdentity: &identity})
+			Access: authority.ReadAccess, RootIdentity: &identity}))
 		if added.Status != connector.RecordDone {
 			t.Fatal(i, added.Status, added.Code)
 		}
@@ -91,7 +91,7 @@ func TestALongerDocumentStillOpensAndCanBeShortened(t *testing.T) {
 	c, base := full(t)
 	root, identity := another(t, base, 33)
 	const extra = "00000000-0000-4000-8000-000000000999"
-	longer := answered((service.Writer{Settings: c.owner, Edit: func(d *document.Object) (*document.Object, error) {
+	longer := c.owner.Change(ctx, request.Change{Edit: func(d *document.Object) (*document.Object, error) {
 		folder, err := document.Decode([]byte(`{"workspaceId":"` + extra + `","root":"` + root + `","label":"More","access":"read",` +
 			`"excludedPaths":[],"rootIdentity":{"device":"` + identity.Device + `","inode":"` + identity.Inode + `"}}`))
 		if err != nil {
@@ -100,20 +100,20 @@ func TestALongerDocumentStillOpensAndCanBeShortened(t *testing.T) {
 		return d.With("revision", d.Count("revision")+1).
 			With("computer.generation", d.Count("computer.generation")+1).
 			With("computer.workspaces", append(d.List("computer.workspaces"), folder)), nil
-	}}).Change(ctx, service.ChangeCommand{}))
-	if longer.Status != service.Done || c.folderCount() != 33 {
+	}})
+	if longer.Status != settingscap.Done || c.folderCount() != 33 {
 		t.Fatal(longer.Status, longer.Code, c.folderCount())
 	}
 	if state := c.next(); state.Served != "none" || c.readable() {
 		t.Fatal("served", state.Served)
 	}
-	if opened := answered(c.owner.Publish(ctx, service.PublishCommand{})); opened.Status != service.Done {
+	if opened := c.owner.Publish(ctx, settingscap.Left{}); opened.Status != settingscap.Done {
 		t.Fatal(opened.Status, opened.Code)
 	}
-	removed := answered((service.Writer{Settings: c.owner, Rule: settings.Ruled(func(s settings.State) (settings.Delta, error) {
+	removed := c.owner.Change(ctx, request.Change{Rule: settings.Ruled(func(s settings.State) (settings.Delta, error) {
 		return settings.Remove(s, extra)
-	})}).Change(ctx, service.ChangeCommand{}))
-	if removed.Status != service.Done {
+	})})
+	if removed.Status != settingscap.Done {
 		t.Fatal(removed.Status, removed.Code)
 	}
 	if state := c.next(); !c.served(state) || !c.readable() {
@@ -130,8 +130,8 @@ func two(t *testing.T) (*composed, map[string]string) {
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	root, identity := another(t, base, 2)
-	added := service.Folders{Settings: c.owner}.Add(context.Background(), settings.AddCommand{WorkspaceID: secondFolder,
-		Root: root, Label: "More", Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &identity})
+	added := c.owner.Record(context.Background(), request.Added(settings.AddCommand{WorkspaceID: secondFolder,
+		Root: root, Label: "More", Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &identity}))
 	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
@@ -188,7 +188,7 @@ func TestAnExcludedPathPastThePublicationsIsRefusedAndNothingIsLost(t *testing.T
 func TestADocumentWithMoreExcludedPathsStillOpens(t *testing.T) {
 	ctx := context.Background()
 	c, roots := two(t)
-	longer := answered((service.Writer{Settings: c.owner, Edit: func(d *document.Object) (*document.Object, error) {
+	longer := c.owner.Change(ctx, request.Change{Edit: func(d *document.Object) (*document.Object, error) {
 		folders := []any{}
 		for _, member := range d.List("computer.workspaces") {
 			folder := member.(*document.Object)
@@ -201,14 +201,14 @@ func TestADocumentWithMoreExcludedPathsStillOpens(t *testing.T) {
 		return d.With("revision", d.Count("revision")+1).
 			With("computer.generation", d.Count("computer.generation")+1).
 			With("computer.workspaces", folders), nil
-	}}).Change(ctx, service.ChangeCommand{}))
-	if longer.Status != service.Done {
+	}})
+	if longer.Status != settingscap.Done {
 		t.Fatal(longer.Status, longer.Code)
 	}
 	if state := c.next(); state.Served != "none" || c.readable() {
 		t.Fatal("served", state.Served)
 	}
-	if opened := answered(c.owner.Publish(ctx, service.PublishCommand{})); opened.Status != service.Done {
+	if opened := c.owner.Publish(ctx, settingscap.Left{}); opened.Status != settingscap.Done {
 		t.Fatal(opened.Status, opened.Code)
 	}
 	if got := c.exclude("fewer", secondFolder, inside(roots[secondFolder], 15)); got.Status != "done" {
@@ -240,7 +240,7 @@ func TestAFolderWithoutIdentityIsNotBoundPastTheLimit(t *testing.T) {
 	c, base := full(t)
 	root, _ := another(t, base, 33)
 	const extra = "00000000-0000-4000-8000-000000000999"
-	older := answered((service.Writer{Settings: c.owner, Edit: func(d *document.Object) (*document.Object, error) {
+	older := c.owner.Change(ctx, request.Change{Edit: func(d *document.Object) (*document.Object, error) {
 		folder, err := document.Decode([]byte(`{"workspaceId":"` + extra + `","root":"` + root + `","label":"More","access":"read","excludedPaths":[]}`))
 		if err != nil {
 			return nil, err
@@ -248,11 +248,11 @@ func TestAFolderWithoutIdentityIsNotBoundPastTheLimit(t *testing.T) {
 		return d.With("revision", d.Count("revision")+1).
 			With("computer.generation", d.Count("computer.generation")+1).
 			With("computer.workspaces", append(append([]any{}, d.List("computer.workspaces")...), folder)), nil
-	}}).Change(ctx, service.ChangeCommand{}))
-	if older.Status != service.Done {
+	}})
+	if older.Status != settingscap.Done {
 		t.Fatal(older.Status, older.Code)
 	}
-	if opened := answered(c.owner.Publish(ctx, service.PublishCommand{})); opened.Status != service.Done || opened.Served.Kind != "granted" {
+	if opened := c.owner.Publish(ctx, settingscap.Left{}); opened.Status != settingscap.Done || opened.Served.Kind != "granted" {
 		t.Fatal(opened.Status, opened.Code, opened.Served.Kind)
 	}
 	got := c.verify("check-the-extra-one", extra)

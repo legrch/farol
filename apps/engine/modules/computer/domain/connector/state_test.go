@@ -230,3 +230,16 @@ func TestEveryVerdictOperationIsReplayed(t *testing.T) {
 		t.Fatalf("operations %v", seen)
 	}
 }
+
+func TestAnOutcomeSaysWhatWasWritten(t *testing.T) {
+	for got, want := range map[Outcome]Outcome{
+		Succeeded():    {Status: RecordDone},
+		Declined("C"):  {Status: RecordRefused, Code: "C"},
+		Uncertain("C"): {Status: RecordUnknown, Code: "C"},
+		Recorded{Status: RecordDone, Code: "K"}.Outcome(): {Status: RecordDone, Code: "K"},
+	} {
+		if got != want {
+			t.Error(got, want)
+		}
+	}
+}

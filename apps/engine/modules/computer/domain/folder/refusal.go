@@ -4,7 +4,13 @@
 // saved document are the rules of domain/settings.
 package folder
 
-import "slices"
+import (
+	"errors"
+	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+)
 
 // The codes of the folder commands, as the desktop has always spelled them.
 const (
@@ -149,4 +155,38 @@ func Unapproved(code string) bool {
 // no longer describes it.
 func Withdraws(code string) bool {
 	return code == CodeRootChanged || code == CodeNotFound || code == CodePathRefused
+}
+
+// Cause is the code a failed inspection or list is judged by.
+func Cause(err error) string {
+	var failure *Failure
+	if errors.As(err, &failure) {
+		return Causes.Code(failure.Code)
+	}
+	return CodeReadFailed
+}
+
+// Disclosed is the code of a failed search or snapshot: only a refusal names
+// its own.
+func Disclosed(err error) string {
+	var failure *Failure
+	if errors.As(err, &failure) && !failure.Unknown {
+		return failure.Code
+	}
+	return CodeReadFailed
+}
+
+// Unpublished is a failure of the publication owner in the folder commands'
+// form. Only its Refusal proves that nothing happened; anything else stays as it
+// is, which leaves the read or the edit unknown.
+func Unpublished(err error) error {
+	var refusal *publication.Refusal
+	if !errors.As(err, &refusal) {
+		return err
+	}
+	var classified *authority.Failure
+	if errors.As(err, &classified) {
+		return &Failure{Code: classified.Code}
+	}
+	return &Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}
 }

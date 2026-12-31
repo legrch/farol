@@ -276,10 +276,10 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
   // Ensure the inventory reaches each required owner, rather than testing the
   // mapping against a duplicate hand-maintained list of its own keys.
   expect(declared.get("PROCESS_PREPARATION_DEADLINE")).toContain(
-    "apps/engine/modules/computer/app/services/process/start.go",
+    "apps/engine/modules/computer/domain/process/refusal.go",
   );
   expect(declared.get("PROCESS_CONTROL_LIFETIME_MISMATCH")).toContain(
-    "apps/engine/modules/computer/app/services/process/cancel.go",
+    "apps/engine/modules/computer/app/capabilities/command/control.go",
   );
   expect(declared.get("CHATGPT_CONVERSATION_UNCONFIRMED")).toContain(
     "apps/desktop/ipc/configuration/result.ts",

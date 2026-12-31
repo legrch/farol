@@ -21,19 +21,22 @@ import (
 	"testing"
 	"time"
 
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
@@ -110,17 +113,18 @@ type desktop struct {
 	t          *testing.T
 	root       string
 	row        row
-	owner      *owner.Service
-	service    *service.Service
+	owner      *owner.Capability
+	service    *service.Capability
 	events     []string
 	ids        int
 
 	save, readback, unreadable bool
 	closed, running            bool
-	observing, resumable       bool
 	slotHeld, reservationHeld  bool
-	binding                    *wire.Binding
-	stops                      int
+	// cancel ends the context of the command that runs.
+	cancel  context.CancelFunc
+	binding *wire.Binding
+	stops   int
 }
 
 func (d *desktop) id() string {
@@ -146,19 +150,19 @@ func (d *desktop) meanwhile(event string) {
 	}
 	switch d.row.During[event] {
 	case "cancel":
-		_, err := d.service.Withdraw(context.Background(), service.WithdrawCommand{})
-		must(d.t, err)
+		d.cancel()
 	case "close":
 		d.closed = true
 	case "sleep":
-		d.observing = false
+		d.service.Signal(context.Background(), capability.ConnectionSuspended)
+		d.service.Signal(context.Background(), capability.ConnectionResumed)
 	case "sleep-forever":
-		d.observing, d.resumable = false, false
+		d.service.Signal(context.Background(), capability.ConnectionChanging)
 	case "edit":
 		value, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"full","activityDetail":"technical"}`))
 		must(d.t, err)
 		general, _ := value.(*document.Object)
-		result, err := (owner.Writer{Settings: d.owner, Edit: settings.General(general)}).Change(context.Background(), owner.ChangeCommand{})
+		result := d.owner.Change(context.Background(), request.Change{Edit: settings.General(general)})
 		must(d.t, err)
 		if result.Status != owner.Done {
 			d.t.Fatal("the other write was not made", result.Code)
@@ -207,7 +211,7 @@ func (s documents) Load() (*document.Object, error) {
 
 // records notes each change of the connector record and arms its fault.
 type records struct {
-	owner.Starts
+	capability.StartRecords
 	d *desktop
 }
 
@@ -228,20 +232,32 @@ func (r records) record(event, detail string, change func() connector.Recorded) 
 	return answer
 }
 
-func (r records) Stopped(ctx context.Context, stop connector.Stop, at time.Time) connector.Recorded {
-	return r.record("stopped", string(stop.Refusal), func() connector.Recorded { return r.Starts.Stopped(ctx, stop, at) })
+// named is the event of a record and what it says: the runtime's state, or the
+// refusal a stop leaves behind, as the change shows it over the document.
+func (r records) named(ctx context.Context, change request.Change) (string, string) {
+	after := func() *document.Object {
+		next, err := change.Applied(r.Current(ctx))
+		if err != nil {
+			r.d.t.Error(change.Kind, "cannot be applied:", err)
+			return document.New()
+		}
+		return next
+	}
+	switch change.Kind {
+	case "publishStop":
+		if next := after(); next.Text("setup.connect.needsAction") != "" {
+			return "stopped", next.Text("setup.connect.unavailable")
+		}
+		return "stopped", ""
+	case "observeRuntime":
+		return "runtime", after().Text("connectors.secureMcp.runtime.state")
+	}
+	return map[string]string{"recordCredential": "credential", "selectApp": "app", "selectClient": "client"}[change.Kind], ""
 }
-func (r records) Runtime(ctx context.Context, seen connector.RuntimeObservation, at time.Time) connector.Recorded {
-	return r.record("runtime", string(seen.State), func() connector.Recorded { return r.Starts.Runtime(ctx, seen, at) })
-}
-func (r records) CredentialMissing(ctx context.Context) connector.Recorded {
-	return r.record("credential", "", func() connector.Recorded { return r.Starts.CredentialMissing(ctx) })
-}
-func (r records) App(ctx context.Context, selection connector.AppSelection) connector.Recorded {
-	return r.record("app", "", func() connector.Recorded { return r.Starts.App(ctx, selection) })
-}
-func (r records) Client(ctx context.Context, selection connector.ClientSelection, at time.Time) connector.Recorded {
-	return r.record("client", "", func() connector.Recorded { return r.Starts.Client(ctx, selection, at) })
+
+func (r records) Record(ctx context.Context, change request.Change) connector.Recorded {
+	event, detail := r.named(ctx, change)
+	return r.record(event, detail, func() connector.Recorded { return r.StartRecords.Record(ctx, change) })
 }
 
 // The reservation and the slot.
@@ -469,10 +485,10 @@ func (d *desktop) Reference(context.Context) (string, bool, error) {
 	return "", false, errors.New("SYNTHETIC_KEY_FAILURE")
 }
 
-func (d *desktop) Closed() bool      { return d.closed }
-func (d *desktop) Quitting() bool    { return false }
-func (d *desktop) Configuring() bool { return false }
-func (d *desktop) Fresh() bool       { return d.row.Setup.Fresh }
+func (d *desktop) Quitting() bool { return false }
+func (d *desktop) Facts() host.Facts {
+	return host.Facts{Closed: d.closed, Fresh: d.row.Setup.Fresh}
+}
 func (d *desktop) Fence() *connector.FenceRecovery {
 	if d.row.Setup.Unheld {
 		return &connector.FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED"}
@@ -496,25 +512,26 @@ func (d *desktop) digest() string {
 // compose builds one process over the folder.
 func compose(t *testing.T, root string, script row) *desktop {
 	t.Helper()
-	d := &desktop{t: t, root: root, row: script, observing: true, resumable: true,
+	d := &desktop{t: t, root: root, row: script,
 		closed: script.Setup.Closed, running: script.Setup.Running,
 		slotHeld: script.Setup.SlotBusy, reservationHeld: script.Setup.Reserved, save: script.Setup.SaveFails}
 	file, err := store.Open(root)
 	must(t, err)
 	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: d.id})
-	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{Fresh: script.Setup.FreshStart})
+	_ = d.owner.Initialize(context.Background(), script.Setup.FreshStart)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, now)
 	must(t, err)
 	d.ids = 0
 	d.service = service.New(service.Dependencies{
-		Records:     records{owner.Starts{Settings: d.owner}, d},
+		Records:     records{d.owner, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
-		Keys: d, Desktop: d, Log: unlogged{},
+		Keys: d, Desktop: d, Recovery: d, Log: unlogged{}, RowID: func() string { return "row" },
 		Shipped: func() *tunneldomain.Executable {
 			return &tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}
 		},
 		BuildID: buildID, Now: func() time.Time { return at }, NewID: d.id,
+		Samples: d, Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
 	})
 	return d
 }
@@ -536,47 +553,42 @@ func open(t *testing.T, script row, text string) *desktop {
 	return d
 }
 
-// run answers the row's command; a recovery is of the transport that was
-// captured before anything happened.
-func (d *desktop) run(op string) (outcome service.Outcome) {
-	ctx := context.Background()
+// Sample answers that the transport is lost, which a recovery acts on at once.
+func (d *desktop) Sample(context.Context, string) (connector.Verdict, bool) {
+	return connector.TransportExited, true
+}
+
+// recovered is the report's code of a recovery that opened anew.
+const recovered = "recovered_attachment_check_needed"
+
+// run answers the row's command; a recovery is the one that a look at the lost
+// transport runs. Its report tells the code alone: no status, attempt or
+// runtime, and none where nothing was captured.
+func (d *desktop) run(op string) (outcome capability.ConnectionAnswer) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	d.cancel = cancel
 	d.recovering = op == "recover"
 	if d.recovering {
-		snapshot, err := d.owner.Snapshot(ctx, owner.SnapshotQuery{})
-		must(d.t, err)
-		held, err := settings.Held(snapshot.Document)
-		must(d.t, err)
-		attempt := service.ForRecovery(d.service, func() bool { return d.observing },
-			func(context.Context) func() bool {
-				if !d.resumable {
-					return nil
-				}
-				return func() bool { return true }
-			})
-		result, err := attempt.Recover(ctx, service.RecoverCommand{
-			Original: service.Transport{Binding: *d.binding, Revision: held.Revision,
-				ComputerGeneration: held.Computer.Generation, ConnectorGeneration: held.Connector.Generation,
-				RuntimeGeneration: held.Connector.Runtime.RuntimeGeneration},
-		})
-		must(d.t, err)
-		return result.Outcome
+		for _, report := range d.service.Observe(ctx) {
+			outcome.Code = report.Code
+			if report.Code == recovered {
+				outcome.Status, outcome.Code = connector.RecordDone, ""
+			}
+		}
+		return outcome
 	}
-	intent := connector.StartByOwner
+	var asked capability.ConnectionStart
 	switch op {
 	case "repair":
-		intent = connector.RepairByOwner
+		asked.Repair = true
 	case "resume":
-		intent = connector.ResumeAtLaunch
+		asked.Resume = true
 	case "held":
-		intent = connector.StartWithKey
-	}
-	command := service.StartCommand{Intent: intent}
-	if intent.Reserved() {
+		asked.Held = true
 		d.slotHeld, d.reservationHeld = true, true
 	}
-	result, err := d.service.Start(ctx, command)
-	must(d.t, err)
-	return result.Outcome
+	return d.service.Start(ctx, asked)
 }
 
 func (d *desktop) dies(op string) (died bool) {
@@ -592,7 +604,7 @@ func (d *desktop) dies(op string) (died bool) {
 	return false
 }
 
-func answered(outcome service.Outcome) string {
+func answered(outcome capability.ConnectionAnswer) string {
 	if outcome.Status == connector.RecordDone {
 		return "ok"
 	}
@@ -671,10 +683,14 @@ func TestConnectorStartRows(t *testing.T) {
 					t.Fatal("refused after an effect", d.events)
 				}
 			}
+			// A recovery's report carries neither an attempt nor a runtime.
+			if c.Op == "recover" {
+				return
+			}
 			switch {
 			case (c.A == nil) != (outcome.Attempt == nil):
 				t.Fatalf("attempt %+v, not %+v", outcome.Attempt, c.A)
-			case c.A != nil && *outcome.Attempt != service.Attempt{
+			case c.A != nil && *outcome.Attempt != connection.Attempt{
 				RequestID: c.A.RequestID, OperationID: c.A.OperationID, Unknown: c.A.Outcome == "unknown"}:
 				t.Fatalf("attempt %+v, not %+v", outcome.Attempt, c.A)
 			}
@@ -704,7 +720,4 @@ func (d *desktop) same(events []string, digest string) {
 // unlogged drops the rows of the operations log, which no recorded row holds.
 type unlogged struct{}
 
-func (unlogged) Begin(context.Context, capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
-	return func(context.Context, capability.ConnectorEnd) {}
-}
-func (unlogged) Sampled(context.Context, capability.ConnectorSample) {}
+func (unlogged) Write(context.Context, audit.Own) {}

@@ -48,8 +48,8 @@ const (
 // This exercises the real admission and grant, never native shell execution.
 var switched = []struct{ file, line, instead string }{
 	{"apps/engine/modules/task/infra/launch/launch.go", "import (\n", "import (\n\t\"os\"\n"},
-	{"apps/engine/modules/task/infra/launch/launch.go", "selected.Handoff = HandoffRights{See: true, Create: true}",
-		`selected.Handoff = HandoffRights{See: os.Getenv("` + rightsName + `") != "", Create: os.Getenv("` + rightsName + `") == "create", Control: os.Getenv("` + rightsName + `") == "control"}`},
+	{"apps/engine/modules/task/infra/launch/launch.go", "selected.Handoff = task.HandoffRights{See: true, Create: true}",
+		`selected.Handoff = task.HandoffRights{See: os.Getenv("` + rightsName + `") != "", Create: os.Getenv("` + rightsName + `") == "create", Control: os.Getenv("` + rightsName + `") == "control"}`},
 	// The journeys never find a Codex installed on the machine they run on.
 	{"apps/engine/modules/task/infra/clients/filesystem/host.go", "return placesOf(home, architecture)", "_ = home\n\treturn codex.Places{}"},
 	{"apps/engine/boot/container/connector.go", "import (\n", "import (\n\t\"os\"\n"},
@@ -98,8 +98,8 @@ func build() (err error) {
 	if err != nil {
 		return err
 	}
-	if !strings.Contains(string(launch), "Handoff HandoffRights") {
-		b.unwired = "the engine serves no handoff in this tree: a launch carries no HandoffRights"
+	if !strings.Contains(string(launch), "Handoff task.HandoffRights") {
+		b.unwired = "the engine serves no handoff in this tree: a launch carries no task.HandoffRights"
 	} else {
 		for n, change := range switched {
 			source := filepath.Join(root, change.file)

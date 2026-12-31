@@ -101,7 +101,8 @@ var pollingLanes = map[string]envelope.Lane{
 // of its methods with the lanes they carry after the runtime's own wrapping.
 func registeredMethods(t *testing.T, launch nativeLaunch) ([]string, map[string]envelope.Lane) {
 	t.Helper()
-	runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-methods", boot.BuildID)
+	client, desktop := container.Tunnel()
+	runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-methods", boot.BuildID, client, desktop)
 	if err != nil {
 		t.Fatal(err)
 	}

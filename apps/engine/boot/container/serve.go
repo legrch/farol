@@ -7,8 +7,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
-	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
@@ -20,9 +20,9 @@ import (
 )
 
 // NewNativeRuntime composes the native application of one checked launch over
-// its qualified profile, under the build that runs it. A failed composition
-// closes everything it built.
-func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation, buildID string) (*container, error) {
+// its qualified profile, under the build that runs it, over the tunnel of this
+// process. A failed composition closes everything it built.
+func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation, buildID string, tunnel *tunnelcap.Capability, desktop *tunnelsvc.Service) (*container, error) {
 	if err := launch.Check(ctx, generation, envelope.ValidID); err != nil {
 		return nil, err
 	}
@@ -33,7 +33,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaun
 	if err != nil {
 		return nil, err
 	}
-	runtime := &container{buildID: buildID, profile: qualified, lifetime: desktoplifetime.NewLifetime(ctx)}
+	runtime := &container{buildID: buildID, profile: qualified, lifetime: desktoplifetime.NewLifetime(ctx), computers: computerOwners{tunnel: tunnel, desktopTunnel: desktop}}
 	if err := runtime.start(ctx, launch, generation); err != nil {
 		return nil, errors.Join(err, runtime.Close())
 	}
@@ -58,7 +58,7 @@ func (r *container) start(ctx context.Context, launch launchcommand.Launch[*task
 	}
 	// verify: a fresh session goes past an inherited Stop of the launch root
 	// before anything below creates a thing, and holds it until all of it ran.
-	return r.begin(ctx, lifecyclesvc.BeginCommand{Fresh: launch.Fresh(), Drained: launch.PreviousHostDrainConfirmed}, func(ctx context.Context) error {
+	return r.begin(ctx, launch.Fresh(), launch.PreviousHostDrainConfirmed, func(ctx context.Context) error {
 		lifetime := r.lifetime.Context()
 		stores := &storageArea{buildID: r.buildID, generation: generation, launch: launch, owned: r}
 		chats := newChat(lifetime, r, stores)
@@ -127,7 +127,6 @@ func (r *container) start(ctx context.Context, launch launchcommand.Launch[*task
 		if err != nil {
 			return err
 		}
-		computers.confirmations = settingssvc.Confirmations{Settings: func() *settingssvc.Service { return r.computer().settings }, Hold: func(ctx context.Context) (func(), bool) { return r.computer().reserving.HoldChange(ctx) }, Now: time.Now}
 		r.computer().connector, err = computers.connector()
 		if err != nil {
 			return err
@@ -149,8 +148,8 @@ func (r *container) start(ctx context.Context, launch launchcommand.Launch[*task
 		if err != nil {
 			return err
 		}
-		// wire and connect: the selected Codex read and its offer to the connector,
-		// when the launch selected one.
+		// wire and connect: the coding tasks and their offer to the connector, when
+		// the launch selected a Codex host slot.
 		launch.CodexRead.Compose(func(read tasklaunch.Read) {
 			tasks.home, tasks.directory = launch.Home, launch.StateDirectory
 			tasks.compose(r, read)
@@ -194,7 +193,7 @@ const another = "another Farol is running with this profile"
 // start holds the launch root alone while it runs, and the predecessor needs
 // that root to confirm its halt: waiting for the store while holding it would
 // have each wait for the other.
-func (r *container) begin(ctx context.Context, earlier lifecyclesvc.BeginCommand, start func(context.Context) error) error {
+func (r *container) begin(ctx context.Context, fresh, drained bool, start func(context.Context) error) error {
 	computer, _, err := r.profile.Roots()
 	if err != nil {
 		return err
@@ -204,6 +203,6 @@ func (r *container) begin(ctx context.Context, earlier lifecyclesvc.BeginCommand
 	if err != nil {
 		return descriptor.HeldBy(err, another)
 	}
-	_, err = lifecyclesvc.Starting(r.launch.lifetime, start, r.settleStop).Begin(ctx, earlier)
+	err = r.launch.lifetime.Begin(ctx, fresh, drained, start, r.settleStop)
 	return descriptor.HeldBy(err, another)
 }

@@ -19,16 +19,16 @@ type TaskSourceModelResolver interface {
 	ResolveTaskSourceModel(context.Context, []byte) (TaskSourceModelResolution, error)
 }
 
-// TaskPublicationSources derives the source and the exact read of one saved
-// snapshot at one moment. Neither, without an error, is an absent source. Only
-// the facts are asked for: what was measured is no part of the answer.
+// TaskPublicationSources derives the source of one saved snapshot at one moment.
+// None, without an error, is an absent source. Only the facts are asked for:
+// what was measured is no part of the answer.
 type TaskPublicationSources interface {
-	Source(ctx context.Context, snapshot []byte, nowMillis int64, journalOnly bool) (*publication.Source, *publication.Read, error)
+	Source(ctx context.Context, snapshot []byte, nowMillis int64, journalOnly bool) (*publication.Source, error)
 }
 
 // TaskPublicationJoin gives what one publication carries for Task: its facts
 // joined under the grant of the approval published with them. Nil facts carry
 // nothing.
 type TaskPublicationJoin interface {
-	Joined(ctx context.Context, facts *publication.Facts, grant publication.Grant) (*publication.Publication, *publication.Read, error)
+	Joined(ctx context.Context, facts *publication.Facts, grant publication.Grant) (*publication.Publication, error)
 }

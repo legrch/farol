@@ -1,0 +1,61 @@
+package command
+
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
+
+// Find looks once at the ledger for the operation reader asks about. A record
+// this root does not own is Missing, a released one is Stored, and any other
+// found command is the live one.
+func (r *Capability) Find(operation string, reader capability.ProcessReader) (*capability.FoundCommand, error) {
+	c, _ := r.read()
+	if !c.ready() {
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	}
+	var err error
+	var retained *Attempt
+	var service capability.Process
+	var workspace client.ObservationWorkspace
+	var kept *released
+	var facts process.Completion
+	stored := false
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		attempt, exists := original(held, operation)
+		switch {
+		case !exists:
+			stored = true
+		case attempt == nil:
+			err = refuse("PROCESS_HANDLE_MISMATCH")
+		case attempt.execution.Origin != (process.ConnectorScope{}) && !attempt.execution.Origin.BelongsTo(reader.ConnectorScope().ConnectionID):
+			err = refuse("PROCESS_RESULT_UNAVAILABLE")
+		case held.Entry(operation).Phase == ledger.Pending || attempt.cancelUnknown || attempt.collectionErr != nil:
+			err = uncertain()
+		case attempt.execution.Origin == (process.ConnectorScope{}):
+			err = refuse("PROCESS_UNAVAILABLE")
+		default:
+			retained, service, workspace = attempt, attempt.service, attempt.workspace
+			if kept = attempt.released; kept != nil {
+				facts = *attempt.execution.Result
+			}
+		}
+	})
+	if stored {
+		return &capability.FoundCommand{Reader: c.guard(reader, operation, nil), Journal: c.d.Journal, Missing: true}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	found := &capability.FoundCommand{Reader: c.guard(reader, operation, retained), Journal: c.d.Journal, Process: service, Workspace: workspace}
+	if kept != nil {
+		found.Stored = &capability.StoredCommand{Facts: facts, State: kept.state, Publication: kept.publication, Stdout: kept.stdout, Stderr: kept.stderr}
+		return found, nil
+	}
+	if service == nil || workspace == nil && !retained.full {
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	}
+	return found, nil
+}

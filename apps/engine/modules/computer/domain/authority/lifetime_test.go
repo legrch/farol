@@ -244,3 +244,24 @@ func TestCoversWhatGrantsNoLess(t *testing.T) {
 		}
 	}
 }
+
+func TestExecutionLifetimeFollowsTheKindTheGrantAndTheApproval(t *testing.T) {
+	full := Grant{Policy: Policy{Commands: FullCommands}}
+	scoped := Approval{FilePolicy: RootScopedFiles}
+	for name, tc := range map[string]struct {
+		kind     Capability
+		grant    Grant
+		approval Approval
+		want     time.Duration
+	}{
+		"ordinary":          {Read, full, scoped, OrdinaryExecutionLifetime},
+		"verification":      {Verify, full, scoped, VerificationExecutionLifetime},
+		"full shell":        {Shell, full, scoped, FullExecutionLifetime},
+		"root scoped shell": {Shell, Grant{}, scoped, ProcessExecutionLifetime},
+		"other shell":       {Shell, Grant{}, Approval{}, OrdinaryExecutionLifetime},
+	} {
+		if got := ExecutionLifetime(tc.kind, tc.grant, tc.approval); got != tc.want {
+			t.Fatal(name, got)
+		}
+	}
+}

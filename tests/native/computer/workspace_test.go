@@ -14,7 +14,7 @@ import (
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/tests/support/files"
@@ -40,7 +40,28 @@ func (w revokeAfterRead) List(ctx context.Context, r storeport.ListRequest) (*st
 	return w.native.List(ctx, r)
 }
 
-func admittedFixture(t *testing.T) (string, *accessrepo.Repository, clock, workspacect.ReadRequest) {
+// admittedLease is the one admission of a fixture over its in-memory owner.
+type admittedLease struct{ *accessrepo.Repository }
+
+func (admittedLease) Binding() authority.Binding {
+	return authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
+}
+
+type leasedReads interface {
+	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
+	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
+}
+
+func leased(t *testing.T, access *accessrepo.Repository, native storeport.Workspace, at clock) leasedReads {
+	t.Helper()
+	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: at}), admittedLease{access})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service
+}
+
+func admittedFixture(t *testing.T) (string, *accessrepo.Repository, clock, workspacesvc.ReadQuery) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -67,7 +88,7 @@ func admittedFixture(t *testing.T) (string, *accessrepo.Repository, clock, works
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := workspacect.ReadRequest{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn", Generation: 9007199254740995, CallID: "call", WorkspaceID: "workspace", RelativePath: "note.md"}
+	request := workspacesvc.ReadQuery{WorkspaceID: "workspace", RelativePath: "note.md"}
 	store := accessrepo.New()
 	store.PutParticipant(*participant)
 	store.PutApproval(a)
@@ -79,23 +100,23 @@ func TestPublishedReadUsesNativeBytesAndPreservesLosslessCorrelation(t *testing.
 	if err := os.WriteFile(filepath.Join(root, "note.md"), []byte("# Native 🌊"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	contract := workspacect.New(workspacesvc.New(access, filesystem.New(root+"-home"), clock))
-	out, err := contract.Read(context.Background(), request)
+	reads := leased(t, access, filesystem.New(root+"-home"), clock)
+	out, err := reads.Read(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Text != "# Native 🌊" || out.Bytes != 13 || len(out.SHA256) != 64 || out.TaskEpoch != request.TaskEpoch || out.Generation != request.Generation || out.CallID != "call" || out.WorkspaceID != "workspace" {
-		t.Fatalf("wrong native/correlation result %+v", out)
+	if out.Text != "# Native 🌊" || out.Bytes != 13 || len(out.SHA256) != 64 {
+		t.Fatalf("wrong native result %+v", out)
 	}
-	request.Range = &workspacect.Range{Offset: 0, Length: 4}
-	ranged, err := contract.Read(context.Background(), request)
+	request.Range = &workspacesvc.Range{Offset: 0, Length: 4}
+	ranged, err := reads.Read(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ranged.SHA256 != "" || ranged.Page == nil || ranged.Page.NextOffset == nil || *ranged.Page.NextOffset != 4 {
 		t.Fatalf("wrong window %+v", ranged)
 	}
-	listed, err := contract.List(context.Background(), workspacect.ListRequest{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: "."})
+	listed, err := reads.List(context.Background(), workspacesvc.ListQuery{WorkspaceID: request.WorkspaceID, RelativePath: "."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,13 +130,12 @@ func TestNativeOutputCannotDiscloseAfterGrantRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	native := revokeAfterRead{native: filesystem.New(root + "-home"), revoke: func() { access.RevokeParticipant("participant") }}
-	contract := workspacect.New(workspacesvc.New(access, native, clock))
-	out, err := contract.Read(context.Background(), request)
+	out, err := leased(t, access, native, clock).Read(context.Background(), request)
 	if out != nil {
 		t.Fatal("revoked native result disclosed")
 	}
-	var failure *workspacect.Failure
-	if !errors.As(err, &failure) || failure.Code != "COMPUTER_PARTICIPANT_NOT_FOUND" || failure.Retry != "never" {
+	var failure *workspacedomain.Failure
+	if !errors.As(workspacedomain.Disclosed(err), &failure) || failure.Code != "COMPUTER_PARTICIPANT_NOT_FOUND" || failure.Retry != "never" {
 		t.Fatalf("wrong revocation %v", err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -24,7 +25,7 @@ func (s *Server) Apply(ctx context.Context, in *computerv1.FolderApplyRequest) (
 		return nil, err
 	}
 	defer done()
-	busy := service.Outcome{Status: service.Refused, Code: rules.CodeInProgress}
+	busy := connector.Outcome{Status: connector.RecordRefused, Code: rules.CodeInProgress}
 	if !s.editing.TryLock() {
 		return s.mutated(ctx, busy, nil)
 	}

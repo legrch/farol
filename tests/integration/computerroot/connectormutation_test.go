@@ -4,27 +4,27 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"strings"
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // This aggregate joins existing real owners with injected storage, endpoint and
 // native effects. It does not launch a backend or qualify a writable MCP route.
 // The mutation family's former boot names, kept for these tests.
-type connectorMutationUnsettled = mutationct.UnsettledError
+type connectorMutationUnsettled = mutationsvc.Unsettled
 
-func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*wire.ComputerConnectorMutationResponse, error) {
+func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace, path string, input state.Operation, out *state.ConnectorOutcome) (*wire.ComputerConnectorMutationResponse, error) {
 	result, err := mutationrpc.MutationResult(session.PortOf(slot, nil), call, operation, workspace, path, input, out)
 	if err != nil {
 		return nil, err
@@ -54,8 +54,8 @@ func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJourn
 	return s, access, journal, native, in
 }
 
-func connectorWriteFixture() mutationct.ConnectorRequest {
-	return mutationct.ConnectorRequest{WorkspaceID: "work", Operation: mutationct.Write{RelativePath: "note.md", Content: "new"}}
+func connectorWriteFixture() mutationsvc.ConnectorCommand {
+	return mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: state.Write{RelativePath: "note.md", Content: "new"}}
 }
 
 // reconnectMutationFixture closes the endpoint's current slot and opens the
@@ -77,7 +77,7 @@ func TestConnectorMutationRootRetainsOneOriginalAcrossReconnect(t *testing.T) {
 	if err != nil || first == nil || first.Phase != "completed" || first.Publication != "durable" || first.Origin.ConnectorGeneration != 9007199254740993 || first.Origin.CallID != "original-call" {
 		t.Fatal("original mutation failed", first, err)
 	}
-	if len(s.mutations().fixture().Records()) != 1 || s.mutations().fixture().Records()["original"].Mutation.Service() == nil || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
+	if len(s.mutations().fixture().Records()) != 1 || s.mutations().fixture().Records()["original"].Mutation.Unran() || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
 		t.Fatal("not one shared attempt")
 	}
 	for i := 0; i < 2; i++ {
@@ -316,7 +316,7 @@ func TestConnectorMutationRootColdReadRefusesNewPendingOrSettingsAttempt(t *test
 		if pending {
 			code = "COMPUTER_MUTATION_IN_PROGRESS"
 		}
-		var classified *mutationct.Failure
+		var classified *authority.Failure
 		if out != nil || !errors.As(err, &classified) || classified.Code != code || journal.admits != 1 || journal.loads != 1 || native.calls != 1 {
 			t.Fatal("cold observation ignored a new ledger owner", out, err, code)
 		}
@@ -352,10 +352,10 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	s.mutations().fixture().Gate().Unlock()
 	claims, admits, calls := operationClaims(s.root), journal.admits, native.calls
 	out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "over-ceiling", "over-call", connectorWriteFixture())
-	var failure *mutationct.Failure
+	var failure *authority.Failure
 	var unsettled *connectorMutationUnsettled
 	if out != nil || !errors.As(err, &failure) || errors.As(err, &unsettled) ||
-		*failure != (mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+		*failure != (authority.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
 		t.Fatal("full ledger did not return the connector mutation ceiling result", out, err)
 	}
 	if ledgerSize(s.mutations()) != 4096 || operationClaimed(s.root, "over-ceiling") || operationClaims(s.root) != claims || journal.admits != admits || native.calls != calls {
@@ -368,13 +368,19 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 
 // mutate and observeMutation drive one connector mutation through the
 // mutation service, as the desktop methods do.
-func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
-	var command mutationsvc.ConnectorCommand
-	mutationct.FillConnectorCommand(&command, request)
-	return mutationct.ConnectorMutate(mutationsvc.For(s.Edits().Connector(), s.SlotPort(slot)).Mutate(ctx, mutationsvc.MutateCommand{OperationID: operation, CallID: call,
-		Request: command}))
+func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, command mutationsvc.ConnectorCommand) (*state.ConnectorOutcome, error) {
+	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Mutate(ctx, mutationsvc.MutateCommand{OperationID: operation, CallID: call,
+		Request: command})
+	if err != nil {
+		return nil, err
+	}
+	return out.Response, nil
 }
 
-func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationsvc.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
-	return mutationct.ConnectorObserve(mutationsvc.For(s.Edits().Connector(), s.SlotPort(slot)).Observe(ctx, mutationsvc.ObserveQuery{OperationID: operation, Request: mutationsvc.ConnectorObservation(request)}))
+func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationsvc.ConnectorObservation) (*state.ConnectorOutcome, error) {
+	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Observe(ctx, mutationsvc.ObserveQuery{OperationID: operation, Request: request})
+	if err != nil {
+		return nil, err
+	}
+	return out.Response, nil
 }

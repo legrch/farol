@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -17,13 +17,13 @@ import (
 func TestVerificationObservationAnswersTheSessionsBinding(t *testing.T) {
 	body := sessionJSON(t, "ComputerConnectorVerificationQuery", wire.ComputerConnectorVerificationQuery{Binding: sessionBinding})
 	var refuse error
-	var got []session.ObserveVerificationQuery
-	method := served(t, sessionDouble{observe: func(_ context.Context, q session.ObserveVerificationQuery) (*session.ObserveVerificationResult, error) {
+	var got []verificationQuery
+	method := served(t, sessionDouble{observe: func(_ context.Context, q verificationQuery) (*verificationResult, error) {
 		got = append(got, q)
 		if refuse != nil {
 			return nil, refuse
 		}
-		return &session.ObserveVerificationResult{State: connectorwire.VerificationState{Binding: heldBinding}}, nil
+		return &verificationResult{State: connectorwire.VerificationState{Binding: heldBinding}}, nil
 	}}, nil)["computer.connector.verification"]
 	for name, request := range map[string]envelope.Request{
 		"malformed body": {Body: []byte("{")},
@@ -51,9 +51,9 @@ func TestVerificationObservationAnswersTheSessionsBinding(t *testing.T) {
 // stays bound to the slot that published it.
 func TestSessionVerificationObservationIsBoundToItsSlot(t *testing.T) {
 	var got []session.SlotHandle
-	a := sessionDouble{observe: func(_ context.Context, q session.ObserveVerificationQuery) (*session.ObserveVerificationResult, error) {
+	a := sessionDouble{observe: func(_ context.Context, q verificationQuery) (*verificationResult, error) {
 		got = append(got, q.Slot)
-		return &session.ObserveVerificationResult{State: connectorwire.VerificationState{Binding: heldBinding}}, nil
+		return &verificationResult{State: connectorwire.VerificationState{Binding: heldBinding}}, nil
 	}}
 	slot := slotHandle{name: "published"}
 	body := sessionJSON(t, "ComputerConnectorVerificationQuery", wire.ComputerConnectorVerificationQuery{Binding: sessionBinding})

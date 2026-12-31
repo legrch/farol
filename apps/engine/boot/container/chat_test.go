@@ -13,12 +13,14 @@ import (
 	"testing"
 	"time"
 
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -31,6 +33,7 @@ import (
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
@@ -66,7 +69,7 @@ func (j *chatComputerJournal) Commit(_ context.Context, w repo.JournalWrite) (*r
 		j.hook = nil
 		hook()
 	}
-	if w.Entry.Kind == j.fail {
+	if string(w.Entry.Kind) == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
 	return &repo.JournalReceipt{Write: w}, nil
@@ -148,7 +151,7 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (br
 
 type chatComputerFixture struct {
 	ingress  *ChatIngress
-	service  *chatlifecycle.Service
+	service  *chatlifecycle.Capability
 	journal  *chatComputerJournal
 	physical *chatComputerPhysical
 }
@@ -210,39 +213,92 @@ func createTurn(ctx context.Context, chat *ChatIngress, operation string, input 
 	return &wire.ChatHandle{HandleId: out.Handle, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}, nil
 }
 
-func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) conversation.Turn {
+// heldTurn is a retained turn as a program reaches it: its handle and the
+// service of the turns.
+type heldTurn struct {
+	id    string
+	turns *turnsvc.Service
+}
+
+func (h heldTurn) Send(ctx context.Context) error {
+	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.id})
+	return err
+}
+
+func (h heldTurn) Observe(ctx context.Context, deadline uint64) error {
+	_, err := h.turns.Observe(ctx, turnsvc.ObserveCommand{Handle: h.id, DeadlineMillis: deadline})
+	return err
+}
+
+func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
+	out, err := h.turns.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: h.id})
+	if err != nil {
+		return nil, err
+	}
+	return out.Frames, nil
+}
+
+func (h heldTurn) State(ctx context.Context) (domainconversation.State, error) {
+	out, err := h.turns.State(ctx, turnsvc.StateQuery{Handle: h.id})
+	if err != nil {
+		return domainconversation.State{}, err
+	}
+	return out.State, nil
+}
+
+// prepare gives the oldest queued turn its page, which is the given one's: a Send
+// of a turn nobody holds asks for the page and sends nothing.
+func (f *chatComputerFixture) prepare(t *testing.T, id string) {
+	t.Helper()
+	ctx := context.Background()
+	other, err := envelope.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := len(f.journal.entries)
+	out, err := f.ingress.Service.Send(ctx, turnsvc.SendCommand{Handle: other})
+	if err != nil || out.Sent {
+		t.Fatal("prepare", out, err)
+	}
+	state, err := (heldTurn{id, f.ingress.Service}).State(ctx)
+	if err != nil {
+		t.Fatal("prepare", err)
+	}
+	for _, entry := range f.journal.entries[written:] {
+		if entry.Kind == "prepared" && entry.Binding == state.Binding {
+			return
+		}
+	}
+	t.Fatal("prepare: the page went elsewhere", f.journal.entries[written:])
+}
+
+func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) heldTurn {
 	t.Helper()
 	ctx := context.Background()
 	h, err := createTurn(ctx, f.ingress, operation, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := f.ingress.Facade.PrepareNext(ctx, 10000)
-	if err != nil || p.Binding.TaskID != h.Binding.TaskId {
-		t.Fatal("prepare", p, err)
-	}
-	actual, err := f.ingress.Get(h.HandleId)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = actual.Conversation.Send(ctx, 10000); err != nil {
+	f.prepare(t, h.HandleId)
+	actual := heldTurn{h.HandleId, f.ingress.Service}
+	if err = actual.Send(ctx); err != nil {
 		t.Fatal("send", err)
 	}
 	for n := 0; n < 2; n++ {
-		if err = actual.Conversation.Observe(ctx, 10000); err != nil {
+		if err = actual.Observe(ctx, 10000); err != nil {
 			t.Fatal("observe before tool", err)
 		}
 	}
-	frames, err := actual.Conversation.Events(ctx, 0)
+	frames, err := actual.Events(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	useful := false
 	for _, frame := range frames {
-		if frame.Type == "response.completed" {
+		if strings.Contains(string(frame.Data), "response.completed") {
 			t.Fatal("premature completion")
 		}
-		if frame.Type == "response.output_text.delta" && strings.Contains(string(frame.JSON), "Useful before tool") {
+		if strings.Contains(string(frame.Data), "response.output_text.delta") && strings.Contains(string(frame.Data), "Useful before tool") {
 			useful = true
 		}
 	}
@@ -346,7 +402,7 @@ func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatCom
 	store := &chatComputerStore{Repository: accessrepo.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
 	native := &workspacefixture.Workspace{}
-	ingress := withKnown(withClaims(&ComputerIngress{store: store, native: native, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"}), wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", Generation: "3"}, approval)
+	ingress := withKnown(withClaims(&ComputerIngress{store: store, native: native, approvals: systemclock.System{}, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"}), wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "1", Generation: "3"}, approval)
 	ingress.attachChat(t, f.service)
 	if _, err := ingress.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
@@ -357,7 +413,7 @@ func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatCom
 func (f *chatComputerFixture) count(kind string) int {
 	n := 0
 	for _, e := range f.journal.entries {
-		if e.Kind == kind {
+		if string(e.Kind) == kind {
 			n++
 		}
 	}
@@ -837,12 +893,12 @@ func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in
 }
 
 func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
-	intentsvc.FixtureOf(s.intents).SetApprovals(clock)
+	s.approvals = clock
 }
 
-func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) {
+func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Capability) {
 	t.Helper()
-	if err := intentsvc.Attach(s.intents, IntentChat(conversation.New(chatlifecycle.For(chat)), nil)); err != nil {
+	if err := intentsvc.Attach(s.intents, IntentChat(conversation.New(chat), nil)); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -15,7 +15,7 @@ var releasing = invocation.Call[wire.ComputerAuthorityRelease, *computerv1.Autho
 
 // ReleaseAuthority gives a hold of this connection back.
 func (s *Server) ReleaseAuthority(ctx context.Context, in *computerv1.AuthorityRelease) (*computerv1.AuthorityReleased, error) {
-	if _, err := s.authority.Release(ctx, service.ReleaseCommand{ID: in.GetId(), Connection: invocation.Connection(ctx)}); err != nil {
+	if _, err := s.holds.Release(ctx, service.ReleaseCommand{ID: in.GetId(), Connection: invocation.Connection(ctx)}); err != nil {
 		return nil, err
 	}
 	return &computerv1.AuthorityReleased{Status: "done"}, nil

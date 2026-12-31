@@ -285,3 +285,21 @@ func TestAuthorizeOwnerSearchDoesNotGrantReadListOrWrite(t *testing.T) {
 		}
 	}
 }
+
+// The browsing asks this of a workspace ID, at 120 code units.
+func TestOwnerIdentifierBounds(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{"", false}, {"work", true}, {"a b/..\\", true}, {"\xff", false}, {"a\x00", false}, {"a\nb", false},
+		{"a\tb", false}, {"a\x7f", false}, {"a\u0085", true},
+		{strings.Repeat("x", 120), true}, {strings.Repeat("x", 121), false},
+		{strings.Repeat("é", 120), true}, {strings.Repeat("\U0001F30A", 60), true},
+		{strings.Repeat("\U0001F30A", 60) + "x", false},
+	} {
+		if got := OwnerIdentifier(tc.value, 120); got != tc.want {
+			t.Errorf("%d bytes %.20q: %v", len(tc.value), tc.value, got)
+		}
+	}
+}

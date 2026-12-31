@@ -94,3 +94,18 @@ func TestObserveRuntimeAnswersLikeTheDesktop(t *testing.T) {
 		return ObserveRuntime(settings, input, recordNow)
 	})
 }
+
+func TestOnlyAnUnknownRuntimeIsOneOfUnknownOutcome(t *testing.T) {
+	for name, row := range map[string]struct {
+		runtime *Runtime
+		unknown bool
+	}{
+		"none":    {nil, false},
+		"ready":   {&Runtime{State: RuntimeReady}, false},
+		"unknown": {&Runtime{State: RuntimeUnknown}, true},
+	} {
+		if (Settings{Connector: Connector{Runtime: row.runtime}}).RuntimeUnknown() != row.unknown {
+			t.Error(name)
+		}
+	}
+}

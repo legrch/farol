@@ -71,7 +71,8 @@ func (f parentBoundaryFS) mkdir(parent int, name string, mode uint32) error {
 }
 
 func TestMutationParentPublicationPureWithdrawalAtMkdir(t *testing.T) {
-	for _, route := range []string{"settings", "connector"} {
+	// The settings write is an edit of texts: it makes no parent.
+	for _, route := range []string{"connector"} {
 		t.Run(route, func(t *testing.T) {
 			m, f, owners, journal, execute := publicationFixture(t, route, "create", "nested/deeper/note.md")
 			var withdrawn chan struct{}
@@ -196,7 +197,8 @@ func TestMutationParentPublicationPureGuardFailuresNeverRetry(t *testing.T) {
 }
 
 func TestMutationParentPublicationPurePreparationOutsideOwnerGate(t *testing.T) {
-	for _, route := range []string{"settings", "connector"} {
+	// The settings write is an edit of texts: it makes no parent.
+	for _, route := range []string{"connector"} {
 		t.Run(route, func(t *testing.T) {
 			_, f, owners, journal, execute := publicationFixture(t, route, "create", "nested/note.md")
 			f.onMkdir = func(name string) error {

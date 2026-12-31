@@ -63,9 +63,3 @@ func (o profileOwner) Select(b taskdomain.CurrentBinding) (repo.SelectedJournal,
 	}
 	return route, nil
 }
-
-// ProfileRoute returns the concrete original behind a retained route.
-func ProfileRoute(route repo.SelectedJournal) *Route {
-	original, _ := route.(*Route)
-	return original
-}
