@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -19,12 +19,12 @@ import (
 func TestHealthValidatesTheWireAndMapsTheObservation(t *testing.T) {
 	query := healthWireQuery(200_000, sessionBinding)
 	body := sessionJSON(t, "ComputerConnectorHealthRequest", query)
-	var got []session.HealthQuery
+	var got []healthQuery
 	var refuse error
 	observed := &session.HealthResult{State: "recent_transport", Reason: "recent_poll_success", LocalReady: true,
 		ObservedAtMillis: healthTestMillis(200_000), ValidUntilMillis: healthTestMillis(245_000), LastPollSuccessMillis: healthTestMillis(199_000),
 		LastResponseAcceptedMillis: healthTestMillis(80_000), NextRetryMillis: nil}
-	method := served(t, sessionDouble{health: func(_ context.Context, q session.HealthQuery) (*session.HealthResult, error) {
+	method := served(t, sessionDouble{health: func(_ context.Context, q healthQuery) (*session.HealthResult, error) {
 		got = append(got, q)
 		return observed, refuse
 	}}, nil)["computer.connector.health"]
@@ -84,7 +84,7 @@ func TestHealthValidatesTheWireAndMapsTheObservation(t *testing.T) {
 func TestHealthWithoutSnapshotHasNoSampleTime(t *testing.T) {
 	query := healthWireQuery(200_000, sessionBinding)
 	query.Snapshot = nil
-	method := served(t, sessionDouble{health: func(_ context.Context, q session.HealthQuery) (*session.HealthResult, error) {
+	method := served(t, sessionDouble{health: func(_ context.Context, q healthQuery) (*session.HealthResult, error) {
 		if q.Snapshot != nil {
 			t.Fatal("an absent snapshot was invented")
 		}

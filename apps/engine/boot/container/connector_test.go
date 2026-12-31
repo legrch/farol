@@ -20,12 +20,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -80,7 +80,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if err != nil {
 		return nil, err
 	}
-	opened := connectorinfra.OpenedToWire(out.Opened)
+	opened := connectorinfra.OpenedToWire(out)
 	return &opened, nil
 }
 
@@ -98,9 +98,9 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 		receipt.Recovery, closed.Recovery = recovery, &recovery
 		return connectorinfra.Digest{}.CloseDigest(receipt)
 	}
-	_, err := session.For(s.Service, acknowledge).Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
+	_, err := s.Service.Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID})
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID}, acknowledge)
 	if err != nil {
 		return nil, err
 	}
@@ -576,7 +576,7 @@ func openNativeMutationPeer(t *testing.T, runtime *container, publication wire.C
 	t.Cleanup(func() {
 		// Close the exact selected owner before test-owned unlink. Changed or
 		// failed roots remain evidence; no glob or stale cleanup is performed.
-		if current, err := (session.Stops{Sessions: runtime.computer().connector.Service}).CurrentStopBinding(context.Background()); err == nil && current.RuntimeID == opened.Endpoint.Binding.RuntimeId &&
+		if current, err := runtime.computer().connector.Service.CurrentStopBinding(context.Background()); err == nil && current.RuntimeID == opened.Endpoint.Binding.RuntimeId &&
 			current.BackendGeneration == opened.Endpoint.Binding.BackendGeneration && current.ConnectorGeneration == opened.Endpoint.Binding.ConnectorGeneration {
 			if _, err := viewConnector(runtime).Close(context.Background(), "close-"+suffix, wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding}); err != nil {
 				t.Error(err)

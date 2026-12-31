@@ -10,9 +10,9 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"

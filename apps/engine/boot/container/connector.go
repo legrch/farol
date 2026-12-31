@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -18,7 +19,6 @@ import (
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -54,12 +54,12 @@ type (
 )
 
 // Connector implements the ports of the one connector session of a backend
-// lifetime over one root. The session service is the only writer of the slot.
+// lifetime over one root. The session capability is the only writer of the slot.
 type Connector struct {
 	connectorPublications
 	connectorOwners
 	// Service is the session of the one slot.
-	Service *sessionsvc.Service[*ConnectorParts]
+	Service *sessioncap.Capability[*ConnectorParts]
 	// confirmations records that ChatGPT called over a slot's socket.
 	confirmations settingssvc.Confirmations
 	// Lifetime is the backend lifetime and Cancel ends it.
@@ -96,10 +96,10 @@ type Connector struct {
 	auditSlots   chan struct{}
 	// home answers the ports of the slots. Composition makes it once: ports
 	// compare it.
-	home *sessionsvc.SlotHome[*ConnectorParts]
+	home *sessioncap.SlotHome[*ConnectorParts]
 }
 
-// ConnectorParts are the parts of one slot the session service never inspects:
+// ConnectorParts are the parts of one slot the session never inspects:
 // the host guard and concrete owner, the route with its socket methods and built
 // renewal scope, and the renewal scope once the slot started. The ports write
 // each field once, in that order.
@@ -143,14 +143,14 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 	lifetime, cancel := context.WithCancel(ctx)
 	c := &Connector{Lifetime: lifetime, Cancel: cancel, Native: held.Native, Journal: journal, Clock: clock, Dial: start,
 		AuditFilter: processinfra.NewScalarFilter(), Observe: processsvc.ObserveOver(processinfra.NewObservationWorkspace),
-		root: root, claims: held.Claim, identify: sessionsvc.IdentityOf(func() string { return buildID }, held.Identity),
+		root: root, claims: held.Claim, identify: sessioncap.IdentityOf(func() string { return buildID }, held.Identity),
 		status: held.SessionStatus,
 		edits:  edits, commands: commands, shell: shell, shellRefusal: processdomain.RefusalAdmissionPolicy, handoff: handoff, typed: typed, auditSlots: make(chan struct{}, 2),
 		connectorPublications: connectorPublications{publication.Session[*ConnectorParts]{Publications: root, Authority: root.Approval,
 			Slot: func(p *ConnectorParts) *publication.Renewals { return &p.Renewals }}},
 		connectorOwners: connectorOwners{connectorcap.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorcap.Capability { return p.Owner }, Unavailable: workspacedomain.Unavailable}}}
 	c.home = connectorHome(c)
-	c.Service, err = sessionsvc.New(sessionsvc.Dependencies[*ConnectorParts]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
+	c.Service, err = sessioncap.New(sessioncap.Dependencies[*ConnectorParts]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
 		Timers: systemclock.System{}, Root: c, OriginalStop: originalStop, Restriction: restriction, Unavailable: workspacedomain.Unavailable,
 		Settings: c, Gate: c, Home: c.Edits(), IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath},
 		Parts: c, Journal: c, Observer: c, Verifier: c, Confirmations: &c.confirmations})
@@ -162,8 +162,8 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 }
 
 // connectorHome is one root as its slots' ports ask it.
-func connectorHome(c *Connector) *sessionsvc.SlotHome[*ConnectorParts] {
-	return &sessionsvc.SlotHome[*ConnectorParts]{
+func connectorHome(c *Connector) *sessioncap.SlotHome[*ConnectorParts] {
+	return &sessioncap.SlotHome[*ConnectorParts]{
 		Composed: func() bool { return c.root != nil },
 		Writes:   func() bool { return c.edits().Serves() },
 		Guarded:  func(p *ConnectorParts) bool { return p.Guard != nil },
@@ -201,8 +201,8 @@ func (c *Connector) WithSnapshot(ctx context.Context, participantID string, insp
 
 // SlotPort is slot as the connector operations use it. A connector that was not
 // composed gives a slot without a root, which is never ready.
-func (c *Connector) SlotPort(slot *sessionsvc.Slot[*ConnectorParts]) sessionsvc.SlotPort[*ConnectorParts] {
-	return sessionsvc.PortOf(slot, c.home)
+func (c *Connector) SlotPort(slot *sessioncap.Slot[*ConnectorParts]) sessioncap.SlotPort[*ConnectorParts] {
+	return sessioncap.PortOf(slot, c.home)
 }
 
 // Edits is the owner of the edits over this root. Without a writer it refuses
@@ -244,7 +244,7 @@ func (c *Connector) Shutdown() error {
 // Settle is Shutdown under the caller's bound. The log closes first. A connector
 // that was not composed has no session to end.
 func (c *Connector) Settle(ctx context.Context) error {
-	return connectorrpc.Settle(ctx, c.Log.Close, func() *sessionsvc.Service[*ConnectorParts] { return c.Service })
+	return connectorrpc.Settle(ctx, c.Log.Close, func() *sessioncap.Capability[*ConnectorParts] { return c.Service })
 }
 
 // Stopped records, after every other owner closed, how the core's stop ended:
@@ -274,7 +274,7 @@ func (c *Connector) Owner(parts *ConnectorParts, launch computerrepo.ConnectorLa
 
 // Route builds the slot's execution route and socket methods. The handlers are
 // bound to the slot.
-func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*ConnectorParts], ceiling connectordomain.ExecutionCeiling) error {
+func (c *Connector) Route(parts *ConnectorParts, slot *sessioncap.Slot[*ConnectorParts], ceiling connectordomain.ExecutionCeiling) error {
 	native := c.Native()
 	route, err := execution.NewRoute(c.Journal, parts.Owner, ceiling, native, c.Clock)
 	if err != nil {
@@ -309,8 +309,8 @@ func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*Connecto
 }
 
 // Confirm confirms that a request's execution still names slot.
-func (c *Connector) Confirm(slot *sessionsvc.Slot[*ConnectorParts]) func(context.Context, connectorwire.Execution) error {
-	return sessionsvc.Confirmation[*ConnectorParts]{Sessions: c.Service, Slot: slot}.Confirm
+func (c *Connector) Confirm(slot *sessioncap.Slot[*ConnectorParts]) func(context.Context, connectorwire.Execution) error {
+	return sessioncap.Confirmation[*ConnectorParts]{Sessions: c.Service, Slot: slot}.Confirm
 }
 
 // Start starts the slot's endpoint with its socket methods.

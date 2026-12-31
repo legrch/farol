@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
@@ -46,11 +46,10 @@ func Shutdown(settle func(context.Context) error) error {
 
 // Settle joins the log before asking the current session to shut down.
 // A partially composed connector can own a log before it has a session.
-func Settle[A any](ctx context.Context, closeLog func(), current func() *sessionsvc.Service[A]) error {
+func Settle[A any](ctx context.Context, closeLog func(), current func() *sessioncap.Capability[A]) error {
 	closeLog()
-	return desktoplifetime.Owned(current(), func(s *sessionsvc.Service[A]) error {
-		_, err := s.Shutdown(ctx, sessionsvc.ShutdownCommand{})
-		return err
+	return desktoplifetime.Owned(current(), func(s *sessioncap.Capability[A]) error {
+		return s.Shutdown(ctx)
 	})()
 }
 

@@ -29,7 +29,6 @@ import (
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -230,7 +229,7 @@ func (a *computerArea) connector() (*Connector, error) {
 func (a *computerArea) stopOwner() *stop.Capability {
 	return a.stops.Get(func() *stop.Capability {
 		return stop.New(
-			a.owned.computer().store, nativeboot.New(), sessionsvc.Stops{Sessions: a.owned.computer().connector.Service},
+			a.owned.computer().store, nativeboot.New(), a.owned.computer().connector.Service,
 			stop.Scope{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
 				ComputerID: a.launch.ComputerID, BackendGeneration: a.peer.BackendGeneration,
 				HostLifetimeID: a.launch.HostLifetimeID},

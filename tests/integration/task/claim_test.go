@@ -9,10 +9,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 

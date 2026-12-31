@@ -99,9 +99,9 @@ func (s *Capability) health(ctx context.Context, process connector.Process) (*co
 	if sample == nil || sample.RuntimeGeneration != process.Runtime || ctx.Err() != nil {
 		return nil, string(connector.RefusedAppChanged)
 	}
-	state, at, err := s.deps.Counters.ReadPolling(ctx, process.Session.Binding, sample)
+	read, err := s.deps.Counters.Polling(ctx, process.Session.Binding, sample.Cycles, sample.Errors, sample.LastSuccessMillis)
 	if err != nil {
 		return nil, "CONNECTOR_POLLING_EXPIRED"
 	}
-	return &connectiondomain.Polling{Runtime: process.Runtime, Binding: process.Session.Binding, State: state, ObservedAtMillis: at}, ""
+	return &connectiondomain.Polling{Runtime: process.Runtime, Binding: process.Session.Binding, State: read.State, ObservedAtMillis: read.ObservedAtMillis}, ""
 }

@@ -14,6 +14,7 @@ import (
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
@@ -21,7 +22,6 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	sessionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -246,7 +246,7 @@ func openLog(served *auditrpc.Server, procedures ...string) (map[string]rpc.Meth
 
 // Connector is the session of the connector as the desktop observes it over
 // whatever slot is current, in a launch that has a connector.
-func Connector[A any](session *sessionapp.Service[A]) invocation.Group {
+func Connector[A any](session *sessioncap.Capability[A]) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { connectorrpc.New(session, nil).Register(server) },
 		Procedures: []string{
@@ -262,7 +262,7 @@ func Connector[A any](session *sessionapp.Service[A]) invocation.Group {
 
 // SlotConnector opens the verification of one connector slot on a registry of its
 // own, which lives as long as the slot.
-func SlotConnector[A any](session *sessionapp.Service[A], slot sessionapp.SlotHandle) (map[string]envelope.Method, error) {
+func SlotConnector[A any](session *sessioncap.Capability[A], slot sessioncap.SlotHandle) (map[string]envelope.Method, error) {
 	return invocation.Open(invocation.Group{
 		Register: func(server *connect.Server) { connectorrpc.New(session, slot).Register(server) },
 		Procedures: []string{

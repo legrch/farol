@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -218,7 +219,7 @@ type ConnectionHealth interface {
 
 // ConnectionCounters reads the polling counters of the sampled session.
 type ConnectionCounters interface {
-	ReadPolling(context.Context, wire.Binding, *tunnel.Polling) (string, uint64, error)
+	Polling(ctx context.Context, binding wire.Binding, cycles, failures, lastSuccessMillis *uint64) (*client.ConnectorPolling, error)
 }
 
 // ConnectionClients records the selected client at the revision that was probed.

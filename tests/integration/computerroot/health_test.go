@@ -14,7 +14,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
@@ -80,7 +79,7 @@ func healthCall(t *testing.T, s *computerConnector, ctx context.Context, query w
 	}
 	if ctx == nil {
 		// No pipe has a call without a context: the session itself refuses it.
-		_, err := s.Service.Health(ctx, session.HealthQuery{Binding: mapping.BindingFromWire(query.Binding)})
+		_, err := s.Service.Health(ctx, mapping.BindingFromWire(query.Binding), "", nil)
 		return nil, err
 	}
 	return method.Handle(ctx, envelope.Request{Body: raw, OperationID: operation})

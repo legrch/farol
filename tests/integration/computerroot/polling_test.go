@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -64,7 +63,7 @@ func pollingCall(t *testing.T, s *computerConnector, ctx context.Context, reques
 	}
 	if ctx == nil {
 		// No pipe has a call without a context: the session itself refuses it.
-		_, err := s.Service.Polling(ctx, session.PollingQuery{Binding: mapping.BindingFromWire(request.Binding)})
+		_, err := s.Service.Polling(ctx, mapping.BindingFromWire(request.Binding), nil, nil, nil)
 		return nil, err
 	}
 	return s.Methods()["computer.connector.polling"].Handle(ctx, envelope.Request{Body: raw, OperationID: operation})

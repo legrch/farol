@@ -1,0 +1,72 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+)
+
+func TestCurrentStopBindingRefusesEveryIncompleteSlot(t *testing.T) {
+	h := newHarness(t)
+	query := func() error {
+		_, err := h.service.CurrentStopBinding(context.Background())
+		return err
+	}
+	if err := query(); !errors.Is(err, errUnavailable) {
+		t.Fatal("no slot", err)
+	}
+	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner})
+	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
+	if err := query(); !errors.Is(err, errUnavailable) {
+		t.Fatal("uncertain startup", err)
+	}
+	slot.startupUncertain = false
+	slot.opened = connector.Opened{}
+	if err := query(); !errors.Is(err, errUnavailable) {
+		t.Fatal("no runtime", err)
+	}
+	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
+	out, err := h.service.CurrentStopBinding(context.Background())
+	if err != nil || out != (capability.StopConnectorBinding{BuildID: h.binding.BuildID, BackendGeneration: h.binding.BackendGeneration,
+		RuntimeID: h.binding.RuntimeID, ConnectorGeneration: h.binding.ConnectorGeneration}) {
+		t.Fatal("current binding", out, err)
+	}
+	h.service.current.closing = true
+	if err := query(); !errors.Is(err, errUnavailable) {
+		t.Fatal("closing", err)
+	}
+}
+
+// slotBinding names one slot in the tests of the session's evidence.
+var slotBinding = wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
+
+// The stop binding drops the profile and keeps every other identity field; the
+// acknowledgement keeps its argument order. Each refuses with the session's
+// refusal.
+func TestStopsMapTheOriginalConnectorEvidence(t *testing.T) {
+	h := newHarness(t)
+	var stops capability.StopConnectorEvidence = h.service
+	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner})
+	slot.opened, slot.startupUncertain = connector.Opened{Endpoint: connector.Endpoint{Binding: slotBinding}}, false
+	got, err := stops.CurrentStopBinding(context.Background())
+	want := capability.StopConnectorBinding{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: slotBinding.ConnectorGeneration}
+	if err != nil || got != want {
+		t.Fatal(got, err)
+	}
+	h.service.current, h.service.closed = nil, &Closed[parts]{Binding: slotBinding}
+	h.service.closedParentID, h.service.closedOperationID, h.service.closedDigest = "parent", "operation", "digest"
+	if err := stops.VerifyOriginalClose(context.Background(), "parent", "operation", "digest", "backend", "runtime"); err != nil {
+		t.Fatal(err)
+	}
+	h.service.closed = nil
+	if got, err := stops.CurrentStopBinding(context.Background()); !errors.Is(err, errUnavailable) || got != (capability.StopConnectorBinding{}) {
+		t.Fatal(got, err)
+	}
+	if err := stops.VerifyOriginalClose(context.Background(), "parent", "operation", "digest", "backend", "runtime"); !errors.Is(err, errUnavailable) {
+		t.Fatal(err)
+	}
+}

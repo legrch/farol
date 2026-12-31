@@ -15,13 +15,13 @@ import (
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -90,7 +90,7 @@ func (a *authorityArea) compose() {
 	r := a.runtime
 	lifecycle := r.launch.lifetime
 	// Nothing but the session itself serves the connector in this process.
-	session := &sessionsvc.Starts{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: r.computer().ingress.root.Acknowledged,
+	session := &sessioncap.Starts{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: r.computer().ingress.root.Acknowledged,
 		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
 		Unavailable: workspacedomain.Unavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)}
 	a.slot, a.starts = r.computer().slot, &r.computer().starting
@@ -213,7 +213,7 @@ func (r *container) startConnection(area *authorityArea) error {
 	area.resume = resume
 	r.computer().connection = connectioncap.New(connectioncap.Dependencies{
 		Discovery: area.tunnel, Build: area.facts, Clients: settingssvc.Starts{Settings: area.settings},
-		Health: area.tunnel, Counters: sessionsvc.Counters{Sessions: r.computer().connector.Service},
+		Health: area.tunnel, Counters: r.computer().connector.Service,
 		Records: settingssvc.Starts{Settings: area.settings}, Starts: owner,
 		Resume: area.resume, Keys: r.computer().custody,
 		Reservation: reservation, Slot: area.slot, Folders: area.folders,

@@ -13,11 +13,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -115,7 +115,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if err != nil {
 		return nil, err
 	}
-	opened := connectorinfra.OpenedToWire(out.Opened)
+	opened := connectorinfra.OpenedToWire(out)
 	return &opened, nil
 }
 

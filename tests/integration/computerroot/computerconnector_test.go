@@ -22,12 +22,12 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -78,7 +78,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if err != nil {
 		return nil, err
 	}
-	opened := connectorinfra.OpenedToWire(out.Opened)
+	opened := connectorinfra.OpenedToWire(out)
 	return &opened, nil
 }
 
@@ -96,9 +96,9 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 		receipt.Recovery, closed.Recovery = recovery, &recovery
 		return connectorinfra.Digest{}.CloseDigest(receipt)
 	}
-	_, err := session.For(s.Service, acknowledge).Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
+	_, err := s.Service.Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID})
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID}, acknowledge)
 	if err != nil {
 		return nil, err
 	}
@@ -106,11 +106,11 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 }
 
 func (s *computerConnector) VerifyOriginalClose(ctx context.Context, parentID, operationID, receiptDigest, backendGeneration, runtimeID string) error {
-	return session.Stops{Sessions: s.Service}.VerifyOriginalClose(ctx, parentID, operationID, receiptDigest, backendGeneration, runtimeID)
+	return s.Service.VerifyOriginalClose(ctx, parentID, operationID, receiptDigest, backendGeneration, runtimeID)
 }
 
 func (s *computerConnector) CurrentStopBinding(ctx context.Context) (capability.StopConnectorBinding, error) {
-	return session.Stops{Sessions: s.Service}.CurrentStopBinding(ctx)
+	return s.Service.CurrentStopBinding(ctx)
 }
 
 // Methods are the host-pipe methods the runtime registers for this connector.
@@ -1879,7 +1879,7 @@ func connectorOpenWaitsInRefresh() bool {
 	for _, g := range strings.Split(string(buffer), "\n\n") {
 		header, _, _ := strings.Cut(g, "\n")
 		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) &&
-			strings.Contains(g, "publication.Session[...].RefreshApproval(") && strings.Contains(g, "session.(*Service[...]).Open(") {
+			strings.Contains(g, "publication.Session[...].RefreshApproval(") && strings.Contains(g, "session.(*Capability[...]).Open(") {
 			return true
 		}
 	}

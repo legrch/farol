@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -46,7 +46,7 @@ func TestShutdownClosesTheLogBeforeCheckingForASession(t *testing.T) {
 		if _, ok := ctx.Deadline(); !ok {
 			t.Fatal("unbounded shutdown")
 		}
-		return Settle(ctx, func() { closed = true }, func() *sessionsvc.Service[int] {
+		return Settle(ctx, func() { closed = true }, func() *sessionsvc.Capability[int] {
 			if !closed {
 				t.Fatal("session checked while the log was open")
 			}

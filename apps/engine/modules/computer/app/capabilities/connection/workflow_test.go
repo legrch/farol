@@ -47,9 +47,9 @@ func (h helper) SampleHealth(context.Context, string) (*tunnel.Polling, string) 
 	return &tunnel.Polling{RuntimeGeneration: "run"}, ""
 }
 
-func (h helper) ReadPolling(context.Context, wire.Binding, *tunnel.Polling) (string, uint64, error) {
+func (h helper) Polling(context.Context, wire.Binding, *uint64, *uint64, *uint64) (*client.ConnectorPolling, error) {
 	h.note("poll")
-	return "recent", 1, nil
+	return &client.ConnectorPolling{State: "recent", ObservedAtMillis: 1}, nil
 }
 
 func withClient(d *document.Object) *document.Object {

@@ -13,9 +13,9 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -896,7 +896,7 @@ func recoveryStackWaitsForLedger(stack, operation string) bool {
 		}
 		wrapper, ledger := false, false
 		for _, line := range strings.Split(g, "\n") {
-			wrapper = wrapper || strings.Contains(line, "/app/services/session.Fixture[") && strings.Contains(line, "]."+operation+"(")
+			wrapper = wrapper || strings.Contains(line, "/app/capabilities/session.Fixture[") && strings.Contains(line, "]."+operation+"(")
 			ledger = ledger || strings.Contains(line, "/app/capabilities/ledger.(*book[") && strings.Contains(line, "])."+ledgerMethod+"(")
 		}
 		if wrapper && ledger {
@@ -913,7 +913,7 @@ func TestRecoveryWaitsForLedger(t *testing.T) {
 	} {
 		t.Run(tc.wrapper, func(t *testing.T) {
 			blocked := "goroutine 42 [sync.Mutex.Lock]:\n"
-			wrapper := "github.com/legrch/farol/apps/engine/modules/computer/app/services/session.Fixture[...]." + tc.wrapper + "(\n"
+			wrapper := "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session.Fixture[...]." + tc.wrapper + "(\n"
 			ledger := "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger.(*book[...])." + tc.method + "(\n"
 			wrong := "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger.(*book[...]).releaseRecovery(\n"
 			for _, test := range []struct {

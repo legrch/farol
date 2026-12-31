@@ -46,7 +46,7 @@ participant and unchanged approval policy through
 is not compared. A revoked, missing or differently sealed participant leaves
 the new owner unavailable; nothing is re-admitted or restored.
 
-The session service asks `publication` for approval and renewal, `connector`
+The session capability asks `publication` for approval and renewal, `connector`
 for health, polling and connection status, `workspace` for directory inspection
 and `mutation` for the ledger and edits. The process service owns commands.
 The operations log asks it how a command ended. `Connector` in
@@ -478,13 +478,13 @@ the resume and a change of the authority ask of it, through the ports each of
 them declares. `app/capabilities/reservation` answers the
 reservation port, and `app/capabilities/custody` the key port, which the
 tunnel's configuration already asks.
-`app/services/session` answers the session port as `Starts`, which stands where
+`app/capabilities/session` answers the session port as `Starts`, which stands where
 the desktop's host bridge stands: every open and close of the backend goes
 through it, and what the session says
 [published nothing](#an-open-that-failed) is refused. The composer gives it the
 publication of a Computer generation, the launch folder, its two locks and the
-digester of a close's receipt. The same package answers the original stop's
-owner as `Stops`. Each
+digester of a close's receipt. The session itself answers the original stop's
+owner. Each
 call has its own bound, the publication and the closing included, and what is
 composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
@@ -577,7 +577,7 @@ say nothing of it.
 ### An open that failed
 
 Every failure of an Open before the first possible participant publication is
-`Unpublished` (`app/services/session`): the settings are not current, the
+`Unpublished` (`app/capabilities/session`): the settings are not current, the
 approval was not refreshed, the limit is reached, a slot is already there, the
 participant owner was not made. The session's `Starts` answers each as never sent,
 with the failure's own code or `connector_open_refused_before_publication`, and holds
