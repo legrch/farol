@@ -455,7 +455,7 @@ func (n *cpuNative) Mutate(ctx context.Context, r store.MutationRequest) (*store
 	// The hash is that of the text "new", which the tests write.
 	return &store.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"}, nil
 }
-func appFixture(t *testing.T) (*mutationsvc.Service, *Repository, *memory, *cpuNative, *cpuLease, fake.Clock, mutationsvc.ExecuteCommand) {
+func appFixture(t *testing.T) (*mutationsvc.ConnectorService, func() *mutationsvc.ConnectorService, *Repository, *memory, *cpuNative, mutationsvc.ConnectorCommand) {
 	t.Helper()
 	r, m, s := fixture()
 	id := s.Binding().Identity
@@ -465,16 +465,22 @@ func appFixture(t *testing.T) (*mutationsvc.Service, *Repository, *memory, *cpuN
 	policy := authority.Policy{ExpiresAt: now.Add(15 * time.Second), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
 	lease := &cpuLease{binding: binding, deadline: policy.ExpiresAt, participant: authority.Participant{ParticipantID: id.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, approval: authority.Approval{OwnerID: id.OwnerID, ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
 	native := &cpuNative{lease: lease}
-	service, err := mutationsvc.New(id.OperationID, lease, r, native, filesystem.Digester{}, &sync.Mutex{}, clock)
-	if err != nil {
-		t.Fatal(err)
+	selected := mutationsvc.ConnectorSelection{ConnectorOwner: mutationsvc.ConnectorOwner{OperationID: id.OperationID, OwnerID: id.OwnerID, ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7,
+		Origin: domain.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch, ParticipantID: id.ParticipantID, TurnID: "turn", CallID: "call", Generation: 90, Operation: domain.WriteKind}}
+	// restart is another engine of the same attempt over the same journal.
+	restart := func() *mutationsvc.ConnectorService {
+		service, err := mutationsvc.NewForConnectorExecution(selected, lease, r, native, filesystem.Digester{}, &sync.Mutex{}, clock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return service
 	}
-	request := mutationsvc.ExecuteCommand{OperationID: id.OperationID, OwnerID: id.OwnerID, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch, ParticipantID: id.ParticipantID, TurnID: "turn", Generation: 90, CallID: "call", WorkspaceID: "work", Operation: mutationsvc.Write{RelativePath: "note.md", Content: "new"}}
-	return service, r, m, native, lease, clock, request
+	request := mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: mutationsvc.Write{RelativePath: "note.md", Content: "new"}}
+	return restart(), restart, r, m, native, request
 }
 func TestAppRetainsKnownCompletionAfterLostSaveAck(t *testing.T) {
 	for _, visible := range []bool{false, true} {
-		service, r, m, native, lease, clock, request := appFixture(t)
+		service, restart, _, m, native, request := appFixture(t)
 		m.replaceErr = errors.New("lost save ack")
 		m.visibleBeforeError = visible
 		result, err := service.Execute(context.Background(), request)
@@ -485,17 +491,14 @@ func TestAppRetainsKnownCompletionAfterLostSaveAck(t *testing.T) {
 		if err != nil || read.Phase != "completed" || read.Publication != "memory_only" || native.calls != 1 || m.replaces != 1 {
 			t.Fatal("memory result replayed native/save", err)
 		}
-		observer, err := mutationsvc.New(request.OperationID, lease, r, native, filesystem.Digester{}, &sync.Mutex{}, clock)
-		if err != nil {
-			t.Fatal(err)
-		}
+		observer := restart()
 		if _, err = observer.Execute(context.Background(), request); err == nil || native.calls != 1 || m.creates != 1 || m.replaces != 1 {
 			t.Fatal("fenced writer granted new execution")
 		}
 	}
 }
 func TestAppLostAdmissionAckNeverDispatchesOrReadmits(t *testing.T) {
-	service, _, m, native, _, _, request := appFixture(t)
+	service, _, _, m, native, request := appFixture(t)
 	m.createErr = errors.New("lost admit ack")
 	m.visibleBeforeError = true
 	for range 2 {
@@ -506,15 +509,12 @@ func TestAppLostAdmissionAckNeverDispatchesOrReadmits(t *testing.T) {
 	}
 }
 func TestAppKnownDurableResultSurvivesInjectedSuccessorWithoutEffects(t *testing.T) {
-	service, r, m, native, lease, clock, request := appFixture(t)
+	service, restart, _, m, native, request := appFixture(t)
 	result, err := service.Execute(context.Background(), request)
 	if err != nil || result.Phase != "completed" || result.Publication != "durable" {
 		t.Fatal(err)
 	}
-	observer, err := mutationsvc.New(request.OperationID, lease, r, native, filesystem.Digester{}, &sync.Mutex{}, clock)
-	if err != nil {
-		t.Fatal(err)
-	}
+	observer := restart()
 	result, err = observer.Execute(context.Background(), request)
 	if err != nil || result.Phase != "completed" || native.calls != 1 || m.creates != 1 || m.replaces != 1 {
 		t.Fatal("existing terminal redispatched", err)

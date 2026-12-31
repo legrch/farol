@@ -81,7 +81,7 @@ func NewForConnectorExecution(selected ConnectorSelection, lease execution, repo
 		return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
 	bound := &connectorMutationLease{execution: lease, selected: selected}
-	engine, err := New(selected.OperationID, bound, repository, native, digester, gate, clock)
+	engine, err := New(bound, repository, native, digester, gate, clock)
 	if err != nil {
 		return nil, err
 	}

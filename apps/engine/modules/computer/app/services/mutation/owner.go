@@ -99,7 +99,7 @@ func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current 
 	if err := owner.live(ctx); err != nil {
 		return nil, err
 	}
-	return &OwnerService{selected: selected, engine: &Service{owner: owner, operationID: selected.OperationID,
+	return &OwnerService{selected: selected, engine: &Service{owner: owner,
 		repository: repository, native: native, digester: digester, gate: gate, clock: clock, deadline: owner.deadline}}, nil
 }
 

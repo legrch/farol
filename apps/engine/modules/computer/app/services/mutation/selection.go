@@ -48,20 +48,12 @@ func convert(op Operation) state.Operation {
 	return nil
 }
 
-func identity(r CheckQuery) state.Identity {
-	return state.Identity{OperationID: r.OperationID, OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID}
-}
-
 func (s *Service) bind(edit folder.Edit, id state.Identity, generation uint64, origin state.ConnectorOrigin) (state.Binding, error) {
 	digest, err := s.digester.Digest(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
 	if err != nil || !state.SHA256(digest) {
 		return state.Binding{}, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
 	}
 	return edit.Binding(id, generation, origin, digest), nil
-}
-
-func (s *Service) matches(r CheckQuery) bool {
-	return s != nil && s.lease != nil && r.OperationID == s.operationID && r.OwnerID == s.selected.OwnerID && r.SessionID == s.selected.SessionID && r.TaskID == s.selected.TaskID && r.TaskEpoch == s.selected.TaskEpoch && r.ParticipantID == s.selected.ParticipantID && r.TurnID == s.selected.TurnID
 }
 
 func sameDescriptor(a, b store.MutationDescriptor) bool {

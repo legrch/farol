@@ -20,25 +20,24 @@ import (
 )
 
 type Service struct {
-	lease       execution
-	owner       *ownerAuthority
-	gate        Gate
-	clock       port.Clock
-	repository  repo.MutationRepository
-	native      store.MutableWorkspace
-	digester    client.MutationDigester
-	operationID string
-	selected    authority.Binding
-	deadline    time.Time
-	attempt     folder.Attempt
+	lease      execution
+	owner      *ownerAuthority
+	gate       Gate
+	clock      port.Clock
+	repository repo.MutationRepository
+	native     store.MutableWorkspace
+	digester   client.MutationDigester
+	selected   authority.Binding
+	deadline   time.Time
+	attempt    folder.Attempt
 	// refusedAsHeld: the journal held the operation under another binding.
 	refusedAsHeld bool
 }
 
 // New captures a trusted, already selected ordinary lease. It does
 // not mint authority, select an owner by request ID, or renew an existing lease.
-func New(operationID string, lease execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*Service, error) {
-	if !state.Identifier(operationID, 160) || lease == nil || repository == nil || native == nil || digester == nil || gate == nil || clock == nil {
+func New(lease execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*Service, error) {
+	if lease == nil || repository == nil || native == nil || digester == nil || gate == nil || clock == nil {
 		return nil, invalid()
 	}
 	b := lease.Binding()
@@ -50,5 +49,5 @@ func New(operationID string, lease execution, repository repo.MutationRepository
 	if now.UnixMilli() <= 0 || uint64(now.UnixMilli()) > state.MaxSafeInteger || !now.Before(deadline) || deadline.UnixMilli() <= 0 || uint64(deadline.UnixMilli()) > state.MaxSafeInteger || deadline.After(now.Add(authority.OrdinaryExecutionLifetime)) {
 		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	}
-	return &Service{operationID: operationID, lease: lease, selected: b, deadline: deadline, repository: repository, native: native, digester: digester, gate: gate, clock: clock}, nil
+	return &Service{lease: lease, selected: b, deadline: deadline, repository: repository, native: native, digester: digester, gate: gate, clock: clock}, nil
 }

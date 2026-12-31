@@ -21,7 +21,7 @@ func TestFilePolicyMutationModeTransitionRefusesOldPublication(t *testing.T) {
 			requireCode(t, err, "AUTHORITY_COMPUTER_MISMATCH")
 			return nil, err
 		}
-		_, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
+		_, err := f.service.Execute(context.Background(), f.request)
 		if both {
 			// The port double changes both current values. The descriptor seal still
 			// refuses publication; a real selected lease also seals the policy ceiling.

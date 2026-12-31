@@ -19,25 +19,12 @@ import (
 type connectorFixture struct {
 	executionFixture
 	connector *ConnectorService
-	selection ConnectorSelection
-	request   ConnectorCommand
 }
 
 func newConnectorFixture(t *testing.T) connectorFixture {
 	t.Helper()
 	f := newExecutionFixture(t)
-	selection := ConnectorSelection{
-		ConnectorOwner:     ConnectorOwner{OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
-		ComputerGeneration: 7,
-		Origin: state.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2,
-			SessionID: f.request.SessionID, TaskID: f.request.TaskID, TaskEpoch: f.request.TaskEpoch, ParticipantID: f.request.ParticipantID,
-			TurnID: f.request.TurnID, CallID: f.request.CallID, Generation: f.request.Generation, Operation: state.WriteKind},
-	}
-	connector, err := NewForConnectorExecution(selection, f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return connectorFixture{f, connector, selection, ConnectorCommand{WorkspaceID: f.request.WorkspaceID, Operation: f.request.Operation}}
+	return connectorFixture{f, f.service}
 }
 
 // The new trusted current-read port needs a value-only stub. Its guard uses

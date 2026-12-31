@@ -3,45 +3,12 @@ package mutation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
-
-// ExecuteCommand carries what Check judges, so it converts to CheckQuery.
-type ExecuteCommand CheckQuery
-
-type ExecuteResult struct {
-	OperationID, WorkspaceID, CallID, TurnID string
-	Generation                               uint64
-	Phase, Publication                       string
-	Receipt                                  *Receipt
-	Failure                                  *Failure
-}
-
-func (s *Service) Execute(ctx context.Context, cmd ExecuteCommand) (*ExecuteResult, error) {
-	r := CheckQuery(cmd)
-	if !s.matches(r) {
-		return nil, invalid()
-	}
-	if _, err := s.Check(ctx, r); err != nil {
-		return nil, err
-	}
-	op := convert(r.Operation)
-	digest, err := s.digester.Digest(client.MutationDigestInput{WorkspaceID: r.WorkspaceID, Operation: op.Clone()})
-	if err != nil || !state.SHA256(digest) {
-		return nil, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
-	}
-	binding := state.Binding{Identity: identity(r), WorkspaceID: r.WorkspaceID, RequestDigest: digest}
-	out, err := s.executeBound(ctx, binding, op)
-	if err != nil {
-		return nil, err
-	}
-	return taskResponse(r, out), nil
-}
 
 type Receipt struct {
 	Operation, RelativePath string
@@ -170,11 +137,6 @@ func resultOf(record *state.State, publication string) *attemptResult {
 		out.Failure = &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
 	}
 	return out
-}
-
-func taskResponse(r CheckQuery, out *attemptResult) *ExecuteResult {
-	return &ExecuteResult{OperationID: r.OperationID, WorkspaceID: r.WorkspaceID, CallID: r.CallID, TurnID: r.TurnID, Generation: r.Generation,
-		Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt, Failure: out.Failure}
 }
 
 func (s *Service) discloseResult(ctx context.Context, workspaceID, path string, record *state.State, publication string) (*attemptResult, error) {
