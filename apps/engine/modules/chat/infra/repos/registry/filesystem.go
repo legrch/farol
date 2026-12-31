@@ -23,18 +23,12 @@ type directoryHandle struct {
 // openFolder makes the directory if it is absent, refuses one that is not the
 // owner's own directory and takes back the access of others.
 func openFolder(path string) (folder, error) {
-	made := os.MkdirAll(path, 0o700)
-	var info unix.Stat_t
-	if err := unix.Lstat(path, &info); err != nil {
-		return nil, unreadable(errors.Join(made, err))
-	}
-	if uint32(info.Mode)&unix.S_IFMT != unix.S_IFDIR || int(info.Uid) != os.Geteuid() {
+	err := durable.Private(path)
+	if errors.Is(err, durable.ErrForeign) {
 		return nil, repo.ErrRegistryUnsafe
 	}
-	if uint32(info.Mode)&0o077 != 0 {
-		if err := unix.Chmod(path, 0o700); err != nil {
-			return nil, unreadable(err)
-		}
+	if err != nil {
+		return nil, unreadable(err)
 	}
 	directory, err := os.OpenFile(path, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
 	if err != nil {

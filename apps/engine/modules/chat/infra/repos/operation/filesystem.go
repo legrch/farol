@@ -24,18 +24,12 @@ type directoryHandle struct {
 // openFolder opens a directory of this user that is no symbolic link. It is made
 // if absent, and the access of others is taken back.
 func openFolder(path string) (folder, error) {
-	making := os.MkdirAll(path, 0o700)
-	var named unix.Stat_t
-	if err := unix.Lstat(path, &named); err != nil {
-		return nil, unreadable(errors.Join(making, err))
-	}
-	if uint32(named.Mode)&unix.S_IFMT != unix.S_IFDIR || int(named.Uid) != os.Geteuid() {
+	err := durable.Private(path)
+	if errors.Is(err, durable.ErrForeign) {
 		return nil, repo.ErrOperationUnsafe
 	}
-	if uint32(named.Mode)&0o077 != 0 {
-		if err := unix.Chmod(path, 0o700); err != nil {
-			return nil, unreadable(err)
-		}
+	if err != nil {
+		return nil, unreadable(err)
 	}
 	directory, err := os.OpenFile(path, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
 	if err != nil {

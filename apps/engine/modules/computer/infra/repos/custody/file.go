@@ -73,20 +73,11 @@ func (f *File) path() string {
 
 // prepare makes the folder private.
 func (f *File) prepare() error {
-	if err := os.MkdirAll(f.root, 0o700); err != nil {
-		return err
-	}
-	info, err := os.Lstat(f.root)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() || !owned(info) {
+	err := durable.Private(f.root)
+	if errors.Is(err, durable.ErrForeign) {
 		return errUnsafe
 	}
-	if info.Mode().Perm()&0o077 != 0 {
-		return os.Chmod(f.root, 0o700)
-	}
-	return nil
+	return err
 }
 
 // check reads the saved file's own facts: a regular file with one name that

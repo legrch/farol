@@ -152,14 +152,7 @@ func (r *Repository) present() (bool, error) {
 
 // private makes the root and takes back the access of others.
 func (r *Repository) private() error {
-	if os.MkdirAll(r.root, 0o700) != nil {
-		return task.ErrStaging
-	}
-	info, err := os.Lstat(r.root)
-	if err != nil || !info.IsDir() || !owned(info) {
-		return task.ErrStaging
-	}
-	if info.Mode().Perm()&0o077 != 0 && os.Chmod(r.root, 0o700) != nil {
+	if durable.Private(r.root) != nil {
 		return task.ErrStaging
 	}
 	return nil
