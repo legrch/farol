@@ -70,7 +70,7 @@ func guarded(member *app.Service, class app.Class, next handler) handler {
 			out, failed = next(ctx, r)
 		})
 		if _, err := serving.Serve(ctx, app.ServeCommand{Class: class, SaysOutcome: r.OperationID != ""}); err != nil {
-			return refusal(err)
+			return envelope.Refusal(err)
 		}
 		return out, failed
 	}

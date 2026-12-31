@@ -8,14 +8,18 @@ import (
 )
 
 func TestAFailureKeepsItsClass(t *testing.T) {
-	for kind, status := range map[failure.Kind]string{failure.Refused: "refused", failure.Unavailable: "unavailable", failure.Unknown: "unknown"} {
-		got, err := refusal(failure.New(kind, "CODE"))
-		if err != nil || got.Status != status || got.Code != "CODE" {
-			t.Fatal(got, err)
+	for _, row := range []struct {
+		err          error
+		status, code string
+	}{
+		{failure.New(failure.Refused, "CODE"), "refused", "CODE"},
+		// A step's failure is told as refused also where nothing is ready.
+		{failure.New(failure.Unavailable, "CODE"), "refused", "CODE"},
+		{failure.New(failure.Unknown, "CODE"), "unknown", "CODE"},
+		{errors.New("x"), "unknown", ledgerFailed},
+	} {
+		if status, code := failed(row.err); status != row.status || code != row.code {
+			t.Fatal(row.err, status, code)
 		}
-	}
-	other := errors.New("x")
-	if got, err := refusal(other); got != nil || err != other {
-		t.Fatal(got, err)
 	}
 }

@@ -36,9 +36,9 @@ func (s *Server) Register(server *connect.Server) {
 // Methods are the desktop methods of the opened ones.
 func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"chat.operation.acknowledge": acknowledging.Effect(refusal),
-		"chat.operation.recover":     recovering.Effect(refusal),
-		"chat.operation.read":        reading.Read(refusal),
+		"chat.operation.acknowledge": acknowledging.Effect(envelope.Refusal),
+		"chat.operation.recover":     recovering.Effect(envelope.Refusal),
+		"chat.operation.read":        reading.Read(envelope.Refusal),
 	})
 }
 
