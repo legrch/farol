@@ -74,10 +74,7 @@ type conversations interface{ capability.ReadTurns }
 // Server is captured from trusted composition of one existing lifecycle owner.
 // Handle is created only by successful source admission; IDs/URLs cannot forge it.
 type Server struct{ service conversations }
-type Handle struct {
-	current capability.StagedTurn
-	source  capability.ReadTurn
-}
+type Handle struct{ current capability.StagedTurn }
 
 // New captures the owner. An absent owner, also a nil pointer in the port,
 // refuses every operation itself.

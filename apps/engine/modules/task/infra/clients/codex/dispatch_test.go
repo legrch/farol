@@ -24,7 +24,7 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 				}
 				return v, drop
 			}
-			open := journaledTask(t, c)
+			open, _ := journaledTask(t, c)
 			service, route := open(1, "farol-turn")
 			ctx := context.Background()
 			if action == task.Create {

@@ -94,12 +94,3 @@ type AdmitStopParams struct {
 	// Replaced is the ID of the pending operation whose place the stop takes.
 	Replaced string
 }
-
-// TurnJournal is the journal as one turn's service works over it.
-type TurnJournal interface {
-	Journal
-	// LookupRetained is selected task-local read access to older dispatches. It
-	// never renews the old admission or provides another operation's execution
-	// capability.
-	LookupRetained(context.Context, string) (*OperationRecord, error)
-}

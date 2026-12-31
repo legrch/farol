@@ -71,5 +71,5 @@ func (f *Server) StageReadIntent(ctx context.Context, r *ReadIntent, input Input
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &Handle{current: staged, source: r.actual}, nil
+	return &Handle{current: staged}, nil
 }

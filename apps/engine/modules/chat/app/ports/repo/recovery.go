@@ -6,10 +6,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
-// RecoveryHandoffStore keeps its fence until Close.
+// RecoveryHandoffStore is a handoff store that its opener closes.
 type RecoveryHandoffStore interface {
 	HandoffStore
-	Fence(ctx context.Context) error
 	Close() error
 }
 

@@ -44,8 +44,8 @@ func TestSourceOnlyUnsupportedControlsDoNotLaunch(t *testing.T) {
 }
 
 // journaledTask opens one task journal for the client and returns each new turn
-// over it.
-func journaledTask(t *testing.T, c *Client) func(epoch uint64, codexTurn string) (capability.HandoffTurn, *admission.Route) {
+// over it, beside the journal itself.
+func journaledTask(t *testing.T, c *Client) (func(epoch uint64, codexTurn string) (capability.HandoffTurn, *admission.Route), *taskrepo.Filesystem) {
 	t.Helper()
 	// Its tasks have no Chat parent: they are handed off ones.
 	c.message = messageQualification(c.selection)
@@ -83,7 +83,7 @@ func journaledTask(t *testing.T, c *Client) func(epoch uint64, codexTurn string)
 			t.Fatal(err)
 		}
 		return service, route
-	}
+	}, journal
 }
 
 func journaledCreate(c *Client) capability.HandoffEffect {

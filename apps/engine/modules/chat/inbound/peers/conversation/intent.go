@@ -48,16 +48,3 @@ func (f *Server) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
 	}
 	return failure(r.actual.Withdraw(ctx))
 }
-
-// Admission captures the existing current-owner projection from THIS handle.
-// It neither admits work nor supplies Computer's separate permissions/leases.
-func (h *Handle) Admission() (*admissionapi.Server, error) {
-	if h == nil || h.current == nil {
-		return nil, failure(domain.ErrLifecycleInvalid)
-	}
-	service, err := admission.New(h.source)
-	if err != nil {
-		return nil, failure(domain.ErrLifecycleUnavailable)
-	}
-	return admissionapi.New(service), nil
-}

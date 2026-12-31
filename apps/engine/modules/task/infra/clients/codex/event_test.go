@@ -100,9 +100,6 @@ func (j *eventJournal) Observe(_ context.Context, p repo.ObserveParams) error {
 	}
 	return nil
 }
-func (j *eventJournal) LookupRetained(ctx context.Context, id string) (*repo.OperationRecord, error) {
-	return j.Lookup(ctx, id)
-}
 func (j *eventJournal) RecordEvent(_ context.Context, e task.ExecutionEvent) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()

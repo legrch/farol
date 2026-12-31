@@ -3,7 +3,6 @@ package admission
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -41,21 +40,4 @@ func (r *Route) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 		return domain.ErrUnknown
 	}
 	return nil
-}
-
-func (r *Route) LookupRetained(ctx context.Context, id string) (*repo.OperationRecord, error) {
-	op, err := r.owner.store.Lookup(ctx, id)
-	if err != nil {
-		r.Fence()
-		return nil, domain.ErrUnknown
-	}
-	if op == nil {
-		return nil, nil
-	}
-	b := op.Intent.Admission
-	current := r.binding
-	if op.Intent.TaskID != r.owner.taskID || b.OwnerID != current.OwnerID || b.SessionID != current.SessionID || b.ParticipantID != current.ParticipantID || b.TaskID != current.TaskID || b.TaskEpoch > current.TaskEpoch || b.TaskEpoch == current.TaskEpoch && b.TurnID != current.TurnID {
-		return nil, domain.ErrIdentity
-	}
-	return op, nil // Retained access does not issue execution admission.
 }

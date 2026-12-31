@@ -60,7 +60,7 @@ func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testi
 	}
 }
 
-func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
+func TestAnOlderDispatchIsKeptButNotCurrentAtALaterEpoch(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	o, old, _ := executionOwner(t, j, new(executionSink))
 	_, err := observed(filesystemCtx, old, filesystemProvider{filesystemReference(task.Codex, "create")}, "task")
@@ -74,7 +74,7 @@ func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := current.LookupRetained(filesystemCtx, "create")
+	out, err := current.owner.store.Lookup(filesystemCtx, "create")
 	if err != nil || !out.Settled || !out.Receipt.Lifecycle.Terminal() || out.Receipt.Result != "final" {
 		t.Fatal(out, err)
 	}
@@ -88,10 +88,5 @@ func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
-	}
-	selection.ParticipantID = "foreign"
-	foreign, _ := o.Select(selection)
-	if _, err := foreign.LookupRetained(filesystemCtx, "create"); !errors.Is(err, domain.ErrIdentity) {
-		t.Fatal("foreign retained access", err)
 	}
 }
