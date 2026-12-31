@@ -23,7 +23,10 @@ func (o Owners) reach(ctx context.Context, binding task.Binding) bool {
 		return false
 	}
 	found, err := agents.Reach(ctx, binding)
-	if err != nil {
+	// The server that was proven is the only one a stop may go to: one that is not
+	// named, is of another home or no longer listens leaves nothing to remember.
+	if err != nil || found.Server == (codex.ServerIdentity{}) || found.Socket != codex.ControlSocket(o.Home) ||
+		codexclient.ServerOf(found.Socket) != found.Server {
 		return false
 	}
 	scratch, err := o.Grants.Scratch(ctx)
@@ -43,7 +46,7 @@ func (o Owners) reach(ctx context.Context, binding task.Binding) bool {
 		Access: string(codexclient.WorkspaceWrite),
 	})
 	read.Selection.ScratchRoot, read.Selection.ScratchDevice, read.Selection.ScratchInode = scratch.Path, scratch.Device, scratch.Inode
-	read.Selection.StopOnly = true
+	read.Selection.StopOnly, read.Selection.Server = true, found.Server
 	read.Interrupt = codexclient.InterruptQualification{Selection: read.Selection, Witness: codexclient.InterruptSchemaWitness{
 		Kind: codex.InterruptKind, Protocol: program.Protocol,
 		BaseSchemaSHA256: program.Interrupt.BaseSchemaSHA256, SchemaSHA256: program.Interrupt.SchemaSHA256,

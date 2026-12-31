@@ -48,11 +48,12 @@ publication is read once more. Neither the models nor the projects are asked: a
 task is read even where its model or project is gone. The capability is the port
 `capability.AgentWork`, by which the handoff asks this.
 
-`Reach` answers the proven managed program and the socket of the shared server
-for the owner's stop of a stored task, a Codex one of this profile and host. It
+`Reach` answers the proven managed program, the socket of the shared server and
+the identity of the server that the program was proven for, for the owner's stop of a stored task, a Codex one of this profile and host. It
 asks no publication, approval, folder or model and never starts a server: without
 one the answer is `CODEX_DAEMON_UNAVAILABLE`. It proves the Codex that a search
-finds and then the managed program, which has to carry the interrupt proof. It
+finds and then the managed program. Both have to carry the handoff and
+interrupt proofs, and none that only an unattended start needs. It
 takes at most 12 seconds, ends with `Close`, and callers that ask at once share
 one search, never a preparation. The capability is the port
 `capability.AgentReach`, by which the owner's way of the handoff asks this.

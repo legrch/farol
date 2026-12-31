@@ -428,8 +428,11 @@ stop:
 - it is of the binding stored with the task, with the Codex file, socket path and
   private folder that a grant of this run was read with while its route was live;
   a late read of an older route replaces nothing;
-- the server is the one that listens at that path when the grant or its recheck
-  asks, so a replaced Codex server does not end the way;
+- over a read of the saved route the server is the one that listens at that path
+  when the grant or its recheck asks, so a replaced Codex server does not end
+  the way. A read an agent was granted under, and one a stop looked for, keep
+  the server their program was proven for: once another one or none listens they
+  give no way, and a press looks afresh;
 - it proves Codex and the turn, not the folder: the file, the socket and the
   private folder at every use, and with Codex exactly this thread and this turn.
   A folder that moved, a branch or HEAD Farol does not follow, and a model or
@@ -466,8 +469,9 @@ Stop looks for the shared server ([Reach](agent.md)) and never starts one:
 - the file is the managed program of the server, so the proof the desktop
   measured of the Codex of the settings is not asked of it, nor of a read an agent
   was granted under;
-- what was found is held like any other read, and only a stop reads it. Codex is
-  looked for once per press, before the stop takes its turn;
+- what was found is held like any other read, and only a stop reads it. It is
+  not held where its server is no longer the one that listens. Codex is looked
+  for once per press, before the stop takes its turn;
 - a held read is checked before it is taken, so one whose program was replaced
   since, as by an update, is looked for anew.
 

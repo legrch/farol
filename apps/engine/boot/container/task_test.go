@@ -907,6 +907,9 @@ func (p preparing) Select(ctx context.Context, _ codexdomain.Expected) (codexdom
 	<-ctx.Done()
 	return codexdomain.Probed{}, ctx.Err()
 }
+func (preparing) Stopping(context.Context, codexdomain.Expected) (codexdomain.Probed, error) {
+	return codexdomain.Probed{}, task.ErrUnsupported
+}
 
 func TestRetirementClosesAPreparationUnderWayBeforeTheLifetime(t *testing.T) {
 	ports := preparing{entered: make(chan struct{})}

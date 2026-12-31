@@ -13,7 +13,8 @@ import (
 // Reach finds the shared server for the owner's stop of a stored task. It asks no
 // publication, approval, folder or model, and never starts a server. Callers that
 // ask at once share one search, never that of a preparation. The candidate has
-// the binding, the proven managed program of the server and its socket.
+// the binding, the proven managed program of the server, its socket and the
+// identity of the server that the program was proven for.
 func (c *Capability) Reach(ctx context.Context, binding task.Binding) (publication.Candidate, error) {
 	var none publication.Candidate
 	if !binding.Valid() || binding.Provider != task.Codex || binding.ProfileID != c.d.ProfileID || binding.HostID != c.d.HostID {
@@ -44,11 +45,12 @@ func (c *Capability) Reach(ctx context.Context, binding task.Binding) (publicati
 		return none, shared.err
 	}
 	program := shared.result.Program.Joined()
-	// A stop needs the proof of the interrupt, and no other.
+	// The interrupt stands only over the handoff, so this asks for both.
 	if witness := program.Interrupt; !witness.Supported() {
 		return none, &codex.Failure{Code: cmp.Or(witness.Code, codex.Incompatible), Version: program.Version}
 	}
-	return publication.Candidate{Binding: binding, Program: program, Socket: shared.result.Server.Socket}, nil
+	return publication.Candidate{Binding: binding, Program: program,
+		Socket: shared.result.Server.Socket, Server: shared.result.Server.ServerIdentity}, nil
 }
 
 // reachBudget bounds one whole search.

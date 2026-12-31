@@ -100,17 +100,15 @@ func stored(ctx context.Context, parts *capability.HandoffParts, c StopCommand) 
 	return err != nil || op != nil && op.Intent.Action == task.Cancel && op.Intent.TaskID == c.TaskID
 }
 
-// reaching asks for the way that only stops once before the stop, for that ask
-// may look for Codex and the stop asks again behind the turnstile. There it is
-// answered from what was remembered, or with the failure of this ask, so Codex is
-// looked for at most once per press.
+// reaching asks for the way that only stops once, before the stop, for that ask
+// may look for Codex. Behind the turnstile the stop is given that same grant, or
+// the failure of this ask, so Codex is looked for at most once per press and
+// never there. The grant's own authority refuses one that went stale meanwhile.
 func (s *Service) reaching(ctx context.Context, binding task.Binding) func(context.Context, task.Binding) (*capability.HandoffGrant, error) {
-	if _, err := s.d.Ways.Stopping(ctx, binding); err != nil {
-		return func(context.Context, task.Binding) (*capability.HandoffGrant, error) {
-			return nil, err
-		}
+	grant, err := s.d.Ways.Stopping(ctx, binding)
+	return func(context.Context, task.Binding) (*capability.HandoffGrant, error) {
+		return grant, err
 	}
-	return s.d.Ways.Stopping
 }
 
 // way is the grant the service's stop asks for, read for one binding.

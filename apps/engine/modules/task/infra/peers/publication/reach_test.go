@@ -25,14 +25,19 @@ type found struct {
 	candidate publication.Candidate
 	err       error
 	asked     int
-	// unmade is why the capability could not be made.
+	// unmade is why the capability could not be made, and during what happens to
+	// the machine after the proof and before the answer.
 	unmade error
+	during func()
 }
 
 func (f *found) Reach(_ context.Context, binding task.Binding) (publication.Candidate, error) {
 	f.asked++
 	out := f.candidate
 	out.Binding = binding
+	if f.during != nil {
+		f.during()
+	}
 	return out, f.err
 }
 
@@ -103,7 +108,8 @@ func onDisk(t *testing.T, s *stopping) (publication.Candidate, func(content stri
 		return reachedProgram(executable, hex.EncodeToString(sum[:]))
 	}
 	s.way.Grants.Scratch, s.way.Grants.Verifier = at(directory), codexclient.NewNative().Verifier
-	return publication.Candidate{Program: write("stand-in"), Socket: socket}, write
+	s.way.Home = filepath.Dir(filepath.Dir(socket))
+	return publication.Candidate{Program: write("stand-in"), Socket: socket, Server: codexclient.ServerOf(socket)}, write
 }
 
 // at is a private directory of the machine the test runs on.
@@ -128,7 +134,7 @@ func TestAStopReachesCodexOnceWhereNothingIsRemembered(t *testing.T) {
 	}
 	first := cancelOnly(t, s, s.binding)
 	x := codexclient.SelectedProfile(first.Selection).Selection
-	if x.ExecutablePath != candidate.Program.Path || x.SocketPath != candidate.Socket || x.ExpectedCodexHome != "/fixture/home" ||
+	if x.ExecutablePath != candidate.Program.Path || x.SocketPath != candidate.Socket || x.ExpectedCodexHome != s.way.Home ||
 		x.ScratchRoot == "" || x.SchemaSHA256 != strings.Repeat("c", 64) {
 		t.Fatal(x)
 	}
@@ -182,7 +188,7 @@ func TestAStopLooksAgainOnceTheReachedProgramWasReplaced(t *testing.T) {
 	if err := grant.Authority.Recheck(ctx, s.binding); err != nil {
 		t.Fatal(err)
 	}
-	// The ask behind the turnstile is answered from what was remembered.
+	// A later press is answered from what was remembered.
 	if again := cancelOnly(t, s, s.binding); again.Selection != grant.Selection || f.asked != 2 {
 		t.Fatal("looked again", f.asked)
 	}
@@ -209,6 +215,99 @@ func TestAStopThatFindsNoCodexHasNoWay(t *testing.T) {
 		fail()
 		if got, err := s.way.Stopping(context.Background(), s.binding); got != nil || err != task.ErrUnavailable || opened != 0 {
 			t.Fatal(name, got, err, opened)
+		}
+	}
+}
+
+// reproved is a restarted way whose Codex was proven for the server that listens,
+// and what replaces that server.
+func reproved(t *testing.T) (*stopping, *found, func(again bool)) {
+	t.Helper()
+	s, f := restarted(t)
+	candidate, _ := onDisk(t, s)
+	socket, replace := listening(t, "/app-server-control/app-server-control.sock")
+	candidate.Socket, candidate.Server = socket, codexclient.ServerOf(socket)
+	s.way.Home, f.candidate = filepath.Dir(filepath.Dir(socket)), candidate
+	return s, f, replace
+}
+
+// refusedAGrant holds a grant made before its server was replaced to sending
+// nothing to the new one: its authority refuses, and it names the former server,
+// which the client asks for again at the write.
+func refusedAGrant(t *testing.T, grant *capability.HandoffGrant, binding task.Binding) {
+	t.Helper()
+	x := codexclient.SelectedProfile(grant.Selection).Selection
+	if err := grant.Authority.Recheck(context.Background(), binding); err == nil || x.Server == codexclient.ServerOf(x.SocketPath) {
+		t.Fatal("the new server may be written to", err, x.Server)
+	}
+}
+
+func TestAStopRemembersNothingOfAServerThatWasNotTheProvenOne(t *testing.T) {
+	for name, change := range map[string]func(*stopping, *found, func(bool)){
+		"replaced while Reach looked": func(_ *stopping, f *found, replace func(bool)) { f.during = func() { replace(true) } },
+		"not named":                   func(_ *stopping, f *found, _ func(bool)) { f.candidate.Server = codex.ServerIdentity{} },
+		"neither named nor listening": func(_ *stopping, f *found, replace func(bool)) {
+			f.candidate.Server, f.during = codex.ServerIdentity{}, func() { replace(false) }
+		},
+		"of another home": func(s *stopping, _ *found, _ func(bool)) { s.way.Home = "/fixture/home" },
+	} {
+		s, f, replace := reproved(t)
+		change(s, f, replace)
+		got, err := s.way.Stopping(context.Background(), s.binding)
+		if _, _, held := s.way.Grants.Retained.of(s.binding); got != nil || err != task.ErrUnavailable || held || f.asked != 1 {
+			t.Fatal(name, got, err, held, f.asked)
+		}
+	}
+}
+
+// An update installs its program beside the former one, which stays on disk, and
+// starts another server: that one is stopped under its own proof alone.
+func TestAStopLooksAgainOnceTheReachedServerWasReplaced(t *testing.T) {
+	s, f, replace := reproved(t)
+	former := cancelOnly(t, s, s.binding)
+	replace(true)
+	refusedAGrant(t, former, s.binding)
+	update := f.candidate.Program.Path + "-update"
+	if err := os.WriteFile(update, []byte("the update"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("the update"))
+	f.candidate.Program, f.candidate.Server = reachedProgram(update, hex.EncodeToString(sum[:])), codexclient.ServerOf(f.candidate.Socket)
+	grant := cancelOnly(t, s, s.binding)
+	x := codexclient.SelectedProfile(grant.Selection).Selection
+	if x.ExecutablePath != update || x.ExecutableSHA256 != f.candidate.Program.SHA256 || x.Server != f.candidate.Server || f.asked != 2 {
+		t.Fatal(x, f.asked)
+	}
+	if err := grant.Authority.Recheck(context.Background(), s.binding); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What an agent was granted under was proven for one server too.
+func TestAnAgentsReadStopsOnlyAtTheServerItWasProvenFor(t *testing.T) {
+	for name, again := range map[string]bool{"replaced": true, "gone": false} {
+		ctx := context.Background()
+		c := agentGrants(t)
+		c.grants.Retained = new(Retained)
+		binding := c.granted().Selection.Binding()
+		remembered := Owners{Grants: Grants{Publication: c.grants.Agents.Publication, HostID: "host", Retained: c.grants.Retained,
+			Verifier: c.grants.Verifier, Now: c.grants.Now}}
+		grant, err := remembered.Owner(ctx, binding)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		c.server(again)
+		if again {
+			refusedAGrant(t, grant, binding)
+		} else if err := grant.Authority.Recheck(ctx, binding); err == nil {
+			t.Fatal(name, "passed")
+		}
+		for way, ask := range map[string]func(context.Context, task.Binding) (*capability.HandoffGrant, error){
+			"owner": remembered.Owner, "stopping": remembered.Stopping,
+		} {
+			if got, err := ask(ctx, binding); got != nil || err != task.ErrUnavailable {
+				t.Fatal(name, way, got, err)
+			}
 		}
 	}
 }

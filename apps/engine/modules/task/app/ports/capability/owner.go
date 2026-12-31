@@ -19,7 +19,7 @@ type HandoffOwners interface {
 	// alone, and its client sends nothing else that changes a task. It is for a
 	// stop that Owner's way did not pass. Where nothing is remembered it looks
 	// for the shared server and never starts one, so it is asked only for a stop
-	// the owner pressed, and first outside every lock.
+	// the owner pressed, once for a press and outside every lock.
 	Stopping(context.Context, task.Binding) (*HandoffGrant, error)
 	// Reaches says that Stopping can look for Codex where nothing is remembered.
 	// It asks nothing and promises nothing of the look.

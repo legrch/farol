@@ -124,8 +124,10 @@ func (o Owners) stopOnly(ctx context.Context, binding task.Binding) *capability.
 }
 
 // cut is the remembered read cut down to a stop: the same binding, file, socket
-// path and scratch, the server measured now, a window from the given time, and no
-// proof but the interrupt's. A task stored under other numbers of a volume has
+// path and scratch, a window from the given time, and no proof but the
+// interrupt's. The server of a saved route is measured now. An agent's read and a
+// reached one keep theirs, for which their program was proven, and have no stop
+// once another or none listens. A task stored under other numbers of a volume has
 // none: Codex is written to only under the binding the task was started with. The
 // authority refuses a witness that does not cover the schema, and its verifier
 // measures the file at every use.
@@ -145,8 +147,13 @@ func (o Owners) cut(binding task.Binding, from time.Time) (codexclient.Authority
 		}
 	}
 	read.Selection.GrantedAt, read.Selection.ExpiresAt, read.Selection.StopOnly = from, from.Add(stopWindow), true
-	// The turn is stopped at the server that listens now, not at the remembered one.
-	read.Selection.Server = codexclient.ServerOf(read.Selection.SocketPath)
+	switch now := codexclient.ServerOf(read.Selection.SocketPath); {
+	case made == saved:
+		// The turn is stopped at the server that listens now, not at the remembered one.
+		read.Selection.Server = now
+	case now != read.Selection.Server:
+		return none, task.ErrUnavailable
+	}
 	// The two are left out here, not found missing: of a lost message or turn
 	// this selection knows nothing, which is not that Codex has none.
 	read.Followup, read.Message, read.Measured = codexclient.FollowupQualification{}, codexclient.MessageQualification{}, false

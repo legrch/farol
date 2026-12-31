@@ -28,19 +28,20 @@ type flight struct {
 
 func (c *Capability) fly(f *flight) {
 	ctx, cancel := c.d.WithTimeout(c.life, f.budget)
-	defer cancel()
 	f.result, f.err = c.measure(ctx, f)
+	cancel()
 	// The end of the flight's own context is not an end of any caller's.
 	if errors.Is(f.err, context.Canceled) || errors.Is(f.err, context.DeadlineExceeded) {
 		f.err = task.ErrUnavailable
 	}
+	// In one step, so that whoever finds the slot empty finds the flight finished.
 	c.mu.lock()
+	defer c.mu.unlock()
 	if f.reach {
 		c.reaching = nil
 	} else {
 		c.flight = nil
 	}
-	c.mu.unlock()
 	close(f.done)
 }
 
@@ -50,7 +51,12 @@ func (c *Capability) fly(f *flight) {
 func (c *Capability) measure(ctx context.Context, f *flight) (Prepared, error) {
 	var none Prepared
 	facts := f.facts
-	asking, err := c.d.Hosts.Select(ctx, facts.Host)
+	// A reach is for a stop, which asks less of a program than a start does.
+	proven := c.d.Hosts.Select
+	if f.reach {
+		proven = c.d.Hosts.Stopping
+	}
+	asking, err := proven(ctx, facts.Host)
 	if err != nil {
 		return none, err
 	}
@@ -69,7 +75,7 @@ func (c *Capability) measure(ctx context.Context, f *flight) (Prepared, error) {
 		return none, err
 	}
 	managed := codex.Expected{Path: server.ManagedPath, SHA256: server.ManagedDigest}
-	program, err := c.d.Hosts.Select(ctx, managed)
+	program, err := proven(ctx, managed)
 	if err != nil {
 		return none, err
 	}

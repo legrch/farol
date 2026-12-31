@@ -59,11 +59,11 @@ func TestReachProvesTheManagedProgramAndAsksNoPublication(t *testing.T) {
 	if err != nil || got.Program.Path != served.Path || got.Program.SHA256 != served.SHA256 || got.Program.Interrupt != interruptProof {
 		t.Fatal(got, err)
 	}
-	if got != (publication.Candidate{Binding: stored(), Program: got.Program, Socket: w.server.Socket}) {
+	if got != (publication.Candidate{Binding: stored(), Program: got.Program, Socket: w.server.Socket, Server: w.server.ServerIdentity}) {
 		t.Fatal(got)
 	}
 	want := client.CodexHost{Executable: saved.Path, SHA256: saved.SHA256, Socket: codex.ControlSocket(home), Home: home}
-	if w.factsRead != 0 || !slices.Equal(w.calls, []string{"select ", "find", "select " + served.Path}) || len(w.asked) != 1 || w.asked[0] != want || w.budget != 12*time.Second {
+	if w.factsRead != 0 || !slices.Equal(w.calls, []string{"stopping ", "find", "stopping " + served.Path}) || len(w.asked) != 1 || w.asked[0] != want || w.budget != 12*time.Second {
 		t.Fatal(w.factsRead, w.calls, w.asked, w.budget)
 	}
 }
@@ -74,7 +74,7 @@ func TestReachWithoutAServerIsRefusedAndStartsNothing(t *testing.T) {
 		return false, nil
 	}
 	got, err := w.capability(t).Reach(context.Background(), stored())
-	if got != (publication.Candidate{}) || !unavailable(err) || w.count("ensure") != 0 || w.count("select "+served.Path) != 0 {
+	if got != (publication.Candidate{}) || !unavailable(err) || w.count("ensure") != 0 || w.count("stopping "+served.Path) != 0 {
 		t.Fatal(got, err, w.calls)
 	}
 }

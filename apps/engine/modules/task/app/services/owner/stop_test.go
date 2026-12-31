@@ -264,3 +264,64 @@ func (w *watched) Stopping(ctx context.Context, binding task.Binding) (*capabili
 	w.ask()
 	return w.OwnerWay.Stopping(ctx, binding)
 }
+
+// lapsing is the way that only stops whose grant the test can make stale, as when
+// what it was read from is evicted or replaced.
+type lapsing struct {
+	*handofffixture.OwnerWay
+	asked []int
+	held  *int
+	stale bool
+}
+
+func (w *lapsing) Stopping(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+	w.asked = append(w.asked, *w.held)
+	if w.stale {
+		return nil, task.ErrUnavailable
+	}
+	grant, err := w.OwnerWay.Stopping(ctx, binding)
+	if grant != nil {
+		grant.Authority = lapsed{handofffixture.Proofless{Bound: binding}, &w.stale}
+	}
+	return grant, err
+}
+
+type lapsed struct {
+	handofffixture.Proofless
+	stale *bool
+}
+
+func (l lapsed) Recheck(ctx context.Context, binding task.Binding) error {
+	if *l.stale {
+		return task.ErrIdentity
+	}
+	return l.Proofless.Recheck(ctx, binding)
+}
+
+// admitting runs admit as the stop takes its turn at the turnstile.
+type admitting struct {
+	*counted
+	admit func()
+}
+
+func (a admitting) Hold(ctx context.Context) (func(), error) {
+	a.admit()
+	return a.counted.Hold(ctx)
+}
+
+// What was asked before the turnstile is all that a press asks: a grant that went
+// stale meanwhile is refused by its own authority and Codex is not looked for again.
+func TestAnOwnersStopWhoseGrantWentStaleLooksForNothingBehindTheTurnstile(t *testing.T) {
+	e, id, way := reachedAfterRestart(t)
+	lifetime := &counted{Profile: e.Served.Profile}
+	stale := &lapsing{OwnerWay: way, held: &lifetime.inside}
+	e.Served.Profile = admitting{lifetime, func() { stale.stale = len(stale.asked) > 0 }}
+	stored := e.Bytes()
+	out, err := e.owner(stale).Stop(context.Background(), pressing(id, "press"))
+	if out != nil || err == nil || errors.Is(err, task.ErrUnknown) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+		t.Fatal(out, err)
+	}
+	if !stale.stale || len(stale.asked) != 1 || stale.asked[0] != 0 {
+		t.Fatal("asked again", stale.stale, stale.asked)
+	}
+}
