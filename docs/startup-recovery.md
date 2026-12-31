@@ -320,8 +320,7 @@ inspection streams the store a batch at a time and reads each record once (one
 that had changed within 100 ms before it was read, or is stamped ahead, is read
 again and compared by its digest), so
 neither the number nor the total size of retained records is limited (each record
-keeps its 64 KiB cap); the 128-record bound now applies only to the optional
-staging baseline. Corruption, unsupported records, a name that is not a record
+keeps its 64 KiB cap). Corruption, unsupported records, a name that is not a record
 key, changed roots or a record that changes during inspection refuse as
 `FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED`. A last listing requires the same
 names, each still the unchanged file that was read. It does not detect a change

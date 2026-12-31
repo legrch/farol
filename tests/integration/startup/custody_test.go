@@ -35,13 +35,13 @@ func TestNativeRuntimeStartOpensItsOwnersInCustodyOrder(t *testing.T) {
 			"computer/computer-access.json", "computer/computer-access.lock",
 			"handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim",
 			"results", "chat/chat-results/chat-results.claim", "chat lifecycle", "chat/chat-lifecycle.json",
-			"mutation store", "computer/.mutation-writer.lock", "staging baseline",
+			"mutation store", "computer/.mutation-writer.lock",
 		},
 		"fresh": {
 			"computer/computer-access.json", "computer/computer-access.lock",
 			"fresh claim", "chat/fresh-session.claim", "journal", "chat/fresh-*/chat/chat-lifecycle.claim",
 			"results", "chat/fresh-*/chat/chat-results/chat-results.claim", "chat lifecycle", "chat/fresh-*/chat/chat-lifecycle.json",
-			"mutation store", "computer/.mutation-writer.lock", "mutation history", "staging baseline",
+			"mutation store", "computer/.mutation-writer.lock", "mutation history",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -155,12 +155,12 @@ func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testi
 			write(t, filepath.Join(launch.Profile.Root, "computer", "mutations", strings.Repeat("a", 64)+".json"), "{}", 0600)
 		}, want: "FRESH_SESSION_PROCESS_SAFETY_UNCONFIRMED\nCOMPUTER_MUTATION_STORE_NOT_PRESERVED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "fresh claim", "chat/fresh-session.claim", "journal", "chat/fresh-*/chat/chat-lifecycle.claim", "results", "chat/fresh-*/chat/chat-results/chat-results.claim", "chat lifecycle", "chat/fresh-*/chat/chat-lifecycle.json", "mutation store", "computer/.mutation-writer.lock", "mutation history"}},
 		"profile-recheck-after-settings": {fault: func(t *testing.T, launch *role.Launch, probe *role.Probe) {
-			probe.On, probe.Act = "staging baseline", func() { chmod(t, *launch, "task") }
-		}, want: "PROFILE_ROOT_REFUSED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim", "results", "chat/chat-results/chat-results.claim", "chat lifecycle", "chat/chat-lifecycle.json", "mutation store", "computer/.mutation-writer.lock", "staging baseline"}},
+			probe.On, probe.Act = "mutation store", func() { chmod(t, *launch, "task") }
+		}, want: "PROFILE_ROOT_REFUSED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim", "results", "chat/chat-results/chat-results.claim", "chat lifecycle", "chat/chat-lifecycle.json", "mutation store", "computer/.mutation-writer.lock"}},
 		"claim-lost-during-settings": {fault: func(t *testing.T, launch *role.Launch, probe *role.Probe) {
 			fresh(launch)
-			probe.On, probe.Act = "staging baseline", loseClaim(t, *launch)
-		}, want: "FRESH_SESSION_CLAIM_UNCONFIRMED\nFRESH_SESSION_CLAIM_UNCONFIRMED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "fresh claim", "chat/fresh-session.claim", "journal", "chat/fresh-*/chat/chat-lifecycle.claim", "results", "chat/fresh-*/chat/chat-results/chat-results.claim", "chat lifecycle", "chat/fresh-*/chat/chat-lifecycle.json", "mutation store", "computer/.mutation-writer.lock", "mutation history", "staging baseline", "chat/fresh-session.claim.retained"}},
+			probe.On, probe.Act = "mutation history", loseClaim(t, *launch)
+		}, want: "FRESH_SESSION_CLAIM_UNCONFIRMED\nFRESH_SESSION_CLAIM_UNCONFIRMED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "fresh claim", "chat/fresh-session.claim", "journal", "chat/fresh-*/chat/chat-lifecycle.claim", "results", "chat/fresh-*/chat/chat-results/chat-results.claim", "chat lifecycle", "chat/fresh-*/chat/chat-lifecycle.json", "mutation store", "computer/.mutation-writer.lock", "mutation history", "chat/fresh-session.claim.retained"}},
 		"claim-lost-without-settings": {fault: func(t *testing.T, launch *role.Launch, probe *role.Probe) {
 			fresh(launch)
 			launch.SettingsMutations = false

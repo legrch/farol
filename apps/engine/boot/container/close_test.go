@@ -531,7 +531,14 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			_, admitted := runtime.chat().historyAuthority.AdmitHistoryRead(context.Background())
 			ran[3] = admitted != nil
 			ran[4] = o.store.reads > 0
-			editLedgerState(ledger, func(v *ledgerdomain.State) { ran[5], ran[6] = v.Draining, v.Frozen })
+			editLedgerState(ledger, func(v *ledgerdomain.State) {
+				ran[5] = v.Draining
+				// A drain that fails freezes the ledger itself, so the next step
+				// leaves no trace of its own after it.
+				if row.failed != 5 {
+					ran[6] = v.Frozen
+				}
+			})
 			ran[8] = !bytes.Equal(journal, chatJournalBytes(t, launch))
 			ran[9] = runtime.chat().browser.State().Quiesced
 			// The last step, the end of the document's waits, has no way to fail.

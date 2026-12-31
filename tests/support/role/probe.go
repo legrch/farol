@@ -43,7 +43,6 @@ var steps = map[string]string{
 	"chat lifecycle":   "apps/engine/modules/chat/app/services/lifecycle.New",
 	"mutation store":   "apps/engine/modules/computer/infra/repos/mutation.New",
 	"mutation history": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).FreshHistory",
-	"staging baseline": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).StagingBaseline",
 	// Only a retirement replaces a journal; no start reaches it.
 	"journal replacement": "apps/engine/modules/chat/infra/repos/lifecycle.(*disk).replace",
 	"settings freeze":     "apps/engine/modules/computer/app/services/settings.(*Service).Read",
