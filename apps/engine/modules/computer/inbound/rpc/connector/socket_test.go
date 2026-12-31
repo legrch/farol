@@ -209,16 +209,19 @@ func TestSocketMethodsMergeTheGroupsOfOneSlot(t *testing.T) {
 					return map[string]envelope.Method{names[i]: {Handle: offered}, "shared": {Handle: offered}}, err
 				}
 			}
+			shell := func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+				return nil, nil, nil
+			}
 			merged, err := SocketMethods{
 				Workspace: group(0), Verification: group(1), Reads: group(2),
 				Editing: func() bool { asked = append(asked, "editing"); return present&editing != 0 },
 				Edits:   group(3),
-				Selected: func() MethodGroup {
+				Selected: func() (capability.ShellSelection, MethodGroup) {
 					asked = append(asked, "selected")
 					if present&selected == 0 {
-						return nil
+						return nil, group(4)
 					}
-					return group(4)
+					return shell, group(4)
 				},
 				Log: group(5),
 			}.Merge()
@@ -278,23 +281,32 @@ func TestSocketMethodsMergeTheGroupsOfOneSlot(t *testing.T) {
 
 func TestSocketMethodsWithoutTheReportOfEditsHaveNone(t *testing.T) {
 	refuse := func() (map[string]envelope.Method, error) { return nil, errors.New("asked") }
-	merged, err := SocketMethods{Edits: refuse, Selected: func() MethodGroup { return refuse }}.Merge()
+	merged, err := SocketMethods{Edits: refuse, Selected: func() (capability.ShellSelection, MethodGroup) { return nil, refuse }}.Merge()
 	if err != nil || len(merged) != 0 {
 		t.Fatal(merged, err)
 	}
 }
 
-func TestShellGroupPublishesOnlyASelectedShell(t *testing.T) {
+func TestSocketMethodsPublishTheCommandsOfASelectedShellOnly(t *testing.T) {
 	asked := errors.New("asked")
 	selected := func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		t.Fatal("started during method binding")
 		return nil, nil, nil
 	}
 	group := func() (map[string]envelope.Method, error) { return nil, asked }
-	if ShellGroup(nil, group) != nil || ShellGroup(selected, nil) != nil {
-		t.Fatal("a group that is not enabled")
+	merge := func(shell capability.ShellSelection, group MethodGroup) (map[string]envelope.Method, error) {
+		return SocketMethods{Editing: func() bool { return true },
+			Selected: func() (capability.ShellSelection, MethodGroup) { return shell, group }}.Merge()
 	}
-	if _, err := ShellGroup(selected, group)(); err != asked {
+	for name, without := range map[string]func() (map[string]envelope.Method, error){
+		"no shell": func() (map[string]envelope.Method, error) { return merge(nil, group) },
+		"no group": func() (map[string]envelope.Method, error) { return merge(selected, nil) },
+	} {
+		if merged, err := without(); err != nil || len(merged) != 0 {
+			t.Fatal("a group that is not enabled", name, err)
+		}
+	}
+	if _, err := merge(selected, group); err != asked {
 		t.Fatal("another group", err)
 	}
 }

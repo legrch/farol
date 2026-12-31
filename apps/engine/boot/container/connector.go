@@ -230,11 +230,11 @@ func (c *Connector) Route(parts *root.Parts[map[string]envelope.Method], slot *s
 		Edits: func() (map[string]envelope.Method, error) {
 			return bind.SlotMutation(c.Writes, c.SlotPort(slot), c.Confirm(slot))
 		},
-		Selected: func() connectorrpc.MethodGroup {
+		Selected: func() (computercapabilityport.ShellSelection, connectorrpc.MethodGroup) {
 			selected := shell.ForGrant(ceiling.Participant.Grant.Commands, c.shell, c.Lifetime, c.Clock)
-			return connectorrpc.ShellGroup(selected, func() (map[string]envelope.Method, error) {
+			return selected, func() (map[string]envelope.Method, error) {
 				return bind.SlotProcess(c.Runs, c.SlotPort(slot), c.Confirm(slot), selected)
-			})
+			}
 		},
 		Log: func() (map[string]envelope.Method, error) { return c.Log.Socket(authorize), nil },
 	}.Merge()
