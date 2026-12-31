@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -30,9 +29,6 @@ func RouteFailure(err error) error {
 	}
 	return &workspacect.Failure{Code: failure.Code, Source: failure.Source, Retry: "never"}
 }
-
-// Over serves a copy of the route as it is now with another workspace.
-func (r Route) Over(native store.Workspace) Route { return RouteOf(r.route.Over(native)) }
 
 // Contract selects the workspace contract of one ordinary operation.
 func (r Route) Contract(ctx context.Context, expected authority.Binding, kind authority.Capability) (*workspacect.Contract, error) {

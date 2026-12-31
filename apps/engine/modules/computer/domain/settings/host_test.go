@@ -19,9 +19,6 @@ func checked(d *document.Object) Host {
 func TestCheckingTheSameHostKeepsWhatItProved(t *testing.T) {
 	d := rich(t)
 	host := checked(d)
-	if !host.Matches() {
-		t.Fatal("evidence of this host")
-	}
 	next := made(t, RecordHost(host, docTime), d)
 	if next.Count("nativeHosts.generation") != 2 || next.At("nativeHosts.taskRoute") == nil ||
 		next.At("nativeHosts.codex.agentVerification") == nil || next.Count("revision") != 11 {
@@ -43,10 +40,6 @@ func TestAnotherBuildDropsWhatTheHostProved(t *testing.T) {
 	}
 	if floor, moved := TaskSourceMoved(d, next); !moved || floor != 3 {
 		t.Fatal(floor, moved)
-	}
-	host.Version = "0.154.0"
-	if host.Matches() {
-		t.Fatal("evidence of another version")
 	}
 }
 

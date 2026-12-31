@@ -42,13 +42,6 @@ var authorityCodes = []string{
 func NativeCode(code string) bool    { return slices.Contains(nativeCodes, code) }
 func authorityCode(code string) bool { return slices.Contains(authorityCodes, code) }
 
-// RefusalCodes is every code a failed record may hold.
-func RefusalCodes() []string {
-	return slices.DeleteFunc(slices.Concat(nativeCodes, authorityCodes), func(code string) bool {
-		return code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"
-	})
-}
-
 func validFailure(f Failure, unknown bool) bool {
 	if unknown {
 		return f.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" && (f.Source == "native-workspace" || f.Source == "operation-store")

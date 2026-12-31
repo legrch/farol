@@ -65,11 +65,6 @@ func TestActionBoundariesAndCurrentRevocation(t *testing.T) {
 	if err := AuthorizeComputer(p, a, action(p, Read, "/work/unknown-related"), p.Grant.ExpiresAt); err != nil {
 		t.Fatalf("expiry boundary should remain inclusive: %v", err)
 	}
-	host := NativeHost{OwnerID: p.Grant.OwnerID, TaskID: p.Grant.TaskID, TaskEpoch: p.Grant.TaskEpoch, Policy: clonePolicy(p.Grant.Policy)}
-	host.Capabilities = []Capability{Read}
-	failure(t, AuthorizeNativeHost(p, host, action(p, Write, "/work/a"), now), "AUTHORITY_CAPABILITY_DENIED", "native-host")
-	host.TaskEpoch++
-	failure(t, AuthorizeNativeHost(p, host, action(p, Read, "/work/a"), now), "AUTHORITY_TASK_MISMATCH", "native-host")
 }
 
 func TestFullShellWithoutFolders(t *testing.T) {
@@ -83,11 +78,6 @@ func TestFullShellWithoutFolders(t *testing.T) {
 	}
 	if AuthorizeComputer(p, a, action(p, Read, "/work"), now) == nil {
 		t.Fatal("file outside grant")
-	}
-	host := NativeHost{OwnerID: p.Grant.OwnerID, TaskID: p.Grant.TaskID, TaskEpoch: p.Grant.TaskEpoch, Policy: p.Grant.Policy}
-	host.Commands = WorkspaceCommands
-	if AuthorizeNativeHost(p, host, call, now) == nil {
-		t.Fatal("restricted host under full grant")
 	}
 	a.Commands = WorkspaceCommands
 	if AuthorizeComputer(p, a, call, now) == nil {

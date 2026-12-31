@@ -14,7 +14,7 @@ func TestConsumerFindsTheAttemptBeforeItsRefusal(t *testing.T) {
 	wrapped := fmt.Errorf("call: %w", peer.ConnectorFailure(attempt))
 	var marker *peer.UnsettledError
 	var refusal *peer.Failure
-	if !peer.Unsettled(wrapped) || !errors.As(wrapped, &marker) || !errors.Is(wrapped, attempt) ||
+	if !errors.As(wrapped, &marker) || !errors.Is(wrapped, attempt) ||
 		!errors.As(wrapped, &refusal) || !errors.Is(wrapped, cause) || refusal != cause {
 		t.Fatal(wrapped)
 	}

@@ -183,17 +183,3 @@ func (asked Asked) Decided() (settings.Change, error) {
 	}
 	return command.Edit, nil
 }
-
-// Kinds lists the settings changes a caller may ask for, before admission.
-func Kinds() []string {
-	kinds := make([]string, 0, len(ruled)+len(edits))
-	for kind := range ruled {
-		kinds = append(kinds, kind)
-	}
-	for kind := range edits {
-		if _, ok := ruled[kind]; !ok {
-			kinds = append(kinds, kind)
-		}
-	}
-	return kinds
-}

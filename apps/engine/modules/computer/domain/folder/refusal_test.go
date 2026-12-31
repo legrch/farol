@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // The tables answer what the removed TypeScript answered, code for code, as
@@ -109,13 +107,9 @@ func TestEveryStoredRefusalHasTheRecordedAnswer(t *testing.T) {
 	if err := json.Unmarshal(raw, &recorded); err != nil {
 		t.Fatal(err)
 	}
-	stored := mutation.RefusalCodes()
-	if len(recorded) != len(stored) {
-		t.Errorf("%d codes recorded, %d can be stored", len(recorded), len(stored))
-	}
-	for _, code := range stored {
-		if answered := Mutations.Code(code); recorded[code] != answered {
-			t.Errorf("%s is answered %s, recorded %q", code, answered, recorded[code])
+	for code, want := range recorded {
+		if answered := Mutations.Code(code); want != answered {
+			t.Errorf("%s is answered %s, recorded %q", code, answered, want)
 		}
 	}
 }

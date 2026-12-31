@@ -74,34 +74,16 @@ func TestTheNewWriterStoresTheBytesTheOldOneDid(t *testing.T) {
 	g, _ := frozen(t, "written.json")
 	segment := suffixed(g.Files, ".jsonl")
 	var labels []audit.Label
-	identities := map[string]string{}
 	for _, each := range g.Labels {
 		label, ok := audit.NewLabel(each.WorkspaceID, each.Label)
 		if !ok {
 			t.Fatal(each)
 		}
 		labels = append(labels, label)
-		identities[audit.Identity(each.WorkspaceID)] = each.WorkspaceID
 	}
 	var entries []audit.Entry
 	for _, line := range strings.Split(strings.TrimSuffix(segment, "\n"), "\n") {
-		var in map[string]any
-		if err := json.Unmarshal([]byte(line), &in); err != nil {
-			t.Fatal(err)
-		}
-		target := in["target"].(map[string]any)
-		var workspace *string
-		if identity, ok := target["workspaceIdentity"].(string); ok {
-			id := identities[identity]
-			workspace = &id
-		} else if _, ok := target["workspace"]; ok {
-			id := "nope"
-			workspace = &id
-		}
-		delete(target, "workspace")
-		delete(target, "workspaceIdentity")
-		raw, _ := json.Marshal(in)
-		entry, ok := audit.Recorded(raw, workspace, labels)
+		entry, ok := audit.Stored([]byte(line), labels)
 		if !ok {
 			t.Fatalf("refused %s", line)
 		}

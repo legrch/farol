@@ -55,12 +55,6 @@ func ConnectorFailure(err error) error {
 	return unknownCause(err.Error())
 }
 
-// Unsettled recognizes the peer marker through wrappers.
-func Unsettled(err error) bool {
-	var attempt *UnsettledError
-	return errors.As(err, &attempt)
-}
-
 // What this contract asks of one connector mutation: the command it fills and
 // the result its operations answer with.
 type (
