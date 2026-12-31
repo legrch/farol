@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
@@ -472,8 +473,18 @@ func followOn(s *app.Service, ctx context.Context, previous *app.Conversation, i
 	return app.For(s).Follow(ctx, previous, input)
 }
 
+// promoteOn stages and confirms as a consumer with no check of its own left.
 func promoteOn(s *app.Service, ctx context.Context, h *app.Handle, input domainconversation.Input) (*app.Conversation, error) {
-	return app.For(s).Promote(ctx, h, input)
+	c, err := app.For(s).Stage(ctx, h, input, func(ctx context.Context, current capability.SendCurrent) error {
+		return current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := c.Confirm(ctx, func() bool { return true }); err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 func withdrawOn(s *app.Service, ctx context.Context, h *app.Handle) error {

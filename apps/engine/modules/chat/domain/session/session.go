@@ -378,11 +378,6 @@ func (s Session) GiveUpUnconfirmed() (Session, error) {
 	return s, nil
 }
 
-// RestoreStoredBeforeHostOffer takes back an offer the host never received.
-func (s Session) RestoreStoredBeforeHostOffer() (Session, error) {
-	return s.move(HandoffOffered, DurablyStored)
-}
-
 func (s Session) ConfirmHostContext(reference string) (Session, error) {
 	if !s.in(HandoffOffered) || !named(reference) {
 		return Session{}, InvalidTransition

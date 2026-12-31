@@ -181,10 +181,6 @@ delivery reads with `CHAT_TRANSITION` (`CHAT_LIFECYCLE_UNSETTLED` once the owner
 is unknown). It blocks retirement and has no expiry. The journal holds only the
 admission and a restart restores no queue.
 
-Consumers without a final check call `Owner.Promote` on the bare handle. It
-stages the queue entry under the gate, releases the gate for the journal write
-and publishes the conversation on a known receipt.
-
 The context of `Conversation.Confirm` bounds only the wait for the writer. Once a write
 starts, neither entry receives the caller's deadline or cancellation; `live` is
 what sees a gone caller. A crash between the two entries leaves a

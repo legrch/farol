@@ -34,7 +34,6 @@ func TestReadIntentStagedTurnTakesNoOtherTransition(t *testing.T) {
 	changed.Prompt = "other"
 	for name, replay := range map[string]func() (*Conversation, error){
 		"changed input": func() (*Conversation, error) { return stageConversation(ctx, s, h, changed, sendPermitted) },
-		"unguarded":     func() (*Conversation, error) { return promoteOn(s, ctx, h, i) },
 		"second create": func() (*Conversation, error) { return createOn(s, ctx, i) },
 	} {
 		if c, err := replay(); c != nil || !errors.Is(err, turn.Conflict) {

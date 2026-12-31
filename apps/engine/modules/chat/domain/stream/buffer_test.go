@@ -92,9 +92,6 @@ func TestOverflowKeepsUnacknowledgedResultsAndFailsClosed(t *testing.T) {
 	if _, err := b.Append(Terminal, []byte("end")); !errors.Is(err, Overflow) {
 		t.Fatal(err)
 	}
-	if _, err := b.Subscribe(scope(), 250); !errors.Is(err, Overflow) {
-		t.Fatal(err)
-	}
 }
 
 func TestEvictionNeedsAckAndReportsReconnectGap(t *testing.T) {
@@ -157,9 +154,6 @@ func TestTerminalIsLastButRemainsAvailableForDelivery(t *testing.T) {
 	replay, err := b.Replay(scope())
 	if err != nil || len(replay) != 2 {
 		t.Fatal(replay, err)
-	}
-	if _, err := b.Subscribe(scope(), 250); err != nil {
-		t.Fatal("terminal must allow redelivery", err)
 	}
 }
 

@@ -826,13 +826,8 @@ observation/snapshot path. Neither replay nor reconnect dispatches a provider.
 Terminal is the last append, while its retained frame remains available for
 redelivery. Reading, writing and client acknowledgement are different facts.
 
-Each client has its own cursor. A blocked live write cannot be overtaken. Drain
-has one supplied monotonic deadline, capped at the current task SSE's 250 ms;
-a repeated write cannot reset it. Timeout/disconnect closes only that cursor and
-retains the result for another client. A fast subscriber progresses independently.
-The tests subscribe successfully before simulating blocked live publish, then
-exercise drain, timeout, disconnect, retention, gap and stale incarnation paths.
-These are pure writer-outcome fixtures, not socket/drain or live-provider evidence.
+The tests cover retention, gap and stale incarnation paths. They are pure buffer
+fixtures, not socket or live-provider evidence.
 
 This slice does not implement SSE socket cancellation or journal restore.
 The browser port proposal also needs explicit Computer-call/semantic-block payload

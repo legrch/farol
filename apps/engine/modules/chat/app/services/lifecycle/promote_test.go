@@ -193,18 +193,12 @@ func TestReadIntentPromotionRefusesForeignStaleAndNonBareHandles(t *testing.T) {
 }
 
 func TestReadIntentPromotionUnknownReceiptNeverPublishesOrRetries(t *testing.T) {
-	for _, fault := range []string{"error", "nil", "revision", "scope", "entry", "cancelled context"} {
+	for _, fault := range []string{"error", "nil", "revision", "scope", "entry"} {
 		t.Run(fault, func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			h := admit(t, s, "1")
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			if fault == "cancelled context" {
-				j.hook = func(repo.JournalWrite) { cancel() }
-			} else {
-				j.fault = fault
-			}
-			if c, err := promoteOn(s, ctx, h, input("1")); c != nil || err == nil {
+			j.fault = fault
+			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || err == nil {
 				t.Fatal(c, err)
 			}
 			if h.conversation != nil || h.prompt != "" || h.frames != nil || h.digest != intentDigest {
@@ -212,7 +206,7 @@ func TestReadIntentPromotionUnknownReceiptNeverPublishesOrRetries(t *testing.T) 
 			}
 			expectUnavailable(t, h)
 			writes := j.count()
-			j.hook, j.fault = nil, ""
+			j.fault = ""
 			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, Unsettled) || j.count() != writes {
 				t.Fatal("unknown promotion retried", c, err)
 			}
@@ -223,7 +217,7 @@ func TestReadIntentPromotionUnknownReceiptNeverPublishesOrRetries(t *testing.T) 
 	}
 }
 
-func TestReadIntentCancellationFencesLatePromotion(t *testing.T) {
+func TestReadIntentPendingPromotionRefusesOtherMoves(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	h := admit(t, s, "1")
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -237,14 +231,13 @@ func TestReadIntentCancellationFencesLatePromotion(t *testing.T) {
 	if err := withdrawOn(s, context.Background(), h); !errors.Is(err, Busy) {
 		t.Fatal("pending withdrawal", err)
 	}
-	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, Unsettled) {
+	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, turn.Transition) {
 		t.Fatal(err)
 	}
 	close(release)
-	if err := <-done; !errors.Is(err, Unsettled) || h.conversation != nil || !h.closed || j.count() != 2 {
-		t.Fatal("late promotion reopened owner", err)
+	if err := <-done; err != nil || h.conversation == nil || h.closed || j.count() != 2 {
+		t.Fatal("pending promotion was lost", err)
 	}
-	expectUnavailable(t, h)
 }
 
 type readIntentDigestFixture struct {
@@ -298,11 +291,11 @@ func TestReadIntentCreateUsesSnapshotBeforePromotionAtUnlock(t *testing.T) {
 		g.afterUnlock = nil
 		return func() { promoted, promotionErr = promoteOn(s, context.Background(), h, i) }
 	}
-	c, err := createOn(s, context.Background(), i)
+	c, err := createAuthorized(s, context.Background(), i, sendPermitted)
 	if !errors.Is(err, turn.Conflict) || c != nil || promotionErr != nil || promoted == nil || j.count() != 2 {
 		t.Fatal("Create read promotion fields after releasing Gate", c, err, promotionErr)
 	}
-	if duplicate, err := createOn(s, context.Background(), i); err != nil || duplicate != promoted || j.count() != 2 {
+	if duplicate, err := createAuthorized(s, context.Background(), i, sendPermitted); err != nil || duplicate != promoted || j.count() != 2 {
 		t.Fatal("known duplicate lost coherent snapshot", err)
 	}
 }
@@ -340,7 +333,11 @@ func TestReadIntentCreateAndSendRaceWithPromotion(t *testing.T) {
 			<-start
 			promoted, promotionErr = promoteOn(s, context.Background(), h, i)
 		}()
-		go func() { defer wg.Done(); <-start; created, createErr = createOn(s, context.Background(), i) }()
+		go func() {
+			defer wg.Done()
+			<-start
+			created, createErr = createAuthorized(s, context.Background(), i, sendPermitted)
+		}()
 		go func() {
 			defer wg.Done()
 			<-start

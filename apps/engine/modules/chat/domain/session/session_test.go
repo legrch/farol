@@ -28,7 +28,6 @@ var transitions = map[string]func(Session, any) (Session, error){
 	},
 	"markCheckpointStored":          func(s Session, _ any) (Session, error) { return s.MarkCheckpointStored() },
 	"offerCheckpointHandoff":        func(s Session, _ any) (Session, error) { return s.OfferCheckpointHandoff() },
-	"restoreStoredBeforeHostOffer":  func(s Session, _ any) (Session, error) { return s.RestoreStoredBeforeHostOffer() },
 	"confirmHostContext":            func(s Session, a any) (Session, error) { return s.ConfirmHostContext(str(a)) },
 	"markOldEpochRetired":           func(s Session, _ any) (Session, error) { return s.MarkOldEpochRetired() },
 	"activateNextEpoch":             func(s Session, _ any) (Session, error) { return s.ActivateNextEpoch() },

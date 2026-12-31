@@ -431,8 +431,9 @@ func followOn(s *Service, ctx context.Context, previous *Conversation, input con
 	return For(s).Follow(ctx, previous, input)
 }
 
+// promoteOn promotes as a consumer with no check of its own left.
 func promoteOn(s *Service, ctx context.Context, h *Handle, input conversation.Input) (*Conversation, error) {
-	return For(s).Promote(ctx, h, input)
+	return promoteAuthorized(ctx, s, h, input, sendPermitted)
 }
 
 func withdrawOn(s *Service, ctx context.Context, h *Handle) error {

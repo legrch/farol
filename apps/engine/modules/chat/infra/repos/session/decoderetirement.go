@@ -1,7 +1,6 @@
 package session
 
 import (
-	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -12,14 +11,6 @@ const (
 )
 
 type Retirement = session.Retirement
-
-func retirementValue(r Retirement) codec.Object {
-	return codec.Object{
-		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: r.OperationID},
-		{Name: "binding", Value: r.Binding.Value()}, {Name: "epoch", Value: float64(r.Epoch)},
-		{Name: "sourceCursor", Value: r.SourceCursor},
-	}
-}
 
 func readRetirement(value any) (Retirement, bool) {
 	f, ok := session.Fields(value, "schemaVersion", "operationId", "binding", "epoch", "sourceCursor")
@@ -33,14 +24,6 @@ func readRetirement(value any) (Retirement, bool) {
 	r.Epoch, valid[2] = session.Positive(f["epoch"])
 	r.SourceCursor, valid[3] = session.Text(f["sourceCursor"], cursorLimit)
 	return r, valid == [4]bool{true, true, true, true}
-}
-
-func EncodeRetirement(retirement Retirement) ([]byte, error) {
-	read, ok := readRetirement(retirementValue(retirement))
-	if !ok {
-		return nil, Code(retirementCode + "_INVALID")
-	}
-	return body(retirementCode, retirementKind, "retirement", retirementValue(read))
 }
 
 func DecodeRetirement(value any, binding session.Binding) (Retirement, error) {

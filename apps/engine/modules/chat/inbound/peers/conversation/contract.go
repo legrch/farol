@@ -110,7 +110,6 @@ type conversations interface {
 	Authorized(context.Context, domainconversation.Input, capability.SendAuthorization) (*lifecycle.Conversation, error)
 	Stage(context.Context, *lifecycle.Handle, domainconversation.Input, capability.SendAuthorization) (*lifecycle.Conversation, error)
 	Admit(context.Context, turn.TurnBinding, string) (*lifecycle.Handle, error)
-	Promote(context.Context, *lifecycle.Handle, domainconversation.Input) (*lifecycle.Conversation, error)
 	Withdraw(context.Context, *lifecycle.Handle) error
 }
 
