@@ -325,8 +325,8 @@ const scopes = [
   "tests",
   "transport",
 ];
-// What the constructor New of a package in each outer layer makes. GO_ROLE_FILE
-// asks the same of inbound/rpc.
+// What the constructor New of a package in each outer layer makes, and the file
+// it stands in, repo.go for Repo. GO_ROLE_FILE asks the same of inbound/rpc.
 const layerTypes = [
   [/\/infra\/repos\//u, "Repo"],
   [/\/infra\/(?:clients|peers)\//u, "Client"],
@@ -457,6 +457,15 @@ function buildLine(source) {
     if (line) return line;
   }
   return undefined;
+}
+
+// The one fallback of a package is unsupported.go, and no build for macOS reads it.
+function fallback(file, source) {
+  return (
+    path.posix.basename(file) === "unsupported.go" &&
+    /(?:^|&&\s*)!darwin\b/u.test(buildLine(source) ?? "") &&
+    !buildLine(source).includes("||")
+  );
 }
 
 // Whether the build of the package for one target reads this file: its name and
@@ -3796,6 +3805,17 @@ export function checkGoArchitecture(root, options = {}) {
     )
       add("GO_GENERIC_NAME", file, "What a constructor needs is named Deps");
     const layer = layerTypes.find(([folder]) => folder.test(directory));
+    if (
+      layer &&
+      name?.stem !== layer[1].toLowerCase() &&
+      !fallback(file, source) &&
+      typeSpecs(tokens).some((spec) => spec.name === layer[1])
+    )
+      add(
+        "GO_ROLE_FILE",
+        file,
+        `${layer[1]} stands in ${layer[1].toLowerCase()}.go`,
+      );
     const made = layer && madeByNew(tokens);
     if (made && made !== layer[1])
       add(

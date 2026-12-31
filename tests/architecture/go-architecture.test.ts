@@ -181,7 +181,7 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/cmd/farol/main.go": source(prefix + "apps/engine/boot"),
       "apps/engine/boot/main.go": source(prefix + "pkg/server"),
       "pkg/server/server.go": source(prefix + "pkg/ipc"),
-      "apps/engine/modules/task/inbound/peers/task/contract.go": source(
+      "apps/engine/modules/task/inbound/peers/task/server.go": source(
         prefix + "apps/engine/modules/task/app/services/task",
       ),
       "apps/engine/modules/task/app/services/task/create.go": source(
@@ -193,8 +193,9 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/task/infra/peers/computer/client.go": source(
         prefix + "apps/engine/modules/computer/inbound/peers/workspace",
       ),
-      "apps/engine/modules/computer/inbound/peers/workspace/contract.go":
-        source(prefix + "apps/engine/kernel/domain/id"),
+      "apps/engine/modules/computer/inbound/peers/workspace/server.go": source(
+        prefix + "apps/engine/kernel/domain/id",
+      ),
       "apps/engine/kernel/domain/id/id.go": source(),
       "apps/engine/kernel/app/port/clock/clock.go": source(
         prefix + "apps/engine/kernel/domain/id",
@@ -215,7 +216,7 @@ describe("the executable root Go architecture boundary", () => {
 
   it("allows an independent contract adapter to delegate through context", () => {
     const result = check({
-      "apps/engine/modules/computer/inbound/peers/workspace/contract.go": `package fixture\nimport ("context"; _ "${prefix}apps/engine/modules/computer/app/services/workspace")\n`,
+      "apps/engine/modules/computer/inbound/peers/workspace/server.go": `package fixture\nimport ("context"; _ "${prefix}apps/engine/modules/computer/app/services/workspace")\n`,
       "apps/engine/modules/computer/app/services/workspace/service.go":
         source("context"),
     });
@@ -2989,7 +2990,7 @@ describe("ADR-0002 migration rules", () => {
     ["infra/peers", "Client", "Peer"],
     ["inbound/peers", "Server", "Contract"],
   ])("GO_GENERIC_NAME names what New makes in %s %s", (layer, name, other) => {
-    const file = `apps/engine/modules/chat/${layer}/turn/turn.go`;
+    const file = `apps/engine/modules/chat/${layer}/turn/${name.toLowerCase()}.go`;
     const made = (type: string) =>
       `package turn\n\ntype ${type} struct{}\n\nfunc New() (*${type}, error) { return nil, nil }\n`;
     denied(check({ [file]: made(other) }), "GO_GENERIC_NAME", file);
@@ -3015,6 +3016,46 @@ describe("ADR-0002 migration rules", () => {
       `() func() *${other}`,
     ])
       expect(signed(admitted), admitted).toBe(0);
+  });
+
+  it.each([
+    ["infra/repos", "Repo", "repo"],
+    ["infra/clients", "Client", "client"],
+    ["infra/peers", "Client", "client"],
+    ["inbound/peers", "Server", "server"],
+  ])("GO_ROLE_FILE keeps the main type of %s in its file", (at, type, stem) => {
+    const file = (name: string) =>
+      `apps/engine/modules/chat/${at}/turn/${name}.go`;
+    const found = (name: string, declared = `type ${type} struct{}`) =>
+      check({
+        [file(name)]: `package turn\n\n${declared}\n`,
+      }).report.violations.filter(
+        (violation: { code: string }) => violation.code === "GO_ROLE_FILE",
+      );
+    expect(found("turn")).toMatchObject([
+      { file: file("turn"), detail: `${type} stands in ${stem}.go` },
+    ]);
+    expect(found("turn", `type ${type}[A any] struct{}`)).toHaveLength(1);
+    for (const admitted of [stem, `${stem}_darwin`])
+      expect(found(admitted), admitted).toEqual([]);
+    // The fallback of the other systems is the only other place.
+    const fallback = (name: string, line: string) =>
+      check({
+        [file(name)]: `${line}package turn\n\ntype ${type} struct{}\n`,
+      }).report.violations.filter(
+        (violation: { code: string }) => violation.code === "GO_ROLE_FILE",
+      );
+    for (const line of ["!darwin", "!darwin && !linux", "unix && !darwin"])
+      expect(fallback("unsupported", `//go:build ${line}\n\n`)).toEqual([]);
+    for (const [name, line] of [
+      ["unsupported", ""],
+      ["unsupported", "//go:build linux\n\n"],
+      ["unsupported", "//go:build !darwin || cgo\n\n"],
+      ["unsupported_linux", "//go:build !darwin\n\n"],
+      ["turn", "//go:build !darwin\n\n"],
+    ] as const)
+      expect(fallback(name, line), `${name} ${line}`).toHaveLength(1);
+    expect(found("turn", `type ${type}Rows struct{}`)).toEqual([]);
   });
 
   it("GO_TEST_ORPHAN pairs tests with sources, platform suffix included", () => {
@@ -4194,9 +4235,9 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ],
     [
       "GO_CONTRACT_SERVICE",
-      "apps/engine/modules/chat/inbound/peers/turn/contract.go",
+      "apps/engine/modules/chat/inbound/peers/turn/server.go",
       {
-        "apps/engine/modules/chat/inbound/peers/turn/contract.go": `package turn\nimport "${prefix}${service}"\ntype Contract struct{ service *turn.Service }\n`,
+        "apps/engine/modules/chat/inbound/peers/turn/server.go": `package turn\nimport "${prefix}${service}"\ntype Contract struct{ service *turn.Service }\n`,
         [`${service}/create.go`]: "package turn\ntype Service struct{}\n",
       },
     ],
@@ -4502,7 +4543,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
   const contractFindings = (imported: string, body: string) =>
     details(
       {
-        [`${published}/contract.go`]: `package turn\nimport "${prefix}${imported}"\n${body}\n`,
+        [`${published}/server.go`]: `package turn\nimport "${prefix}${imported}"\n${body}\n`,
         [`${service}/create.go`]:
           'package turn\ntype Service struct{}\ntype Handle struct{}\ntype Command struct{}\ntype Result struct{ Handle *Handle }\nfunc (h *Handle) Current() bool { return true }\nconst Busy Code = "busy"\ntype Code string\ntype Refused struct{}\nfunc (r Refused) Error() string { return "" }\n',
         [`${consent}/reader.go`]:
@@ -4511,7 +4552,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
         [`${repo}/journal.go`]: "package repo\ntype Key struct{}\n",
         [`${turn}/policy.go`]: "package turn\ntype Turn struct{}\n",
         [`${identity}/policy.go`]: "package identity\ntype ID string\n",
-        "apps/engine/modules/chat/inbound/peers/start/contract.go":
+        "apps/engine/modules/chat/inbound/peers/start/server.go":
           "package start\ntype Request struct{}\n",
       },
       "GO_CONTRACT_SERVICE",

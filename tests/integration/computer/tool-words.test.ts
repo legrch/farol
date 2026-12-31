@@ -69,12 +69,11 @@ const output = () => go("domain/process/observation", "MaximumOutput = N");
 const window = () => go("domain/process/observation", "WindowBytes = N");
 const searchFile = () =>
   go("infra/clients/filesystem/limit", "searchFileBytes +=\\s*N");
-const whole = () =>
-  go("infra/clients/filesystem/workspace", "maxReadBytes = N");
+const whole = () => go("infra/clients/filesystem/client", "maxReadBytes = N");
 const commandBytes = () =>
-  go("infra/clients/shell/shell", "len\\(request\\.Command\\) > N");
+  go("infra/clients/shell/client", "len\\(request\\.Command\\) > N");
 const stdinBytes = () =>
-  go("infra/clients/shell/shell", "len\\(request\\.Stdin\\) > N");
+  go("infra/clients/shell/client", "len\\(request\\.Stdin\\) > N");
 
 // Every number a description may hold, with where it comes from.
 const said = (): Record<string, string[]> => ({

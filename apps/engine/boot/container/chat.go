@@ -42,8 +42,6 @@ import (
 	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -258,16 +256,9 @@ func IntentChat(facade *conversationapi.Server, retain intentpeer.Retain) *inten
 // promote into, before the first read admission: promotion and subsequent Follow
 // must retain the original facade identity.
 func ShareChat(chat *ChatIngress, held access.Root, intents *intent.Service) error {
-	if err := connector.Owned(chat != nil, intents != nil); err != nil {
-		return err
-	}
-	host := connector.ChatHost{Facade: chat.Facade != nil, Peer: chat.Peer(), Owner: chat.Owner()}
-	identity := held.Identity()
-	err := host.Serves(workspace.Peer(identity.ProfileID, identity.BackendGeneration), identity.OwnerID)
-	if err != nil {
-		return err
-	}
-	return intent.Share(intents, IntentChat(chat.Facade, intentpeer.Register(chat)))
+	peer := chat.Peer()
+	host := intent.ChatHost{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration, Owner: chat.Owner()}
+	return intent.Share(intents, IntentChat(chat.Facade, intentpeer.Register(chat)), host, held.Identity())
 }
 
 // Contexts is what one launch keeps of the context of task conversations. It is

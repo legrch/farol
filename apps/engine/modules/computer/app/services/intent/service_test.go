@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // world is every port of one Service. Each port call is logged, and then runs
@@ -141,6 +143,12 @@ func (w *world) Admit(_ context.Context, revision uint64, a authority.Admission,
 	w.revision = revision + 1
 	return &authority.Participant{Grant: authority.Grant{Identity: a.Identity, Policy: a.Policy}, ParticipantID: p.ParticipantID}, nil
 }
+
+// The identity of a root, and that of the Chat host that serves it.
+var (
+	rootIdentity = authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	chatHost     = ChatHost{ProfileID: "profile", BackendGeneration: "backend", Owner: "owner"}
+)
 
 // Chat, its captured owner, the account and the promoted turn.
 type chatFake struct {
@@ -355,7 +363,7 @@ func newWorld(t *testing.T) *world {
 	if err = Attach(service, chatFake{w, "attached"}); err != nil {
 		t.Fatal(err)
 	}
-	if err = Share(service, chatFake{w, "shared"}); err != nil {
+	if err = Share(service, chatFake{w, "shared"}, chatHost, rootIdentity); err != nil {
 		t.Fatal(err)
 	}
 	w.service = service
@@ -459,10 +467,10 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)
-	if err := Share(w.service, chatFake{w, "second"}); !errors.Is(err, errRoot) {
+	if err := Share(w.service, chatFake{w, "second"}, chatHost, rootIdentity); !errors.Is(err, errRoot) {
 		t.Fatal("shared Chat replaced", err)
 	}
-	if err := Share(w.service, nil); !errors.Is(err, errRoot) {
+	if err := Share(w.service, nil, chatHost, rootIdentity); !errors.Is(err, errRoot) {
 		t.Fatal("missing Chat shared", err)
 	}
 	if err := Attach(w.service, nil); !errors.Is(err, errRoot) {
@@ -492,8 +500,27 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	if _, err = late.Withdraw(ctx, WithdrawCommand{OperationID: "w", Receipt: out.Receipt}); outcome(err) != "read_intent_unavailable" {
 		t.Fatal(err)
 	}
-	if err = Share(late, chatFake{w, "shared"}); !errors.Is(err, errRoot) {
+	if err = Share(late, chatFake{w, "shared"}, chatHost, rootIdentity); !errors.Is(err, errRoot) {
 		t.Fatal("Chat shared after a preview", err)
+	}
+}
+
+func TestSharedChatIsOnlyThatOfItsOwnRoot(t *testing.T) {
+	w := newWorld(t)
+	service, err := New(w.dependencies())
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, stranger := chatHost, chatHost
+	foreign.BackendGeneration, stranger.Owner = "other", "other"
+	for name, host := range map[string]ChatHost{"peer": foreign, "owner": stranger} {
+		if err := Share(service, chatFake{w, "shared"}, host, rootIdentity); !reflect.DeepEqual(err, workspace.Unavailable()) {
+			t.Fatal(name, err)
+		}
+	}
+	// Nothing was installed: the place is still free.
+	if err := Share(service, chatFake{w, "shared"}, chatHost, rootIdentity); err != nil {
+		t.Fatal(err)
 	}
 }
 

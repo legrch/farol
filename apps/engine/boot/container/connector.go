@@ -126,10 +126,6 @@ func ComputerConnector(ctx context.Context, held access.Root, base *publication.
 	transfer func(taskport.HandoffSlot) *handoff.Service,
 	buildID string, journal repo.ConnectorJournal, clock port.Clock, timers client.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error),
 	originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*Connector, error) {
-	err := connectorrpc.Owned(ctx != nil && ctx.Err() == nil, held.Claim != nil, held.Native != nil, base != nil, edits != nil, commands != nil, outer != nil, transfer != nil, journal != nil, clock != nil, timers != nil, start != nil)
-	if err != nil {
-		return nil, err
-	}
 	lifetime, cancel := context.WithCancel(ctx)
 	c := &Connector{Lifetime: lifetime, Cancel: cancel, Native: held.Native, Journal: journal, Clock: clock, Dial: start,
 		AuditFilter: processclient.NewScalarFilter(), Observe: processsvc.ObserveOver(processclient.NewObservationWorkspace),
@@ -145,13 +141,14 @@ func ComputerConnector(ctx context.Context, held access.Root, base *publication.
 		Gate:        func() publication.Gate { return &sync.Mutex{} },
 		Sessions:    func() *session.Capability[*root.Parts[map[string]envelope.Method]] { return c.Service },
 		WithTimeout: context.WithTimeout})
+	var err error
 	c.Service, err = session.New(session.Deps[*root.Parts[map[string]envelope.Method]]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
 		Timers: timers, Root: c, OriginalStop: originalStop, Restriction: restriction, Unavailable: workspace.Unavailable,
 		Settings: c, Gate: c, Home: c.Edits(), IDs: connectorrpc.IDs{}, Codec: connectorclient.Codec{LifecycleRoot: profile.ValidPath},
 		Parts: c, Journal: c, Observer: c, Verifier: c, Confirmations: &c.confirmations})
 	if err != nil {
 		c.Cancel()
-		return nil, connectorrpc.CompositionFailure(err)
+		return nil, err
 	}
 	return c, nil
 }
@@ -218,7 +215,7 @@ func (c *Connector) Route(parts *root.Parts[map[string]envelope.Method], slot *s
 	native := c.Native()
 	route, err := execution.NewRoute(c.Journal, parts.Owner, ceiling, native, c.Clock)
 	if err != nil {
-		return connectorrpc.CompositionFailure(err)
+		return err
 	}
 	parts.Route = route
 	id := c.identify()
@@ -233,11 +230,11 @@ func (c *Connector) Route(parts *root.Parts[map[string]envelope.Method], slot *s
 		Edits: func() (map[string]envelope.Method, error) {
 			return bind.SlotMutation(c.Writes, c.SlotPort(slot), c.Confirm(slot))
 		},
-		Selected: func() connectorrpc.MethodGroup {
+		Selected: func() (computercapabilityport.ShellSelection, connectorrpc.MethodGroup) {
 			selected := shell.ForGrant(ceiling.Participant.Grant.Commands, c.shell, c.Lifetime, c.Clock)
-			return connectorrpc.ShellGroup(selected, func() (map[string]envelope.Method, error) {
+			return selected, func() (map[string]envelope.Method, error) {
 				return bind.SlotProcess(c.Runs, c.SlotPort(slot), c.Confirm(slot), selected)
-			})
+			}
 		},
 		Log: func() (map[string]envelope.Method, error) { return c.Log.Socket(authorize), nil },
 	}.Merge()

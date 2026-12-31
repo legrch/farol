@@ -13,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/pkg/envelope"
@@ -55,7 +54,7 @@ func commandTable() (command.Table, error) {
 		command.Command{Name: fenceinfra.Command, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
 			return fenceinfra.Run(args)
 		}},
-		computerlaunch.New(computerlaunch.Deps[tasklaunch.Flag, *tasklaunch.Flag, *tasklaunch.Read, *shell.Config]{DecodeRead: tasklaunch.Decode, DecodeShell: decodeShellLaunch, ShellLimit: shell.LaunchMaximumBytes, Computer: settings.SavedComputer, Identifier: envelope.ValidID, Refuse: refuse, Serve: serve}),
+		computerlaunch.New(computerlaunch.Deps[tasklaunch.Flag, *tasklaunch.Flag, *tasklaunch.Read, *shell.Config]{DecodeRead: tasklaunch.Decode, DecodeShell: decodeShellLaunch, ShellLimit: shell.LaunchMaximumBytes, Profiles: container.ComputerProfiles, Identifier: envelope.ValidID, Refuse: refuse, Serve: serve}),
 	)
 }
 

@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 var (
@@ -137,9 +138,20 @@ func Attach(s *Service, chat peer.IntentChat) error {
 	return nil
 }
 
+// ChatHost is what composition reads of the Chat host whose turns the read
+// intents of a root become.
+type ChatHost struct {
+	ProfileID, BackendGeneration, Owner string
+}
+
 // Share installs the shared Chat owner once, before the first admission:
-// promotion and every later follow-up must reach the facade that admitted.
-func Share(s *Service, chat peer.IntentChat) error {
+// promotion and every later follow-up must reach the facade that admitted. It
+// refuses a Chat host of another profile, backend or owner than the Computer
+// root.
+func Share(s *Service, chat peer.IntentChat, host ChatHost, root authority.PublicationIdentity) error {
+	if host.ProfileID != root.ProfileID || host.BackendGeneration != root.BackendGeneration || host.Owner != root.OwnerID {
+		return workspace.Unavailable()
+	}
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if chat == nil || len(s.captured) != 0 || s.shared != nil {

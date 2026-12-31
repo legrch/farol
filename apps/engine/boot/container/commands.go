@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/registry"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
 	evidencecli "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/evidence"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
@@ -20,6 +21,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
+	profilerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/profile"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/clients/desktop"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -54,6 +57,11 @@ func ComputerServer() (*dispatch.Capability, error) {
 	journals := journal.New(journal.Deps{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
 	tools := registry.New(registry.Deps{Shapes: connector.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Journals: journals})
 	return dispatch.New(dispatch.Deps{Entry: connector.Entry{Timers: clock}, Tools: tools, Timers: clock, WithTimeout: context.WithTimeout})
+}
+
+// ComputerProfiles is the service that opens the profile of a launch.
+func ComputerProfiles() *profile.Service {
+	return profile.New(profile.Deps{Profiles: profilerepo.Repo{}, Saved: settings.SavedComputer})
 }
 
 func ReleaseLauncher() launcher.Deps {

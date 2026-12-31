@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -147,13 +148,17 @@ func (f *Repo) Existing() (*document.Object, error) {
 }
 
 // SavedComputer is the Computer the document of a state folder names, or none
-// where no document is saved. It reads as Existing does.
+// where no document is saved. It reads as Existing does, and answers
+// profile.Storage where there is no state folder.
 func SavedComputer(directory string) (string, error) {
 	f, err := Open(directory)
 	if err != nil {
 		return "", err
 	}
 	saved, err := f.Existing()
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", profile.Storage
+	}
 	if err != nil || saved == nil {
 		return "", err
 	}

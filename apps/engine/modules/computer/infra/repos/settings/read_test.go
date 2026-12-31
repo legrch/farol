@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -127,6 +128,9 @@ func TestSavedComputer(t *testing.T) {
 	}
 	if id, err := SavedComputer(root); id != "" || err != nil || len(listed()) != 0 {
 		t.Fatal(id, err, listed())
+	}
+	if id, err := SavedComputer(filepath.Join(root, "absent")); id != "" || err != profile.Storage {
+		t.Fatal(id, err)
 	}
 	const computer = "0b0f8d5e-6c1a-4f0e-9d3b-1a2b3c4d5e6f"
 	saved, err := document.Default(computer)

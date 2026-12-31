@@ -114,6 +114,10 @@ func New[A any](d Deps[A]) (*Capability[A], error) {
 		d.Settings == nil || d.Gate == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil || d.Observer == nil {
 		return nil, errDependencies
 	}
+	// The slot of an ended lifetime would never be served.
+	if d.Lifetime.Err() != nil {
+		return nil, d.Unavailable()
+	}
 	return &Capability[A]{lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
 		originalStop: d.OriginalStop, restriction: d.Restriction, unavailable: d.Unavailable, settings: d.Settings, gate: d.Gate,
 		home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal, observer: d.Observer,

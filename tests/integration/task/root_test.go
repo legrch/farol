@@ -269,3 +269,9 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 	}
 	return p
 }
+
+// ownChatHost is the Chat host of this root's own profile, backend and owner.
+func (s *ComputerIngress) ownChatHost() intent.ChatHost {
+	id := s.publicationIdentity()
+	return intent.ChatHost{ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, Owner: id.OwnerID}
+}

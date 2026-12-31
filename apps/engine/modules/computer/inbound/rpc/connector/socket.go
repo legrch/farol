@@ -101,18 +101,10 @@ type SocketMethods struct {
 	// report, neither the edits nor the commands are asked.
 	Editing func() bool
 	Edits   MethodGroup
-	// Selected is the group of the commands over the shell selected when it is
-	// asked, nil without one.
-	Selected func() MethodGroup
+	// Selected is the shell selected when it is asked and the group of the
+	// commands over it. Without a shell the group is not asked.
+	Selected func() (capability.ShellSelection, MethodGroup)
 	Log      MethodGroup
-}
-
-// ShellGroup exposes commands only when this slot selected a shell.
-func ShellGroup(selected capability.ShellSelection, group MethodGroup) MethodGroup {
-	if selected == nil {
-		return nil
-	}
-	return group
 }
 
 // Merge asks the groups and joins what they answer; a later group overrides an
@@ -141,8 +133,10 @@ func (s SocketMethods) Merge() (map[string]envelope.Method, error) {
 			return nil, err
 		}
 		if s.Selected != nil {
-			if err := add(s.Selected()); err != nil {
-				return nil, err
+			if selected, group := s.Selected(); selected != nil {
+				if err := add(group); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}

@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	admissionpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/admission"
@@ -32,9 +31,6 @@ type ComputerRoute = execution.Capability
 // already qualified native state owner. The immutable seal comes from its
 // original admission, never decoded startup metadata or request correlation.
 func ComputerForChat(store *access.Store, current *admission.Server, seal connector.ExecutionCeiling, native *filesystem.Client) (*execution.Capability, error) {
-	if err := connectorrpc.Owned(store != nil, current != nil, native != nil); err != nil {
-		return nil, err
-	}
 	peer, err := admissionpeer.NewChat(current)
 	if err != nil {
 		return nil, workspacerpc.RouteFailure(err)
@@ -163,24 +159,6 @@ func readComputerMethod(route *ComputerRoute) envelope.Method {
 func TestComputerRootRequiresConcreteNativeAndSelectedOwners(t *testing.T) {
 	if _, err := ComputerForChat(nil, nil, connector.ExecutionCeiling{}, nil); err == nil {
 		t.Fatal("missing Chat owner admitted")
-	}
-	// One missing owner beside complete ones is the unavailable refusal.
-	store, native := &access.Store{}, &filesystem.Client{}
-	chat := &admission.Server{}
-	for name, compose := range map[string]func() (*execution.Capability, error){
-		"chat store": func() (*execution.Capability, error) {
-			return ComputerForChat(nil, chat, connector.ExecutionCeiling{}, native)
-		},
-		"chat current": func() (*execution.Capability, error) {
-			return ComputerForChat(store, nil, connector.ExecutionCeiling{}, native)
-		},
-		"chat native": func() (*execution.Capability, error) {
-			return ComputerForChat(store, chat, connector.ExecutionCeiling{}, nil)
-		},
-	} {
-		if route, err := compose(); route != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
-			t.Error(name, route, err)
-		}
 	}
 	_, _, _, _, _, body := computerFixture(t, authority.Read)
 	var missing *ComputerRoute
@@ -317,12 +295,4 @@ func TestComputerRootSelectsItsRouteUnderTheStateLock(t *testing.T) {
 	}
 	root.mu.Unlock()
 	<-selected
-}
-
-// A runtime without a root has no publication to close and says so.
-func TestAbsentComputerRootRefusesItsRetirementFreeze(t *testing.T) {
-	var root *ComputerIngress
-	if err := root.freezeForRetirement(context.Background()); !reflect.DeepEqual(err, workspace.Unavailable()) {
-		t.Fatal(err)
-	}
 }

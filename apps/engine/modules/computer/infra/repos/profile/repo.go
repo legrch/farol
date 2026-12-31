@@ -1,0 +1,53 @@
+// Package profile is the native profile of a state directory, as the kit of
+// profiles holds it. Its failures pass as they are.
+package profile
+
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
+	nativeprofile "github.com/legrch/farol/pkg/profile"
+)
+
+// Repo opens profiles. The zero value is ready.
+type Repo struct{}
+
+var _ repo.Profiles = Repo{}
+
+// RefuseNewer refuses a profile that a newer build wrote.
+func (Repo) RefuseNewer(directory string) error {
+	return nativeprofile.RefuseNewer(directory)
+}
+
+// Recorded is the Computer the profile already names, or none.
+func (Repo) Recorded(directory string) string {
+	return nativeprofile.Recorded(directory)
+}
+
+// AdmitHome qualifies the selected HOME.
+func (Repo) AdmitHome(home string) error {
+	return nativeprofile.AdmitHome(home)
+}
+
+// Open opens the profile of the state directory for the Computer.
+func (Repo) Open(directory, computerID string) (repo.OpenedProfile, error) {
+	opened, err := nativeprofile.Open(directory, computerID)
+	if err != nil {
+		return repo.OpenedProfile{}, err
+	}
+	return repo.OpenedProfile{Binding: binding(opened.Binding), Create: opened.Create, Mutations: opened.Mutations}, nil
+}
+
+// NewID is the identifier of a new Computer.
+func (Repo) NewID() string {
+	return nativeprofile.NewID()
+}
+
+// ValidNewID says whether an identifier may name a new Computer.
+func (Repo) ValidNewID(id string) bool {
+	return nativeprofile.ValidNewID(id)
+}
+
+// binding is the kit's binding as the module holds it.
+func binding(b nativeprofile.Binding) profile.Binding {
+	return profile.Binding{ProfileID: b.ProfileID, Root: b.Root, Device: b.Device, Inode: b.Inode}
+}

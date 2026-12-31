@@ -51,7 +51,7 @@ func accountSendFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, i
 		shared := container.IntentChat(chat.Facade, func(ctx context.Context, id string, binding conversation.Binding, live *conversation.Handle, _ func(context.Context) error) error {
 			return chat.Retain(ctx, id, binding, live, nil)
 		})
-		return intentsvc.Share(computer.intents, accountChat{shared, control})
+		return intentsvc.Share(computer.intents, accountChat{shared, control}, computer.ownChatHost(), computer.publicationIdentity())
 	})
 	approveReadAccountFixture(t, computer, a)
 	resolveReadSelectionFixture(t, computer, a)

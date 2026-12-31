@@ -25,7 +25,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/lease"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
@@ -279,9 +278,6 @@ func SettingsDocuments(held access.Root, root *publication.Capability, source pu
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
 func SettingsMutations(held access.Root, root *publication.Capability, claimSet *claim.Capability, writes capability.MutationOwners) (*owner.Capability, error) {
-	if err := connector.Owned(root != nil); err != nil {
-		return nil, err
-	}
 	return WriteOwner(mutation.Deps{ID: mutation.RootOf(root), Identity: held.Identity, Renew: root.Refresh,
 		Authority: root.Approval, Clock: held.Clock, Fallback: access.Clock{}, Writes: writes}, held.Claim, claimSet)
 }

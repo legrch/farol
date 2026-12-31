@@ -624,13 +624,4 @@ func TestCompositionRefusesAForeignChatHost(t *testing.T) {
 			t.Fatal(name, "a refused composition shared its Chat host", err)
 		}
 	}
-	computer, _, _, _ := f.computer(t)
-	for name, err := range map[string]error{"chat": shareChat(nil, computer), "computer": shareChat(f.ingress, &ComputerIngress{})} {
-		if !reflect.DeepEqual(err, workspace.Unavailable()) {
-			t.Error(name, err)
-		}
-	}
-	if err := shareChat(f.ingress, computer); err != nil {
-		t.Fatal("a refused composition shared its Chat host", err)
-	}
 }

@@ -348,7 +348,7 @@ func (s *ComputerIngress) requireUnshared(t *testing.T, taskID, turnID string) {
 	if out, err := s.Admit(context.Background(), "probe-without-chat", in); out != nil || failure.Of(err) != failure.Refused || operationClaimed(s, "probe-without-chat") {
 		t.Fatal("admitted or claimed without a Chat owner", out, err)
 	}
-	if err := intentsvc.Share(s.intents, admittingChat{}); err != nil {
+	if err := intentsvc.Share(s.intents, admittingChat{}, s.ownChatHost(), s.publicationIdentity()); err != nil {
 		t.Fatal("a shared Chat host or a preview was left", err)
 	}
 	if err := intentsvc.Attach(s.intents, admittingChat{}); err != nil {
