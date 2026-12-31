@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
@@ -80,7 +81,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 		panic(err)
 	}
 	var err error
-	root.typed, err = container.TypedCalls()
+	root.typed, err = bind.TypedCalls()
 	if err != nil {
 		panic(err)
 	}

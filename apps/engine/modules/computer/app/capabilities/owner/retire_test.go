@@ -1,0 +1,22 @@
+package owner
+
+import (
+	"context"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+)
+
+func TestRetireFreezesTheLedgerAndAsksNothingOfNoOwner(t *testing.T) {
+	var absent *Capability
+	if err := absent.Retire(); err != nil {
+		t.Fatal(err)
+	}
+	o := composed(t)
+	if err := o.Retire(); err != nil {
+		t.Fatal(err)
+	}
+	if refusal, _, err := o.AdmitEdit(context.Background(), "edit", ledger.Edit{}); refusal != ledger.Frozen || err != nil {
+		t.Fatal("retirement left the ledger open", refusal, err)
+	}
+}

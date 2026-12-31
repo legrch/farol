@@ -14,6 +14,7 @@ import (
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	ownercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/owner"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -81,7 +82,7 @@ type settingsArea struct {
 	owned     *container
 
 	writer *settingscap.Capability
-	owners assembly.Lazy[*writeOwner]
+	owners assembly.Lazy[*ownercap.Capability]
 }
 
 // selection is whose settled mutations the journal is read for.
@@ -95,8 +96,8 @@ func (a *settingsArea) readHistory(ctx context.Context) (bool, error) {
 }
 
 // mutations is the mutation owner over the journal and the native writer.
-func (a *settingsArea) mutations() (*writeOwner, error) {
-	return a.owners.Get(func() (*writeOwner, error) {
+func (a *settingsArea) mutations() (*ownercap.Capability, error) {
+	return a.owners.Get(func() (*ownercap.Capability, error) {
 		return SettingsMutations(a.owned.computer().ingress.held, a.owned.computer().ingress.root, a.owned.computer().ingress.operations, computercapability.MutationOwners{Repository: a.owned.computer().mutationStore, Native: a.computers.files, Digester: filesystem.Digester{}})
 	})
 }
@@ -283,7 +284,7 @@ func SettingsDocuments(held rootinfra.Root, root *publication.Capability, source
 
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
-func SettingsMutations(held rootinfra.Root, root *publication.Capability, operations *claimcap.Capability, writes computercapability.MutationOwners) (*writeOwner, error) {
+func SettingsMutations(held rootinfra.Root, root *publication.Capability, operations *claimcap.Capability, writes computercapability.MutationOwners) (*ownercap.Capability, error) {
 	if err := connectorrpc.Owned(root != nil); err != nil {
 		return nil, err
 	}

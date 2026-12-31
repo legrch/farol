@@ -17,6 +17,7 @@ import (
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	ownercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/owner"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
@@ -62,7 +63,7 @@ type computerOwners struct {
 	store                    *accessrepo.Store
 	ingress                  *ComputerIngress
 	connector                *Connector
-	mutations                *writeOwner
+	mutations                *ownercap.Capability
 	settingsDelivery         *delivery.Capability
 	settings                 *settingscap.Capability
 	settingsClaim            func(string) error // of the document's own set, which outlives the root's
@@ -140,7 +141,7 @@ type ComputerIngress struct {
 	taskCurrentSource   publicationpeer.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
-	mutations *writeOwner
+	mutations *ownercap.Capability
 	processes computercapability.ShellSelection
 	handoff   handoffsvc.Dependencies
 }
@@ -245,7 +246,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Capability,
 	if err := rootinfra.Composable(peer, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
-	typed, err := TypedCalls()
+	typed, err := bind.TypedCalls()
 	if err != nil {
 		return nil, err
 	}
