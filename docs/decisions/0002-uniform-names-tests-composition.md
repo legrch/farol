@@ -532,8 +532,8 @@ from the heart outwards, with the name a package takes when it yields:
   variable.
 
 Both rules read every `.go` file of the repository outside `testdata/`, tests
-too. They have no baseline rows: until a scope is listed under `migrated`, the
-count table gives their findings by scope and `--rule <code>` lists them.
+too. They block in every scope and have no baseline rows; `--rule <code>` lists
+the findings of one of them.
 `go run ./tests/tooling/rename-imports . <list>` applies the list of
 `GO_IMPORT_NAME`, and skips a file in which a new name is already taken.
 `GO_IMPORT_HIDDEN` reads tokens, not types: it does not see a local constant,
