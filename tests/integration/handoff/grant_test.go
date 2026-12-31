@@ -59,8 +59,9 @@ func TestARouteWithdrawnBeforeTheTurnStartsNoWorker(t *testing.T) {
 		vendor, last, repeat string
 		threads              int
 	}{
-		// Nothing was stored, so the repeat is the first request of its name.
-		"while Codex is qualified": {"model/list", "unavailable", "ok", 0},
+		// Nothing was stored, so the repeat is the first request of its name. The
+		// call that the approval left is still answered as unknown.
+		"while Codex is qualified": {"model/list", "unknown", "ok", 0},
 		// The thread is there and Farol did not hear of it, so it asked for no turn.
 		"between the thread and the turn": {"thread/start", "unknown", "unknown", 1},
 	} {
@@ -286,7 +287,9 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 	if seen := m.status(running); seen.Observed || seen.Row.Lifecycle != "running" {
 		t.Fatal(seen)
 	}
-	m.refused("task.handoff.create", m.creating("another"), "create-2", "TASK_CAPABILITY_UNAVAILABLE")
+	if out := m.chat.call("task.handoff.create", m.creating("another"), "create-2"); out.Status != "unavailable" || text(out.Code) != "TASK_UNAVAILABLE" {
+		t.Fatal("create ", out.Status, " ", text(out.Code))
+	}
 	if stopped := m.ownerStops(running, "running", "owner-stop"); !stopped.Requested || stopped.Receipt.State != "known" {
 		t.Fatal(stopped)
 	}

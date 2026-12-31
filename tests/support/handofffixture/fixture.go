@@ -349,7 +349,8 @@ func (e *Engine) Observing(route capability.HandoffGrants) *observation.Capabili
 func (e *Engine) Changing(looks capability.HandoffObservation, launched func()) *effect.Capability {
 	e.T.Helper()
 	made, err := effect.New(effect.Dependencies{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: looks,
-		Revisions: e, IDs: id.Random{}, Clock: e, Budget: Deadlines(), Launched: launched})
+		Revisions: e, IDs: id.Random{}, Clock: e, Budget: Deadlines(), Launched: launched,
+		Projects: e.Agency, Agents: e.Agency})
 	if err != nil {
 		e.T.Fatal(err)
 	}

@@ -121,7 +121,7 @@ func (a substituted) Stop(ctx context.Context, by capability.HandoffParty, effec
 }
 
 func creating(operation string) CreateCommand {
-	return CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: "project", ExpectedRevision: handofffixture.Head, Message: "do the work"}
+	return CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"}
 }
 func (e *engine) created(operation string) string {
 	e.T.Helper()
@@ -354,7 +354,7 @@ func (s *serving) over(slot capability.HandoffSlot) *Service {
 func (s *serving) connector() *Service { return s.over(s.slotted.slot()) }
 
 func (s *serving) create() error {
-	_, err := s.connector().Create(context.Background(), CreateCommand{OperationID: "operation", DeadlineMillis: deadline(), ProjectID: "project", ExpectedRevision: handofffixture.Head, Message: "do the work"})
+	_, err := s.connector().Create(context.Background(), CreateCommand{OperationID: "operation", DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"})
 	return err
 }
 
@@ -366,7 +366,7 @@ func (s *serving) catalogue() error {
 // changes make each change of a task with what names it.
 var changes = map[string]func(context.Context, *Service) (any, error){
 	"create": func(ctx context.Context, c *Service) (any, error) {
-		return c.Create(ctx, CreateCommand{OperationID: "operation", DeadlineMillis: deadline(), ProjectID: "project", ExpectedRevision: handofffixture.Head, Message: "do the work"})
+		return c.Create(ctx, CreateCommand{OperationID: "operation", DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"})
 	},
 	"message": func(ctx context.Context, c *Service) (any, error) {
 		return c.Message(ctx, MessageCommand{OperationID: "operation", DeadlineMillis: deadline(), TaskID: named, DispatchID: "dispatch", Message: "go on"})
@@ -540,7 +540,7 @@ func TestEveryReadReachesItsOperation(t *testing.T) {
 
 func TestEveryChangeReachesItsOperation(t *testing.T) {
 	for name, told := range map[string]string{
-		"create":   "create operation project " + handofffixture.Head + " do the work",
+		"create":   "create operation " + handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()) + " " + handofffixture.Head + " do the work",
 		"message":  "message operation " + named + " dispatch go on",
 		"continue": "continue operation " + named + " dispatch go on",
 		"stop":     "stop operation " + named + " dispatch",
@@ -645,6 +645,8 @@ func TestWithdrawalDuringACallWithholdsTheAnswer(t *testing.T) {
 	}
 }
 
+// A start always takes the write lease; any other change takes the one that the
+// saved route asks for.
 func TestAChangeTakesAWriteLeaseUnlessTheRouteOnlyReads(t *testing.T) {
 	for name, c := range map[string]struct {
 		grants granting
@@ -656,8 +658,9 @@ func TestAChangeTakesAWriteLeaseUnlessTheRouteOnlyReads(t *testing.T) {
 	} {
 		s := served(t, task.HandoffRights{See: true, Control: true})
 		s.grants.sandbox, s.grants.err = c.grants.sandbox, c.grants.err
-		if change, read := s.create(), s.catalogue(); change != nil || read != nil || !slices.Equal(s.slotted.kinds, []string{c.kind, "read"}) {
-			t.Fatal(name, change, read, s.slotted.kinds)
+		_, followed := changes["message"](context.Background(), s.connector())
+		if change, read := s.create(), s.catalogue(); followed != nil || change != nil || read != nil || !slices.Equal(s.slotted.kinds, []string{c.kind, "write", "read"}) {
+			t.Fatal(name, followed, change, read, s.slotted.kinds)
 		}
 	}
 }
@@ -724,7 +727,7 @@ func TestStartLaunchServesNoFurtherChanges(t *testing.T) {
 }
 
 func TestReadLeaseCannotCarryAChangedSandbox(t *testing.T) {
-	s := served(t, task.HandoffRights{See: true, Create: true})
+	s := served(t, task.HandoffRights{See: true, Control: true})
 	s.grants.sandbox = "read-only"
 	s.ops.project = func(project capability.ProjectAccess) {
 		for _, sandbox := range []string{"read-only", "workspace-write"} {
@@ -734,7 +737,7 @@ func TestReadLeaseCannotCarryAChangedSandbox(t *testing.T) {
 			}
 		}
 	}
-	if err := s.create(); err != nil || !slices.Equal(s.slotted.kinds, []string{"read"}) {
+	if _, err := changes["message"](context.Background(), s.connector()); err != nil || !slices.Equal(s.slotted.kinds, []string{"read"}) {
 		t.Fatal(err, s.slotted.kinds)
 	}
 }

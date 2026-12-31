@@ -238,6 +238,11 @@ type engine struct {
 	lease  time.Time
 }
 
+// project is the ID the one listed project is created by.
+func (e *engine) project() string {
+	return handofffixture.ProjectID(e.publication.grant.Selection.Binding())
+}
+
 // turns is what composition hands the lifetime.
 func turns(t *testing.T) *turn.Capability {
 	t.Helper()
@@ -292,7 +297,8 @@ func running(t *testing.T) *engine {
 				return none, err
 			}
 			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime, Access: may, Observation: looks,
-				Revisions: e.publication, IDs: id.Random{}, Clock: e.publication, Budget: deadlines(), Launched: launched})
+				Revisions: e.publication, IDs: id.Random{}, Clock: e.publication, Budget: deadlines(), Launched: launched,
+				Projects: e.publication, Agents: e.publication})
 			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime,
 				Access: may, Observation: looks, Projects: e.publication, Effects: changes}, err
 		}})
@@ -311,7 +317,7 @@ func (e *engine) status(t *testing.T, taskID string) (status wire.TaskHandoffSta
 
 func (e *engine) start(t *testing.T) (made wire.TaskHandoffMutation) {
 	t.Helper()
-	create := wire.TaskHandoffCreate{DeadlineMillis: deadline(), ProjectId: "project", ExpectedRevision: head, Message: "do the work"}
+	create := wire.TaskHandoffCreate{DeadlineMillis: deadline(), ProjectId: e.project(), ExpectedRevision: head, Message: "do the work"}
 	out := call(t, e.methods, "task.handoff.create", "operation-one", create, nil)
 	if err := json.Unmarshal(out.Data, &made); err != nil {
 		t.Fatal(out.Status, out.Code, err)
@@ -426,7 +432,7 @@ func (e *engine) waited(t *testing.T, ctx context.Context, ending <-chan struct{
 	}
 	release = sync.OnceFunc(turn)
 	t.Cleanup(release)
-	raw, err := json.Marshal(wire.TaskHandoffCreate{DeadlineMillis: deadline(), ProjectId: "project", ExpectedRevision: head, Message: "do the work"})
+	raw, err := json.Marshal(wire.TaskHandoffCreate{DeadlineMillis: deadline(), ProjectId: e.project(), ExpectedRevision: head, Message: "do the work"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -485,11 +491,15 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	if len(catalogued.Projects) != 1 || catalogued.Projects[0].Revision == nil || *catalogued.Projects[0].Revision != head || !catalogued.Projects[0].Capabilities.Create {
 		t.Fatal(catalogued)
 	}
-	create := wire.TaskHandoffCreate{DeadlineMillis: deadline(), ProjectId: "project", ExpectedRevision: strings.Repeat("f", 40), Message: "do the work"}
+	create := wire.TaskHandoffCreate{DeadlineMillis: deadline(), ProjectId: e.project(), ExpectedRevision: strings.Repeat("f", 40), Message: "do the work"}
 	if out := call(t, methods, "task.handoff.create", "operation-stale", create, nil); out.Status != "refused" || out.Code != "TASK_REVISION_CHANGED" || out.Data != nil {
 		t.Fatal(out.Status, out.Code)
 	}
-	create.ExpectedRevision = head
+	create.ExpectedRevision, create.ProjectId = head, "p-unlisted"
+	if out := call(t, methods, "task.handoff.create", "operation-unlisted", create, nil); out.Status != "refused" || out.Code != "TASK_AGENT_PROJECT_CHANGED" || out.Data != nil {
+		t.Fatal(out.Status, out.Code)
+	}
+	create.ProjectId = e.project()
 	var made, again wire.TaskHandoffMutation
 	e.writes = nil
 	call(t, methods, "task.handoff.create", "operation-one", create, &made)

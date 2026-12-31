@@ -123,7 +123,8 @@ func changed[Out any](ctx context.Context, s *Service, millis string, action tas
 	if s.d.Slot.Published(ctx) != nil {
 		return nil, task.ErrUnavailable
 	}
-	if s.writes(ctx) {
+	// A start works in a folder of its own choice, whatever the saved route may.
+	if action == task.Create || s.writes(ctx) {
 		return leased(ctx, s, s.d.Slot.Write, true, action != task.Cancel, ask)
 	}
 	// The publication may change while we take the lease. A read lease

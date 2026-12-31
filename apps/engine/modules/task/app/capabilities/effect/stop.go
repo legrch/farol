@@ -11,7 +11,7 @@ import (
 // Stop asks Codex once to interrupt the named turn, then looks whether it ended.
 // The receipt is that of the stop.
 func (c *Capability) Stop(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect) (none capability.HandoffStopped, err error) {
-	if _, err := c.change(ctx, by, effect, c.stop); err != nil {
+	if _, err := c.change(ctx, by, effect, nil, c.stop); err != nil {
 		return none, err
 	}
 	// From here on a withheld answer must not read as a refusal.

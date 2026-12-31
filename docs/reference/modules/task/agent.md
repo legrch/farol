@@ -3,7 +3,7 @@
 `app/capabilities/agent` says which projects an agent may work in now, whether or
 not a route is saved. It grants nothing and starts no task. A launch of the
 [handoff](handoff.md) composes it for its
-[list](handoff.md#projects-and-starts), as the port
+[list and starts](handoff.md#projects-and-starts), as the port
 `capability.AgentProjects`, and for the reading of stored tasks. It is made on
 the first use and starts nothing by itself. It works in the Codex home of the
 account, `.codex`, and keeps the folders of its checks and server commands in

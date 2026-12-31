@@ -69,7 +69,7 @@ func (e *engine) connector() *handoffsvc.Service {
 }
 
 func creating(operation string) handoffsvc.CreateCommand {
-	return handoffsvc.CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: "project", ExpectedRevision: handofffixture.Head, Message: "do the work"}
+	return handoffsvc.CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"}
 }
 
 func (e *engine) created(operation string) string {

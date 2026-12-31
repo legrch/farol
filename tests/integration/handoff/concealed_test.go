@@ -176,6 +176,21 @@ func (h *host) bound(project string) task.Binding {
 		Project: h.roots[project], Writer: h.roots[project], ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}
 }
 
+// listing grants work on a listed project as the saved route is scripted, and
+// reads stored work as the real agent grants do.
+type listing struct {
+	capability.AgentGrants
+	h *host
+}
+
+func (l listing) Execute(ctx context.Context, candidate taskpublication.Candidate) (*capability.HandoffGrant, error) {
+	grant, err := l.h.Current(ctx)
+	if err == nil {
+		grant.Selection, grant.ApprovalPolicy = routed{candidate.Binding}, "never"
+	}
+	return grant, err
+}
+
 func (h *host) Open(_ clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
 	return &answering{dispatch: dispatch}, nil
 }
@@ -314,7 +329,7 @@ func hosted(t *testing.T) *host {
 	}
 	open := func(launched func()) (capability.HandoffParts, error) {
 		changes, err := effect.New(effect.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime, Access: may, Observation: looks,
-			Revisions: h, IDs: id.Random{}, Clock: h, Budget: limits, Launched: launched})
+			Revisions: h, IDs: id.Random{}, Clock: h, Budget: limits, Launched: launched, Projects: h, Agents: listing{agents, h}})
 		return capability.HandoffParts{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime,
 			Access: may, Observation: looks, Projects: h, Effects: changes}, err
 	}
@@ -334,7 +349,7 @@ func hosted(t *testing.T) *host {
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })
 	for _, project := range []string{"one", "two"} {
 		h.binding = h.bound(project)
-		made, err := connector.Create(context.Background(), handoffsvc.CreateCommand{OperationID: "create-" + project, ProjectID: project,
+		made, err := connector.Create(context.Background(), handoffsvc.CreateCommand{OperationID: "create-" + project, ProjectID: handofffixture.ProjectID(h.binding),
 			ExpectedRevision: revision, Message: "do the work", DeadlineMillis: deadlineMillis()})
 		if err != nil {
 			t.Fatal(project, err)

@@ -54,7 +54,7 @@ func (m *machine) listedID() string {
 }
 
 func (m *machine) creating(message string) wire.TaskHandoffCreate {
-	return wire.TaskHandoffCreate{DeadlineMillis: soon(), ProjectId: m.projectID, ExpectedRevision: revision, Message: message}
+	return wire.TaskHandoffCreate{DeadlineMillis: soon(), ProjectId: m.listedID(), ExpectedRevision: revision, Message: message}
 }
 
 func following(at wire.TaskHandoffMutation, dispatch, message string) wire.TaskHandoffFollow {
@@ -283,7 +283,7 @@ func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
 	}
 
 	// A workspace shell cannot cover this provider's broad reads.
-	m.refused("task.handoff.create", m.creating("Check delivery"), "restricted", "TASK_CAPABILITY_UNAVAILABLE")
+	m.refused("task.handoff.create", m.creating("Check delivery"), "restricted", "TASK_FULL_ACCESS_REQUIRED")
 	m.reached(0, 0, 0, 0)
 	m.disconnect()
 	m.withholdShell = false

@@ -25,15 +25,19 @@ func TestAnUnprovenCodexHasWhatItCannotProveRefused(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	m.disconnect()
-	m.controls = nil
+	m.controls, m.shared = nil, nil
 	m.selectCodex(m.version)
 	m.route(time.Hour)
 	m.connect()
-	m.refused("task.handoff.create", m.creating("goal"), "create-0", "TASK_CAPABILITY_UNAVAILABLE")
+	// A start takes a server whose program proves every control.
+	out := m.chat.call("task.handoff.create", m.creating("goal"), "create-0")
+	if out.Status != "unavailable" || text(out.Code) != "CODEX_HOST_MESSAGE_UNAVAILABLE" {
+		t.Fatal("create ", out.Status, " ", text(out.Code))
+	}
 	m.reached(0, 0, 0, 0)
 
 	m.disconnect()
-	m.controls = []string{"message"}
+	m.controls, m.shared = []string{"message"}, []string{"message", "interrupt"}
 	m.selectCodex(m.version)
 	m.route(time.Hour)
 	m.connect()

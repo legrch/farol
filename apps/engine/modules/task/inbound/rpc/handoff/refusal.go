@@ -28,6 +28,7 @@ var failures = []struct {
 	{task.ErrBusy, "refused"},
 	{task.ErrFullAccess, "refused"},
 	{task.ErrAgentWorkspace, "refused"},
+	{task.ErrProjectChanged, "refused"},
 	{task.ErrAgentProject, "unavailable"},
 	{task.ErrAgentModel, "unavailable"},
 	{task.ErrUnsupported, "unavailable"},

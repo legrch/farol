@@ -192,7 +192,7 @@ func elsewhere(t *testing.T, ended bool) (e *engine, first, second string) {
 	other.Selection = chosen
 	e = e.run(other)
 	effect := creating("second")
-	effect.ProjectID = "another"
+	effect.ProjectID = handofffixture.ProjectID(chosen.Bound)
 	out, err := e.call(handofffixture.Allowed).Create(context.Background(), effect)
 	if err != nil {
 		t.Fatal(err)

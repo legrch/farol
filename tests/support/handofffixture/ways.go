@@ -154,9 +154,14 @@ func (w *OwnerWay) Owner(_ context.Context, binding task.Binding) (*capability.H
 	return &grant, nil
 }
 
-// Creating is the start of a task in the granted project.
+// ProjectID is the ID under which a binding's project is listed.
+func ProjectID(binding task.Binding) string {
+	return publication.Candidate{Binding: binding}.ID()
+}
+
+// Creating is the start of a task in the listed project of the saved route.
 func Creating(operationID string) capability.HandoffCreation {
-	return capability.HandoffCreation{OperationID: operationID, ProjectID: "project", Revision: Head, Message: "do the work"}
+	return capability.HandoffCreation{OperationID: operationID, ProjectID: ProjectID(Grant().Selection.Binding()), Revision: Head, Message: "do the work"}
 }
 
 // Following is a message or a continue after the named turn.
@@ -202,7 +207,7 @@ func Elsewhere(t *testing.T) (e *Engine, first, second string) {
 	other.Selection = chosen
 	e = e.Run(other)
 	creation := Creating("second")
-	creation.ProjectID = "another"
+	creation.ProjectID = ProjectID(chosen.Bound)
 	second, _, err := e.Effects.Create(context.Background(), e.Party(Allowed), creation)
 	if err != nil {
 		t.Fatal(err)

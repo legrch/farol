@@ -141,19 +141,19 @@ func TestCreateRequiresCommandsAndTheSelectedFolderAccess(t *testing.T) {
 				e := start(t)
 				e.Grant.Sandbox = sandbox
 				e.Grant.ComputerGeneration = 3
-				// A list asks about an agent's writing, a start about the saved route.
+				// An agent writes, whatever sandbox the saved route has.
 				e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
-					if q.Generation != 3 || q.WorkspaceID != "workspace" || q.Root != "/fixture/project" || q.Sandbox != sandbox && q.Sandbox != publication.AgentSandbox {
+					if q.Generation != 3 || q.WorkspaceID != "workspace" || q.Root != "/fixture/project" || q.Sandbox != publication.AgentSandbox {
 						return false, task.ErrUnavailable
 					}
 					access := publication.AgentAccess{Allowed: true, Commands: commands, Read: true, Write: writable}
 					return access.Covers(q.Sandbox), nil
 				}
 				call := e.call(handofffixture.Allowed)
-				want := commands == "full" && (writable || sandbox == "read-only")
+				want := commands == "full" && writable
 				list, err := call.Catalogue(context.Background(), CatalogueQuery{})
-				listed := commands == "full" && writable
-				if err != nil || len(list.Projects) != 0 != listed || listed && !list.Projects[0].Capabilities.Create {
+				listed := err == nil && len(list.Projects) == 1 && list.Projects[0].See && list.Projects[0].Capabilities.Create
+				if err != nil || listed != want || len(list.Projects) != 0 != want {
 					t.Fatal(commands, writable, sandbox, list, err)
 				}
 				out, err := call.Create(context.Background(), creating("op"))
@@ -192,7 +192,9 @@ func TestUnstartedCreateAfterGrantChange(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := e.call(handofffixture.Allowed).Create(ctx, creating("busy")); !errors.Is(err, task.ErrBusy) {
+			busy := creating("busy")
+			busy.ProjectID = handofffixture.ProjectID(e.Grant.Selection.Binding())
+			if _, err := e.call(handofffixture.Allowed).Create(ctx, busy); !errors.Is(err, task.ErrBusy) {
 				t.Fatal("settled a claimed operation", err)
 			}
 			release()
@@ -213,7 +215,11 @@ func TestUnstartedCreateAfterGrantChange(t *testing.T) {
 					t.Error("opened a provider to settle an unstarted create")
 				}
 			}
-			e.created("other")
+			other := creating("other")
+			other.ProjectID = busy.ProjectID
+			if out, err := e.call(handofffixture.Allowed).Create(ctx, other); err != nil || out.Receipt.State != task.Known {
+				t.Fatal(out, err)
+			}
 			op, err := e.Store.Lookup(ctx, "lost")
 			if err != nil || !op.Settled || op.Receipt != (task.Receipt{State: task.Rejected, Code: task.NotStarted}) || e.Codex.Sent() != 2 {
 				t.Fatal(op, err, e.Codex.Sent())
@@ -229,7 +235,9 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 	chosen := e.Grant.Selection.(handofffixture.Selection)
 	chosen.Bound.ConfigDigest = strings.Repeat("b", 64)
 	e.Grant.Selection = chosen
-	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 1 || len(e.rows()) != 0 {
+	second := creating("second")
+	second.ProjectID = handofffixture.ProjectID(chosen.Bound)
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), second); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 1 || len(e.rows()) != 0 {
 		t.Fatal(err)
 	}
 }

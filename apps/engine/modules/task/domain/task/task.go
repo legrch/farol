@@ -212,6 +212,9 @@ var ErrDispatch = errors.New("TASK_DISPATCH_CHANGED")
 var ErrAgentProject = errors.New("TASK_AGENT_PROJECT_UNAVAILABLE")
 var ErrAgentModel = errors.New("TASK_AGENT_MODEL_UNAVAILABLE")
 
+// ErrProjectChanged refuses a create for a project that is not listed any more.
+var ErrProjectChanged = errors.New("TASK_AGENT_PROJECT_CHANGED")
+
 // ErrFullAccess refuses agent work without full command access, ErrAgentWorkspace
 // where no approved folder is fit for it.
 var ErrFullAccess = errors.New("TASK_FULL_ACCESS_REQUIRED")
