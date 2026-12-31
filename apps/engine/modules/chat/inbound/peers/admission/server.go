@@ -18,9 +18,20 @@ type TaskBinding struct {
 	ParticipantID, TurnID      string
 }
 
-type Failure struct{ Code, Source, Retry string }
+// Failure is a refusal of WithCurrent; its text is the code itself.
+type Failure string
 
-func (f *Failure) Error() string { return f.Code }
+func (f Failure) Error() string {
+	return string(f)
+}
+
+const (
+	Invalid     = Failure(admission.Invalid)
+	Unavailable = Failure(admission.Unavailable)
+	Mismatch    = Failure(admission.Mismatch)
+	Unsettled   = Failure(admission.Unsettled)
+	Cancelled   = Failure(admission.Cancelled)
+)
 
 func failure(err error) error {
 	var classified admission.Code
@@ -28,10 +39,10 @@ func failure(err error) error {
 		switch classified {
 		case admission.Invalid, admission.Unavailable, admission.Mismatch,
 			admission.Unsettled, admission.Cancelled:
-			return &Failure{Code: string(classified), Source: "task-admission", Retry: "never"}
+			return Failure(classified)
 		}
 	}
-	return &Failure{Code: "CHAT_ADMISSION_UNAVAILABLE", Source: "task-admission", Retry: "never"}
+	return Unavailable
 }
 
 // guard is what this contract asks of the owning admission.

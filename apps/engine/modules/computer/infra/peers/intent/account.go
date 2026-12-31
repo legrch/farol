@@ -27,9 +27,9 @@ type account struct {
 func (a *account) Approve(ctx context.Context, approvalID string, revision uint64, seen peer.IntentObservation) error {
 	grant, err := a.owner.Approve(ctx, approvalID, revision, conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis})
 	if err != nil {
-		var refusal *conversation.AccountRefusal
+		var refusal conversation.AccountRefusal
 		if errors.As(err, &refusal) {
-			return domain.IntentRefusal(refusal.Code)
+			return domain.IntentRefusal(refusal)
 		}
 		return err
 	}

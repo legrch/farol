@@ -66,7 +66,7 @@ func TestAccountRefusalsAreKnown(t *testing.T) {
 		t.Fatal(err)
 	}
 	grant, err := account.Approve(ctx, "approval", 0, seen)
-	var refusal *AccountRefusal
+	var refusal AccountRefusal
 	if grant != nil || !errors.As(err, &refusal) || refusal.Error() != string(domain.ErrApprovalStale) {
 		t.Fatal(grant, err)
 	}
@@ -86,8 +86,8 @@ func TestAccountRefusalsAreKnown(t *testing.T) {
 func TestZeroAccountAndGrantRefuse(t *testing.T) {
 	ctx := context.Background()
 	grant, err := (&Account{}).Approve(ctx, "approval", 0, AccountSnapshot{})
-	var refusal *AccountRefusal
-	if grant != nil || !errors.As(err, &refusal) || refusal.Code != string(domain.ErrApprovalInvalid) {
+	var refusal AccountRefusal
+	if grant != nil || !errors.As(err, &refusal) || string(refusal) != string(domain.ErrApprovalInvalid) {
 		t.Fatal(grant, err)
 	}
 	if revision, err := (&Account{}).Revoke(ctx, 1); revision != 0 || !errors.Is(err, domain.ErrApprovalInvalid) {

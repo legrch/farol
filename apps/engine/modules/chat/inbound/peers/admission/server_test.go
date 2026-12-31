@@ -151,8 +151,7 @@ func TestCancelledOrInvalidPublicReaderDoesNotInspect(t *testing.T) {
 
 func requireFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	var failure *admissionapi.Failure
-	if !errors.As(err, &failure) || failure.Code != code || failure.Source != "task-admission" || failure.Retry != "never" || err.Error() != code {
+	if !errors.Is(err, admissionapi.Failure(code)) || err.Error() != code {
 		t.Fatal("unclassified or unsafe failure", err)
 	}
 }
@@ -163,8 +162,7 @@ func TestTypedNilServiceIsRefused(t *testing.T) {
 		t.Fatal("missing service inspected")
 		return nil
 	})
-	var failure *admissionapi.Failure
-	if !errors.As(err, &failure) || failure.Code != string(admission.Invalid) || failure.Retry != "never" {
+	if !errors.Is(err, admissionapi.Invalid) {
 		t.Fatal(err)
 	}
 }

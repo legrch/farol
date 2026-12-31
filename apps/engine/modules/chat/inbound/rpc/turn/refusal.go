@@ -28,7 +28,7 @@ func refusal(err error) (*envelope.Outcome, error) {
 // refusal, so the caller may ask again instead of treating the answer as lost.
 func unread(err error) (*envelope.Outcome, error) {
 	if errors.Is(err, capability.ErrBusy) {
-		return &envelope.Outcome{Status: "refused", Code: conversation.BusyCode}, nil
+		return &envelope.Outcome{Status: "refused", Code: string(conversation.Busy)}, nil
 	}
 	return refusal(err)
 }

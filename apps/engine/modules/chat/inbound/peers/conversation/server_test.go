@@ -112,9 +112,9 @@ func TestFacadeRefusesForgedAndCrossOwnerHandles(t *testing.T) {
 	f, _, i := fixture(t)
 	ctx := context.Background()
 	err := (&conversation.Handle{}).Confirm(ctx, func() bool { return true })
-	var failure *conversation.Failure
-	if !errors.As(err, &failure) || failure.Retry != "never" || failure.Source != "chat-conversation" {
-		t.Fatalf("failure=%+v", failure)
+	var failure conversation.Failure
+	if !errors.As(err, &failure) {
+		t.Fatalf("failure=%v", err)
 	}
 	intent, err := f.AdmitReadIntent(ctx, i.Binding, strings.Repeat("a", 64))
 	if err != nil {
@@ -138,9 +138,8 @@ func fixtureFacts(s selection.Selection) selection.Facts {
 
 func assertConversationFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	var failure *conversation.Failure
-	if !errors.As(err, &failure) || failure.Code != code || failure.Source != "chat-conversation" || failure.Retry != "never" {
-		t.Fatalf("failure=%+v err=%v", failure, err)
+	if !errors.Is(err, conversation.Failure(code)) || err.Error() != code {
+		t.Fatalf("err=%v, want %s", err, code)
 	}
 }
 
@@ -156,8 +155,7 @@ func TestFacadeRefusesTypedNilServiceLikeAMissingOne(t *testing.T) {
 		"admit":    func() error { _, err := f.AdmitReadIntent(ctx, conversation.Binding{}, "digest"); return err },
 		"withdraw": func() error { return f.WithdrawReadIntent(ctx, &conversation.ReadIntent{}) },
 	} {
-		var failure *conversation.Failure
-		if err := call(); !errors.As(err, &failure) || failure.Code != string(domain.ErrLifecycleInvalid) || failure.Source != "chat-conversation" {
+		if err := call(); !errors.Is(err, conversation.Failure(domain.ErrLifecycleInvalid)) {
 			t.Fatal(name, err)
 		}
 	}
