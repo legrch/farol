@@ -866,16 +866,29 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
-`macos-26A434-arm64-engine-watchdog-v39`. The adapter now takes its port and domain
-types from `app/ports/client` and `domain/process`; the launch, the profile and the
-watchdog are those of v38. That record changed tool discovery, Git helper
-selection, offline cache access, scratch cache cleanup and the command budget. A
-search path entry that holds a private store of HOME grants nothing, and every
-denial follows the metadata of the tool folders' parents.
-The four commands below and `task dev:test:tools` passed for v39
-on 30 December 2026 on the owner's Mac outside any sandbox. So did
-`go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/clients/shell -run '^TestNativeWorkspace'`,
-which covers the Finder login and repeated builds through the scratch owner.
+`macos-26A434-arm64-engine-watchdog-v40`. The adapter moved to
+`infra/clients/process` and one import of a pinned file changed with it; the
+launch, the profile and the watchdog are those of v39. The four commands below
+passed for it on 31 December 2026 on the owner's Mac outside any sandbox, and so
+did `^TestNativeWorkspace` of `infra/clients/shell`, which covers the Finder login
+and repeated builds through the scratch owner.
+
+Two more checks failed once each and then passed on the same source, while the
+load average of the Mac was between 13 and 71:
+
+- `^TestNative(Workspace.*|InstalledPythonGit.*)$` of the adapter: two Git tests
+  ended with `PROCESS_NATIVE_UNAVAILABLE`, then three runs passed.
+- `task dev:test:tools`: the engine refused a Shell start with
+  `PROCESS_NATIVE_REFUSED`, then two runs passed.
+
+The cause of neither failure is known. The refusal records no reason.
+
+**Previous qualification.** The previous record was
+`macos-26A434-arm64-engine-watchdog-v39`. The adapter took its port and domain
+types from `app/ports/client` and `domain/process`. A search path entry that holds
+a private store of HOME grants nothing, and every denial follows the metadata of
+the tool folders' parents. The four commands below, `task dev:test:tools` and
+`^TestNativeWorkspace` of `infra/clients/shell` passed for it on 30 December 2026.
 
 **Previous qualification.** The previous record was
 `macos-26A434-arm64-engine-watchdog-v38`. It changed tool discovery, Git helper
