@@ -636,6 +636,26 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/task/app/services/policy",
       "detail": "No other production package uses CatalogueFailure"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/task/app/services/task",
+      "detail": "No other production package uses NewOwned"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/task/app/services/task",
+      "detail": "No other production package uses Service.CancelExact"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/task/app/services/task",
+      "detail": "No other production package uses Service.ContinueExact"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/task/app/services/task",
+      "detail": "No other production package uses Service.MessageExact"
     }
   ]
 }

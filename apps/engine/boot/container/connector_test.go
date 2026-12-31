@@ -418,7 +418,7 @@ func (emptyProcessJournal) LoadProcessOutput(context.Context, mutation.Identity,
 }
 
 type chatMutationJournal struct {
-	// The self-test's records are no part of this double.
+	// What this double does not serve is refused.
 	unservedJournal
 	emptyProcessJournal
 	records               map[mutation.Identity]mutation.State
