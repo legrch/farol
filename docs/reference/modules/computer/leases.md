@@ -97,9 +97,9 @@ both coordinated effects are unsettled, it must never expose stale positive
 admission or claim successful coordinated revocation. The real Chat owner
 must validate its lifecycle, persistence and unknown semantics. Computer owns
 none of those effects. The published Chat callback contract and the Computer
-[peer adapter](admission.md) now supply the source mapping. The concrete real
-owner and persistence are still missing; a provider/journal `Status` call, independently copied startup
-state or cache is insufficient.
+[peer adapter](admission.md) now supply the source mapping. The owner is
+Chat's lifecycle, reached through `WithCurrent`; a provider/journal `Status`
+call, independently copied startup state or cache is insufficient.
 
 A root/contract assembler can admit a lease for the parsed owning operation and
 inject that exact lease into existing app services. For a read, the proposed
