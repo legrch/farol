@@ -2,6 +2,7 @@ package folder
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"testing"
 )
@@ -111,5 +112,16 @@ func TestEveryStoredRefusalHasTheRecordedAnswer(t *testing.T) {
 		if answered := Mutations.Code(code); want != answered {
 			t.Errorf("%s is answered %s, recorded %q", code, answered, want)
 		}
+	}
+}
+
+func TestOnlyARefusalNamesItsOwnCode(t *testing.T) {
+	refusal, lost := &Failure{Code: "WORKSPACE_NOT_TEXT"}, &Failure{Code: "WORKSPACE_NOT_TEXT", Unknown: true}
+	if Disclosed(refusal) != "WORKSPACE_NOT_TEXT" || Disclosed(lost) != CodeReadFailed || Disclosed(errors.New("x")) != CodeReadFailed {
+		t.Fatal("disclosed")
+	}
+	// A list and an inspection keep only the known causes, refused or not.
+	if Cause(refusal) != CodeReadFailed || Cause(&Failure{Code: "AUTHORITY_EXPIRED", Unknown: true}) != "AUTHORITY_EXPIRED" {
+		t.Fatal("cause")
 	}
 }

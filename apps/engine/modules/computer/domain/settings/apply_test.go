@@ -217,3 +217,12 @@ func TestAWithdrawalReadsTheConnectorOfTheDocumentItChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNoDocumentIsNotShown(t *testing.T) {
+	if _, shown := Shown(nil); shown {
+		t.Fatal("shown")
+	}
+	if _, shown := Shown(document.New()); !shown {
+		t.Fatal("not shown")
+	}
+}

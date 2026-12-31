@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -14,17 +16,20 @@ func TestAClosedDesktopPicksNothing(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "ready")
 	w.disk[added] = chosen().Identity
-	closed := Facts{Closed: true}
+	closed := rules.Facts{Closed: true}
 	pending := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()}))
-	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Facts: closed, Picked: chosen()})).Outcome, Refused, rules.CodeAuthority)
-	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{Facts: closed})).Outcome, Refused, rules.CodeAuthority)
-	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: pending.SelectionID})).Outcome, Done, "")
+	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Facts: closed, Picked: chosen()})).Outcome, connector.RecordRefused, rules.CodeAuthority)
+	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{Facts: closed})).Outcome, connector.RecordRefused, rules.CodeAuthority)
+	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: pending.SelectionID})).Outcome, connector.RecordDone, "")
 }
 
 const added = "/farol-folders/new"
 
-func chosen() Picked {
-	return Picked{Answer: rules.PickChosen, Root: added, Label: " new ", Identity: authority.RootIdentity{Device: "1", Inode: "40"}}
+// pickInvalid is an answer that no picker gives.
+const pickInvalid rules.PickAnswer = "invalid"
+
+func chosen() rules.Picked {
+	return rules.Picked{Answer: rules.PickChosen, Root: added, Label: " new ", Identity: authority.RootIdentity{Device: "1", Inode: "40"}}
 }
 
 func TestWhatIsNoPick(t *testing.T) {
@@ -35,24 +40,17 @@ func TestWhatIsNoPick(t *testing.T) {
 	unmeasured := chosen()
 	unmeasured.Identity = authority.RootIdentity{}
 	for name, one := range map[string]struct {
-		picked Picked
+		picked rules.Picked
 		code   string
 	}{
-		"cancelled": {Picked{Answer: rules.PickCancelled}, rules.CodeCancelled},
-		"invalid":   {Picked{Answer: pickInvalid}, rules.CodeSelection},
+		"cancelled": {rules.Picked{Answer: rules.PickCancelled}, rules.CodeCancelled},
+		"invalid":   {rules.Picked{Answer: pickInvalid}, rules.CodeSelection},
 		"relative":  {relative, rules.CodeSelection},
 		"identity":  {unmeasured, rules.CodeSelection},
 	} {
-		result := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: one.picked, Facts: Facts{Closed: true}}))
-		if result.Status != Refused || result.Code != one.code {
+		result := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: one.picked, Facts: rules.Facts{Closed: true}}))
+		if result.Status != connector.RecordRefused || result.Code != one.code {
 			t.Error(name, result.Code)
 		}
-	}
-}
-
-func TestANilPickIsNoSelection(t *testing.T) {
-	var none *Picked
-	if code := none.refusal(); code != rules.CodeSelection {
-		t.Fatal(code)
 	}
 }

@@ -2,9 +2,8 @@ package connector
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
-
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 
 // Acknowledges reports that a Close result closed exactly the original binding.
 // Anything else is no evidence that the connector stopped.

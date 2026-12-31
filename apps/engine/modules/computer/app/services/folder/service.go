@@ -25,33 +25,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
-
-// Status is what became of one command.
-type Status = connector.RecordStatus
-
-const (
-	Done    = connector.RecordDone
-	Refused = connector.RecordRefused
-	Unknown = connector.RecordUnknown
-)
-
-// Outcome is the answer to one command. Code is empty where it succeeded.
-type Outcome struct {
-	Status Status
-	Code   string
-}
-
-// Facts are the desktop's admissions as it measured them for one call.
-type Facts struct {
-	// Connecting: the desktop reserved a connector operation.
-	Connecting bool
-	// Closed: a Quit has closed admission.
-	Closed bool
-	// Editing: the desktop holds its reservation of a workspace change.
-	Editing bool
-}
 
 // Dependencies are the owners around the folder commands.
 type Dependencies struct {
@@ -81,14 +56,11 @@ type Dependencies struct {
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// How long a record write may take once its request no longer bounds it.
-const recordLimit = 10 * time.Second
-
 // kept is the context of a record write, which is finished whatever becomes of
 // the caller: ended between the save of the document and its serving, it would
 // leave the two apart. The write has its own time limit instead.
 func (s *Service) kept(ctx context.Context) (context.Context, context.CancelFunc) {
-	return s.deps.WithTimeout(context.WithoutCancel(ctx), recordLimit)
+	return s.deps.WithTimeout(context.WithoutCancel(ctx), rules.RecordLimit)
 }
 
 // gate is a lock held by filling it.
@@ -105,7 +77,7 @@ type Service struct {
 	picked          *pick
 	addedID         string
 	addedGeneration uint64
-	choosing        *choice
+	choosing        *rules.Choice
 	preview         *preview
 	receipts        map[string]capability.FolderReceipt
 	editing         bool

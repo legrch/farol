@@ -28,7 +28,7 @@ func TestAnApprovalAnswersAsItsOwnerDid(t *testing.T) {
 	pending := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: picked}))
 	held := authority.Addition{SelectionID: pending.SelectionID, Access: authority.WriteAccess}
 	first := approve(capability.AuthorityFacts{}, held)
-	if first.Status != Done || first.Code != "" || first.WorkspaceID == "" {
+	if first.Status != connector.RecordDone || first.Code != "" || first.WorkspaceID == "" {
 		t.Fatalf("%+v", first)
 	}
 	state, _ := s.state(ctx)
@@ -41,10 +41,10 @@ func TestAnApprovalAnswersAsItsOwnerDid(t *testing.T) {
 	// What the desktop picked just now names the same folder.
 	again := approve(capability.AuthorityFacts{}, authority.Addition{
 		Picked: &authority.Picked{Answer: string(picked.Answer), Root: picked.Root, Label: picked.Label, Identity: picked.Identity}})
-	if again.Status != Done || again.WorkspaceID != first.WorkspaceID || again.Revision != w.doc.Count("revision") {
+	if again.Status != connector.RecordDone || again.WorkspaceID != first.WorkspaceID || again.Revision != w.doc.Count("revision") {
 		t.Fatalf("%+v", again)
 	}
-	if none := approve(capability.AuthorityFacts{}, authority.Addition{}); none.Status != Refused || none.Code != rules.CodeSelection {
+	if none := approve(capability.AuthorityFacts{}, authority.Addition{}); none.Status != connector.RecordRefused || none.Code != rules.CodeSelection {
 		t.Fatalf("%+v", none)
 	}
 }
@@ -54,7 +54,7 @@ func TestAVerificationAnswersAsItsOwnerDid(t *testing.T) {
 	verified := func(facts capability.AuthorityFacts, asked authority.Verification) connector.AuthorityVerified {
 		return must[connector.AuthorityVerified](t)(Approvals{Folders: s}.Verify(context.Background(), facts, asked))
 	}
-	if got := verified(capability.AuthorityFacts{Connecting: true}, authority.Verification{WorkspaceID: folderA}); got.Status != Refused || got.Code != rules.CodeConnector {
+	if got := verified(capability.AuthorityFacts{Connecting: true}, authority.Verification{WorkspaceID: folderA}); got.Status != connector.RecordRefused || got.Code != rules.CodeConnector {
 		t.Fatalf("%+v", got)
 	}
 	revision := w.doc.Count("revision") + 1
@@ -62,15 +62,15 @@ func TestAVerificationAnswersAsItsOwnerDid(t *testing.T) {
 		"a check that is none":   {WorkspaceID: folderA, CheckID: "no check"},
 		"a runtime that is none": {WorkspaceID: folderA, Runtime: strings.Repeat("r", 161)},
 	} {
-		if got := verified(capability.AuthorityFacts{}, asked); got.Status != Refused || got.Code != rules.CodeInput {
+		if got := verified(capability.AuthorityFacts{}, asked); got.Status != connector.RecordRefused || got.Code != rules.CodeInput {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}
-	if got := verified(capability.AuthorityFacts{}, authority.Verification{WorkspaceID: folderA, Revision: &revision}); got.Status != Refused {
+	if got := verified(capability.AuthorityFacts{}, authority.Verification{WorkspaceID: folderA, Revision: &revision}); got.Status != connector.RecordRefused {
 		t.Fatalf("over another revision: %+v", got)
 	}
 	w.disk["/farol-folders/a"] = authority.RootIdentity{Device: "1", Inode: "3"}
-	if got := verified(capability.AuthorityFacts{}, authority.Verification{WorkspaceID: folderA}); got.Status != Done || got.Drift != rules.Different {
+	if got := verified(capability.AuthorityFacts{}, authority.Verification{WorkspaceID: folderA}); got.Status != connector.RecordDone || got.Drift != rules.Different {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -82,14 +82,14 @@ func TestGuideVerificationFollowsTheApprovalAcrossSetupRevisions(t *testing.T) {
 	asked := authority.Verification{WorkspaceID: folderA, Generation: new(w.doc.Count("computer.generation"))}
 	w.doc = w.doc.With("revision", w.doc.Count("revision")+1)
 	got := must[connector.AuthorityVerified](t)(a.Verify(ctx, capability.AuthorityFacts{}, asked))
-	if got.Status != Done || got.Code != "" {
+	if got.Status != connector.RecordDone || got.Code != "" {
 		t.Fatal(got)
 	}
 	w.doc = w.doc.With("computer.generation", w.doc.Count("computer.generation")+1).With("revision", w.doc.Count("revision")+1)
 	delete(w.disk, "/farol-folders/a")
 	before := w.doc
 	got = must[connector.AuthorityVerified](t)(a.Verify(ctx, capability.AuthorityFacts{}, asked))
-	if got.Status != Refused || got.Code != rules.CodeRootChanged || w.called("withdraw") != 0 || w.doc != before {
+	if got.Status != connector.RecordRefused || got.Code != rules.CodeRootChanged || w.called("withdraw") != 0 || w.doc != before {
 		t.Fatal(got, w.calls)
 	}
 }
@@ -118,7 +118,7 @@ func TestGuideAcceptsOnlyItsOwnFirstBinding(t *testing.T) {
 			step.CheckID = s.deps.NewID()
 			got := must[connector.AuthorityVerified](t)(Approvals{Folders: s}.Verify(t.Context(), capability.AuthorityFacts{},
 				authority.Verification{WorkspaceID: folderB, CheckID: step.CheckID, Generation: step.Generation}))
-			if got.Status != Done || got.Code != "" {
+			if got.Status != connector.RecordDone || got.Code != "" {
 				t.Fatal(got)
 			}
 			step.Binding = got.Binding

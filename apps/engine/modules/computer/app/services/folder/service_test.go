@@ -156,10 +156,10 @@ func (w *world) write(kind string, change settings.Change) connector.Recorded {
 	}
 	next, err := change(w.doc)
 	if err != nil {
-		return connector.Recorded{Status: Refused, Code: err.Error(), Document: w.doc}
+		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: w.doc}
 	}
 	w.doc = next
-	return connector.Recorded{Status: Done, Document: next}
+	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
 func (w *world) Add(_ context.Context, c settings.AddCommand) connector.Recorded {
@@ -177,7 +177,7 @@ func (w *world) Bind(_ context.Context, c settings.BindCommand) connector.Record
 func (w *world) Verify(_ context.Context, c capability.FolderVerification) connector.Recorded {
 	if c.Revision != nil && *c.Revision != w.doc.Count("revision") {
 		w.note("verify")
-		return connector.Recorded{Status: Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
+		return connector.Recorded{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
 	}
 	return w.write("verify", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Verify(s, c.Command) }))
 }
@@ -185,7 +185,7 @@ func (w *world) Verify(_ context.Context, c capability.FolderVerification) conne
 func (w *world) Withdraw(_ context.Context, o []settings.Observation, closed bool) connector.Recorded {
 	if closed {
 		w.note("withdraw")
-		return connector.Recorded{Status: Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
+		return connector.Recorded{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
 	}
 	return w.write("withdraw", settings.Withdrawal(o))
 }
@@ -194,7 +194,7 @@ func (w *world) MarkUnknown(_ context.Context, workspaceID string) connector.Rec
 	return w.write("uncertain", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.MarkUnknown(s, workspaceID) }))
 }
 
-func (w *world) Read(context.Context, capability.FolderPending) (*capability.FolderRecorded, error) {
+func (w *world) Read(context.Context, rules.Pending) (*capability.FolderRecorded, error) {
 	w.note("journal")
 	if w.reading != nil {
 		w.reading()
@@ -307,7 +307,7 @@ func (w *world) Apply(context.Context, capability.FolderEdit) (*capability.Folde
 	return w.offer("edit")
 }
 
-func (w *world) Observe(context.Context, capability.FolderPending) (*capability.FolderOffer, error) {
+func (w *world) Observe(context.Context, rules.Pending) (*capability.FolderOffer, error) {
 	return w.offer("observe")
 }
 
@@ -330,7 +330,7 @@ func must[T any](t *testing.T) func(T, error) T {
 	}
 }
 
-func expect(t *testing.T, got Outcome, status Status, code string) {
+func expect(t *testing.T, got connector.Outcome, status connector.RecordStatus, code string) {
 	t.Helper()
 	if got.Status != status || got.Code != code {
 		t.Fatalf("answered %d %q, want %d %q", got.Status, got.Code, status, code)
@@ -413,7 +413,7 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	_, _ = s.Verify(ended, VerifyCommand{WorkspaceID: "00000000-0000-4000-8000-00000000000b"})
 	w, s := over("ready")
 	delete(w.disk, "/farol-folders/a")
-	_, _ = For(s, func() Facts { return Facts{} }).Withdraw(present, WithdrawCommand{})
+	_, _ = For(s, func() rules.Facts { return rules.Facts{} }).Withdraw(present, WithdrawCommand{})
 	w, s = over("legacy")
 	w.journal = &capability.FolderRecorded{Phase: "prepared"}
 	_, _ = s.Observe(context.Background(), ObserveQuery{OperationID: pendedA})
@@ -422,7 +422,7 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	w.offered = completed
 	_, _ = s.Apply(ended, ApplyCommand{OperationID: previewed(t, s), OldText: "a", NewText: "b"})
 	w, s = over("ready")
-	picked := must[*PickResult](t)(s.Pick(context.Background(), PickCommand{Picked: Picked{Answer: rules.PickChosen, Root: "/farol-folders/c",
+	picked := must[*PickResult](t)(s.Pick(context.Background(), PickCommand{Picked: rules.Picked{Answer: rules.PickChosen, Root: "/farol-folders/c",
 		Label: "c", Identity: w.disk["/farol-folders/c"]}}))
 	_, _ = s.Add(ended, AddCommand{SelectionID: picked.SelectionID})
 	for _, kind := range []string{"add", "check", "bind", "verify", "withdraw", "uncertain", "clear", "release"} {

@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
@@ -25,16 +28,16 @@ import (
 type recorder struct {
 	calls    []any
 	bounded  bool
-	outcome  service.Outcome
-	mutation *service.Mutation
-	preview  *service.Preview
+	outcome  connector.Outcome
+	mutation *rules.Mutation
+	preview  *rules.Preview
 	entries  []string
 	matches  []folder.Match
 	// full: no edit is admitted. held counts what the command runs under, asked how
 	// often one was asked for.
 	full               bool
 	held, under, asked int
-	facts              service.Facts
+	facts              rules.Facts
 	// fails is what every command fails with, lost what a read of the state does.
 	fails, lost error
 	reads       int
@@ -94,7 +97,7 @@ func (a *recorder) Acknowledge(ctx context.Context, c service.AcknowledgeCommand
 }
 
 // told is what this process holds.
-var told = service.Facts{Editing: true, Connecting: true}
+var told = rules.Facts{Editing: true, Connecting: true}
 
 // shownState is the state of every answer as the desktop reads it.
 const shownState = `"state":{"sequence":"4","served":"none"}`
@@ -110,8 +113,8 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 func servedOver(t *testing.T, folders Commands, owner *recorder, enter func(string) (func(), bool)) map[string]envelope.Method {
 	t.Helper()
 	// An answer has one of the three statuses.
-	if owner.outcome == (service.Outcome{}) {
-		owner.outcome.Status = service.Done
+	if owner.outcome == (connector.Outcome{}) {
+		owner.outcome.Status = connector.RecordDone
 	}
 	server := connect.NewServer()
 	New(folders, func(ctx context.Context) (*computerv1.SettingsState, error) {
@@ -120,7 +123,7 @@ func servedOver(t *testing.T, folders Commands, owner *recorder, enter func(stri
 		}
 		owner.reads++
 		return &computerv1.SettingsState{Sequence: "4", Served: "none"}, owner.lost
-	}, Admissions{Facts: func() service.Facts { return owner.facts }, Enter: enter}).Register(server)
+	}, Admissions{Facts: func() rules.Facts { return owner.facts }, Enter: enter}).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		computerv1connect.FolderServiceDiscardProcedure, computerv1connect.FolderServicePickProcedure,
 		computerv1connect.FolderServiceCheckProcedure,
@@ -192,7 +195,7 @@ func TestEveryMethodIsServedBesideTheOthers(t *testing.T) {
 // An effect consumes its operation ID before the command and a repeated one runs
 // nothing; a query takes none.
 func TestEffectsAreConsumedOnce(t *testing.T) {
-	owner := &recorder{outcome: service.Outcome{Status: service.Done}, facts: told}
+	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, facts: told}
 	methods := served(t, owner)
 	call(t, methods, "computer.folder.discard", "one", `{}`)
 	// The same ID on any effect is unknown to its caller, and nothing runs.
@@ -269,7 +272,7 @@ func TestAFailedCommandIsNoRefusal(t *testing.T) {
 // An edit runs as one entry; where that is refused the owner is not asked.
 func TestAnEditRunsUnderItsEntry(t *testing.T) {
 	const method = "computer.folder.apply"
-	entered := &recorder{outcome: service.Outcome{Status: service.Done}}
+	entered := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}}
 	edits := served(t, entered)
 	call(t, edits, method, "one", bodies()[method])
 	if len(entered.calls) != 1 || entered.under != 1 || entered.held != 0 {

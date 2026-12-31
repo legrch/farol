@@ -71,6 +71,16 @@ func Recorded(rule func(connector.Settings) (connector.Delta, error)) Change {
 	}
 }
 
+// Shown is what a document in hand says, false where there is none or it cannot
+// be read.
+func Shown(d *document.Object) (State, bool) {
+	if d == nil {
+		return State{}, false
+	}
+	state, err := Read(d)
+	return state, err == nil
+}
+
 // Read is what the Computer rules see of a document.
 func Read(d *document.Object) (State, error) {
 	computer, step, err := saved(d)

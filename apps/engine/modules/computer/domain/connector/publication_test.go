@@ -2,10 +2,11 @@ package connector
 
 import (
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"

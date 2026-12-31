@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -13,9 +15,9 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	w, s := opened(t, "ready")
 	w.disk[added] = chosen().Identity
 	picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()}))
-	expect(t, picked.Outcome, Done, "")
+	expect(t, picked.Outcome, connector.RecordDone, "")
 	first := must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: picked.SelectionID}))
-	expect(t, first.Outcome, Done, "")
+	expect(t, first.Outcome, connector.RecordDone, "")
 	g := NewGuide(s)
 	if g.NewlyAdded(folderA, s.addedGeneration) || g.NewlyAdded(first.WorkspaceID, s.addedGeneration+1) ||
 		!g.NewlyAdded(first.WorkspaceID, s.addedGeneration) || g.NewlyAdded(first.WorkspaceID, s.addedGeneration) {
@@ -24,7 +26,7 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	if first.WorkspaceID == "" {
 		t.Fatal("the folder is not named")
 	}
-	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: picked.SelectionID})).Outcome, Refused, rules.CodeSelection)
+	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: picked.SelectionID})).Outcome, connector.RecordRefused, rules.CodeSelection)
 	// Approving it again names the same folder.
 	state, shown := s.state(ctx)
 	if saved := state.Folder(first.WorkspaceID); !shown || saved == nil || saved.Access != authority.ReadAccess {
@@ -44,7 +46,7 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	}
 	w.disk[added] = authority.RootIdentity{Device: "1", Inode: "41"}
 	writes := w.called("add")
-	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{Picked: &again})).Outcome, Refused, rules.CodeRootChanged)
+	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{Picked: &again})).Outcome, connector.RecordRefused, rules.CodeRootChanged)
 	if w.called("add") != writes {
 		t.Fatal("a replaced folder reached the writer")
 	}

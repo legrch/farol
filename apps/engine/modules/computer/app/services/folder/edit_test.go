@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -14,9 +16,9 @@ func previewed(t *testing.T, s *Service) string {
 	t.Helper()
 	ctx := context.Background()
 	admitted := must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
-	expect(t, admitted.Outcome, Done, "")
+	expect(t, admitted.Outcome, connector.RecordDone, "")
 	result := must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen, Path: admitted.Root + "/a.txt"}))
-	expect(t, result.Outcome, Done, "")
+	expect(t, result.Outcome, connector.RecordDone, "")
 	return result.Preview.OperationID
 }
 
@@ -42,7 +44,7 @@ func TestAPreviewEnds(t *testing.T) {
 		w.offered = completed
 		id := previewed(t, s)
 		one.ends(w)
-		if got := apply(t, s, id); got.Code != one.code || got.Status != Refused {
+		if got := apply(t, s, id); got.Code != one.code || got.Status != connector.RecordRefused {
 			t.Error(name, got.Code)
 		}
 		if got := apply(t, s, id); got.Code != rules.CodePreviewNotFound || w.called("edit") != 0 {

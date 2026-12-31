@@ -3,6 +3,8 @@ package folder
 import (
 	"context"
 
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -21,7 +23,7 @@ type IdentifyResult struct {
 // failure. Unlike a command it ends with its caller, so that a Quit does not wait
 // for it: the measurement decides nothing by itself.
 func (s *Service) Identify(ctx context.Context, query IdentifyQuery) (*IdentifyResult, error) {
-	waiting, stop := s.deps.WithTimeout(ctx, readLimit)
+	waiting, stop := s.deps.WithTimeout(ctx, rules.ReadLimit)
 	defer stop()
 	identity, err := s.identity(ctx, waiting, query.Root)
 	switch {

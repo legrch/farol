@@ -3,6 +3,8 @@ package folder
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -33,12 +35,12 @@ func (g Guide) CheckGuide(ctx context.Context, step access.Step) capability.Guid
 	}
 	answer := capability.GuideOutcome{Status: "unknown", Code: result.Code}
 	switch result.Status {
-	case Done:
+	case connector.RecordDone:
 		answer.Status = "done"
 		if result.Code != "" {
 			answer.Status = "failed"
 		}
-	case Refused:
+	case connector.RecordRefused:
 		answer.Status = "refused"
 	}
 	return answer

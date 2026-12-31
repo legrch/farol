@@ -3,13 +3,9 @@ package folder
 import (
 	"context"
 	"errors"
-	"time"
-)
 
-// How long one command waits for the folders it reads, and the launch check for
-// all of them: under the desktop's wait for the answer of a command that writes,
-// with time left for the write.
-const readLimit = 20 * time.Second
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+)
 
 // A read of a folder that found nothing out: it did not end within the bound, or
 // it was not begun.
@@ -93,7 +89,7 @@ func (s *Service) hangs(root string) bool {
 // readBound is the bound of the folder reads of one command of the owner. It is not the
 // caller's: a caller that has gone changes nothing of what is found.
 func (s *Service) readBound(ctx context.Context) (context.Context, context.CancelFunc) {
-	return s.deps.WithTimeout(context.WithoutCancel(ctx), readLimit)
+	return s.deps.WithTimeout(context.WithoutCancel(ctx), rules.ReadLimit)
 }
 
 // within makes one read of a saved root within the bound of its command. No read

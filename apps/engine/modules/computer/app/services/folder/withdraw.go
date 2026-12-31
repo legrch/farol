@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -17,7 +19,7 @@ type WithdrawCommand struct{}
 
 // WithdrawResult is its answer.
 type WithdrawResult struct {
-	Outcome
+	connector.Outcome
 	// Settled says no vanished folder kept its evidence: a connector may resume.
 	Settled bool
 	// Drifts are the folders that no longer compare with their saved pair, in
@@ -44,19 +46,19 @@ func (w withdrawal) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawR
 	out := &WithdrawResult{}
 	release, held := s.deps.Authority.HoldChange(ctx)
 	if !held {
-		out.Outcome = refused(rules.CodeAuthority)
+		out.Outcome = connector.Declined(rules.CodeAuthority)
 		return out, nil
 	}
 	defer release()
 	facts := w.facts()
 	state, shown := s.state(ctx)
 	if !shown {
-		out.Outcome = refused(rules.CodeUnavailable)
+		out.Outcome = connector.Declined(rules.CodeUnavailable)
 		return out, nil
 	}
 	// The looks end with the caller, so that a Quit does not wait for a volume that
 	// hangs: a folder that was not measured keeps its check.
-	waiting, stop := s.deps.WithTimeout(ctx, readLimit)
+	waiting, stop := s.deps.WithTimeout(ctx, rules.ReadLimit)
 	defer stop()
 	looks := s.lookAt(waiting, state.Computer.Workspaces)
 	var found []settings.Observation
@@ -88,19 +90,19 @@ func (w withdrawal) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawR
 	out.Vanished = len(found)
 	switch {
 	case len(found) == 0:
-		out.Outcome, out.Settled, out.Withdrawn = done(), true, true
+		out.Outcome, out.Settled, out.Withdrawn = connector.Succeeded(), true, true
 	// Quit may have closed admission, and a connector may carry the approval:
 	// then the settings are left alone.
 	case facts.Closed:
-		out.Outcome = refused(rules.CodeAuthority)
+		out.Outcome = connector.Declined(rules.CodeAuthority)
 	case s.running(facts):
-		out.Outcome = refused(rules.CodeConnector)
+		out.Outcome = connector.Declined(rules.CodeConnector)
 	default:
 		kept, cancel := s.kept(ctx)
 		defer cancel()
 		recorded := s.deps.Records.Withdraw(kept, found, facts.Closed)
-		out.Outcome = passed(recorded)
-		out.Settled = recorded.Status == Done
+		out.Outcome = recorded.Outcome()
+		out.Settled = recorded.Status == connector.RecordDone
 		out.Withdrawn = out.Settled
 	}
 	return out, nil
@@ -108,13 +110,13 @@ func (w withdrawal) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawR
 
 // For binds the desktop facts for one launch. The withdrawal reads them
 // only after taking the authority, so that no start begins after the read.
-func For(s *Service, facts func() Facts) withdrawal {
+func For(s *Service, facts func() rules.Facts) withdrawal {
 	return withdrawal{folders: s, facts: facts}
 }
 
 type withdrawal struct {
 	folders *Service
-	facts   func() Facts
+	facts   func() rules.Facts
 }
 
 // How long a look is waited for before the next one starts beside it, so that a

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -21,12 +23,12 @@ type CheckCommand struct {
 }
 
 // CheckResult is its answer.
-type CheckResult struct{ Outcome }
+type CheckResult struct{ connector.Outcome }
 
 // Check inspects an already approved folder and records what it found. It
 // returns no name from the folder and changes no selection.
 func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult, error) {
-	refuse := func(code string) (*CheckResult, error) { return &CheckResult{refused(code)}, nil }
+	refuse := func(code string) (*CheckResult, error) { return &CheckResult{connector.Declined(code)}, nil }
 	state, shown := s.state(ctx)
 	if !shown {
 		return refuse(rules.CodeUnavailable)
@@ -54,7 +56,7 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 			return refuse(rules.CodeReadFailed)
 		}
 		if lost {
-			return &CheckResult{unknown(rules.Reads.Code(found))}, nil
+			return &CheckResult{connector.Uncertain(rules.Reads.Code(found))}, nil
 		}
 		// The folder was not read, so its last check stands, as in Verify.
 		if rules.Unapproved(found) {
@@ -72,17 +74,17 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	defer cancel()
 	recorded := s.deps.Records.Check(kept, settings.CheckCommand{
 		WorkspaceID: w.WorkspaceID, Expected: evidence, ExpectedGeneration: generation, BuildID: s.deps.BuildID, CheckID: command.CheckID,
-		RootIdentity: *w.RootIdentity, Success: code == "", WritableByOthers: writable, At: moment(s.deps.Now()),
+		RootIdentity: *w.RootIdentity, Success: code == "", WritableByOthers: writable, At: settings.Moment(s.deps.Now()),
 	})
 	// A save with a code says what of it could not be recorded, which the owner
 	// is told over the folder's own refusal.
-	if recorded.Status != Done || recorded.Code != "" {
-		return &CheckResult{passed(recorded)}, nil
+	if recorded.Status != connector.RecordDone || recorded.Code != "" {
+		return &CheckResult{recorded.Outcome()}, nil
 	}
 	if code != "" {
-		return &CheckResult{Outcome{Status: Done, Code: rules.Reads.Code(code)}}, nil
+		return &CheckResult{connector.Outcome{Status: connector.RecordDone, Code: rules.Reads.Code(code)}}, nil
 	}
-	return &CheckResult{done()}, nil
+	return &CheckResult{connector.Succeeded()}, nil
 }
 
 // inspect checks that the same directory stood at the path on both sides
@@ -99,7 +101,7 @@ func (s *Service) inspect(ctx, bound context.Context, generation uint64, w snaps
 		return seen, "", false, err
 	case err != nil:
 		var failure *rules.Failure
-		return seen, cause(err), !errors.As(err, &failure) || failure.Unknown, nil
+		return seen, rules.Cause(err), !errors.As(err, &failure) || failure.Unknown, nil
 	}
 	current, shown := s.state(ctx)
 	if found == nil || found.Root != (capability.FolderRoot{Path: w.Root, Device: measured.Device, Inode: measured.Inode}) ||

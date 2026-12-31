@@ -4,7 +4,10 @@
 // saved document are the rules of domain/settings.
 package folder
 
-import "slices"
+import (
+	"errors"
+	"slices"
+)
 
 // The codes of the folder commands, as the desktop has always spelled them.
 const (
@@ -149,4 +152,23 @@ func Unapproved(code string) bool {
 // no longer describes it.
 func Withdraws(code string) bool {
 	return code == CodeRootChanged || code == CodeNotFound || code == CodePathRefused
+}
+
+// Cause is the code a failed inspection or list is judged by.
+func Cause(err error) string {
+	var failure *Failure
+	if errors.As(err, &failure) {
+		return Causes.Code(failure.Code)
+	}
+	return CodeReadFailed
+}
+
+// Disclosed is the code of a failed search or snapshot: only a refusal names
+// its own.
+func Disclosed(err error) string {
+	var failure *Failure
+	if errors.As(err, &failure) && !failure.Unknown {
+		return failure.Code
+	}
+	return CodeReadFailed
 }

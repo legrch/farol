@@ -13,7 +13,7 @@ import (
 // the connection asks for it. Facts is what this process knows of the desktop.
 type Launches struct {
 	Folders *Service
-	Facts   func() Facts
+	Facts   func() rules.Facts
 }
 
 var _ capability.LaunchFolders = Launches{}
@@ -23,16 +23,16 @@ var _ capability.LaunchFolders = Launches{}
 func (l Launches) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 	result, err := For(l.Folders, l.Facts).Withdraw(ctx, WithdrawCommand{})
 	if err != nil {
-		return connector.LaunchWithdrawal{Status: Unknown, Code: rules.CodeWriteFailed}
+		return connector.LaunchWithdrawal{Status: connector.RecordUnknown, Code: rules.CodeWriteFailed}
 	}
 	return connector.LaunchWithdrawal{Status: result.Status, Code: result.Code, Settled: result.Settled,
 		Drifts: result.Drifts, Vanished: result.Vanished, Withdrawn: result.Withdrawn}
 }
 
 // Admissions samples the desktop before the connector reservation.
-func Admissions(facts func() host.Facts, busy func() bool) func() Facts {
-	return func() Facts {
+func Admissions(facts func() host.Facts, busy func() bool) func() rules.Facts {
+	return func() rules.Facts {
 		held := facts()
-		return Facts{Closed: held.Closed, Connecting: busy()}
+		return rules.Facts{Closed: held.Closed, Connecting: busy()}
 	}
 }

@@ -120,7 +120,7 @@ type FolderEdits interface {
 	// Ready reports an owner that can take an edit.
 	Ready(context.Context) error
 	Apply(context.Context, FolderEdit) (*FolderOffer, error)
-	Observe(context.Context, FolderPending) (*FolderOffer, error)
+	Observe(context.Context, folder.Pending) (*FolderOffer, error)
 	Acknowledge(context.Context, FolderReceipt) error
 }
 
@@ -138,7 +138,7 @@ type FolderEdit struct {
 type FolderJournal interface {
 	// Read answers nil where the journal proves it never admitted the edit, and
 	// an error where it cannot say.
-	Read(context.Context, FolderPending) (*FolderRecorded, error)
+	Read(context.Context, folder.Pending) (*FolderRecorded, error)
 }
 
 // FolderRecorded is one record of that journal. Phase is prepared, completed,
@@ -150,19 +150,10 @@ type FolderRecorded struct {
 	Written *folder.Written
 }
 
-// FolderPending is the edit the document says is still undelivered. An empty
-// Backend is an edit of the historical journal.
-type FolderPending struct {
-	Backend, OperationID, ProfileID string
-	WorkspaceID, RelativePath       string
-	BeforeSHA256, SubmittedAt       string
-	ComputerGeneration              uint64
-}
-
 // FolderReceipt names one offered outcome for its acknowledgement.
 type FolderReceipt struct {
 	ID      string
-	Pending FolderPending
+	Pending folder.Pending
 }
 
 // FolderOffer is an outcome offered for delivery. An empty Phase is an edit

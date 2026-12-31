@@ -54,7 +54,7 @@ var _ capability.FolderJournal = Journal{}
 // Read answers the record of one edit, nil where there is none: the desktop
 // wrote a record before it ran an edit, so no record means the edit was never
 // admitted. Whatever cannot be read safely is an error.
-func (j Journal) Read(ctx context.Context, held capability.FolderPending) (*capability.FolderRecorded, error) {
+func (j Journal) Read(ctx context.Context, held rules.Pending) (*capability.FolderRecorded, error) {
 	if ctx.Err() != nil || !filepath.IsAbs(j.Root) || !rules.Identifier(held.OperationID) || held.ComputerGeneration == 0 {
 		return nil, unreadable
 	}
@@ -257,7 +257,7 @@ var (
 
 // decode reads one record as strictly as the desktop did and checks that it is
 // of this edit.
-func decode(raw []byte, held capability.FolderPending) (*capability.FolderRecorded, error) {
+func decode(raw []byte, held rules.Pending) (*capability.FolderRecorded, error) {
 	envelope, ok := object(raw, "schemaVersion", "kind", "record")
 	if !ok {
 		return nil, unreadable

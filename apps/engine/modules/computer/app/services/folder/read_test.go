@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -15,7 +17,7 @@ const hungRoot = "/farol-folders/a"
 func expiring(s *Service) <-chan context.CancelFunc {
 	bounds := make(chan context.CancelFunc, 16)
 	s.deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
-		if limit != readLimit {
+		if limit != rules.ReadLimit {
 			return context.WithTimeout(ctx, limit)
 		}
 		bounded, end := context.WithCancel(ctx)
@@ -83,69 +85,71 @@ func (w *world) onMeasurement(entered, mounted chan struct{}) {
 	w.entered, w.hung = entered, map[string]chan struct{}{hungRoot: mounted}
 }
 
-func checkOf(t *testing.T, s *Service) Outcome {
+func checkOf(t *testing.T, s *Service) connector.Outcome {
 	return must[*CheckResult](t)(s.Check(context.Background(), CheckCommand{WorkspaceID: folderA})).Outcome
 }
 
-func verifyOf(t *testing.T, s *Service) Outcome {
+func verifyOf(t *testing.T, s *Service) connector.Outcome {
 	return verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome
 }
 
 func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 	ctx := context.Background()
-	refusal := func(code string) Outcome { return Outcome{Status: Refused, Code: code} }
-	lost := Outcome{Status: Unknown, Code: rules.CodeReadFailed}
+	refusal := func(code string) connector.Outcome {
+		return connector.Outcome{Status: connector.RecordRefused, Code: code}
+	}
+	lost := connector.Outcome{Status: connector.RecordUnknown, Code: rules.CodeReadFailed}
 	for _, one := range []struct {
 		name, document, root string
 		hang                 func(w *world, entered, mounted chan struct{})
-		run                  func(*testing.T, *world, *Service) Outcome
-		late, next           Outcome
+		run                  func(*testing.T, *world, *Service) connector.Outcome
+		late, next           connector.Outcome
 	}{
 		{"add", "ready", "/farol-folders/c",
 			func(w *world, entered, mounted chan struct{}) {
 				w.entered, w.hung = entered, map[string]chan struct{}{"/farol-folders/c": mounted}
 			},
-			func(t *testing.T, w *world, s *Service) Outcome {
-				picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: Picked{Answer: rules.PickChosen, Root: "/farol-folders/c",
+			func(t *testing.T, w *world, s *Service) connector.Outcome {
+				picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: rules.Picked{Answer: rules.PickChosen, Root: "/farol-folders/c",
 					Label: "c", Identity: w.disk["/farol-folders/c"]}}))
 				return must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: picked.SelectionID})).Outcome
 			}, refusal(rules.CodeRootChanged), refusal(rules.CodeRootChanged)},
 		{"check while measuring", "ready", hungRoot, (*world).onMeasurement,
-			func(t *testing.T, _ *world, s *Service) Outcome { return checkOf(t, s) },
+			func(t *testing.T, _ *world, s *Service) connector.Outcome { return checkOf(t, s) },
 			refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
 		{"check while inspecting", "ready", hungRoot, (*world).onFirst,
-			func(t *testing.T, _ *world, s *Service) Outcome { return checkOf(t, s) },
+			func(t *testing.T, _ *world, s *Service) connector.Outcome { return checkOf(t, s) },
 			lost, refusal(rules.CodeReadFailed)},
 		{"check while measuring again", "ready", hungRoot,
 			func(w *world, entered, mounted chan struct{}) {
 				w.during = func() { w.onMeasurement(entered, mounted) }
 			},
-			func(t *testing.T, _ *world, s *Service) Outcome { return checkOf(t, s) },
+			func(t *testing.T, _ *world, s *Service) connector.Outcome { return checkOf(t, s) },
 			refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
 		{"verify while measuring", "ready", hungRoot, (*world).onMeasurement,
-			func(t *testing.T, _ *world, s *Service) Outcome { return verifyOf(t, s) },
+			func(t *testing.T, _ *world, s *Service) connector.Outcome { return verifyOf(t, s) },
 			refusal(rules.CodeVerification), refusal(rules.CodeVerification)},
 		{"verify while inspecting", "ready", hungRoot, (*world).onFirst,
-			func(t *testing.T, _ *world, s *Service) Outcome { return verifyOf(t, s) },
+			func(t *testing.T, _ *world, s *Service) connector.Outcome { return verifyOf(t, s) },
 			lost, refusal(rules.CodeVerification)},
 		{"verify while measuring again", "ready", hungRoot,
 			func(w *world, entered, mounted chan struct{}) {
 				w.during = func() { w.onMeasurement(entered, mounted) }
 			},
-			func(t *testing.T, _ *world, s *Service) Outcome { return verifyOf(t, s) },
+			func(t *testing.T, _ *world, s *Service) connector.Outcome { return verifyOf(t, s) },
 			refusal(rules.CodeVerification), refusal(rules.CodeVerification)},
 		{"list", "ready", hungRoot, (*world).onFirst,
-			func(t *testing.T, _ *world, s *Service) Outcome {
+			func(t *testing.T, _ *world, s *Service) connector.Outcome {
 				return must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA})).Outcome
 			}, refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
 		{"search", "ready", hungRoot, (*world).onFirst,
-			func(t *testing.T, _ *world, s *Service) Outcome {
+			func(t *testing.T, _ *world, s *Service) connector.Outcome {
 				return must[*SearchResult](t)(s.Search(ctx, SearchQuery{WorkspaceID: folderA, Pattern: "x"})).Outcome
 			}, refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
 		{"preview", "write", hungRoot, (*world).onFirst,
-			func(t *testing.T, _ *world, s *Service) Outcome {
+			func(t *testing.T, _ *world, s *Service) connector.Outcome {
 				admitted := must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
-				expect(t, admitted.Outcome, Done, "")
+				expect(t, admitted.Outcome, connector.RecordDone, "")
 				return must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen,
 					Path: admitted.Root + "/a.txt"})).Outcome
 			}, refusal(rules.CodeReadFailed), refusal(rules.CodeReadFailed)},
@@ -165,8 +169,8 @@ func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 			defer release()
 			one.hang(w, entered, mounted)
 			before := w.doc
-			run := func() <-chan Outcome {
-				answered := make(chan Outcome, 1)
+			run := func() <-chan connector.Outcome {
+				answered := make(chan connector.Outcome, 1)
 				go func() { answered <- one.run(t, w, s) }()
 				return answered
 			}
@@ -199,7 +203,7 @@ func TestEveryCommandAnswersAtItsBound(t *testing.T) {
 			if w.writes() != 0 || w.doc != before || s.preview != nil {
 				t.Fatal("the late result was used", w.calls)
 			}
-			if got := receive(t, run(), "answer once it returned"); got.Status != Done {
+			if got := receive(t, run(), "answer once it returned"); got.Status != connector.RecordDone {
 				t.Fatal(got)
 			}
 		})
@@ -214,7 +218,7 @@ func TestAReadThatIsGivenUpIsToldToEnd(t *testing.T) {
 	entered, mounted := make(chan struct{}, 1), make(chan struct{})
 	defer close(mounted)
 	w.onFirst(entered, mounted)
-	answered := make(chan Outcome, 1)
+	answered := make(chan connector.Outcome, 1)
 	go func() { answered <- checkOf(t, s) }()
 	receive(t, entered, "read")
 	if w.told.Err() != nil {
@@ -233,12 +237,12 @@ func TestOnlyAReadThatWasGivenUpRefusesTheNext(t *testing.T) {
 	w, s := opened(t, "ready")
 	entered, mounted := make(chan struct{}, 1), make(chan struct{})
 	w.onFirst(entered, mounted)
-	first := make(chan Outcome, 1)
+	first := make(chan connector.Outcome, 1)
 	go func() { first <- checkOf(t, s) }()
 	receive(t, entered, "read")
-	expect(t, must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA})).Outcome, Done, "")
+	expect(t, must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA})).Outcome, connector.RecordDone, "")
 	close(mounted)
-	if got := receive(t, first, "answer"); got.Status != Done {
+	if got := receive(t, first, "answer"); got.Status != connector.RecordDone {
 		t.Fatal(got)
 	}
 }
@@ -255,10 +259,10 @@ func TestAnInspectionThatIsNotBegunRecordsNothing(t *testing.T) {
 		s.left[other] = true
 	}
 	s.deps.Roots = marking{w, mark}
-	expect(t, checkOf(t, s), Refused, rules.CodeReadFailed)
+	expect(t, checkOf(t, s), connector.RecordRefused, rules.CodeReadFailed)
 	delete(s.left, other)
 	result := verify(t, s, VerifyCommand{WorkspaceID: folderA})
-	expect(t, result.Outcome, Refused, rules.CodeVerification)
+	expect(t, result.Outcome, connector.RecordRefused, rules.CodeVerification)
 	if !result.Unread || len(w.calls) != 0 {
 		t.Fatal(result.Unread, w.calls)
 	}
@@ -282,7 +286,7 @@ func TestTheLaunchCheckAndACommandShareWhatHangs(t *testing.T) {
 	entered, mounted := make(chan struct{}, 4), make(chan struct{})
 	defer close(mounted)
 	w.onFirst(entered, mounted)
-	answered := make(chan Outcome, 1)
+	answered := make(chan connector.Outcome, 1)
 	go func() { answered <- checkOf(t, s) }()
 	receive(t, entered, "read")
 	receive(t, bounds, "bound")()
@@ -290,7 +294,7 @@ func TestTheLaunchCheckAndACommandShareWhatHangs(t *testing.T) {
 	// Beside a command's read the launch check looks at the root no more and
 	// does not wait for it.
 	w.onMeasurement(entered, mounted)
-	result := withdraw(t, s, Facts{})
+	result := withdraw(t, s, rules.Facts{})
 	if !result.Settled || len(result.Unmeasured) != 1 || result.Unmeasured[0] != folderA || w.looked.Load() != 0 {
 		t.Fatal(result.Unmeasured, w.looked.Load())
 	}
@@ -301,11 +305,11 @@ func TestTheLaunchCheckAndACommandShareWhatHangs(t *testing.T) {
 	bounds = expiring(s)
 	w.onMeasurement(entered, mounted)
 	waited := make(chan *WithdrawResult, 1)
-	go func() { waited <- withdraw(t, s, Facts{}) }()
+	go func() { waited <- withdraw(t, s, rules.Facts{}) }()
 	receive(t, entered, "look")
 	receive(t, bounds, "bound")()
 	receive(t, waited, "launch check")
-	expect(t, checkOf(t, s), Refused, rules.CodeReadFailed)
+	expect(t, checkOf(t, s), connector.RecordRefused, rules.CodeReadFailed)
 	if w.looked.Load() != 1 || w.called("withdraw") != 0 {
 		t.Fatal(w.looked.Load(), w.calls)
 	}
@@ -320,21 +324,21 @@ func TestNoEditIsSentIntoARootThatHangs(t *testing.T) {
 	bounds := expiring(s)
 	entered, mounted := make(chan struct{}, 1), make(chan struct{})
 	w.onFirst(entered, mounted)
-	listed := make(chan Outcome, 1)
+	listed := make(chan connector.Outcome, 1)
 	go func() { listed <- must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA})).Outcome }()
 	receive(t, entered, "read")
 	receive(t, bounds, "bound")()
 	receive(t, listed, "answer")
-	expect(t, apply(t, s, id).Outcome, Refused, rules.CodeMutationFailed)
+	expect(t, apply(t, s, id).Outcome, connector.RecordRefused, rules.CodeMutationFailed)
 	if w.called("edit") != 0 || w.called("release") != 0 || s.editing {
 		t.Fatal("sent or held", w.calls, s.editing)
 	}
 	close(mounted)
 	returned(t, s)
 	// The refusal consumed the preview.
-	expect(t, apply(t, s, id).Outcome, Refused, rules.CodePreviewNotFound)
+	expect(t, apply(t, s, id).Outcome, connector.RecordRefused, rules.CodePreviewNotFound)
 	s.deps.WithTimeout = context.WithTimeout
-	expect(t, apply(t, s, previewed(t, s)).Outcome, Done, "")
+	expect(t, apply(t, s, previewed(t, s)).Outcome, connector.RecordDone, "")
 	if w.called("edit") != 1 {
 		t.Fatal(w.calls)
 	}

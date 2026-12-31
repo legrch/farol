@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -170,5 +172,28 @@ func TestHistoryNeedsExplicitApprovalAfterChangingCommands(t *testing.T) {
 				t.Fatal(commands, generation, d, err)
 			}
 		}
+	}
+}
+
+func TestOnlyAVerifiedFolderIsUsableAndWritable(t *testing.T) {
+	id := "w"
+	state := State{Computer: snapshot.Computer{Generation: 3, Workspaces: []snapshot.Workspace{
+		{WorkspaceID: id, Access: authority.WriteAccess, RootIdentity: &authority.RootIdentity{Device: "1", Inode: "2"}}}}}
+	if _, code := state.Usable("other"); code != rules.CodeNotFound {
+		t.Fatal(code)
+	}
+	if _, code := state.Usable(id); code != rules.CodeUnverified || state.Unready(id, 3) != rules.CodeUnverified {
+		t.Fatal(code)
+	}
+	state.Step.Verified = &snapshot.Verification{WorkspaceID: &id, ConfigRevision: 3}
+	if found, code := state.Usable(id); code != "" || found.WorkspaceID != id || state.Unready(id, 3) != "" {
+		t.Fatal(code)
+	}
+	if state.Unready(id, 4) != rules.CodeUnverified || state.Unready("other", 3) != rules.CodeUnverified {
+		t.Fatal("a moved approval is writable")
+	}
+	state.Computer.Workspaces[0].Access = authority.ReadAccess
+	if state.Unready(id, 3) != rules.CodeUnverified {
+		t.Fatal("a read-only folder is writable")
 	}
 }

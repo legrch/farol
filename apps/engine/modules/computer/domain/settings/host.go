@@ -274,3 +274,6 @@ func ClearRoute(d *document.Object) (*document.Object, error) {
 	}
 	return bumped(d).With("nativeHosts.taskRoute", nil), nil
 }
+
+// Moment is a time as the settings file spells it.
+func Moment(at time.Time) string { return at.UTC().Format(instant) }

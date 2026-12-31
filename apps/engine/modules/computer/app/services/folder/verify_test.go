@@ -20,7 +20,7 @@ func verify(t *testing.T, s *Service, command VerifyCommand) *VerifyResult {
 func TestAFolderThatChangedDuringTheInspectionIsNotVerified(t *testing.T) {
 	w, s := opened(t, "ready")
 	w.during = func() { w.disk["/farol-folders/a"] = authority.RootIdentity{Device: "1", Inode: "3"} }
-	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Done, rules.CodeRootChanged)
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, connector.RecordDone, rules.CodeRootChanged)
 	if w.called("verify") != 0 || w.called("withdraw") != 1 {
 		t.Fatal(w.calls)
 	}
@@ -31,12 +31,12 @@ func TestAFolderThatChangedDuringTheInspectionIsNotVerified(t *testing.T) {
 func TestACheckEndsNoMarkThatWasMadeDuringIt(t *testing.T) {
 	w, s := opened(t, "ready")
 	w.during = func() { w.MarkUnknown(context.Background(), folderA) }
-	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Refused, rules.CodeVerification)
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, connector.RecordRefused, rules.CodeVerification)
 	if !w.doc.Flag("setup.computer.outcomeUnknown") || w.called("withdraw") != 0 {
 		t.Fatal("the mark went", w.calls)
 	}
 	w.during = nil
-	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Done, "")
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, connector.RecordDone, "")
 	if w.doc.Flag("setup.computer.outcomeUnknown") {
 		t.Fatal("the mark stands after a check that began under it")
 	}
@@ -45,7 +45,7 @@ func TestACheckEndsNoMarkThatWasMadeDuringIt(t *testing.T) {
 func TestTheAdmissionIsAskedAgainBeforeTheWrite(t *testing.T) {
 	w, s := opened(t, "ready")
 	w.during = func() { w.running = true }
-	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Refused, rules.CodeConnector)
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, connector.RecordRefused, rules.CodeConnector)
 	if w.called("verify") != 0 {
 		t.Fatal(w.calls)
 	}
@@ -53,16 +53,16 @@ func TestTheAdmissionIsAskedAgainBeforeTheWrite(t *testing.T) {
 
 func TestNothingIsWithdrawnUnderAHolder(t *testing.T) {
 	for name, one := range map[string]struct {
-		facts   Facts
+		facts   rules.Facts
 		running bool
 	}{
-		"connecting": {facts: Facts{Connecting: true}},
+		"connecting": {facts: rules.Facts{Connecting: true}},
 		"running":    {running: true},
 	} {
 		w, s := opened(t, "ready")
 		w.running = one.running
 		delete(w.disk, "/farol-folders/a")
-		expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA, Facts: one.facts}).Outcome, Refused, rules.CodeVerification)
+		expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA, Facts: one.facts}).Outcome, connector.RecordRefused, rules.CodeVerification)
 		if w.called("withdraw") != 0 {
 			t.Error(name, w.calls)
 		}
@@ -72,20 +72,20 @@ func TestNothingIsWithdrawnUnderAHolder(t *testing.T) {
 func TestAFailedWithdrawalIsAnsweredInsteadOfTheRefusal(t *testing.T) {
 	w, s := opened(t, "ready")
 	delete(w.disk, "/farol-folders/a")
-	w.recorded["withdraw"] = connector.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
-	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Unknown, rules.CodeWriteFailed)
+	w.recorded["withdraw"] = connector.Recorded{Status: connector.RecordUnknown, Code: rules.CodeWriteFailed}
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, connector.RecordUnknown, rules.CodeWriteFailed)
 }
 
 func TestACheckThatIsSavedWithACaveatCarriesIt(t *testing.T) {
 	w, s := opened(t, "ready")
-	w.recorded["verify"] = connector.Recorded{Status: Done, Code: "SETTINGS_SAVED_ACCESS_HELD"}
-	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Done, "SETTINGS_SAVED_ACCESS_HELD")
+	w.recorded["verify"] = connector.Recorded{Status: connector.RecordDone, Code: "SETTINGS_SAVED_ACCESS_HELD"}
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, connector.RecordDone, "SETTINGS_SAVED_ACCESS_HELD")
 }
 
 func TestARefusalAfterABindingSaysSomethingWasWritten(t *testing.T) {
 	w, s := opened(t, "ready")
 	revision := w.doc.Count("revision")
-	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderB, ExpectedRevision: &revision}).Outcome, Done, "AUTHORITY_CHANGE_IN_PROGRESS")
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderB, ExpectedRevision: &revision}).Outcome, connector.RecordDone, "AUTHORITY_CHANGE_IN_PROGRESS")
 }
 
 type changedAfterBind struct{ *world }
@@ -105,12 +105,12 @@ func TestGuideVerificationFollowsOnlyItsOwnBinding(t *testing.T) {
 		}
 		got := verify(t, s, VerifyCommand{WorkspaceID: folderB, Generation: &generation})
 		if moved {
-			expect(t, got.Outcome, Done, rules.CodeRootChanged)
+			expect(t, got.Outcome, connector.RecordDone, rules.CodeRootChanged)
 			if w.called("inspect") != 0 || w.called("verify") != 0 {
 				t.Fatal(w.calls)
 			}
 		} else {
-			expect(t, got.Outcome, Done, "")
+			expect(t, got.Outcome, connector.RecordDone, "")
 			if w.called("verify") != 1 || w.doc.Count("computer.generation") == generation {
 				t.Fatal(w.calls)
 			}
@@ -122,13 +122,13 @@ func TestAChangedDeviceIsOnlyNamed(t *testing.T) {
 	w, s := opened(t, "ready")
 	w.disk["/farol-folders/a"] = authority.RootIdentity{Device: "9", Inode: "2"}
 	result := verify(t, s, VerifyCommand{WorkspaceID: folderA})
-	expect(t, result.Outcome, Done, "")
+	expect(t, result.Outcome, connector.RecordDone, "")
 	if result.Drift != rules.Renumbered {
 		t.Fatal(result.Drift)
 	}
 	// Farol's own check has to be of the folder it measured.
 	own := authority.RootIdentity{Device: "1", Inode: "2"}
-	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA, Confirms: &own}).Outcome, Refused, rules.CodeRootChanged)
+	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA, Confirms: &own}).Outcome, connector.RecordRefused, rules.CodeRootChanged)
 }
 
 func TestAFailedMeasurementVerifiesAndWithdrawsNothing(t *testing.T) {
@@ -139,7 +139,7 @@ func TestAFailedMeasurementVerifiesAndWithdrawsNothing(t *testing.T) {
 	} {
 		w, s := opened(t, "ready")
 		fail(w)
-		expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Refused, rules.CodeVerification)
+		expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, connector.RecordRefused, rules.CodeVerification)
 		if w.called("verify") != 0 || w.called("withdraw") != 0 {
 			t.Error(name, w.calls)
 		}
@@ -158,7 +158,7 @@ func TestAnUnattendedCheckNeverBinds(t *testing.T) {
 		if revision {
 			command.ExpectedRevision = new(before.Count("revision"))
 		}
-		expect(t, verify(t, s, command).Outcome, Refused, rules.CodeUnverified)
+		expect(t, verify(t, s, command).Outcome, connector.RecordRefused, rules.CodeUnverified)
 		if w.called("bind") != 0 || w.called("verify") != 0 || w.doc != before {
 			t.Error(revision, w.calls)
 		}
@@ -181,12 +181,12 @@ func TestAnUnknownInspectionRecordsAndWithdrawsNothing(t *testing.T) {
 		w.failed = row.failed
 		checked := must[*CheckResult](t)(s.Check(ctx, CheckCommand{WorkspaceID: folderA})).Outcome
 		verified := verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome
-		if checked != (Outcome{Status: Unknown, Code: row.code}) || verified != checked ||
+		if checked != (connector.Outcome{Status: connector.RecordUnknown, Code: row.code}) || verified != checked ||
 			w.called("check") != 0 || w.called("verify") != 0 || w.called("withdraw") != 0 {
 			t.Error(name, checked, verified, w.calls)
 		}
 		// A binding already written does not turn the unknown into an answer.
-		if bound := verify(t, s, VerifyCommand{WorkspaceID: folderB}).Outcome; bound.Status != Unknown || w.called("bind") != 1 {
+		if bound := verify(t, s, VerifyCommand{WorkspaceID: folderB}).Outcome; bound.Status != connector.RecordUnknown || w.called("bind") != 1 {
 			t.Error(name, "bound", bound, w.calls)
 		}
 	}

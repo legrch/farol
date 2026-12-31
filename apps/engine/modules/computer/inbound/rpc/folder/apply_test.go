@@ -7,15 +7,17 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestApplyMakesTheEditUnderItsDeadline(t *testing.T) {
-	mutation := &service.Mutation{OperationID: "operation", WorkspaceID: "workspace", ResultRetention: "durable", Redelivered: true,
+	mutation := &rules.Mutation{OperationID: "operation", WorkspaceID: "workspace", ResultRetention: "durable", Redelivered: true,
 		Written: rules.Written{RelativePath: "a.txt", Operation: "edit", Bytes: 7, Replacements: 1, AfterSHA256: strings.Repeat("a", 64)}}
-	owner := &recorder{outcome: service.Outcome{Status: service.Done}, mutation: mutation, facts: told}
+	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, mutation: mutation, facts: told}
 	methods := served(t, owner)
 	answers(t, call(t, methods, "computer.folder.apply", "one", bodies()["computer.folder.apply"]), `{"status":"done",`+shownState+
 		`,"mutation":{"operationId":"operation","workspaceId":"workspace","relativePath":"a.txt","operation":"edit","bytes":"7","replacements":1,`+
@@ -43,7 +45,7 @@ func (a *slow) Apply(ctx context.Context, c service.ApplyCommand) (*service.Appl
 // The host keeps one entry for one operation, so a repeated request may neither
 // enter nor leave while the edit runs.
 func TestARepeatedEditLeavesTheEntryOfTheFirst(t *testing.T) {
-	owner := &slow{recorder: recorder{outcome: service.Outcome{Status: service.Done}}, begun: make(chan struct{}), end: make(chan struct{})}
+	owner := &slow{recorder: recorder{outcome: connector.Outcome{Status: connector.RecordDone}}, begun: make(chan struct{}), end: make(chan struct{})}
 	var entries sync.Map
 	methods := servedOver(t, owner, &owner.recorder, func(operation string) (func(), bool) {
 		entries.Store(operation, true)

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -24,7 +26,7 @@ const (
 	workspaceID = "00000000-0000-4000-8000-000000000001"
 )
 
-var admitted = capability.FolderPending{OperationID: editID, WorkspaceID: workspaceID, ComputerGeneration: 3,
+var admitted = rules.Pending{OperationID: editID, WorkspaceID: workspaceID, ComputerGeneration: 3,
 	RelativePath: "notes/a.txt"}
 
 // written is one record as the desktop wrote it, in the order it wrote it.
@@ -204,10 +206,10 @@ func TestOnlyAnIdentifiedEditIsLookedFor(t *testing.T) {
 		"an ended request": func() (*capability.FolderRecorded, error) { return j.Read(ended, admitted) },
 		"no root":          func() (*capability.FolderRecorded, error) { return Journal{}.Read(context.Background(), admitted) },
 		"a name that is no identifier": func() (*capability.FolderRecorded, error) {
-			return j.Read(context.Background(), capability.FolderPending{OperationID: `x","`, ComputerGeneration: 3})
+			return j.Read(context.Background(), rules.Pending{OperationID: `x","`, ComputerGeneration: 3})
 		},
 		"no generation": func() (*capability.FolderRecorded, error) {
-			return j.Read(context.Background(), capability.FolderPending{OperationID: editID, WorkspaceID: workspaceID})
+			return j.Read(context.Background(), rules.Pending{OperationID: editID, WorkspaceID: workspaceID})
 		},
 	} {
 		if found, err := ask(); err == nil {

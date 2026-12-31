@@ -79,3 +79,10 @@ func TestWhatAPickNames(t *testing.T) {
 		}
 	}
 }
+
+func TestANilPickIsNoSelection(t *testing.T) {
+	var none *Picked
+	if code := none.Refusal(); code != CodeSelection {
+		t.Fatal(code)
+	}
+}

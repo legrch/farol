@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -280,5 +281,12 @@ func TestAnUnsupportedHostKeepsTheRouteSetAside(t *testing.T) {
 	}
 	if saved, err = Restorable(d); err != nil || !saved.TaskRoute {
 		t.Fatal("a route in use does not", err)
+	}
+}
+
+func TestATimeIsSpelledAsTheFileSpellsIt(t *testing.T) {
+	at := time.Date(2026, 10, 4, 12, 0, 0, 5_000_000, time.FixedZone("x", 3*3600))
+	if Moment(at) != "2026-10-04T09:00:00.005Z" {
+		t.Fatal(Moment(at))
 	}
 }

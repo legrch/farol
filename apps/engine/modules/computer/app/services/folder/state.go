@@ -10,16 +10,11 @@ import (
 
 // state is what the saved document says, false where it cannot be shown.
 func (s *Service) state(ctx context.Context) (settings.State, bool) {
-	current := s.deps.Records.Current(ctx)
-	if current == nil {
-		return settings.State{}, false
-	}
-	state, err := settings.Read(current)
-	return state, err == nil
+	return settings.Shown(s.deps.Records.Current(ctx))
 }
 
 // running reports a connector that holds the approval.
-func (s *Service) running(facts Facts) bool {
+func (s *Service) running(facts rules.Facts) bool {
 	return facts.Connecting || s.deps.Connector.Running()
 }
 
@@ -28,12 +23,9 @@ func (s *Service) running(facts Facts) bool {
 // empty where it is.
 func (s *Service) verified(ctx context.Context, workspaceID string) (snapshot.Workspace, settings.State, string) {
 	state, shown := s.state(ctx)
-	w := state.Folder(workspaceID)
-	if !shown || w == nil {
+	if !shown {
 		return snapshot.Workspace{}, state, rules.CodeNotFound
 	}
-	if !state.Verified(workspaceID) || w.RootIdentity == nil {
-		return snapshot.Workspace{}, state, rules.CodeUnverified
-	}
-	return *w, state, ""
+	w, code := state.Usable(workspaceID)
+	return w, state, code
 }

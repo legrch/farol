@@ -8,6 +8,8 @@ import (
 	"context"
 	"sync"
 
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+
 	"connectrpc.com/connect/v2"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
@@ -41,7 +43,7 @@ type Admissions struct {
 	// Facts is what the desktop pushed of itself and what holds the connector's
 	// slot. No request says any of it. An edit under way is not in it, for every
 	// edit is made by the owner of the folders, who sees it.
-	Facts func() service.Facts
+	Facts func() rules.Facts
 	// Enter enters one edit beside the desktop's tasks; false where nothing is
 	// admitted or a drain holds edits off.
 	Enter func(operation string) (leave func(), entered bool)

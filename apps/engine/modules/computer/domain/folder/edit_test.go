@@ -4,6 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -46,6 +49,46 @@ func TestEditKeepsItsFolderAndBinding(t *testing.T) {
 	for _, op := range []mutation.Operation{nil, mutation.Edit{}, mutation.Remove{RelativePath: "file"}} {
 		if _, err := NewEdit("work", op); err == nil {
 			t.Fatalf("accepted %T", op)
+		}
+	}
+}
+
+func TestAChoiceHoldsOnlyItsPathAndGeneration(t *testing.T) {
+	asked := Choice{WorkspaceID: "w", Root: "/a", Generation: 3}
+	for name, one := range map[string]struct {
+		folder     *snapshot.Workspace
+		generation uint64
+		want       bool
+	}{
+		"held":          {&snapshot.Workspace{Root: "/a"}, 3, true},
+		"gone":          {nil, 3, false},
+		"another path":  {&snapshot.Workspace{Root: "/b"}, 3, false},
+		"another grant": {&snapshot.Workspace{Root: "/a"}, 4, false},
+	} {
+		if got := asked.Holds(one.folder, one.generation); got != one.want {
+			t.Error(name, got)
+		}
+	}
+}
+
+func TestThePendingEditIsReadFromTheDocument(t *testing.T) {
+	saved := document.New().With("computer", document.New())
+	for _, none := range []*document.Object{nil, saved} {
+		if held, found := PendingOf(none); found || held != (Pending{}) {
+			t.Fatal(held)
+		}
+	}
+	held, found := PendingOf(saved.With("computer.pendingEdit", document.New().With("backend", "go").With("operationId", "o").
+		With("computerGeneration", 2.0)))
+	if !found || held != (Pending{Backend: "go", OperationID: "o", ComputerGeneration: 2}) {
+		t.Fatal(held)
+	}
+}
+
+func TestOnlyAPreparedOrUnknownRecordIsUnsettled(t *testing.T) {
+	for phase, want := range map[string]bool{"prepared": true, "outcome_unknown": true, "completed": false, "failed": false, "": false} {
+		if Unsettled(phase) != want {
+			t.Error(phase)
 		}
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -207,7 +209,7 @@ func TestAnUncomposedOwnerTakesNoEdit(t *testing.T) {
 	ctx := context.Background()
 	var e delivery.Folders
 	_, applied := e.Apply(ctx, capability.FolderEdit{})
-	_, observed := e.Observe(ctx, capability.FolderPending{})
+	_, observed := e.Observe(ctx, rules.Pending{})
 	if e.Ready(ctx) == nil || applied == nil || observed == nil || e.Acknowledge(ctx, capability.FolderReceipt{}) == nil {
 		t.Fatal("an absent owner was used")
 	}
@@ -256,17 +258,17 @@ func previewed(t *testing.T, owner *service.Service) string {
 	t.Helper()
 	ctx := context.Background()
 	admitted, err := owner.Prepare(ctx, service.PrepareCommand{WorkspaceID: folderA})
-	if err != nil || admitted.Status != service.Done {
+	if err != nil || admitted.Status != connector.RecordDone {
 		t.Fatal(admitted, err)
 	}
 	shown, err := owner.Preview(ctx, service.PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen, Path: admitted.Root + "/a.txt"})
-	if err != nil || shown.Status != service.Done {
+	if err != nil || shown.Status != connector.RecordDone {
 		t.Fatal(shown, err)
 	}
 	return shown.Preview.OperationID
 }
 
-func applied(t *testing.T, ctx context.Context, owner *service.Service, id string) service.Outcome {
+func applied(t *testing.T, ctx context.Context, owner *service.Service, id string) connector.Outcome {
 	t.Helper()
 	result, err := owner.Apply(ctx, service.ApplyCommand{OperationID: id, OldText: "a", NewText: "b"})
 	if err != nil {
@@ -275,7 +277,7 @@ func applied(t *testing.T, ctx context.Context, owner *service.Service, id strin
 	return result.Outcome
 }
 
-func answered(t *testing.T, label string, got service.Outcome, status service.Status, code string) {
+func answered(t *testing.T, label string, got connector.Outcome, status connector.RecordStatus, code string) {
 	t.Helper()
 	if got.Status != status || got.Code != code {
 		t.Error(label, "answered", got.Status, got.Code)
@@ -298,25 +300,25 @@ func sought(e *delivery.Folders, end func()) {
 func TestAnEditOfAnEndedRequestIsNotSent(t *testing.T) {
 	for name, one := range map[string]struct {
 		arrange func(cancel context.CancelFunc, e *delivery.Folders, p *pended)
-		status  service.Status
+		status  connector.RecordStatus
 		code    string
 		sent    int
 	}{
 		"before admission": {func(cancel context.CancelFunc, _ *delivery.Folders, _ *pended) { cancel() },
-			service.Refused, rules.CodeMutationFailed, 0},
+			connector.RecordRefused, rules.CodeMutationFailed, 0},
 		"while the publication is sought": {func(cancel context.CancelFunc, e *delivery.Folders, _ *pended) { sought(e, cancel) },
-			service.Refused, rules.CodeMutationFailed, 0},
+			connector.RecordRefused, rules.CodeMutationFailed, 0},
 		"a deadline on a stalled publication": {func(_ context.CancelFunc, e *delivery.Folders, _ *pended) { sought(e, func() {}) },
-			service.Refused, rules.CodeMutationFailed, 0},
+			connector.RecordRefused, rules.CodeMutationFailed, 0},
 		"before the pending publication": {func(cancel context.CancelFunc, _ *delivery.Folders, p *pended) {
 			p.loading = func(context.Context) { cancel() }
-		}, service.Refused, rules.CodeMutationFailed, 0},
+		}, connector.RecordRefused, rules.CodeMutationFailed, 0},
 		"during the pending publication": {func(cancel context.CancelFunc, _ *delivery.Folders, p *pended) {
 			p.saving = func(context.Context) { cancel() }
-		}, service.Unknown, rules.CodeMutationUnknown, 0},
+		}, connector.RecordUnknown, rules.CodeMutationUnknown, 0},
 		"after dispatch": {func(cancel context.CancelFunc, _ *delivery.Folders, p *pended) {
 			p.executing = func(context.Context) { cancel() }
-		}, service.Unknown, rules.CodeMutationUnknown, 1},
+		}, connector.RecordUnknown, rules.CodeMutationUnknown, 1},
 	} {
 		owner, hold, adapter, port := commands(t, "write")
 		id := previewed(t, owner)
@@ -327,7 +329,7 @@ func TestAnEditOfAnEndedRequestIsNotSent(t *testing.T) {
 		if len(port.sent) != one.sent || hold.released != 1 {
 			t.Error(name, "sent", len(port.sent), "released", hold.released)
 		}
-		answered(t, name+" again", applied(t, context.Background(), owner, id), service.Refused, rules.CodePreviewNotFound)
+		answered(t, name+" again", applied(t, context.Background(), owner, id), connector.RecordRefused, rules.CodePreviewNotFound)
 		if len(port.sent) != one.sent {
 			t.Error(name, "was sent again")
 		}
@@ -340,9 +342,9 @@ func TestAnEndedRequestLeavesTheDeliveryOwnerUsable(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	id := previewed(t, owner)
-	answered(t, "ended", applied(t, ended, owner, id), service.Refused, rules.CodeMutationFailed)
+	answered(t, "ended", applied(t, ended, owner, id), connector.RecordRefused, rules.CodeMutationFailed)
 	id = previewed(t, owner)
-	answered(t, "next", applied(t, context.Background(), owner, id), service.Done, "")
+	answered(t, "next", applied(t, context.Background(), owner, id), connector.RecordDone, "")
 	if len(port.sent) != 1 {
 		t.Fatal(len(port.sent))
 	}
@@ -353,15 +355,15 @@ func TestAnEditOverAnUnreadRecordIsRefused(t *testing.T) {
 	owner, _, adapter, port := commands(t, "write")
 	port.unread = errors.New("SYNTHETIC_UNREAD")
 	revision := port.snapshot.Revision
-	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), service.Refused, rules.CodeMutationFailed)
-	if _, err := adapter.Observe(ctx, capability.FolderPending{}); !errors.Is(err, port.unread) || errors.Is(err, capability.EditUnsent) {
+	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), connector.RecordRefused, rules.CodeMutationFailed)
+	if _, err := adapter.Observe(ctx, rules.Pending{}); !errors.Is(err, port.unread) || errors.Is(err, capability.EditUnsent) {
 		t.Fatal("an observation proves nothing", err)
 	}
 	if len(port.sent) != 0 || port.snapshot.Revision != revision || port.snapshot.Pending != nil {
 		t.Fatal("something was saved or sent", port.sent, port.snapshot.Pending)
 	}
 	port.unread = nil
-	answered(t, "next", applied(t, ctx, owner, previewed(t, owner)), service.Done, "")
+	answered(t, "next", applied(t, ctx, owner, previewed(t, owner)), connector.RecordDone, "")
 	if len(port.sent) != 1 {
 		t.Fatal(len(port.sent))
 	}
@@ -378,12 +380,12 @@ func TestAnEditWhoseLaterReadFailsIsRefused(t *testing.T) {
 		}
 	}
 	revision := port.snapshot.Revision
-	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), service.Refused, rules.CodeMutationFailed)
+	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), connector.RecordRefused, rules.CodeMutationFailed)
 	if reads != 2 || len(port.sent) != 0 || port.snapshot.Revision != revision || port.snapshot.Pending != nil {
 		t.Fatal("something was saved or sent", reads, port.sent, port.snapshot.Pending)
 	}
 	port.unread = nil
-	answered(t, "next", applied(t, ctx, owner, previewed(t, owner)), service.Done, "")
+	answered(t, "next", applied(t, ctx, owner, previewed(t, owner)), connector.RecordDone, "")
 	if len(port.sent) != 1 {
 		t.Fatal(len(port.sent))
 	}
@@ -400,27 +402,27 @@ func TestAnEndedRequestNeitherObservesNorAcknowledges(t *testing.T) {
 		BeforeSHA256: strings.Repeat("f", 64), SubmittedAt: "2026-10-04T08:59:00.000Z"}
 	port.out = &delivery.Outcome{OperationID: saved, WorkspaceID: folderA, ComputerGeneration: port.snapshot.Current.Generation,
 		Phase: "failed", Publication: "durable", Failure: &state.OutcomeFailure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "operation-store"}}
-	observe := func(c context.Context) service.Outcome {
+	observe := func(c context.Context) connector.Outcome {
 		result, err := owner.Observe(c, service.ObserveQuery{OperationID: saved})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return result.Outcome
 	}
-	acknowledge := func(c context.Context) service.Outcome {
+	acknowledge := func(c context.Context) connector.Outcome {
 		result, err := owner.Acknowledge(c, service.AcknowledgeCommand{OperationID: saved})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return result.Outcome
 	}
-	answered(t, "observe ended", observe(ended), service.Refused, rules.CodeResultPending)
-	answered(t, "observe", observe(ctx), service.Done, "WORKSPACE_MUTATION_CONFLICT")
-	answered(t, "acknowledge ended", acknowledge(ended), service.Refused, rules.CodeResultPending)
+	answered(t, "observe ended", observe(ended), connector.RecordRefused, rules.CodeResultPending)
+	answered(t, "observe", observe(ctx), connector.RecordDone, "WORKSPACE_MUTATION_CONFLICT")
+	answered(t, "acknowledge ended", acknowledge(ended), connector.RecordRefused, rules.CodeResultPending)
 	if port.snapshot.Pending == nil {
 		t.Fatal("an ended request cleared the record")
 	}
-	answered(t, "acknowledge", acknowledge(ctx), service.Done, "")
+	answered(t, "acknowledge", acknowledge(ctx), connector.RecordDone, "")
 }
 
 // composing is a mutation owner that records what its delivery stores to.

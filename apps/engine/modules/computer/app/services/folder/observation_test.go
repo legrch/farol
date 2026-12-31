@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
@@ -15,7 +17,7 @@ func TestASettledHistoricalRecordNeedsNoMark(t *testing.T) {
 		w, s := opened(t, "legacy")
 		w.journal = record
 		got := must[*AcknowledgeResult](t)(s.Acknowledge(context.Background(), AcknowledgeCommand{OperationID: pendedA})).Outcome
-		if got.Status != Done || w.doc.Flag(marked) {
+		if got.Status != connector.RecordDone || w.doc.Flag(marked) {
 			t.Error(name, got, w.calls)
 		}
 	}

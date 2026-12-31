@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -15,6 +17,6 @@ func TestASearchIsBoundByPathAndNotByTheSavedPair(t *testing.T) {
 		w, s := opened(t, "ready")
 		w.disk["/farol-folders/a"] = now
 		found := must[*SearchResult](t)(s.Search(ctx, SearchQuery{WorkspaceID: folderA, RelativePath: ".", Pattern: "x"}))
-		expect(t, found.Outcome, Done, "")
+		expect(t, found.Outcome, connector.RecordDone, "")
 	}
 }

@@ -16,7 +16,7 @@ import (
 
 // VerifyCommand is the owner's verification of one folder.
 type VerifyCommand struct {
-	Facts       Facts
+	Facts       rules.Facts
 	WorkspaceID string
 	CheckID     string
 	// ExpectedRevision narrows: the result is recorded over exactly that
@@ -33,7 +33,7 @@ type VerifyCommand struct {
 
 // VerifyResult is its answer.
 type VerifyResult struct {
-	Outcome
+	connector.Outcome
 	Binding *rules.Binding
 	// WritableByOthers warns that other users of this machine can write.
 	WritableByOthers bool
@@ -100,8 +100,8 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 		defer cancel()
 		bound := s.deps.Records.Bind(kept, settings.BindCommand{WorkspaceID: w.WorkspaceID,
 			ExpectedRevision: state.Revision, ExpectedRoot: w.Root, RootIdentity: *measured})
-		if bound.Status != Done {
-			return v.answer(passed(bound)), nil
+		if bound.Status != connector.RecordDone {
+			return v.answer(bound.Outcome()), nil
 		}
 		v.wrote = true
 		state, shown = s.state(ctx)
@@ -126,7 +126,7 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	case failed != nil:
 		return v.failed(failed), nil
 	case lost:
-		return v.answer(unknown(rules.Reads.Code(code))), nil
+		return v.answer(connector.Uncertain(rules.Reads.Code(code))), nil
 	// The root can change, vanish or become unsafe between the measurement and
 	// the inspection. Any other failure leaves the evidence alone.
 	case rules.Withdraws(code):
@@ -146,11 +146,11 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	switch {
 	case !valid:
 		return v.refuse(rules.CodeInput), nil
-	case recorded.Status != Done:
-		return v.answer(passed(recorded)), nil
+	case recorded.Status != connector.RecordDone:
+		return v.answer(recorded.Outcome()), nil
 	}
 	// A record that is done with a code says what of it could not be confirmed.
-	out := v.answer(passed(recorded))
+	out := v.answer(recorded.Outcome())
 	if v.wrote && command.Generation != nil && recorded.Code == "" {
 		out.Binding = &rules.Binding{WorkspaceID: w.WorkspaceID, CheckID: command.CheckID,
 			RootIdentity: *measured, Generation: generation, VerifiedGeneration: recorded.Document.Count("computer.generation")}
@@ -172,14 +172,14 @@ type verification struct {
 	wrote bool
 }
 
-func (v *verification) answer(outcome Outcome) *VerifyResult {
-	if v.wrote && outcome.Status == Refused {
-		outcome.Status = Done
+func (v *verification) answer(outcome connector.Outcome) *VerifyResult {
+	if v.wrote && outcome.Status == connector.RecordRefused {
+		outcome.Status = connector.RecordDone
 	}
 	return &VerifyResult{Outcome: outcome, Drift: v.drift}
 }
 
-func (v *verification) refuse(code string) *VerifyResult { return v.answer(refused(code)) }
+func (v *verification) refuse(code string) *VerifyResult { return v.answer(connector.Declined(code)) }
 
 // stale answers a refusal of a bound folder and withdraws its evidence first, so
 // that a row cannot keep claiming access that will be refused. That only reduces
@@ -196,16 +196,16 @@ func (v *verification) stale(ctx context.Context, code string) *VerifyResult {
 	recorded := v.s.deps.Records.Withdraw(kept, []settings.Observation{*v.evidence}, facts.Closed)
 	switch {
 	// The saved evidence moved on: the refusal itself stands.
-	case recorded.Status != Done && recorded.Code == rules.CodeRootChanged:
+	case recorded.Status != connector.RecordDone && recorded.Code == rules.CodeRootChanged:
 		return v.refuse(code)
 	// A save with a code says what of it could not be recorded, which the owner
 	// is told over the folder's own refusal.
-	case recorded.Status != Done || recorded.Code != "":
-		return v.answer(passed(recorded))
+	case recorded.Status != connector.RecordDone || recorded.Code != "":
+		return v.answer(recorded.Outcome())
 	case before != nil && recorded.Document != nil && recorded.Document.Count("revision") == before.Count("revision"):
 		return v.refuse(code)
 	}
-	return v.answer(Outcome{Status: Done, Code: code})
+	return v.answer(connector.Outcome{Status: connector.RecordDone, Code: code})
 }
 
 // failed answers a folder that could not be measured: nothing is withdrawn or
@@ -232,7 +232,7 @@ func (v *verification) record(ctx context.Context, w snapshot.Workspace, generat
 	if !valid {
 		return connector.Recorded{}, false
 	}
-	at := moment(s.deps.Now())
+	at := settings.Moment(s.deps.Now())
 	root := w.Root
 	kept, cancel := s.kept(ctx)
 	defer cancel()

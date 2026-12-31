@@ -21,7 +21,7 @@ func TestGuideStopsOnARecordedFailedCheckAndNeverRepeatsAnUnknown(t *testing.T) 
 	if got := g.CheckGuide(ctx, step); got.Status != "failed" || got.Code != rules.CodePathRefused {
 		t.Fatal(got)
 	}
-	w.recorded["check"] = connector.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
+	w.recorded["check"] = connector.Recorded{Status: connector.RecordUnknown, Code: rules.CodeWriteFailed}
 	if got := g.CheckGuide(ctx, step); got.Status != "unknown" || w.called("check") != 3 {
 		t.Fatal(got, w.calls)
 	}

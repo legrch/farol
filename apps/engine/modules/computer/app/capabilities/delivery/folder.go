@@ -118,7 +118,7 @@ func (e Folders) Apply(ctx context.Context, edit capability.FolderEdit) (*capabi
 }
 
 // Observe offers the outcome of a saved pending edit and sends nothing.
-func (e Folders) Observe(ctx context.Context, held capability.FolderPending) (*capability.FolderOffer, error) {
+func (e Folders) Observe(ctx context.Context, held rules.Pending) (*capability.FolderOffer, error) {
 	if err := e.open(ctx); err != nil {
 		return nil, err
 	}
@@ -138,7 +138,7 @@ func (e Folders) Acknowledge(ctx context.Context, receipt capability.FolderRecei
 	return proven(ctx, err)
 }
 
-func saved(held capability.FolderPending) Pending {
+func saved(held rules.Pending) Pending {
 	return Pending{Backend: held.Backend, OperationID: held.OperationID, ProfileID: held.ProfileID, WorkspaceID: held.WorkspaceID,
 		RelativePath: held.RelativePath, ComputerGeneration: held.ComputerGeneration, BeforeSHA256: held.BeforeSHA256,
 		SubmittedAt: held.SubmittedAt}
@@ -149,7 +149,7 @@ var retentions = map[Retention]string{durable: "durable", memoryOnly: "memory_on
 func shown(found Offer) *capability.FolderOffer {
 	held := found.Pending
 	out := &capability.FolderOffer{
-		Receipt: capability.FolderReceipt{ID: found.ReceiptID, Pending: capability.FolderPending{Backend: held.Backend,
+		Receipt: capability.FolderReceipt{ID: found.ReceiptID, Pending: rules.Pending{Backend: held.Backend,
 			OperationID: held.OperationID, ProfileID: held.ProfileID, WorkspaceID: held.WorkspaceID, RelativePath: held.RelativePath,
 			BeforeSHA256: held.BeforeSHA256, SubmittedAt: held.SubmittedAt, ComputerGeneration: held.ComputerGeneration}},
 		OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Retention: retentions[found.Retention],

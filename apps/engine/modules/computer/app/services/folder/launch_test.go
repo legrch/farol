@@ -16,11 +16,11 @@ func TestALaunchIsToldWhatTheWithdrawalFound(t *testing.T) {
 	w, s := opened(t, "ready")
 	delete(w.disk, "/farol-folders/a")
 	w.linked["/farol-folders/c"] = true
-	facts := Facts{Closed: true}
-	launches := Launches{Folders: s, Facts: func() Facts { return facts }}
+	facts := rules.Facts{Closed: true}
+	launches := Launches{Folders: s, Facts: func() rules.Facts { return facts }}
 	for _, want := range []connector.LaunchWithdrawal{
-		{Status: Refused, Code: rules.CodeAuthority, Drifts: []rules.Drift{rules.Unmeasured}, Vanished: 2},
-		{Status: Done, Settled: true, Drifts: []rules.Drift{rules.Unmeasured}, Vanished: 2, Withdrawn: true},
+		{Status: connector.RecordRefused, Code: rules.CodeAuthority, Drifts: []rules.Drift{rules.Unmeasured}, Vanished: 2},
+		{Status: connector.RecordDone, Settled: true, Drifts: []rules.Drift{rules.Unmeasured}, Vanished: 2, Withdrawn: true},
 	} {
 		if got := launches.Withdraw(context.Background()); !reflect.DeepEqual(got, want) {
 			t.Fatalf("got %+v, want %+v", got, want)
@@ -32,7 +32,7 @@ func TestALaunchIsToldWhatTheWithdrawalFound(t *testing.T) {
 func TestAdmissionsReadCurrentFactsBeforeTheSlot(t *testing.T) {
 	seen := false
 	ask := Admissions(func() host.Facts { seen = true; return host.Facts{Closed: true} }, func() bool { return seen })
-	if seen || ask() != (Facts{Closed: true, Connecting: true}) {
+	if seen || ask() != (rules.Facts{Closed: true, Connecting: true}) {
 		t.Fatal("stale admissions")
 	}
 }

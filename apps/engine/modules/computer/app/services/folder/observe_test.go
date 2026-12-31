@@ -14,8 +14,8 @@ import (
 func TestOnlyThePendingEditIsAsked(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "pending")
-	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: "other"})).Outcome, Refused, rules.CodeNotPending)
-	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA, Facts: Facts{Editing: true}})).Outcome, Refused, rules.CodeInProgress)
+	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: "other"})).Outcome, connector.RecordRefused, rules.CodeNotPending)
+	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA, Facts: rules.Facts{Editing: true}})).Outcome, connector.RecordRefused, rules.CodeInProgress)
 	if len(w.calls) != 0 {
 		t.Fatal(w.calls)
 	}
@@ -31,15 +31,15 @@ func TestAHistoricalEditIsAnsweredFromItsJournal(t *testing.T) {
 		code   string
 		marked int
 	}{
-		"never admitted": {nil, nil, Done, rules.CodeNotAdmitted, 0},
-		"unreadable":     {nil, errors.New("SYNTHETIC_IO"), Unknown, rules.CodeMutationUnknown, 0},
-		"completed":      {&capability.FolderRecorded{Phase: "completed", Written: written}, nil, Done, "", 0},
+		"never admitted": {nil, nil, connector.RecordDone, rules.CodeNotAdmitted, 0},
+		"unreadable":     {nil, errors.New("SYNTHETIC_IO"), connector.RecordUnknown, rules.CodeMutationUnknown, 0},
+		"completed":      {&capability.FolderRecorded{Phase: "completed", Written: written}, nil, connector.RecordDone, "", 0},
 		"failed": {&capability.FolderRecorded{Phase: "failed", Failure: "AUTHORITY_PATH_DENIED"}, nil,
-			Done, rules.CodeWriteApproval, 0},
-		"prepared":                  {&capability.FolderRecorded{Phase: "prepared"}, nil, Unknown, rules.CodeMutationUnknown, 1},
-		"unknown":                   {&capability.FolderRecorded{Phase: "outcome_unknown"}, nil, Unknown, rules.CodeMutationUnknown, 1},
-		"a phase nobody wrote":      {&capability.FolderRecorded{Phase: "queued"}, nil, Unknown, rules.CodeMutationUnknown, 0},
-		"completed with no receipt": {&capability.FolderRecorded{Phase: "completed"}, nil, Unknown, rules.CodeMutationUnknown, 0},
+			connector.RecordDone, rules.CodeWriteApproval, 0},
+		"prepared":                  {&capability.FolderRecorded{Phase: "prepared"}, nil, connector.RecordUnknown, rules.CodeMutationUnknown, 1},
+		"unknown":                   {&capability.FolderRecorded{Phase: "outcome_unknown"}, nil, connector.RecordUnknown, rules.CodeMutationUnknown, 1},
+		"a phase nobody wrote":      {&capability.FolderRecorded{Phase: "queued"}, nil, connector.RecordUnknown, rules.CodeMutationUnknown, 0},
+		"completed with no receipt": {&capability.FolderRecorded{Phase: "completed"}, nil, connector.RecordUnknown, rules.CodeMutationUnknown, 0},
 	} {
 		w, s := opened(t, "legacy")
 		w.journal, w.unreadable = one.record, one.failed
@@ -48,7 +48,7 @@ func TestAHistoricalEditIsAnsweredFromItsJournal(t *testing.T) {
 			w.called("edit") != 0 || w.called("observe") != 0 {
 			t.Error(name, seen.Status, seen.Code, w.calls)
 		}
-		if (seen.Mutation != nil) != (one.status == Done && one.code == "") {
+		if (seen.Mutation != nil) != (one.status == connector.RecordDone && one.code == "") {
 			t.Error(name, "mutation", seen.Mutation)
 		}
 		if m := seen.Mutation; m != nil && (m.OperationID != pendedA || m.ResultRetention != "durable" || !m.Redelivered) {
@@ -62,7 +62,7 @@ func TestAnEndedRequestReadsNoJournal(t *testing.T) {
 	cancel()
 	w, s := opened(t, "legacy")
 	w.journal = &capability.FolderRecorded{Phase: "prepared"}
-	expect(t, must[*ObserveResult](t)(s.Observe(ended, ObserveQuery{OperationID: pendedA})).Outcome, Refused, rules.CodeResultPending)
+	expect(t, must[*ObserveResult](t)(s.Observe(ended, ObserveQuery{OperationID: pendedA})).Outcome, connector.RecordRefused, rules.CodeResultPending)
 	if len(w.calls) != 0 {
 		t.Fatal(w.calls)
 	}
@@ -76,27 +76,27 @@ func TestAnUnknownHistoricalOutcomeWaitsForItsMark(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "legacy")
 	w.journal = &capability.FolderRecorded{Phase: "outcome_unknown"}
-	observe := func() Outcome {
+	observe := func() connector.Outcome {
 		return must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA})).Outcome
 	}
-	acknowledge := func() Outcome {
+	acknowledge := func() connector.Outcome {
 		return must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome
 	}
-	expect(t, acknowledge(), Refused, rules.CodeResultPending)
-	w.recorded["uncertain"] = connector.Recorded{Status: Refused, Code: rules.CodeWriteFailed}
-	expect(t, observe(), Refused, rules.CodeResultPending)
-	expect(t, acknowledge(), Refused, rules.CodeResultPending)
+	expect(t, acknowledge(), connector.RecordRefused, rules.CodeResultPending)
+	w.recorded["uncertain"] = connector.Recorded{Status: connector.RecordRefused, Code: rules.CodeWriteFailed}
+	expect(t, observe(), connector.RecordRefused, rules.CodeResultPending)
+	expect(t, acknowledge(), connector.RecordRefused, rules.CodeResultPending)
 	if w.doc.Flag(marked) || w.doc.At("computer.pendingEdit") == nil || w.called("clear") != 0 {
 		t.Fatal(w.calls)
 	}
 	// The next look tries again, and a standing mark is not written twice.
 	delete(w.recorded, "uncertain")
-	expect(t, observe(), Unknown, rules.CodeMutationUnknown)
-	expect(t, observe(), Unknown, rules.CodeMutationUnknown)
+	expect(t, observe(), connector.RecordUnknown, rules.CodeMutationUnknown)
+	expect(t, observe(), connector.RecordUnknown, rules.CodeMutationUnknown)
 	if !w.doc.Flag(marked) || w.called("uncertain") != 2 {
 		t.Fatal(w.calls)
 	}
-	expect(t, acknowledge(), Done, "")
+	expect(t, acknowledge(), connector.RecordDone, "")
 	if w.doc.At("computer.pendingEdit") != nil {
 		t.Fatal(w.calls)
 	}
@@ -110,19 +110,19 @@ func TestALostMarkIsSettledByTheDocument(t *testing.T) {
 		status         connector.RecordStatus
 		code           string
 	}{
-		"written":             {true, false, Unknown, rules.CodeMutationUnknown},
-		"not written":         {false, false, Refused, rules.CodeResultPending},
-		"a document not read": {false, true, Unknown, rules.CodeResultPending},
+		"written":             {true, false, connector.RecordUnknown, rules.CodeMutationUnknown},
+		"not written":         {false, false, connector.RecordRefused, rules.CodeResultPending},
+		"a document not read": {false, true, connector.RecordUnknown, rules.CodeResultPending},
 	} {
 		w, s := opened(t, "legacy")
 		w.journal = &capability.FolderRecorded{Phase: "prepared"}
-		w.recorded["uncertain"] = connector.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
+		w.recorded["uncertain"] = connector.Recorded{Status: connector.RecordUnknown, Code: rules.CodeWriteFailed}
 		w.landed = map[string]bool{"uncertain": row.landed}
 		if row.hidden {
 			w.hides = "uncertain"
 		}
 		got := must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA})).Outcome
-		if got != (Outcome{Status: row.status, Code: row.code}) || w.called("uncertain") != 1 {
+		if got != (connector.Outcome{Status: row.status, Code: row.code}) || w.called("uncertain") != 1 {
 			t.Error(name, got, w.calls)
 		}
 	}
@@ -139,6 +139,6 @@ func TestARemovedFolderNeedsNoMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.doc = removed
-	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA})).Outcome, Unknown, rules.CodeMutationUnknown)
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, Done, "")
+	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA})).Outcome, connector.RecordUnknown, rules.CodeMutationUnknown)
+	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, connector.RecordDone, "")
 }
