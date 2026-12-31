@@ -212,6 +212,12 @@
     ["coding_task_create", "coding_task_list", "TASK_PROJECT_BUSY"],
     ["coding_task_create", "call coding_project_list", "TASK_REVISION_CHANGED"],
     [
+      "coding_task_create",
+      "call coding_project_list",
+      "TASK_AGENT_PROJECT_UNAVAILABLE"
+    ],
+    ["coding_task_create", "ask the owner", "TASK_AGENT_MODEL_UNAVAILABLE"],
+    [
       "coding_task_message",
       "read coding_task_status",
       "TASK_STATE_REFUSED TASK_DISPATCH_CHANGED TASK_IDENTITY_MISMATCH TASK_RUNTIME_IDENTITY_MISMATCH"

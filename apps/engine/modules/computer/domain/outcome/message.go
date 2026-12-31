@@ -86,6 +86,8 @@ var causes = words([][2]string{
 	{"TASK_OPERATION_IN_PROGRESS", "Farol is still at this operationId: do not send it again; read it with coding_task_operation_read in a moment."},
 	{"TASK_PROJECT_BUSY", "A task already works in this folder, or in one inside or around it: see it with coding_task_list."},
 	{"TASK_REVISION_CHANGED", "The folder is at another revision now: call coding_project_list and use its revision."},
+	{"TASK_AGENT_PROJECT_UNAVAILABLE", "An agent cannot work in this project now: call coding_project_list and choose one that it names."},
+	{"TASK_AGENT_MODEL_UNAVAILABLE", "Codex offers no model that an agent can use here: ask the owner to open Codex and check its models."},
 	{"TASK_STATE_REFUSED TASK_DISPATCH_CHANGED TASK_IDENTITY_MISMATCH TASK_RUNTIME_IDENTITY_MISMATCH", "The task is not in a state for this, or the dispatchId is not the current one: read coding_task_status."},
 	{"TASK_CAPABILITY_UNAVAILABLE TASK_RUNTIME_CAPABILITY_UNAVAILABLE", "This action is not offered now: do only what capabilities names in coding_project_list or coding_task_status."},
 	{"TASK_UNAVAILABLE TASK_RUNTIME_UNAVAILABLE TASK_RUNTIME_OWNER_UNAVAILABLE TASK_RUNTIME_AUTHORITY_UNAVAILABLE TASK_RUNTIME_PROVIDER_UNAVAILABLE TASK_RUNTIME_RESERVATION_UNAVAILABLE TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE", "Coding tasks are not available now. If it stays so, ask the owner."},
