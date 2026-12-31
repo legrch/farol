@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -36,6 +37,7 @@ import (
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
+	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/taskfixture"
@@ -1313,5 +1315,27 @@ func TestTaskPublicationGrantKeepsOrderAbsentGitAndExclusions(t *testing.T) {
 	}
 	if empty := publishedGrant(authority.Approval{}); !reflect.DeepEqual(empty, pub.Grant{}) {
 		t.Fatalf("empty approval %+v", empty)
+	}
+}
+
+// A saved document with no Codex host, model policy or route is published as
+// before, and what agents read of it says so with zero values.
+func TestComputerPublishesWithoutACodexHostOrAModelPolicy(t *testing.T) {
+	p := newTaskPublicationFixture(t)
+	p.ingress.taskCurrentSource = container.TaskCurrentSource()
+	ctx := context.Background()
+	d, err := p.ingress.Deactivate(ctx, "bare-withdraw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := &computerpeer.DocumentFacts{Snapshot: []byte(`{"status":"parsed","tasks":null,"nativeHosts":{"generation":"1","route":null,"host":null},` +
+		`"computer":{"computerId":"computer","generation":"7","workspaces":[]},"setup":{"verified":null,"reachable":"unknown","outcomeUnknown":false}}`)}
+	out, err := p.ingress.Publish(ctx, "bare-publish", publishing{withdrawn: *d, SettingsRevision: "1", Approval: p.approval, Facts: facts})
+	if err != nil || out == nil {
+		t.Fatal(out, err)
+	}
+	agent, err := publicationpeer.Agents{Publication: publicationpeer.New(p.ingress.published, envelope.ValidID), Settings: settingsnative.JSONDecoder{}}.Facts(ctx)
+	if err != nil || agent.Host.Path != "" || agent.Policy != nil || agent.HostGeneration != 1 || agent.Grant.Generation != p.approval.Generation {
+		t.Fatal(agent, err)
 	}
 }

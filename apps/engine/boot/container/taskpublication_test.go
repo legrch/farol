@@ -18,8 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
-	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -177,26 +175,4 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
 	a, _, err := s.currentCodexPublication(ctx, hostID, scratch)
 	return a, err
-}
-
-// A saved document with no Codex host, model policy or route is published as
-// before, and what agents read of it says so with zero values.
-func TestComputerPublishesWithoutACodexHostOrAModelPolicy(t *testing.T) {
-	p := newTaskPublicationFixture(t)
-	p.ingress.taskCurrentSource = TaskCurrentSource()
-	ctx := context.Background()
-	d, err := p.ingress.Deactivate(ctx, "bare-withdraw")
-	if err != nil {
-		t.Fatal(err)
-	}
-	facts := &documentpeer.DocumentFacts{Snapshot: []byte(`{"status":"parsed","tasks":null,"nativeHosts":{"generation":"1","route":null,"host":null},` +
-		`"computer":{"computerId":"computer","generation":"7","workspaces":[]},"setup":{"verified":null,"reachable":"unknown","outcomeUnknown":false}}`)}
-	out, err := p.ingress.Publish(ctx, "bare-publish", publishing{withdrawn: *d, SettingsRevision: "1", Approval: p.approval, Facts: facts})
-	if err != nil || out == nil {
-		t.Fatal(out, err)
-	}
-	agent, err := publicationpeer.Agents{Publication: taskPublication(p.ingress.published), Settings: settingsnative.JSONDecoder{}}.Facts(ctx)
-	if err != nil || agent.Host.Path != "" || agent.Policy != nil || agent.HostGeneration != 1 || agent.Grant.Generation != p.approval.Generation {
-		t.Fatal(agent, err)
-	}
 }
