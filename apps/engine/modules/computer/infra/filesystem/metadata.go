@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -323,7 +323,7 @@ func spelledDirectory(ctx context.Context, path string) (int, unix.Stat_t, error
 // directory that holds it.
 func pointed(base, text string) (string, bool) {
 	line := strings.TrimSuffix(text, "\n")
-	if line == "" || strings.ContainsAny(line, "\x00\r\n") || strings.TrimFunc(line, scriptSpace) != line {
+	if line == "" || strings.ContainsAny(line, "\x00\r\n") || strings.TrimFunc(line, codec.Blank) != line {
 		return "", false
 	}
 	if !filepath.IsAbs(line) {
@@ -331,12 +331,6 @@ func pointed(base, text string) (string, bool) {
 	}
 	target := filepath.Clean(line)
 	return target, metadataPath(target)
-}
-
-// The blanks that the TypeScript owner of this rule trims: Go counts U+0085
-// among them and not U+FEFF.
-func scriptSpace(r rune) bool {
-	return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r)
 }
 
 // A path that a metadata grant may name. The length is in UTF-16 units, as the

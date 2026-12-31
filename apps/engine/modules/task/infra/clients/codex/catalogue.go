@@ -185,7 +185,7 @@ func projectPage(page map[string]json.RawMessage, ids map[string]bool) (projects
 		row, err := parse(raw)
 		id, named := str(row, "id")
 		roots, listed := array(row, "roots", maxRoots)
-		if err != nil || !named || !providerID(id) || ids[id] || !listed {
+		if err != nil || !named || !domain.Identifier(id) || ids[id] || !listed {
 			return nil, "", false, false
 		}
 		ids[id] = true

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -61,7 +62,7 @@ func TestTokenAndIdentifierShapes(t *testing.T) {
 	if !modelName("gpt-5.1_x/y") || modelName("gpt 5") || modelName("gpt:5") {
 		t.Fatal("modelName")
 	}
-	if !providerID("proj_1-A") || providerID("") || providerID("a.b") || providerID(strings.Repeat("a", 121)) {
+	if !domain.Identifier("proj_1-A") || domain.Identifier("") || domain.Identifier("a.b") || domain.Identifier(strings.Repeat("a", 121)) {
 		t.Fatal("providerID")
 	}
 	if !canonical("/a/b") || canonical("/") || canonical("a/b") || canonical("/a/../b") || canonical("/a/") {

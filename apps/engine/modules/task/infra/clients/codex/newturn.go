@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -20,8 +21,8 @@ func (c *Client) NewTurn(parent context.Context, b task.Binding, known task.Refe
 	// proof itself, and a Codex that keeps none shows no such turn. A known turn
 	// is a follow-up's parent, and only the follow-up witness covers the
 	// newest-first order that finds what came after it.
-	if !task.ID(messageID) || b != c.selection.Binding || known.SessionID != "" || known.InvocationID != "" || !providerID(known.ThreadID) ||
-		(known.TurnID != "" && (!providerID(known.TurnID) || !c.followup.valid(c.selection))) {
+	if !task.ID(messageID) || b != c.selection.Binding || known.SessionID != "" || known.InvocationID != "" || !domain.Identifier(known.ThreadID) ||
+		(known.TurnID != "" && (!domain.Identifier(known.TurnID) || !c.followup.valid(c.selection))) {
 		return "", false, task.ErrUnknown
 	}
 	if c.verify(ctx) != nil || c.ensure(ctx) != nil {
@@ -66,7 +67,7 @@ func (c *Client) onlyTurnAfter(ctx context.Context, known task.Reference) (strin
 		}
 		id, named := str(row, "id")
 		state, recognized := turnLifecycle(row)
-		if !named || !providerID(id) || !recognized || slices.Contains(ids[:n], id) {
+		if !named || !domain.Identifier(id) || !recognized || slices.Contains(ids[:n], id) {
 			return "", task.ErrUnknown
 		}
 		ids[n], states[n] = id, state

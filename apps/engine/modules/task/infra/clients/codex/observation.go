@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -21,7 +22,7 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 		return client.Observation{}, task.ErrUnknown
 	}
 	defer leave()
-	if b != c.selection.Binding || !ref.Complete(task.Codex) || !providerID(ref.ThreadID) || !providerID(ref.TurnID) {
+	if b != c.selection.Binding || !ref.Complete(task.Codex) || !domain.Identifier(ref.ThreadID) || !domain.Identifier(ref.TurnID) {
 		return client.Observation{}, task.ErrIdentity
 	}
 	if err := c.verify(ctx); err != nil {
@@ -132,7 +133,7 @@ func readTurn(ctx context.Context, read historyRead, ref task.Reference) (task.L
 				return task.Unknown, err
 			}
 			id, ok := str(r, "id")
-			if !ok || !providerID(id) || ids[id] {
+			if !ok || !domain.Identifier(id) || ids[id] {
 				return task.Unknown, protocolError()
 			}
 			ids[id] = true
@@ -212,7 +213,7 @@ func readFinal(ctx context.Context, read historyRead, ref task.Reference, limit,
 			}
 			item, ok := object(r, "item")
 			id, haveID := str(item, "id")
-			if !equals(r, "turnId", ref.TurnID) || !ok || !haveID || !providerID(id) || ids[id] {
+			if !equals(r, "turnId", ref.TurnID) || !ok || !haveID || !domain.Identifier(id) || ids[id] {
 				return "", protocolError()
 			}
 			ids[id] = true
