@@ -31,13 +31,8 @@ correlation only; an admitted, refused or UNKNOWN operation retains its original
 existing owner and cannot be replayed through this API. Browser values never
 convert to direct subscription-inference account identity or Codex task authority.
 
-`Resolved()` lets the existing Models estimate boundary retain this actual pin.
-It creates no token/cost estimate or price. The original input hash, explicit
-estimator source/version, qualified observation and known/unknown quantities
-still come from their owners and require `CheckCurrentBudget` at admission.
-
 Tests use the actual Browser model resolver, actual account service/private
-grant and actual Models estimate boundary with controlled source declarations.
+grant with controlled source declarations.
 They do not qualify production profiles, current provider controls, live account
 entitlement, native startup or any provider effect. Missing qualified production
 profiles stay a separate activation gate.

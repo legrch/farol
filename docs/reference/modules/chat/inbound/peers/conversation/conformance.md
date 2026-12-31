@@ -30,7 +30,7 @@ bounded source increment and selected-client/native qualification. The existing
 Responses endpoint will consume this executor; no additional endpoint is created.
 
 Exact Go mapping: `conversation.Target` carries Mode, ConversationID,
-PreviousUserTurnID, PreviousReplyID and Selection. `browser.VerifySendRequest` and
+PreviousUserTurnID, PreviousReplyID and Selection. `browser.VerifySendCommand` and
 `browser.SendVerification` repeat the previous logical IDs and selection alongside
 BrowserBinding and IntentDigest. `browser.Observation` carries UserTurnID,
 ReplyID, SegmentID and the unchanged exact BrowserBinding. Selection contains

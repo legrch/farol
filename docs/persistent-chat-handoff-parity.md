@@ -239,20 +239,20 @@ matches, root drift and policy drift refuse before a new side effect. A lost
 acknowledgement remains outcome-unknown; replay never creates a second task or
 turn.
 
-`PersistentCodexHandoff` in Chat app code owns the closed create/status
-policy. The result extension pages `thread/items/list` with the issued
-`turnId`, checks every returned entry against that turn, and returns text only
-from one explicit `final_answer` item after the turn is completed. Incomplete,
-foreign, conflicting or unreadable results remain outcome-unknown; a result
-read never starts work. The private append-only journal and request digester
-have hermetic tests for conflicting keys, restart, lost acknowledgement and
-exact status/result readback. The caller supplies a workspace ID, not an arbitrary root;
-the trusted adapter must resolve the approved writer and canonical project
-roots, both device/inode identities, their shared Git common directory, and
-the selected sandbox/approval policy. The source includes the physical
-resolver and a host adapter, but native shared-runtime compatibility remains
-unqualified. The caller-facing connector exposes only the dispatch handle,
-not internal thread/turn IDs.
+The removed `PersistentCodexHandoff` owned the closed create/status policy;
+[the handoff in Go](reference/modules/task/handoff.md) has its own contract. The
+result extension paged `thread/items/list` with the issued `turnId`, checked every
+returned entry against that turn, and returned text only from one explicit
+`final_answer` item after the turn was completed. Incomplete, foreign, conflicting
+or unreadable results remained outcome-unknown; a result read never started work.
+The private append-only journal and request digester had hermetic tests for
+conflicting keys, restart, lost acknowledgement and exact status/result readback.
+The caller supplied a workspace ID, not an arbitrary root; the trusted adapter had
+to resolve the approved writer and canonical project roots, both device/inode
+identities, their shared Git common directory, and the selected sandbox/approval
+policy. The source included the physical resolver and a host adapter, but native
+shared-runtime compatibility was never qualified. The caller-facing connector
+exposed only the dispatch handle, not internal thread/turn IDs.
 
 The earlier fixture-only journal format has no saved-project identity. It is
 intentionally read as outcome-unknown after this contract change and never

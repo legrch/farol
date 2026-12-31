@@ -7,7 +7,7 @@ capability does not open a provider, activate Task lifecycle or register Task
 tools.
 
 The writer derives the complete relevant facts from the saved document
-(`apps/engine/modules/computer/domain/settings.TaskFacts`). Task selects matching
+(`TaskFacts` in `apps/engine/modules/computer/domain/settings`). Task selects matching
 workspaces, preserves negative evidence, orders set-like fields and compares the
 resulting values. Device/inode identities and generation/revision correlations
 stay decimal strings. No clock, settings store or native authority is owned by
