@@ -46,12 +46,12 @@
       "topLevelTests": [
         "TestBrowserCaptureConsumesExistingResolverAndOriginalAccountOwner",
         "TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline",
-        "TestDetachedCopiesAndParallelRechecksDoNotRetargetCapture",
         "TestExactBrowserOwnerAndMappingRecheck",
         "TestModelsCaptureNeverReplacesPrivateAccountGrant",
         "TestNoSourceDefaultsOrAuthorityFabrication",
         "TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault",
-        "TestOriginalObservationCannotRefreshCapturedModelLifetime"
+        "TestOriginalObservationCannotRefreshCapturedModelLifetime",
+        "TestParallelRechecksDoNotRetargetCapture"
       ]
     }
   ],
