@@ -110,7 +110,7 @@
     {
       "name": "coding_task_stop",
       "title": "Request a stop of a coding task",
-      "description": "Ask the provider to interrupt the current turn of a running task, naming its dispatchId. Only when coding_task_status reports capabilities.cancel; otherwise the owner stops it in the provider's own app. requested is not ended: read the status until the lifecycle ends, and the turn may still complete first. After a stop is stored, that turn cannot be messaged or stopped again, even if the provider refuses the stop. Disconnecting ChatGPT stops nothing. Use a new UUID operationId for a new request. After an unknown answer, call coding_task_operation_read with that operationId; never invent a new operationId for the same request and never assume it did not run.",
+      "description": "Ask the provider to interrupt the current turn of a running task, naming its dispatchId. Only when coding_task_status reports capabilities.cancel; otherwise the owner stops it in the provider's own app. It needs Full access to commands and starts no Codex server. On CODEX_DAEMON_UNAVAILABLE or CODEX_AGENT_PREPARING nothing was sent. requested is not ended: read the status until the lifecycle ends, and the turn may still complete first. After a stop is stored, that turn cannot be messaged or stopped again, even if the provider refuses the stop. Disconnecting ChatGPT stops nothing. Use a new UUID operationId for a new request. After an unknown answer, call coding_task_operation_read with that operationId; never invent a new operationId for the same request and never assume it did not run.",
       "inputSchema": {
         "type": "object",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
