@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -23,7 +24,6 @@ import (
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -620,12 +620,30 @@ func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
 		t.Fatal("open session refused its status", out)
 	}
 	// The connector's session admission holds Close at the connector's shutdown,
-	// which comes before the claim is released.
-	release, err := session.FixtureOf(r.computer().connector.Service).Hold(context.Background())
-	if err != nil {
-		t.Fatal(err)
+	// which comes before the claim is released. An Open holds that admission
+	// while the root's claim of its operation waits here, and then is refused.
+	entered, proceed := make(chan struct{}), make(chan struct{})
+	r.computer().connector.claims = func(string) error {
+		close(entered)
+		<-proceed
+		return errors.New("fixture refuses the operation")
 	}
-	release = sync.OnceFunc(release)
+	refused := make(chan error, 1)
+	go func() {
+		_, err := r.computer().connector.Service.Open(context.Background(), connector.OpenCommand{OperationID: "held"})
+		refused <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-refused:
+		t.Fatal("Open did not reach its claim", err)
+	}
+	release := sync.OnceFunc(func() {
+		close(proceed)
+		if err := <-refused; err == nil {
+			t.Error("the holding Open succeeded")
+		}
+	})
 	defer release()
 	closed := make(chan error, 1)
 	go func() { closed <- r.Close() }()

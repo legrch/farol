@@ -278,7 +278,6 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 
 type guardDouble struct{ calls *calls }
 
-// The nil and ended contexts of Enter are pinned through Fixture.Hold.
 func TestAnOperationRefusesAWaiterWhoseContextEndsWithTheServiceRefusal(t *testing.T) {
 	h := newHarness(t)
 	h.admission.Hold()
@@ -301,6 +300,42 @@ func TestAnOperationRefusesAWaiterWhoseContextEndsWithTheServiceRefusal(t *testi
 	if enters, leaves := h.admission.Counts(); enters != 0 || leaves != 0 {
 		t.Fatal("a refused waiter took the admission", enters, leaves)
 	}
+}
+
+func TestEnterRefusesAnEndedContext(t *testing.T) {
+	h := newHarness(t)
+	var nilCtx context.Context
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, ctx := range map[string]context.Context{"nil": nilCtx, "cancelled": cancelled} {
+		if err := h.service.enter(ctx); !errors.Is(err, errUnavailable) {
+			t.Fatal(name, "context was not refused with the Service's refusal", err)
+		}
+	}
+	if err := h.service.enter(context.Background()); err != nil {
+		t.Fatal("a refused enter took the admission", err)
+	}
+	h.service.admission.Leave()
+	if enters, leaves := h.admission.Counts(); enters != 1 || leaves != 1 {
+		t.Fatal("a refused enter took the admission", enters, leaves)
+	}
+}
+
+func TestEnterExcludesTheAdmission(t *testing.T) {
+	h := newHarness(t)
+	if err := h.service.enter(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	waiting, stop := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer stop()
+	if err := h.service.enter(waiting); !errors.Is(err, errUnavailable) {
+		t.Fatal("a second enter passed the held admission", err)
+	}
+	h.service.admission.Leave()
+	if err := h.service.enter(context.Background()); err != nil {
+		t.Fatal("the admission was not freed by the leave", err)
+	}
+	h.service.admission.Leave()
 }
 
 // Every entry point waits for the one injected admission and releases it.
@@ -465,6 +500,31 @@ func (h *harness) recoveryOrigin() client.ConnectorRecoveryOrigin {
 	h.t.Helper()
 	h.closeForRecovery()
 	return h.service.closed.Recovery()
+}
+
+// A recovery's steps read the consent under its hold and only then ask the
+// ledger. None of them takes the publication gate.
+func TestRecoveryStepsReadConsentBeforeTheLedger(t *testing.T) {
+	h := newHarness(t)
+	origin := h.recoveryOrigin()
+	if err := h.service.reserveRecovery(context.Background(), origin); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.service.recheckRecovery(context.Background(), origin); err != nil {
+		t.Fatal(err)
+	}
+	requireCalls(t, h.calls.take(), "approval 1", "reserve runtime", "approval 1", "check 1 runtime")
+	if got := h.service.recoveryDisposition(context.Background(), origin, false); got != "unavailable" {
+		t.Fatal("an unreserved view of a reserved ledger", got)
+	}
+	h.ports.ledger.ReleaseRecovery()
+	if got := h.service.recoveryDisposition(context.Background(), origin, false); got != "settled" {
+		t.Fatal(got)
+	}
+	h.clock.now = h.ports.approval.ExpiresAt
+	if err := h.service.recheckRecovery(context.Background(), origin); !errors.Is(err, errUnavailable) {
+		t.Fatal("the constructor's clock was not read", err)
+	}
 }
 
 // Consent is judged before the ledger: the backend lifetime, the exact

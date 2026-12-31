@@ -42,7 +42,7 @@ type Slot[A any] struct {
 }
 
 // slotSpec is what an Open knows when it installs its slot, before the first
-// possible publication. Only Open and the test Fixture install a slot.
+// possible publication. Only Open installs a slot.
 type slotSpec[A any] struct {
 	Guard         capability.ConnectorRevocation
 	Host          connector.Host

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -100,15 +101,23 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 			healthRefused(t, out, err)
 		})
 	}
-	s, _, in, query, _ := stopOwnerFixture(t)
-	origin := connectorRecoveryOrigin{Binding: mapping.BindingFromWire(query.Binding), Publication: mapping.PublicationFromWire(in.Publication),
-		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations().Capability}
-	foreign := origin
-	foreign.OwnerID = "foreign"
-	recovery := s.sessionFixture()
-	if recovery.RecoveryDisposition(context.Background(), origin.Recovery()) != "settled" || recovery.RecoveryDisposition(context.Background(), foreign.Recovery()) == "settled" {
+	// The same owner stop Close under another owner's name: its recovery is not
+	// settled and it leaves no origin that answers stopped health.
+	s, _, _, _, _ := connectorMutationFixture(t)
+	binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
+	var disposition string
+	if _, err := s.Service.Close(context.Background(), connectordomain.CloseCommand{OperationID: "foreign-stop", Binding: binding,
+		Ordinary: false, OwnerStop: true, OwnerID: "foreign", ComputerID: s.root.computerID}, func(recovery string) (string, error) {
+		disposition = recovery
+		return "digest", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if disposition == "settled" {
 		t.Fatal("an origin of another owner was settled")
 	}
+	out, err := healthCall(t, s, context.Background(), wire.ComputerConnectorHealthRequest{Binding: connectorinfra.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}, "")
+	healthRefused(t, out, err)
 }
 
 func TestGenericOrFailedCloseCannotProduceOwnerStoppedHealth(t *testing.T) {

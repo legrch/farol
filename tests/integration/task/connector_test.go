@@ -27,6 +27,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	holding "github.com/legrch/farol/tests/support/admission"
 	"github.com/legrch/farol/tests/support/mapping"
 )
 
@@ -95,7 +96,7 @@ func readConnector(t *testing.T, f *taskReadSourceFixture, endpoint *connectorEn
 	s.Connector, err = container.ComputerConnector(ctx, s.root.shared(), s.root.root, s.root.typed,
 		func() writecap.Writer { return writecap.Writer{} }, func() commandcap.Writer { return commandcap.Writer{} },
 		func() computercapability.ShellSelection { return nil },
-		func(capability.HandoffSlot) *handoffsvc.Service { return nil }, readBuildID, journal, p.store.clock, systemclock.System{}, start, nil, journal)
+		func(capability.HandoffSlot) *handoffsvc.Service { return nil }, readBuildID, journal, p.store.clock, systemclock.System{}, start, nil, holding.Restriction(journal))
 	if err != nil {
 		t.Fatal(err)
 	}

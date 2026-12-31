@@ -37,6 +37,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
+	holding "github.com/legrch/farol/tests/support/admission"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/taskfixture"
@@ -52,7 +53,7 @@ type computerConnector struct {
 }
 
 func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	connector, err := root.connector(ctx, BuildID, journal, clock, start, originalStop, restriction)
+	connector, err := root.connector(ctx, BuildID, journal, clock, start, originalStop, holding.Restriction(restriction))
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +361,7 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 // boot wiring or to reach the boot parts it needs (owner, guard, route).
 func connectorSlotHandle(t *testing.T, s *computerConnector) *session.Slot[*ConnectorParts] {
 	t.Helper()
-	release, err := session.FixtureOf(s.Service).Hold(context.Background())
+	release, err := holding.Hold(context.Background(), s.Service)
 	if err != nil {
 		t.Fatal("no usable current slot", err)
 	}

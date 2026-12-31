@@ -242,7 +242,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 				cancel()
 				callCtx = cancelled
 			case "busy gate":
-				release, err := s.sessionFixture().Hold(context.Background())
+				release, err := s.hold(context.Background())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -648,7 +648,7 @@ func TestHealthValidatesTheWireBeforeTheAdmission(t *testing.T) {
 	raw := mustHealthJSON(t, good)
 	overflow := healthWireQuery(now, opened.Endpoint.Binding)
 	overflow.Snapshot.ResponseDelivery.Details.LastFailureMillis = healthString("18446744073709551616")
-	release, err := s.sessionFixture().Hold(context.Background())
+	release, err := s.hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

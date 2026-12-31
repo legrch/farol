@@ -44,6 +44,7 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/socket"
+	holding "github.com/legrch/farol/tests/support/admission"
 	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
@@ -63,11 +64,16 @@ func composeConnector(ctx context.Context, root *ComputerIngress, journal comput
 // renewal that the test chooses.
 func composeTimedConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, timers computerclient.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
 	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateEdits, root.lateCommands, root.lateShell,
-		func(taskcapability.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, journal, clock, timers, start, originalStop, restriction)
+		func(taskcapability.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, journal, clock, timers, start, originalStop, holding.Restriction(restriction))
 	if err != nil {
 		return nil, err
 	}
 	return &computerConnector{Connector: connector, root: root}, nil
+}
+
+// hold holds the connector's one admission until the release.
+func (s *computerConnector) hold(ctx context.Context) (func(), error) {
+	return holding.Hold(ctx, s.Service)
 }
 
 // Open, Close and what follows ask the session as the start, the original Stop's
@@ -696,7 +702,7 @@ type connectorSlot = session.Slot[*container.ConnectorParts]
 // boot wiring or to reach the boot parts it needs (owner, guard, route).
 func connectorSlotHandle(t *testing.T, s *computerConnector) *connectorSlot {
 	t.Helper()
-	release, err := session.FixtureOf(s.Service).Hold(context.Background())
+	release, err := s.hold(context.Background())
 	if err != nil {
 		t.Fatal("no usable current slot", err)
 	}
@@ -706,10 +712,6 @@ func connectorSlotHandle(t *testing.T, s *computerConnector) *connectorSlot {
 		t.Fatal("no usable current slot")
 	}
 	return (*connectorSlot)(current.UnsafePointer())
-}
-
-func (s *computerConnector) sessionFixture() session.Fixture[*container.ConnectorParts] {
-	return session.FixtureOf(s.Service)
 }
 
 // connectorListFixture lists the approved workspace through the socket
@@ -1025,7 +1027,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	hold := func() {
 		t.Helper()
 		var err error
-		if release, err = s.sessionFixture().Hold(context.Background()); err != nil {
+		if release, err = s.hold(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1133,7 +1135,7 @@ func connectorGateExercise(t *testing.T, s *computerConnector, name string, stat
 		return done
 	}
 	before := state()
-	release, err := s.sessionFixture().Hold(context.Background())
+	release, err := s.hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1148,7 +1150,7 @@ func connectorGateExercise(t *testing.T, s *computerConnector, name string, stat
 	if after := state(); after != before {
 		t.Fatalf("%s changed state while refused:\n%s\n%s", name, before, after)
 	}
-	if release, err = s.sessionFixture().Hold(context.Background()); err != nil {
+	if release, err = s.hold(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	done = connectorGateQueue(t, name, func() <-chan connectorGateResult { return run(context.Background()) })
@@ -1179,7 +1181,7 @@ func TestComputerConnectorShutdownCancelsLifetimeThenWaitsForAdmission(t *testin
 	// the slot reads usable until Shutdown retires it.
 	retired := func() bool { return endpoint.closes != 0 || j.withdrawals != 0 }
 	for _, mode := range []string{"context ends", "admission freed"} {
-		release, err := s.sessionFixture().Hold(context.Background())
+		release, err := s.hold(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1456,7 +1458,7 @@ func connectorGateCount() int {
 func connectorAdmissionHeld(s *computerConnector) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	release, err := s.sessionFixture().Hold(ctx)
+	release, err := s.hold(ctx)
 	if err != nil {
 		return 1
 	}

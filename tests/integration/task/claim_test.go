@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	holding "github.com/legrch/farol/tests/support/admission"
 )
 
 // Real Root/execution/connector/Settings policy with deterministic Store/native
@@ -135,7 +136,7 @@ func openClaimSlot(t *testing.T, s *computerConnector, operation string, in wire
 	if out, err := s.Open(context.Background(), operation, in); err != nil || out == nil {
 		t.Fatal("no Open result", err)
 	}
-	release, err := session.FixtureOf(s.Service).Hold(context.Background())
+	release, err := holding.Hold(context.Background(), s.Service)
 	if err != nil {
 		t.Fatal("no usable current slot", err)
 	}

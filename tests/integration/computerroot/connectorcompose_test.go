@@ -30,6 +30,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	holding "github.com/legrch/farol/tests/support/admission"
 )
 
 // connectorInputs are what one composition of a connector is given. The writers
@@ -75,7 +76,7 @@ func connectorComposition(t *testing.T) *connectorInputs {
 
 func (in *connectorInputs) compose() (*container.Connector, error) {
 	return container.ComputerConnector(in.ctx, in.shared, in.root, in.held.typed, in.edits, in.commands, in.shell, in.handoff,
-		BuildID, in.journal, in.clock, in.timers, in.start, nil, nil)
+		BuildID, in.journal, in.clock, in.timers, in.start, nil, holding.Restriction(in.store))
 }
 
 func (in *connectorInputs) composed(t *testing.T) *container.Connector {

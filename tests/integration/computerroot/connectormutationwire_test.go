@@ -624,7 +624,7 @@ func TestConnectorMutationWireValidatesBeforeTakingAdmission(t *testing.T) {
 		}
 		free[i] = out.Status + " " + out.Code
 	}
-	release, err := s.sessionFixture().Hold(context.Background())
+	release, err := s.hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

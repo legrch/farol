@@ -108,7 +108,7 @@ func (f *checkNativeFixture) uncertain() {
 // call must decide without waiting for it.
 func (f *checkNativeFixture) unadmitted(call func(context.Context) error) error {
 	f.t.Helper()
-	release, err := f.s.sessionFixture().Hold(context.Background())
+	release, err := f.s.hold(context.Background())
 	if err != nil {
 		f.t.Fatal(err)
 	}
