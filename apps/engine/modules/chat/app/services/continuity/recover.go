@@ -11,9 +11,9 @@ import (
 
 // reconcile reconciles the connector's execution fence with the store. It fails
 // only where the caller's end cut it off.
-func reconcile(ctx context.Context, deps recoverDependencies) (*RecoverResult, error) {
-	kept := func(code string) (*RecoverResult, error) {
-		return &RecoverResult{Status: fenceKept, Code: code}, nil
+func reconcile(ctx context.Context, deps recoverDependencies) (*session.Fence, error) {
+	kept := func(code string) (*session.Fence, error) {
+		return &session.Fence{Status: session.FenceKept, Code: code}, nil
 	}
 	tasks, err := deps.Tasks.Tasks(ctx)
 	if err != nil {
@@ -64,20 +64,12 @@ func reconcile(ctx context.Context, deps recoverDependencies) (*RecoverResult, e
 			return nil, cut
 		}
 		held := deps.Fence.Raise(ctx, sentinel.OperationID, sentinel.TaskID) == nil
-		return &RecoverResult{Status: fenceKept, Code: fenceUnreconciled, Held: held}, nil
+		return &session.Fence{Status: session.FenceKept, Code: fenceUnreconciled, Held: held}, nil
 	}
-	return &RecoverResult{Status: fenceReconciled, Unresolved: len(open)}, nil
+	return &session.Fence{Status: session.FenceReconciled, Unresolved: len(open)}, nil
 }
 
-// FenceStatus says whether the fence now follows the store.
-type FenceStatus string
-
 const (
-	fenceReconciled FenceStatus = "reconciled"
-	fenceKept       FenceStatus = "kept"
-	// No fence record stood, and the store was not read.
-	fenceUntouched FenceStatus = "untouched"
-
 	taskUnreadable    = "CONTEXT_TASK_UNREADABLE"
 	storeUnreadable   = "CONTEXT_STORE_UNREADABLE"
 	fenceUnreconciled = "EXECUTION_FENCE_UNRECONCILED"
@@ -95,16 +87,6 @@ type recoverDependencies struct {
 	Fence  client.ContextFences
 }
 
-// RecoverResult says what the recovery concluded. Unresolved counts the fences
-// of a reconciled start. Held says of an unreconciled fence whether the
-// sentinel could be raised; when not, nothing holds the connector closed.
-type RecoverResult struct {
-	Status     FenceStatus
-	Code       string
-	Unresolved int
-	Held       bool
-}
-
 // unfinished is a summary that may have left, with the session of its task when
 // one is stored.
 type unfinished struct {
@@ -119,22 +101,14 @@ type unfinished struct {
 // its attempt until the compaction's retirement, give-up or task takes it.
 func concluded(ctx context.Context, deps recoverDependencies, one unfinished) bool {
 	current := one.stored
-	if current == nil || current.Operation == nil || current.Operation.OperationID != one.operation {
+	if current == nil {
 		return false
 	}
-	if current.Phase == session.Blocked && current.BlockedCode != nil && turnOver(*current.BlockedCode) {
+	switch current.SendEnd(one.operation) {
+	case session.SendToConclude:
 		ask, ok := current.SummaryAsk()
 		return ok && deps.Engine.Conclude(context.WithoutCancel(ctx), ask) == nil
-	}
-	return current.Operation.SummaryDispatch == session.ResultReceived
-}
-
-// turnOver says of the code a session is blocked with that only a completed
-// turn gives it: nothing of that summary is still running.
-func turnOver(code string) bool {
-	switch code {
-	case session.ContentInvalid.Error(), session.ContentOversized.Error(), session.QuestionsOverflow.Error(),
-		"SUMMARY_CHECKPOINT_REFUSED", "SUMMARY_SOURCE_CURSOR_MISSING", "CONTEXT_SUMMARY_CLEANUP_FAILED":
+	case session.SendReceived:
 		return true
 	}
 	return false

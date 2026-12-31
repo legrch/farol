@@ -3,6 +3,8 @@ package continuity
 import (
 	"context"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 // The last record is what sends the next launch into the store, so none comes
@@ -12,16 +14,16 @@ func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
 		run    bool
 		none   bool
 		err    error
-		fence  RecoverResult
+		fence  session.Fence
 		follow bool
 	}{
 		"not run":                     {},
 		"nothing stood":               {run: true, none: true, follow: true},
-		"reconciled":                  {run: true, fence: RecoverResult{Status: fenceReconciled}, follow: true},
-		"the store was not read":      {run: true, fence: RecoverResult{Status: fenceKept, Code: storeUnreadable}},
-		"a task was not read":         {run: true, fence: RecoverResult{Status: fenceKept, Code: taskUnreadable}},
-		"held by the sentinel":        {run: true, fence: RecoverResult{Status: fenceKept, Code: fenceUnreconciled, Held: true}, follow: true},
-		"not even the sentinel holds": {run: true, fence: RecoverResult{Status: fenceKept, Code: fenceUnreconciled}},
+		"reconciled":                  {run: true, fence: session.Fence{Status: session.FenceReconciled}, follow: true},
+		"the store was not read":      {run: true, fence: session.Fence{Status: session.FenceKept, Code: storeUnreadable}},
+		"a task was not read":         {run: true, fence: session.Fence{Status: session.FenceKept, Code: taskUnreadable}},
+		"held by the sentinel":        {run: true, fence: session.Fence{Status: session.FenceKept, Code: fenceUnreconciled, Held: true}, follow: true},
+		"not even the sentinel holds": {run: true, fence: session.Fence{Status: session.FenceKept, Code: fenceUnreconciled}},
 		"failed":                      {run: true, err: failed},
 	} {
 		t.Run(name, func(t *testing.T) {

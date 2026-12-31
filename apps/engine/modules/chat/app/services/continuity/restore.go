@@ -3,7 +3,6 @@ package continuity
 import (
 	"cmp"
 	"context"
-	"regexp"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -22,7 +21,7 @@ type RestoreCommand struct {
 type RestoreResult struct {
 	Views []TaskView
 	Swept []string
-	Fence RecoverResult
+	Fence session.Fence
 }
 
 // Restore runs before any work is admitted: it reads what each task shows,
@@ -84,13 +83,13 @@ func (c *Continuity) settleAll(ctx context.Context, live session.Inventory, bind
 
 // recorded keeps what a start concluded, after the fence follows it. A record
 // that cannot be written decides nothing.
-func (c *Continuity) recorded(ctx context.Context, fence RecoverResult) {
+func (c *Continuity) recorded(ctx context.Context, fence session.Fence) {
 	if c.deps.Records == nil {
 		return
 	}
 	recovery := repo.Recovery{At: c.deps.Clock.Now(), Status: string(fence.Status), Code: fence.Code}
 	switch {
-	case fence.Status == fenceReconciled:
+	case fence.Status == session.FenceReconciled:
 		recovery.Unresolved = &fence.Unresolved
 	case fence.Code == fenceUnreconciled:
 		recovery.Held = &fence.Held
@@ -98,52 +97,21 @@ func (c *Continuity) recorded(ctx context.Context, fence RecoverResult) {
 	_ = c.deps.Records.PutRecovery(context.WithoutCancel(ctx), recovery)
 }
 
-const stateUnreadable = "CONTEXT_STATE_UNREADABLE"
-
 // TaskView is what one restored task shows.
 type TaskView struct {
 	TaskID string
-	View   View
+	View   session.View
 }
-
-// View is what a task shows of its context. An empty Source is none.
-type View struct {
-	Epoch  int64
-	Phase  session.Phase
-	Source session.Source
-	Code   string
-}
-
-// viewOf is the view of a session.
-func viewOf(s session.Session) View {
-	view := View{Epoch: s.Epoch, Phase: s.Phase}
-	switch {
-	case s.Operation != nil:
-		view.Source = s.Operation.Source
-	case s.LastCompletedRequest != nil:
-		view.Source = s.LastCompletedRequest.Source
-	}
-	if (s.Phase == session.Blocked || s.Phase == session.OutcomeUnknown) && s.BlockedCode != nil {
-		view.Code = *s.BlockedCode
-	}
-	return view
-}
-
-var contextCode = regexp.MustCompile(`^CONTEXT_[A-Z_]+$`)
 
 // shown reads what one task shows. A store that cannot be read is shown as
 // blocked, never as nothing; a task without a stored session shows none.
-func shown(ctx context.Context, store repo.ContextStore, binding session.Binding) (View, bool) {
+func shown(ctx context.Context, store repo.ContextStore, binding session.Binding) (session.View, bool) {
 	current, found, err := store.Load(ctx, binding)
 	if err != nil {
-		code := err.Error()
-		if !contextCode.MatchString(code) {
-			code = stateUnreadable
-		}
-		return View{Epoch: 1, Phase: session.Blocked, Code: code}, true
+		return session.Unreadable(err.Error()), true
 	}
 	if !found {
-		return View{}, false
+		return session.View{}, false
 	}
-	return viewOf(current), true
+	return current.View(), true
 }

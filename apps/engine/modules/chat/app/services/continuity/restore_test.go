@@ -33,7 +33,7 @@ func TestRestoreAndDelete(t *testing.T) {
 	}
 	got := restore(false)
 	if len(got.Views) != 1 || got.Views[0].View.Phase != session.Active || len(got.Swept) != 0 || len(f.released) != 0 ||
-		got.Fence.Status != fenceReconciled {
+		got.Fence.Status != session.FenceReconciled {
 		t.Fatal(got, f.released)
 	}
 	// The reconciliation takes the fences of what was swept, after it raised.
@@ -201,28 +201,28 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 		store *memory
 	}
 	concluded := "CHECKPOINT_CONTENT_INVALID"
-	unreadable := RecoverResult{Status: fenceKept, Code: storeUnreadable}
-	done := RecoverResult{Status: fenceReconciled, Unresolved: 1}
+	unreadable := session.Fence{Status: session.FenceKept, Code: storeUnreadable}
+	done := session.Fence{Status: session.FenceReconciled, Unresolved: 1}
 	cases := map[string]struct {
 		cut   func(*world)
-		first RecoverResult
+		first session.Fence
 	}{
 		"the sweep fails":    {func(w *world) { w.disk.sweepErr = failed }, done},
 		"the tasks fail":     {func(w *world) { w.disk.tasksErr = failed }, unreadable},
 		"the attempts fail":  {func(w *world) { w.disk.attemptsErr = failed }, unreadable},
 		"the session fails":  {func(w *world) { w.store.fail = "load" }, unreadable},
-		"the deletion fails": {func(w *world) { w.disk.fail = "deleteAttempt" }, RecoverResult{Status: fenceReconciled, Unresolved: 2}},
+		"the deletion fails": {func(w *world) { w.disk.fail = "deleteAttempt" }, session.Fence{Status: session.FenceReconciled, Unresolved: 2}},
 		"the fence fails": {func(w *world) { w.disk.unfenced = true },
-			RecoverResult{Status: fenceKept, Code: fenceUnreconciled, Held: true}},
+			session.Fence{Status: session.FenceKept, Code: fenceUnreconciled, Held: true}},
 		"no fence at all": {func(w *world) { w.disk.unfenced, w.disk.unheld = true, true },
-			RecoverResult{Status: fenceKept, Code: fenceUnreconciled}},
+			session.Fence{Status: session.FenceKept, Code: fenceUnreconciled}},
 		"the record fails": {func(w *world) { w.disk.unrecorded = true }, done},
 	}
 	// The durable steps of a start, after each of which the process ends.
 	for _, step := range []string{"the sweep", "the attempt deleted", "the missing raised", "the fence reconciled", "the record"} {
 		cases["ends after "+step] = struct {
 			cut   func(*world)
-			first RecoverResult
+			first session.Fence
 		}{cut: func(w *world) {
 			w.disk.after = func(made string) {
 				if made == step {
@@ -256,7 +256,7 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 				current.Operation = &session.Operation{Request: session.Request{OperationID: "sent"}}
 				w.store.sessions[binding] = current
 				// restore is one process; ended says it did not return.
-				restore := func() (fence RecoverResult, ended bool) {
+				restore := func() (fence session.Fence, ended bool) {
 					t.Helper()
 					fences := HoldFences(w.disk)
 					engine := NewSummaryTurns(SummaryDependencies{Traces: w.disk, Fence: fences})
@@ -277,7 +277,7 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 					return *fenceOf(recovery), false
 				}
 				c.cut(w)
-				dies := c.first == RecoverResult{}
+				dies := c.first == session.Fence{}
 				if got, ended := restore(); ended != dies || got != c.first {
 					t.Fatal(got, ended)
 				}
@@ -304,30 +304,18 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 	}
 }
 
-func TestViews(t *testing.T) {
+func TestAStoreThatCannotBeReadIsShownAsBlocked(t *testing.T) {
 	store := newMemory()
 	if view, found := shown(context.Background(), store, binding); found {
 		t.Fatal(view)
 	}
-	s := session.New(binding)
-	s.Phase, s.BlockedCode = session.OutcomeUnknown, ptr("SUMMARY_SUBMISSION_UNRESOLVED")
-	s.LastCompletedRequest = &session.Request{Source: session.CanonicalHistory}
-	store.sessions[binding] = s
-	want := View{Epoch: s.Epoch, Phase: session.OutcomeUnknown, Source: session.CanonicalHistory, Code: "SUMMARY_SUBMISSION_UNRESOLVED"}
-	if view, found := shown(context.Background(), store, binding); !found || view != want {
+	store.sessions[binding] = session.New(binding)
+	if view, found := shown(context.Background(), store, binding); !found || view != store.sessions[binding].View() {
 		t.Fatal(view)
 	}
-	s.Phase = session.Active
-	if view := viewOf(s); view.Code != "" {
-		t.Fatal("an active session shows no code", view)
-	}
-	for text, code := range map[string]string{
-		"CONTEXT_SESSION_CORRUPT": "CONTEXT_SESSION_CORRUPT", "open x: denied": stateUnreadable,
-	} {
-		view, found := shown(context.Background(), broken{store, errors.New(text)}, binding)
-		if !found || view != (View{Epoch: 1, Phase: session.Blocked, Code: code}) {
-			t.Fatal(view)
-		}
+	view, found := shown(context.Background(), broken{store, errors.New("CONTEXT_SESSION_CORRUPT")}, binding)
+	if !found || view != session.Unreadable("CONTEXT_SESSION_CORRUPT") {
+		t.Fatal(view)
 	}
 }
 

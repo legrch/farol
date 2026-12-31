@@ -4,6 +4,8 @@ package session
 // until its checkpoint, how far the request for it came, and which
 // conversation was committed to detach.
 
+import "github.com/legrch/farol/apps/engine/kernel/domain/codec"
+
 // Summary is validated content waiting for its checkpoint.
 type Summary struct {
 	OperationID         string
@@ -11,6 +13,21 @@ type Summary struct {
 	ProviderOperationID string
 	SourceCursor        string
 	Content             Content
+}
+
+// Receipt answers a kept summary. The route alias is no observed model or
+// effort, so both stay null.
+func (s Summary) Receipt(boundary string) SummaryReceipt {
+	return SummaryReceipt{
+		Outcome: ReceiptCompleted, ProviderOperationID: s.ProviderOperationID,
+		SourceCursor: s.SourceCursor, Content: s.Content.Value(),
+		Summarizer: codec.Object{
+			{Name: "engine", Value: "current_chatgpt"}, {Name: "provider", Value: "chatgpt-web"},
+			{Name: "observedModel", Value: nil}, {Name: "observedEffort", Value: nil},
+			{Name: "providerOperationId", Value: s.ProviderOperationID},
+			{Name: "sourceBoundary", Value: boundary}, {Name: "sourceCursor", Value: s.SourceCursor},
+		},
+	}
 }
 
 // Progress is how far a summary request has come.

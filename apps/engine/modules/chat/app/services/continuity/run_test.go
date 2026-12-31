@@ -5,13 +5,15 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 	// Records that cannot be listed count as standing.
 	for name, records := range map[string]*fences{"standing": {standing: true}, "unlisted": {unlisted: failed}} {
 		store := &restorer{answer: RestoreResult{Views: []TaskView{{TaskID: "task"}},
-			Fence: RecoverResult{Status: fenceKept, Code: fenceUnreconciled, Held: true}}}
+			Fence: session.Fence{Status: session.FenceKept, Code: fenceUnreconciled, Held: true}}}
 		r := New(HoldFences(records), store)
 		first, err := r.Run(context.Background(), RunCommand{Tasks: []string{"task"}, Loaded: true})
 		if err != nil || !first.Restored || !reflect.DeepEqual(first.Views, store.answer.Views) {
@@ -43,7 +45,7 @@ func TestAFailedRecoveryConcludesNothingAndIsNotRunAgain(t *testing.T) {
 
 func TestACutOffRecoveryConcludesNothing(t *testing.T) {
 	ctx, cut := context.WithCancel(context.Background())
-	store := &restorer{during: cut, answer: RestoreResult{Fence: RecoverResult{Status: fenceReconciled}}}
+	store := &restorer{during: cut, answer: RestoreResult{Fence: session.Fence{Status: session.FenceReconciled}}}
 	r := New(HoldFences(&fences{standing: true}), store)
 	for range 2 {
 		if got, err := r.Run(ctx, RunCommand{}); got != nil || !errors.Is(err, context.Canceled) {
@@ -58,7 +60,7 @@ func TestACutOffRecoveryConcludesNothing(t *testing.T) {
 func TestARecoveryCutOffWhileTheRecordsAreListedConcludesNothing(t *testing.T) {
 	ctx, cut := context.WithCancel(context.Background())
 	records := &fences{during: cut}
-	store := &restorer{answer: RestoreResult{Fence: RecoverResult{Status: fenceReconciled}}}
+	store := &restorer{answer: RestoreResult{Fence: session.Fence{Status: session.FenceReconciled}}}
 	held := HoldFences(records)
 	r := New(held, store)
 	if got, err := r.Run(ctx, RunCommand{}); got != nil || !errors.Is(err, context.Canceled) {

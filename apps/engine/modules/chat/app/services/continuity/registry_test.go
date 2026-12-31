@@ -11,8 +11,8 @@ import (
 
 func TestTabsShowRecoveredContextsAndForgetClosedOnes(t *testing.T) {
 	store := &restorer{answer: RestoreResult{Views: []TaskView{
-		{TaskID: "task", View: View{Epoch: 2, Phase: session.Blocked, Source: session.RetainedAgent, Code: "D"}},
-		{TaskID: "odd", View: View{Epoch: -1, Phase: session.Active}},
+		{TaskID: "task", View: session.View{Epoch: 2, Phase: session.Blocked, Source: session.RetainedAgent, Code: "D"}},
+		{TaskID: "odd", View: session.View{Epoch: -1, Phase: session.Active}},
 	}}}
 	recovery := New(HoldFences(&fences{standing: true}), store)
 	tabs := Registry{Service: recovery}

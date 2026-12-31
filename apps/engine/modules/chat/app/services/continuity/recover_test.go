@@ -11,7 +11,7 @@ import (
 
 func TestRecover(t *testing.T) {
 	task := []session.TaskBinding{{Readable: true, Binding: binding}}
-	recover := func(s stored, f *fences) RecoverResult {
+	recover := func(s stored, f *fences) session.Fence {
 		t.Helper()
 		result, err := reconcile(context.Background(), recoverDependencies{
 			Tasks: s, Store: newMemory(), Engine: newEngine(), Fence: f,
@@ -29,7 +29,7 @@ func TestRecover(t *testing.T) {
 		{OperationID: "unknown", Phase: session.SentUnknown},
 	}}, f)
 	want := []client.FencedSummary{{OperationID: "sent", TaskID: binding.TaskID}, {OperationID: "unknown", TaskID: binding.TaskID}}
-	if got != (RecoverResult{Status: fenceReconciled, Unresolved: 2}) || len(f.reconciled) != 1 || !slices.Equal(f.reconciled[0], want) {
+	if got != (session.Fence{Status: session.FenceReconciled, Unresolved: 2}) || len(f.reconciled) != 1 || !slices.Equal(f.reconciled[0], want) {
 		t.Fatal(got, f.reconciled)
 	}
 
@@ -38,13 +38,13 @@ func TestRecover(t *testing.T) {
 		taskUnreadable:  {tasks: []session.TaskBinding{{Key: "k"}}},
 	} {
 		f := &fences{}
-		if got := recover(s, f); got != (RecoverResult{Status: fenceKept, Code: code}) || len(f.reconciled)+len(f.raised) != 0 {
+		if got := recover(s, f); got != (session.Fence{Status: session.FenceKept, Code: code}) || len(f.reconciled)+len(f.raised) != 0 {
 			t.Fatal(got, f)
 		}
 	}
 	// A context whose session was never stored asked nothing.
 	f = &fences{}
-	if got := recover(stored{tasks: []session.TaskBinding{{Key: "k", Unstored: true}}, attemptsErr: failed}, f); got.Status != fenceReconciled || got.Unresolved != 0 {
+	if got := recover(stored{tasks: []session.TaskBinding{{Key: "k", Unstored: true}}, attemptsErr: failed}, f); got.Status != session.FenceReconciled || got.Unresolved != 0 {
 		t.Fatal(got)
 	}
 	f = &fences{}
@@ -53,7 +53,7 @@ func TestRecover(t *testing.T) {
 	}
 
 	f = &fences{fail: true}
-	if got := recover(stored{tasks: task}, f); got != (RecoverResult{Status: fenceKept, Code: fenceUnreconciled, Held: true}) ||
+	if got := recover(stored{tasks: task}, f); got != (session.Fence{Status: session.FenceKept, Code: fenceUnreconciled, Held: true}) ||
 		!slices.Equal(f.raised, []string{sentinel.OperationID}) {
 		t.Fatal(got, f)
 	}
@@ -119,7 +119,7 @@ func TestRecoverReadsEverythingFirst(t *testing.T) {
 		Tasks: stored{tasks: []session.TaskBinding{{Readable: true, Binding: binding}, {Key: "unreadable"}}, attempts: attempts},
 		Store: store, Engine: e, Fence: f,
 	})
-	if err != nil || result.Status != fenceKept || len(e.effects) != 0 || len(f.reconciled)+len(f.raised) != 0 {
+	if err != nil || result.Status != session.FenceKept || len(e.effects) != 0 || len(f.reconciled)+len(f.raised) != 0 {
 		t.Fatal(result, err, e.effects, f.reconciled)
 	}
 }

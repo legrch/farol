@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 // errNoStore: the launch has no state directory, so no context store.
@@ -29,7 +30,7 @@ type Service struct {
 	attempted bool
 	// fence is written once, before concluded is closed; a connector start
 	// reads it while a recovery may still run.
-	fence     RecoverResult
+	fence     session.Fence
 	concluded chan struct{}
 }
 

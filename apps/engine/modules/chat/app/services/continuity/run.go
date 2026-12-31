@@ -4,7 +4,11 @@ package continuity
 // once, here, and what it concluded is kept for as long as the engine runs. A
 // launch over which no fence record stands leaves the store as it is.
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+)
 
 // RunCommand is what the caller knows of the tasks: their ids, and whether the
 // registry was really read.
@@ -48,7 +52,7 @@ func (r *Service) Run(ctx context.Context, cmd RunCommand) (*RunResult, error) {
 	}
 	// Records that cannot be listed count as standing.
 	if err == nil && !standing {
-		r.conclude(RecoverResult{Status: fenceUntouched})
+		r.conclude(session.Fence{Status: session.FenceUntouched})
 		return &RunResult{}, nil
 	}
 	restored, err := r.contexts.Restore(ctx, RestoreCommand{Tasks: cmd.Tasks, Loaded: cmd.Loaded, ModelID: storedModel})
@@ -58,17 +62,14 @@ func (r *Service) Run(ctx context.Context, cmd RunCommand) (*RunResult, error) {
 	}
 	if err != nil {
 		r.attempted = true
-		return &RunResult{Code: stateUnreadable}, nil
+		return &RunResult{Code: session.StateUnreadable}, nil
 	}
 	r.conclude(restored.Fence)
 	return &RunResult{Restored: true, Views: restored.Views}, nil
 }
 
-func (r *Service) conclude(fence RecoverResult) {
+func (r *Service) conclude(fence session.Fence) {
 	r.attempted, r.fence = true, fence
-	// A start that kept the fence as it was may not have raised every missing
-	// record. Without the sentinel, those that stand are then all that sends the
-	// next launch into the store.
-	r.fences.follow = fence.Status != fenceKept || fence.Held
+	r.fences.follow = fence.Lowers()
 	close(r.concluded)
 }

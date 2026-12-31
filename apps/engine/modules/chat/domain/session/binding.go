@@ -58,6 +58,19 @@ func ReadBinding(value any) (Binding, bool) {
 	return b, true
 }
 
+// The names under which earlier versions stored contexts. They are part of the
+// key of every stored context: a changed one loses it.
+const (
+	storedOwner   = "owner-desktop"
+	storedProfile = "profile-isolated-farol"
+	storedModel   = "chatgpt"
+)
+
+// StoredBinding is the context of a task as earlier versions stored it.
+func StoredBinding(task string) Binding {
+	return ThreadBinding(storedOwner, storedProfile, task, storedModel)
+}
+
 // Source is where a compaction takes its history from.
 type Source string
 

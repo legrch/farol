@@ -3,9 +3,11 @@ package continuity
 import (
 	"context"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
-func fenceOf(r *Service) *RecoverResult {
+func fenceOf(r *Service) *session.Fence {
 	concluded, _ := r.Concluded(context.Background(), ConcludedQuery{})
 	return concluded.Fence
 }
@@ -22,7 +24,7 @@ func TestAStoreWithoutAFenceRecordIsNotRead(t *testing.T) {
 			t.Fatal(got, err)
 		}
 	}
-	if len(store.restored) != 0 || records.listed != 1 || fenceOf(r).Status != fenceUntouched {
+	if len(store.restored) != 0 || records.listed != 1 || fenceOf(r).Status != session.FenceUntouched {
 		t.Fatal(store.restored, records.listed, fenceOf(r))
 	}
 }

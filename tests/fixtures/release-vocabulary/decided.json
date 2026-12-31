@@ -1327,6 +1327,16 @@
     {
       "why": "Not new: the mode of a thread without a named one was already saved as this word; the rule moved from the service to the domain.",
       "added": ["default"]
+    },
+    {
+      "why": "Reached through the rules of domain/session: a code that is only shown, a field and a value of the summary receipt held in memory, and codes that an earlier version stored and that are only read. Nothing writes them into the store.",
+      "added": [
+        "CONTEXT_STATE_UNREADABLE",
+        "Outcome",
+        "SUMMARY_CHECKPOINT_REFUSED",
+        "SUMMARY_SOURCE_CURSOR_MISSING",
+        "not_submitted"
+      ]
     }
   ],
   "task-journal": [

@@ -7,7 +7,6 @@ package continuity
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -25,30 +24,10 @@ type SummaryTurns struct{ deps SummaryDependencies }
 
 func NewSummaryTurns(deps SummaryDependencies) *SummaryTurns { return &SummaryTurns{deps: deps} }
 
-// completedReceipt answers a kept summary. The route alias is no observed
-// model or effort, so both stay null.
-func completedReceipt(summary session.Summary, boundary string) session.SummaryReceipt {
-	return session.SummaryReceipt{
-		Outcome: session.ReceiptCompleted, ProviderOperationID: summary.ProviderOperationID,
-		SourceCursor: summary.SourceCursor, Content: summary.Content.Value(),
-		Summarizer: codec.Object{
-			{Name: "engine", Value: "current_chatgpt"}, {Name: "provider", Value: "chatgpt-web"},
-			{Name: "observedModel", Value: nil}, {Name: "observedEffort", Value: nil},
-			{Name: "providerOperationId", Value: summary.ProviderOperationID},
-			{Name: "sourceBoundary", Value: boundary}, {Name: "sourceCursor", Value: summary.SourceCursor},
-		},
-	}
-}
-
-func fits(ask session.SummaryAsk, original session.Original) bool {
-	return ask.Binding == original.Binding && ask.Request.OperationID == original.OperationID &&
-		ask.Request.Source == original.Source && ask.Request.SourceBoundary == original.SourceBoundary
-}
-
 // Known answers what is known of a summary: a kept one, or that none left. known
 // is false when only its page could say, which nothing reads any more.
 func (s *SummaryTurns) Known(ctx context.Context, ask session.SummaryAsk, original session.Original) (receipt session.SummaryReceipt, known bool, err error) {
-	if !fits(ask, original) {
+	if !original.Answers(ask) {
 		return session.SummaryReceipt{}, false, nil
 	}
 	record := context.WithoutCancel(ctx)
@@ -63,7 +42,7 @@ func (s *SummaryTurns) Known(ctx context.Context, ask session.SummaryAsk, origin
 		if s.deps.Traces.DeleteAttempt(record, binding, operation) == nil {
 			s.lower(ctx, operation)
 		}
-		return completedReceipt(summary, original.SourceBoundary), true, nil
+		return summary.Receipt(original.SourceBoundary), true, nil
 	}
 	// The attempt was durable before anything could be typed: with none, or one
 	// that was only prepared, nothing left.

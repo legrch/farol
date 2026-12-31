@@ -41,23 +41,6 @@ func TestContinuityNeedsAnOwnerAndAProfile(t *testing.T) {
 	}
 }
 
-// The mode is the last segment of the model, as earlier versions named the
-// contexts that are still on disk.
-func TestNamesBindingsAsEarlierVersionsDid(t *testing.T) {
-	c, err := NewContinuity(ContinuityDependencies{Owner: "owner-1", Profile: "profile-1", Gate: &sync.Mutex{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := c.binding("thread-1", binding.ModelID); got != binding {
-		t.Errorf("%+v", got)
-	}
-	for model, mode := range map[string]string{"plain": "plain", "a/": "default"} {
-		if got := c.binding("thread-1", model); got.Mode != mode {
-			t.Errorf("%s: %s", model, got.Mode)
-		}
-	}
-}
-
 func TestOneTaskDoesNotWaitForAnother(t *testing.T) {
 	c, err := NewContinuity(ContinuityDependencies{Owner: "owner-1", Profile: "profile-1", Store: newMemory(),
 		Tasks: stored{}, Fences: &fences{}, Engine: newEngine(), Gate: &sync.Mutex{}})
