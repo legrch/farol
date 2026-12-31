@@ -701,6 +701,10 @@ describe("quitCollect connector stop and run marker", () => {
           return { status: "done" };
         });
         const quit = vi.fn();
+        // The record is written to the disk for real: wait for the end itself.
+        const ended = new Promise<void>((resolve) => {
+          quit.mockImplementation(resolve);
+        });
         const drain = createQuitDrain({
           prepare: async () => undefined,
           deadlineMs: 5_000,
@@ -728,7 +732,8 @@ describe("quitCollect connector stop and run marker", () => {
           quit,
         });
         drain.onBeforeQuit({ preventDefault() {} });
-        await vi.waitFor(() => expect(quit).toHaveBeenCalledOnce());
+        await ended;
+        expect(quit).toHaveBeenCalledOnce();
         expect(stop).toHaveBeenCalledOnce();
         const receiptBytes = await readFile(
           path.join(root, "last-quit.json"),
