@@ -241,7 +241,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				t.Fatal(err)
 			}
 			if fault == "lease-deadline" {
-				access.clock.now = selected.lease.Deadline().Add(-20 * time.Millisecond)
+				access.clock.now = selected.lease.Deadline().Add(-500 * time.Millisecond)
 			}
 			type result struct {
 				out *process.Reading
@@ -269,7 +269,8 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			if !ledgerFree(s.mutations()) {
 				t.Fatal("wait holds ledger gate")
 			}
-			if !guardFree(connectorSlotHandle(t, s).Attachment().Guard) {
+			// Less than the lease has left: its end would free a guard held by mistake.
+			if !guardFree(connectorSlotHandle(t, s).Attachment().Guard, 250*time.Millisecond) {
 				t.Fatal("wait holds connector gate")
 			}
 			if fault == "withdrawn" {

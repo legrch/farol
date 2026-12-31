@@ -363,11 +363,11 @@ func connectorKeptGuard(s *computerConnector) *publication.Guard {
 // connectorGuardFree reports whether s's kept host guard, if any, is not held.
 func connectorGuardFree(s *computerConnector) bool {
 	guard := connectorKeptGuard(s)
-	return guard == nil || guardFree(guard)
+	return guard == nil || guardFree(guard, 2*time.Second)
 }
 
-// guardFree reports whether a check of guard passes its gate at once.
-func guardFree(guard *publication.Guard) bool {
+// guardFree reports whether a check of guard passes its gate within the given time.
+func guardFree(guard *publication.Guard, within time.Duration) bool {
 	passed := make(chan struct{})
 	go func() {
 		_ = guard.WithConnectorCurrent(context.Background(), connector.Host{}, func(bool) error { return nil })
@@ -376,16 +376,23 @@ func guardFree(guard *publication.Guard) bool {
 	select {
 	case <-passed:
 		return true
-	case <-time.After(2 * time.Second):
+	case <-time.After(within):
 		return false
 	}
 }
 
-// guardWaits waits until count goroutines stand in the named method of a guard.
-func guardWaits(t *testing.T, method string, count int) {
+// guardWaits waits until a call of the named method of a guard is parked on the
+// guard's gate.
+func guardWaits(t *testing.T, method string) {
 	t.Helper()
 	stacks := make([]byte, 1<<20)
-	for deadline := time.Now().Add(10 * time.Second); strings.Count(string(stacks[:runtime.Stack(stacks, true)]), "publication.(*Guard)."+method+"(") < count; time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		for _, stack := range strings.Split(string(stacks[:runtime.Stack(stacks, true)]), "\n\n") {
+			state, frames, _ := strings.Cut(stack, "\n")
+			if strings.Contains(state, "[sync.Mutex.Lock") && strings.Contains(frames, "publication.(*Guard)."+method+"(") {
+				return
+			}
+		}
 		if time.Now().After(deadline) {
 			t.Fatalf("%s never waited for the guard", method)
 		}
@@ -804,12 +811,10 @@ func TestComputerConnectorSurvivesACancelledGuardWait(t *testing.T) {
 			if lost {
 				// It waits before the list does, so the list finds the slot closed.
 				go guard.Close()
-				guardWaits(t, "Close", 1)
-				time.Sleep(20 * time.Millisecond)
+				guardWaits(t, "Close")
 			}
 			done := connectorGateCall(ctx, endpoint.methods["computer.workspace.list"], "", body)
-			guardWaits(t, "WithConnectorCurrent", 2)
-			time.Sleep(20 * time.Millisecond)
+			guardWaits(t, "WithConnectorCurrent")
 			cancel()
 			letGo()
 			got := connectorGateResultOf(t, "cancelled list", done)
