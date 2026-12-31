@@ -2,19 +2,19 @@ package browser
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
 func (a *Client) Cancel(r client.CancelRequest) (*client.CancelResponse, error) {
 	if !a.validBinding(r.Binding) {
 		return nil, Invalid
 	}
-	raw, err := a.call(bridge.CancelCommand{Binding: bindingFromPort(r.Binding), DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(browser.CancelCommand{Binding: r.Binding, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}
-	reply, ok := raw.(bridge.CancelledReply)
-	if !ok || bindingToPort(reply.Binding) != r.Binding || !validCode(reply.Code) {
+	reply, ok := raw.(browser.CancelledReply)
+	if !ok || reply.Binding != r.Binding || !validCode(reply.Code) {
 		return nil, Unsettled
 	}
 	switch client.CancelStatus(reply.Status) {

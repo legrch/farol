@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
@@ -15,9 +15,9 @@ func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
 	for _, fault := range []string{"account", "effort", "mode", "connector", "grant", "digest", "user", "reply", "document", "evidence"} {
 		t.Run(fault, func(t *testing.T) {
 			a, e, _ := adapterFixture(t)
-			e.hook = func(_ context.Context, cmd bridge.Command) (bridge.Reply, error) {
-				r := cmd.(bridge.VerifySendCommand)
-				v := bridge.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof"}
+			e.hook = func(_ context.Context, cmd browser.Command) (browser.Reply, error) {
+				r := cmd.(browser.VerifySendCommand)
+				v := browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof"}
 				switch fault {
 				case "account":
 					v.Pinned.AccountID = "other"
@@ -40,7 +40,7 @@ func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
 				case "evidence":
 					v.EvidenceID = ""
 				}
-				return bridge.VerifiedReply{Verification: v}, nil
+				return browser.VerifiedReply{Verification: v}, nil
 			}
 			if result, err := a.VerifySend(verifyFixture()); result != nil || err != Unsettled || len(e.calls) != 1 {
 				t.Fatal("crossed verification accepted")
@@ -50,11 +50,11 @@ func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
 	for _, fault := range []string{"saved", "cid", "lease", "readiness", "code"} {
 		t.Run(fault, func(t *testing.T) {
 			a, e, _ := adapterFixture(t)
-			e.hook = func(_ context.Context, cmd bridge.Command) (bridge.Reply, error) {
-				r := cmd.(bridge.PrepareCommand)
-				b := bindingFromPort(bindingFixture())
+			e.hook = func(_ context.Context, cmd browser.Command) (browser.Reply, error) {
+				r := cmd.(browser.PrepareCommand)
+				b := bindingFixture()
 				b.Lease = r.Lease
-				reply := bridge.PreparedReply{Saved: true, Readiness: "ready", Binding: b}
+				reply := browser.PreparedReply{Saved: true, Readiness: "ready", Binding: b}
 				switch fault {
 				case "saved":
 					reply.Saved = false

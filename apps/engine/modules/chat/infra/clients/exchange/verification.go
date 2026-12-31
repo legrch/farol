@@ -3,11 +3,12 @@ package exchange
 import (
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-func toVerification(v bridge.Verification) wire.BrowserVerification {
+func toVerification(v browser.SendVerification) wire.BrowserVerification {
 	return wire.BrowserVerification{
 		Account: toAccount(v.Account),
 		Pinned:  toSelection(v.Pinned), Required: toRequired(v.Required),
@@ -20,8 +21,8 @@ func toVerification(v bridge.Verification) wire.BrowserVerification {
 	}
 }
 
-func fromVerification(v wire.BrowserVerification) bridge.Verification {
-	return bridge.Verification{
+func fromVerification(v wire.BrowserVerification) browser.SendVerification {
+	return browser.SendVerification{
 		Account: fromAccount(v.Account),
 		Pinned:  fromSelection(v.Pinned), Required: fromRequired(v.Required),
 		Binding:            fromBinding(v.Binding),
@@ -33,16 +34,16 @@ func fromVerification(v wire.BrowserVerification) bridge.Verification {
 	}
 }
 
-func toAccount(v bridge.AccountObservation) *wire.BrowserAccountObservation {
-	if v == (bridge.AccountObservation{}) {
+func toAccount(v approval.AccountObservation) *wire.BrowserAccountObservation {
+	if v == (approval.AccountObservation{}) {
 		return nil
 	}
 	return &wire.BrowserAccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: strconv.FormatUint(v.ObservedAtMillis, 10), ExpiresAtMillis: strconv.FormatUint(v.ExpiresAtMillis, 10)}
 }
 
-func fromAccount(v *wire.BrowserAccountObservation) bridge.AccountObservation {
+func fromAccount(v *wire.BrowserAccountObservation) approval.AccountObservation {
 	if v == nil {
-		return bridge.AccountObservation{}
+		return approval.AccountObservation{}
 	}
-	return bridge.AccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: number(v.ObservedAtMillis), ExpiresAtMillis: number(v.ExpiresAtMillis)}
+	return approval.AccountObservation{State: v.State, Source: v.Source, PrincipalKey: v.PrincipalKey, ObservedAtMillis: number(v.ObservedAtMillis), ExpiresAtMillis: number(v.ExpiresAtMillis)}
 }

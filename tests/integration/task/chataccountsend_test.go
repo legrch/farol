@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -135,7 +135,7 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 				verified = true
 				switch variant {
 				case "missing":
-					f.physical.account = bridge.AccountObservation{}
+					f.physical.account = approval.AccountObservation{}
 				case "changed":
 					f.physical.account.PrincipalKey = strings.Repeat("d", 64)
 				case "expired":

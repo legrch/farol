@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -342,12 +341,12 @@ type clockFixture struct{}
 
 func (clockFixture) NowMillis() uint64 { return 10 }
 
-type exchangeFixture struct{ calls []bridge.Command }
+type exchangeFixture struct{ calls []browser.Command }
 
-func (e *exchangeFixture) Exchange(_ context.Context, c bridge.Command) (bridge.Reply, error) {
+func (e *exchangeFixture) Exchange(_ context.Context, c browser.Command) (browser.Reply, error) {
 	e.calls = append(e.calls, c)
 	switch r := c.(type) {
-	case bridge.PrepareCommand:
+	case browser.PrepareCommand:
 		cid := "saved-conversation"
 		if r.Target.Mode == "owned-saved" {
 			cid = r.Target.ConversationID
@@ -358,14 +357,14 @@ func (e *exchangeFixture) Exchange(_ context.Context, c bridge.Command) (bridge.
 		} else {
 			state, saved = "bound", true
 		}
-		return bridge.PreparedReply{Saved: saved, Readiness: "ready", Binding: bridge.Binding{ProviderState: state, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case bridge.VerifySendCommand:
-		return bridge.VerifiedReply{Verification: bridge.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
-	case bridge.SendCommand:
-		return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case bridge.ObserveCommand:
+		return browser.PreparedReply{Saved: saved, Readiness: "ready", Binding: browser.Binding{ProviderState: browser.ProviderState(state), Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case browser.VerifySendCommand:
+		return browser.VerifiedReply{Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
+	case browser.SendCommand:
+		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case browser.ObserveCommand:
 		suffix := r.Binding.Lease.Identity.TurnID
-		event := bridge.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 2, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
+		event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 2, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
 		switch r.AfterSequence {
 		case 0:
 			event.Kind = "accepted"
@@ -381,9 +380,9 @@ func (e *exchangeFixture) Exchange(_ context.Context, c bridge.Command) (bridge.
 		case 3:
 			event.Kind = "quiescent"
 		default:
-			return bridge.ObservedReply{}, nil
+			return browser.ObserveResponse{}, nil
 		}
-		return bridge.ObservedReply{Events: []bridge.Observation{event}}, nil
+		return browser.ObserveResponse{Events: []browser.Observation{event}}, nil
 	}
 	return nil, errors.New("unexpected CPU command")
 }
@@ -531,7 +530,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	}
 	sends := 0
 	for _, command := range exchange.calls {
-		if send, ok := command.(bridge.SendCommand); ok {
+		if send, ok := command.(browser.SendCommand); ok {
 			sends++
 			if sends == 2 && (send.Verification.PreviousUserTurnID != "user-turn" || send.Verification.PreviousReplyID != "reply-turn") {
 				t.Fatal("logical lineage lost")
@@ -582,14 +581,14 @@ func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.
 	}
 }
 
-func fixtureFacts(s bridge.Selection) bridge.SelectionFacts {
-	known := func(v string) bridge.ControlFact {
+func fixtureFacts(s selection.Selection) selection.Facts {
+	known := func(v string) selection.ControlFact {
 		if v == "" {
-			return bridge.ControlFact{}
+			return selection.ControlFact{}
 		}
-		return bridge.ControlFact{Value: v, Literal: "visible-" + v, Source: "public-control"}
+		return selection.ControlFact{Value: v, Literal: "visible-" + v, Source: "public-control"}
 	}
-	return bridge.SelectionFacts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
+	return selection.Facts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
 }
 
 func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {

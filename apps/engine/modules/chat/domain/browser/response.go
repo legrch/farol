@@ -1,4 +1,4 @@
-package bridge
+package browser
 
 type Reply interface{ browserReply() }
 
@@ -9,18 +9,11 @@ type PreparedReply struct {
 	Code      string
 }
 
-type VerifiedReply struct{ Verification Verification }
+type VerifiedReply struct{ Verification SendVerification }
 
 type SentReply struct {
 	Binding                      Binding
 	VerificationID, Status, Code string
-}
-
-// The adapter bounds Events before allocation and copies them to the application
-// port. Root must not mutate a reply concurrently with returning it.
-type ObservedReply struct {
-	Events []Observation
-	Gap    bool
 }
 
 type CancelledReply struct {
@@ -40,7 +33,10 @@ func (VerifiedReply) browserReply() {}
 
 func (SentReply) browserReply() {}
 
-func (ObservedReply) browserReply() {}
+// The reply to ObserveCommand is the observation page itself. The adapter bounds
+// Events before it takes its own copy of them. Root must not mutate a reply
+// concurrently with returning it.
+func (ObserveResponse) browserReply() {}
 
 func (CancelledReply) browserReply() {}
 

@@ -5,7 +5,7 @@ package readintent
 import (
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -27,8 +27,8 @@ type Clock struct{ Now uint64 }
 
 func (c *Clock) NowMillis() uint64 { return c.Now }
 
-func Snapshot() bridge.AccountObservation {
-	return bridge.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
+func Snapshot() approval.AccountObservation {
+	return approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
 }
 
 func Account(a intent.Receipt) Confirmation {

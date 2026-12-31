@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -488,7 +487,7 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 				verified++
 				switch variant {
 				case "missing-observation":
-					f.physical.account = bridge.AccountObservation{}
+					f.physical.account = approval.AccountObservation{}
 				case "unknown-observation":
 					f.physical.account.State = "unknown"
 				case "changed-principal":

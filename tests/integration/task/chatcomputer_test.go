@@ -21,11 +21,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
+	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -83,7 +85,7 @@ type chatComputerClock struct{}
 func (chatComputerClock) NowMillis() uint64 { return 1 }
 
 type chatComputerPhysical struct {
-	account       bridge.AccountObservation
+	account       approval.AccountObservation
 	sends         int
 	observes      int
 	prepares      int
@@ -92,9 +94,9 @@ type chatComputerPhysical struct {
 	prompt        string // of the last Send
 }
 
-func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (bridge.Reply, error) {
+func (p *chatComputerPhysical) Exchange(_ context.Context, c browser.Command) (browser.Reply, error) {
 	switch r := c.(type) {
-	case bridge.PrepareCommand:
+	case browser.PrepareCommand:
 		p.prepares++
 		view := "view"
 		if p.distinctViews {
@@ -104,26 +106,26 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (br
 		if r.Target.Mode == "owned-saved" {
 			state, cid = "bound", r.Target.ConversationID
 		}
-		return bridge.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: bridge.Binding{ProviderState: state, Lease: r.Lease, ViewID: view, ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case bridge.VerifySendCommand:
+		return browser.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: browser.Binding{ProviderState: browser.ProviderState(state), Lease: r.Lease, ViewID: view, ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case browser.VerifySendCommand:
 		if p.verifyHook != nil {
 			p.verifyHook()
 		}
-		fact := func(value string) bridge.ControlFact {
-			return bridge.ControlFact{Value: value, Literal: value, Source: "public-control"}
+		fact := func(value string) selection.ControlFact {
+			return selection.ControlFact{Value: value, Literal: value, Source: "public-control"}
 		}
-		connector := bridge.ControlFact{Source: "unknown"}
+		connector := selection.ControlFact{Source: "unknown"}
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return bridge.VerifiedReply{Verification: bridge.Verification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: bridge.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
-	case bridge.SendCommand:
+		return browser.VerifiedReply{Verification: browser.SendVerification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+	case browser.SendCommand:
 		p.sends++
 		p.prompt = r.Prompt
-		return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case bridge.ObserveCommand:
+		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case browser.ObserveCommand:
 		p.observes++
-		e := bridge.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
+		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
@@ -139,9 +141,9 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (br
 		case 4:
 			e.Kind = "quiescent"
 		default:
-			return bridge.ObservedReply{}, nil
+			return browser.ObserveResponse{}, nil
 		}
-		return bridge.ObservedReply{Events: []bridge.Observation{e}}, nil
+		return browser.ObserveResponse{Events: []browser.Observation{e}}, nil
 	default:
 		return nil, errors.New("unexpected controlled browser command")
 	}
@@ -160,7 +162,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 	t.Cleanup(cancel)
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	physical := &chatComputerPhysical{}
-	adapter, err := browser.New(ctx, browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, physical, chatComputerClock{})
+	adapter, err := browserclient.New(ctx, browserclient.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, physical, chatComputerClock{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,12 +183,12 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 }
 
 func chatComputerInput(tools bool) wire.ChatCreate {
-	selection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard", ToolsEnabled: tools}
+	chosen := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard", ToolsEnabled: tools}
 	if tools {
-		selection.ConnectorId = "connector"
-		selection.ConnectorGrantId = "grant"
+		chosen.ConnectorId = "connector"
+		chosen.ConnectorGrantId = "grant"
 	}
-	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: selection, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: selection}}
+	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: chosen, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: chosen}}
 }
 
 // createTurn admits one turn of input, as chat.conversation.create does, and
@@ -457,9 +459,9 @@ func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatCom
 func (f *chatComputerFixture) unpublished(t *testing.T) (*ComputerIngress, *chatComputerStore, *computerWorkspaceFixture, *computerClockFixture) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
-	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	store := &chatComputerStore{Grants: memorygrants.New(), approval: approval, clock: clock, revision: 1}
-	store.PutApproval(approval)
+	approved := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
+	store := &chatComputerStore{Grants: memorygrants.New(), approval: approved, clock: clock, revision: 1}
+	store.PutApproval(approved)
 	native := &computerWorkspaceFixture{}
 	ingress := withClaims(&ComputerIngress{store: store, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"})
 	ingress.attachChat(t, f.service)

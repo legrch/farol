@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -28,12 +27,12 @@ type clockFixture struct{ now uint64 }
 func (c *clockFixture) NowMillis() uint64 { return c.now }
 
 type exchangeFixture struct {
-	calls    []bridge.Command
-	hook     func(context.Context, bridge.Command) (bridge.Reply, error)
+	calls    []browser.Command
+	hook     func(context.Context, browser.Command) (browser.Reply, error)
 	lostSend bool
 }
 
-func (e *exchangeFixture) Exchange(ctx context.Context, c bridge.Command) (bridge.Reply, error) {
+func (e *exchangeFixture) Exchange(ctx context.Context, c browser.Command) (browser.Reply, error) {
 	e.calls = append(e.calls, c)
 	if _, ok := ctx.Deadline(); !ok || ctx.Err() != nil {
 		panic("deadline context missing")
@@ -44,9 +43,9 @@ func (e *exchangeFixture) Exchange(ctx context.Context, c bridge.Command) (bridg
 	return e.answer(c)
 }
 
-func (e *exchangeFixture) answer(c bridge.Command) (bridge.Reply, error) {
+func (e *exchangeFixture) answer(c browser.Command) (browser.Reply, error) {
 	switch r := c.(type) {
-	case bridge.PrepareCommand:
+	case browser.PrepareCommand:
 		cid := "conversation"
 		if r.Target.Mode == "owned-saved" {
 			cid = r.Target.ConversationID
@@ -57,17 +56,17 @@ func (e *exchangeFixture) answer(c bridge.Command) (bridge.Reply, error) {
 		} else {
 			state, saved = "bound", true
 		}
-		return bridge.PreparedReply{Saved: saved, Readiness: "ready", Binding: bridge.Binding{ProviderState: state, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case bridge.VerifySendCommand:
-		return bridge.VerifiedReply{Verification: bridge.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
-	case bridge.SendCommand:
+		return browser.PreparedReply{Saved: saved, Readiness: "ready", Binding: browser.Binding{ProviderState: browser.ProviderState(state), Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case browser.VerifySendCommand:
+		return browser.VerifiedReply{Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
+	case browser.SendCommand:
 		if e.lostSend {
 			return nil, errors.New("private exchange send diagnostic")
 		}
-		return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case bridge.ObserveCommand:
+		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case browser.ObserveCommand:
 		suffix := r.Binding.Lease.Identity.TurnID
-		event := bridge.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 11, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
+		event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 11, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
 		switch r.AfterSequence {
 		case 0:
 			event.Kind = "accepted"
@@ -83,13 +82,13 @@ func (e *exchangeFixture) answer(c bridge.Command) (bridge.Reply, error) {
 		case 3:
 			event.Kind = "quiescent"
 		default:
-			return bridge.ObservedReply{}, nil
+			return browser.ObserveResponse{}, nil
 		}
-		return bridge.ObservedReply{Events: []bridge.Observation{event}}, nil
-	case bridge.CancelCommand:
-		return bridge.CancelledReply{Binding: r.Binding, Status: "requested"}, nil
-	case bridge.DisposeCommand:
-		return bridge.DisposedReply{Lease: r.Lease, Confirmed: true}, nil
+		return browser.ObserveResponse{Events: []browser.Observation{event}}, nil
+	case browser.CancelCommand:
+		return browser.CancelledReply{Binding: r.Binding, Status: "requested"}, nil
+	case browser.DisposeCommand:
+		return browser.DisposedReply{Lease: r.Lease, Confirmed: true}, nil
 	}
 	panic("unexpected command variant")
 }
@@ -130,7 +129,7 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 	if err != nil || reply.Binding.Lease != prepare.Lease || !reply.Saved {
 		t.Fatalf("prepare=%+v %v", reply, err)
 	}
-	command := e.calls[0].(bridge.PrepareCommand)
+	command := e.calls[0].(browser.PrepareCommand)
 	if command.DeadlineMillis != deadline || command.Lease.Identity.TurnGeneration != 9007199254740993 || command.Lease.SlotGeneration != 9007199254740995 || command.Target.Resolution.RequestedEffort != "" || command.Target.Resolution.ConfigSHA256 != digest || command.Target.Resolution.Resolved.ModelID != "cheap" || command.Target.Selection.ConnectorGrantID != "grant" || command.Target.PreviousReplyID != "previous-reply" {
 		t.Fatal("prepare values lost or coerced")
 	}
@@ -142,7 +141,7 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 	if err != nil || sent.Status != client.Submitted || sent.VerificationID != proof.EvidenceID {
 		t.Fatalf("send=%+v %v", sent, err)
 	}
-	s := e.calls[2].(bridge.SendCommand)
+	s := e.calls[2].(browser.SendCommand)
 	if s.Prompt != "fixture\ninput" || s.Verification.PreviousUserTurnID != "previous-user" || s.Binding.DocumentGeneration != 9007199254740999 || s.IntentDigest != digest {
 		t.Fatal("send mapping changed exact values")
 	}
@@ -150,7 +149,7 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 	if err != nil || len(observed.Events) != 1 || observed.Events[0].Binding != bindingFixture() || observed.Events[0].Sequence != 1 {
 		t.Fatalf("observe=%+v %v", observed, err)
 	}
-	o := e.calls[3].(bridge.ObserveCommand)
+	o := e.calls[3].(browser.ObserveCommand)
 	if o.Limit != browser.MaxObserveEvents || o.AfterSequence != 0 || o.DeadlineMillis != deadline {
 		t.Fatal("observe bound/default mapping lost")
 	}
@@ -359,14 +358,14 @@ func TestConstructorRefusesMissingOrEndedComposition(t *testing.T) {
 		}
 	}
 }
-func exchangeFacts(s bridge.Selection) bridge.SelectionFacts {
-	known := func(v string) bridge.ControlFact {
+func exchangeFacts(s selection.Selection) selection.Facts {
+	known := func(v string) selection.ControlFact {
 		if v == "" {
-			return bridge.ControlFact{}
+			return selection.ControlFact{}
 		}
-		return bridge.ControlFact{Value: v, Literal: "visible-" + v, Source: "public-control"}
+		return selection.ControlFact{Value: v, Literal: "visible-" + v, Source: "public-control"}
 	}
-	return bridge.SelectionFacts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
+	return selection.Facts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
 }
 
 func portFacts(s selection.Selection) selection.Facts {
@@ -416,7 +415,7 @@ func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.
 func TestAGonePagePassesThroughEveryWait(t *testing.T) {
 	for _, failure := range []error{client.ErrPageGone, errors.New("lost")} {
 		a, e, _ := adapterFixture(t)
-		e.hook = func(context.Context, bridge.Command) (bridge.Reply, error) { return nil, failure }
+		e.hook = func(context.Context, browser.Command) (browser.Reply, error) { return nil, failure }
 		var want error = Unsettled
 		if failure == client.ErrPageGone {
 			want = client.ErrPageGone

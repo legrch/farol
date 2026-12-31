@@ -1,32 +1,35 @@
-// Package bridge holds the sealed commands and replies of the Chat browser
-// bridge and the values they carry. They are consumer-owned values, NOT a wire
-// format: the typed adapter explicitly maps them to the canonical generated
-// schema.
-package bridge
+package browser
 
-// Unexported markers close the operation set. Commands are VALUE structs. The
-// typed adapter uses a type switch over these six types, rather than marshaling
-// private structs or supplying arbitrary methods/scripts/URLs. Replies must also
-// be VALUE structs.
+import (
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+)
+
+// Unexported markers close the operation set of the Chat browser bridge. The
+// commands and replies are consumer-owned values, NOT a wire format: the typed
+// adapter explicitly maps them to the canonical generated schema. Commands are
+// VALUE structs. The typed adapter uses a type switch over these six types,
+// rather than marshaling private structs or supplying arbitrary
+// methods/scripts/URLs. Replies must also be VALUE structs.
 type Command interface{ browserCommand() }
 
 type PrepareCommand struct {
-	Target         Target
+	Target         conversation.Target
 	Lease          Lease
 	DeadlineMillis uint64
 }
 
 type VerifySendCommand struct {
-	Required                                          RequiredControls
+	Required                                          selection.RequiredControls
 	Binding                                           Binding
-	Requested                                         Selection
+	Requested                                         selection.Selection
 	PreviousUserTurnID, PreviousReplyID, IntentDigest string
 	DeadlineMillis                                    uint64
 }
 
 type SendCommand struct {
 	Binding              Binding
-	Verification         Verification
+	Verification         SendVerification
 	IntentDigest, Prompt string
 	DeadlineMillis       uint64
 }

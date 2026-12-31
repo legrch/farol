@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -34,7 +34,7 @@ func TestBrowserExchangeRoundTripBindsExactCallWithoutSecondDispatch(t *testing.
 	if result.err != nil {
 		t.Fatal(result.err)
 	}
-	sent, ok := result.reply.(bridge.SentReply)
+	sent, ok := result.reply.(browser.SentReply)
 	if !ok || sent.Binding != command.Binding || sent.VerificationID != "evidence" {
 		t.Fatal("reply lost identity")
 	}
@@ -213,11 +213,11 @@ func TestACommandThatCannotBeSpelledIsNeverHandedOut(t *testing.T) {
 	oversized.Prompt = strings.Repeat("x", 1<<19)
 	misshapen := command
 	misshapen.IntentDigest = ""
-	for name, refused := range map[string]bridge.Command{
+	for name, refused := range map[string]browser.Command{
 		"no command": nil, "oversized": oversized, "misshapen": misshapen,
-		"observe nothing":  bridge.ObserveCommand{Binding: command.Binding, DeadlineMillis: command.DeadlineMillis},
-		"observe too much": bridge.ObserveCommand{Binding: command.Binding, Limit: 129, DeadlineMillis: command.DeadlineMillis},
-		"no deadline":      bridge.DisposeCommand{Lease: command.Binding.Lease},
+		"observe nothing":  browser.ObserveCommand{Binding: command.Binding, DeadlineMillis: command.DeadlineMillis},
+		"observe too much": browser.ObserveCommand{Binding: command.Binding, Limit: 129, DeadlineMillis: command.DeadlineMillis},
+		"no deadline":      browser.DisposeCommand{Lease: command.Binding.Lease},
 	} {
 		if reply, err := b.Exchange(context.Background(), refused); reply != nil || !errors.Is(err, client.ErrNotHandedOut) {
 			t.Error(name, reply, err)

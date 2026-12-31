@@ -2,13 +2,13 @@
 
 Source-only Chat adapter.
 
-The protocol values live in `apps/engine/modules/chat/domain/bridge` and the consumer-owned
+The commands and replies live in `apps/engine/modules/chat/domain/browser` and the consumer-owned
 Exchange interface in `apps/engine/modules/chat/app/ports/client`:
 
-    Exchange(context.Context, bridge.Command) (bridge.Reply, error)
+    Exchange(context.Context, browser.Command) (browser.Reply, error)
 
 Command and Reply are sealed interfaces with exactly six value variants;
-`domain/bridge` is the complete field contract. `apps/engine/modules/chat/infra/clients/exchange`
+they carry the values of the domain, which are the complete field contract. `apps/engine/modules/chat/infra/clients/exchange`
 implements the interface: it keeps at most eight live one-shot calls and maps fields
 explicitly to/from canonical generated DTOs behind a type switch, so what cannot be
 encoded is refused before it is queued. The typed adapter
@@ -32,7 +32,7 @@ encoded-frame bounds before decode, transport outcomes and physical one-shot wit
 consumption. The existing lifecycle owner still owns queue/intent/result/ACK rules.
 
 The six value pairs are PrepareCommand/PreparedReply, VerifySendCommand/VerifiedReply,
-SendCommand/SentReply, ObserveCommand/ObservedReply, CancelCommand/CancelledReply and
+SendCommand/SentReply, ObserveCommand/ObserveResponse, CancelCommand/CancelledReply and
 DisposeCommand/DisposedReply. All IDs/generations/selection/provenance fields are
 mapped without coercion. Observe sequence and limits retain the existing port bounds;
 returned events are copied. Scope comes from trusted Root composition, never DOM.
@@ -45,8 +45,8 @@ Electron/browser, physical accepted sends, filesystem result durability or provi
 
 The provider-binding refinement adds Binding.ProviderState (home/bound),
 Observation.ProviderConversationID for a correlated Accepted event, Target.Required
-and VerifySendCommand.Required, and independent ControlFact/SelectionFacts DTOs.
-Verification.Pinned is configured correlation; Observed holds only field facts and
+and VerifySendCommand.Required, and independent ControlFact/Facts values.
+SendVerification.Pinned is configured correlation; Observed holds only field facts and
 Required echoes the pinned control policy. Home has no CID, Bound has a real CID.
 NewSaved must not be returned as already Saved. Map these fields explicitly in the
 canonical Root DTOs. Desktop owns independent public-control capture, catalogue

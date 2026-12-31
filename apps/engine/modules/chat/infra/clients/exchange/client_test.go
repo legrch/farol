@@ -11,13 +11,14 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 type browserReplyResult struct {
-	reply bridge.Reply
+	reply browser.Reply
 	err   error
 }
 
@@ -26,7 +27,7 @@ func configured() Config {
 	return Config{ProfileID: "profile", BackendGeneration: "backend", ValidID: envelope.ValidID, NewID: envelope.NewID}
 }
 
-func exchangeFixture(t *testing.T) (*Client, context.CancelFunc, bridge.SendCommand) {
+func exchangeFixture(t *testing.T) (*Client, context.CancelFunc, browser.SendCommand) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -34,12 +35,12 @@ func exchangeFixture(t *testing.T) (*Client, context.CancelFunc, bridge.SendComm
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding := bridge.Binding{ProviderState: "bound", Lease: bridge.Lease{Identity: bridge.Identity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}, BackendGeneration: "backend", SlotOrdinal: 4, SlotGeneration: 9007199254740995}, ViewID: "view", ViewGeneration: 2, DocumentGeneration: 3, ConversationID: "conversation"}
-	command := bridge.SendCommand{Binding: binding, Verification: bridge.Verification{Binding: binding, Pinned: bridge.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high", Mode: "instant", ConnectorID: "connector", ConnectorGrantID: "grant"}, Required: bridge.RequiredControls{Model: true}, Observed: bridge.SelectionFacts{Model: bridge.ControlFact{Source: "public-control", Value: "model", Literal: "model"}, Effort: bridge.ControlFact{Source: "unknown"}, Mode: bridge.ControlFact{Source: "unknown"}, Connector: bridge.ControlFact{Source: "unknown"}, ObservedAtMillis: 1}, IntentDigest: strings.Repeat("a", 64), EvidenceID: "evidence"}, IntentDigest: strings.Repeat("a", 64), Prompt: "Useful text 🪔", DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
+	binding := browser.Binding{ProviderState: "bound", Lease: browser.Lease{Identity: browser.RequestIdentity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}, BackendGeneration: "backend", SlotOrdinal: 4, SlotGeneration: 9007199254740995}, ViewID: "view", ViewGeneration: 2, DocumentGeneration: 3, ConversationID: "conversation"}
+	command := browser.SendCommand{Binding: binding, Verification: browser.SendVerification{Binding: binding, Pinned: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high", Mode: "instant", ConnectorID: "connector", ConnectorGrantID: "grant"}, Required: selection.RequiredControls{Model: true}, Observed: selection.Facts{Model: selection.ControlFact{Source: "public-control", Value: "model", Literal: "model"}, Effort: selection.ControlFact{Source: "unknown"}, Mode: selection.ControlFact{Source: "unknown"}, Connector: selection.ControlFact{Source: "unknown"}, ObservedAtMillis: 1}, IntentDigest: strings.Repeat("a", 64), EvidenceID: "evidence"}, IntentDigest: strings.Repeat("a", 64), Prompt: "Useful text 🪔", DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
 	return b, cancel, command
 }
 
-func beginBrowserCall(b *Client, ctx context.Context, c bridge.Command) <-chan browserReplyResult {
+func beginBrowserCall(b *Client, ctx context.Context, c browser.Command) <-chan browserReplyResult {
 	done := make(chan browserReplyResult, 1)
 	go func() { v, err := b.Exchange(ctx, c); done <- browserReplyResult{reply: v, err: err} }()
 	return done
@@ -115,7 +116,7 @@ func exerciseBrowserExchangeLifetimeBudget(t *testing.T) {
 	heldCall := nextBrowserCall(t, b)
 	var first wire.BrowserReply
 	for i := 0; i < 4100; i++ {
-		dispose := bridge.DisposeCommand{Lease: held.Binding.Lease, DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
+		dispose := browser.DisposeCommand{Lease: held.Binding.Lease, DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
 		done := beginBrowserCall(b, context.Background(), dispose)
 		call := nextBrowserCall(t, b)
 		var body wire.BrowserDispose

@@ -1,4 +1,4 @@
-package bridge
+package browser
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 
 func TestReplySetHoldsSixValueVariants(t *testing.T) {
 	seen := map[string]bool{}
-	for _, value := range []Reply{PreparedReply{}, VerifiedReply{}, SentReply{}, ObservedReply{}, CancelledReply{}, DisposedReply{}} {
+	for _, value := range []Reply{PreparedReply{}, VerifiedReply{}, SentReply{}, ObserveResponse{}, CancelledReply{}, DisposedReply{}} {
 		value.browserReply()
 		seen[fmt.Sprintf("%T", value)] = true
 	}

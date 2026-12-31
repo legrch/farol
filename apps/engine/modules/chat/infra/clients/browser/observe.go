@@ -5,7 +5,6 @@ import (
 	"unicode/utf8"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
@@ -17,15 +16,15 @@ func (a *Client) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, er
 	if !a.validBinding(r.Binding) || limit < 1 || limit > browser.MaxObserveEvents || r.AfterSequence == math.MaxUint64 {
 		return nil, Invalid
 	}
-	raw, err := a.call(bridge.ObserveCommand{Binding: bindingFromPort(r.Binding), AfterSequence: r.AfterSequence, Limit: limit, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(browser.ObserveCommand{Binding: r.Binding, AfterSequence: r.AfterSequence, Limit: limit, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}
-	reply, ok := raw.(bridge.ObservedReply)
+	reply, ok := raw.(browser.ObserveResponse)
 	if !ok || len(reply.Events) > limit {
 		return nil, Unsettled
 	}
-	// Validate semantic byte/ID bounds BEFORE allocating the port event slice.
+	// Validate semantic byte/ID bounds BEFORE taking a copy of the events.
 	bytes := 0
 	for _, e := range reply.Events {
 		if len(e.Text) > browser.MaxObserveTextBytes || !utf8.ValidString(e.Text) || !validCode(e.Code) || (e.ProviderConversationID != "" && !opaque.Valid(e.ProviderConversationID)) || (e.UserTurnID != "" && !opaque.Valid(e.UserTurnID)) || (e.ReplyID != "" && !opaque.Valid(e.ReplyID)) || (e.SegmentID != "" && !opaque.Valid(e.SegmentID)) {
@@ -36,13 +35,10 @@ func (a *Client) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, er
 			return nil, Unsettled
 		}
 	}
-	events := make([]browser.Observation, 0, len(reply.Events))
-	for _, e := range reply.Events {
-		events = append(events, browser.Observation{ProviderConversationID: e.ProviderConversationID, Binding: bindingToPort(e.Binding), Sequence: e.Sequence, ObservedAtMillis: e.ObservedAtMillis, Kind: browser.ObservationKind(e.Kind), Text: e.Text, Code: e.Code, UserTurnID: e.UserTurnID, ReplyID: e.ReplyID, SegmentID: e.SegmentID})
-	}
-	result := &browser.ObserveResponse{Events: events, Gap: reply.Gap}
-	if err := browser.ValidateObserveResponse(r, result); err != nil {
+	// The exchange keeps no hold on the page that is given to the caller.
+	reply.Events = append(make([]browser.Observation, 0, len(reply.Events)), reply.Events...)
+	if err := browser.ValidateObserveResponse(r, &reply); err != nil {
 		return nil, Unsettled
 	}
-	return result, nil
+	return &reply, nil
 }

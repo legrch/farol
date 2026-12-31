@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/pkg/exchange"
 )
 
@@ -68,7 +68,7 @@ func (c Config) valid() bool {
 type Client struct {
 	ctx    context.Context
 	config Config
-	queue  *exchange.Queue[bridge.Reply]
+	queue  *exchange.Queue[browser.Reply]
 	// pipe bounds the queue: it ends with ctx, or ahead of it with the pipe to
 	// the desktop.
 	pipe context.Context
@@ -92,7 +92,7 @@ func New(ctx context.Context, config Config) (*Client, error) {
 		return nil, errExchangeInvalid
 	}
 	pipe, end := context.WithCancel(ctx)
-	queue, err := exchange.New[bridge.Reply](pipe, liveCalls)
+	queue, err := exchange.New[browser.Reply](pipe, liveCalls)
 	if err != nil {
 		end()
 		return nil, errExchangeInvalid

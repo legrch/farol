@@ -7,8 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
 func TestLateLostAndMalformedSendRepliesAreUnknownWithoutRetry(t *testing.T) {
@@ -21,16 +20,16 @@ func TestLateLostAndMalformedSendRepliesAreUnknownWithoutRetry(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			e.hook = func(_ context.Context, cmd bridge.Command) (bridge.Reply, error) {
-				r := cmd.(bridge.SendCommand)
-				reply := bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}
+			e.hook = func(_ context.Context, cmd browser.Command) (browser.Reply, error) {
+				r := cmd.(browser.SendCommand)
+				reply := browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}
 				switch fault {
 				case "error":
 					return nil, errors.New("private raw transport diagnostic")
 				case "nil":
 					return nil, nil
 				case "type":
-					return bridge.DisposedReply{}, nil
+					return browser.DisposedReply{}, nil
 				case "pointer":
 					return &reply, nil
 				case "binding":
@@ -123,7 +122,7 @@ func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *test
 			}
 			sends := 0
 			for _, command := range e.calls {
-				if send, ok := command.(bridge.SendCommand); ok {
+				if send, ok := command.(browser.SendCommand); ok {
 					sends++
 					if sends == 2 && (send.Verification.PreviousUserTurnID != "user-turn-1" || send.Verification.PreviousReplyID != "reply-turn-1") {
 						t.Fatal("previous logical IDs lost")
@@ -188,8 +187,8 @@ func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
 			case "after-send":
 				wantErr, wantCode, wantCalls, wantSends = nil, "SEND_OUTCOME_UNKNOWN", 3, 1
 				answer := e.answer
-				e.hook = func(ctx context.Context, command bridge.Command) (bridge.Reply, error) {
-					if _, ok := command.(bridge.SendCommand); ok {
+				e.hook = func(ctx context.Context, command browser.Command) (browser.Reply, error) {
+					if _, ok := command.(browser.SendCommand); ok {
 						expire()
 					}
 					return answer(command)
@@ -201,7 +200,7 @@ func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
 				}
 				sends := 0
 				for _, command := range e.calls {
-					if _, ok := command.(bridge.SendCommand); ok {
+					if _, ok := command.(browser.SendCommand); ok {
 						sends++
 					}
 				}
