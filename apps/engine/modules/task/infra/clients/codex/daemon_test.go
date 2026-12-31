@@ -30,10 +30,20 @@ type daemonFixture struct {
 	daemon     *Daemon
 	inspection domain.Inspection
 	inspected  int
+	// signed, where it is set, is the only file that has OpenAI's signature.
+	signed string
+	// during runs while the signature is asked, between the two looks at a file.
+	during func()
 }
 
-func (f *daemonFixture) Inspect(context.Context, string) domain.Inspection {
+func (f *daemonFixture) Inspect(_ context.Context, path string) domain.Inspection {
 	f.inspected++
+	if f.during != nil {
+		f.during()
+	}
+	if f.signed != "" && path != f.signed {
+		return domain.Inspection{Verified: true}
+	}
 	return f.inspection
 }
 
@@ -376,5 +386,83 @@ func TestCloseEndsTheCommandThatRuns(t *testing.T) {
 	f.daemon.Close()
 	if err := <-out; refusal(err).Code != domain.DaemonStartUnknown || time.Since(began) > 10*time.Second {
 		t.Error(err, time.Since(began))
+	}
+}
+
+// app turns the release into one of the Codex inside ChatGPT.app, with the entry
+// script as that app has it, and answers the program that the script runs.
+func (f *daemonFixture) app() string {
+	f.t.Helper()
+	script, err := os.ReadFile("testdata/entry.sh")
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.write(f.release()+"/bin/codex", string(script))
+	f.signed = f.release() + "/CodexCLI.app/Contents/MacOS/codex"
+	f.write(f.signed, "signed program")
+	return f.signed
+}
+
+func TestEnsureNamesTheProgramThatTheEntryScriptOfChatGPTRuns(t *testing.T) {
+	f := standDaemon(t)
+	program := f.app()
+	server, err := f.ensure()
+	sum := sha256.Sum256([]byte("signed program"))
+	if err != nil || server.ManagedPath != program || server.ManagedDigest != hex.EncodeToString(sum[:]) || f.inspected != 1 {
+		t.Error(server, err, f.inspected)
+	}
+}
+
+func TestEnsureRefusesAnotherEntryScriptOrProgram(t *testing.T) {
+	change := func(f *daemonFixture, err error) {
+		if err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	for name, given := range map[string]func(f *daemonFixture, entry, program string){
+		"a changed byte of the script": func(f *daemonFixture, entry, _ string) {
+			raw, err := os.ReadFile(entry)
+			change(f, err)
+			raw[len(raw)-2] ^= 1
+			f.write(entry, string(raw))
+		},
+		"a script others may write": func(f *daemonFixture, entry, _ string) { change(f, os.Chmod(entry, 0o720)) },
+		"no program":                func(f *daemonFixture, _, program string) { change(f, os.Remove(program)) },
+		"a program that is a link": func(f *daemonFixture, _, program string) {
+			change(f, os.Rename(program, program+".real"))
+			change(f, os.Symlink(program+".real", program))
+		},
+		"a program in a linked folder": func(f *daemonFixture, _, program string) {
+			folder := filepath.Dir(program)
+			change(f, os.Rename(folder, folder+".real"))
+			change(f, os.Symlink(folder+".real", folder))
+		},
+		"a program others may write": func(f *daemonFixture, _, program string) { change(f, os.Chmod(program, 0o720)) },
+		"an unsigned program":        func(f *daemonFixture, _, _ string) { f.inspection = domain.Inspection{Verified: true} },
+		"a script replaced between the two looks": func(f *daemonFixture, entry, _ string) {
+			raw, err := os.ReadFile(entry)
+			change(f, err)
+			f.during = func() {
+				change(f, os.Remove(entry))
+				f.write(entry, string(raw))
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := standDaemon(t)
+			program := f.app()
+			given(f, f.release()+"/bin/codex", program)
+			f.refused(domain.DaemonIdentityMismatch)
+		})
+	}
+}
+
+// An installed release is not replaced by a start from another Codex, so the
+// server may have another version than the Codex that asks.
+func TestEnsureAdmitsAServerOfAnotherVersionThanTheAskingCodex(t *testing.T) {
+	f := standDaemon(t)
+	f.does("version", "echo '"+strings.Replace(f.answer("running"), "{", `{"cliVersion":"2",`, 1)+"'")
+	if server, err := f.ensure(); err != nil || server.Version != "1" || f.asked() != "version" {
+		t.Error(server, err, f.asked())
 	}
 }

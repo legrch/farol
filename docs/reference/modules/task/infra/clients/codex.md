@@ -569,7 +569,20 @@ among log lines, within 64 KiB. The rule in `domain/codex` admits only the
 `packages/app-server-daemon` and one version for both. The adapter then proves
 the [control socket](#the-control-socket), resolves the managed `current` link
 inside the package folder, requires a signature of OpenAI and measures the
-digest. The verdict and the digest are kept only for the unchanged identity of a
+digest.
+
+A release of the Codex inside ChatGPT.app has at `bin/codex` not the program but
+a shell script that runs `../CodexCLI.app/Contents/MacOS/codex`. The adapter
+takes that program instead only where the resolved managed file is
+`releases/<name>/bin/codex`, is at most 4 KiB and has exactly the known digest of
+that script; it reads nothing of the script's meaning. The program passes every
+check of a managed file, and the script keeps its checks of owner, mode and
+unchanged identity. `Server.ManagedPath` and `ManagedDigest` then name the
+program. Any other script is refused for want of a signature. The version of the
+server may differ from that of the asking Codex, since a start from another
+Codex does not replace an installed release.
+
+The verdict and the digest are kept only for the unchanged identity of a
 file that had settled. No answer is kept between calls.
 
 One observation runs at a time and its callers share it. A caller that leaves

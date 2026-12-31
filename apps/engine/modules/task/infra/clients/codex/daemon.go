@@ -55,6 +55,9 @@ type flight struct {
 
 var _ client.CodexDaemon = (*Daemon)(nil)
 
+// chatGPTEntry is the digest of the script that OpenAI's ChatGPT.app installs as bin/codex of a release.
+const chatGPTEntry = "50ab38ba21d0d9f8346f32f41848382f15b556190f3c7a07e885a4fb73e379c8"
+
 // NewDaemon is inert. account is the home of the user, and scratch a private
 // folder in which the commands run.
 func NewDaemon(account, scratch string, signatures client.Signatures) *Daemon {
@@ -199,7 +202,8 @@ func (k *kept) Write(p []byte) (int, error) {
 }
 
 // prove measures what the answer names: the socket of this user, and behind the
-// managed name an executable of the package folder that OpenAI signed.
+// managed name an executable of the package folder that OpenAI signed, which is
+// the managed file or the program that its known entry script runs.
 func (d *Daemon) prove(ctx context.Context, home string, answer domain.DaemonAnswer) (domain.Server, error) {
 	mismatch := failure(domain.DaemonIdentityMismatch)
 	server, admitted := answer.Judge(home)
@@ -217,23 +221,54 @@ func (d *Daemon) prove(ctx context.Context, home string, answer domain.DaemonAns
 	if err != nil || !strings.HasPrefix(managed, domain.DaemonPackage(home)+"/") {
 		return domain.Server{}, mismatch
 	}
-	info, file, err := metadata(managed)
-	if err != nil || !info.Mode().IsRegular() || file.Uid != owner || info.Mode().Perm()&0o022 != 0 || info.Size() <= 0 {
+	// admit is the stamp of a file that only this user may have written.
+	admit := func(path string) (gitMetadataStamp, bool) {
+		info, file, err := metadata(path)
+		if err != nil || !info.Mode().IsRegular() || file.Uid != owner || info.Mode().Perm()&0o022 != 0 || info.Size() <= 0 {
+			return gitMetadataStamp{}, false
+		}
+		stamp, err := stamped(path)
+		return stamp, err == nil
+	}
+	entry, admitted := admit(managed)
+	if !admitted {
 		return domain.Server{}, mismatch
 	}
-	stamp, err := stamped(managed)
+	program, err := serverProgram(ctx, home, managed, entry)
 	if err != nil {
+		return domain.Server{}, failure(unproven(ctx))
+	}
+	stamp, admitted := admit(program)
+	if !admitted {
 		return domain.Server{}, mismatch
 	}
-	digest, err := d.proven(ctx, managed, stamp)
+	digest, err := d.proven(ctx, program, stamp)
 	if err != nil {
 		return domain.Server{}, err
 	}
-	if after, err := stamped(managed); err != nil || after != stamp {
+	if after, err := stamped(program); err != nil || after != stamp {
 		return domain.Server{}, mismatch
 	}
-	server.ManagedPath, server.ManagedDigest = managed, digest
+	if after, err := stamped(managed); err != nil || after != entry {
+		return domain.Server{}, mismatch
+	}
+	server.ManagedPath, server.ManagedDigest = program, digest
 	return server, nil
+}
+
+// serverProgram is the file to prove as the server: the managed file itself, or,
+// where that is exactly the entry script of ChatGPT.app at bin/codex of a
+// release, the program of that release which the script runs.
+func serverProgram(ctx context.Context, home, managed string, stamp gitMetadataStamp) (string, error) {
+	release := filepath.Dir(filepath.Dir(managed))
+	if managed != release+"/bin/codex" || filepath.Dir(release) != domain.DaemonPackage(home)+"/releases" || stamp.size > 4<<10 {
+		return managed, nil
+	}
+	value, err := measured(ctx, managed, stamp)
+	if err != nil || value != chatGPTEntry {
+		return managed, err
+	}
+	return release + "/CodexCLI.app/Contents/MacOS/codex", nil
 }
 
 // unproven says why a file could not be proven: the flight's time ran out, or it

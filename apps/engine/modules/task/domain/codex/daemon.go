@@ -14,6 +14,8 @@ const (
 )
 
 // Server is the shared server as it was just observed. It is never stored.
+// ManagedPath and ManagedDigest name the signed program: where the managed file
+// is the entry script of ChatGPT.app, it is the program that the script runs.
 type Server struct {
 	Socket, ManagedPath, ManagedDigest, Version string
 	// PID is zero where Codex named none.
