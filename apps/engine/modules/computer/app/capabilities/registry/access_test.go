@@ -52,9 +52,6 @@ func TestWithheldCommandsOnBothDiscoveryAnswers(t *testing.T) {
 	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
 	reason := "executable_integrity"
 	s := openWithShell(t, []string{"computer.connector.verification"}, r.exchanges, &reason)
-	if !strings.Contains(string(s.List()), "It reports when Commands are on but unavailable.") {
-		t.Fatal("missing catalogue notice")
-	}
 	for _, tool := range []string{"computer_connection_status", "computer_workspace_catalogue"} {
 		raw, err := s.Call(t.Context(), tool, nil)
 		if err != nil {

@@ -2547,7 +2547,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_47>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"connection\":\"responding\",\"verification\":{\"binding\":{\"buildId\":\"build\",\"profileId\":\"profile\",\"backendGeneration\":\"backend\",\"runtimeId\":\"runtime\",\"connectorGeneration\":\"1\"}},\"capabilities\":{\"fileReads\":\"registered_not_tested\",\"fileMutations\":\"registered_not_tested\",\"shell\":\"registered_not_tested\",\"tasks\":\"not_registered\"},\"newFileOrCommandTests\":false}}"
+            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_47>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"connection\":\"responding\",\"verification\":{\"binding\":{\"buildId\":\"build\",\"profileId\":\"profile\",\"backendGeneration\":\"backend\",\"runtimeId\":\"runtime\",\"connectorGeneration\":\"1\"}},\"capabilities\":{\"fileReads\":\"registered_not_tested\",\"fileMutations\":\"registered_not_tested\",\"shell\":\"registered_not_tested\",\"commands\":\"workspace\",\"shellList\":\"not_registered\",\"shellInput\":\"not_registered\",\"taskReads\":\"registered_not_tested\",\"taskCreate\":\"registered_not_tested\",\"taskControl\":\"registered_not_tested\"},\"newFileOrCommandTests\":false}}"
           }
         ],
         "structuredContent": {
@@ -2569,7 +2569,12 @@
               "fileReads": "registered_not_tested",
               "fileMutations": "registered_not_tested",
               "shell": "registered_not_tested",
-              "tasks": "not_registered"
+              "commands": "workspace",
+              "shellList": "not_registered",
+              "shellInput": "not_registered",
+              "taskReads": "registered_not_tested",
+              "taskCreate": "registered_not_tested",
+              "taskControl": "registered_not_tested"
             },
             "newFileOrCommandTests": false
           }

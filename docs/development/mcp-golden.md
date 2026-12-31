@@ -26,9 +26,9 @@ The connector root is made under `/private/tmp` (on Linux `/tmp`). The server ge
 
 ## Format
 
-- `tools-list/<set>.json`: the result of `tools/list` for one set of engine
-  capabilities; the sets are in the runner (`toolSets`). The order of the tools
-  is part of it.
+- `tools-list/all.json`: the result of `tools/list`, the same for every set of
+  engine capabilities in the runner (`toolSets`). The order of the tools is part
+  of it.
 - `sessions/<name>.json`: one record, or records by case name, one server
   process each.
 - `failure-words.json`: the `status`, `code` and `message` a model gets for each

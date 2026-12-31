@@ -221,13 +221,13 @@ const toolSets: readonly (readonly [string, Options])[] = [
   ["all", full()],
 ];
 
-it.each(toolSets)("lists the tools of %s", async (name, options) => {
+it.each(toolSets)("lists every tool with %s", async (_name, options) => {
   const s = await session(options);
   await s.initialize();
   const out = await s.request("tools/list");
   s.end();
   expect(await s.exited()).toEqual({ code: 0, signal: null });
-  await golden(`tools-list/${name}.json`, out.result);
+  await golden("tools-list/all.json", out.result);
 });
 
 it("never exposes owner release, even if an engine advertises it", async () => {
@@ -240,7 +240,7 @@ it("never exposes owner release, even if an engine advertises it", async () => {
   expect(await s.exited()).toEqual({ code: 0, signal: null });
   expect(out.result).toEqual(
     JSON.parse(
-      fs.readFileSync(path.join(directory, "tools-list/tasks.json"), "utf8"),
+      fs.readFileSync(path.join(directory, "tools-list/all.json"), "utf8"),
     ),
   );
 });

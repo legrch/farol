@@ -90,7 +90,8 @@ func TestOversizedArguments(t *testing.T) {
 
 // The corpus was recorded from the TypeScript server and bridges of commit
 // 8d2162147 with zod 4.6.5: calls with arguments and engine answers of many
-// forms, what was sent for each and what the caller was given. FAROL_MCP_CORPUS
+// forms, what was sent for each and what the caller was given, but for the
+// capabilities of the connection check, which have changed since. FAROL_MCP_CORPUS
 // names a longer one.
 func TestCorpus(t *testing.T) {
 	files, _ := filepath.Glob("testdata/*.jsonl")

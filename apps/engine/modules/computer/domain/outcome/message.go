@@ -1,6 +1,9 @@
 package outcome
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
+)
 
 // readsBack are the reads that look back at an effect: their own failure tells
 // nothing of it, and an outcome they answer as unknown never says to do the
@@ -25,6 +28,23 @@ const (
 	StartsOff       = `Nothing started. Commands are off. Do not work around it: ask the owner, who sets Commands in Setup → Workspaces.`
 	ReadsWorkspace  = `Nothing was read. Commands are set to Workspace only: read with the same operationId and handle, stdoutOffset and stderrOffset up to 4194304 and without tail.`
 )
+
+// Unoffered is what a call of a tool that this connection cannot serve is told.
+// full says that the tool needs Full access, level is what the owner set.
+func Unoffered(family catalogue.Family, full bool, level authority.Commands) string {
+	const ask = " Do not work around it: ask the owner, who sets Commands in Setup → Workspaces."
+	switch {
+	case family == catalogue.Process && level != authority.WorkspaceCommands && level != authority.FullCommands:
+		return "Nothing was done. Commands are off." + ask
+	case family == catalogue.Process && full && level == authority.WorkspaceCommands:
+		return "Nothing was done. This works only where Commands are set to Full access." + ask
+	case family == catalogue.Process:
+		return "Nothing was done. Commands are on, but Farol cannot run them now: ask the owner to look at Setup → Workspaces."
+	case family == catalogue.Tasks && level != authority.FullCommands:
+		return "Nothing was done. Coding tasks need Commands set to Full access." + ask
+	}
+	return "Nothing was done. This connection does not offer this now: tell the owner."
+}
 
 // accessMismatch is for the engine's own refusal, where the form in force is
 // not known here.

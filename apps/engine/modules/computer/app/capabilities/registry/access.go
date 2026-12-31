@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
 )
@@ -21,6 +22,17 @@ func (a *attempt) connection(ctx context.Context) *document.Object {
 		}
 		return "not_registered"
 	}
+	// A method of a command job is no proof that its tool is offered.
+	offered := func(name string) string {
+		if r.offer.Offers(r.tools[name]) {
+			return "registered_not_tested"
+		}
+		return "not_registered"
+	}
+	commands := "off"
+	if r.offer.Commands == authority.WorkspaceCommands || r.offer.Commands == authority.FullCommands {
+		commands = string(r.offer.Commands)
+	}
 	verdict.Data = document.New(
 		pair("connection", "responding"),
 		pair("verification", verdict.Data),
@@ -28,7 +40,12 @@ func (a *attempt) connection(ctx context.Context) *document.Object {
 			pair("fileReads", "registered_not_tested"),
 			pair("fileMutations", registered("computer.workspace.write")),
 			pair("shell", registered("computer.process.start")),
-			pair("tasks", "not_registered"),
+			pair("commands", commands),
+			pair("shellList", offered("computer_shell_list")),
+			pair("shellInput", offered("computer_shell_input")),
+			pair("taskReads", registered("task.handoff.list")),
+			pair("taskCreate", registered("task.handoff.create")),
+			pair("taskControl", registered("task.handoff.message")),
 		)),
 		pair("newFileOrCommandTests", false),
 	)

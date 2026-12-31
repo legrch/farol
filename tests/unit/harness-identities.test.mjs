@@ -20,11 +20,6 @@ const recordedSessions = [
   "sessions/shutdown.json",
   "sessions/startup-refused.json",
   "tools-list/all.json",
-  "tools-list/connection-status.json",
-  "tools-list/tasks-create-stop.json",
-  "tools-list/tasks-reads-without-result.json",
-  "tools-list/tasks-reads.json",
-  "tools-list/tasks.json",
 ];
 // Exact files only, never directory/pattern exceptions. Each exception owns a
 // fixed product contract, historical reader, rejection case or displayed copy.

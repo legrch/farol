@@ -25,15 +25,8 @@ func TestFailedIsTheRecordedOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reads := strings.Fields("task.handoff.catalogue task.handoff.list task.handoff.status task.handoff.result task.handoff.operation")
-	effects := strings.Fields("task.handoff.create task.handoff.message task.handoff.continue task.handoff.stop")
-	own := strings.Fields("computer.workspace.write computer.workspace.edit computer.workspace.mutation.read computer.workspace.remove computer.process.start computer.process.read computer.process.cancel computer.connector.verification operation.log.lookup")
-	offer, err := catalogue.Judge(append(append(reads, effects...), own...))
-	if err != nil {
-		t.Fatal(err)
-	}
 	kinds := map[string]catalogue.Kind{}
-	for _, tool := range catalogue.Served(offer) {
+	for _, tool := range catalogue.All() {
 		kinds[tool.Name] = tool.Kind
 	}
 	compared := 0
@@ -116,7 +109,7 @@ func codes(t *testing.T) (known, map[string]catalogue.Kind) {
 	// The owner's full commands, so that their tools are among those named.
 	offer.Commands = authority.FullCommands
 	kinds := map[string]catalogue.Kind{}
-	for _, tool := range catalogue.Served(offer) {
+	for _, tool := range catalogue.All() {
 		kinds[tool.Name] = tool.Kind
 	}
 	return k, kinds

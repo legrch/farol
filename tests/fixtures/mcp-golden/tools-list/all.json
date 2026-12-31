@@ -227,6 +227,59 @@
       }
     },
     {
+      "name": "computer_shell_list",
+      "title": "List running and recent commands",
+      "description": "List up to 50 Full commands from this connection since the engine started, running first and newest first within each group. Use operationId and handle to read output. A missing command may have run. Never repeat an unknown start.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "computer_shell_input",
+      "title": "Write or close standard input",
+      "description": "Write text once to a Full command started with keepStdinOpen. Supply its operationId and handle and a new inputOperationId. Begin with sequence 0 and use only the acknowledged nextSequence. Include any newline in text. Set close=true to send EOF after the text, which may be empty. Never resend input after an unknown answer.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "operationId": { "type": "string" },
+          "handle": { "type": "string" },
+          "inputOperationId": { "type": "string" },
+          "sequence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967294
+          },
+          "text": { "type": "string" },
+          "close": { "type": "boolean" }
+        },
+        "required": [
+          "operationId",
+          "handle",
+          "inputOperationId",
+          "sequence",
+          "text",
+          "close"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
       "name": "coding_project_list",
       "title": "Find a project for coding tasks",
       "description": "List the projects a coding task can be started in now, at most 100: choose one by its folder and copy its opaque projectId. Each has its current revision, provider, model, sandbox, approval policy and expiry. partial means the list was full. An empty list carries the reason. On CODEX_AGENT_PREPARING wait a few seconds and list again. capabilities says which actions are possible now; do not attempt the others. Grants nothing.",
@@ -416,7 +469,7 @@
     {
       "name": "computer_workspace_catalogue",
       "title": "Find available workspaces",
-      "description": "Find exact task-accessible workspace IDs and approved roots in one Go catalogue operation. Call without arguments; do not guess IDs or roots. This bounded catalogue does not read file contents or grant authority. It does not say which workspaces are Read only, or whether the owner has Commands on: a call that needs more is refused and says so. This connector supports catalogue, bootstrap, list, read, search and bounded mutations. Shell start/read/cancel uses the same Go owner. Coding tasks have their own coding_ tools.",
+      "description": "Find exact task-accessible workspace IDs and approved roots in one Go catalogue operation. Call without arguments; do not guess IDs or roots. This bounded catalogue does not read file contents or grant authority. It does not say which workspaces are Read only, or whether the owner has Commands on: a call that needs more is refused and says so. Every tool of Farol is always listed. One that the owner's settings do not allow now does nothing and says why.",
       "inputSchema": {
         "type": "object",
         "$schema": "https://json-schema.org/draft/2020-12/schema",

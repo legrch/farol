@@ -172,6 +172,9 @@ func (a *attempt) withResult(ctx context.Context, status response.Verdict) respo
 		status.Data = status.Data.With("resultUnavailable", document.New(pair("status", state), pair("code", code)))
 		return status
 	}
+	if !a.registry.offer.Serves(catalogue.TaskResult) {
+		return missing("refused", "connector_method_unsupported")
+	}
 	turn := status.Data.Text("row.dispatchId")
 	if turn == "" {
 		return missing("refused", "TASK_STATE_REFUSED")

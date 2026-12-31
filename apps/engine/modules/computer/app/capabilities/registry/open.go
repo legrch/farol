@@ -34,9 +34,8 @@ func newRegistry(deps Deps, session capability.ToolSession, log client.MemberLog
 			pair("participantId", e.ParticipantID), pair("turnId", e.TurnID), pair("generation", e.Generation)),
 	}
 	r.state <- &ledger[start]{}
-	served := catalogue.Served(offer)
-	r.list = catalogue.List(served)
-	for _, tool := range served {
+	r.list = catalogue.List()
+	for _, tool := range catalogue.All() {
 		r.tools[tool.Name] = tool
 	}
 	return r

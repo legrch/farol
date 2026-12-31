@@ -17,6 +17,27 @@ An argument that a tool's schema refuses never reaches Farol. Such an answer has
 no status: it is the MCP SDK's error text, which names the argument and the rule
 it broke.
 
+## A tool that this connection cannot serve
+
+Every connection lists the same tools with the same words, because ChatGPT keeps
+the list that it got when the owner connected Farol. A call of a tool that this
+connection cannot serve, once its arguments pass, answers `refused` with
+`connector_method_unsupported`. Nothing is asked of the engine and nothing is
+written to the operations log. The message says what the owner can do:
+
+| Tool and setting                                          | Message                                                                                                                                                 |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A command tool, Commands neither Workspace only nor Full  | Nothing was done. Commands are off. Do not work around it: ask the owner, who sets Commands in Setup → Workspaces.                                      |
+| `computer_shell_list`, `_input`, Commands Workspace only  | Nothing was done. This works only where Commands are set to Full access. Do not work around it: ask the owner, who sets Commands in Setup → Workspaces. |
+| Another command tool, Commands on                         | Nothing was done. Commands are on, but Farol cannot run them now: ask the owner to look at Setup → Workspaces.                                          |
+| A coding task tool, Commands not Full                     | Nothing was done. Coding tasks need Commands set to Full access. Do not work around it: ask the owner, who sets Commands in Setup → Workspaces.         |
+| A coding task tool with Full access, and every other tool | Nothing was done. This connection does not offer this now: tell the owner.                                                                              |
+
+`computer_shell_start` while Commands are off answers
+`AUTHORITY_COMMAND_DENIED` as below. `coding_task_status` asked for
+`includeResult` where the engine does not read the text answers the status, with
+`connector_method_unsupported` in `resultUnavailable`.
+
 ## What each status leaves open
 
 `refused`, `unavailable` and `unsupported` mean that this call did nothing.
