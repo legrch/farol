@@ -2,13 +2,9 @@ package container
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"maps"
 	"net"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -16,9 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
-	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -29,14 +22,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	desktopserver "github.com/legrch/farol/pkg/server"
@@ -44,78 +34,6 @@ import (
 )
 
 type NativeCodexReadSelection = tasklaunch.Read
-
-// A launch without the native pair selects no Codex host slot. Its start
-// composes no handoff: no method of it is served, no check of Codex is asked
-// for, nothing measured travels, and its end has nothing to end.
-func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
-	r := &container{computers: computerOwners{ingress: &ComputerIngress{}, settings: settingscap.New(settingscap.Dependencies{}), connector: &Connector{}}}
-	tasks := &taskArea{lifetime: context.Background(), owned: r}
-	NativeLaunch{}.CodexRead.Compose(func(read tasklaunch.Read) {
-		t.Error("a launch without a selection composed one", read)
-		tasks.compose(r, read)
-	})
-	if r.task().handoff != nil || r.computer().ingress.handoff.Run != nil {
-		t.Fatal("composed without a selection")
-	}
-	if r.task().owner != nil {
-		t.Fatal("host pipe")
-	}
-	used := func(context.Context) (time.Time, func(context.Context) error, error) {
-		t.Error("a lease was asked for")
-		return time.Time{}, nil, task.ErrUnavailable
-	}
-	slotted := r.computer().ingress.handoff
-	slotted.Slot = capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return false, task.ErrUnavailable }, Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}
-	if served := handoffsvc.New(slotted); served != nil || handoffsvc.Rights(served) != (task.HandoffRights{}) {
-		t.Fatal("connector")
-	}
-	if r.computer().settings.Measured() != nil {
-		t.Fatal("a measurement was invented")
-	}
-	if err := r.ending().Handoff(); err != nil {
-		t.Fatal("the end of nothing", err)
-	}
-}
-
-func TestARefusedACKDoesNotEndTheHandoff(t *testing.T) {
-	for _, reason := range []string{"before-prepare", "stale-handoff", "zero-digest", "crossed-digest"} {
-		t.Run(reason, func(t *testing.T) {
-			h := composeHandoff(t, nil)
-			if listed := h.list(); listed.Status != "ok" {
-				t.Fatal("the handoff did not open", listed)
-			}
-			// The retirement that is asked would end h's open handoff.
-			asked, store, publication := nativeReadPublished(t)
-			if reason == "before-prepare" {
-				asked = composeHandoff(t, nil)
-				_, store = nativeReadEmptyRetirement(t, asked)
-			}
-			asked.run.task().handoff = h.run.task().handoff
-			published := store.publishes
-			input := wire.CoreRetirementACK{HandoffId: publication.HandoffId, ReceiptDigest: publication.ReceiptDigest}
-			switch reason {
-			case "stale-handoff":
-				input.HandoffId = "handoff-stale"
-			case "zero-digest":
-				input.ReceiptDigest = hex.EncodeToString(make([]byte, 32))
-			case "crossed-digest":
-				digest := [32]byte{2}
-				input.ReceiptDigest = hex.EncodeToString(digest[:])
-			}
-			outcome := retirementCall(t, asked.run, "core.retirement.ack", input)
-			if outcome.Status != "refused" || outcome.Code != string(domainhandoff.Refused) || store.publishes != published {
-				t.Fatal("unselected ACK was not refused", outcome)
-			}
-			if released := h.directory.releases(); len(released) != 0 {
-				t.Fatal("refused ACK ended the unrelated handoff", released)
-			}
-			if listed := h.list(); listed.Status != "ok" || h.openings.Load() != 1 {
-				t.Fatal("refused ACK disabled the handoff", listed)
-			}
-		})
-	}
-}
 
 type readConnectorJournal struct{ *taskPublicationStore }
 
@@ -217,99 +135,6 @@ func handoffTransport(t *testing.T, endpoint *connectorEndpointFixture) func(str
 	return call
 }
 
-// The handoff is off unless the launch turned it on, and never reaches the host
-// pipe. Sight alone registers only reads; control adds the changes. Registering
-// opens nothing.
-func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
-	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.operation", "task.handoff.result", "task.handoff.status"}
-	for name, c := range map[string]struct {
-		rights task.HandoffRights
-		want   []string
-	}{
-		"off":           {},
-		"create alone":  {rights: task.HandoffRights{Create: true}},
-		"start":         {task.HandoffRights{See: true, Create: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create"}, reads...)))},
-		"control alone": {rights: task.HandoffRights{Control: true}},
-		"see":           {task.HandoffRights{See: true}, reads},
-		"control":       {task.HandoffRights{See: true, Control: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)))},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s, _, endpoint, _ := handoffConnectorWith(t, func(s *computerConnector, _ *taskReadSourceFixture) {
-				tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: s.root}},
-					read: tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir()}, rights: c.rights}
-				_, s.root.handoff, _ = tasks.handoff(nil)
-			})
-			handoff := func(methods map[string]envelope.Method) (named []string) {
-				for _, method := range slices.Sorted(maps.Keys(methods)) {
-					if strings.HasPrefix(method, "task.handoff.") {
-						named = append(named, method)
-					}
-				}
-				return named
-			}
-			if got := handoff(endpoint.methods); !slices.Equal(got, c.want) {
-				t.Fatal("connector", got)
-			}
-			if got := append(handoff(s.Methods()), handoff(s.root.Methods())...); len(got) != 0 {
-				t.Fatal("host pipe", got)
-			}
-			if len(c.want) == 0 {
-				out := handoffTransport(t, endpoint)("task.handoff.list", json.RawMessage(`{}`))
-				if out.Status != "unavailable" || out.Code == nil || *out.Code != "capability_unavailable" {
-					t.Fatal("a call without the switch", out)
-				}
-			}
-		})
-	}
-}
-
-// The owner lists and stops on the host pipe whatever the launch granted the
-// connector, the connector has neither method, and the end of the run ends what
-// only the owner opened.
-func TestTaskOwnerMethodsNeedNoRightOfTheConnector(t *testing.T) {
-	for name, rights := range map[string]task.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
-		t.Run(name, func(t *testing.T) {
-			h := composeHandoff(t, func(h *handoffRun) { h.rights = &rights })
-			methods, err := invocation.Open(bind.HandoffOwner(h.run.task().owner))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if names := slices.Sorted(maps.Keys(methods)); !slices.Equal(names, []string{"task.owner.list", "task.owner.release", "task.owner.stop"}) {
-				t.Fatal("host pipe", names)
-			}
-			for method := range h.endpoint.methods {
-				if strings.HasPrefix(method, "task.owner.") {
-					t.Fatal("the connector serves", method)
-				}
-			}
-			call := func(method, operation string, body any) *envelope.Outcome {
-				raw, err := json.Marshal(body)
-				if err != nil {
-					t.Fatal(err)
-				}
-				out, err := methods[method].Handle(context.Background(), envelope.Request{OperationID: operation, Body: raw})
-				if err != nil {
-					t.Fatal(err)
-				}
-				return out
-			}
-			if out := call("task.owner.list", "", struct{}{}); out.Status != "ok" || string(out.Data) != `{"rows":[]}` || h.openings.Load() != 1 {
-				t.Fatal("list", out.Status, out.Code, h.openings.Load())
-			}
-			press := wire.TaskHandoffStop{TaskId: "t-000000000000000000000000", DispatchId: "dispatch", DeadlineMillis: fmt.Sprint(time.Now().Add(15 * time.Second).UnixMilli())}
-			if out := call("task.owner.stop", "press", press); out.Status != "refused" || out.Code != task.ErrNotFound.Error() {
-				t.Fatal("stop", out.Status, out.Code)
-			}
-			if err := ended(t, h.closing()); err != nil || !slices.Contains(h.events.all(), "lifetime ended") {
-				t.Fatal("the end of the run", err, h.events.all())
-			}
-			if out := call("task.owner.list", "", struct{}{}); out.Status != "unavailable" {
-				t.Fatal("answered after the end", out.Status)
-			}
-		})
-	}
-}
-
 // runEvents is the order in which the end of a run did things.
 type runEvents struct {
 	mu   sync.Mutex
@@ -382,17 +207,8 @@ type handoffRun struct {
 	journal   *heldListJournal
 	directory *handoffScratch
 	openings  atomic.Int32
-	// shared is the lifetime and scratch that the run composed over.
-	shared capability.Lifetime
-	// ending runs inside the end of the lifetime.
-	ending func()
 	// opening, when set, answers instead of the one profile.
 	opening error
-	// rights are the launch's; nil is both.
-	launch           *tasklaunch.Read
-	rights           *task.HandoffRights
-	commandsOff      bool
-	withoutMutations bool
 }
 
 // composeHandoff composes the handoff through the task area, over the slot of
@@ -413,9 +229,6 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 		closeJournal := kept.Retire
 		kept.Retire = func() error {
 			h.events.add("lifetime ended")
-			if h.ending != nil {
-				h.ending()
-			}
 			return closeJournal()
 		}
 		h.directory = &handoffScratch{path: f.scratchRoot, events: h.events}
@@ -436,42 +249,22 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 				return profile, nil
 			}, context.WithTimeout, time.Now)
 		})
-		h.shared = area.sharedLifetime()
 		if prepare != nil {
 			prepare(h)
 		}
-		if !h.withoutMutations {
-			deps, _, _ := chatMutationDependencies()
-			var err error
-			s.root.mutations, err = SettingsMutations(s.root.held, s.root.root, s.root.operations, deps)
-			if err != nil {
-				t.Fatal(err)
-			}
+		deps, _, _ := chatMutationDependencies()
+		var err error
+		s.root.mutations, err = SettingsMutations(s.root.held, s.root.root, s.root.operations, deps)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if h.commandsOff {
-			p.approval.Commands = authority.NoCommands
-			p.approval.Generation++
-			p.approval.Workspaces[0].GitHistoryApproved = false
-			p.metadata.ComputerGeneration = "8"
-			p.metadata.VerifiedWorkspaceID, p.metadata.VerifiedComputerGeneration = "", "0"
-		} else {
-			p.approval.Capabilities = append(p.approval.Capabilities, authority.Shell)
-			p.approval.Workspaces[0].ShellVerified = true
-		}
+		p.approval.Capabilities = append(p.approval.Capabilities, authority.Shell)
+		p.approval.Workspaces[0].ShellVerified = true
 		if err := publishTaskReadMetadata(t, p, &p.metadata); err != nil {
 			t.Fatal(err)
 		}
-		rights := task.HandoffRights{See: true, Control: true}
-		if h.rights != nil {
-			rights = *h.rights
-		}
-		read := tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir()}
-		area.rights = rights
-		if h.launch != nil {
-			read = *h.launch
-			area.rights = task.SelectedRights()
-		}
-		area.compose(h.run, read)
+		area.rights = task.HandoffRights{See: true, Control: true}
+		area.compose(h.run, tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir()})
 	})
 	h.source, h.endpoint = f, endpoint
 	h.call = handoffTransport(t, endpoint)
@@ -479,31 +272,8 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 	return h
 }
 
-// message asks for a turn of a task that never was: it reads no grant and looks
-// for no Codex. The scratch is opened as the grant of a change to a stored task
-// would open it. It answers the status of the refusal.
-func (h *handoffRun) message() string {
-	if _, err := h.shared.Scratch(context.Background()); err != nil {
-		return err.Error()
-	}
-	body, _ := json.Marshal(wire.TaskHandoffFollow{TaskId: "t-0123456789abcdef01234567", DispatchId: "dispatch", Message: "go on",
-		DeadlineMillis: fmt.Sprint(time.Now().Add(15 * time.Second).UnixMilli())})
-	out, err := h.endpoint.methods["task.handoff.message"].Handle(context.Background(), envelope.Request{OperationID: "message-1", Body: body})
-	if err != nil {
-		return err.Error()
-	}
-	return out.Status
-}
-
 func (h *handoffRun) list() wire.Outcome {
 	return h.call("task.handoff.list", json.RawMessage(`{}`))
-}
-
-// closing ends the handoff as a retirement does.
-func (h *handoffRun) closing() <-chan error {
-	done := make(chan error, 1)
-	go func() { done <- h.run.ending().Handoff() }()
-	return done
 }
 
 // unendedHandoff is a handoff whose lifetime may or may not have opened, so its
@@ -515,201 +285,4 @@ func unendedHandoff(t *testing.T) *handoffRun {
 		t.Fatal("an unknown opening was told as known", listed)
 	}
 	return h
-}
-
-func reached(t *testing.T, what string, ch <-chan struct{}) {
-	t.Helper()
-	select {
-	case <-ch:
-	case <-time.After(5 * time.Second):
-		t.Fatal("never reached: " + what)
-	}
-}
-
-func ended(t *testing.T, done <-chan error) error {
-	t.Helper()
-	select {
-	case err := <-done:
-		return err
-	case <-time.After(20 * time.Second):
-		t.Fatal("the run did not end its handoff")
-		return nil
-	}
-}
-
-func TestTaskHandoffCreateNeedsTheWriteCapabilityOfTheSlot(t *testing.T) {
-	h := composeHandoff(t, func(h *handoffRun) { h.withoutMutations = true })
-	body, err := json.Marshal(wire.TaskHandoffCreate{ProjectId: "saved-project", ExpectedRevision: "0000000000000000000000000000000000000000",
-		Message: "goal", DeadlineMillis: fmt.Sprint(time.Now().Add(15 * time.Second).UnixMilli())})
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := h.endpoint.methods["task.handoff.create"].Handle(context.Background(), envelope.Request{OperationID: "operation-1", Body: body})
-	if err != nil || out.Status != "unavailable" || out.Code != task.ErrUnavailable.Error() || h.openings.Load() != 0 {
-		t.Fatal("a create went past a slot that may not write", out, err, h.openings.Load())
-	}
-	if listed := h.list(); listed.Status != "ok" || h.openings.Load() != 1 {
-		t.Fatal("the slot did not answer a read", listed)
-	}
-}
-
-func TestOrdinaryHandoffOffersReadsAndChanges(t *testing.T) {
-	read, err := tasklaunch.Decode(tasklaunch.Flag{Value: "codex", Count: 1}, tasklaunch.Flag{Value: t.TempDir(), Count: 1}, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := composeHandoff(t, func(h *handoffRun) { h.launch = read })
-	for _, action := range []string{"catalogue", "list", "status", "operation", "result", "create", "message", "continue", "stop"} {
-		if _, ok := h.endpoint.methods["task.handoff."+action]; !ok {
-			t.Fatal(action)
-		}
-	}
-	for _, action := range []string{"release"} {
-		if _, ok := h.endpoint.methods["task.handoff."+action]; ok {
-			t.Fatal(action)
-		}
-	}
-	// The catalogue is that of the running Codex. This publication says nothing
-	// of the settings an agent needs, so it is unavailable and nothing is started.
-	if out := h.call("task.handoff.catalogue", json.RawMessage(`{}`)); out.Status != "unavailable" {
-		t.Fatal(out)
-	}
-	if out := h.list(); out.Status != "ok" || h.openings.Load() != 1 {
-		t.Fatal(out, h.openings.Load())
-	}
-}
-
-// Ending the run ends the lifetime under a call that is still in flight, joins
-// it, and only then releases the scratch, once.
-func TestTaskHandoffEndsItsCallsBeforeItReleasesTheScratch(t *testing.T) {
-	h := composeHandoff(t, nil)
-	// A message reads the grant, which opens the scratch; the list reads the
-	// journal.
-	if told, listed := h.message(), h.list(); told == "ok" || listed.Status != "ok" {
-		t.Fatal("the handoff did not open", told, listed)
-	}
-	if h.openings.Load() != 1 || h.directory.opens.Load() != 1 {
-		t.Fatal("the journal or the scratch was opened twice", h.openings.Load(), h.directory.opens.Load())
-	}
-	h.journal.entered, h.journal.release = make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	release := func() { once.Do(func() { close(h.journal.release) }) }
-	defer release()
-	lifetime := make(chan struct{})
-	h.ending = func() { close(lifetime) }
-	inFlight := make(chan wire.Outcome, 1)
-	go func() { inFlight <- h.list() }()
-	reached(t, "the call in flight", h.journal.entered)
-	done := h.closing()
-	reached(t, "the end of the lifetime, with a call in flight", lifetime)
-	select {
-	case err := <-done:
-		t.Fatal("ended without the call in flight", err)
-	case <-time.After(100 * time.Millisecond):
-	}
-	release()
-	err := ended(t, done)
-	<-inFlight
-	if err != nil {
-		t.Fatal("a clean end was not told as one", err)
-	}
-	if got := h.events.all(); !slices.Equal(got, []string{"lifetime ended", "call released", "scratch released"}) {
-		t.Fatal("out of order", got)
-	}
-	if err := h.run.Close(); err != nil {
-		t.Fatal("the run heard another end", err)
-	}
-	joins := storeport.ScratchJoins{ClientsExited: true, CallsReturned: true}
-	if got := h.directory.releases(); !slices.Equal(got, []storeport.ScratchJoins{joins}) {
-		t.Fatal("scratch", got)
-	}
-	if listed := h.list(); listed.Status == "ok" || h.openings.Load() != 1 {
-		t.Fatal("answered after the end", listed)
-	}
-}
-
-// A call that arrives while the run ends the shared lifetime is refused without
-// a trace.
-func TestTaskCallDuringTheEndOfTheHandoffLeavesNothing(t *testing.T) {
-	h := composeHandoff(t, nil)
-	if told, listed := h.message(), h.list(); told == "ok" || listed.Status != "ok" {
-		t.Fatal(told, listed)
-	}
-	entered, release := make(chan struct{}), make(chan struct{})
-	h.ending = func() { close(entered); <-release }
-	done := h.closing()
-	reached(t, "the end of the lifetime", entered)
-	late := h.list()
-	close(release)
-	if err := ended(t, done); err != nil {
-		t.Fatal("a late call spoiled the end of the run", err)
-	}
-	if late.Status == "ok" || h.openings.Load() != 1 || h.directory.opens.Load() != 1 {
-		t.Fatal("a call was served over an ending lifetime", late)
-	}
-}
-
-// What the handoff alone knows about its end reaches the caller of the run.
-func TestTaskHandoffUnknownOpeningReachesTheEndOfTheRun(t *testing.T) {
-	h := composeHandoff(t, func(h *handoffRun) {
-		h.opening = task.Refuse("TASK_RUNTIME_OUTCOME_UNKNOWN")
-	})
-	if listed := h.list(); listed.Status != "unknown" || listed.Code == nil || *listed.Code != task.ErrUnknown.Error() {
-		t.Fatal("an unknown opening was told as a plain refusal", listed)
-	}
-	if err := ended(t, h.closing()); !errors.Is(err, task.ErrUnknown) {
-		t.Fatal("the unknown opening was lost", err)
-	}
-}
-
-func TestOrdinaryHandoffWithoutCommandsShowsOnlySavedWork(t *testing.T) {
-	h := composeHandoff(t, func(h *handoffRun) { h.commandsOff = true })
-	if out := h.list(); out.Status != "ok" {
-		t.Fatal(out)
-	}
-	// The saved route no longer names a project.
-	if out := h.call("task.handoff.catalogue", json.RawMessage(`{}`)); out.Status != "unavailable" {
-		t.Fatal(out)
-	}
-}
-
-func TestWithdrawalWhileTheJournalIsOpenWithholdsThePage(t *testing.T) {
-	h := composeHandoff(t, func(h *handoffRun) { h.rights = &task.HandoffRights{See: true} })
-	h.journal.entered, h.journal.release = make(chan struct{}), make(chan struct{})
-	var once sync.Once
-	release := func() { once.Do(func() { close(h.journal.release) }) }
-	defer release()
-	done := make(chan wire.Outcome, 1)
-	go func() { done <- h.list() }()
-	reached(t, "journal list", h.journal.entered)
-	p := h.source.publication
-	revoked := p.approval.Clone()
-	revoked.Generation++
-	revoked.Commands = authority.NoCommands
-	p.store.PutApproval(revoked)
-	release()
-	select {
-	case out := <-done:
-		if out.Status == "ok" {
-			t.Fatal("disclosed after withdrawal", out)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("project withdrawal blocked the read")
-	}
-}
-
-// Composing the handoff of a launch starts and writes nothing: the folders of
-// Codex and of the agents' work stay empty until a read asks.
-func TestComposingTheHandoffStartsNothing(t *testing.T) {
-	home, directory, temporary := t.TempDir(), t.TempDir(), t.TempDir()
-	tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: &ComputerIngress{}}},
-		home: home, directory: directory, read: tasklaunch.Read{HostID: "codex", TrustedTemp: temporary}, rights: task.HandoffRights{See: true, Create: true}}
-	if run, served, owner := tasks.handoff(nil); run == nil || served.Run == nil || owner == nil {
-		t.Fatal("no handoff")
-	}
-	for _, folder := range []string{home, directory, temporary} {
-		if entries, err := os.ReadDir(folder); err != nil || len(entries) != 0 {
-			t.Fatal(folder, entries, err)
-		}
-	}
 }

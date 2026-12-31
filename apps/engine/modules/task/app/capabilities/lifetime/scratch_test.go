@@ -34,7 +34,14 @@ func TestOneLifetimeAndOneScratchServeBothUsers(t *testing.T) {
 	if opens != 1 || directory.opens != 1 || err != nil || again != nil || first != second || first.Path == "" {
 		t.Fatal(opens, directory.opens, err, again)
 	}
-	if err := shared.Retire(context.Background(), returned); err != nil || lifetime.closes != 1 {
+	// The calls are joined once the lifetime ended and before the scratch goes.
+	join := func(context.Context) bool {
+		if lifetime.closes != 1 || len(directory.closed) != 0 {
+			t.Error("joined out of order", lifetime.closes, directory.closed)
+		}
+		return true
+	}
+	if err := shared.Retire(context.Background(), join); err != nil || lifetime.closes != 1 {
 		t.Fatal(err, lifetime.closes)
 	}
 	if err := shared.Retire(context.Background(), returned); err != nil {
