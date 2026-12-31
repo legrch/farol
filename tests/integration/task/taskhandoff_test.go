@@ -42,7 +42,13 @@ type taskHandoffFixture struct {
 
 func taskHandoffSetup(t *testing.T, drop bool) *taskHandoffFixture {
 	t.Helper()
-	f := &taskHandoffFixture{taskProfileTestFixture: taskProfileTestSetup(t, drop)}
+	return taskHandoffOver(t, taskProfileTestSetup(t, drop))
+}
+
+// taskHandoffOver serves the handoff over the lifetime of an existing fixture.
+func taskHandoffOver(t *testing.T, over *taskProfileTestFixture) *taskHandoffFixture {
+	t.Helper()
+	f := &taskHandoffFixture{taskProfileTestFixture: over}
 	f.profile.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		selection := selected.Selection
 		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Message: selected.Message, Boundary: f.task.Pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})

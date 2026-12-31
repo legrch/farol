@@ -68,10 +68,10 @@ func TestIdentityAndAvailability(t *testing.T) {
 	s := server(t)
 	handshake(s)
 	ctx := s.context()
-	for _, method := range []string{"computer.workspace.read", "task.create", "chat.conversation.observe", "task.status"} {
+	for _, method := range []string{"computer.workspace.read", "task.handoff.create", "chat.conversation.observe", "task.handoff.status"} {
 		id := nextID(s)
 		raw := request(id, method, `{}`, &ctx)
-		if method == "task.create" || method == "chat.conversation.observe" {
+		if method == "task.handoff.create" || method == "chat.conversation.observe" {
 			var call wire.Request
 			json.Unmarshal(raw, &call)
 			call.Params.OperationId = optional("exact-op")
@@ -367,7 +367,7 @@ func TestCanonicalMethodOperationIdentity(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		effect bool
-	}{{"task.create", true}, {"chat.conversation.observe", true}, {"computer.workspace.read", false}, {"task.status", false}} {
+	}{{"task.handoff.create", true}, {"chat.conversation.observe", true}, {"computer.workspace.read", false}, {"task.handoff.status", false}} {
 		for _, hasOperation := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/operation=%t", test.name, hasOperation), func(t *testing.T) {
 				calls := 0
@@ -415,7 +415,7 @@ func TestOperationIdentityBeforeAvailability(t *testing.T) {
 	for _, test := range []struct {
 		method    string
 		operation *string
-	}{{"computer.workspace.read", optional("op")}, {"task.status", optional("op")}, {"task.create", nil}, {"chat.conversation.observe", nil}} {
+	}{{"computer.workspace.read", optional("op")}, {"task.handoff.status", optional("op")}, {"task.handoff.create", nil}, {"chat.conversation.observe", nil}} {
 		s := server(t)
 		handshake(s)
 		bound := s.context()
@@ -432,14 +432,14 @@ func (*captureWriter) Close() error { return nil }
 func TestMalformedOwnerOutputIsContained(t *testing.T) {
 	for _, bad := range []envelope.Outcome{{Status: "invalid"}, {Status: "ok", Data: json.RawMessage(`{`)}, {Status: "ok", Code: "bad\ncode"}, {Status: "ok", Data: json.RawMessage(`"\ud800"`)}, {Status: "ok", Data: json.RawMessage(`{"x":1,"x":2}`)}} {
 		calls := 0
-		s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]envelope.Method{"task.create": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) { calls++; return &bad, nil }}}})
+		s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]envelope.Method{"task.handoff.create": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) { calls++; return &bad, nil }}}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		var input bytes.Buffer
 		ipc.WriteFrame(&input, request(seq(1), "core.handshake", helloBody, nil))
 		bound := s.context()
-		effect, _ := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: seq(2), Method: "task.create", Params: wire.Call{Context: &bound, OperationId: optional("exact-op"), Body: json.RawMessage(`{}`)}})
+		effect, _ := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: seq(2), Method: "task.handoff.create", Params: wire.Call{Context: &bound, OperationId: optional("exact-op"), Body: json.RawMessage(`{}`)}})
 		ipc.WriteFrame(&input, effect)
 		ipc.WriteFrame(&input, request(seq(3), "core.status", `{}`, &bound))
 		output := &captureWriter{}
@@ -498,7 +498,7 @@ func TestServeHasNoLifetimeRequestCap(t *testing.T) {
 			reads.Add(1)
 			return &envelope.Outcome{Status: "ok"}, nil
 		}},
-		"task.create": {Handle: func(_ context.Context, r envelope.Request) (*envelope.Outcome, error) {
+		"task.handoff.create": {Handle: func(_ context.Context, r envelope.Request) (*envelope.Outcome, error) {
 			effects.Add(1)
 			return &envelope.Outcome{Status: "ok"}, nil
 		}},
@@ -513,7 +513,7 @@ func TestServeHasNoLifetimeRequestCap(t *testing.T) {
 		call := wire.Call{Context: &ctx, Body: json.RawMessage(`{}`)}
 		method := "computer.workspace.read"
 		if i%2 == 0 {
-			method = "task.create"
+			method = "task.handoff.create"
 			call.OperationId = optional(fmt.Sprintf("operation-%d", i))
 		}
 		raw, _ := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: seq(i), Method: method, Params: call})
@@ -556,7 +556,7 @@ func TestOrdinarySequenceRefusals(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			calls := 0
-			s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]envelope.Method{"task.create": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+			s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]envelope.Method{"task.handoff.create": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 				calls++
 				return &envelope.Outcome{Status: "ok"}, nil
 			}}}})
@@ -566,7 +566,7 @@ func TestOrdinarySequenceRefusals(t *testing.T) {
 			handshake(s)
 			ctx := s.context()
 			effect := func(id string) wire.Response {
-				raw, _ := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: "task.create", Params: wire.Call{Context: &ctx, OperationId: optional("operation"), Body: json.RawMessage(`{}`)}})
+				raw, _ := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: "task.handoff.create", Params: wire.Call{Context: &ctx, OperationId: optional("operation"), Body: json.RawMessage(`{}`)}})
 				return s.dispatch(context.Background(), raw)
 			}
 			if response := effect(seq(2)); response.Result == nil || response.Result.Status != "ok" {
@@ -773,7 +773,7 @@ func TestALaneBelongsToOneRead(t *testing.T) {
 		"without shape": {"chat.browser.next": lane("browser", "")},
 		"without name":  {"chat.browser.next": lane("", "BrowserNext")},
 		"unreadable":    {"chat.browser.next": lane("browser:next", "BrowserNext")},
-		"of an effect":  {"task.create": lane("browser", "BrowserNext")},
+		"of an effect":  {"task.handoff.create": lane("browser", "BrowserNext")},
 	} {
 		if s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: methods}); s != nil || err == nil {
 			t.Error("lane accepted", refused)

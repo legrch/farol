@@ -12,7 +12,7 @@ import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
 import {
   validate,
   maxFrameBytes,
-  type TaskMutation,
+  type TaskHandoffMutation,
   type Outcome,
   type Json,
   type Request,
@@ -24,8 +24,9 @@ import {
 // time. Task methods stand for any effect that carries an absolute host budget.
 // The peer models a retained ACK; it is not Go journal or provider proof.
 const scope = { profileId: "profile", backendGeneration: "backend" };
-const handleId = "opaque-selected-turn";
-const taskId = "original task";
+const taskId = "t-0123456789abcdef01234567";
+const projectId = "selected-project";
+const revision = "a".repeat(40);
 const dispatchId = "original-create";
 const receipt = {
   state: "known",
@@ -38,13 +39,18 @@ const receipt = {
 function payload(request: Request): Json {
   const operationId =
     request.params.operationId ??
-    (request.params.body as { request?: { operationId?: string } }).request
-      ?.operationId;
+    (request.params.body as { operationId?: string }).operationId;
   return { operationId: operationId!, taskId, receipt } as unknown as Json;
 }
-const readBody = { handleId, request: { operationId: dispatchId } };
+const readBody = { operationId: dispatchId };
 function read(client: Client, options: Parameters<Client["request"]>[2] = {}) {
-  return client.request("task.operation.status", readBody, options);
+  return client.request("task.handoff.operation", readBody, options);
+}
+// The body of an effect of one handed off task.
+function effectBody(method: string, deadlineMillis: string) {
+  return method === "create"
+    ? { deadlineMillis, projectId, expectedRevision: revision, message: "once" }
+    : { deadlineMillis, taskId, dispatchId, message: "once" };
 }
 // The budget an effect caller passes: 29 s for Go, 30 s for the transport.
 function effect(
@@ -55,15 +61,8 @@ function effect(
 ) {
   const invokedAt = Date.now();
   return client.request(
-    `task.${method}`,
-    {
-      handleId,
-      request: {
-        ...(method !== "create" ? { dispatchId } : {}),
-        message: "once",
-      },
-      deadlineMillis: String(invokedAt + 29000),
-    },
+    `task.handoff.${method}`,
+    effectBody(method, String(invokedAt + 29000)),
     {
       id,
       operationId,
@@ -169,22 +168,14 @@ describe("desktop Client host deadlines (controlled transport)", () => {
         );
         const original = f.sent.at(-1)!;
         expect(original.params.operationId).toBe(operationId);
-        expect(original.params.body).toMatchObject({
-          handleId,
-          deadlineMillis: "1760000029000",
-          request: {
-            ...(method !== "create" ? { dispatchId } : {}),
-            message: "once",
-          },
-        });
+        expect(original.params.body).toMatchObject(
+          effectBody(method, "1760000029000"),
+        );
         setTimeout(() => f.reply(original), 17000);
         await vi.advanceTimersByTimeAsync(2000);
         const observation = f.client.request(
-          "task.operation.status",
-          {
-            handleId,
-            request: { operationId },
-          },
+          "task.handoff.operation",
+          { operationId },
           { timeoutMs: 16000 },
         );
         const shared = f.sent.at(-1)!;
@@ -202,8 +193,8 @@ describe("desktop Client host deadlines (controlled transport)", () => {
         });
         expect(f.sent.map((request) => request.method)).toEqual([
           "core.handshake",
-          `task.${method}`,
-          "task.operation.status",
+          `task.handoff.${method}`,
+          "task.handoff.operation",
         ]);
       } finally {
         await f.close();
@@ -218,7 +209,7 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       const stringify = JSON.stringify;
       let frames = 0;
       vi.spyOn(JSON, "stringify").mockImplementation((value) => {
-        if (value?.method === "task.create" && ++frames === 1)
+        if (value?.method === "task.handoff.create" && ++frames === 1)
           vi.advanceTimersByTime(5000);
         return stringify(value);
       });
@@ -244,7 +235,7 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       });
       expect(() => f.client.verifiedContext).toThrow(BridgeError);
       expect(
-        f.sent.filter((request) => request.method === "task.create"),
+        f.sent.filter((request) => request.method === "task.handoff.create"),
       ).toHaveLength(1);
     } finally {
       await vi.advanceTimersByTimeAsync(30000);
@@ -261,7 +252,7 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       const delayed = vi
         .spyOn(JSON, "stringify")
         .mockImplementation((value) => {
-          if (value?.method === "task.create" && ++frames === 1) {
+          if (value?.method === "task.handoff.create" && ++frames === 1) {
             original = value as Request;
             vi.advanceTimersByTime(30000);
           }
@@ -292,7 +283,7 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       await expect(next).resolves.toMatchObject({ requestId: "after-unsent" });
       expect(f.sent.map((request) => request.method)).toEqual([
         "core.handshake",
-        "task.operation.status",
+        "task.handoff.operation",
       ]);
     } finally {
       await f.close();
@@ -308,24 +299,17 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       const delayed = vi
         .spyOn(JSON, "stringify")
         .mockImplementation((value) => {
-          if (value?.method === "task.create") vi.advanceTimersByTime(5000);
+          if (value?.method === "task.handoff.create")
+            vi.advanceTimersByTime(5000);
           return stringify(value);
         });
       const failure = await f.client
-        .request(
-          "task.create",
-          {
-            handleId,
-            request: { message: "once" },
-            deadlineMillis: "1760000029000",
-          },
-          {
-            id: "unsent-original",
-            operationId: dispatchId,
-            timeoutMs: 30000,
-            deadlineAtMillis: 1760000002000,
-          },
-        )
+        .request("task.handoff.create", effectBody("create", "1760000029000"), {
+          id: "unsent-original",
+          operationId: dispatchId,
+          timeoutMs: 30000,
+          deadlineAtMillis: 1760000002000,
+        })
         .catch((error: unknown) => error);
       delayed.mockRestore();
       expect(failure).toBeInstanceOf(RequestNotSentError);
@@ -335,7 +319,7 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       });
       expect(f.sent.map((request) => request.method)).toEqual([
         "core.handshake",
-        "task.operation.status",
+        "task.handoff.operation",
       ]);
       expect(vi.getTimerCount()).toBe(1);
       f.reply(shared);
@@ -363,12 +347,9 @@ describe("desktop Client host deadlines (controlled transport)", () => {
     async (deadlineAtMillis) => {
       const f = await transportFixture();
       try {
-        const body = {
-          handleId,
-          request: { operationId: dispatchId },
-        };
+        const body = { operationId: dispatchId };
         await expect(
-          f.client.request("task.operation.status", body, {
+          f.client.request("task.handoff.operation", body, {
             id: "original-read",
             deadlineAtMillis: deadlineAtMillis as number,
           }),
@@ -376,7 +357,7 @@ describe("desktop Client host deadlines (controlled transport)", () => {
         expect(f.sent.map((request) => request.method)).toEqual([
           "core.handshake",
         ]);
-        const pending = f.client.request("task.operation.status", body, {
+        const pending = f.client.request("task.handoff.operation", body, {
           id: "original-read",
         });
         f.reply(f.sent.at(-1)!);
@@ -400,8 +381,8 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       const f = await transportFixture();
       try {
         const pending = f.client.request(
-          "task.create",
-          { handleId, request: { message: "once" } },
+          "task.handoff.create",
+          effectBody("create", "1760000029000"),
           {
             id: "original-effect",
             operationId: dispatchId,
@@ -439,8 +420,8 @@ describe("desktop Client host deadlines (controlled transport)", () => {
     try {
       await expect(
         f.client.request(
-          "task.operation.status",
-          { handleId, request: { operationId: dispatchId } },
+          "task.handoff.operation",
+          { operationId: dispatchId },
           { timeoutMs: 30001, deadlineAtMillis: Date.now() + 1000 },
         ),
       ).rejects.toMatchObject({ state: "refused", code: "invalid_deadline" });
@@ -459,13 +440,13 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       const stringify = JSON.stringify;
       let frames = 0;
       vi.spyOn(JSON, "stringify").mockImplementation((value) => {
-        if (value?.method === "task.resolve" && ++frames === 1)
+        if (value?.method === "task.handoff.catalogue" && ++frames === 1)
           vi.advanceTimersByTime(5000);
         return stringify(value);
       });
       const pending = f.client.request(
-        "task.resolve",
-        { handleId },
+        "task.handoff.catalogue",
+        {},
         { timeoutMs: 16000 },
       );
       let settled = false;
@@ -486,40 +467,37 @@ describe("desktop Client host deadlines (controlled transport)", () => {
     }
   });
 
-  it.each(["TaskRoutedCreate", "TaskRoutedContinue", "TaskRoutedResume"])(
-    "requires a closed decimal deadline only on %s",
-    (shape) => {
-      const request =
-        shape === "TaskRoutedCreate"
-          ? { message: "once" }
-          : { dispatchId, message: "once" };
-      const body = {
-        handleId,
-        request,
+  it.each([
+    ["TaskHandoffCreate", "create"],
+    ["TaskHandoffFollow", "continue"],
+    ["TaskHandoffStop", "stop"],
+  ])("requires a closed decimal deadline on %s", (shape, method) => {
+    const deadlineMillis = "1760000029000";
+    const body =
+      method === "stop"
+        ? { deadlineMillis, taskId, dispatchId }
+        : effectBody(method, deadlineMillis);
+    expect(validate(shape, body)).toBe(true);
+    for (const value of [
+      undefined,
+      null,
+      1760000029000,
+      "",
+      "01",
+      "-1",
+      "1.5",
+      "NaN",
+      "Infinity",
+    ])
+      expect(validate(shape, { ...body, deadlineMillis: value })).toBe(false);
+    expect(validate(shape, { ...body, timeoutMs: 30000 })).toBe(false);
+    expect(
+      validate("TaskHandoffStatusRequest", {
+        taskId,
         deadlineMillis: "1760000029000",
-      };
-      expect(validate(shape, body)).toBe(true);
-      for (const value of [
-        undefined,
-        null,
-        1760000029000,
-        "",
-        "01",
-        "-1",
-        "1.5",
-        "NaN",
-        "Infinity",
-      ])
-        expect(validate(shape, { ...body, deadlineMillis: value })).toBe(false);
-      expect(validate(shape, { ...body, timeoutMs: 30000 })).toBe(false);
-      expect(
-        validate("TaskRoutedRequest", {
-          handleId,
-          deadlineMillis: body.deadlineMillis,
-        }),
-      ).toBe(false);
-    },
-  );
+      }),
+    ).toBe(false);
+  });
 
   it("retains the final transport acknowledgement reserve after a Go reply at 29 seconds", async () => {
     const f = await transportFixture();
@@ -558,8 +536,8 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       // effect wait (Client caps those at 30 seconds). Its rejection must come
       // from the effect stopping the shared Client, not its own read timer.
       const observation = f.client.request(
-        "task.operation.status",
-        { handleId, request: { operationId: dispatchId } },
+        "task.handoff.operation",
+        { operationId: dispatchId },
         { timeoutMs: 30000 },
       );
       const observationError = expect(observation).rejects.toMatchObject({
@@ -579,8 +557,8 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       });
       expect(f.sent.map((request) => request.method)).toEqual([
         "core.handshake",
-        "task.create",
-        "task.operation.status",
+        "task.handoff.create",
+        "task.handoff.operation",
       ]);
       expect(original.params.operationId).toBe(dispatchId);
       expect(vi.getTimerCount()).toBe(0);
@@ -594,7 +572,7 @@ describe("desktop Client host deadlines (controlled transport)", () => {
     try {
       const pending = effect(f.client);
       const original = f.sent.at(-1)!;
-      const data: TaskMutation = {
+      const data: TaskHandoffMutation = {
         operationId: dispatchId,
         taskId,
         receipt: {
@@ -621,8 +599,8 @@ describe("desktop Client host deadlines (controlled transport)", () => {
       await expect(observation).resolves.toMatchObject({ status: "ok" });
       expect(f.sent.map((request) => request.method)).toEqual([
         "core.handshake",
-        "task.create",
-        "task.operation.status",
+        "task.handoff.create",
+        "task.handoff.operation",
       ]);
       expect(vi.getTimerCount()).toBe(0);
     } finally {

@@ -449,7 +449,7 @@ func TestNativeCodexReadKnownPreClientRefusalAllowsQuitAndRetirement(t *testing.
 			p.ingress.held.Fence.Unlock()
 			out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 			nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
-			if f.profiles.profile != p.f.profile || p.f.profile.retained().Read != nil || len(p.f.profile.ownedClients()) != 0 || f.source.factories.Load() != 0 || !nativeReadRetention(f.scratch).Qualified {
+			if f.profiles.profile != p.f.profile || !p.f.profile.unclaimed() || f.source.factories.Load() != 0 || !nativeReadRetention(f.scratch).Qualified {
 				t.Fatal("fixture did not prove successful opening with a pre-client metadata refusal")
 			}
 			// Restoration does not retry initialization or give this failed owner a reader.
@@ -875,6 +875,13 @@ func (h *handoffRun) closing() <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- h.run.closeCodexRead() }()
 	return done
+}
+
+// unclaimed reports that no selected read was claimed, so no client was opened
+// for one.
+func (p *TaskProfile) unclaimed() bool {
+	out, err := p.lifetime.Unattempted(context.Background(), profilesvc.UnattemptedQuery{Failure: task.ErrUnavailable})
+	return err == nil && out.Unattempted
 }
 
 func reached(t *testing.T, what string, ch <-chan struct{}) {

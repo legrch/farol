@@ -40,7 +40,6 @@ import (
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -118,25 +117,6 @@ func codexMethods(lifetime context.Context, root *publication.Service, read *sel
 	})})
 	methods, err := invocation.Open(bind.Selection(sealed), handoffGroup(handoff, parts))
 	return methods, connectorinfra.SelectedRead(selectionrpc.Selection(sealed)), err
-}
-
-// NewTaskRuntime composes one turn's runtime over the provider its binding
-// names. Existing Service/Owner behavior owns every later effect and reconnect.
-func NewTaskRuntime(in delegation.Inputs) (*delegation.Runtime, error) {
-	return delegation.Open(in, intent.Fingerprint, progress.NewProgress)
-}
-
-// NewTaskIngress builds the selected runtime and hands its contracts and values
-// to the delegation adapter.
-func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.Ingress, error) {
-	if err := delegation.CheckParent(parent); err != nil {
-		return nil, err
-	}
-	runtime, err := NewTaskRuntime(in)
-	if err != nil {
-		return nil, err
-	}
-	return delegation.NewIngress(delegation.Selected{Admission: runtime.Admission(), Control: runtime.Control(), Observation: runtime.Observation(), Scope: in.Route.Selection(), Binding: in.Binding, Parent: parent})
 }
 
 // taskCodex is the one Codex of a run: the read and what its grant covers.

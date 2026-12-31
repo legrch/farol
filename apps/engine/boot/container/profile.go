@@ -6,13 +6,10 @@ import (
 	"sync/atomic"
 
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
@@ -65,23 +62,8 @@ func NewTaskProfile(lifetime *profilesvc.Service, journal *taskrepo.Profile) *Ta
 	return &TaskProfile{lifetime: lifetime, journal: journal}
 }
 
-// SelectCodex composes the selected turn's facade inside Task's selection. A
-// turn is trusted Root selection, never a renderer or wire body.
-func (p *TaskProfile) SelectCodex(ctx context.Context, turn capability.ProfileTurn) (*delegation.Ingress, error) {
-	return delegation.Select(ctx, p != nil, p.service(), turn, func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (*delegation.Ingress, error) {
-		selected := parentpeer.ForTurn(turn, route, client)
-		return NewTaskIngress(delegation.Inputs{Route: selected.Route, Binding: selected.Binding, Authority: authority, Delivery: turn.Delivery, Codex: selected.Codex}, selected.Parent)
-	})
-}
-
 func (p *TaskProfile) service() *profilesvc.Service {
 	return profilesvc.Held(p, func(p *TaskProfile) *profilesvc.Service { return p.lifetime })
-}
-
-// Available lets the delegation surface refuse a closed profile.
-func (p *TaskProfile) Available(ctx context.Context) error {
-	_, err := p.service().Available(ctx, profilesvc.AvailableQuery{})
-	return err
 }
 
 // Close retires the Task lifetime; the outer profile owner stays open.

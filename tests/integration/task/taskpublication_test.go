@@ -27,12 +27,9 @@ import (
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
 	pub "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
@@ -40,7 +37,6 @@ import (
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
 type taskPublicationStore struct {
@@ -64,11 +60,10 @@ func (s *taskPublicationStore) UpdateApproval(ctx context.Context, revision uint
 
 type taskPublicationFixture struct {
 	f        *taskProfileTestFixture
-	selector *TaskSelector
 	ingress  *ComputerIngress
 	store    *taskPublicationStore
 	metadata sourcect.CodexSource
-	input    PublishedCodexTaskSource
+	input    publishedRoute
 	approval authority.Approval
 	sequence int
 }
@@ -99,16 +94,14 @@ func newTaskPublicationFixture(t *testing.T) *taskPublicationFixture {
 			GitHistoryApproved: true}},
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write, authority.Shell}, Network: authority.ApprovedNetwork, Commands: authority.FullCommands,
 		ExpiresAt: time.UnixMilli(x.ExpiresAt.Add(time.Hour).UnixMilli()).UTC()}
-	surface, err := NewTaskSurface(f.profile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.selector, err = newTaskSelector(surface)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.input = PublishedCodexTaskSource{Current: i, HostID: x.Binding.HostID, ScratchRoot: x.ScratchRoot, Verifier: f.task.Pipe, Now: func() time.Time { return x.GrantedAt.Add(time.Minute) }, ChatHandle: f.input.ChatHandle, Parent: f.input.Parent}
+	p.input = publishedRoute{HostID: x.Binding.HostID, ScratchRoot: x.ScratchRoot, Now: func() time.Time { return x.GrantedAt.Add(time.Minute) }}
 	return p
+}
+
+// publishedRoute is where the fixture's publication is read.
+type publishedRoute struct {
+	HostID, ScratchRoot string
+	Now                 func() time.Time
 }
 
 // These low-level publication/authority fixtures deliberately use controlled
@@ -192,54 +185,6 @@ func (p *taskPublicationFixture) read() (codexclient.AuthoritySnapshot, error) {
 	return p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
 }
 
-func TestTaskPublicationRetainsOriginalClientAcrossIdenticalPublicationAndFollowup(t *testing.T) {
-	p := newTaskPublicationFixture(t)
-	ctx := context.Background()
-	p.publish(t, &p.metadata)
-	before, err := p.read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	h, err := p.selector.BeginPublishedCodex(ctx, p.input)
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := p.selector.surface.handles[h.HandleId]
-	created, err := first.Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "published current grant"})
-	if err != nil || created.Receipt.State != controlct.Known {
-		t.Fatal(created, err)
-	}
-	p.f.task.Pipe.Complete("turn-1")
-	if _, err = first.Observe(ctx); err != nil {
-		t.Fatal(err)
-	}
-	p.publish(t, &p.metadata)
-	after, err := p.read()
-	if err != nil || after != before {
-		t.Fatal("publication counters changed immutable selection", err)
-	}
-	p.f.chat.finish(t, p.f.parent)
-	nextChat := chatComputerInput(true)
-	nextChat.PreviousHandle = &p.f.parent.ID
-	parent := p.f.chat.start(t, "follow-parent", nextChat)
-	next, err := p.selector.ContinueCodex(ctx, *h, "create", parent.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second := p.selector.surface.handles[next.HandleId]
-	follow, err := second.Continue(ctx, "follow", taskfixture.TaskIngressContinueRequest{DispatchID: "create", Message: "same original thread"})
-	if err != nil || follow.Receipt.Reference.ThreadID != created.Receipt.Reference.ThreadID || follow.Receipt.Reference.TurnID != "turn-2" {
-		t.Fatal(follow, err)
-	}
-	prior, err := second.Result(ctx, taskfixture.TaskIngressDispatchRequest{DispatchID: "create"})
-	if err != nil || !prior.Retained || prior.Text != "retained turn-1" {
-		t.Fatal(prior, err)
-	}
-	if p.f.task.Pipe.Launches.Load() != 1 || p.f.task.Pipe.Count("thread/start") != 1 || p.f.task.Pipe.Count("turn/start") != 2 {
-		t.Fatal("retained client replaced")
-	}
-}
-
 type taskPublicationVerifier struct {
 	delegate         codexclient.SelectionVerifier
 	armed            atomic.Bool
@@ -256,85 +201,6 @@ func (v *taskPublicationVerifier) Verify(ctx context.Context, s codexclient.Sele
 		}
 	}
 	return v.delegate.Verify(ctx, s)
-}
-
-func TestTaskPublicationWithdrawalBeforeSaveBlocksPausedPhysicalVerification(t *testing.T) {
-	p := newTaskPublicationFixture(t)
-	p.publish(t, &p.metadata)
-	ctx := context.Background()
-	v := &taskPublicationVerifier{delegate: p.f.task.Pipe, entered: make(chan struct{}), release: make(chan struct{})}
-	p.input.Verifier = v
-	h, err := p.selector.BeginPublishedCodex(ctx, p.input)
-	if err != nil {
-		t.Fatal(err)
-	}
-	v.armed.Store(true)
-	done := make(chan error, 1)
-	go func() {
-		_, err := p.selector.surface.handles[h.HandleId].Create(ctx, "held-create", taskfixture.TaskIngressCreateRequest{Message: "held before effect"})
-		done <- err
-	}()
-	select {
-	case <-v.entered:
-	case <-time.After(time.Second):
-		close(v.release)
-		t.Fatal("physical verifier not reached")
-	}
-	old := p.ingress.known()
-	revision := p.store.revision
-	if _, err = p.ingress.Deactivate(ctx, "task-only-before-save"); err != nil {
-		close(v.release)
-		t.Fatal(err)
-	}
-	if p.ingress.known() != old || p.store.revision != revision {
-		t.Fatal("negative withdrawal required disk replacement")
-	}
-	if _, err = p.read(); !errors.Is(err, task.ErrUnavailable) {
-		t.Fatal("old publication remained current", err)
-	}
-	close(v.release)
-	select {
-	case err = <-done:
-		if err == nil {
-			t.Fatal("withdrawn source admitted Create")
-		}
-	case <-time.After(time.Second):
-		t.Fatal("Create did not settle")
-	}
-	if p.f.task.Pipe.Count("thread/start") != 0 || p.f.task.Pipe.Count("turn/start") != 0 {
-		t.Fatal("physical Send after negative ACK")
-	}
-}
-
-func TestTaskPublicationFinalQualificationWithdrawalPreventsSend(t *testing.T) {
-	p := newTaskPublicationFixture(t)
-	p.publish(t, &p.metadata)
-	ctx := context.Background()
-	h, err := p.selector.BeginPublishedCodex(ctx, p.input)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var catalogues atomic.Int32
-	cut := make(chan error, 1)
-	p.f.task.Pipe.Notifications = func(r taskfixture.TaskIngressTestRPC) [][]byte {
-		if r.Method == "model/list" && catalogues.Add(1) == 2 {
-			_, err := p.ingress.Deactivate(ctx, "final-before-send")
-			cut <- err
-		}
-		return nil
-	}
-	_, err = p.selector.surface.handles[h.HandleId].Create(ctx, "create", taskfixture.TaskIngressCreateRequest{Message: "withdraw while provider qualifies"})
-	select {
-	case e := <-cut:
-		if e != nil {
-			t.Fatal(e)
-		}
-	default:
-		t.Fatal("final qualification not reached")
-	}
-	if err == nil || p.f.task.Pipe.Count("thread/start") != 0 || p.f.task.Pipe.Count("turn/start") != 0 {
-		t.Fatal("physical effect after withdrawal", err)
-	}
 }
 
 func TestTaskPublicationIsCurrentBeforeAndAfterActualComputerAdmission(t *testing.T) {
@@ -1176,64 +1042,6 @@ func TestTaskPublicationReadRebindsHostScratchAndFollowupTogether(t *testing.T) 
 	}
 }
 
-// A published selection refuses a withdrawn lifetime first, then a publication
-// of another backend, then whatever its own read refuses. None of them reaches a
-// provider or issues an address.
-func TestTaskPublicationBeginRefusesInOrderBeforeAnyEffect(t *testing.T) {
-	ctx := context.Background()
-	cancelled, cancel := context.WithCancel(ctx)
-	cancel()
-	for name, c := range map[string]struct {
-		change func(*taskPublicationFixture, *PublishedCodexTaskSource)
-		ctx    context.Context
-		want   string
-	}{
-		"unpublished":    {nil, ctx, "TASK_RUNTIME_UNAVAILABLE"},
-		"no-publication": {func(_ *taskPublicationFixture, in *PublishedCodexTaskSource) { in.Current = nil }, ctx, "TASK_RUNTIME_IDENTITY_MISMATCH"},
-		"other-owner": {func(p *taskPublicationFixture, _ *PublishedCodexTaskSource) {
-			p.publish(t, &p.metadata)
-			p.ingress.ownerID = "other"
-		}, ctx, "TASK_RUNTIME_IDENTITY_MISMATCH"},
-		"other-backend": {func(p *taskPublicationFixture, _ *PublishedCodexTaskSource) {
-			p.publish(t, &p.metadata)
-			p.ingress.peer.BackendGeneration = "restarted"
-		}, ctx, "TASK_RUNTIME_IDENTITY_MISMATCH"},
-		"route": {func(p *taskPublicationFixture, in *PublishedCodexTaskSource) {
-			p.publish(t, &p.metadata)
-			in.ScratchRoot = "relative"
-		}, ctx, "TASK_RUNTIME_UNAVAILABLE"},
-		"nil-context": {nil, nil, "TASK_RUNTIME_INPUT_INVALID"},
-		"cancelled":   {nil, cancelled, ""},
-		"closed": {func(p *taskPublicationFixture, in *PublishedCodexTaskSource) {
-			in.Current = nil
-			if err := p.f.profile.Close(ctx); err != nil {
-				t.Fatal(err)
-			}
-		}, ctx, ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			p := newTaskPublicationFixture(t)
-			input := p.input
-			if c.change != nil {
-				c.change(p, &input)
-			}
-			h, err := p.selector.BeginPublishedCodex(c.ctx, input)
-			failure, coded := err.(*taskfixture.TaskRuntimeFailure)
-			switch {
-			case h != nil || err == nil:
-				t.Fatal("refused publication was selected", h, err)
-			case c.want == "" && err != task.ErrUnavailable:
-				t.Fatal("withdrawn lifetime", err)
-			case c.want != "" && (!coded || failure.Code != c.want):
-				t.Fatal(err, "want", c.want)
-			}
-			if len(p.selector.surface.handles) != 0 || p.f.task.Pipe.Launches.Load() != 0 || len(p.f.task.Store.Ops) != 0 {
-				t.Fatal("refusal had an effect")
-			}
-		})
-	}
-}
-
 // Nothing is visited for a read that cannot name a publication.
 func TestTaskPublicationReadRefusesAbsentCallersAndRoutes(t *testing.T) {
 	p := newTaskPublicationFixture(t)
@@ -1277,24 +1085,6 @@ func (s *ComputerIngress) currentCodexAuthority(ctx context.Context, hostID, scr
 // Computer's projection of one approval.
 func publishedGrant(approval authority.Approval) pub.Grant {
 	return approvalpeer.Grant(approvalct.Project(approval))
-}
-
-// PublishedCodexTaskSource contains trusted Root-held lifetime inputs, not wire
-// authority. HostID and private scratch stay fixed for the selected host.
-type PublishedCodexTaskSource struct {
-	Current             *ComputerIngress
-	HostID, ScratchRoot string
-	Verifier            codexclient.SelectionVerifier
-	Now                 func() time.Time
-	Delivery            peer.Delivery
-	ChatHandle          string
-	Parent              controlct.Parent
-}
-
-func (s *TaskSelector) BeginPublishedCodex(ctx context.Context, input PublishedCodexTaskSource) (*wire.TaskHandle, error) {
-	origin, source := publicationpeer.New(input.Current.contract(), envelope.ValidID).Published(codexclient.PublishedTurn{HostID: input.HostID, ScratchRoot: input.ScratchRoot, Verifier: input.Verifier, Now: input.Now})
-	start := profile.Start{Selector: s.selector, Origin: origin, Source: source, Delivery: input.Delivery}
-	return taskSelectorHandle(start.Begin(ctx, profile.BeginCommand{ChatHandle: input.ChatHandle, Parent: task.Parent(input.Parent)}))
 }
 
 // The grant a source is joined with keeps the approval's order and duplicates,

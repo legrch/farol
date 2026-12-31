@@ -342,7 +342,7 @@ func newDeliveryFixture(t *testing.T, concurrent bool, mode string, recorder *de
 	output, out := io.Pipe()
 	w := &deliveryWriter{PipeWriter: out, mode: mode, partial: make(chan struct{}), release: make(chan struct{}), closed: make(chan struct{})}
 	s, err := New(Config{BuildID: "build", ProfileID: "test", Generation: "generation", Methods: map[string]envelope.Method{
-		"task.create": {Concurrent: concurrent, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
+		"task.handoff.create": {Concurrent: concurrent, Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			if mode != "" {
 				w.armed.Store(true)
 			}
@@ -452,7 +452,7 @@ func (f *deliveryFixture) read(t *testing.T) wire.Response {
 
 func deliveryRequest(t *testing.T, id string, operation *string, bound wire.Context) []byte {
 	t.Helper()
-	raw, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: "task.create", Params: wire.Call{Context: &bound, OperationId: operation, Body: json.RawMessage(`{"probe":"delivery"}`)}})
+	raw, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: "task.handoff.create", Params: wire.Call{Context: &bound, OperationId: operation, Body: json.RawMessage(`{"probe":"delivery"}`)}})
 	if err != nil {
 		t.Fatal(err)
 	}
