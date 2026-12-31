@@ -487,3 +487,110 @@ func TestFreshSessionRefusesBesideThreeOrdinaryOwnersOfOneProcess(t *testing.T) 
 		t.Fatal("refused session created its claim", err)
 	}
 }
+
+// A session that lost its claim, before its close or while the close drained,
+// is never answered as ended.
+func TestNativeFreshSessionWithALostClaimIsNotReportedDrained(t *testing.T) {
+	for name, row := range map[string]struct{ during bool }{
+		"before the close": {},
+		"during the drain": {during: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			launch := role.Stateful(t, abandonedRun(t))
+			launch.StartupMode, launch.SettingsMutations = "fresh", true
+			runtime, err := role.Open(context.Background(), launch, "fresh-lost-claim")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = runtime.Close() })
+			claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
+			lose := func() {
+				if err := os.Rename(claim, claim+".retained"); err != nil {
+					t.Error(err)
+				}
+			}
+			journals, err := filepath.Glob(filepath.Join(launch.Profile.Root, "chat", "fresh-*", "chat", "chat-lifecycle.json"))
+			if err != nil || len(journals) == 0 {
+				t.Fatal("the session's journal", journals, err)
+			}
+			before := retained(t, launch)
+			probe := role.NewProbe(t, launch.Profile.Root)
+			if row.during {
+				probe.On, probe.Act = "settings freeze", lose
+			} else {
+				lose()
+			}
+			out, err := runtime.Ask(probe, "core.fresh.close", "close-lost", wire.CoreFreshClose{})
+			if err != nil || out == nil || out.Status != "unknown" || out.Code != "FRESH_SESSION_CLAIM_UNCONFIRMED" {
+				t.Fatal("lost claim reported drained", out, err)
+			}
+			// The drain that had begun ran to its end.
+			if row.during {
+				after := retained(t, launch)
+				if !slices.ContainsFunc(journals, func(file string) bool {
+					key := strings.TrimPrefix(file, launch.Profile.Root)
+					return after[key] != before[key]
+				}) {
+					t.Fatal("the drain did not retire the journal")
+				}
+			}
+			if status := runtime.Call(t, "core.fresh.status", "", wire.Empty{}); status.Status != "unknown" || status.Code != "FRESH_SESSION_CLAIM_UNCONFIRMED" {
+				t.Fatal("lost claim still served", status)
+			}
+			if err := runtime.Close(); err == nil {
+				t.Fatal("lost claim close reported clean")
+			}
+		})
+	}
+}
+
+// From the start of its close a fresh session serves no call, while it still
+// holds its claim. The close is held where it waits for the journal that the
+// drain is replacing.
+func TestNativeFreshSessionRefusesItsRoutesFromTheStartOfClose(t *testing.T) {
+	role.Native(t)
+	launch := role.Mutable(t, role.First(t))
+	launch.StartupMode = "fresh"
+	runtime, err := role.Open(context.Background(), launch, "fresh-closing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := func() *envelope.Outcome { return runtime.Call(t, "core.fresh.status", "", wire.Empty{}) }
+	if out := status(); out.Status != "ok" {
+		t.Fatal("open session refused its status", out)
+	}
+	entered, proceed := make(chan struct{}), make(chan struct{})
+	probe := role.NewProbe(t, launch.Profile.Root)
+	probe.On, probe.Act = "journal replacement", func() { close(entered); <-proceed }
+	drained := make(chan error, 1)
+	go func() {
+		_, err := runtime.Ask(probe, "core.fresh.close", "close-held", wire.CoreFreshClose{})
+		drained <- err
+	}()
+	select {
+	case <-entered:
+	case err := <-drained:
+		t.Fatal("the drain did not reach the journal", err)
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- runtime.Close() }()
+	// Close says nothing as it starts, so it is read from the answers.
+	deadline := time.Now().Add(5 * time.Second)
+	for status().Status == "ok" {
+		if time.Now().After(deadline) {
+			t.Fatal("close did not start")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
+	if claimUnlocked(t, claim) {
+		t.Fatal("claim released before the journal")
+	}
+	if out := status(); out.Status != "unknown" || out.Code != "FRESH_SESSION_CLAIM_UNCONFIRMED" {
+		t.Fatal("closing session still served", out)
+	}
+	close(proceed)
+	if err := errors.Join(<-drained, <-closed); err != nil {
+		t.Fatal(err)
+	}
+}
