@@ -332,7 +332,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		t.Fatal(err)
 	}
 	// Consent is withdrawn by publishing the next generation.
-	withdrawn := root.known().Approval.Clone()
+	withdrawn := latestApproval(root.known()).Clone()
 	withdrawn.Generation++
 	if err := store.UpdateApproval(ctx, status.Revision, withdrawn); err != nil {
 		t.Fatal(err)
