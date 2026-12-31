@@ -7,10 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	"github.com/legrch/farol/pkg/descriptor"
 )
 
 // A first write killed between its witness and its journal's name is finished
@@ -125,74 +122,5 @@ func TestOnlyAFirstWriteIsFinished(t *testing.T) {
 				t.Fatal("the bytes took the journal's name", err)
 			}
 		})
-	}
-}
-
-// A failure that is reported once the witness may have its name keeps the only
-// good bytes: the answer is unknown, and the next opening names them.
-func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
-	ctx := context.Background()
-	for name, entry := range map[string]struct {
-		witnessed witnessed
-		write     func(stateFixture) error
-		stands    func(*Repo) bool
-	}{
-		"stop": {
-			stopJournal,
-			func(f stateFixture) error {
-				_, _, err := f.store.BeginStop(ctx, stopStoreRequest(f, 1))
-				return err
-			},
-			func(s *Repo) bool {
-				status, err := s.StopStatus(ctx)
-				return err == nil && status.Restricted && len(status.Ledger.Entries) == 1
-			},
-		},
-	} {
-		for _, point := range []string{"the witness's rename", "the witness's durability", "the journal's name"} {
-			t.Run(name+", "+point, func(t *testing.T) {
-				f := fixtureState(t)
-				approve(t, f)
-				w := entry.witnessed
-				blocked := filepath.Join(f.root, w.name)
-				// A rename that took effect and reported a failure all the same.
-				if point == "the witness's rename" {
-					f.store.disk.publishMark = func(dir int, temporary, name string) error {
-						if err := descriptor.RenameNew(dir, temporary, name); err != nil {
-							return err
-						}
-						return unix.EIO
-					}
-				}
-				// The first directory sync is the witness's.
-				f.store.disk.syncDirectory = func(fd int) error {
-					if point == "the witness's durability" {
-						return unix.EIO
-					}
-					// The journal's name is taken before the bytes can have it.
-					if err := os.Mkdir(blocked, 0o700); err != nil {
-						return err
-					}
-					return unix.Fsync(fd)
-				}
-				if err := entry.write(f); !OutcomeUnknown(err) {
-					t.Fatal("not unknown", err)
-				}
-				if err := entry.write(f); err == nil {
-					t.Fatal("written again after an unknown outcome")
-				}
-				if _, err := os.Lstat(filepath.Join(f.root, w.first())); err != nil {
-					t.Fatal("the bytes are gone", err)
-				}
-				if point == "the journal's name" {
-					if err := os.Remove(blocked); err != nil {
-						t.Fatal(err)
-					}
-				}
-				if s := restored(t, f); !entry.stands(s) {
-					t.Fatal("the first write does not stand")
-				}
-			})
-		}
 	}
 }

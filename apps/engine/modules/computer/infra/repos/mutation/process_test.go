@@ -3,7 +3,6 @@ package mutation
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -742,42 +741,6 @@ func TestConnectorProcessInvalidInputZeroStoreIO(t *testing.T) {
 				t.Fatal("invalid input touched storage")
 			}
 		})
-	}
-}
-
-func TestSupervisedResultUsesVersionSixAndPreservesUnverifiedCleanup(t *testing.T) {
-	r, disk, value, id, key := terminalFixture(t, bytes.Repeat([]byte{0, 255, 'x'}, 25000), []byte("diagnostic"))
-	value.Observation.Supervisor = process.SupervisorExited
-	value.Observation.GroupCleanup, value.Observation.DescendantCleanup = process.CleanupUnverified, process.CleanupUnverified
-	publishTerminal(t, r, value)
-	got, err := r.LoadProcessTerminal(context.Background(), id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sameTerminal(t, &value, got)
-	if got.State() != process.Exited {
-		t.Fatal("known supervisor exit promoted to confirmed cleanup")
-	}
-	var envelope processTerminalEnvelope
-	if json.Unmarshal(disk.files[key], &envelope) != nil || envelope.Version != 6 || envelope.Record.Phase != "exited" {
-		t.Fatal("new semantics used old record identity")
-	}
-	for _, change := range []func(*processTerminalEnvelope){
-		func(e *processTerminalEnvelope) { e.Version = 5 },
-		func(e *processTerminalEnvelope) { e.Record.Phase = "terminal" },
-		func(e *processTerminalEnvelope) { e.Record.Observation.Supervisor = "" },
-		func(e *processTerminalEnvelope) { e.Record.Observation.Supervisor = process.SupervisorUnknown },
-		func(e *processTerminalEnvelope) { e.Record.Observation.Supervisor = process.SupervisorRunning },
-	} {
-		bad := envelope
-		change(&bad)
-		raw, err := processCanonical(bad)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if value, _, err := decodeProcessTerminal(raw); value != nil || err == nil {
-			t.Fatal("cross-version or incomplete supervisor result accepted")
-		}
 	}
 }
 

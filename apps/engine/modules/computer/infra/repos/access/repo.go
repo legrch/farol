@@ -174,46 +174,7 @@ func (s *Repo) check(ctx context.Context) error {
 	}
 	return nil
 }
-func (s *Repo) Status(ctx context.Context) (Status, error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.check(ctx); err != nil {
-		return Status{}, err
-	}
-	return Status{s.current.Revision, s.current.Generation, s.current.Approval != nil}, nil
-}
 
-// Approved says whether this Store ever held an approval. A revocation keeps
-// the answer, and so does a pending continuity transition, which fences grants
-// and not this history.
-func (s *Repo) Approved(ctx context.Context) (bool, error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.checkStorage(ctx); err != nil {
-		return false, err
-	}
-	return s.current.SeenApproval, nil
-}
-func (s *Repo) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.check(ctx); err != nil {
-		return err
-	}
-	if inspect == nil {
-		return unavailable()
-	}
-	snapshot := authority.Snapshot{}
-	if current, ok := s.current.Participants[id]; ok && !current.Revoked {
-		p := participant(current.Value)
-		snapshot.Participant = &p
-		if s.current.Approval != nil {
-			a := approval(*s.current.Approval)
-			snapshot.Approval = &a
-		}
-	}
-	return inspect(snapshot)
-}
 func (s *Repo) Close() error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()

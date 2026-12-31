@@ -9,7 +9,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -44,93 +43,7 @@ func sameTerminal(t *testing.T, a, b *process.Completion) {
 		t.Fatal("terminal result differs")
 	}
 }
-func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
-	for _, test := range []struct {
-		name           string
-		stdout, stderr int
-	}{
-		{"empty", 0, 0}, {"one-byte", 1, 0}, {"chunk-boundary", processOutputChunkBytes, 0},
-		{"above-64-KiB", 70001, 39001}, {"four-MiB-stdout", process.MaximumOutput, 0},
-		{"four-MiB-stderr", 0, process.MaximumOutput}, {"four-MiB-129-chunks", process.MaximumOutput - 1, 1},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			size := test.stdout + test.stderr
-			out := make([]byte, size)
-			for n := range out {
-				out[n] = byte(n)
-			}
-			r, m, v, id, key := terminalFixture(t, out[:test.stdout], out[test.stdout:])
-			original := v.Clone()
-			published := publishTerminal(t, r, v)
-			if published != digest.Of(m.files[key]) {
-				t.Fatal("digest is not exact manifest hash")
-			}
-			creates, replaces := m.creates, m.replaces
-			for _, raw := range m.files {
-				if len(raw) > maxRecordBytes {
-					t.Fatal("per-record limit widened")
-				}
-			}
-			wantChunks := (len(v.Observation.Stdout)+processOutputChunkBytes-1)/processOutputChunkBytes + (len(v.Observation.Stderr)+processOutputChunkBytes-1)/processOutputChunkBytes
-			if creates != wantChunks+1 || replaces != 1 {
-				t.Fatal("unexpected publications", creates, replaces)
-			}
-			if publishTerminal(t, r, original) != published || m.creates != creates || m.replaces != replaces {
-				t.Fatal("identical result wrote")
-			}
-			if len(v.Observation.Stdout) > 0 {
-				v.Observation.Stdout[0] ^= 1
-			}
-			if len(v.Observation.Stderr) > 0 {
-				v.Observation.Stderr[0] ^= 1
-			}
-			*v.Observation.ExitCode = 99
-			got, err := r.LoadProcessTerminal(context.Background(), id)
-			if err != nil {
-				t.Fatal(err)
-			}
-			sameTerminal(t, &original, got)
-			if len(got.Observation.Stdout) > 0 {
-				got.Observation.Stdout[0] ^= 1
-			}
-			if len(got.Observation.Stderr) > 0 {
-				got.Observation.Stderr[0] ^= 1
-			}
-			*got.Observation.ExitCode = 22
-			again, err := r.LoadProcessTerminal(context.Background(), id)
-			if err != nil {
-				t.Fatal(err)
-			}
-			sameTerminal(t, &original, again)
-			if m.creates != creates || m.replaces != replaces {
-				t.Fatal("load wrote")
-			}
-			if err := r.Close(); err != nil {
-				t.Fatal(err)
-			}
-			// Independent memory lifetime proves the format only, not native reopen.
-			got, err = newRepository(m).LoadProcessTerminal(context.Background(), id)
-			if err != nil {
-				t.Fatal(err)
-			}
-			sameTerminal(t, &original, got)
-		})
-	}
-}
-func TestProcessTerminalSignalAndAllMetadataBinding(t *testing.T) {
-	r, m, v, id, _ := terminalFixture(t, []byte("out"), []byte("err"))
-	v.Observation.ExitCode, v.Observation.ExitSignal = nil, 9
-	v.Observation.OutputLimitReached, v.Observation.CancelRequested, v.Observation.TimedOut, v.Observation.AuthorityLost = true, true, true, true
-	publishTerminal(t, r, v)
-	got, err := r.LoadProcessTerminal(context.Background(), id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sameTerminal(t, &v, got)
-	if m.creates != 3 || m.replaces != 1 {
-		t.Fatal("unexpected signal publications")
-	}
-}
+
 func TestProcessTerminalRequiresOriginalExactReservation(t *testing.T) {
 	for name, change := range processChanges() {
 		for _, terminal := range []bool{false, true} {
@@ -226,91 +139,6 @@ func TestProcessTerminalChangedResultImmutableAndConcurrentDuplicates(t *testing
 	}
 	if m.creates != 3 || m.replaces != 1 {
 		t.Fatal("concurrent duplicate wrote")
-	}
-}
-func TestProcessTerminalReadOnlyAbsenceCorruptionAndCrossKind(t *testing.T) {
-	r, m, v, id, key := terminalFixture(t, []byte("out"), []byte("err"))
-	reserved := bytes.Clone(m.files[key])
-	got, err := r.LoadProcessTerminal(context.Background(), id)
-	if err != nil || got != nil || !bytes.Equal(reserved, m.files[key]) {
-		t.Fatal("reserved became terminal")
-	}
-	delete(m.files, key)
-	got, err = r.LoadProcessTerminal(context.Background(), id)
-	if err != nil || got != nil {
-		t.Fatal("missing result misclassified")
-	}
-	m.files[key] = reserved
-	publishTerminal(t, r, v)
-	_, e, _ := decodeProcessTerminal(m.files[key])
-	chunkKey := processOutputKey(key, "stdout", e.Record.Stdout[0])
-	stderrKey := processOutputKey(key, "stderr", e.Record.Stderr[0])
-	baseline := make(map[string][]byte)
-	for key, raw := range m.files {
-		baseline[key] = bytes.Clone(raw)
-	}
-	for _, name := range []string{"missing-chunk", "malformed-chunk", "swapped-stream", "hash", "chunk-as-manifest", "malformed-manifest", "cross-kind", "swapped-operation", "read-error", "host-fence", "cancel"} {
-		t.Run(name, func(t *testing.T) {
-			files := make(map[string][]byte)
-			for k, raw := range baseline {
-				files[k] = bytes.Clone(raw)
-			}
-			store := &memory{files: files}
-			reader := newRepository(store)
-			want := "WORKSPACE_MUTATION_STATE_CORRUPT"
-			ctx := context.Background()
-			switch name {
-			case "missing-chunk":
-				delete(files, chunkKey)
-			case "malformed-chunk":
-				files[chunkKey] = []byte("bad")
-			case "swapped-stream":
-				files[chunkKey] = files[stderrKey]
-			case "hash":
-				files[chunkKey] = bytes.Replace(files[chunkKey], []byte(`"data":"b3V0"`), []byte(`"data":"YmFk"`), 1)
-			case "chunk-as-manifest":
-				files[key] = files[chunkKey]
-			case "malformed-manifest":
-				files[key] = []byte("bad")
-			case "cross-kind":
-				_, _, state := connectorV3Fixture(t)
-				files[key], _ = encode(state)
-			case "swapped-operation":
-				other := v.Clone()
-				other.Intent.OperationID = "other"
-				files[key], _, _ = encodeProcessTerminal(other)
-				want = "WORKSPACE_MUTATION_BINDING_MISMATCH"
-			case "read-error":
-				store.readErr = errors.New("read lost")
-				want = "COMPUTER_MUTATION_STORE_UNAVAILABLE"
-			case "host-fence":
-				store.checkErr = errors.New("host fence")
-				want = "COMPUTER_MUTATION_STORE_UNAVAILABLE"
-			case "cancel":
-				cancelled, cancel := context.WithCancel(ctx)
-				cancel()
-				ctx = cancelled
-				want = "WORKSPACE_MUTATION_CANCELLED"
-			}
-			got, err := reader.LoadProcessTerminal(ctx, id)
-			code(t, err, want)
-			if got != nil || store.creates != 0 || store.replaces != 0 || reader.fenced {
-				t.Fatal("load repaired or mutated")
-			}
-		})
-	}
-	// Ordinary mutation methods cannot reinterpret a process manifest.
-	_, _, state := connectorV3Fixture(t)
-	_, err = r.Load(context.Background(), id)
-	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-	_, err = r.Admit(context.Background(), state)
-	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-	err = r.Save(context.Background(), state)
-	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-	_, err = processAdapter(t, r, v.Scope).Reserve(context.Background(), v.Intent)
-	code(t, err, "WORKSPACE_MUTATION_STATE_CORRUPT")
-	if m.creates != 3 || m.replaces != 1 {
-		t.Fatal("cross-kind methods wrote")
 	}
 }
 

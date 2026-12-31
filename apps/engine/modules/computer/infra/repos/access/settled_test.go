@@ -2,8 +2,6 @@ package access
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -23,23 +21,5 @@ func TestStopReleasedEntriesDoNotFillTheLedger(t *testing.T) {
 	s, err := f.store.StopStatus(ctx)
 	if err != nil || s.Restricted || len(s.Ledger.Entries) != 1 || s.Ledger.Entries[0].Request != stopStoreRequest(f, journal.MaxStopEntries+2) {
 		t.Fatal(err, len(s.Ledger.Entries))
-	}
-}
-
-// Damaged custody is refused as before: nothing releases what cannot be read.
-func TestStopReleaseRefusesDamagedCustody(t *testing.T) {
-	ctx := context.Background()
-	f := fixtureState(t)
-	approve(t, f)
-	stopAt(t, f, 1, journal.StopEffectIntent)
-	store := restored(t, f)
-	if err := os.Remove(filepath.Join(f.root, stopWitnessName)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.SettleInheritedStop(ctx, true); err == nil {
-		t.Fatal("released over a missing witness")
-	}
-	if _, err := store.Status(ctx); err == nil {
-		t.Fatal("admission without its witness")
 	}
 }

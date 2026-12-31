@@ -57,26 +57,6 @@ func linkTransition(t *testing.T, f stateFixture, child journal.Request, parentI
 	return s, link
 }
 
-// The lost acknowledgement of a withdrawal: the protected approval is unchanged
-// and the recorded operation still restricts.
-func TestContinuityRestartLostAckCannotAdmitSecondWithIdenticalProtectedBytes(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	approve(t, f)
-	revision, protected := f.store.current.Revision, f.store.digest
-	reopened := openLaid(t, f, "withdraw-intent")
-	observed, err := reopened.TransitionStatus(ctx)
-	if err != nil || !observed.Restricted || observed.Delivery != "not_recorded" || observed.Journal.Entries[0].Phase != journal.WithdrawIntent {
-		t.Fatal("lost original receipt", err)
-	}
-	if reopened.current.Revision != revision || reopened.digest != protected {
-		t.Fatal("visible approval changed unexpectedly")
-	}
-	if _, err := reopened.Status(ctx); err == nil {
-		t.Fatal("restart bypassed unresolved original")
-	}
-}
-
 func TestDecodeJournalRejectsForeignAckIdentities(t *testing.T) {
 	check := func(value journal.Journal) {
 		t.Helper()

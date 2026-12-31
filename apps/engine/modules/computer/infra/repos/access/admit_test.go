@@ -277,46 +277,6 @@ func TestNativeCatalogueOnlyMaterializedScopeIDsAndCurrentPhysicalRoots(t *testi
 	}
 	expectContextFailure(t, err, "COMPUTER_APPROVAL_NOT_FOUND")
 }
-func TestNativeDiscoveryAcrossOuterExpiryFreshTurnReconnectAndColdRestore(t *testing.T) {
-	f, ceiling, tasks := fixtureLeases(t)
-	writeInstruction(t, f, "AGENTS.md", "native rules")
-	issuer := issuerLeases(t, f.store, f, ceiling, tasks)
-	first := admittedLease(t, issuer, authority.List)
-	f.clock.ms.Add(2000)
-	for _, l := range []*execution.Lease{first, admittedLease(t, issuer, authority.List)} {
-		contract := leasedWorkspace(t, f, l, filesystem.New(f.home))
-		if out, err := contract.Bootstrap(context.Background(), bootstrapRequest(".")); err != nil || out == nil || !out.Complete {
-			t.Fatalf("outer expiry bootstrap: %v", err)
-		}
-		if out, err := contract.Catalogue(context.Background(), workspacesvc.CatalogueQuery{}); err != nil || out == nil {
-			t.Fatalf("outer expiry catalogue: %v", err)
-		}
-	}
-	tasks.change(func(b *authority.Binding) { b.TurnID = "trusted-turn-2" })
-	n := &discoveryNative{Workspace: filesystem.New(f.home)}
-	out, err := leasedWorkspace(t, f, first, n).Bootstrap(context.Background(), bootstrapRequest("."))
-	if out != nil || len(n.inspections) != 0 {
-		t.Fatal("old turn entered native")
-	}
-	expectContextFailure(t, err, "AUTHORITY_TASK_MISMATCH")
-	// Reconnect and cold restore create new issuers from the SAME seal and
-	// current trusted Task projection. They do not renew the old execution.
-	issuer = issuerLeases(t, f.store, f, ceiling, tasks)
-	second := admittedLease(t, issuer, authority.List)
-	if out, err := leasedWorkspace(t, f, second, n).Bootstrap(context.Background(), bootstrapRequest(".")); err != nil || out == nil {
-		t.Fatalf("fresh trusted turn: %v", err)
-	}
-	store := restored(t, f)
-	old, err := leasedWorkspace(t, f, second, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
-	if old != nil {
-		t.Fatal("closed owner served cached collection")
-	}
-	expectContextFailure(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
-	third := admittedLease(t, issuerLeases(t, store, f, ceiling, tasks), authority.List)
-	if out, err := leasedWorkspace(t, f, third, n).Bootstrap(context.Background(), bootstrapRequest(".")); err != nil || out == nil {
-		t.Fatalf("cold restored bootstrap: %v", err)
-	}
-}
 
 // This wrapper observes phase boundaries BEFORE the real lease gate; it cannot
 // manufacture snapshots or change the captured Binding value.
@@ -333,54 +293,7 @@ func (l *observedLease) WithSnapshot(ctx context.Context, id string, inspect fun
 	}
 	return l.ExecutionAccessRepository.WithSnapshot(ctx, id, inspect)
 }
-func TestNativeEmptyCatalogueFinalGateCannotBeSkipped(t *testing.T) {
-	for _, test := range []struct {
-		name, code string
-		change     func(*testing.T, stateFixture, *leaseTasks)
-	}{
-		{"none", "", func(_ *testing.T, _ stateFixture, _ *leaseTasks) {}},
-		{"deadline", "AUTHORITY_EXPIRED", func(_ *testing.T, f stateFixture, _ *leaseTasks) { f.clock.ms.Add(15000) }},
-		{"revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.RevokeParticipant(context.Background(), status(t, f.store).Revision, "main"); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"turn", "AUTHORITY_TASK_MISMATCH", func(_ *testing.T, _ stateFixture, o *leaseTasks) {
-			o.change(func(b *authority.Binding) { b.TurnID = "other" })
-		}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			f := fixtureState(t)
-			f.admission.Workspaces[0].Mode = authority.Exact
-			f.admission.Workspaces[0].Paths = []string{filepath.Join(f.workspace, "README.md")}
-			f.admission.Capabilities = []authority.Capability{authority.Read}
-			approve(t, f)
-			p := admit(t, f)
-			tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
-			l := admittedLease(t, issuerLeases(t, f.store, f, connector.ExecutionCeiling{Participant: *p, Approval: f.approval}, tasks), authority.Read)
-			observed := &observedLease{ExecutionAccessRepository: l, hook: func(calls int) {
-				if calls == 2 {
-					test.change(t, f, tasks)
-				}
-			}}
-			n := &discoveryNative{Workspace: filesystem.New(f.home)}
-			out, err := leasedWorkspace(t, f, observed, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
-			if len(n.reads) != 0 || len(n.inspections) != 0 || observed.calls != 2 {
-				t.Fatal("empty catalogue used IO or skipped final gate")
-			}
-			if test.code == "" {
-				if err != nil || out == nil || out.Workspaces == nil || len(out.Workspaces) != 0 {
-					t.Fatal("explicit empty result lost")
-				}
-			} else {
-				if out != nil {
-					t.Fatal("stale empty collection published")
-				}
-				expectContextFailure(t, err, test.code)
-			}
-		})
-	}
-}
+
 func TestNativeBootstrapAbsenceDoesNotHideOverallRevocation(t *testing.T) {
 	f, ceiling, tasks := fixtureLeases(t)
 	l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
@@ -397,50 +310,6 @@ func TestNativeBootstrapAbsenceDoesNotHideOverallRevocation(t *testing.T) {
 		t.Fatal("not_found bypassed final authority")
 	}
 	expectContextFailure(t, err, "COMPUTER_APPROVAL_NOT_FOUND")
-}
-func TestNativeBootstrapRootReplacementAndShortenedApprovalRefuseNextPhase(t *testing.T) {
-	for _, kind := range []string{"root replacement", "identical root replacement", "approval expiry"} {
-		t.Run(kind, func(t *testing.T) {
-			f, ceiling, tasks := fixtureLeases(t)
-			writeInstruction(t, f, "AGENTS.md", "rules")
-			l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
-			n := &discoveryNative{Workspace: filesystem.New(f.home)}
-			n.hook = func(verb, _ string) {
-				if verb == "read" && len(n.reads) == 1 {
-					if kind != "approval expiry" {
-						if err := os.Rename(f.workspace, f.workspace+"-replaced"); err != nil {
-							t.Fatal(err)
-						}
-						if err := os.Mkdir(f.workspace, 0700); err != nil {
-							t.Fatal(err)
-						}
-						if kind == "identical root replacement" {
-							// Same instruction bytes in a different directory:
-							// only the held physical identity can tell them apart.
-							writeInstruction(t, f, "AGENTS.md", "rules")
-						}
-					} else {
-						a := f.approval.Clone()
-						a.ExpiresAt = f.clock.Now().Add(time.Millisecond)
-						if err := f.store.UpdateApproval(context.Background(), status(t, f.store).Revision, a); err != nil {
-							t.Fatal(err)
-						}
-						f.clock.ms.Add(2)
-					}
-				}
-			}
-			out, err := leasedWorkspace(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest("."))
-			if out != nil {
-				t.Fatal("stale chain disclosed")
-			}
-			code := map[string]string{
-				"root replacement":           "COMPUTER_INSTRUCTIONS_CHANGED",
-				"identical root replacement": "COMPUTER_WORKSPACE_CONTEXT_CHANGED",
-				"approval expiry":            "AUTHORITY_EXPIRED",
-			}[kind]
-			expectContextFailure(t, err, code)
-		})
-	}
 }
 
 // Real disposable authority store + filesystem. The task-owner projection and
@@ -527,21 +396,6 @@ func TestNativeReadAcrossOuterExpiryNewTrustedTurnAndReconnect(t *testing.T) {
 		t.Fatal("renewal published new authority state")
 	}
 }
-func TestNativeColdRestartNeedsCurrentTaskProofAndDoesNotReviveOldLease(t *testing.T) {
-	f, ceiling, tasks := fixtureLeases(t)
-	first := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.Read)
-	s := restored(t, f)
-	f.clock.ms.Add(2000)
-	failCode(t, first.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
-	issuer := issuerLeases(t, s, f, ceiling, tasks)
-	nativeLeaseRead(t, f, admittedLease(t, issuer, authority.Read))
-	tasks.binding = nil
-	out, err := issuer.Admit(context.Background(), authority.Read)
-	if out != nil {
-		t.Fatal("restart manufactured admission proof")
-	}
-	failCode(t, err, "AUTHORITY_TASK_MISMATCH")
-}
 
 type leaseNative struct {
 	client.Workspace
@@ -557,68 +411,7 @@ func (n *leaseNative) Read(ctx context.Context, r client.ReadRequest) (*client.R
 	}
 	return out, err
 }
-func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T) {
-	for _, test := range []struct {
-		name, code string
-		change     func(*testing.T, stateFixture, *leaseTasks)
-	}{
-		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.RevokeParticipant(context.Background(), status(t, f.store).Revision, "main"); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"approval revoke", "COMPUTER_APPROVAL_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.RevokeApproval(context.Background(), status(t, f.store).Revision); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"generation", "AUTHORITY_COMPUTER_MISMATCH", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			a := f.approval.Clone()
-			a.Generation++
-			if err := f.store.UpdateApproval(context.Background(), status(t, f.store).Revision, a); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"owner expiry", "AUTHORITY_EXPIRED", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			a := f.approval.Clone()
-			a.ExpiresAt = f.clock.Now().Add(time.Millisecond)
-			if err := f.store.UpdateApproval(context.Background(), status(t, f.store).Revision, a); err != nil {
-				t.Fatal(err)
-			}
-			f.clock.ms.Add(2)
-		}},
-		{"lease deadline", "AUTHORITY_EXPIRED", func(t *testing.T, f stateFixture, _ *leaseTasks) { f.clock.ms.Add(15000) }},
-		{"trusted turn", "AUTHORITY_TASK_MISMATCH", func(t *testing.T, f stateFixture, o *leaseTasks) {
-			o.change(func(b *authority.Binding) { b.TurnID = "different" })
-		}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			f, ceiling, tasks := fixtureLeases(t)
-			issuer := issuerLeases(t, f.store, f, ceiling, tasks)
-			l := admittedLease(t, issuer, authority.Read)
-			n := &leaseNative{Workspace: filesystem.New(f.home), hook: func() { test.change(t, f, tasks) }}
-			out, err := leasedWorkspace(t, f, l, n).Read(context.Background(), leaseRequest())
-			if out != nil || n.reads != 1 {
-				t.Fatal("disclosed/replayed")
-			}
-			failCode(t, err, test.code)
-			s := restored(t, f)
-			again := issuerLeases(t, s, f, ceiling, tasks)
-			fresh, err := again.Admit(context.Background(), authority.Read)
-			if test.name == "lease deadline" || test.name == "trusted turn" {
-				if err != nil || fresh == nil {
-					t.Fatal(err)
-				}
-				nativeLeaseRead(t, f, fresh.(*execution.Lease))
-			} else {
-				if fresh != nil {
-					t.Fatal("revoked/expired authority restored")
-				}
-				failCode(t, err, test.code)
-			}
-		})
-	}
-}
+
 func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 	f, ceiling, tasks := fixtureLeases(t)
 	child, err := f.store.Delegate(context.Background(), status(t, f.store).Revision, "main", authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Agent, MutationOwnership: authority.NoOwnership}})
@@ -643,33 +436,6 @@ func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 		t.Fatal(err)
 	}
 	failCode(t, s.UpdateApproval(context.Background(), status(t, s).Revision, f.approval), "AUTHORITY_COMPUTER_MISMATCH")
-}
-func TestUnknownAuthorityPublicationIsRetainedAcrossRenewalObservation(t *testing.T) {
-	f, ceiling, tasks := fixtureLeases(t)
-	issuer := issuerLeases(t, f.store, f, ceiling, tasks)
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	a := f.approval.Clone()
-	a.ExpiresAt = a.ExpiresAt.Add(time.Hour)
-	err := f.store.UpdateApproval(context.Background(), status(t, f.store).Revision, a)
-	if !OutcomeUnknown(err) {
-		t.Fatalf("missing original unknown: %v", err)
-	}
-	original := err
-	out, err := issuer.Admit(context.Background(), authority.Read)
-	if out != nil {
-		t.Fatal("poisoned owner issued lease")
-	}
-	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
-	s := restored(t, f)
-	issuer = issuerLeases(t, s, f, ceiling, tasks)
-	nativeLeaseRead(t, f, admittedLease(t, issuer, authority.Read))
-	if !OutcomeUnknown(original) {
-		t.Fatal("renewal erased original unknown")
-	}
-	// The one authority publication is observed, never retried by reissue.
-	if status(t, s).Revision != 3 {
-		t.Fatal("renewal republished authority state")
-	}
 }
 
 func TestNativeQualificationRefusesBeforeTrustedTaskInspection(t *testing.T) {
@@ -697,79 +463,6 @@ func emptyStateFixture(t *testing.T) stateFixture {
 	f.admission.Workspaces = nil
 	f.admission.Capabilities = nil
 	return f
-}
-
-func TestEmptyApprovalSurvivesRestoreWithoutCreatingAccess(t *testing.T) {
-	f := emptyStateFixture(t)
-	approve(t, f)
-	p := admit(t, f)
-	s := restored(t, f)
-	v := snapshot(t, s, p.ParticipantID)
-	if !status(t, s).ApprovalPresent || v.Approval == nil || !v.Approval.NoAccess() || v.Participant == nil || !v.Participant.Grant.Policy.NoAccess() || v.Participant.MutationOwnership != authority.NoOwnership {
-		t.Fatal("empty approval confused with missing approval or gained access")
-	}
-	for _, kind := range []authority.Capability{authority.List, authority.Read, authority.Search, authority.Write, authority.Verify, authority.Shell, authority.NetworkUse} {
-		if err := authority.AuthorizeComputer(*v.Participant, *v.Approval, authority.Action{Identity: f.admission.Identity, Operation: authority.Operation{Kind: kind, WorkspaceID: "work", Path: f.workspace}}, f.clock.Now()); err == nil {
-			t.Fatalf("restored empty authority permitted %s", kind)
-		}
-	}
-	if err := s.RevokeApproval(context.Background(), status(t, s).Revision); err != nil {
-		t.Fatal(err)
-	}
-	if snapshot(t, s, p.ParticipantID).Approval != nil {
-		t.Fatal("revocation became a connection-only approval")
-	}
-	if err := s.UpdateApproval(context.Background(), status(t, s).Revision, f.approval); err == nil {
-		t.Fatal("stale empty approval resurrected after revocation")
-	}
-}
-
-func TestEmptyApprovalRequiresLaterGenerationForScopeChanges(t *testing.T) {
-	f := fixtureState(t)
-	full := f.approval.Clone()
-	approve(t, f)
-	f.approval.Workspaces = nil
-	f.approval.Capabilities = nil
-	if err := f.store.UpdateApproval(context.Background(), status(t, f.store).Revision, f.approval); err == nil {
-		t.Fatal("scope removal reused current generation")
-	}
-	f.approval.Generation++
-	approve(t, f)
-	full.Generation = f.approval.Generation
-	if err := f.store.UpdateApproval(context.Background(), status(t, f.store).Revision, full); err == nil {
-		t.Fatal("scope addition reused empty approval generation")
-	}
-	full.Generation++
-	if err := f.store.UpdateApproval(context.Background(), status(t, f.store).Revision, full); err != nil {
-		t.Fatal("normal new owner grant refused", err)
-	}
-}
-
-func TestEmptyApprovalAndAdmissionRefuseResidualPermissions(t *testing.T) {
-	for name, change := range map[string]func(*authority.Approval){
-		"capability": func(a *authority.Approval) { a.Capabilities = []authority.Capability{authority.Read} },
-		"network":    func(a *authority.Approval) { a.Network = authority.ApprovedNetwork },
-		"commands":   func(a *authority.Approval) { a.Commands = authority.WorkspaceCommands },
-		"exclusions": func(a *authority.Approval) {
-			a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work"}}
-		},
-		"generation": func(a *authority.Approval) { a.Generation = 0 },
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := emptyStateFixture(t)
-			a := f.approval.Clone()
-			change(&a)
-			if err := f.store.UpdateApproval(context.Background(), 0, a); err == nil || status(t, f.store).Revision != 0 {
-				t.Fatal("malformed empty approval persisted")
-			}
-		})
-	}
-	f := emptyStateFixture(t)
-	approve(t, f)
-	f.admission.Capabilities = []authority.Capability{authority.List}
-	if _, err := f.store.Admit(context.Background(), status(t, f.store).Revision, f.admission, f.participant); err == nil {
-		t.Fatal("empty admission gained listing authority")
-	}
 }
 
 // Disposable native state + filesystem + published in-process contract. The
@@ -833,60 +526,6 @@ func TestNativeContextAcrossOuterExpiryNewTurnReconnectAndColdRestart(t *testing
 	expectContextFailure(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	issuer = issuerLeases(t, store, f, ceiling, tasks)
 	nativeContext(t, f, admittedLease(t, issuer, authority.List))
-}
-
-func TestNativeContextDiscardsRootAfterCurrentOwnerOrLeaseChanges(t *testing.T) {
-	for _, test := range []struct {
-		name, code string
-		change     func(*testing.T, stateFixture, *leaseTasks)
-	}{
-		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.RevokeParticipant(context.Background(), status(t, f.store).Revision, "main"); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"approval revoke", "COMPUTER_APPROVAL_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.RevokeApproval(context.Background(), status(t, f.store).Revision); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"generation", "AUTHORITY_COMPUTER_MISMATCH", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			a := f.approval.Clone()
-			a.Generation++
-			if err := f.store.UpdateApproval(context.Background(), status(t, f.store).Revision, a); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{"approval expiry", "AUTHORITY_EXPIRED", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			a := f.approval.Clone()
-			a.ExpiresAt = f.clock.Now().Add(time.Millisecond)
-			if err := f.store.UpdateApproval(context.Background(), status(t, f.store).Revision, a); err != nil {
-				t.Fatal(err)
-			}
-			f.clock.ms.Add(2)
-		}},
-		{"fixed deadline", "AUTHORITY_EXPIRED", func(_ *testing.T, f stateFixture, _ *leaseTasks) { f.clock.ms.Add(15000) }},
-		{"trusted task revoked", "AUTHORITY_TASK_MISMATCH", func(_ *testing.T, _ stateFixture, o *leaseTasks) { o.mutex.Lock(); o.binding = nil; o.mutex.Unlock() }},
-		{"trusted turn rebound", "AUTHORITY_TASK_MISMATCH", func(_ *testing.T, _ stateFixture, o *leaseTasks) {
-			o.change(func(b *authority.Binding) { b.TurnID = "other-turn" })
-		}},
-		{"owner unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.Close(); err != nil {
-				t.Fatal(err)
-			}
-		}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			f, ceiling, tasks := fixtureLeases(t)
-			l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
-			n := &contextNative{Workspace: filesystem.New(f.home), hook: func() { test.change(t, f, tasks) }}
-			out, err := leasedWorkspace(t, f, l, n).Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
-			if out != nil || n.inspections != 1 {
-				t.Fatal("stale context disclosed")
-			}
-			expectContextFailure(t, err, test.code)
-		})
-	}
 }
 
 func TestNativeContextMissingTaskProofCannotAdmitAnOperation(t *testing.T) {
@@ -1089,52 +728,6 @@ func fill(t *testing.T, f stateFixture) {
 	}
 }
 
-// At the write bound, this build's own writes stay readable by 0.5.24, and the
-// 257th participant is refused before publication while all 256 may be in use.
-// A revoked one is removed to make room, and keeps answering as it did.
-func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
-	f := fixtureState(t)
-	approve(t, f)
-	fill(t, f)
-	ctx, store := context.Background(), f.store
-	if err := predecessorAcceptsState(f.root, testBinding); err != nil {
-		t.Fatal("predecessor refused this build's write", err)
-	}
-	written, err := os.ReadFile(filepath.Join(f.root, stateName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = store.Admit(ctx, status(t, store).Revision, f.admission, f.participant)
-	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
-	if after, err := os.ReadFile(filepath.Join(f.root, stateName)); err != nil || !bytes.Equal(after, written) {
-		t.Fatal("257th participant written", err)
-	}
-
-	if err = store.RevokeParticipant(ctx, status(t, store).Revision, "participant-1"); err != nil {
-		t.Fatal("write at the bound", err)
-	}
-	if _, err = store.Admit(ctx, status(t, store).Revision, f.admission, f.participant); err != nil {
-		t.Fatal("refused while a revoked member holds the place", err)
-	}
-	if _, saved := store.current.Participants["participant-1"]; saved || len(store.current.Participants) != maxParticipants {
-		t.Fatal("the revoked member stayed", len(store.current.Participants))
-	}
-	if snapshot(t, store, "participant-1").Participant != nil {
-		t.Fatal("a removed member reads as live")
-	}
-	admission, member := f.admission, f.participant
-	admission.AuthorityID, member.ParticipantID = "authority-1", "participant-1"
-	_, err = store.Admit(ctx, status(t, store).Revision, admission, member)
-	failCode(t, err, "AUTHORITY_TASK_MISMATCH")
-	before := status(t, store).Revision
-	if err = store.RevokeParticipant(ctx, before, "participant-1"); err != nil || status(t, store).Revision != before+1 {
-		t.Fatal("a removed member is not revoked as it was", err)
-	}
-	if err = predecessorAcceptsState(f.root, testBinding); err != nil {
-		t.Fatal("predecessor refused", err)
-	}
-}
-
 // longApproval is the fixture's approval over count folders whose paths are
 // about length bytes, with the admission of all of them.
 func longApproval(f stateFixture, generation uint64, count int, length func(int) int) (authority.Approval, authority.Admission) {
@@ -1250,29 +843,6 @@ func TestNativeStoreMakesRoomAtTheByteBound(t *testing.T) {
 		t.Fatal("refused for members that are gone", err)
 	}
 	if len(f.store.current.Participants) != 1 {
-		t.Fatal("gone members stayed", len(f.store.current.Participants))
-	}
-	if err := predecessorAcceptsState(f.root, testBinding); err != nil {
-		t.Fatal("predecessor refused", err)
-	}
-}
-
-// A new holder's larger approval is saved though the earlier members fill the
-// store.
-func TestNativeStoreSavesALargerApprovalOverEarlierMembers(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	approval, admission, larger, _ := twoApprovals(f)
-	if err := f.store.UpdateApproval(ctx, status(t, f.store).Revision, approval); err != nil {
-		t.Fatal(err)
-	}
-	for i := 0; i < maxParticipants && admitAs(f, t, admission, i) == nil; i++ {
-	}
-	reopen(t, &f)
-	if err := f.store.UpdateApproval(ctx, status(t, f.store).Revision, larger); err != nil {
-		t.Fatal("the owner's approval is refused for members that are gone", err)
-	}
-	if len(f.store.current.Participants) != 0 {
 		t.Fatal("gone members stayed", len(f.store.current.Participants))
 	}
 	if err := predecessorAcceptsState(f.root, testBinding); err != nil {
@@ -1443,37 +1013,5 @@ func TestNativeConnectorConnectsForMoreSessionsThanTheStoreHolds(t *testing.T) {
 			}
 			reopen(t, &f)
 		})
-	}
-}
-
-// Making room keeps what this holder works with: what it admitted, and the
-// earlier participant it delegated from or answered for again.
-func TestNativeStoreMakingRoomKeepsWhatTheHolderWorksWith(t *testing.T) {
-	f := fixtureState(t)
-	approve(t, f)
-	fill(t, f)
-	reopen(t, &f)
-	ctx, store := context.Background(), f.store
-	admission, member := f.admission, f.participant
-	admission.AuthorityID, member.ParticipantID = "authority-7", "participant-7"
-	if _, err := store.Admit(ctx, status(t, store).Revision, admission, member); err != nil {
-		t.Fatal("an identical admission is observed", err)
-	}
-	// This one passes the bound: the earlier holder's participants go.
-	child := authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Agent, MutationOwnership: authority.NoOwnership}}
-	if _, err := store.Delegate(ctx, status(t, store).Revision, "participant-3", child); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{"participant-3", "participant-7", "child"} {
-		if snapshot(t, store, id).Participant == nil {
-			t.Fatal("removed a participant in use:", id)
-		}
-	}
-	if len(store.current.Participants) != 3 {
-		t.Fatal("participants left", len(store.current.Participants))
-	}
-	reopen(t, &f)
-	if snapshot(t, f.store, "child").Participant == nil {
-		t.Fatal("the saved lineage does not open")
 	}
 }

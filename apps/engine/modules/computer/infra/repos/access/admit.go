@@ -7,25 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// These methods are a trusted composition seam, not wire methods. Approval
-// input comes only from current owner consent; task/participant input comes from
-// the trusted admission owner. A caller body cannot supply either proof.
-func (s *Repo) UpdateApproval(ctx context.Context, revision uint64, value authority.Approval) error {
-	return s.updateApproval(ctx, revision, value, nil)
-}
-
-// UpdateApprovalWithPublication keeps the same Store CAS and policy checks.
-// Trusted composition holds current consent around one final snapshot rename;
-// staging, durability and readback stay outside those authority gates. The
-// callback is synchronous, calls publish exactly once only if current, and must
-// not reenter Store. No wire request can supply this guard.
-func (s *Repo) UpdateApprovalWithPublication(ctx context.Context, revision uint64, value authority.Approval, withPublication func(func() error) error) error {
-	if withPublication == nil {
-		return unavailable()
-	}
-	return s.updateApproval(ctx, revision, value, withPublication)
-}
-
 func (s *Repo) updateApproval(ctx context.Context, revision uint64, value authority.Approval, withPublication func(func() error) error) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
@@ -152,87 +133,4 @@ func (s *Repo) makeRoom(n *state) {
 			s.removed[id] = true
 		}
 	}
-}
-func (s *Repo) Delegate(ctx context.Context, revision uint64, parentID string, input authority.Delegation) (*authority.Participant, error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	n, err := s.next(ctx, revision)
-	if err != nil {
-		return nil, err
-	}
-	parent, ok := n.Participants[parentID]
-	if !ok || parent.Revoked {
-		return nil, authority.Fail("COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store")
-	}
-	if n.Approval == nil {
-		return nil, authority.Fail("COMPUTER_APPROVAL_NOT_FOUND", "computer-policy")
-	}
-	if parent.Value.Grant.ComputerGeneration != n.Approval.Generation || !n.Approval.FilePolicy.Valid() || parent.Value.Grant.FilePolicy != n.Approval.FilePolicy {
-		return nil, authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
-	}
-	now, err := s.now()
-	if err != nil {
-		return nil, err
-	}
-	if now.After(parent.Value.Grant.ExpiresAt) || now.After(n.Approval.ExpiresAt) {
-		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
-	}
-	p, err := authority.Delegate(parent.Value, input)
-	if err != nil {
-		return nil, err
-	}
-	if !validParticipant(*p, s.binding) {
-		return nil, invalid()
-	}
-	if existing, ok := n.Participants[p.ParticipantID]; ok {
-		if existing.Revoked || !reflect.DeepEqual(encodeParticipant(existing.Value, false), encodeParticipant(*p, false)) {
-			return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
-		}
-		// This holder answered for it, so it is no longer only an earlier one's.
-		delete(s.earlier, p.ParticipantID)
-		out := participant(existing.Value)
-		return &out, nil
-	}
-	if s.removed[p.ParticipantID] {
-		return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
-	}
-	if err = s.insert(&n, participant(*p)); err != nil {
-		return nil, err
-	}
-	if err = s.commit(ctx, n); err != nil {
-		return nil, err
-	}
-	out := participant(*p)
-	return &out, nil
-}
-func (s *Repo) RevokeParticipant(ctx context.Context, revision uint64, id string) error {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	n, err := s.next(ctx, revision)
-	if err != nil {
-		return err
-	}
-	if _, ok := n.Participants[id]; !ok {
-		// One removed to make room had ended: revoking it again changes nothing.
-		if s.removed[id] {
-			return s.commit(ctx, n)
-		}
-		return authority.Fail("COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store")
-	}
-	revoked := map[string]bool{id: true}
-	for changed := true; changed; {
-		changed = false
-		for id, p := range n.Participants {
-			if !revoked[id] && revoked[p.Value.ParentParticipantID] {
-				revoked[id] = true
-				changed = true
-			}
-		}
-	}
-	for id := range revoked {
-		p := n.Participants[id]
-		p.Revoked = true
-		n.Participants[id] = p
-	}
-	return s.commit(ctx, n)
 }
