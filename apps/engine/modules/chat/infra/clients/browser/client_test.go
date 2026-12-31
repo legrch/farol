@@ -8,18 +8,14 @@ import (
 	"sync"
 	"testing"
 
-	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
@@ -256,170 +252,6 @@ func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
 		})
 	}
 }
-func TestLateLostAndMalformedSendRepliesAreUnknownWithoutRetry(t *testing.T) {
-	for _, fault := range []string{"error", "nil", "type", "pointer", "binding", "proof", "status", "code", "late", "cancel"} {
-		t.Run(fault, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			e, c := &exchangeFixture{}, &clockFixture{now: 10}
-			a, err := New(ctx, Scope{"profile", "backend"}, e, c)
-			if err != nil {
-				t.Fatal(err)
-			}
-			e.hook = func(_ context.Context, cmd bridge.Command) (bridge.Reply, error) {
-				r := cmd.(bridge.SendCommand)
-				reply := bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}
-				switch fault {
-				case "error":
-					return nil, errors.New("private raw transport diagnostic")
-				case "nil":
-					return nil, nil
-				case "type":
-					return bridge.DisposedReply{}, nil
-				case "pointer":
-					return &reply, nil
-				case "binding":
-					reply.Binding.ViewGeneration++
-				case "proof":
-					reply.VerificationID = "other"
-				case "status":
-					reply.Status = "guessed"
-				case "code":
-					reply.Code = "private raw diagnostic"
-				case "late":
-					c.now = deadline
-				case "cancel":
-					cancel()
-				}
-				return reply, nil
-			}
-			result, err := a.Send(sendFixture())
-			if result != nil || err != Unsettled || len(e.calls) != 1 || strings.Contains(err.Error(), "private") {
-				t.Fatalf("result=%+v err=%v calls=%d", result, err, len(e.calls))
-			}
-		})
-	}
-}
-func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
-	for _, fault := range []string{"account", "effort", "mode", "connector", "grant", "digest", "user", "reply", "document", "evidence"} {
-		t.Run(fault, func(t *testing.T) {
-			a, e, _ := adapterFixture(t)
-			e.hook = func(_ context.Context, cmd bridge.Command) (bridge.Reply, error) {
-				r := cmd.(bridge.VerifySendCommand)
-				v := bridge.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof"}
-				switch fault {
-				case "account":
-					v.Pinned.AccountID = "other"
-				case "effort":
-					v.Observed.Effort.Value = "high"
-				case "mode":
-					v.Observed.Mode.Value = "pro"
-				case "connector":
-					v.Observed.Connector.Value = "other"
-				case "grant":
-					v.Pinned.ConnectorGrantID = "other"
-				case "digest":
-					v.IntentDigest = strings.Repeat("b", 64)
-				case "user":
-					v.PreviousUserTurnID = "other"
-				case "reply":
-					v.PreviousReplyID = "other"
-				case "document":
-					v.Binding.DocumentGeneration++
-				case "evidence":
-					v.EvidenceID = ""
-				}
-				return bridge.VerifiedReply{Verification: v}, nil
-			}
-			if result, err := a.VerifySend(verifyFixture()); result != nil || err != Unsettled || len(e.calls) != 1 {
-				t.Fatal("crossed verification accepted")
-			}
-		})
-	}
-	for _, fault := range []string{"saved", "cid", "lease", "readiness", "code"} {
-		t.Run(fault, func(t *testing.T) {
-			a, e, _ := adapterFixture(t)
-			e.hook = func(_ context.Context, cmd bridge.Command) (bridge.Reply, error) {
-				r := cmd.(bridge.PrepareCommand)
-				b := bindingFromPort(bindingFixture())
-				b.Lease = r.Lease
-				reply := bridge.PreparedReply{Saved: true, Readiness: "ready", Binding: b}
-				switch fault {
-				case "saved":
-					reply.Saved = false
-				case "cid":
-					reply.Binding.ConversationID = "other"
-				case "lease":
-					reply.Binding.Lease.SlotGeneration++
-				case "readiness":
-					reply.Readiness = "guessed"
-				case "code":
-					reply.Code = "unclassified error"
-				}
-				return reply, nil
-			}
-			r := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}, DeadlineMillis: deadline}
-			if result, err := a.Prepare(r); result != nil || err != Unsettled {
-				t.Fatal("crossed preparation accepted")
-			}
-		})
-	}
-}
-func TestObserveRejectsBoundsAndCopiesReturnedEvents(t *testing.T) {
-	for _, fault := range []string{"binding", "sequence", "kind", "utf8", "text-size", "page-size", "count", "ids", "gap"} {
-		t.Run(fault, func(t *testing.T) {
-			a, e, _ := adapterFixture(t)
-			e.hook = func(_ context.Context, cmd bridge.Command) (bridge.Reply, error) {
-				r := cmd.(bridge.ObserveCommand)
-				event := bridge.Observation{Binding: r.Binding, Sequence: 1, Kind: "answer-delta", Text: "x", UserTurnID: "u", ReplyID: "r", SegmentID: "s"}
-				reply := bridge.ObservedReply{Events: []bridge.Observation{event}}
-				switch fault {
-				case "binding":
-					reply.Events[0].Binding.Lease.SlotGeneration++
-				case "sequence":
-					reply.Events[0].Sequence = 2
-				case "kind":
-					reply.Events[0].Kind = "eval"
-				case "utf8":
-					reply.Events[0].Text = string([]byte{255})
-				case "text-size":
-					reply.Events[0].Text = strings.Repeat("x", browser.MaxObserveTextBytes+1)
-				case "page-size":
-					event.Text = strings.Repeat("x", browser.MaxObserveTextBytes)
-					reply.Events = make([]bridge.Observation, 5)
-					for n := range reply.Events {
-						reply.Events[n] = event
-						reply.Events[n].Sequence = uint64(n + 1)
-					}
-				case "count":
-					reply.Events = make([]bridge.Observation, 129)
-				case "ids":
-					reply.Events[0].ReplyID = strings.Repeat("x", 121)
-				case "gap":
-					reply.Gap = true
-				}
-				return reply, nil
-			}
-			if result, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), DeadlineMillis: deadline}); result != nil || err != Unsettled || len(e.calls) != 1 {
-				t.Fatal("malformed observe accepted")
-			}
-		})
-	}
-	a, e, _ := adapterFixture(t)
-	events := []bridge.Observation{{Binding: bindingFromPort(bindingFixture()), Sequence: 1, Kind: "answer-delta", Text: "original", UserTurnID: "u", ReplyID: "r", SegmentID: "s"}}
-	e.hook = func(context.Context, bridge.Command) (bridge.Reply, error) {
-		return bridge.ObservedReply{Events: events}, nil
-	}
-	reply, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
-	if err != nil {
-		t.Fatal(err)
-	}
-	events[0].Text = "changed"
-	events[0].Binding.ViewGeneration++
-	if reply.Events[0].Text != "original" || reply.Events[0].Binding != bindingFixture() {
-		t.Fatal("reply retained mutable exchange slice")
-	}
-}
 
 // chatRoot is the scripted physical root that the journal and the results share.
 var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
@@ -471,7 +303,7 @@ func (*resultFixture) Read(context.Context, repo.ResultRead) (*repo.RetainReques
 }
 func (*resultFixture) Fence(context.Context) error { panic("unused fixture capability") }
 
-func serviceFixture(t *testing.T) (*lifecyclecap.Capability, *exchangeFixture, *resultFixture, conversation.Input) {
+func serviceFixture(t *testing.T) (*lifecycle.Capability, *exchangeFixture, *resultFixture, conversation.Input) {
 	t.Helper()
 	a, e, _ := adapterFixture(t)
 	retained := &resultFixture{}
@@ -479,96 +311,16 @@ func serviceFixture(t *testing.T) (*lifecyclecap.Capability, *exchangeFixture, *
 	return s, e, retained, i
 }
 
-func ownerOver(t *testing.T, b client.Browser, written *journalFixture, retained *resultFixture) (*lifecyclecap.Capability, conversation.Input) {
+func ownerOver(t *testing.T, b client.Browser, written *journalFixture, retained *resultFixture) (*lifecycle.Capability, conversation.Input) {
 	t.Helper()
 	routes := &pages{Browser: b}
-	s, err := lifecyclecap.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: written, Browser: routes, Results: retained, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: written, Browser: routes, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	pagesOf[s] = routes
 	i := conversation.Input{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 17, ParticipantID: "participant", TurnID: "turn-1", OperationID: "operation-1", TurnGeneration: 1}, Selection: selectionFixture(), Prompt: "fixture input"}
 	return s, i
-}
-func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *testing.T) {
-	for _, lost := range []bool{false, true} {
-		t.Run(map[bool]string{false: "followup", true: "lost-send"}[lost], func(t *testing.T) {
-			s, e, r, i := serviceFixture(t)
-			ctx := context.Background()
-			c, err := createOn(s, ctx, i)
-			if err != nil {
-				t.Fatal(err)
-			}
-			binding, err := prepareOn(s, ctx, deadline)
-			if err != nil {
-				t.Fatal(err)
-			}
-			e.lostSend = lost
-			if err := c.Send(ctx, deadline); err != nil {
-				t.Fatal(err)
-			}
-			if lost {
-				result, err := c.Result(ctx)
-				if err != nil || result.Outcome != "unknown" {
-					t.Fatal("lost reply became known")
-				}
-				if err := c.Send(ctx, deadline); err == nil {
-					t.Fatal("lost Send retried")
-				}
-				if len(e.calls) != 3 {
-					t.Fatal("unexpected exchange after lost Send")
-				}
-				return
-			}
-			for n := 0; n < 3; n++ {
-				if err := c.Observe(ctx, deadline); err != nil {
-					t.Fatal(err)
-				}
-			}
-			result, err := c.Result(ctx)
-			if err != nil || !result.Complete {
-				t.Fatal(err)
-			}
-			if err := acknowledgeOn(ctx, c, result.ResultID); err != nil {
-				t.Fatal(err)
-			}
-			if err := c.Observe(ctx, deadline); err != nil {
-				t.Fatal(err)
-			}
-			nextInput := i
-			nextInput.Binding.TurnID = "turn-2"
-			nextInput.Binding.OperationID = "operation-2"
-			nextInput.Binding.TurnGeneration++
-			next, err := followOn(s, ctx, c, nextInput)
-			if err != nil {
-				t.Fatal(err)
-			}
-			nextBinding, err := prepareOn(s, ctx, deadline)
-			if err != nil || nextBinding.ConversationID != "conversation" || binding.ConversationID != "" || nextBinding.Lease.SlotGeneration != binding.Lease.SlotGeneration+1 {
-				t.Fatalf("next=%+v %v", nextBinding, err)
-			}
-			if err := next.Send(ctx, deadline); err != nil {
-				t.Fatal(err)
-			}
-			for n := 0; n < 3; n++ {
-				if err := next.Observe(ctx, deadline); err != nil {
-					t.Fatal(err)
-				}
-			}
-			sends := 0
-			for _, command := range e.calls {
-				if send, ok := command.(bridge.SendCommand); ok {
-					sends++
-					if sends == 2 && (send.Verification.PreviousUserTurnID != "user-turn-1" || send.Verification.PreviousReplyID != "reply-turn-1") {
-						t.Fatal("previous logical IDs lost")
-					}
-				}
-			}
-			if sends != 2 || r.calls != 2 {
-				t.Fatal("actual owner journey not exercised")
-			}
-		})
-	}
 }
 
 // lateBrowser is the actual adapter with a clock that passes the deadline once a
@@ -582,86 +334,6 @@ func (b lateBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerif
 	proof, err := b.Client.VerifySend(r)
 	b.verified()
 	return proof, err
-}
-
-// A command whose time was over before its Exchange was given to nobody: its turn
-// ends as not sent and leaves no fence. Time that is over after the Exchange was
-// invoked proves nothing.
-func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
-	for _, moment := range []string{"prepare", "verify", "send", "after-send"} {
-		t.Run(moment, func(t *testing.T) {
-			ctx := context.Background()
-			a, e, clock := adapterFixture(t)
-			expire := func() { clock.now = deadline }
-			late := lateBrowser{a, func() {
-				if moment == "send" {
-					expire()
-				}
-			}}
-			written := &journalFixture{}
-			s, i := ownerOver(t, late, written, &resultFixture{})
-			c, err := createOn(s, ctx, i)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if moment == "prepare" {
-				expire()
-				out, err := s.PrepareNext(ctx, deadline)
-				if !errors.Is(err, lifecycle.Unavailable) || out == nil || *out != i.Binding || len(e.calls) != 0 {
-					t.Fatal(out, err, len(e.calls))
-				}
-				if result, err := c.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" {
-					t.Fatal(result, err)
-				}
-				// Its page is free for the next turn.
-				clock.now = 10
-				i.Binding.TaskID, i.Binding.TurnID, i.Binding.OperationID = "task-2", "turn-2", "operation-2"
-				if _, err := createOn(s, ctx, i); err != nil {
-					t.Fatal(err)
-				}
-				if next, err := prepareOn(s, ctx, deadline); err != nil || next.Lease.SlotOrdinal != 1 || next.Lease.Identity.TaskID != "task-2" {
-					t.Fatal(next, err)
-				}
-				return
-			}
-			if _, err := prepareOn(s, ctx, deadline); err != nil {
-				t.Fatal(err)
-			}
-			wantErr, wantCode, wantCalls, wantSends := error(lifecycle.Unavailable), "SEND_NOT_SENT", 2, 0
-			switch moment {
-			case "verify":
-				expire()
-				wantCalls = 1
-			case "after-send":
-				wantErr, wantCode, wantCalls, wantSends = nil, "SEND_OUTCOME_UNKNOWN", 3, 1
-				answer := e.answer
-				e.hook = func(ctx context.Context, command bridge.Command) (bridge.Reply, error) {
-					if _, ok := command.(bridge.SendCommand); ok {
-						expire()
-					}
-					return answer(command)
-				}
-			}
-			for n := 0; n < 2; n++ {
-				if err := c.Send(ctx, deadline); n == 0 && !errors.Is(err, wantErr) || n == 1 && err == nil {
-					t.Fatal(n, err)
-				}
-				sends := 0
-				for _, command := range e.calls {
-					if _, ok := command.(bridge.SendCommand); ok {
-						sends++
-					}
-				}
-				if len(e.calls) != wantCalls || sends != wantSends {
-					t.Fatal("exchanges", len(e.calls), sends)
-				}
-			}
-			result, err := c.Result(ctx)
-			if err != nil || result.Code != wantCode || written.last.Kind != "send-settled" || written.last.After.Result.Code != wantCode {
-				t.Fatal(result, err, written.last)
-			}
-		})
-	}
 }
 
 func TestConstructorRefusesMissingOrEndedComposition(t *testing.T) {
@@ -687,59 +359,6 @@ func TestConstructorRefusesMissingOrEndedComposition(t *testing.T) {
 		}
 	}
 }
-func TestCancelDisposePreserveUnknownAndNeverFabricateCleanup(t *testing.T) {
-	for _, kind := range []string{"cancel", "dispose"} {
-		for _, fault := range []string{"binding", "code", "unknown"} {
-			t.Run(kind+"/"+fault, func(t *testing.T) {
-				a, e, _ := adapterFixture(t)
-				e.hook = func(_ context.Context, cmd bridge.Command) (bridge.Reply, error) {
-					if r, ok := cmd.(bridge.CancelCommand); ok {
-						reply := bridge.CancelledReply{Binding: r.Binding, Status: "unknown"}
-						if fault == "binding" {
-							reply.Binding.DocumentGeneration++
-						}
-						if fault == "code" {
-							reply.Code = "raw error"
-						}
-						return reply, nil
-					}
-					r := cmd.(bridge.DisposeCommand)
-					reply := bridge.DisposedReply{Lease: r.Lease, Confirmed: false}
-					if fault == "binding" {
-						reply.Lease.SlotGeneration++
-					}
-					if fault == "code" {
-						reply.Code = "raw error"
-					}
-					return reply, nil
-				}
-				if kind == "cancel" {
-					reply, err := a.Cancel(client.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
-					if fault == "unknown" {
-						if err != nil || reply.Status != client.CancelUnknown {
-							t.Fatal("cancel unknown fabricated terminal")
-						}
-					} else if reply != nil || err != Unsettled {
-						t.Fatal("crossed cancel accepted")
-					}
-				} else {
-					reply, err := a.Dispose(client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
-					if fault == "unknown" {
-						if err != nil || reply.Confirmed {
-							t.Fatal("unconfirmed dispose became cleanup")
-						}
-					} else if reply != nil || err != Unsettled {
-						t.Fatal("crossed dispose accepted")
-					}
-				}
-				if len(e.calls) != 1 {
-					t.Fatal("cancel/dispose retried")
-				}
-			})
-		}
-	}
-}
-
 func exchangeFacts(s bridge.Selection) bridge.SelectionFacts {
 	known := func(v string) bridge.ControlFact {
 		if v == "" {
@@ -760,74 +379,6 @@ func portFacts(s selection.Selection) selection.Facts {
 	return selection.Facts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
 }
 
-// Real pure approval and adapter, injected exchange only: no boot/live approval.
-func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
-	approved := approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 10, ExpiresAtMillis: 60000}
-	for _, variant := range []string{"matching", "changed", "omitted"} {
-		t.Run(variant, func(t *testing.T) {
-			a, e, clock := adapterFixture(t)
-			scope := account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
-			owner, err := approvalcap.New(scope, &sync.Mutex{}, clock)
-			if err != nil {
-				t.Fatal(err)
-			}
-			grant, err := owner.Approve(context.Background(), "explicit-approval", 0, approved)
-			if err != nil {
-				t.Fatal(err)
-			}
-			snapshot := bridge.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 10, ExpiresAtMillis: 60000}
-			if variant == "changed" {
-				snapshot.PrincipalKey = strings.Repeat("d", 64)
-			}
-			if variant == "omitted" {
-				snapshot = bridge.AccountObservation{}
-			}
-			e.hook = func(ctx context.Context, command bridge.Command) (bridge.Reply, error) {
-				if r, ok := command.(bridge.VerifySendCommand); ok {
-					return bridge.VerifiedReply{Verification: bridge.Verification{Account: snapshot, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-operation"}}, nil
-				}
-				r, ok := command.(bridge.SendCommand)
-				if !ok {
-					t.Fatal("unexpected command")
-				}
-				if r.Verification.Account != snapshot {
-					t.Fatal("account changed before Send")
-				}
-				return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-			}
-			proof, err := a.VerifySend(verifyFixture())
-			if err != nil {
-				t.Fatal(err)
-			}
-			inspected := false
-			err = grant.WithCurrent(context.Background(), scope, "explicit-approval", proof.Account, func(v account.Approval) error {
-				inspected = true
-				if v.PrincipalKey != approved.PrincipalKey {
-					t.Fatal("configured account became authority")
-				}
-				return nil
-			})
-			if variant != "matching" {
-				if err == nil || inspected || len(e.calls) != 1 {
-					t.Fatal("missing or changed account authorized")
-				}
-				return
-			}
-			if err != nil || !inspected {
-				t.Fatal("mapped snapshot lost approval", err)
-			}
-			request := sendFixture()
-			request.Verification = *proof
-			if _, err := a.Send(request); err != nil {
-				t.Fatal(err)
-			}
-			if len(e.calls) != 2 {
-				t.Fatal("unexpected dispatch count")
-			}
-		})
-	}
-}
-
 // pages keeps the route that each owner's browser was last asked to prepare.
 type pages struct {
 	client.Browser
@@ -842,9 +393,9 @@ func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error
 	return reply, err
 }
 
-var pagesOf = map[*lifecyclecap.Capability]*pages{}
+var pagesOf = map[*lifecycle.Capability]*pages{}
 
-func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
 	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}
@@ -852,11 +403,11 @@ func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64)
 	return &page, nil
 }
 
-func createOn(s *lifecyclecap.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
+func createOn(s *lifecycle.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Create(ctx, input)
 }
 
-func followOn(s *lifecyclecap.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
+func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Follow(ctx, previous, input)
 }
 

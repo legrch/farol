@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -24,12 +23,12 @@ func TestRunningChecksTheOriginalCeilingAndFixedDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.journal = backgroundStore{port.AccessSnapshot{Participant: &participant, Approval: &approval}}
+	b.journal = backgroundStore{authority.Snapshot{Participant: &participant, Approval: &approval}}
 	r := running{owner: b, binding: authority.Binding{ParticipantID: "participant"}, deadline: h.clock.Now().Add(time.Minute)}
 	check := func(want bool) {
 		t.Helper()
 		calls := 0
-		err := r.WithSnapshot(t.Context(), "participant", func(v port.AccessSnapshot) error {
+		err := r.WithSnapshot(t.Context(), "participant", func(v authority.Snapshot) error {
 			calls++
 			if !v.Participant.Grant.ExpiresAt.Equal(r.Deadline()) {
 				t.Fatal("renewed command")

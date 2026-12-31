@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/fence"
@@ -57,14 +57,14 @@ func (c *child) Handle() string { return c.handle }
 
 // own takes the started command with its deadline, its lifetime and the check
 // of the current authority.
-func (c *child) own(running fencedProcess, lifetime context.Context, clock port.Clock, request client.Spawn) {
+func (c *child) own(running fencedProcess, lifetime context.Context, now clock.Clock, request client.Spawn) {
 	c.mutex.Lock()
 	c.process = running
 	limited := c.outputLimit
 	c.mutex.Unlock()
 	go c.wait()
 	go func() {
-		deadline := time.NewTimer(request.Deadline.Sub(clock.Now()))
+		deadline := time.NewTimer(request.Deadline.Sub(now.Now()))
 		defer deadline.Stop()
 		select {
 		case <-c.done:
@@ -74,7 +74,7 @@ func (c *child) own(running fencedProcess, lifetime context.Context, clock port.
 			c.stop(true)
 		}
 	}()
-	go c.watch(lifetime, clock, request)
+	go c.watch(lifetime, now, request)
 	if limited {
 		go c.stop(false)
 	}
@@ -82,7 +82,7 @@ func (c *child) own(running fencedProcess, lifetime context.Context, clock port.
 
 // watch ends the command when its authority does. A check that takes long does
 // not hold the deadline.
-func (c *child) watch(lifetime context.Context, clock port.Clock, request client.Spawn) {
+func (c *child) watch(lifetime context.Context, now clock.Clock, request client.Spawn) {
 	tick := time.NewTicker(checkPeriod)
 	defer tick.Stop()
 	for {
@@ -103,7 +103,7 @@ func (c *child) watch(lifetime context.Context, clock port.Clock, request client
 			c.authorityLost = !c.waited && !c.finished && !c.stopEnded
 			c.mutex.Unlock()
 			// The check can see the expiry before the timer runs.
-			c.stop(!clock.Now().Before(request.Deadline))
+			c.stop(!now.Now().Before(request.Deadline))
 			return
 		}
 	}

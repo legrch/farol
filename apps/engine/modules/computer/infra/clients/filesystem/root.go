@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -95,9 +94,9 @@ func openedRoot(d client.Descriptor) (int, *client.DirectoryBinding, error) {
 	}
 	return fd, &client.DirectoryBinding{
 		Root:             "/" + strings.Join(parts, "/"),
-		ApprovedRoot:     port.Root{Path: "/" + strings.Join(approved, "/"), Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode},
-		Physical:         port.Root{Path: "/" + strings.Join(parts, "/"), Device: strconv.FormatUint(uint64(s.Dev), 10), Inode: strconv.FormatUint(s.Ino, 10)},
-		ApprovedPhysical: port.Root{Path: "/" + strings.Join(approved, "/"), Device: strconv.FormatUint(uint64(ancestor.Dev), 10), Inode: strconv.FormatUint(ancestor.Ino, 10)},
+		ApprovedRoot:     client.Root{Path: "/" + strings.Join(approved, "/"), Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode},
+		Physical:         client.Root{Path: "/" + strings.Join(parts, "/"), Device: strconv.FormatUint(uint64(s.Dev), 10), Inode: strconv.FormatUint(s.Ino, 10)},
+		ApprovedPhysical: client.Root{Path: "/" + strings.Join(approved, "/"), Device: strconv.FormatUint(uint64(ancestor.Dev), 10), Inode: strconv.FormatUint(ancestor.Ino, 10)},
 		WritableByOthers: s.Mode&0022 != 0,
 	}, nil
 }

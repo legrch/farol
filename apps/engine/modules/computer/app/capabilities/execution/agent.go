@@ -3,7 +3,6 @@ package execution
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -20,7 +19,7 @@ type AgentResult struct {
 // lease fixes the call deadline and turn even across a renewal.
 func (c *Capability) Agent(ctx context.Context, q AgentQuery) (*AgentResult, error) {
 	var result AgentResult
-	err := c.withCurrent(ctx, nil, func(_ authority.Binding, snapshot port.AccessSnapshot) error {
+	err := c.withCurrent(ctx, nil, func(_ authority.Binding, snapshot authority.Snapshot) error {
 		if q.OwnerID == "" || snapshot.Participant.Grant.OwnerID != q.OwnerID {
 			return unavailable()
 		}

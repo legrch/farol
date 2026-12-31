@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -53,7 +53,7 @@ func (e *Execution) Binding() authority.Binding { return e.Bound }
 
 func (e *Execution) Deadline() time.Time { return e.Until }
 
-func (e *Execution) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+func (e *Execution) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
 	if e.RawError != nil {
 		return e.RawError
 	}
@@ -66,11 +66,11 @@ func (e *Execution) WithSnapshot(_ context.Context, _ string, inspect func(port.
 	var err error
 	for i := 0; i < times; i++ {
 		if e.Revoked {
-			err = inspect(port.AccessSnapshot{})
+			err = inspect(authority.Snapshot{})
 			continue
 		}
 		p, a := e.P.Clone(), e.A.Clone()
-		err = inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+		err = inspect(authority.Snapshot{Participant: &p, Approval: &a})
 	}
 	if e.After != nil {
 		e.After()
@@ -212,7 +212,7 @@ type Launch struct {
 }
 
 // MatchesPolicy finds the policy of every snapshot unchanged.
-func (*Launch) MatchesPolicy(port.AccessSnapshot) bool { return true }
+func (*Launch) MatchesPolicy(authority.Snapshot) bool { return true }
 
 func (p *Launch) Seal() process.Seal { return p.Sealed }
 
@@ -243,7 +243,7 @@ func (e *Lease) Deadline() time.Time {
 	return e.Execution.Deadline()
 }
 
-func (e *Lease) WithSnapshot(ctx context.Context, p string, inspect func(port.AccessSnapshot) error) error {
+func (e *Lease) WithSnapshot(ctx context.Context, p string, inspect func(authority.Snapshot) error) error {
 	e.Accesses++
 	if e.Closed {
 		return &process.Failure{Code: "PROCESS_ADMISSION_UNAVAILABLE"}
@@ -293,7 +293,7 @@ func Engine(lock *sync.Mutex, timing *Clock) capability.ProcessEngine {
 			return lock
 		}
 		return &sync.Mutex{}
-	}, Clock: func() port.Clock { return timing }})
+	}, Clock: func() clock.Clock { return timing }})
 }
 
 func NewOwned(t *testing.T, stdout, stderr []byte, startChild bool) Owned {

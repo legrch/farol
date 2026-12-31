@@ -7,9 +7,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
-// PickCommand keeps what the picker answered, with the facts as they are now.
+// PickCommand keeps what the picker answered.
 type PickCommand struct {
-	Facts  folder.Facts
 	Picked folder.Picked
 }
 
@@ -24,7 +23,7 @@ func (s *Capability) Pick(_ context.Context, command PickCommand) (*PickResult, 
 	if code := command.Picked.Refusal(); code != "" {
 		return &PickResult{Outcome: connector.Declined(code)}, nil
 	}
-	if command.Facts.Closed {
+	if s.deps.Facts().Closed {
 		return &PickResult{Outcome: connector.Declined(folder.CodeAuthority)}, nil
 	}
 	id := s.deps.NewID()

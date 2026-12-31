@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -130,8 +129,8 @@ func confirmedStart(context.Context) error { return nil }
 func fullSelection(t *testing.T, s *computerConnector, access *connectorJournalFixture, home string) capability.ShellSelection {
 	t.Helper()
 	return func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
-		var snapshot port.AccessSnapshot
-		err := lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(v port.AccessSnapshot) error { snapshot = v; return nil })
+		var snapshot authority.Snapshot
+		err := lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(v authority.Snapshot) error { snapshot = v; return nil })
 		if err != nil {
 			return nil, nil, err
 		}

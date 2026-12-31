@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"connectrpc.com/connect/v2"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	policypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
@@ -33,7 +33,12 @@ import (
 	policyapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	settingsapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	sourceapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/codex"
+	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
+	modelrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/model"
+	policyrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/policy"
+	routerpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/route"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
@@ -44,11 +49,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/scratch"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 // taskOwners are the owners of Task.
@@ -69,7 +76,7 @@ func (r *container) task() *taskOwners {
 // for Codex, and the desktop's calls of tunnel.
 func ServeMethods(conduit *tunnelcap.Capability, desktop *tunnel.Service) (map[string]envelope.Method, error) {
 	decoder := policyclient.JSONDecoder{}
-	return invocation.Open(bind.Codex(codexDiscovery(nil)), bind.Tunnel(desktop, conduit), bind.Policy(policy.NewCatalogue(modelPolicy(), decoder)))
+	return invocation.Open(CodexCalls(codexDiscovery(nil)), TunnelCalls(desktop, conduit), PolicyCalls(policy.NewCatalogue(modelPolicy(), decoder)))
 }
 
 // modelPolicy is a new policy of the models that Farol may ask Codex for. Each
@@ -95,8 +102,8 @@ func taskReaders() (policypeer.Tasks, policypeer.Models) {
 // taskCodex is the one Codex of a run: the check behind its grants, the clients
 // those grants cover and the clock of both.
 type taskCodex struct {
-	verifier func() codex.SelectionVerifier
-	native   *codex.Native
+	verifier func() codexclient.SelectionVerifier
+	native   *codexclient.Native
 	now      func() time.Time
 }
 
@@ -131,7 +138,7 @@ func (a *taskArea) compose(r *container, read launch.Read) {
 
 func (a *taskArea) codexOf() taskCodex {
 	return a.codex.Get(func() taskCodex {
-		native := codex.NewNative()
+		native := codexclient.NewNative()
 		return taskCodex{native.Verifier, native, time.Now}
 	})
 }
@@ -169,14 +176,14 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 	grants := taskPublication(current.published).Handoff(a.read.HostID, a.rights, shared.Scratch, a.codexOf().verifier, a.codexOf().now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
 	published := publicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsclient.JSONDecoder{}, Now: time.Now}
-	work, codexHome := codex.WorkFolder(a.directory), codex.Home(a.home)
-	daemon := codex.NewDaemon(a.home, work, signature.New())
+	work, codexHome := codexclient.WorkFolder(a.directory), codexclient.Home(a.home)
+	daemon := codexclient.NewDaemon(a.home, work, signature.New())
 	discovery := codexDiscovery(probe.New(work))
 	// Both openings share one agent capability, which is inert until a read asks it.
 	agents := sync.OnceValues(func() (*agent.Capability, error) {
 		return agent.New(a.lifetime, agent.Deps{Publication: published,
 			Hosts:  discovery,
-			Daemon: daemon, Connections: codex.NewConnections(work), Folders: codex.Folders{},
+			Daemon: daemon, Connections: codexclient.NewConnections(work), Folders: codexclient.Folders{},
 			Models:    policy.AgentModels{Policy: modelPolicy()},
 			ProfileID: parent.Origin(chats).ProfileID, HostID: a.read.HostID, Home: codexHome, WithTimeout: context.WithTimeout})
 	})
@@ -213,12 +220,12 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 			}
 			changes, err := effect.New(effect.Deps{Origin: origin, Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks,
 				Projects:  worker,
-				Revisions: codex.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}, Budget: deadlines, Launched: launched})
+				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}, Budget: deadlines, Launched: launched})
 			return capability.HandoffParts{
 				Origin:  origin,
 				Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks, Projects: worker, Effects: changes}, err
 		}})
-	served := handoff.Deps{Rights: a.rights, Run: run, Grants: grants, Budget: deadlines, Revisions: codex.Revisions{},
+	served := handoff.Deps{Rights: a.rights, Run: run, Grants: grants, Budget: deadlines, Revisions: codexclient.Revisions{},
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline}
 	// The owner's stop reaches the same server where this run remembers no way.
 	owners := grants.Owners(measured)
@@ -226,4 +233,82 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 		return agents()
 	}, codexHome
 	return run, served, owner.New(owner.Deps{Run: run, Ways: owners, Budget: deadlines, Clock: systemclock.System{}})
+}
+
+// CodexCalls is the search for the local Codex, which every launch has.
+func CodexCalls(discovery codex.Discovery) invocation.Group {
+	return invocation.Group{
+		Register:   func(server *connect.Server) { codex.New(discovery).Register(server) },
+		Procedures: []string{taskv1connect.CodexServiceDiscoverProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{codex.Methods(opened)}
+		},
+	}
+}
+
+// PolicyCalls is the two reads of Task's model policy, which every launch has.
+func PolicyCalls(holder policyrpc.Owner) invocation.Group {
+	return invocation.Group{
+		Register:   func(server *connect.Server) { policyrpc.New(holder).Register(server) },
+		Procedures: []string{taskv1connect.PolicyServiceResolveProcedure, taskv1connect.PolicyServiceDescribeProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{policyrpc.Methods(opened)}
+		},
+	}
+}
+
+// ModelCalls opens the profile edit only for a launch that owns settings.
+func ModelCalls(holder *model.Service, claim func(string) error) invocation.Group {
+	return invocation.Group{
+		Register:   func(server *connect.Server) { modelrpc.New(holder).Register(server) },
+		Procedures: []string{taskv1connect.ModelServiceRollbackProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(holder != nil, func() map[string]envelope.Method { return modelrpc.Methods(opened, claim) })}
+		},
+	}
+}
+
+// RouteCalls is the approval of the Codex route, where this launch has a connection.
+// claim spends an effect's operation ID.
+func RouteCalls(routes *route.Service, claim func(string) error) invocation.Group {
+	return invocation.Group{
+		Register:   func(server *connect.Server) { routerpc.New(routes).Register(server) },
+		Procedures: []string{taskv1connect.RouteServiceApproveProcedure, taskv1connect.RouteServiceRevokeProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(routes != nil, func() map[string]envelope.Method { return routerpc.Methods(opened, claim) })}
+		},
+	}
+}
+
+// HandoffCalls is the tasks that no Chat turn started, for one connector slot: what the
+// owner granted decides which of the methods it has.
+func HandoffCalls(tasks *handoff.Service) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { handoffrpc.New(tasks).Register(server) },
+		Procedures: []string{
+			taskv1connect.HandoffServiceCatalogueProcedure, taskv1connect.HandoffServiceListProcedure,
+			taskv1connect.HandoffServiceStatusProcedure, taskv1connect.HandoffServiceResultProcedure,
+			taskv1connect.HandoffServiceOperationProcedure, taskv1connect.HandoffServiceCreateProcedure,
+			taskv1connect.HandoffServiceMessageProcedure, taskv1connect.HandoffServiceContinueProcedure,
+			taskv1connect.HandoffServiceStopProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{
+				envelope.When(handoff.Rights(tasks).See, func() map[string]envelope.Method { return handoffrpc.Reads(opened) }),
+				envelope.When(handoff.Rights(tasks).Creates(), func() map[string]envelope.Method { return handoffrpc.Starts(opened) }),
+				envelope.When(handoff.Rights(tasks).Controls(), func() map[string]envelope.Method { return handoffrpc.Changes(opened) }),
+			}
+		},
+	}
+}
+
+// HandoffOwnerCalls is the same tasks for their owner, where this launch has a handoff.
+func HandoffOwnerCalls(owned *owner.Service) invocation.Group {
+	return invocation.Group{
+		Register:   func(server *connect.Server) { handoffrpc.NewOwner(owned).Register(server) },
+		Procedures: []string{taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceReleaseProcedure, taskv1connect.OwnerServiceStopProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(owned != nil, func() map[string]envelope.Method { return handoffrpc.OwnerMethods(opened) })}
+		},
+	}
 }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -36,7 +36,7 @@ func newHarness(t *testing.T) *harness {
 		Identity: func() client.ConnectorIdentity {
 			return client.ConnectorIdentity{OwnerID: "owner", ComputerID: "computer", ProfileID: "profile"}
 		},
-		Clock: func() port.Clock { return owned.Clock }, Timers: commandfixture.Timers{}, Codec: commandfixture.Measured{},
+		Clock: func() clock.Clock { return owned.Clock }, Timers: commandfixture.Timers{}, Codec: commandfixture.Measured{},
 		Lifetime: context.Background(), Slots: make(chan struct{}, 2), Valid: process.Identifier}
 	h.c = h.call()
 	return h

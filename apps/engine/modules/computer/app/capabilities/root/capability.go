@@ -7,12 +7,12 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -38,7 +38,7 @@ type Deps[M any] struct {
 	// Lifetime is the backend lifetime.
 	Lifetime context.Context
 	Journal  func() repo.ConnectorJournal
-	Clock    func() port.Clock
+	Clock    func() clock.Clock
 	// Claim consumes one ingress operation ID in the root's one claim set.
 	Claim func(string) error
 	// Edits is the root's writer of the edits as it is now.

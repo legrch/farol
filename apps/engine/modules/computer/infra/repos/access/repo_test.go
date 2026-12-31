@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -18,7 +17,7 @@ func TestRevocationSerializesWithCoherentSnapshotAndValuesDoNotAlias(t *testing.
 	p.Grant.Capabilities[0] = authority.Shell
 	a.Capabilities[0] = authority.Shell
 	requested, revoked := make(chan struct{}), make(chan struct{})
-	err := r.WithSnapshot(context.Background(), "participant", func(snapshot port.AccessSnapshot) error {
+	err := r.WithSnapshot(context.Background(), "participant", func(snapshot authority.Snapshot) error {
 		if snapshot.Participant.Grant.Capabilities[0] != authority.Read || snapshot.Approval.Capabilities[0] != authority.Read {
 			t.Fatal("input alias changed snapshot")
 		}
@@ -41,7 +40,7 @@ func TestRevocationSerializesWithCoherentSnapshotAndValuesDoNotAlias(t *testing.
 		t.Fatal("revocation never completed")
 	}
 	r.PutParticipant(p)
-	if err := r.WithSnapshot(context.Background(), "participant", func(snapshot port.AccessSnapshot) error {
+	if err := r.WithSnapshot(context.Background(), "participant", func(snapshot authority.Snapshot) error {
 		if snapshot.Approval.Capabilities[0] != authority.Read {
 			t.Fatal("output alias changed approval")
 		}
@@ -50,7 +49,7 @@ func TestRevocationSerializesWithCoherentSnapshotAndValuesDoNotAlias(t *testing.
 		t.Fatal(err)
 	}
 	r.RevokeApproval("computer")
-	if err := r.WithSnapshot(context.Background(), "participant", func(snapshot port.AccessSnapshot) error {
+	if err := r.WithSnapshot(context.Background(), "participant", func(snapshot authority.Snapshot) error {
 		if snapshot.Approval != nil {
 			t.Fatal("revoked approval still visible")
 		}

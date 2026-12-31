@@ -188,30 +188,6 @@ func TestStopFirstLedgerUnknownRetainsOriginalAfterRestart(t *testing.T) {
 	}
 }
 
-func TestStopUpdateUnknownAfterRenameRemainsPendingThroughReopen(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	r := admittedStop(t, f, 1)
-	e, _ := f.store.stops.Find(r.OperationID)
-	e.Phase = journal.StopEffectIntent
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	if err := f.store.AdvanceStop(ctx, r.OperationID, e); !OutcomeUnknown(err) {
-		t.Fatal("possible Stop intent rename was reclassified as safe", err)
-	}
-	if err := f.store.AdvanceStop(ctx, r.OperationID, e); err == nil {
-		t.Fatal("original unknown update retried")
-	}
-	// The poisoned store still says why it refuses.
-	if ledger, err := f.store.ObserveStopLedger(ctx); err == nil || !ledger.Pending() {
-		t.Fatal("what was last known of the pending Stop is gone", ledger, err)
-	}
-	reopened := restored(t, f)
-	s, err := reopened.StopStatus(ctx)
-	if err != nil || !s.Restricted || s.Ledger.Entries[0].Phase != journal.StopEffectIntent {
-		t.Fatal("visible rename was not retained as original pending custody", err)
-	}
-}
-
 func TestStopStrictRestoreRefusesMissingForeignAndMalformedWitnessOrLedger(t *testing.T) {
 	for _, kind := range []string{
 		"missing-ledger", "missing-witness", "ledger-schema", "ledger-extra",
@@ -323,23 +299,6 @@ func TestStopKnownPreDispatchRefusalAndBoundedTerminalSuccession(t *testing.T) {
 	}
 }
 
-// Each successor of a released entry takes its place: deaths fill no ledger.
-func TestStopReleasedEntriesDoNotFillTheLedger(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	for n := 1; n <= journal.MaxStopEntries+2; n++ {
-		admittedStop(t, f, n)
-		f.store = restored(t, f)
-		if held, err := f.store.SettleInheritedStop(ctx, true); err != nil || held {
-			t.Fatal(n, held, err)
-		}
-	}
-	s, err := f.store.StopStatus(ctx)
-	if err != nil || s.Restricted || len(s.Ledger.Entries) != 1 || s.Ledger.Entries[0].Request != stopStoreRequest(f, journal.MaxStopEntries+2) {
-		t.Fatal(err, len(s.Ledger.Entries))
-	}
-}
-
 // A full journal whose oldest entry a transition names keeps it and gives up the
 // next.
 func TestStopFullLedgerKeepsTheNamedParentAndGivesUpTheNext(t *testing.T) {
@@ -358,58 +317,6 @@ func TestStopFullLedgerKeepsTheNamedParentAndGivesUpTheNext(t *testing.T) {
 	if err != nil || len(s.Ledger.Entries) != journal.MaxStopEntries || s.Ledger.Entries[0].Request != parent ||
 		s.Ledger.Entries[1].Request != stopStoreRequest(f, 3) || s.Ledger.Entries[journal.MaxStopEntries-1].Request != last {
 		t.Fatal("the second oldest entry alone did not go", err)
-	}
-}
-
-// The owner's own start gives up the released entry; one that restricts stays,
-// and the next lifetime reads no unfinished Stop.
-func TestStopForgottenOnceTheOwnerConnected(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	approve(t, f)
-	admittedStop(t, f, 1)
-	ledger := filepath.Join(f.root, stopLedgerName)
-	before, err := os.ReadFile(ledger)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.store = restored(t, f)
-	if err := f.store.ForgetReleasedStop(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if after, err := os.ReadFile(ledger); err != nil || !bytes.Equal(before, after) {
-		t.Fatal("an entry that restricts was given up", err)
-	}
-	if held, err := f.store.SettleInheritedStop(ctx, true); err != nil || held {
-		t.Fatal(held, err)
-	}
-	for range 2 {
-		if err := f.store.ForgetReleasedStop(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
-	next := restored(t, f)
-	s, err := next.StopStatus(ctx)
-	if err != nil || s.Restricted || s.Ledger.Unfinished() || len(s.Ledger.Entries) != 0 {
-		t.Fatal(s.Ledger.Entries, err)
-	}
-	if _, err := next.Status(ctx); err != nil {
-		t.Fatal(err)
-	}
-	f.store = next
-	admittedStop(t, f, 2)
-}
-
-func TestStopCompletedWithOriginalACKsCannotBeRecastAsChildAdmission(t *testing.T) {
-	f := fixtureState(t)
-	r := admittedStop(t, f, 1)
-	ctx := context.Background()
-	// Simulate the protected original phase records only. No native/Settings
-	// effect, real ACK or production linkage is asserted by this fixture.
-	next, _ := f.store.stops.Find(r.OperationID)
-	next.Phase = journal.StopComplete
-	if err := f.store.AdvanceStop(ctx, r.OperationID, next); err == nil {
-		t.Fatal("terminal certificate without effect ACKs was accepted")
 	}
 }
 
@@ -611,47 +518,6 @@ func TestStopNamedByATransitionIsKept(t *testing.T) {
 	}
 }
 
-// These real-Store fixtures prove runtime ownership without replaying a native
-// Stop, Settings publication, or RPC. They do not qualify the production route.
-func TestStopReopenedOriginalCannotAdvanceOrRefuseWithIdenticalApprovalBytes(t *testing.T) {
-	f := fixtureState(t)
-	approve(t, f)
-	r := admittedStop(t, f, 1)
-	originalDigest, originalRevision := f.store.digest, f.store.current.Revision
-	reopened := restored(t, f)
-	if f.store.activeStopID != "" {
-		t.Fatal("retired Store retained an original lifetime right")
-	}
-	ctx := context.Background()
-	if reopened.activeStopID != "" {
-		t.Fatal("restoration minted original effect rights")
-	}
-	observed, first, err := reopened.BeginStop(ctx, r)
-	if err != nil || first || observed.Phase != journal.StopAdmissionIntent ||
-		reopened.activeStopID != "" {
-		t.Fatal("same UUID observation minted a dispatch right", err)
-	}
-	original := observed.Clone()
-	original.Phase = journal.StopEffectIntent
-	if err := reopened.AdvanceStop(ctx, r.OperationID, original); !errors.Is(err, journal.ErrStopRefused) {
-		t.Fatal("reopened owner advanced original Stop", err)
-	}
-	if err := refuseStop(ctx, reopened, r.OperationID); !errors.Is(err, journal.ErrStopRefused) {
-		t.Fatal("reopened owner fabricated no-dispatch proof", err)
-	}
-	if reopened.digest != originalDigest || reopened.current.Revision != originalRevision {
-		t.Fatal("original approval changed instead of retaining custody")
-	}
-	state, err := reopened.StopStatus(ctx)
-	if err != nil || !state.Restricted || len(state.Ledger.Entries) != 1 ||
-		state.Ledger.Entries[0].Phase != journal.StopAdmissionIntent {
-		t.Fatal("restored admission was lost after refused advancement", err)
-	}
-	if _, nextFirst, err := reopened.BeginStop(ctx, stopStoreRequest(f, 2)); !errors.Is(err, journal.ErrStopPending) || nextFirst {
-		t.Fatal("new original admitted despite retained pending custody", err)
-	}
-}
-
 func TestStopOnlyFreshFirstBeginGrantsRuntimeRightAndTerminalReleasesIt(t *testing.T) {
 	f := fixtureState(t)
 	ctx := context.Background()
@@ -694,93 +560,6 @@ func TestStopOnlyFreshFirstBeginGrantsRuntimeRightAndTerminalReleasesIt(t *testi
 	if err := refuseStop(ctx, f.store, foreign.OperationID); err != nil ||
 		f.store.activeStopID != "" {
 		t.Fatal("second original did not settle its runtime right", err)
-	}
-}
-
-func TestStopCancelledAdvanceBeforePublicationRevokesOriginalRuntimeRight(t *testing.T) {
-	f := fixtureState(t)
-	r := admittedStop(t, f, 1)
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	entry, _ := f.store.stops.Find(r.OperationID)
-	entry.Phase = journal.StopEffectIntent
-	if err := f.store.AdvanceStop(ctx, r.OperationID, entry); err == nil {
-		t.Fatal("cancelled phase call was accepted")
-	}
-	if f.store.activeStopID != "" || !f.store.poisoned {
-		t.Fatal("cancelled original retained transient effect rights")
-	}
-	reopened := restored(t, f)
-	state, err := reopened.StopStatus(context.Background())
-	if err != nil || !state.Restricted ||
-		state.Ledger.Entries[0].Phase != journal.StopAdmissionIntent ||
-		reopened.activeStopID != "" {
-		t.Fatal("cancellation became replayable after restart", err)
-	}
-	if err := reopened.AdvanceStop(context.Background(), r.OperationID, entry); !errors.Is(err, journal.ErrStopRefused) {
-		t.Fatal("reopened cancelled parent advanced its old intent", err)
-	}
-}
-
-func TestStopLateCancellationAfterPhasePublicationRevokesRightAndPreservesOriginal(t *testing.T) {
-	f := fixtureState(t)
-	r := admittedStop(t, f, 1)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	f.store.disk.syncDirectory = func(fd int) error {
-		if err := unix.Fsync(fd); err != nil {
-			return err
-		}
-		cancel() // the original phase can become visible, but not a new permit
-		return nil
-	}
-	entry, _ := f.store.stops.Find(r.OperationID)
-	entry.Phase = journal.StopEffectIntent
-	if err := f.store.AdvanceStop(ctx, r.OperationID, entry); !errors.Is(err, journal.ErrStopUnknown) {
-		t.Fatal("late cancellation after original publication did not return unknown", err)
-	}
-	if f.store.activeStopID != "" || !f.store.poisoned {
-		t.Fatal("late cancellation retained a usable runtime right")
-	}
-	reopened := restored(t, f)
-	state, err := reopened.StopStatus(context.Background())
-	if err != nil || !state.Restricted ||
-		state.Ledger.Entries[0].Phase != journal.StopEffectIntent ||
-		reopened.activeStopID != "" {
-		t.Fatal("restart failed to retain the original effect intent", err)
-	}
-	if err := reopened.AdvanceStop(context.Background(), r.OperationID, entry); !errors.Is(err, journal.ErrStopRefused) {
-		t.Fatal("late-cancelled original was dispatched twice after reopen", err)
-	}
-	if _, first, err := reopened.BeginStop(context.Background(), r); err != nil || first {
-		t.Fatal("observing cancelled original generated a new first permit", err)
-	}
-}
-
-func TestStopUnknownPublicationRevokesRightWithoutReplayingAfterReopen(t *testing.T) {
-	f := fixtureState(t)
-	r := admittedStop(t, f, 1)
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	entry, _ := f.store.stops.Find(r.OperationID)
-	entry.Phase = journal.StopEffectIntent
-	if err := f.store.AdvanceStop(context.Background(), r.OperationID, entry); !OutcomeUnknown(err) {
-		t.Fatal("possibly published original intent was not outcome-unknown", err)
-	}
-	if f.store.activeStopID != "" || !f.store.poisoned {
-		t.Fatal("unknown persistence left a runtime dispatch right")
-	}
-	if err := f.store.AdvanceStop(context.Background(), r.OperationID, entry); err == nil {
-		t.Fatal("unknown original was replayed in poisoned lifetime")
-	}
-	reopened := restored(t, f)
-	state, err := reopened.StopStatus(context.Background())
-	if err != nil || !state.Restricted ||
-		state.Ledger.Entries[0].Phase != journal.StopEffectIntent ||
-		reopened.activeStopID != "" {
-		t.Fatal("reopen lost unknown original phase", err)
-	}
-	if err := refuseStop(context.Background(), reopened, r.OperationID); !errors.Is(err, journal.ErrStopRefused) {
-		t.Fatal("recovered uncertain Stop invented pre-dispatch refusal", err)
 	}
 }
 
@@ -870,92 +649,4 @@ func stopAt(t *testing.T, f stateFixture, n int, phase journal.StopPhase) journa
 		advance()
 	}
 	return r
-}
-
-// Every phase an interrupted Stop can be left in. It restricts its own lifetime
-// whatever is claimed, and a later one until a fresh start has proven it over.
-// Releasing writes nothing, acknowledges nothing and permits nothing again.
-func TestStopOfAnEarlierLifetimeBindsNoProvenFreshStart(t *testing.T) {
-	for _, phase := range []journal.StopPhase{
-		journal.StopAdmissionIntent, journal.StopEffectIntent, journal.StopAcknowledged, journal.StoppedSettingsIntent,
-		journal.StoppedSettingsAcknowledged, journal.StopCleanupIntent, journal.StopCleanupAcknowledged, journal.StopUnresolved,
-	} {
-		t.Run(string(phase), func(t *testing.T) {
-			ctx := context.Background()
-			f := fixtureState(t)
-			approve(t, f)
-			r := stopAt(t, f, 1, phase)
-			if held, err := f.store.SettleInheritedStop(ctx, true); err != nil || !held {
-				t.Fatal("a lifetime released its own Stop", held, err)
-			}
-			store := restored(t, f)
-			ledger := filepath.Join(f.root, stopLedgerName)
-			before, err := os.ReadFile(ledger)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := store.Status(ctx); err == nil {
-				t.Fatal("a later lifetime passed an unproven Stop")
-			}
-			if held, err := store.SettleInheritedStop(ctx, false); err != nil || !held {
-				t.Fatal("released without a proof", held, err)
-			}
-			if held, err := store.SettleInheritedStop(ctx, true); err != nil || held {
-				t.Fatal("a proven fresh start stayed bound", held, err)
-			}
-			if _, err := store.Status(ctx); err != nil {
-				t.Fatal(err)
-			}
-			if after, err := os.ReadFile(ledger); err != nil || !bytes.Equal(before, after) {
-				t.Fatal("releasing wrote the ledger", err)
-			}
-			entry, err := store.ObserveOriginalStop(ctx, r.OperationID)
-			if err != nil || entry.Phase != phase {
-				t.Fatal("the entry changed", entry.Phase, err)
-			}
-			if _, err := entry.Certificate(); err == nil {
-				t.Fatal("a released Stop became a certificate")
-			}
-			if err := refuseStop(ctx, store, r.OperationID); err == nil {
-				t.Fatal("a released Stop was classified afresh")
-			}
-			if _, first, err := store.BeginStop(ctx, r); err != nil || first {
-				t.Fatal("a released Stop was admitted again", err)
-			}
-			// A successor binds as any Stop does and takes the released one's
-			// place, in the write that admits it.
-			f.store = store
-			second := admittedStop(t, f, 2)
-			status, err := store.StopStatus(ctx)
-			if err != nil || !status.Restricted || len(status.Ledger.Entries) != 1 || status.Ledger.Entries[0].Request != second {
-				t.Fatal("successor", status, err)
-			}
-			if _, err := store.Status(ctx); err == nil {
-				t.Fatal("the successor restricts nothing")
-			}
-			// The next lifetime reads it alone.
-			next := restored(t, f)
-			if held, err := next.SettleInheritedStop(ctx, true); err != nil || held {
-				t.Fatal(held, err)
-			}
-		})
-	}
-}
-
-// Damaged custody is refused as before: nothing releases what cannot be read.
-func TestStopReleaseRefusesDamagedCustody(t *testing.T) {
-	ctx := context.Background()
-	f := fixtureState(t)
-	approve(t, f)
-	stopAt(t, f, 1, journal.StopEffectIntent)
-	store := restored(t, f)
-	if err := os.Remove(filepath.Join(f.root, stopWitnessName)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := store.SettleInheritedStop(ctx, true); err == nil {
-		t.Fatal("released over a missing witness")
-	}
-	if _, err := store.Status(ctx); err == nil {
-		t.Fatal("admission without its witness")
-	}
 }

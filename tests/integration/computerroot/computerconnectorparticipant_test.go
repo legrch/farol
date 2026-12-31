@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -425,7 +424,7 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 				t.Fatal("resume admitted", total)
 			}
 			var stored time.Time
-			if err = f.store.WithSnapshot(context.Background(), first.ParticipantId, func(v port.AccessSnapshot) error {
+			if err = f.store.WithSnapshot(context.Background(), first.ParticipantId, func(v authority.Snapshot) error {
 				stored = v.Participant.Grant.ExpiresAt
 				return nil
 			}); err != nil || !f.clock.now.After(stored) {
@@ -449,7 +448,7 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 			lease, leaseErr := connectorSlotHandle(t, s).Attachment().Route.Admit(context.Background(), authority.List)
 			var leased time.Time
 			if leaseErr == nil {
-				leaseErr = lease.WithSnapshot(context.Background(), e.ParticipantId, func(v port.AccessSnapshot) error {
+				leaseErr = lease.WithSnapshot(context.Background(), e.ParticipantId, func(v authority.Snapshot) error {
 					leased = v.Participant.Grant.ExpiresAt
 					return nil
 				})
@@ -527,7 +526,7 @@ type retainedJournalProbe struct {
 	snapshotErr error
 }
 
-func (j *retainedJournalProbe) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (j *retainedJournalProbe) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	j.log = append(j.log, "snapshot")
 	if j.snapshotErr != nil {
 		return j.snapshotErr

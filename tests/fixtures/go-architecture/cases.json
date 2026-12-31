@@ -369,9 +369,9 @@
     "name": "allowed capability and infrastructure ports",
     "files": {
       "apps/engine/modules/chat/app/services/turn/create.go": "package turn\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/guard\"\n",
-      "apps/engine/modules/chat/app/capabilities/guard/policy.go": "package guard\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/port\"\n",
-      "apps/engine/modules/chat/infra/client/client.go": "package client\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/port\"\n",
-      "apps/engine/modules/chat/app/port/clock.go": "package port\n"
+      "apps/engine/modules/chat/app/capabilities/guard/policy.go": "package guard\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client\"\n",
+      "apps/engine/modules/chat/infra/client/client.go": "package client\nimport _ \"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client\"\n",
+      "apps/engine/modules/chat/app/ports/client/clock.go": "package client\n"
     },
     "reports": [],
     "blocking": []

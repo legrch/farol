@@ -6,7 +6,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -179,9 +178,9 @@ func (g guardDouble) WithConnectorCurrent(_ context.Context, _ connector.Host, i
 	return inspect(true)
 }
 
-type backgroundStore struct{ snapshot port.AccessSnapshot }
+type backgroundStore struct{ snapshot authority.Snapshot }
 
-func (s backgroundStore) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+func (s backgroundStore) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
 	return inspect(s.snapshot)
 }
 

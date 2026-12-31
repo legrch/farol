@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -145,7 +145,7 @@ func computerInvoke(t *testing.T, method envelope.Method, body any) *envelope.Ou
 
 // typedCalls are the calls a composed root opens on the typed contract.
 func typedCalls() workspacerpc.Typed {
-	typed, err := bind.TypedCalls()
+	typed, err := container.TypedCalls()
 	if err != nil {
 		panic(err)
 	}

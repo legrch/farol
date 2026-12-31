@@ -45,13 +45,13 @@ func (r *container) ending() *drain.Capability {
 		},
 		Guide: drain.Guide{
 			Seal: func(ctx context.Context) error {
-				return desktoplifetime.Owned(computers.folderAdmissions.Guide, func(s *guide.Service) error {
+				return desktoplifetime.Owned(computers.folderGuide, func(s *guide.Service) error {
 					_, err := s.Close(ctx, guide.CloseCommand{SealOnly: true})
 					return err
 				})()
 			},
 			Close: func(ctx context.Context) error {
-				return desktoplifetime.Owned(computers.folderAdmissions.Guide, func(s *guide.Service) error {
+				return desktoplifetime.Owned(computers.folderGuide, func(s *guide.Service) error {
 					_, err := s.Close(ctx, guide.CloseCommand{})
 					return err
 				})()

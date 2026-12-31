@@ -3,7 +3,6 @@ package command
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -47,11 +46,11 @@ func (g *guard) current(held repo.LedgerHeld[*Attempt]) (<-chan struct{}, error)
 	return nil, nil
 }
 
-func (g *guard) WithSnapshot(ctx context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
+func (g *guard) WithSnapshot(ctx context.Context, participant string, inspect func(authority.Snapshot) error) error {
 	for {
 		var fence error
 		var pending <-chan struct{}
-		err := g.ProcessReader.WithSnapshot(ctx, participant, func(snapshot port.AccessSnapshot) error {
+		err := g.ProcessReader.WithSnapshot(ctx, participant, func(snapshot authority.Snapshot) error {
 			var err error
 			g.c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 				pending, fence = g.current(held)
@@ -104,7 +103,7 @@ func (g *guard) wait(ctx context.Context, done <-chan struct{}) error {
 // Check reconciles the ledger once more under the reader.
 func (g *guard) Check(ctx context.Context) error {
 	called := 0
-	err := g.WithSnapshot(ctx, g.Binding().ParticipantID, func(port.AccessSnapshot) error { called++; return nil })
+	err := g.WithSnapshot(ctx, g.Binding().ParticipantID, func(authority.Snapshot) error { called++; return nil })
 	if err != nil {
 		return err
 	}

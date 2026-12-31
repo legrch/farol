@@ -71,48 +71,6 @@ func (s *Store) restoreStopLedger() error {
 	return nil
 }
 
-// SettleInheritedStop releases the original Stop an earlier lifetime of this
-// store left unfinished, and reports whether one still restricts. proven is the
-// caller's word that a fresh start found no member and no shell command of that
-// lifetime left. Nothing is written and nothing of the Stop is acknowledged or
-// repeated: the next lifetime reads the same entry and asks again.
-func (s *Store) SettleInheritedStop(ctx context.Context, proven bool) (held bool, err error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.checkStorage(ctx); err != nil {
-		return false, err
-	}
-	if proven && s.inheritedStopID != "" {
-		s.stops.Released = s.inheritedStopID
-	}
-	return s.stops.Pending(), nil
-}
-
-// ForgetReleasedStop drops the released Stop: the owner has connected over what
-// it left, so no later start asks him again. Nothing of it is acknowledged or
-// repeated.
-func (s *Store) ForgetReleasedStop(ctx context.Context) error {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.checkStorage(ctx); err != nil {
-		return err
-	}
-	next, held := s.stops.WithoutReleased()
-	if !held {
-		return nil
-	}
-	raw, err := encodeStopLedger(s.binding, next)
-	if err != nil {
-		return err
-	}
-	if err = s.disk.updateStopLedger(raw, s.stopLedgerDigest); err != nil {
-		s.poisoned = true
-		return err
-	}
-	s.stops, s.stopLedgerDigest = next, digest(raw)
-	return nil
-}
-
 // checkStopStorage is called from the SAME protected read/admission boundary
 // as the access snapshot and C4 WAL. No earlier visible bytes can justify a
 // fresh admission after a changed, corrupt, missing or foreign first witness.
@@ -154,30 +112,6 @@ func (s *Store) StopStatus(ctx context.Context) (StopState, error) {
 func (s *Store) StopRestricted(ctx context.Context) (bool, error) {
 	state, err := s.StopStatus(ctx)
 	return state.Restricted, err
-}
-
-// ObserveOriginalStop returns only the original protected phase. It cannot
-// issue a fresh effect permit or fabricate historical delivery after restart.
-func (s *Store) ObserveOriginalStop(ctx context.Context, id string) (journal.StopEntry, error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.checkStorage(ctx); err != nil {
-		return journal.StopEntry{}, err
-	}
-	entry, ok := s.stops.Find(id)
-	if !ok {
-		return journal.StopEntry{}, journal.ErrStopRefused
-	}
-	return entry, nil
-}
-
-// ObserveStopLedger is the ledger, and beside an error what was last known of
-// it: nothing may be admitted on that, it only says why something is refused.
-func (s *Store) ObserveStopLedger(ctx context.Context) (journal.StopLedger, error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	err := s.checkStorage(ctx)
-	return s.stops.Clone(), err
 }
 
 // admission is the ledger with request, which it does not hold yet, admitted,
@@ -262,50 +196,6 @@ func (s *Store) BeginStop(ctx context.Context, request journal.StopRequest) (jou
 	s.stopWithdrawn = false
 	entry, _ := next.Find(request.OperationID)
 	return entry, true, nil
-}
-
-// AdvanceStop is the protected Go-side original-phase publication. A future
-// trusted composition layer must validate each native/Settings original ACK
-// against its effect owner; this low-level repository is not an RPC handler.
-func (s *Store) AdvanceStop(ctx context.Context, id string, next journal.StopEntry) error {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.checkStorage(ctx); err != nil {
-		if ctx != nil && ctx.Err() != nil && s.activeStopID == id {
-			s.activeStopID = ""
-			s.poisoned = true
-		}
-		return err
-	}
-	// A retained phase is observation-only after restart or a repeated Begin.
-	// The right to advance belongs exclusively to the successful first BeginStop
-	// of this Store lifetime. Visible identical protected bytes cannot mint it.
-	if !s.stopPresent || s.activeStopID != id {
-		return journal.ErrStopRefused
-	}
-	updated, err := s.stops.Update(id, next)
-	if err != nil {
-		return err
-	}
-	raw, err := encodeStopLedger(s.binding, updated)
-	if err != nil {
-		return err
-	}
-	if err = s.disk.updateStopLedger(raw, s.stopLedgerDigest); err != nil {
-		s.activeStopID = ""
-		s.poisoned = true
-		return err
-	}
-	s.stops, s.stopLedgerDigest = updated, digest(raw)
-	if ctx.Err() != nil {
-		s.activeStopID = ""
-		s.poisoned = true
-		return journal.ErrStopUnknown
-	}
-	if next.Terminal() || next.Phase == journal.StopUnresolved {
-		s.activeStopID = ""
-	}
-	return nil
 }
 
 // STOP custody is entirely separate from current native Computer authority.

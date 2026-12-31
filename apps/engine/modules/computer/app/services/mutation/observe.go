@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -120,7 +120,7 @@ func (on Slotted) observation(ctx context.Context, id client.ConnectorIdentity) 
 type observation struct {
 	profile, owner, computer string
 	lease                    capability.Execution
-	clock                    port.Clock
+	clock                    clock.Clock
 	valid                    func(string) bool
 }
 
@@ -145,7 +145,7 @@ func (s *observation) WithMutationObservation(ctx context.Context, identity muta
 	}
 	calls := 0
 	var inspected error
-	err := s.lease.WithSnapshot(ctx, b.ParticipantID, func(snapshot port.AccessSnapshot) error {
+	err := s.lease.WithSnapshot(ctx, b.ParticipantID, func(snapshot authority.Snapshot) error {
 		calls++
 		reject := func(err error) error { inspected = err; return err }
 		if calls != 1 {

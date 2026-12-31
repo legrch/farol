@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -23,7 +22,7 @@ func NewConnectorJournal(store *Store) (*ConnectorJournal, error) {
 	return &ConnectorJournal{store: store}, nil
 }
 
-func (r *ConnectorJournal) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (r *ConnectorJournal) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	return r.store.WithSnapshot(ctx, id, inspect)
 }
 
@@ -79,7 +78,7 @@ func (r *ConnectorJournal) PublishConnector(ctx context.Context, input repo.Conn
 		return result, err
 	}
 	// Persisted participants are never restored as positive host liveness.
-	err = r.store.WithSnapshot(ctx, expected.ParticipantID, func(v port.AccessSnapshot) error {
+	err = r.store.WithSnapshot(ctx, expected.ParticipantID, func(v authority.Snapshot) error {
 		if v.Participant != nil {
 			return unavailable()
 		}
@@ -111,7 +110,7 @@ func (r *ConnectorJournal) PublishConnector(ctx context.Context, input repo.Conn
 	if err != nil {
 		return repo.ConnectorPublication{}, committedUnknown(err)
 	}
-	err = r.store.WithSnapshot(ctx, p.ParticipantID, func(v port.AccessSnapshot) error {
+	err = r.store.WithSnapshot(ctx, p.ParticipantID, func(v authority.Snapshot) error {
 		if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, *p) || !v.Participant.Grant.ExpiresAt.Equal(p.Grant.ExpiresAt) || !authority.SameApprovalPolicy(*v.Approval, result.Approval) {
 			return unavailable()
 		}
@@ -155,7 +154,7 @@ func (r *ConnectorJournal) ResumeConnector(ctx context.Context, input repo.Conne
 	if err != nil {
 		return result, err
 	}
-	err = r.store.WithSnapshot(ctx, expected.ParticipantID, func(v port.AccessSnapshot) error {
+	err = r.store.WithSnapshot(ctx, expected.ParticipantID, func(v authority.Snapshot) error {
 		if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, expected) || !authority.SameApprovalPolicy(*v.Approval, input.Approval) {
 			return unavailable()
 		}
@@ -210,7 +209,7 @@ func (r *ConnectorJournal) readWithdrawal(ctx context.Context, revision uint64, 
 	if after.Revision != revision {
 		return unavailable()
 	}
-	return r.store.WithSnapshot(ctx, id, func(v port.AccessSnapshot) error {
+	return r.store.WithSnapshot(ctx, id, func(v authority.Snapshot) error {
 		if v.Participant != nil {
 			return unavailable()
 		}

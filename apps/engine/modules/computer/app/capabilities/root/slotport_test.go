@@ -60,7 +60,7 @@ func TestSlotPortAnswersFromItsRootAndParts(t *testing.T) {
 	if !home.Routed(parts) || home.Issues(parts) || home.Sealed(parts).OwnerID != "owner" {
 		t.Fatal("route without an issuer")
 	}
-	parts.Route.Clock = clock{}
+	parts.Route.Clock = testClock{}
 	if !home.Issues(parts) {
 		t.Fatal("issuer")
 	}

@@ -1,0 +1,72 @@
+//go:build darwin || linux
+
+package staging
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
+)
+
+func TestAChangedOrMissingCopyIsRefused(t *testing.T) {
+	r, _, pick := scene(t)
+	files, err := r.Stage(ctx, operationID, []string{pick("a.txt", "first")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := files[0].Path
+	for _, row := range []struct {
+		change func() error
+		want   error
+	}{
+		{func() error { return os.WriteFile(path, []byte("other"), 0o600) }, task.ErrMissing},
+		{func() error { return os.WriteFile(path, []byte("longer content"), 0o600) }, task.ErrMissing},
+		{func() error { return errors.Join(os.WriteFile(path, []byte("first"), 0o600), os.Chmod(path, 0o640)) }, task.ErrStaging},
+		{func() error { return errors.Join(os.Chmod(path, 0o600), os.Link(path, path+".second")) }, task.ErrStaging},
+		{func() error { return errors.Join(os.Remove(path), os.Symlink(path+".second", path)) }, task.ErrStaging},
+		{func() error { return os.Remove(path) }, task.ErrMissing},
+	} {
+		if err := row.change(); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Verify(ctx, files); err != row.want {
+			t.Error(err, row.want)
+		}
+	}
+}
+
+func TestACopyThatCannotBeRemovedStaysAndKeepsItsOperation(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("permissions do not stop root")
+	}
+	r, root, pick := scene(t)
+	source := pick("receipt.txt", "receipt")
+	files, err := r.Stage(ctx, operationID, []string{source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := filepath.Join(root, operationID)
+	if err := os.Chmod(own, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(own, 0o700) })
+	if err := r.Remove(ctx, operationID); err != task.ErrStaging {
+		t.Fatal(err)
+	}
+	// What stayed is whole, and no second staging takes its place.
+	if err := r.Verify(ctx, files); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Stage(ctx, operationID, []string{source}); err != task.ErrStaging {
+		t.Fatal(err)
+	}
+	if _, err := r.Stage(ctx, otherID, []string{source}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Verify(ctx, files); err != nil {
+		t.Fatal(err)
+	}
+}

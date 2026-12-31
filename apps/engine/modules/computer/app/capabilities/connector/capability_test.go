@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
@@ -25,10 +25,10 @@ import (
 // authentication, app, provider or actual connector lifecycle is exercised.
 var ctx = context.Background()
 
-type clock struct{ ms atomic.Int64 }
+type testClock struct{ ms atomic.Int64 }
 
-func (c *clock) Now() time.Time          { return time.UnixMilli(c.ms.Load()) }
-func (c *clock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
+func (c *testClock) Now() time.Time          { return time.UnixMilli(c.ms.Load()) }
+func (c *testClock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
 
 type guard struct {
 	gate    sync.Mutex
@@ -55,7 +55,7 @@ func (g *guard) change(fn func(*guard)) { g.gate.Lock(); defer g.gate.Unlock(); 
 
 type journal struct {
 	gate                   sync.Mutex
-	clock                  *clock
+	clock                  *testClock
 	approval               authority.Approval
 	p                      *authority.Participant
 	revoked                bool
@@ -72,12 +72,12 @@ type journal struct {
 	inSnapshot                atomic.Bool
 }
 
-func (j *journal) WithSnapshot(_ context.Context, id string, cb func(port.AccessSnapshot) error) error {
+func (j *journal) WithSnapshot(_ context.Context, id string, cb func(authority.Snapshot) error) error {
 	j.gate.Lock()
 	defer j.gate.Unlock()
 	j.inSnapshot.Store(true)
 	defer j.inSnapshot.Store(false)
-	v := port.AccessSnapshot{}
+	v := authority.Snapshot{}
 	if j.p != nil && !j.revoked && id == j.p.ParticipantID {
 		p, a := j.p.Clone(), j.approval.Clone()
 		v.Participant, v.Approval = &p, &a
@@ -161,13 +161,13 @@ type fixture struct {
 	owner   *connectorcap.Capability
 	journal *journal
 	guard   *guard
-	clock   *clock
+	clock   *testClock
 	launch  repo.ConnectorLaunch
 }
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
-	c := &clock{}
+	c := &testClock{}
 	c.ms.Store(1700000000000)
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
@@ -205,7 +205,7 @@ func refused(t *testing.T, err error) {
 type rootFixture struct {
 	owner   *connectorcap.Capability
 	journal repo.ConnectorJournal
-	clock   port.Clock
+	clock   clock.Clock
 	issuer  *execution.Capability
 	binding authority.Binding
 }
@@ -262,7 +262,7 @@ func lease(t *testing.T, s *execution.Capability) *execution.Lease {
 	return l.(*execution.Lease)
 }
 func observe(l *execution.Lease) error {
-	return l.WithSnapshot(ctx, l.Binding().ParticipantID, func(port.AccessSnapshot) error { return nil })
+	return l.WithSnapshot(ctx, l.Binding().ParticipantID, func(authority.Snapshot) error { return nil })
 }
 
 func TestErrorLostReplyAndInvalidReadbackNeverActivateOrReplay(t *testing.T) {
@@ -530,7 +530,7 @@ func TestAccessBeforeOwnerGateAndDisclosureSerializesWithdrawal(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	finished := make(chan error, 1)
 	go func() {
-		finished <- l.WithSnapshot(ctx, l.Binding().ParticipantID, func(port.AccessSnapshot) error { close(entered); <-release; return nil })
+		finished <- l.WithSnapshot(ctx, l.Binding().ParticipantID, func(authority.Snapshot) error { close(entered); <-release; return nil })
 	}()
 	<-entered
 	started, done := make(chan struct{}), make(chan error, 1)

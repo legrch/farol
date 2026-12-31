@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -22,7 +22,7 @@ func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
 		Drain: func(context.Context) error { t.Fatal("unheld claim reached drain"); return nil },
 	})
 	open := func() map[string]envelope.Method {
-		methods, err := invocation.Open(bind.Session(true, service))
+		methods, err := invocation.Open(container.SessionCalls(true, service))
 		if err != nil {
 			t.Fatal(err)
 		}

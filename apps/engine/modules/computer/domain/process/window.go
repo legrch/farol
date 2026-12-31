@@ -21,6 +21,16 @@ func (w Window) Valid(full bool) bool {
 	return max(w.StdoutOffset, w.StderrOffset) <= MaximumOutput
 }
 
+// Admits reports that a read may ask for this window: without full access no
+// offset lies past the retained bytes and no tail is asked, and a tail names no
+// offset.
+func (w Window) Admits(full bool) bool {
+	if !full && (max(w.StdoutOffset, w.StderrOffset) > MaximumOutput || w.Tail) {
+		return false
+	}
+	return !w.Tail || w.StdoutOffset == 0 && w.StderrOffset == 0
+}
+
 // Relative is the window in the positions of the bytes the observation retains.
 func (w Window) Relative(o Observation) Window {
 	return Window{StdoutOffset: Position(w.StdoutOffset, o.StdoutDropped, o.StdoutBytes, w.Tail), StderrOffset: Position(w.StderrOffset, o.StderrDropped, o.StderrBytes, w.Tail)}

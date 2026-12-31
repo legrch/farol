@@ -8,14 +8,14 @@ import (
 )
 
 // DiscardCommand ends the pending pick before the desktop opens its picker.
-type DiscardCommand struct{ Facts folder.Facts }
+type DiscardCommand struct{}
 
 // DiscardResult is its answer.
 type DiscardResult struct{ connector.Outcome }
 
 // Discard refuses over a closed desktop, and then nothing changes.
-func (s *Capability) Discard(_ context.Context, command DiscardCommand) (*DiscardResult, error) {
-	if command.Facts.Closed {
+func (s *Capability) Discard(context.Context, DiscardCommand) (*DiscardResult, error) {
+	if s.deps.Facts().Closed {
 		return &DiscardResult{connector.Declined(folder.CodeAuthority)}, nil
 	}
 	s.mu.lock()

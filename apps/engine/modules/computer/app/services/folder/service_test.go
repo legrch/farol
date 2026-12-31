@@ -42,9 +42,18 @@ type world struct {
 	// failing and unreached are measurements that answer with an error.
 	failing, unreached map[string]error
 	running            bool
-	now                time.Time
-	ids                int
-	calls              []string
+	// facts is what the desktop pushed of itself.
+	facts folder.Facts
+	// full: no edit is admitted. asked counts how often one was asked for, and
+	// entries are the operations entered and not yet left.
+	full    bool
+	asked   int
+	entries map[string]bool
+	// left runs as an edit is left.
+	left  func()
+	now   time.Time
+	ids   int
+	calls []string
 	// hung are roots whose measurement returns only when its channel closes, and
 	// looked counts the measurements that reached them.
 	hung   map[string]chan struct{}
@@ -92,7 +101,7 @@ func opened(t *testing.T, name string) (*world, *Service) {
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, linked: map[string]bool{}, failing: map[string]error{}, unreached: map[string]error{}, recorded: map[string]connector.Recorded{},
+	w := &world{t: t, entries: map[string]bool{}, linked: map[string]bool{}, failing: map[string]error{}, unreached: map[string]error{}, recorded: map[string]connector.Recorded{},
 		now: time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC),
 		disk: map[string]authority.RootIdentity{
 			"/farol-folders/a": {Device: "1", Inode: "2"}, "/farol-folders/b": {Device: "1", Inode: "20"},
@@ -118,7 +127,23 @@ func opened(t *testing.T, name string) (*world, *Service) {
 	now := func() time.Time { return w.now }
 	folders := foldercap.New(foldercap.Deps{WithTimeout: w.within, Records: w, Roots: w, Browser: w, Connector: w, Authority: w,
 		BuildID: strings.Repeat("a", 64), Home: "/farol-folders/home", Now: now, NewID: newID})
-	return w, New(Deps{WithTimeout: w.within, Records: w, Browser: w, Edits: w, Journal: w, Folders: folders, Now: now, NewID: newID})
+	return w, New(Deps{WithTimeout: w.within, Records: w, Browser: w, Edits: w, Journal: w, Folders: folders, Now: now, NewID: newID,
+		Facts: func() folder.Facts { return w.facts }, Enter: w.enter})
+}
+
+// enter keeps one entry for one operation, as the host does.
+func (w *world) enter(operation string) (func(), bool) {
+	w.asked++
+	if w.full {
+		return nil, false
+	}
+	w.entries[operation] = true
+	return func() {
+		if w.left != nil {
+			w.left()
+		}
+		delete(w.entries, operation)
+	}, true
 }
 
 func (w *world) within(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {

@@ -3,7 +3,6 @@ package mutation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -23,10 +22,10 @@ type connectorMutationLease struct {
 	selected mutation.Selection
 }
 
-func (l *connectorMutationLease) WithSnapshot(ctx context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
+func (l *connectorMutationLease) WithSnapshot(ctx context.Context, participant string, inspect func(authority.Snapshot) error) error {
 	calls := 0
 	var inspected error
-	err := l.Execution.WithSnapshot(ctx, participant, func(snapshot port.AccessSnapshot) error {
+	err := l.Execution.WithSnapshot(ctx, participant, func(snapshot authority.Snapshot) error {
 		calls++
 		if calls != 1 {
 			inspected = authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")

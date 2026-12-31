@@ -10,8 +10,8 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -45,8 +45,8 @@ type Deps struct {
 	Renew     func(context.Context) error
 	Authority func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error)
 	// Clock is the root's; Fallback serves a root without one.
-	Clock    func() port.Clock
-	Fallback port.Clock
+	Clock    func() clock.Clock
+	Fallback clock.Clock
 	// Gate gives each engine a lock of its own.
 	Gate func() gate.Gate
 	// Writes are the qualified journal and native owners.
@@ -78,7 +78,7 @@ func (r *Deps) Serves(id RootID) bool {
 
 // Held is the identity and the clock the root holds now. An owner that lost its
 // root has neither.
-func (r *Deps) Held() (authority.PublicationIdentity, port.Clock) {
+func (r *Deps) Held() (authority.PublicationIdentity, clock.Clock) {
 	if r.ID == (RootID{}) {
 		return authority.PublicationIdentity{}, nil
 	}
@@ -98,7 +98,7 @@ func New(d Deps) *Capability {
 	return &Capability{d: d}
 }
 
-func (c *Capability) clock() port.Clock {
+func (c *Capability) clock() clock.Clock {
 	return cmp.Or(c.d.Clock(), c.d.Fallback)
 }
 

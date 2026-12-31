@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -175,7 +174,7 @@ func (c *preview) authorize(ctx context.Context, send peer.IntentSend) error {
 }
 
 // disclosable requires a present participant and approval.
-func disclosable(snapshot port.AccessSnapshot) error {
+func disclosable(snapshot authority.Snapshot) error {
 	if snapshot.Participant == nil || snapshot.Approval == nil {
 		return errAuthorityUnavailable
 	}

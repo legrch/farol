@@ -14,12 +14,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerclientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerpeerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -66,7 +65,7 @@ type ComputerIngress struct {
 
 	store               access.Held
 	native              computerclientport.Files
-	clock               port.Clock
+	clock               clock.Clock
 	approvals           computerpeerport.IntentClock
 	peer                wire.Context
 	ownerID, computerID string
@@ -79,7 +78,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 		panic(err)
 	}
 	var err error
-	root.typed, err = bind.TypedCalls()
+	root.typed, err = container.TypedCalls()
 	if err != nil {
 		panic(err)
 	}
@@ -118,8 +117,8 @@ func (s *ComputerIngress) publicationIdentity() authority.PublicationIdentity {
 	return authority.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
 }
 
-func (s *ComputerIngress) publicationClock() port.Clock {
-	return cmp.Or(s.clock, port.Clock(access.Clock{}))
+func (s *ComputerIngress) publicationClock() clock.Clock {
+	return cmp.Or(s.clock, clock.Clock(access.Clock{}))
 }
 
 // approvalClock is the clock of the account approvals, the system's when none

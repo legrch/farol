@@ -14,8 +14,8 @@ package intent
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -44,12 +44,12 @@ type Deps struct {
 	ClaimAdmission func(string) (bool, error)
 	Store          repo.IntentStore
 	Identity       func() authority.PublicationIdentity
-	Clock          port.Clock
+	Clock          clock.Clock
 	Approvals      func() peer.IntentClock
 	NewID          func() (string, error)
 	ValidID        func(string) bool
 	Unavailable    func() error
-	Issue          func(repo.AccessRepository, peer.CurrentTaskAdmission, port.Clock, authority.Participant, authority.Approval) (capability.IntentIssuer, error)
+	Issue          func(repo.AccessRepository, peer.CurrentTaskAdmission, clock.Clock, authority.Participant, authority.Approval) (capability.IntentIssuer, error)
 	Route          func(peer.CurrentTaskAdmission, authority.Participant, authority.Approval) (capability.IntentRoute, error)
 }
 
@@ -77,11 +77,11 @@ type preview struct {
 	// Installed together inside the admission's commit.
 	admission  *intent.Receipt
 	issuer     capability.IntentIssuer
-	clock      port.Clock
+	clock      clock.Clock
 	access     repo.AccessRepository
 	activation capability.IntentRoot
 	seal       seal
-	issue      func(repo.AccessRepository, peer.CurrentTaskAdmission, port.Clock, authority.Participant, authority.Approval) (capability.IntentIssuer, error)
+	issue      func(repo.AccessRepository, peer.CurrentTaskAdmission, clock.Clock, authority.Participant, authority.Approval) (capability.IntentIssuer, error)
 
 	account        peer.IntentAccount
 	accountInput   *Approval

@@ -3,7 +3,6 @@ package access
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -40,7 +39,7 @@ func approvalStatus(status Status) repo.ApprovalStatus {
 }
 
 // WithSnapshot reads one participant's access snapshot.
-func (p Publication) WithSnapshot(ctx context.Context, participantID string, inspect func(port.AccessSnapshot) error) error {
+func (p Publication) WithSnapshot(ctx context.Context, participantID string, inspect func(authority.Snapshot) error) error {
 	return p.held().WithSnapshot(ctx, participantID, inspect)
 }
 

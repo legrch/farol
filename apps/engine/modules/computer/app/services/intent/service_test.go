@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -191,8 +191,8 @@ func (o *ownerFake) turn(id, name string) currentFunc {
 	}
 }
 
-func (o *ownerFake) Account(clock peer.IntentClock) (peer.IntentAccount, error) {
-	o.w.opened = clock
+func (o *ownerFake) Account(now peer.IntentClock) (peer.IntentAccount, error) {
+	o.w.opened = now
 	if err := o.w.at("account-open"); err != nil {
 		return nil, err
 	}
@@ -282,13 +282,13 @@ func (l leaseFake) Binding() authority.Binding { return l.binding }
 
 func (l leaseFake) Deadline() time.Time { return l.w.now }
 
-func (l leaseFake) WithSnapshot(ctx context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
+func (l leaseFake) WithSnapshot(ctx context.Context, participant string, inspect func(authority.Snapshot) error) error {
 	if err := l.w.at("access"); err != nil {
 		return err
 	}
 	return l.current.WithCurrent(ctx, func(b *authority.Binding) error {
 		approval := l.w.approval()
-		return inspect(port.AccessSnapshot{Participant: &authority.Participant{ParticipantID: participant}, Approval: &approval})
+		return inspect(authority.Snapshot{Participant: &authority.Participant{ParticipantID: participant}, Approval: &approval})
 	})
 }
 
@@ -314,7 +314,7 @@ func (i issuerFake) Admit(ctx context.Context, kind authority.Capability) (capab
 
 type accessFake struct{}
 
-func (accessFake) WithSnapshot(context.Context, string, func(port.AccessSnapshot) error) error {
+func (accessFake) WithSnapshot(context.Context, string, func(authority.Snapshot) error) error {
 	return errors.New("the issuer reads access")
 }
 
@@ -341,7 +341,7 @@ func (w *world) dependencies() Deps {
 		NewID:       func() (string, error) { w.ids++; return fmt.Sprintf("id-%d", w.ids), w.at("id") },
 		ValidID:     func(id string) bool { return id != "" },
 		Unavailable: func() error { return errRoot },
-		Issue: func(_ repo.AccessRepository, current peer.CurrentTaskAdmission, _ port.Clock, _ authority.Participant, _ authority.Approval) (capability.IntentIssuer, error) {
+		Issue: func(_ repo.AccessRepository, current peer.CurrentTaskAdmission, _ clock.Clock, _ authority.Participant, _ authority.Approval) (capability.IntentIssuer, error) {
 			return issuerFake{w: w, current: current}, w.at("new-issuer")
 		},
 		Route: func(current peer.CurrentTaskAdmission, _ authority.Participant, _ authority.Approval) (capability.IntentRoute, error) {
@@ -569,9 +569,9 @@ func TestFixtureReadsOneService(t *testing.T) {
 	if err != nil || p.account != nil || p.accountReceipt != nil || p.modelCapture != nil {
 		t.Fatal(err)
 	}
-	clock := &clockFake{w}
-	w.approvals = clock
-	if _, err = w.service.Approve(context.Background(), approveCommand(out.Receipt)); err != nil || w.opened != clock {
+	now := &clockFake{w}
+	w.approvals = now
+	if _, err = w.service.Approve(context.Background(), approveCommand(out.Receipt)); err != nil || w.opened != now {
 		t.Fatal("approval clock not replaced", err)
 	}
 }

@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/fence"
@@ -36,7 +37,7 @@ func TestHostKeepsPackagedSupportAndNeedsTheJournal(t *testing.T) {
 }
 
 func TestFencedFactoryPinsTheMeasuredHost(t *testing.T) {
-	root := port.Root{Path: "/home/owner/.farol/computer", Device: "1", Inode: "9"}
+	root := client.Root{Path: "/home/owner/.farol/computer", Device: "1", Inode: "9"}
 	config := Config{RuntimeID: "child", Home: "/home/owner", fenced: true}
 	system := fence.System{Engine: fence.Pin{Path: "/opt/farol", SHA256: "e"}, Tools: []fence.Pin{{Path: fence.Shell, SHA256: "a"}, {Path: "/usr/bin/git", SHA256: "b"}}}
 	f := fencedFactory(context.Background(), config, fixedClock{}, root, validID, system)
@@ -49,10 +50,10 @@ func TestFencedFactoryPinsTheMeasuredHost(t *testing.T) {
 			t.Fatal("a platform without a fence has a shell", err)
 		}
 	}
-	for name, change := range map[string]func(*Config, *port.Root){
-		"runtime": func(c *Config, _ *port.Root) { c.RuntimeID = "a/b" },
-		"home":    func(c *Config, _ *port.Root) { c.Home = "home" },
-		"state":   func(_ *Config, r *port.Root) { r.Inode = "0" },
+	for name, change := range map[string]func(*Config, *client.Root){
+		"runtime": func(c *Config, _ *client.Root) { c.RuntimeID = "a/b" },
+		"home":    func(c *Config, _ *client.Root) { c.Home = "home" },
+		"state":   func(_ *Config, r *client.Root) { r.Inode = "0" },
 	} {
 		c, r := config, root
 		change(&c, &r)
@@ -67,9 +68,9 @@ func TestFencedFactoryPinsTheMeasuredHost(t *testing.T) {
 // since the admission and a passed deadline.
 type admitted struct {
 	capability.Execution
-	snapshot port.AccessSnapshot
+	snapshot authority.Snapshot
 	deadline time.Time
-	clock    port.Clock
+	clock    clock.Clock
 	ceiling  *authority.Approval
 	revoked  bool
 	// reading, when set, holds true while a snapshot callback runs.
@@ -80,7 +81,7 @@ func (a admitted) Deadline() time.Time { return a.deadline }
 func (a admitted) Binding() authority.Binding {
 	return authority.Binding{Identity: a.snapshot.Participant.Grant.Identity, ParticipantID: a.snapshot.Participant.ParticipantID}
 }
-func (a admitted) WithSnapshot(ctx context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+func (a admitted) WithSnapshot(ctx context.Context, _ string, inspect func(authority.Snapshot) error) error {
 	if a.ceiling != nil {
 		switch {
 		case ctx.Err() != nil:
@@ -110,12 +111,12 @@ func TestARefusedFencedSelectionKeepsNoDirectory(t *testing.T) {
 		Capabilities: []authority.Capability{authority.Shell},
 		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/approved/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"},
 			Access: authority.WriteAccess, ShellVerified: true}}}
-	lease := admitted{snapshot: port.AccessSnapshot{Participant: &participant, Approval: &approval}, deadline: now.Add(time.Minute)}
+	lease := admitted{snapshot: authority.Snapshot{Participant: &participant, Approval: &approval}, deadline: now.Add(time.Minute)}
 	for _, fenced := range []bool{true, false} {
 		path := filepath.Join(t.TempDir(), "farol-shell-1")
 		system := fence.System{Tools: []fence.Pin{{Path: fence.Shell}}}
 		f := fencedFactory(context.Background(), Config{RuntimeID: "child", Home: "/home/owner", fenced: fenced}, fixedClock{now: now},
-			port.Root{Path: "/home/owner/.farol/computer", Device: "1", Inode: "9"}, validID, system)
+			client.Root{Path: "/home/owner/.farol/computer", Device: "1", Inode: "9"}, validID, system)
 		f.scratch = func(context.Context) (Scratch, error) { return Scratch{Path: path}, os.Mkdir(path, 0o700) }
 		gone := errors.New("the root is gone")
 		f.rootIdentity = func(string) (authority.RootIdentity, error) { return authority.RootIdentity{}, gone }

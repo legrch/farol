@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -16,6 +15,6 @@ func (c *Capability) Lend(ctx context.Context, kind authority.Capability) (time.
 		return time.Time{}, nil, err
 	}
 	return lease.Deadline(), func(ctx context.Context) error {
-		return lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(port.AccessSnapshot) error { return nil })
+		return lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(authority.Snapshot) error { return nil })
 	}, nil
 }

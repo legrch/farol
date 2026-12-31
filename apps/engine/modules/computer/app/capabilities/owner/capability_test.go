@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -21,9 +21,9 @@ import (
 
 type root struct{ name string }
 
-type clock struct{}
+type testClock struct{}
 
-func (clock) Now() time.Time { return time.Unix(1, 0) }
+func (testClock) Now() time.Time { return time.Unix(1, 0) }
 
 // inputs is one complete root, its claim set and the write owners.
 type inputs struct {
@@ -53,7 +53,7 @@ func complete(t *testing.T) inputs {
 		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, nil
 		},
-		Clock: func() port.Clock { return nil }, Fallback: clock{},
+		Clock: func() clock.Clock { return nil }, Fallback: testClock{},
 		Writes: capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct {
 			client.MutableWorkspace
 		}{}, Digester: struct {

@@ -188,7 +188,7 @@ Go shared code follows
 [ADR-0002](decisions/0002-uniform-names-tests-composition.md): kernel domain
 values under `apps/engine/kernel/domain` and flat `pkg/<word>` kits for module
 infrastructure, adapters and boot. The kernel's one application port is the
-passive clock, `apps/engine/kernel/app/port/clock`, which only tells the time of
+passive clock, `apps/engine/kernel/app/pkg/clock`, which only tells the time of
 day; account milliseconds, timers and monotonic clocks stay with their modules.
 The shared peer that the decision also allows has no consumer today and does not
 exist. Module failures and cancellation remain separately owned.

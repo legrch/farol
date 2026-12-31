@@ -4,7 +4,7 @@
 package owner
 
 import (
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"

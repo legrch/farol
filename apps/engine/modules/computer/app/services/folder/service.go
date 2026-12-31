@@ -1,7 +1,7 @@
 // Package folder owns the guarded edit of an approved folder, from the choice of
 // its file to the acknowledged outcome, with the list and the search of a
 // verified folder. The desktop keeps the native pickers and dialogs and the
-// display, and passes what only it knows as Facts. What is picked, added and
+// display, and what only it knows is read as Facts. What is picked, added and
 // measured of a folder belongs to capabilities/folder.
 //
 // Every answer is done, refused (nothing was recorded or sent) or unknown, which
@@ -35,6 +35,13 @@ type Deps struct {
 	Journal capability.FolderJournal
 	// Folders reads the saved roots and knows which of them hang.
 	Folders capability.FolderReads
+	// Facts is what the desktop pushed of itself and what holds the connector's
+	// slot. No request says any of it. An edit under way is not in it, for every
+	// edit is made by the owner of the folders, who sees it.
+	Facts func() folder.Facts
+	// Enter enters one edit beside the desktop's tasks; false where nothing is
+	// admitted or a drain holds edits off.
+	Enter func(operation string) (leave func(), entered bool)
 	// Now keeps its monotonic reading: a preview ends by either clock.
 	Now func() time.Time
 	// NewID names a preview, in the form the window requires of one: a version 4
@@ -71,6 +78,8 @@ type Service struct {
 	preview  *preview
 	receipts map[string]capability.FolderReceipt
 	editing  bool
+	// entered is held by the one edit that may be entered.
+	entered bool
 }
 
 // New composes the owner. Nothing is read or written.

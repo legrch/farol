@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
@@ -20,7 +21,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -372,7 +372,7 @@ func expiring(t *testing.T, a *around, generation uint64) (*browse.Capability, *
 		Store: store, Codec: digested{}, Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},
-		Clock: func() port.Clock { return access.Clock{} }, Timers: systemclock.System{},
+		Clock: func() clock.Clock { return access.Clock{} }, Timers: systemclock.System{},
 		NewID:       func() (string, error) { return "renewal", nil },
 		Unavailable: workspace.Unavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
 		Native: func() bool { return true }})
@@ -395,7 +395,7 @@ func expiring(t *testing.T, a *around, generation uint64) (*browse.Capability, *
 	}
 	native := filesystem.New(a.root)
 	return browse.New(browse.Deps{Publication: root,
-		Native: func() client.Folders { return native }, Clock: func() port.Clock { return access.Clock{} }}), store
+		Native: func() client.Folders { return native }, Clock: func() clock.Clock { return access.Clock{} }}), store
 }
 
 // counted is the folder check with what it answered.

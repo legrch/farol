@@ -18,8 +18,10 @@ func TestWhatCannotBePreviewed(t *testing.T) {
 		expect(t, must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA})).Outcome, connector.RecordRefused, code)
 	}
 	w, s := opened(t, "write")
-	expect(t, must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA, Facts: folder.Facts{Closed: true}})).Outcome,
+	w.facts = folder.Facts{Closed: true}
+	expect(t, must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA})).Outcome,
 		connector.RecordRefused, folder.CodeAuthority)
+	w.facts = folder.Facts{}
 	// A file that was not asked for is no preview.
 	expect(t, must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: folder.PickChosen, Path: "/farol-folders/a/x"})).Outcome,
 		connector.RecordRefused, folder.CodePreviewNotFound)

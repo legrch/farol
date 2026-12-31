@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -54,7 +54,7 @@ type harness struct {
 	identity     authority.PublicationIdentity
 	now          time.Time
 	ids          int
-	access       port.AccessSnapshot
+	access       authority.Snapshot
 	participants []string
 	owner        func(read int) (repo.ApprovalStatus, *authority.Approval)
 	ownerReads   int
@@ -111,7 +111,7 @@ func (h *harness) dependencies() Deps {
 		},
 		Store: h, Codec: h,
 		Identity: func() authority.PublicationIdentity { return h.identity },
-		Clock:    func() port.Clock { return h },
+		Clock:    func() clock.Clock { return h },
 		Timers:   &h.timers,
 		NewID: func() (string, error) {
 			h.ids++
@@ -125,7 +125,7 @@ func (h *harness) dependencies() Deps {
 
 func (h *harness) Now() time.Time { return h.now }
 
-func (h *harness) WithSnapshot(_ context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
+func (h *harness) WithSnapshot(_ context.Context, participant string, inspect func(authority.Snapshot) error) error {
 	h.participants = append(h.participants, participant)
 	if h.onSnapshot != nil {
 		h.onSnapshot()

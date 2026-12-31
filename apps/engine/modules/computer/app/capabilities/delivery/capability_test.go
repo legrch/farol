@@ -649,7 +649,8 @@ func commands(t *testing.T, documentText string) (*foldersvc.Service, *held, *Ca
 	}
 	port.snapshot.Current.Generation = read.Computer.Generation
 	made := 0
-	owner := foldersvc.New(foldersvc.Deps{WithTimeout: context.WithTimeout, Records: hold,
+	owner := foldersvc.New(foldersvc.Deps{Facts: func() folder.Facts { return folder.Facts{} },
+		Enter: func(string) (func(), bool) { return func() {}, true }, WithTimeout: context.WithTimeout, Records: hold,
 		Folders: foldercap.New(foldercap.Deps{}), Browser: picked{}, Edits: adapter, Now: noon{}.Now,
 		NewID: func() string { made++; return "00000000-0000-4000-8000-0000000000e" + strconv.Itoa(made) }})
 	return owner, hold, adapter, port

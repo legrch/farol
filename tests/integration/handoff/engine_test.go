@@ -69,7 +69,7 @@ func (StandIn) Inspect(_ context.Context, path string) codex.Inspection {
 	return codex.Inspection{Verified: signed, Trusted: signed}
 }
 `},
-	{"apps/engine/boot/container/task.go", "codex.NewDaemon(a.home, work, signature.New())", "codex.NewDaemon(a.home, work, signature.StandIn{})"},
+	{"apps/engine/boot/container/task.go", "codexclient.NewDaemon(a.home, work, signature.New())", "codexclient.NewDaemon(a.home, work, signature.StandIn{})"},
 	{"apps/engine/boot/container/task.go", "Signatures: signature.New(),", "Signatures: signature.StandIn{},"},
 	// The sockets that its links lead to stay in a folder of the case.
 	{daemonTemporaryFile, "package codex\n", "package codex\n\nimport \"os\"\n"},

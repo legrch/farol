@@ -161,10 +161,6 @@ describe("the executable root Go architecture boundary", () => {
       "GO_CONTAINER_IMPORT",
     );
     denied(
-      edge("apps/engine/cmd/farol", "apps/engine/boot/bind"),
-      "GO_CONTAINER_IMPORT",
-    );
-    denied(
       edge(
         "apps/engine/modules/chat/inbound/cli/recovery",
         "apps/engine/boot/container",
@@ -197,7 +193,7 @@ describe("the executable root Go architecture boundary", () => {
         prefix + "apps/engine/kernel/domain/id",
       ),
       "apps/engine/kernel/domain/id/id.go": source(),
-      "apps/engine/kernel/app/port/clock/clock.go": source(
+      "apps/engine/kernel/app/pkg/clock/clock.go": source(
         prefix + "apps/engine/kernel/domain/id",
       ),
       "pkg/clock/clock.go": source("time"),
@@ -231,7 +227,7 @@ describe("the executable root Go architecture boundary", () => {
     ["apps/engine/modules/chat/domain/turn", "apps/engine/kernel/domain/id"],
     [
       "apps/engine/modules/chat/app/services/turn",
-      "apps/engine/modules/chat/app/port",
+      "apps/engine/modules/chat/app/ports/client",
     ],
     [
       "apps/engine/modules/chat/app/services/turn",
@@ -247,7 +243,7 @@ describe("the executable root Go architecture boundary", () => {
     ],
     [
       "apps/engine/modules/chat/app/capabilities/guard",
-      "apps/engine/kernel/app/port/clock",
+      "apps/engine/kernel/app/pkg/clock",
     ],
     [
       "apps/engine/modules/chat/infra/peers/task",
@@ -265,14 +261,14 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/chat/inbound/peers/turn",
       "apps/engine/modules/chat/app/services/turn",
     ],
-    ["apps/engine/kernel/app/port/clock", "apps/engine/kernel/domain/id"],
-    ["apps/engine/kernel/infra/peers", "apps/engine/kernel/app/port/clock"],
+    ["apps/engine/kernel/app/pkg/clock", "apps/engine/kernel/domain/id"],
+    ["apps/engine/kernel/infra/peers", "apps/engine/kernel/app/pkg/clock"],
     // ADR-0002 shared code: flat kits serve infrastructure, adapters and kits.
     ["apps/engine/modules/chat/infra/client", "pkg/limit"],
     ["apps/engine/modules/chat/infra/peers", "pkg/limit"],
     ["pkg/server", "pkg/limit"],
     ["pkg/limit", "apps/engine/kernel/domain/digest"],
-    ["pkg/limit", "apps/engine/kernel/app/port/clock"],
+    ["pkg/limit", "apps/engine/kernel/app/pkg/clock"],
     ["pkg/limit", "pkg/clock"],
     ["pkg/limit", "pkg/ipc"],
     [
@@ -317,7 +313,7 @@ describe("the executable root Go architecture boundary", () => {
     ],
     [
       "apps/engine/modules/chat/inbound/cli/recovery",
-      "apps/engine/modules/chat/app/port",
+      "apps/engine/modules/chat/app/ports/client",
     ],
     [
       "apps/engine/modules/chat/inbound/cli/recovery",
@@ -329,7 +325,7 @@ describe("the executable root Go architecture boundary", () => {
     ],
     [
       "apps/engine/modules/chat/inbound/cli/recovery",
-      "apps/engine/kernel/app/port/clock",
+      "apps/engine/kernel/app/pkg/clock",
     ],
     ["apps/engine/modules/chat/inbound/cli/recovery", "pkg/limit"],
     ["apps/engine/modules/chat/inbound/cli/recovery", "pkg/ipc"],
@@ -358,7 +354,7 @@ describe("the executable root Go architecture boundary", () => {
     ],
     [
       "apps/engine/modules/chat/domain/turn",
-      "apps/engine/kernel/app/port/clock",
+      "apps/engine/kernel/app/pkg/clock",
       "GO_LAYER_DIRECTION",
     ],
     [
@@ -432,7 +428,7 @@ describe("the executable root Go architecture boundary", () => {
       "GO_KERNEL_TO_MODULE",
     ],
     [
-      "apps/engine/kernel/app/port/clock",
+      "apps/engine/kernel/app/pkg/clock",
       "apps/engine/kernel/infra/peers",
       "GO_LAYER_DIRECTION",
     ],
@@ -473,7 +469,11 @@ describe("the executable root Go architecture boundary", () => {
       "pkg/limit",
       "GO_LAYER_DIRECTION",
     ],
-    ["apps/engine/modules/chat/app/port", "pkg/limit", "GO_LAYER_DIRECTION"],
+    [
+      "apps/engine/modules/chat/app/ports/client",
+      "pkg/limit",
+      "GO_LAYER_DIRECTION",
+    ],
     [
       "apps/engine/modules/chat/inbound/peers/turn",
       "pkg/limit",
@@ -481,11 +481,11 @@ describe("the executable root Go architecture boundary", () => {
     ],
     [
       "apps/engine/modules/chat/inbound/peers/turn",
-      "apps/engine/kernel/app/port/clock",
+      "apps/engine/kernel/app/pkg/clock",
       "GO_CONTRACT_LEAK",
     ],
     ["apps/engine/kernel/domain/digest", "pkg/limit", "GO_LAYER_DIRECTION"],
-    ["apps/engine/kernel/app/port/clock", "pkg/limit", "GO_LAYER_DIRECTION"],
+    ["apps/engine/kernel/app/pkg/clock", "pkg/limit", "GO_LAYER_DIRECTION"],
     ["apps/engine/kernel/infra/peers", "pkg/limit", "GO_LAYER_DIRECTION"],
     [
       "pkg/limit",
@@ -690,7 +690,11 @@ describe("the executable root Go architecture boundary", () => {
       "pkg/pipe",
       "GO_LAYER_DIRECTION",
     ],
-    ["apps/engine/modules/chat/app/port", "pkg/pipe", "GO_LAYER_DIRECTION"],
+    [
+      "apps/engine/modules/chat/app/ports/client",
+      "pkg/pipe",
+      "GO_LAYER_DIRECTION",
+    ],
     [
       "apps/engine/modules/chat/infra/peers/task",
       "pkg/pipe",
@@ -746,7 +750,7 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/chat/inbound/rpc/turn",
       "GO_KIT_DEPENDENCY",
     ],
-    ["pkg/pipe", "apps/engine/kernel/app/port/clock", "GO_KIT_DEPENDENCY"],
+    ["pkg/pipe", "apps/engine/kernel/app/pkg/clock", "GO_KIT_DEPENDENCY"],
     ["pkg/pipe", "apps/engine/kernel/infra/peers", "GO_KIT_DEPENDENCY"],
     ["pkg/pipe", "pkg/ipc", "GO_KIT_DEPENDENCY"],
     ["pkg/pipe", "gen/desktop/v1", "GO_KIT_DEPENDENCY"],
@@ -956,7 +960,6 @@ describe("the executable root Go architecture boundary", () => {
       "GO_RPC_IMPORT",
     );
     for (const from of [
-      "apps/engine/boot/bind",
       "apps/engine/boot/container",
       "apps/engine/modules/chat/inbound/rpc/archive",
     ])
@@ -983,7 +986,7 @@ describe("the executable root Go architecture boundary", () => {
       "gen/chat/v1",
       "apps/engine/modules/chat/inbound/rpc/archive",
       "apps/engine/modules/chat/inbound/peers/turn",
-      "apps/engine/boot/bind",
+      "apps/engine/boot/container",
     ])
       denied(edge(kit, to), "GO_KIT_DEPENDENCY", `${kit}/policy.go`);
   });
@@ -1382,8 +1385,8 @@ describe("the executable root Go architecture boundary", () => {
     ));
   it("accepts pure formatting, explicit UTC time values and app context ports", () => {
     const result = check({
-      "apps/engine/modules/chat/app/port/clock.go":
-        'package port\nimport ("fmt"; clock "time"; "context")\ntype Clock interface { Read(context.Context) clock.Time }\nvar duration = clock.Second\nvar zone = clock.UTC\nvar format = fmt.Sprintf\n',
+      "apps/engine/modules/chat/app/ports/client/clock.go":
+        'package client\nimport ("fmt"; clock "time"; "context")\ntype Clock interface { Read(context.Context) clock.Time }\nvar duration = clock.Second\nvar zone = clock.UTC\nvar format = fmt.Sprintf\n',
     });
     expect(result.status, JSON.stringify(result.report)).toBe(0);
   });
@@ -1519,7 +1522,7 @@ var timestamp = time.Parse
   for (const location of [
     "apps/engine/kernel/domain/policy.go",
     "apps/engine/kernel/domain/digest/extra/policy.go",
-    "apps/engine/kernel/app/port/policy.go",
+    "apps/engine/kernel/app/pkg/policy.go",
     "apps/engine/kernel/app/clock/policy.go",
     "apps/engine/kernel/infra/clock/policy.go",
     "apps/engine/kernel/infra/peers/chat/policy.go",
@@ -3396,6 +3399,7 @@ describe("ADR-0002 migration rules", () => {
     "computer",
     "connector",
     "container",
+    "conversation",
     "operations",
     "profile",
     "serve",
@@ -3414,10 +3418,6 @@ describe("ADR-0002 migration rules", () => {
       ...containerStems.map((stem) => [
         `apps/engine/boot/container/${stem}.go`,
         "package container\n",
-      ]),
-      ...["chat", "computer", "release", "task"].map((stem) => [
-        `apps/engine/boot/bind/${stem}.go`,
-        "package bind\n",
       ]),
     ]);
     expect(reportsOf(valid, "GO_BOOT_FILE")).toEqual([]);
@@ -3456,7 +3456,7 @@ describe("ADR-0002 migration rules", () => {
           "apps/engine/boot/task.go": "package boot\n",
           "apps/engine/boot/container/custody.go": "package container\n",
           "apps/engine/boot/container/serve_darwin.go": "package container\n",
-          "apps/engine/boot/bind/workspace.go": "package bind\n",
+          "apps/engine/boot/bind/chat.go": "package bind\n",
           "apps/engine/boot/container/area/release.go": "package area\n",
           "apps/engine/boot/wiring/release.go": "package wiring\n",
         },
@@ -3465,8 +3465,8 @@ describe("ADR-0002 migration rules", () => {
     ).toEqual(
       [
         [
-          "apps/engine/boot/bind/workspace.go",
-          "A binding holds only chat.go, computer.go, release.go, task.go",
+          "apps/engine/boot/bind/chat.go",
+          "Boot has no subpackage but apps/engine/boot/container",
         ],
         ["apps/engine/boot/boot.go", `Boot holds only ${set}`],
         ["apps/engine/boot/chat.go", `Boot holds only ${set}`],
@@ -3474,7 +3474,7 @@ describe("ADR-0002 migration rules", () => {
         ["apps/engine/boot/computer.go", `Boot holds only ${set}`],
         [
           "apps/engine/boot/container/area/release.go",
-          "Boot has no subpackage but apps/engine/boot/bind and apps/engine/boot/container",
+          "Boot has no subpackage but apps/engine/boot/container",
         ],
         [
           "apps/engine/boot/container/custody.go",
@@ -3489,24 +3489,21 @@ describe("ADR-0002 migration rules", () => {
         ["apps/engine/boot/wiring.go", `Boot holds only ${set}`],
         [
           "apps/engine/boot/wiring/release.go",
-          "Boot has no subpackage but apps/engine/boot/bind and apps/engine/boot/container",
+          "Boot has no subpackage but apps/engine/boot/container",
         ],
       ].map(([file, detail]) => ({ code: "GO_BOOT_FILE", file, detail })),
     );
   });
 
-  it("GO_BOOT_TEST refuses a test of the container and of the bindings", () => {
+  it("GO_BOOT_TEST refuses a test of the container", () => {
     const code = "package container\n";
     const found = {
       "apps/engine/boot/container/commands.go": code,
       "apps/engine/boot/container/commands_test.go": code,
       "apps/engine/boot/container/container_test.go": code,
-      "apps/engine/boot/bind/chat.go": "package bind\n",
-      "apps/engine/boot/bind/chat_test.go": "package bind\n",
       "apps/engine/boot/container/testdata/source.json": "{}\n",
     };
     expect(reportsOf(found, "GO_BOOT_TEST").map(({ file }) => file)).toEqual([
-      "apps/engine/boot/bind/chat_test.go",
       "apps/engine/boot/container/commands_test.go",
       "apps/engine/boot/container/container_test.go",
       "apps/engine/boot/container/testdata",
@@ -4178,7 +4175,7 @@ describe("ADR-0003 module command adapters", () => {
 });
 
 describe("ADR-0004 passive ports, capabilities and formats", () => {
-  const flat = "apps/engine/modules/chat/app/port";
+  const client = "apps/engine/modules/chat/app/ports/client";
   const repo = "apps/engine/modules/chat/app/ports/repo";
   const scenario = "apps/engine/modules/chat/app/services/start";
   const details = (files: Record<string, string>, code: string) =>
@@ -4271,7 +4268,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
   );
 
   it("GO_PORT_SHAPE rejects behavior, test files and mutable variables", () => {
-    for (const directory of [flat, `${flat}/browser`, repo]) {
+    for (const directory of [client, repo]) {
       const file = `${directory}/journal.go`;
       expect(
         inChat(
@@ -4306,6 +4303,18 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     }
   });
 
+  it.each(["app/port", "app/port/browser", "app/ports", "app/ports/other"])(
+    "admits no ports of a module in %s",
+    (folder) => {
+      const file = `apps/engine/modules/chat/${folder}/clock.go`;
+      denied(
+        check({ [file]: `package ${path.posix.basename(folder)}\n` }),
+        "GO_UNCLASSIFIED",
+        file,
+      );
+    },
+  );
+
   it("GO_PORT_SHAPE reads every spec of a variable block", () => {
     expect(
       inChat(
@@ -4329,9 +4338,9 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
         {
           [`${repo}/journal.go`]:
             'package repo\nimport "errors"\n// func Open() {}\n/* var count int */\nconst Text = "func Open() {}; var count int"\ntype Mode string\ntype Check func(string) error\ntype Claim struct {\n\tRun func() error\n}\ntype Journal interface {\n\tWalk(func(Claim) bool) error\n}\nvar ErrBusy = errors.New("busy")\n',
-          [`${flat}/journal.go`]: "package port\ntype Claim struct{}\n",
+          [`${client}/journal.go`]: "package client\ntype Claim struct{}\n",
           "apps/engine/modules/chat/domain/turn/turn_test.go": "package turn\n",
-          "apps/engine/kernel/app/port/peer/peer.go":
+          "apps/engine/kernel/app/pkg/peer/peer.go":
             "package peer\nfunc Open() {}\n",
         },
         "GO_PORT_SHAPE",
@@ -4339,7 +4348,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ).toEqual([]);
   });
 
-  it("GO_PORT_IMPORT allows a lower kind and the flat port only", () => {
+  it("GO_PORT_IMPORT allows a lower kind only", () => {
     const target = "apps/engine/modules/chat/app/ports/client";
     const files = (directory: string, imported: string) => ({
       [`${directory}/journal.go`]: `package repo\nimport _ "${prefix}${imported}"\n// import _ "${prefix}${target}"\n`,
@@ -4354,11 +4363,9 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ] as [string, string][])
       expect(details(files(from, to), "GO_PORT_IMPORT")).toEqual([prefix + to]);
     for (const [from, to] of [
-      [repo, flat],
       [repo, turn],
       [target, repo],
       [`${kinds}/capability`, target],
-      [flat, target],
       ["apps/engine/modules/chat/infra/repos/turn", target],
     ] as [string, string][])
       expect(reportsOf(files(from, to), "GO_PORT_IMPORT")).toEqual([]);
@@ -4548,7 +4555,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
           'package turn\ntype Service struct{}\ntype Handle struct{}\ntype Command struct{}\ntype Result struct{ Handle *Handle }\nfunc (h *Handle) Current() bool { return true }\nconst Busy Code = "busy"\ntype Code string\ntype Refused struct{}\nfunc (r Refused) Error() string { return "" }\n',
         [`${consent}/reader.go`]:
           "package consent\ntype Reader struct{}\nfunc NewReader() *Reader { return nil }\ntype Policy struct{}\nfunc (Policy) Select() {}\ntype Gate struct{}\nfunc Open() *Gate { return nil }\n",
-        [`${flat}/policy.go`]: "package port\ntype Clock struct{}\n",
+        [`${client}/policy.go`]: "package client\ntype Clock struct{}\n",
         [`${repo}/journal.go`]: "package repo\ntype Key struct{}\n",
         [`${turn}/policy.go`]: "package turn\ntype Turn struct{}\n",
         [`${identity}/policy.go`]: "package identity\ntype ID string\n",
@@ -4615,7 +4622,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
   });
 
   it.each([
-    ["a parameter", flat, "func New(clock port.Clock) {}"],
+    ["a parameter", client, "func New(now client.Clock) {}"],
     [
       "a method result",
       service,
@@ -4848,7 +4855,6 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     `${ports}/peer`,
     `${ports}/client`,
     `${ports}/capability`,
-    "apps/engine/modules/computer/app/port",
   ])("GO_PORT_VALUE counts %s as a port", (imported) => {
     const name = path.posix.basename(imported);
     const module = imported.split("/")[3]!;

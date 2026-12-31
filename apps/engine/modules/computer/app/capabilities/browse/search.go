@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -29,7 +28,7 @@ type searchMatch struct {
 // hits are the bounded matches of one search.
 type hits struct {
 	workspaceID, relativePath, pattern string
-	root                               port.Root
+	root                               client.Root
 	matches                            []searchMatch
 	resultLimited, scanLimited         bool
 }
@@ -98,7 +97,7 @@ func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern
 			deadline = d
 		}
 		descriptor = client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
-			ApprovedRoot: port.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
+			ApprovedRoot: client.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
 				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(e.Path, w.Root+"/"))

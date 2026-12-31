@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -66,11 +66,11 @@ func (p *starting) count(name string) (n int) {
 }
 
 // WithSnapshot reads no live participant: the next open admits a new one.
-func (p *starting) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+func (p *starting) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
 	if p.unreadable != nil {
 		return p.unreadable
 	}
-	out := port.AccessSnapshot{}
+	out := authority.Snapshot{}
 	if p.live {
 		out.Participant = &authority.Participant{}
 	}
@@ -234,9 +234,9 @@ func started(t *testing.T) (*Capability, *starting) {
 	t.Helper()
 	p := &starting{now: time.Unix(1900000000, 0)}
 	lifetime, cancel := context.WithCancel(context.Background())
-	var clock port.Clock = p
+	var now clock.Clock = p
 	service, err := session.New(session.Deps[struct{}]{Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
-		Clock: clock, Timers: &fake.Timers{}, Root: p, OriginalStop: p, Restriction: p, Unavailable: func() error { return errors.New("unavailable") },
+		Clock: now, Timers: &fake.Timers{}, Root: p, OriginalStop: p, Restriction: p, Unavailable: func() error { return errors.New("unavailable") },
 		Settings: p, Gate: p, Home: p, IDs: p, Codec: p, Parts: p, Journal: p, Observer: p})
 	if err != nil {
 		t.Fatal(err)

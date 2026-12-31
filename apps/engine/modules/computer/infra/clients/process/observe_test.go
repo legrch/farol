@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
@@ -148,8 +147,8 @@ func TestNativeProcessObservationRootReplacementDuringObservation(t *testing.T) 
 					}
 				}
 				if entry == "helper" {
-					out, err := filesystem.ObserveRoot(ctx, port.Root{Path: selected.Root, Device: selected.RootIdentity.Device, Inode: selected.RootIdentity.Inode})
-					if err == nil || out != (port.Root{}) {
+					out, err := filesystem.ObserveRoot(ctx, client.Root{Path: selected.Root, Device: selected.RootIdentity.Device, Inode: selected.RootIdentity.Inode})
+					if err == nil || out != (client.Root{}) {
 						t.Fatal("helper final root recheck missed replacement", out, err)
 					}
 				} else if out, err := w.ObserveWorkspace(ctx); err == nil || out != nil {

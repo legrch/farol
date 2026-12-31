@@ -12,7 +12,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -463,7 +463,7 @@ func requireObserveShape(t *testing.T, out *envelope.Outcome, err error, want ob
 // observeClock stands for the clock the owner and the recovery check read.
 // Each read reports whether the connector admission was held at that moment.
 type observeClock struct {
-	port.Clock
+	clock.Clock
 	s     *computerConnector
 	armed bool
 	held  []int
@@ -507,8 +507,8 @@ func observeStateEqual(a, b observeState) bool { return a == b }
 func observeMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *observeClock, wire.ComputerConnectorOpen) {
 	t.Helper()
 	probe := &observeClock{}
-	s, access, _, _, in := newClockedConnectorFixture(t, func(clock port.Clock) port.Clock {
-		probe.Clock = clock
+	s, access, _, _, in := newClockedConnectorFixture(t, func(now clock.Clock) clock.Clock {
+		probe.Clock = now
 		return probe
 	})
 	probe.s = s

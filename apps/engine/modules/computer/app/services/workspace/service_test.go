@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
@@ -33,7 +32,7 @@ type access struct {
 	a *approvals
 }
 
-func (store access) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (store access) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	if store.p.hook != nil {
 		store.p.hook()
 	}
@@ -46,12 +45,12 @@ func (store access) WithSnapshot(ctx context.Context, id string, inspect func(po
 	if store.a.err != nil {
 		return authority.Fail("COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store")
 	}
-	return inspect(port.AccessSnapshot{Participant: store.p.p, Approval: store.a.a})
+	return inspect(authority.Snapshot{Participant: store.p.p, Approval: store.a.a})
 }
 
-type clock struct{ now time.Time }
+type testClock struct{ now time.Time }
 
-func (c *clock) Now() time.Time { return c.now }
+func (c *testClock) Now() time.Time { return c.now }
 
 type native struct {
 	files.Unasked
@@ -95,9 +94,9 @@ func (n *native) List(ctx context.Context, r client.ListRequest) (*client.ListRe
 	return n.list, n.err
 }
 
-func fixture(t *testing.T) (leased, *authorities, *approvals, *native, *clock, ReadQuery) {
+func fixture(t *testing.T) (leased, *authorities, *approvals, *native, *testClock, ReadQuery) {
 	t.Helper()
-	c := &clock{now: time.Unix(1000, 0)}
+	c := &testClock{now: time.Unix(1000, 0)}
 	a := &approvals{a: &authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: c.now.Add(time.Hour)}}
 	g, err := authority.Derive(*a.a, authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 3, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: c.now.Add(time.Minute)}}, c.now)
 	if err != nil {
@@ -267,34 +266,44 @@ func TestReadRefusesBeforeNative(t *testing.T) {
 func TestNoDisclosureAfterNativeYield(t *testing.T) {
 	tests := []struct {
 		name, code, source string
-		change             func(*authorities, *approvals, *clock, context.CancelFunc)
+		change             func(*authorities, *approvals, *testClock, context.CancelFunc)
 	}{
-		{"missing grant", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) { p.p = nil }},
-		{"authority unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) { p.err = errors.New("private") }},
-		{"missing approval", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) { a.a = nil }},
-		{"approval unavailable", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) { a.err = errors.New("private") }},
-		{"identity changed", "AUTHORITY_TASK_MISMATCH", "task-grant", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) { p.p.Grant.TaskID = "other" }},
-		{"scope changed", "WORKSPACE_ROOT_CHANGED", "native-workspace", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) {
+		{"missing grant", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) { p.p = nil }},
+		{"authority unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) {
+			p.err = errors.New("private")
+		}},
+		{"missing approval", "COMPUTER_APPROVAL_NOT_FOUND", "computer-policy", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) { a.a = nil }},
+		{"approval unavailable", "COMPUTER_APPROVAL_STORE_UNAVAILABLE", "authority-store", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) {
+			a.err = errors.New("private")
+		}},
+		{"identity changed", "AUTHORITY_TASK_MISMATCH", "task-grant", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) {
+			p.p.Grant.TaskID = "other"
+		}},
+		{"scope changed", "WORKSPACE_ROOT_CHANGED", "native-workspace", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) {
 			p.p.Grant.Workspaces[0].Mode = authority.Exact
 			p.p.Grant.Workspaces[0].Paths = []string{"/work/readme"}
 		}},
-		{"root inode changed", "WORKSPACE_ROOT_CHANGED", "native-workspace", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) {
+		{"root inode changed", "WORKSPACE_ROOT_CHANGED", "native-workspace", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) {
 			a.a.Workspaces[0].RootIdentity.Inode = "other"
 		}},
-		{"root device changed", "WORKSPACE_ROOT_CHANGED", "native-workspace", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) {
+		{"root device changed", "WORKSPACE_ROOT_CHANGED", "native-workspace", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) {
 			a.a.Workspaces[0].RootIdentity.Device = "other"
 		}},
-		{"approved root changed", "WORKSPACE_ROOT_CHANGED", "native-workspace", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) { a.a.Workspaces[0].Root = "/" }},
-		{"capability revoked", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) { a.a.Capabilities = nil }},
-		{"grant capability revoked", "AUTHORITY_CAPABILITY_DENIED", "task-grant", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) { p.p.Grant.Capabilities = nil }},
-		{"generation changed", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) { a.a.Generation++ }},
-		{"grant replaced", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) {
+		{"approved root changed", "WORKSPACE_ROOT_CHANGED", "native-workspace", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) {
+			a.a.Workspaces[0].Root = "/"
+		}},
+		{"capability revoked", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) { a.a.Capabilities = nil }},
+		{"grant capability revoked", "AUTHORITY_CAPABILITY_DENIED", "task-grant", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) {
+			p.p.Grant.Capabilities = nil
+		}},
+		{"generation changed", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) { a.a.Generation++ }},
+		{"grant replaced", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) {
 			p.p.Grant.AuthorityID = "new-grant"
 		}},
-		{"expired", "AUTHORITY_EXPIRED", "task-grant", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) {
+		{"expired", "AUTHORITY_EXPIRED", "task-grant", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) {
 			c.now = c.now.Add(2 * time.Minute)
 		}},
-		{"cancelled", "WORKSPACE_REQUEST_CANCELLED", "native-workspace", func(p *authorities, a *approvals, c *clock, cancel context.CancelFunc) { cancel() }},
+		{"cancelled", "WORKSPACE_REQUEST_CANCELLED", "native-workspace", func(p *authorities, a *approvals, c *testClock, cancel context.CancelFunc) { cancel() }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

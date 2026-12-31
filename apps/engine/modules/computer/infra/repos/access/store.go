@@ -5,8 +5,8 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -21,7 +21,7 @@ type Store struct {
 	mutex            sync.Mutex
 	binding          Binding
 	disk             *disk
-	clock            port.Clock
+	clock            clock.Clock
 	current          state
 	digest           [32]byte
 	journal          journal.Journal
@@ -83,8 +83,8 @@ type Status struct {
 
 // Create starts with no approval and no participants. It cannot replace an
 // existing snapshot.
-func Create(root string, binding Binding, clock port.Clock) (*Store, error) {
-	return open(context.Background(), root, binding, clock, true)
+func Create(root string, binding Binding, now clock.Clock) (*Store, error) {
+	return open(context.Background(), root, binding, now, true)
 }
 
 // OpenMode selects by the trusted launcher's store mode: "create" provisions
@@ -92,30 +92,30 @@ func Create(root string, binding Binding, clock port.Clock) (*Store, error) {
 // back to the other. Opening restores exactly the protected current state, never
 // an expired launch snapshot or a fabricated default approval. A predecessor
 // that still holds the store is waited for as ctx says.
-func OpenMode(ctx context.Context, mode, root string, binding Binding, clock port.Clock) (*Store, error) {
-	return open(ctx, root, binding, clock, mode == "create")
+func OpenMode(ctx context.Context, mode, root string, binding Binding, now clock.Clock) (*Store, error) {
+	return open(ctx, root, binding, now, mode == "create")
 }
 
-func open(ctx context.Context, root string, b Binding, clock port.Clock, create bool) (*Store, error) {
-	if !validBinding(b) || clock == nil {
+func open(ctx context.Context, root string, b Binding, now clock.Clock, create bool) (*Store, error) {
+	if !validBinding(b) || now == nil {
 		return nil, unavailable()
 	}
-	return openWithDisk(root, b, clock, create, func(root string) (*disk, error) {
+	return openWithDisk(root, b, now, create, func(root string) (*disk, error) {
 		return openDiskWithin(ctx, root, nativeCleanup{})
 	})
 }
 
 // Only package tests inject native receipt failures into the real disk adapter.
 // Production callers cannot select a weaker restore path.
-func openWithDisk(root string, b Binding, clock port.Clock, create bool, openDisk func(string) (*disk, error)) (*Store, error) {
-	if !validBinding(b) || clock == nil {
+func openWithDisk(root string, b Binding, now clock.Clock, create bool, openDisk func(string) (*disk, error)) (*Store, error) {
+	if !validBinding(b) || now == nil {
 		return nil, unavailable()
 	}
 	d, err := openDisk(root)
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{binding: b, disk: d, clock: clock}
+	s := &Store{binding: b, disk: d, clock: now}
 	fail := func(primary error) (*Store, error) {
 		return nil, refuse(primary, d.close())
 	}
@@ -191,7 +191,7 @@ func (s *Store) Approved(ctx context.Context) (bool, error) {
 	}
 	return s.current.SeenApproval, nil
 }
-func (s *Store) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (s *Store) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.check(ctx); err != nil {
@@ -200,7 +200,7 @@ func (s *Store) WithSnapshot(ctx context.Context, id string, inspect func(port.A
 	if inspect == nil {
 		return unavailable()
 	}
-	snapshot := port.AccessSnapshot{}
+	snapshot := authority.Snapshot{}
 	if current, ok := s.current.Participants[id]; ok && !current.Revoked {
 		p := participant(current.Value)
 		snapshot.Participant = &p

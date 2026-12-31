@@ -3,7 +3,7 @@ package process
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -18,14 +18,14 @@ type Preparer struct {
 	runtimeID     string
 	template      Command
 	qualification Qualification
-	clock         port.Clock
+	clock         clock.Clock
 }
 
-func NewPreparer(runtimeID string, template Command, qualification Qualification, clock port.Clock) (*Preparer, error) {
-	if !bindingID(runtimeID) || qualification == nil || clock == nil || !validCommand(template) || len(template.Args) != 0 || len(template.Input) != 0 || template.Binding != nil {
+func NewPreparer(runtimeID string, template Command, qualification Qualification, now clock.Clock) (*Preparer, error) {
+	if !bindingID(runtimeID) || qualification == nil || now == nil || !validCommand(template) || len(template.Args) != 0 || len(template.Input) != 0 || template.Binding != nil {
 		return nil, &process.NativeFailure{}
 	}
-	return &Preparer{runtimeID: runtimeID, template: copyCommand(template), qualification: qualification, clock: clock}, nil
+	return &Preparer{runtimeID: runtimeID, template: copyCommand(template), qualification: qualification, clock: now}, nil
 }
 func (p *Preparer) Scope() client.Scope {
 	return client.Scope{RuntimeID: p.runtimeID, WorkspaceID: p.template.WorkspaceID, Root: p.template.Root, Cwd: p.template.Cwd, RootIdentity: p.template.RootIdentity, Write: p.template.Write}

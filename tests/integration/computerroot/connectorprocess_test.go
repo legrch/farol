@@ -17,7 +17,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -815,4 +814,4 @@ func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSl
 type connectorShellRequest = process.ShellInput
 
 // MatchesPolicy finds the policy of every snapshot unchanged.
-func (*connectorProcessNativeDouble) MatchesPolicy(port.AccessSnapshot) bool { return true }
+func (*connectorProcessNativeDouble) MatchesPolicy(authority.Snapshot) bool { return true }

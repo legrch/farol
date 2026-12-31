@@ -6,7 +6,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -102,11 +101,6 @@ func private(info fs.FileInfo) bool {
 	return ok && descriptor.Plain(unix.Stat_t{Mode: held.Mode, Uid: held.Uid, Nlink: held.Nlink})
 }
 
-func owned(info fs.FileInfo) bool {
-	held, ok := info.Sys().(*syscall.Stat_t)
-	return ok && int(held.Uid) == os.Geteuid()
-}
-
 // Stored reports whether a key is saved: a private file which this process can
 // open. One it cannot open is an error and not an absent key. No byte of the key
 // is read, and the error names neither the path nor the key.
@@ -146,28 +140,6 @@ func (f *Repo) opens() (bool, error) {
 	return true, nil
 }
 
-// Digest identifies the saved key; it is false where none is saved. A file
-// longer than any key is unsafe and is not read to its end.
-func (f *Repo) Digest() (string, bool, error) {
-	stored, err := f.Stored()
-	if err != nil || !stored {
-		return "", false, err
-	}
-	file, err := os.OpenFile(f.path(), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return "", false, err
-	}
-	defer file.Close()
-	raw, err := io.ReadAll(io.LimitReader(file, connector.MaxSecretBytes+1))
-	if err != nil {
-		return "", false, err
-	}
-	if len(raw) > connector.MaxSecretBytes {
-		return "", false, errUnsafe
-	}
-	return connector.NewSecret(string(raw)).Digest(), true, nil
-}
-
 // Reference names the saved key to the tunnel client, which reads it itself.
 func (f *Repo) Reference() (string, error) {
 	stored, err := f.Stored()
@@ -178,19 +150,6 @@ func (f *Repo) Reference() (string, error) {
 		return "", errMissing
 	}
 	return "file:" + f.path(), nil
-}
-
-// Sweep removes what a Store that never ended left of its key: regular files of
-// this user under exactly its names. A link is not followed and not removed. The
-// caller is the only writer of the folder. An error says that a copy may be left
-// and names neither the path nor the key.
-func (f *Repo) Sweep() error {
-	err := f.sweep()
-	var at *fs.PathError
-	if errors.As(err, &at) {
-		return at.Err
-	}
-	return err
 }
 
 func (f *Repo) sweep() error {
@@ -217,6 +176,21 @@ func (f *Repo) sweep() error {
 		err = cmp.Or(err, f.synced(f.root))
 	}
 	return err
+}
+
+func (f *Repo) replace(temporary string) error {
+	if err := f.rename(temporary, f.path()); err != nil {
+		return err
+	}
+	if err := os.Chmod(f.path(), 0o600); err != nil {
+		return err
+	}
+	return f.synced(f.root)
+}
+
+func owned(info fs.FileInfo) bool {
+	held, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(held.Uid) == os.Geteuid()
 }
 
 // Store replaces the key through a synced sibling. A failure before the rename
@@ -280,14 +254,4 @@ func (f *Repo) Store(value connector.Secret) (err error) {
 		unsure = false
 	}
 	return err
-}
-
-func (f *Repo) replace(temporary string) error {
-	if err := f.rename(temporary, f.path()); err != nil {
-		return err
-	}
-	if err := os.Chmod(f.path(), 0o600); err != nil {
-		return err
-	}
-	return f.synced(f.root)
 }

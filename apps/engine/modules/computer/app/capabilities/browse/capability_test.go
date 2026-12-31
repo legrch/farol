@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -658,7 +658,7 @@ func binding(r client.Descriptor, relativePath string) *client.DirectoryBinding 
 func (d disk) Inspect(_ context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
 	return binding(r.Workspace, r.RelativePath), d.err
 }
-func (d disk) GitMetadata(context.Context, port.Root, bool) (*authority.GitMetadata, error) {
+func (d disk) GitMetadata(context.Context, client.Root, bool) (*authority.GitMetadata, error) {
 	return nil, nil
 }
 func (d disk) List(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
@@ -705,7 +705,7 @@ func (p published) Lease(context.Context, wire.Publication) (capability.CurrentO
 func composed(publication published, d disk) *Capability {
 	publication.excluded = d.excluded
 	return New(Deps{Publication: publication, Native: func() client.Folders { return d },
-		Clock: func() port.Clock { return &testClock{now: time.UnixMilli(1800000000000)} }})
+		Clock: func() clock.Clock { return &testClock{now: time.UnixMilli(1800000000000)} }})
 }
 
 func over(d disk) *Capability { return composed(published{}, d) }
@@ -790,4 +790,4 @@ func TestAReadDisclosesOnlyAllowlistedFailures(t *testing.T) {
 }
 
 func (f *fixture) parts() client.Folders { return f.native }
-func (f *fixture) ticking() port.Clock   { return f.clock }
+func (f *fixture) ticking() clock.Clock  { return f.clock }

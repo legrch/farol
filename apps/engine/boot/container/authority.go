@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/bridge"
@@ -30,7 +31,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
 	routeapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
+	authorityrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/authority"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
+	hostrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/host"
+	tunnelrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	continuitypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
@@ -42,8 +46,13 @@ import (
 	probeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/route"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/netgex/rpc"
 )
 
 // authorityArea wires the one owner of a change of the Computer's authority and
@@ -139,11 +148,6 @@ func Tunnel() (*tunnelcap.Capability, *tunnelsvc.Service) {
 	return caller, tunnelsvc.New(tunnelsvc.Deps{Tunnel: caller, Timers: systemclock.System{}})
 }
 
-// folderAdmissions is what the folder commands ask around their owner.
-func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
-	return folderrpc.Admissions{Facts: a.facts.Admissions(a.slot.Busy), Enter: a.facts.EnterEdit}
-}
-
 // launchFacts is what this process knows of the desktop as a launch asks it.
 func (a *authorityArea) launchFacts() folder.Facts {
 	return a.facts.Admissions(a.slot.Busy)()
@@ -178,7 +182,7 @@ func (r *container) startConnection(area *authorityArea) error {
 	area.facts = r.computer().desktopFacts
 	area.compose()
 	r.computer().reserving.Capability, r.computer().authority, r.computer().holds = area.reservation, area.authority, area.holds
-	r.computer().approved, r.computer().folders, r.computer().folderAdmissions = area.folders, area.commands, area.folderAdmissions()
+	r.computer().approved, r.computer().folders = area.folders, area.commands
 	booking := area.reservation
 	owner := area.starts.Capability
 	reopen := resume.New(resume.Deps{
@@ -199,7 +203,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Earlier: area.tunnel.Earlier,
 		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
-	r.computer().folderAdmissions.Guide = guide.New(guide.Deps{
+	r.computer().folderGuide = guide.New(guide.Deps{
 		Settings: area.settings, Authority: area.authority,
 		Folder: area.folders, Connection: r.computer().connection,
 		Resume: reopen, BuildID: r.buildID, NewID: profile.NewID,
@@ -208,4 +212,82 @@ func (r *container) startConnection(area *authorityArea) error {
 	r.computer().tunnel.Judge(r.computer().connection)
 	r.task().codexRoute = area.codexRoutes(r.computer().connection.Commanded)
 	return nil
+}
+
+// AuthorityCalls is the change of the Computer's authority and the holds that exclude
+// one, where this launch has their owner. An answer carries what state reads; claim
+// spends an effect's operation ID.
+func AuthorityCalls(change *authoritycap.Capability, holds *authority.Service, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
+	return invocation.Group{
+		Register: func(registered *connect.Server) { authorityrpc.New(change, holds, state).Register(registered) },
+		Procedures: []string{
+			computerv1connect.AuthorityServiceChangeAuthorityProcedure,
+			computerv1connect.AuthorityServiceHoldAuthorityProcedure,
+			computerv1connect.AuthorityServiceReleaseAuthorityProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(change != nil && holds != nil, func() map[string]envelope.Method { return authorityrpc.Methods(opened, claim) })}
+		},
+	}
+}
+
+// FoldersCalls are the owner's folder commands, where this launch has their owner.
+// The answer of a command carries what state reads; claim spends an effect's
+// operation ID.
+func FoldersCalls(approved *foldercap.Capability, folders *foldersvc.Service, state func(context.Context) (*computerv1.SettingsState, error), guided *guide.Service,
+	claim func(string) error) invocation.Group {
+	return invocation.Group{
+		Register: func(registered *connect.Server) { folderrpc.New(approved, folders, state, guided).Register(registered) },
+		Procedures: []string{
+			computerv1connect.FolderServiceDiscardProcedure,
+			computerv1connect.FolderServicePickProcedure,
+			computerv1connect.FolderServiceCheckProcedure,
+			computerv1connect.FolderServiceGuideProcedure,
+			computerv1connect.FolderServiceObserveGuideProcedure,
+			computerv1connect.FolderServiceListProcedure,
+			computerv1connect.FolderServiceSearchProcedure,
+			computerv1connect.FolderServicePrepareProcedure,
+			computerv1connect.FolderServicePreviewProcedure,
+			computerv1connect.FolderServiceCancelProcedure,
+			computerv1connect.FolderServiceApplyProcedure,
+			computerv1connect.FolderServiceObserveProcedure,
+			computerv1connect.FolderServiceAcknowledgeProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{
+				envelope.When(folders != nil, func() map[string]envelope.Method { return folderrpc.Methods(opened, claim) }),
+				envelope.When(guided != nil, func() map[string]envelope.Method { return folderrpc.GuideMethods(opened, claim) }),
+			}
+		},
+	}
+}
+
+// HostCalls is the facts the desktop pushes, where this launch has their owner.
+func HostCalls(facts *host.Capability) invocation.Group {
+	return invocation.Group{
+		Register: func(registered *connect.Server) { hostrpc.New(facts).Register(registered) },
+		Procedures: []string{
+			computerv1connect.HostServicePushProcedure,
+			computerv1connect.HostServiceEnterProcedure,
+			computerv1connect.HostServiceLeaveProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(facts != nil, func() map[string]envelope.Method { return hostrpc.Methods(opened) })}
+		},
+	}
+}
+
+// TunnelCalls is the connector's tunnel client as the desktop reads it. Every serve
+// has it, one without a launch too.
+func TunnelCalls(conduit *tunnelsvc.Service, checker *tunnelcap.Capability) invocation.Group {
+	return invocation.Group{
+		Register: func(registered *connect.Server) { tunnelrpc.New(conduit, checker).Register(registered) },
+		Procedures: []string{
+			computerv1connect.TunnelServiceProbeProcedure,
+			computerv1connect.TunnelServiceObserveProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{tunnelrpc.Methods(opened)}
+		},
+	}
 }

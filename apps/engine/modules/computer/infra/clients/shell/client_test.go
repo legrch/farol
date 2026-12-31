@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -26,10 +26,10 @@ func (c fixedClock) Now() time.Time { return c.now }
 func validID(id string) bool { return id != "" && !strings.ContainsAny(id, "/ ") }
 
 func TestNewDoesNotReplaceMissingSupport(t *testing.T) {
-	root := port.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
+	root := client.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
 	for name, test := range map[string]struct {
 		ctx   context.Context
-		clock port.Clock
+		clock clock.Clock
 		valid func(string) bool
 	}{
 		"empty":    {context.Background(), fixedClock{}, validID},
@@ -43,7 +43,7 @@ func TestNewDoesNotReplaceMissingSupport(t *testing.T) {
 }
 
 func TestProtectedStateNeedsCanonicalNumericIdentity(t *testing.T) {
-	for state, want := range map[port.Root]bool{
+	for state, want := range map[client.Root]bool{
 		{Path: "/Users/owner/.farol", Device: "1", Inode: "9"}:  true,
 		{Path: "relative", Device: "1", Inode: "9"}:             false,
 		{Path: "/Users/owner/.farol", Device: "01", Inode: "9"}: false,
@@ -93,7 +93,7 @@ func TestSelectRefusesBeforeAnyStepWithoutItsParts(t *testing.T) {
 // Neither an absent nor a refused selection composes a shell. A qualified one
 // needs real pinned support, which no unit test supplies.
 func TestSelectionIsNoneWithoutQualifiedSupport(t *testing.T) {
-	root := port.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
+	root := client.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
 	for name, config := range map[string]*Config{"absent": nil, "unsupported": {RuntimeID: "runtime", Home: "/Users/owner"}} {
 		if selected, reason := Selection(context.Background(), config, fixedClock{}, root, validID); selected != nil || reason != process.RefusalConfinementPolicy {
 			t.Fatal(name, "composed a shell")
@@ -108,7 +108,7 @@ func TestNewKeepsTheNativeRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	config.Support.Compiler = "unsupported"
-	state := port.Root{Path: "/Users/fixture/state", Device: "1", Inode: "9"}
+	state := client.Root{Path: "/Users/fixture/state", Device: "1", Inode: "9"}
 	_, err = New(t.Context(), *config, fixedClock{}, state, validID)
 	var failure *process.NativeFailure
 	if !errors.Is(err, ErrUnavailable) || !errors.As(err, &failure) || failure.Reason != process.RefusalConfinementPolicy {
@@ -189,8 +189,8 @@ func newSelecting(t *testing.T) *selecting {
 
 func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval)) *selecting {
 	t.Helper()
-	clock := &movedClock{now: time.Now()}
-	approval := authority.Approval{ExpiresAt: clock.now.Add(time.Hour), OwnerID: "owner", ComputerID: "computer", Generation: 1, FilePolicy: authority.RootScopedFiles, Commands: authority.WorkspaceCommands,
+	now := &movedClock{now: time.Now()}
+	approval := authority.Approval{ExpiresAt: now.now.Add(time.Hour), OwnerID: "owner", ComputerID: "computer", Generation: 1, FilePolicy: authority.RootScopedFiles, Commands: authority.WorkspaceCommands,
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Shell},
 		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"},
 			Access: authority.ReadAccess, ShellVerified: true}}}
@@ -199,15 +199,15 @@ func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval))
 	}
 	participant := authority.Participant{ParticipantID: "participant", Role: authority.Agent,
 		Grant: authority.Grant{Identity: authority.Identity{OwnerID: "owner", TaskID: "task", SessionID: "session"}, ComputerID: "computer", ComputerGeneration: 1, AuthorityID: "authority",
-			Policy: authority.Policy{ExpiresAt: clock.now.Add(time.Hour), FilePolicy: approval.FilePolicy, Capabilities: []authority.Capability{authority.List, authority.Read, authority.Shell}, Commands: authority.WorkspaceCommands,
+			Policy: authority.Policy{ExpiresAt: now.now.Add(time.Hour), FilePolicy: approval.FilePolicy, Capabilities: []authority.Capability{authority.List, authority.Read, authority.Shell}, Commands: authority.WorkspaceCommands,
 				Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/disposable", Mode: authority.Subtree, Access: authority.ReadAccess}}}}}
 	ceiling := approval.Clone()
-	s := &selecting{clock: clock, lease: &admitted{snapshot: port.AccessSnapshot{Participant: &participant, Approval: &approval},
-		deadline: clock.now.Add(10 * time.Minute), clock: clock, ceiling: &ceiling, reading: new(bool)}}
+	s := &selecting{clock: now, lease: &admitted{snapshot: authority.Snapshot{Participant: &participant, Approval: &approval},
+		deadline: now.now.Add(10 * time.Minute), clock: now, ceiling: &ceiling, reading: new(bool)}}
 	pin := func(path string) processclient.ExecutablePin {
 		return processclient.ExecutablePin{Path: path, SHA256: strings.Repeat("a", 64)}
 	}
-	f := &Client{lifetime: context.Background(), clock: clock, valid: envelope.ValidID, protectedState: &processclient.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, config: Config{
+	f := &Client{lifetime: context.Background(), clock: now, valid: envelope.ValidID, protectedState: &processclient.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, config: Config{
 		RuntimeID: "shell-runtime", Home: "/Users/owner", Support: processclient.RootScopedPlatformSupport{
 			Backend:   pin("/app/Farol.app/Contents/Resources/backend"),
 			Mechanism: pin("/usr/bin/sandbox-exec"), Executables: []processclient.ExecutablePin{pin("/bin/bash"), pin("/usr/bin/git")},
@@ -377,7 +377,7 @@ func TestConnectorShellFactoryRefusesExpiredRevokedOrCancelledSelection(t *testi
 }
 
 func TestConnectorShellFactoryDoesNotReplaceMissingSupport(t *testing.T) {
-	if f, err := New(context.Background(), Config{}, &movedClock{}, port.Root{}, envelope.ValidID); err == nil || f != nil {
+	if f, err := New(context.Background(), Config{}, &movedClock{}, client.Root{}, envelope.ValidID); err == nil || f != nil {
 		t.Fatal("missing support enabled Shell")
 	}
 }

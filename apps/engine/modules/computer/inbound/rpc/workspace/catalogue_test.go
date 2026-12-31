@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -461,4 +460,4 @@ func TestDiscoveryAsksNoContractOfAFailedSelection(t *testing.T) {
 }
 
 // discoveryWitness is the live root a port double reports for every open.
-var discoveryWitness = port.Root{Path: "/work", Device: "1", Inode: "2"}
+var discoveryWitness = client.Root{Path: "/work", Device: "1", Inode: "2"}

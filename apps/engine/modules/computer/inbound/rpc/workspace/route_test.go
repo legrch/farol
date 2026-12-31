@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspaceapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -51,7 +51,7 @@ func TestRouteFailureStaysInTheWorkspaceVocabulary(t *testing.T) {
 
 // composed stands for the clock of a route that was built: the step of these
 // routes refuses before it is read.
-type composed struct{ port.Clock }
+type composed struct{ clock.Clock }
 
 // asking is a typed call that only asks its route for a lease of kind.
 func asking(kind authority.Capability) func(Route, wire.Context) envelope.Method {

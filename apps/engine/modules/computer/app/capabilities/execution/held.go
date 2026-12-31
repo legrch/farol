@@ -1,8 +1,8 @@
 package execution
 
 import (
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -45,10 +45,10 @@ func (h *Holder) Selected() (*Capability, error) {
 
 // Admission uses the same store for the returned access and the route.
 // The intent owner installs the route only inside its commit.
-func Admission(holder *Holder, access func() repo.AccessRepository, native func() client.Files, clock port.Clock, refuse func(error) error) func(current peer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (capability.IntentRoute, error) {
+func Admission(holder *Holder, access func() repo.AccessRepository, native func() client.Files, now clock.Clock, refuse func(error) error) func(current peer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (capability.IntentRoute, error) {
 	return func(current peer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (capability.IntentRoute, error) {
 		held := access()
-		route, err := NewRoute(held, current, connector.ExecutionCeiling{Participant: participant, Approval: approval}, native(), clock)
+		route, err := NewRoute(held, current, connector.ExecutionCeiling{Participant: participant, Approval: approval}, native(), now)
 		if err != nil {
 			return capability.IntentRoute{}, refuse(err)
 		}

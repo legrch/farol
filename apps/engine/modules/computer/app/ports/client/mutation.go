@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -12,7 +11,7 @@ import (
 type MutationDescriptor struct {
 	FilePolicy                    authority.FilePolicy
 	WorkspaceID, Root             string
-	ApprovedRoot                  port.Root
+	ApprovedRoot                  Root
 	DeniedPaths, WriteDeniedPaths []string
 }
 

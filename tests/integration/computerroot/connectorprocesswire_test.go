@@ -10,7 +10,6 @@ import (
 
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -850,7 +849,7 @@ func (l processWireLease) Binding() authority.Binding {
 	return b
 }
 
-func (l processWireLease) WithSnapshot(ctx context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
+func (l processWireLease) WithSnapshot(ctx context.Context, participant string, inspect func(authority.Snapshot) error) error {
 	if l.skip {
 		return nil
 	}

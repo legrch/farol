@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -76,7 +75,7 @@ type ownedLaunchDouble struct {
 }
 
 // MatchesPolicy finds the policy of every snapshot unchanged.
-func (*ownedLaunchDouble) MatchesPolicy(port.AccessSnapshot) bool { return true }
+func (*ownedLaunchDouble) MatchesPolicy(authority.Snapshot) bool { return true }
 
 func (p *ownedLaunchDouble) Seal() process.Seal { return p.seal }
 
@@ -107,7 +106,7 @@ func (e *ownedExecutionDouble) Deadline() time.Time {
 	return e.startedExecution.Deadline()
 }
 
-func (e *ownedExecutionDouble) WithSnapshot(ctx context.Context, p string, inspect func(port.AccessSnapshot) error) error {
+func (e *ownedExecutionDouble) WithSnapshot(ctx context.Context, p string, inspect func(authority.Snapshot) error) error {
 	e.accesses++
 	if e.closed {
 		return fail("PROCESS_ADMISSION_UNAVAILABLE", false)
@@ -120,7 +119,7 @@ type ownedFixture struct {
 	child  *ownedCompletionDouble
 	launch *ownedLaunchDouble
 	lease  *ownedExecutionDouble
-	clock  *clock
+	clock  *testClock
 	r      *reservation
 }
 

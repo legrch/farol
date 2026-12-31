@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -19,7 +19,7 @@ type engine struct {
 	lease      capability.Execution
 	owner      *ownerAuthority
 	gate       gate.Gate
-	clock      port.Clock
+	clock      clock.Clock
 	repository repo.MutationRepository
 	native     client.MutableWorkspace
 	digester   client.MutationDigester
@@ -32,20 +32,20 @@ type engine struct {
 
 // New captures a trusted, already selected ordinary lease. It does
 // not mint authority, select an owner by request ID, or renew an existing lease.
-func newEngine(lease capability.Execution, repository repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*engine, error) {
-	if lease == nil || repository == nil || native == nil || digester == nil || lock == nil || clock == nil {
+func newEngine(lease capability.Execution, repository repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, watch clock.Clock) (*engine, error) {
+	if lease == nil || repository == nil || native == nil || digester == nil || lock == nil || watch == nil {
 		return nil, invalid()
 	}
 	b := lease.Binding()
 	if !mutation.Identifier(b.OwnerID, 80) || !mutation.Identifier(b.SessionID, 160) || !mutation.Identifier(b.TaskID, 160) || !mutation.Identifier(b.ParticipantID, 160) || !mutation.Identifier(b.TurnID, 160) || b.TaskEpoch > mutation.MaxSafeInteger {
 		return nil, invalid()
 	}
-	now := clock.Now()
+	now := watch.Now()
 	deadline := lease.Deadline()
 	if now.UnixMilli() <= 0 || uint64(now.UnixMilli()) > mutation.MaxSafeInteger || !now.Before(deadline) || deadline.UnixMilli() <= 0 || uint64(deadline.UnixMilli()) > mutation.MaxSafeInteger || deadline.After(now.Add(authority.OrdinaryExecutionLifetime)) {
 		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	}
-	return &engine{lease: lease, selected: b, deadline: deadline, repository: repository, native: native, digester: digester, gate: lock, clock: clock}, nil
+	return &engine{lease: lease, selected: b, deadline: deadline, repository: repository, native: native, digester: digester, gate: lock, clock: watch}, nil
 }
 
 func (s *engine) bind(edit folder.Edit, id mutation.Identity, generation uint64, origin mutation.ConnectorOrigin) (mutation.Binding, error) {

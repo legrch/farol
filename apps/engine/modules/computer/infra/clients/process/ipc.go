@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -63,7 +63,7 @@ type watchdogChild struct {
 	process                                                        watchdogProcess
 	channel                                                        watchdogChannel
 	deadline                                                       time.Time
-	clock                                                          port.Clock
+	clock                                                          clock.Clock
 	stdout, stderr                                                 io.Writer
 	id                                                             string
 	prepared, ready, stopAck                                       chan struct{}
@@ -76,8 +76,8 @@ type watchdogChild struct {
 	cancel                                                         context.CancelFunc
 }
 
-func newWatchdogChild(helper watchdogProcess, channel watchdogChannel, deadline time.Time, clock port.Clock, stdout, stderr io.Writer) *watchdogChild {
-	return &watchdogChild{process: helper, channel: channel, deadline: deadline, clock: clock, stdout: stdout, stderr: stderr,
+func newWatchdogChild(helper watchdogProcess, channel watchdogChannel, deadline time.Time, now clock.Clock, stdout, stderr io.Writer) *watchdogChild {
+	return &watchdogChild{process: helper, channel: channel, deadline: deadline, clock: now, stdout: stdout, stderr: stderr,
 		prepared: make(chan struct{}), ready: make(chan struct{}), stopAck: make(chan struct{}), done: make(chan struct{}), failed: make(chan struct{})}
 }
 func (c *watchdogChild) close() {

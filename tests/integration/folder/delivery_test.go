@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -111,7 +111,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 			return c, nil
 		},
 		Store: access.NewPublication(func() access.Held { return held }), Codec: connector.Digest{},
-		Identity: identity, Clock: func() port.Clock { return access.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
+		Identity: identity, Clock: func() clock.Clock { return access.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
 		Unavailable: workspace.Unavailable, PublicationUnknown: publication.Unknown,
 		Native: func() bool { return true }})
 	must(t, err)
@@ -128,7 +128,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 		Renew: func(ctx context.Context) error {
 			return root.Refresh(ctx)
 		},
-		Authority: root.Approval, Clock: func() port.Clock { return nil }, Fallback: access.Clock{},
+		Authority: root.Approval, Clock: func() clock.Clock { return nil }, Fallback: access.Clock{},
 		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}}, c, claims)
 	must(t, err)
 
@@ -151,7 +151,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	must(t, err)
 
 	browser := browse.New(browse.Deps{Publication: published, Native: func() client.Folders { return native },
-		Clock: func() port.Clock { return access.Clock{} }})
+		Clock: func() clock.Clock { return access.Clock{} }})
 	content, err := browser.Snapshot(ctx,
 		capability.FolderScope{Generation: generation, WorkspaceID: liveWorkspace, RelativePath: "note.md"})
 	must(t, err)

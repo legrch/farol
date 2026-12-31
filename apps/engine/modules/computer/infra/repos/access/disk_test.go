@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"golang.org/x/sys/unix"
 )
 
@@ -134,10 +134,10 @@ func assertConsumed(t *testing.T, d *disk, p *closeProbe, count int) {
 
 func TestARefusedOpeningKeepsItsTextAndCauses(t *testing.T) {
 	root := privateAccessRoot(t)
-	for _, constructor := range []func(string, Binding, port.Clock) (*Store, error){Create, Open} {
+	for _, constructor := range []func(string, Binding, clock.Clock) (*Store, error){Create, Open} {
 		for _, invalid := range []struct {
 			binding Binding
-			clock   port.Clock
+			clock   clock.Clock
 		}{{Binding{}, newClock()}, {testBinding, nil}} {
 			owner, err := constructor(root, invalid.binding, invalid.clock)
 			if owner != nil {

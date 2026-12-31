@@ -18,8 +18,9 @@ func TestAClosedDesktopPicksNothing(t *testing.T) {
 	w.disk[added] = chosen().Identity
 	closed := folder.Facts{Closed: true}
 	pending := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()}))
-	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Facts: closed, Picked: chosen()})).Outcome, connector.RecordRefused, folder.CodeAuthority)
-	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{Facts: closed})).Outcome, connector.RecordRefused, folder.CodeAuthority)
+	s.deps.Facts = func() folder.Facts { return closed }
+	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()})).Outcome, connector.RecordRefused, folder.CodeAuthority)
+	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{})).Outcome, connector.RecordRefused, folder.CodeAuthority)
 	expect(t, must[capability.AuthorityAdded](t)(s.Add(ctx, folder.Facts{}, authority.Addition{SelectionID: pending.SelectionID})).Outcome(), connector.RecordDone, "")
 }
 
@@ -35,6 +36,7 @@ func chosen() folder.Picked {
 func TestWhatIsNoPick(t *testing.T) {
 	ctx := context.Background()
 	_, s := opened(t, "ready")
+	s.deps.Facts = func() folder.Facts { return folder.Facts{Closed: true} }
 	relative := chosen()
 	relative.Root = "new"
 	unmeasured := chosen()
@@ -48,7 +50,7 @@ func TestWhatIsNoPick(t *testing.T) {
 		"relative":  {relative, folder.CodeSelection},
 		"identity":  {unmeasured, folder.CodeSelection},
 	} {
-		result := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: one.picked, Facts: folder.Facts{Closed: true}}))
+		result := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: one.picked}))
 		if result.Status != connector.RecordRefused || result.Code != one.code {
 			t.Error(name, result.Code)
 		}

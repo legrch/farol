@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
@@ -370,7 +369,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 // settingsMethods are the settings methods over owner as boot opens them.
 func settingsMethods(t *testing.T, owner *settingscap.Capability, claim func(string) error) map[string]envelope.Method {
 	t.Helper()
-	methods, err := invocation.Open(bind.Settings(owner, claim))
+	methods, err := invocation.Open(container.SettingsCalls(owner, claim))
 	if err != nil {
 		t.Fatal(err)
 	}

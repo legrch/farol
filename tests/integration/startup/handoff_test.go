@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
@@ -111,7 +111,7 @@ func TestTheRightsOfASlotDecideItsHandoffMethods(t *testing.T) {
 		"control":       {task.HandoffRights{See: true, Control: true}, append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			methods, err := invocation.Open(bind.Handoff(handoff.New(unasked(c.rights))))
+			methods, err := invocation.Open(container.HandoffCalls(handoff.New(unasked(c.rights))))
 			if err != nil {
 				t.Fatal(err)
 			}

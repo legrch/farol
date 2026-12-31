@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -30,15 +30,15 @@ type fullLaunch struct {
 	approval    authority.Approval
 }
 
-func (f *fullLaunch) MatchesPolicy(s port.AccessSnapshot) bool {
+func (f *fullLaunch) MatchesPolicy(s authority.Snapshot) bool {
 	return s.Participant != nil && s.Approval != nil && authority.SameParticipantCeiling(f.participant, *s.Participant) && authority.SameApprovalPolicy(f.approval, *s.Approval)
 }
 
 // Full prepares an ordinary login command. The preparation never executes a
 // startup file, and no part of the environment is persisted except in the digest.
-func Full(lifetime context.Context, clock port.Clock, s port.AccessSnapshot, input process.ShellInput, cwd, shell string, environment []string) (client.Prepared, error) {
+func Full(lifetime context.Context, now clock.Clock, s authority.Snapshot, input process.ShellInput, cwd, shell string, environment []string) (client.Prepared, error) {
 	refused := &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
-	if lifetime == nil || lifetime.Err() != nil || clock == nil || s.Participant == nil || s.Approval == nil ||
+	if lifetime == nil || lifetime.Err() != nil || now == nil || s.Participant == nil || s.Approval == nil ||
 		s.Participant.Grant.Commands != authority.FullCommands || s.Approval.Commands != authority.FullCommands ||
 		len(shell) > 4096 || !filepath.IsAbs(shell) || !utf8.ValidString(shell) || strings.ContainsRune(shell, 0) ||
 		len(input.Command) == 0 || len(input.Command) > commandTextBytes || strings.ContainsRune(input.Command, 0) || !utf8.ValidString(input.Command) ||
@@ -78,8 +78,8 @@ func Full(lifetime context.Context, clock port.Clock, s port.AccessSnapshot, inp
 	if err != nil || !seal.Recordable() {
 		return nil, refused
 	}
-	boundary := &fullBoundary{watchdogBoundary{engine: ExecutablePin{Path: engine}, execution: lifetime, clock: clock, host: fullHost{interactive: input.KeepStdinOpen}}}
-	prepared := &Prepared{command: command, seal: seal, boundary: boundary, clock: clock, execution: lifetime, schedule: func(d time.Duration, f func()) timer { return time.AfterFunc(d, f) }}
+	boundary := &fullBoundary{watchdogBoundary{engine: ExecutablePin{Path: engine}, execution: lifetime, clock: now, host: fullHost{interactive: input.KeepStdinOpen}}}
+	prepared := &Prepared{command: command, seal: seal, boundary: boundary, clock: now, execution: lifetime, schedule: func(d time.Duration, f func()) timer { return time.AfterFunc(d, f) }}
 	return &fullLaunch{prepared, s.Participant.Clone(), s.Approval.Clone()}, nil
 }
 

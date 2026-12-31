@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -19,12 +19,12 @@ import (
 // Deps are what every read of one route shares.
 type Deps struct {
 	Workspace client.Workspace
-	Clock     port.Clock
+	Clock     clock.Clock
 }
 
 type Service struct {
 	workspace client.Workspace
-	clock     port.Clock
+	clock     clock.Clock
 }
 
 func New(dependencies Deps) *Service {
@@ -75,7 +75,7 @@ func (s leased) caller(workspaceID, relativePath string) caller {
 
 func (s leased) withAuthority(ctx context.Context, caller caller, inspect func(*authority.Participant, *authority.Approval) error) error {
 	called := false
-	err := s.access.WithSnapshot(ctx, caller.participantID, func(snapshot port.AccessSnapshot) error {
+	err := s.access.WithSnapshot(ctx, caller.participantID, func(snapshot authority.Snapshot) error {
 		if called {
 			return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 		}
@@ -119,7 +119,7 @@ func descriptor(scope authority.Scope, p authority.Participant, a authority.Appr
 		return client.Descriptor{}, err
 	}
 	approved, _ := authority.FindApproved(a, scope.WorkspaceID)
-	return client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: scope.WorkspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode},
+	return client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: scope.WorkspaceID, Root: scope.Root, ApprovedRoot: client.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode},
 		DeniedPaths: denied, ExactFilePaths: exact}, nil
 }
 
@@ -315,7 +315,7 @@ type directory struct {
 }
 
 func (d *directory) valid(relativePath string) bool {
-	return d != nil && d.Scope == "subtree" && validContextBinding(client.DirectoryBinding{RelativePath: relativePath, Root: d.Root, ApprovedRoot: port.Root{Path: d.ApprovedRoot.Path, Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode}})
+	return d != nil && d.Scope == "subtree" && validContextBinding(client.DirectoryBinding{RelativePath: relativePath, Root: d.Root, ApprovedRoot: client.Root{Path: d.ApprovedRoot.Path, Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode}})
 }
 
 // directoryContext keeps native failures coarse unless the caller is the

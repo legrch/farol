@@ -10,7 +10,6 @@ import (
 
 // PrepareCommand asks to preview an edit in one folder.
 type PrepareCommand struct {
-	Facts       folder.Facts
 	WorkspaceID string
 }
 
@@ -27,12 +26,13 @@ func (s *Service) Prepare(ctx context.Context, command PrepareCommand) (*Prepare
 	refuse := func(code string) (*PrepareResult, error) {
 		return &PrepareResult{Outcome: connector.Declined(code)}, nil
 	}
-	if command.Facts.Closed {
+	facts := s.deps.Facts()
+	if facts.Closed {
 		return refuse(folder.CodeAuthority)
 	}
 	s.mu.lock()
 	defer s.mu.unlock()
-	if s.busy(command.Facts) {
+	if s.busy(facts) {
 		return refuse(folder.CodeInProgress)
 	}
 	if _, shown := s.state(ctx); !shown {

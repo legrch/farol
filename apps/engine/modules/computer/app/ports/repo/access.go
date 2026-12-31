@@ -3,7 +3,7 @@ package repo
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // AccessRepository serializes the callback with every grant/approval mutation.
@@ -16,5 +16,5 @@ import (
 // inside inspect; a later revocation does not retract already admitted bytes.
 // An unavailable store returns a classified failure; it never looks absent.
 type AccessRepository interface {
-	WithSnapshot(context.Context, string, func(port.AccessSnapshot) error) error
+	WithSnapshot(context.Context, string, func(authority.Snapshot) error) error
 }

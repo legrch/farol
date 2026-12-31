@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -26,9 +26,9 @@ func (g *gate) Unlock()       {}
 func (g *gate) RLock()        {}
 func (g *gate) RUnlock()      {}
 
-type clock struct{}
+type testClock struct{}
 
-func (clock) Now() time.Time { return time.UnixMilli(1000) }
+func (testClock) Now() time.Time { return time.UnixMilli(1000) }
 
 // journal records what the root asks of it.
 type journal struct {
@@ -42,9 +42,9 @@ func (j *journal) WithdrawConnector(_ context.Context, id string) error {
 	return j.err
 }
 
-func (j *journal) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (j *journal) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
 	j.read = append(j.read, id)
-	return inspect(port.AccessSnapshot{})
+	return inspect(authority.Snapshot{})
 }
 
 // fixture is a root over fakes. The gates it makes are kept in their order.
@@ -78,7 +78,7 @@ func publications(t *testing.T) *publication.Capability {
 			return func(string) error { return nil }, nil
 		},
 		Store: store{}, Codec: codec{}, Identity: func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
-		Clock: func() port.Clock { return clock{} }, Timers: timers{}, NewID: func() (string, error) { return "id", nil },
+		Clock: func() clock.Clock { return testClock{} }, Timers: timers{}, NewID: func() (string, error) { return "id", nil },
 		Unavailable: none, PublicationUnknown: none, Native: func() bool { return true }})
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +94,7 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) dependencies() Deps[methods] {
 	return Deps[methods]{Publications: f.publications, Lifetime: context.Background(),
 		Journal: func() repo.ConnectorJournal { return f.journal },
-		Clock:   func() port.Clock { return clock{} },
+		Clock:   func() clock.Clock { return testClock{} },
 		Edits:   func() write.Writer { return f.writer },
 		Gate: func() publication.Gate {
 			g := &gate{}

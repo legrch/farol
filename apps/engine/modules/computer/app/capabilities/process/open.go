@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -48,10 +47,10 @@ type connectorExecution struct {
 	deadline time.Time
 }
 
-func (l *connectorExecution) WithSnapshot(ctx context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
+func (l *connectorExecution) WithSnapshot(ctx context.Context, participant string, inspect func(authority.Snapshot) error) error {
 	calls := 0
 	var inspected error
-	err := l.Execution.WithSnapshot(ctx, participant, func(snapshot port.AccessSnapshot) error {
+	err := l.Execution.WithSnapshot(ctx, participant, func(snapshot authority.Snapshot) error {
 		calls++
 		p, a := snapshot.Participant, snapshot.Approval
 		if calls != 1 || l.Execution.Binding() != l.binding || !l.Execution.Deadline().Equal(l.deadline) {

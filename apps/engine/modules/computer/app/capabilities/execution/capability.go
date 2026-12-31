@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -37,7 +37,7 @@ type Capability struct {
 	Workspace client.Workspace
 	// Clock is set by New alone, beside the access and the current task: a
 	// Capability without it issues nothing.
-	Clock port.Clock
+	Clock clock.Clock
 	// BeforeAdmission is the join only trusted composition selects. A fixed
 	// lease never calls it again at disclosure, cancellation or publication.
 	BeforeAdmission func(context.Context) error
@@ -46,21 +46,21 @@ type Capability struct {
 var _ capability.IntentIssuer = (*Capability)(nil)
 
 // New returns an issuer over its own copy of seal.
-func New(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, clock port.Clock, seal connector.ExecutionCeiling) (*Capability, error) {
-	if access == nil || tasks == nil || clock == nil {
+func New(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, now clock.Clock, seal connector.ExecutionCeiling) (*Capability, error) {
+	if access == nil || tasks == nil || now == nil {
 		return nil, unavailable()
 	}
 	seal.Participant = seal.Participant.Clone()
 	seal.Approval = seal.Approval.Clone()
-	return &Capability{access: access, tasks: tasks, Clock: clock, ceiling: seal}, nil
+	return &Capability{access: access, tasks: tasks, Clock: now, ceiling: seal}, nil
 }
 
 // NewRoute builds a route over existing consumer ports.
-func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, seal connector.ExecutionCeiling, native client.Workspace, clock port.Clock) (*Capability, error) {
+func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, seal connector.ExecutionCeiling, native client.Workspace, now clock.Clock) (*Capability, error) {
 	if native == nil {
 		return nil, unavailable()
 	}
-	route, err := New(access, current, clock, seal)
+	route, err := New(access, current, now, seal)
 	if err != nil {
 		return nil, err
 	}
@@ -69,8 +69,8 @@ func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, s
 }
 
 // Issue is New behind the issuer port, over the ceiling's two parts.
-func Issue(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, clock port.Clock, participant authority.Participant, approval authority.Approval) (capability.IntentIssuer, error) {
-	c, err := New(access, tasks, clock, connector.ExecutionCeiling{Participant: participant, Approval: approval})
+func Issue(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, now clock.Clock, participant authority.Participant, approval authority.Approval) (capability.IntentIssuer, error) {
+	c, err := New(access, tasks, now, connector.ExecutionCeiling{Participant: participant, Approval: approval})
 	if err != nil {
 		return nil, err
 	}
@@ -100,13 +100,13 @@ func classified(err error) error {
 // The task projection is synchronous and performs no native IO on entry. Only
 // one workspace-parent mkdir or final file publication callback may run native
 // IO under the current owners. Shared activation must adopt this one access-before-task order.
-func (c *Capability) withCurrent(ctx context.Context, expected *authority.Binding, inspect func(authority.Binding, port.AccessSnapshot) error) error {
+func (c *Capability) withCurrent(ctx context.Context, expected *authority.Binding, inspect func(authority.Binding, authority.Snapshot) error) error {
 	if err := cancelled(ctx); err != nil {
 		return err
 	}
 	snapshotCalls := 0
 	var snapshotResult error
-	err := c.access.WithSnapshot(ctx, c.ceiling.Participant.ParticipantID, func(snapshot port.AccessSnapshot) (callbackErr error) {
+	err := c.access.WithSnapshot(ctx, c.ceiling.Participant.ParticipantID, func(snapshot authority.Snapshot) (callbackErr error) {
 		defer func() { snapshotResult = callbackErr }()
 		snapshotCalls++
 		if snapshotCalls != 1 {
@@ -162,7 +162,7 @@ func (c *Capability) withCurrent(ctx context.Context, expected *authority.Bindin
 
 func (c *Capability) admit(ctx context.Context, kind authority.Capability, catalogue bool) (*Lease, error) {
 	var out *Lease
-	err := c.withCurrent(ctx, nil, func(binding authority.Binding, snapshot port.AccessSnapshot) error {
+	err := c.withCurrent(ctx, nil, func(binding authority.Binding, snapshot authority.Snapshot) error {
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
 		emptyCatalogue := catalogue && authority.Folderless(a, p)
 		if err := authority.CapabilityRefusal(kind, capability.FullObservation, p.Grant, a, emptyCatalogue); err != nil {

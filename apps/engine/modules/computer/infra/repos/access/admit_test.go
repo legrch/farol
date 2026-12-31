@@ -18,7 +18,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
@@ -326,7 +325,7 @@ type observedLease struct {
 	hook  func(int)
 }
 
-func (l *observedLease) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (l *observedLease) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	l.calls++
 	if l.hook != nil {
 		l.hook(l.calls)
@@ -532,7 +531,7 @@ func TestNativeColdRestartNeedsCurrentTaskProofAndDoesNotReviveOldLease(t *testi
 	first := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.Read)
 	s := restored(t, f)
 	f.clock.ms.Add(2000)
-	failCode(t, first.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
+	failCode(t, first.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	issuer := issuerLeases(t, s, f, ceiling, tasks)
 	nativeLeaseRead(t, f, admittedLease(t, issuer, authority.Read))
 	tasks.binding = nil
@@ -632,7 +631,7 @@ func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 	if err = f.store.RevokeParticipant(context.Background(), status(t, f.store).Revision, "main"); err != nil {
 		t.Fatal(err)
 	}
-	failCode(t, l.WithSnapshot(context.Background(), "child", func(port.AccessSnapshot) error { return nil }), "COMPUTER_PARTICIPANT_NOT_FOUND")
+	failCode(t, l.WithSnapshot(context.Background(), "child", func(authority.Snapshot) error { return nil }), "COMPUTER_PARTICIPANT_NOT_FOUND")
 	s := restored(t, f)
 	out, err := issuerLeases(t, s, f, ceiling, tasks).Admit(context.Background(), authority.Read)
 	if out != nil {

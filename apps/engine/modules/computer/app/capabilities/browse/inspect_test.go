@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -64,7 +63,7 @@ func TestInspectDiscoversTheRootsGitLayout(t *testing.T) {
 		native := &inspected{Folders: f.native, approvals: &f.currentCalls, git: row.found, gitErr: row.err}
 		f.service.native = native
 		out, err := f.service.inspect(context.Background(), request().WorkspaceID, request().RelativePath)
-		want := gitAsk{root: port.Root{Path: "/work", Device: "56", Inode: "78"}, history: row.history}
+		want := gitAsk{root: client.Root{Path: "/work", Device: "56", Inode: "78"}, history: row.history}
 		if !slices.Equal(native.asked, []gitAsk{want}) {
 			t.Fatal(name, "asked", native.asked)
 		}
@@ -113,11 +112,11 @@ type inspected struct {
 }
 
 type gitAsk struct {
-	root    port.Root
+	root    client.Root
 	history bool
 }
 
-func (n *inspected) GitMetadata(_ context.Context, root port.Root, history bool) (*authority.GitMetadata, error) {
+func (n *inspected) GitMetadata(_ context.Context, root client.Root, history bool) (*authority.GitMetadata, error) {
 	n.asked = append(n.asked, gitAsk{root, history})
 	return n.git, n.gitErr
 }
@@ -128,7 +127,7 @@ func (n *inspected) Inspect(_ context.Context, r client.ListRequest) (*client.Di
 		n.during()
 	}
 	return &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot,
-		ApprovedPhysical: port.Root{Path: r.Workspace.Root, Device: "56", Inode: "78"}}, nil
+		ApprovedPhysical: client.Root{Path: r.Workspace.Root, Device: "56", Inode: "78"}}, nil
 }
 
 // The Git layout is a second read of the disk. It starts only while the lease

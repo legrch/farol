@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -144,11 +143,11 @@ func TestFencedFollowsTheCurrentPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	current := func(change func(*authority.Participant, *authority.Approval)) port.AccessSnapshot {
+	current := func(change func(*authority.Participant, *authority.Approval)) authority.Snapshot {
 		p, a := *s.Snapshot.Participant, s.Snapshot.Approval.Clone()
 		p.Grant = p.Grant.Clone()
 		change(&p, &a)
-		return port.AccessSnapshot{Participant: &p, Approval: &a}
+		return authority.Snapshot{Participant: &p, Approval: &a}
 	}
 	bound := selected.(client.PolicyBound)
 	if !bound.MatchesPolicy(current(func(*authority.Participant, *authority.Approval) {})) {
@@ -170,7 +169,7 @@ func TestFencedFollowsTheCurrentPolicy(t *testing.T) {
 			t.Error(name, "still matches")
 		}
 	}
-	if bound.MatchesPolicy(port.AccessSnapshot{}) {
+	if bound.MatchesPolicy(authority.Snapshot{}) {
 		t.Error("no policy matches")
 	}
 }

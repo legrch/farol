@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -81,16 +80,16 @@ func (removeTestDigest) Digest(client.MutationDigestInput) (string, error) {
 	return strings.Repeat("a", 64), nil
 }
 
-func (l connectorRejectedSnapshotLease) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+func (l connectorRejectedSnapshotLease) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
 	l.calls++
 	l.inside = true
 	defer func() { l.inside = false }()
 	p, a := l.p.Clone(), l.a.Clone()
 	invalidApproval := a.Clone()
 	invalidApproval.Generation++
-	_ = inspect(port.AccessSnapshot{Participant: &p, Approval: &invalidApproval})
+	_ = inspect(authority.Snapshot{Participant: &p, Approval: &invalidApproval})
 	if l.validSecond {
-		_ = inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+		_ = inspect(authority.Snapshot{Participant: &p, Approval: &a})
 	}
 	return nil // Deliberately swallow every callback error.
 }

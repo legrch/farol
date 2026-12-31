@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -46,7 +45,7 @@ func confinementFixture(t *testing.T) (*Seatbelt, SeatbeltSelection, Command, *c
 			Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/approved/work/project", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands}}}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, Commands: authority.WorkspaceCommands, Capabilities: []authority.Capability{authority.Shell},
 		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: command.Root, RootIdentity: command.RootIdentity, Access: authority.WriteAccess, ShellVerified: true}}}
-	selection := SeatbeltSelection{Snapshot: port.AccessSnapshot{Participant: &participant, Approval: &approval}, RuntimeID: "cli", WorkspaceID: "work", Home: "/owner/home", Scratch: "/private/tmp/farol-fixture-operation",
+	selection := SeatbeltSelection{Snapshot: authority.Snapshot{Participant: &participant, Approval: &approval}, RuntimeID: "cli", WorkspaceID: "work", Home: "/owner/home", Scratch: "/private/tmp/farol-fixture-operation",
 		ScratchIdentity: authority.RootIdentity{Device: "1", Inode: "9"}, MechanismSHA256: strings.Repeat("b", 64), Executables: []ExecutablePin{{command.Executable, command.ExecutableSHA256}}, Network: authority.NoNetwork, Git: DenyGit}
 	evidence := &confinementEvidenceDouble{}
 	selected, err := NewSeatbelt(selection, evidence)
@@ -416,20 +415,20 @@ func TestSeatbeltCurrentPolicyCannotUseForeignOrBroaderParticipant(t *testing.T)
 	if !prepared.MatchesPolicy(selection.Snapshot) {
 		t.Fatal("identical current policy refused")
 	}
-	for name, change := range map[string]func(*port.AccessSnapshot){
-		"participant":     func(s *port.AccessSnapshot) { s.Participant.ParticipantID = "other" },
-		"task":            func(s *port.AccessSnapshot) { s.Participant.Grant.TaskID = "other" },
-		"admission":       func(s *port.AccessSnapshot) { s.Participant.Grant.AuthorityID = "other" },
-		"generation":      func(s *port.AccessSnapshot) { s.Approval.Generation++ },
-		"generation-both": func(s *port.AccessSnapshot) { s.Approval.Generation++; s.Participant.Grant.ComputerGeneration++ },
-		"broader-grant":   func(s *port.AccessSnapshot) { s.Participant.Grant.Workspaces[0].Root = "/approved/work" },
-		"new-exclusion-below-cwd": func(s *port.AccessSnapshot) {
+	for name, change := range map[string]func(*authority.Snapshot){
+		"participant":     func(s *authority.Snapshot) { s.Participant.ParticipantID = "other" },
+		"task":            func(s *authority.Snapshot) { s.Participant.Grant.TaskID = "other" },
+		"admission":       func(s *authority.Snapshot) { s.Participant.Grant.AuthorityID = "other" },
+		"generation":      func(s *authority.Snapshot) { s.Approval.Generation++ },
+		"generation-both": func(s *authority.Snapshot) { s.Approval.Generation++; s.Participant.Grant.ComputerGeneration++ },
+		"broader-grant":   func(s *authority.Snapshot) { s.Participant.Grant.Workspaces[0].Root = "/approved/work" },
+		"new-exclusion-below-cwd": func(s *authority.Snapshot) {
 			s.Approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/approved/work/project/private"}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, a := selection.Snapshot.Participant.Clone(), selection.Snapshot.Approval.Clone()
-			snapshot := port.AccessSnapshot{Participant: &p, Approval: &a}
+			snapshot := authority.Snapshot{Participant: &p, Approval: &a}
 			change(&snapshot)
 			if prepared.MatchesPolicy(snapshot) || evidence.calls != 0 {
 				t.Fatal("stale/foreign broader profile accepted or native evidence under authority gate")

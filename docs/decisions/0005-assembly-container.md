@@ -64,12 +64,11 @@ boot/container/container.go  what every module shares, and required parts
 boot/container/chat.go       Chat's owners and constructors
 boot/container/computer.go   Computer's owners and constructors
 boot/container/task.go       Task's owners and constructors
-boot/container/<subject>.go  authority, connector, operations, profile, settings, workspace
+boot/container/<subject>.go  authority, connector, conversation, operations, profile, settings, workspace
 boot/container/shared.go     shared components and bindings
 boot/container/serve.go      the serve root: start order
 boot/container/close.go      names the owners; Chat's drain capability owns the order
 boot/container/commands.go   the one-shot roots
-boot/bind/<module>.go        the typed calls of one module that are opened
 pkg/assembly/                Once and Lazy
 ```
 
@@ -214,8 +213,8 @@ executed tests per platform is compared before and after.
 
 The checker refuses:
 
-- `pkg/assembly` imported by anything but `boot`, and `boot/container` or
-  `boot/bind` imported by `cmd`;
+- `pkg/assembly` imported by anything but `boot`, and `boot/container` imported
+  by `cmd`;
 - in `boot/container`, a type that is not an unexported struct, except the five
   wiring structs that integration tests build, each in its own file;
 - in `boot/container`, a struct that declares a field of an area or of

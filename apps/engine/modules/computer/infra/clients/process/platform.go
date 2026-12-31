@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -85,19 +85,19 @@ type platformSupport struct {
 	descriptor RootScopedPlatformSupport
 	digest     string
 	facts      platformFactPort
-	clock      port.Clock
+	clock      clock.Clock
 	ownerUID   uint32
 	files      []platformFileFacts
 	bundle     *platformDirectoryFacts
 	gitRuntime *gitRuntimeObservation
 }
 
-func NewRootScopedPlatformStrategy(ctx context.Context, support RootScopedPlatformSupport, clock port.Clock) (*RootScopedPlatformStrategy, error) {
-	return newRootScopedPlatformStrategy(ctx, support, clock, nativePlatformFacts{})
+func NewRootScopedPlatformStrategy(ctx context.Context, support RootScopedPlatformSupport, now clock.Clock) (*RootScopedPlatformStrategy, error) {
+	return newRootScopedPlatformStrategy(ctx, support, now, nativePlatformFacts{})
 }
 
-func newRootScopedPlatformStrategy(ctx context.Context, support RootScopedPlatformSupport, clock port.Clock, facts platformFactPort) (*RootScopedPlatformStrategy, error) {
-	if !validPlatformSupport(support) || facts == nil || clock == nil {
+func newRootScopedPlatformStrategy(ctx context.Context, support RootScopedPlatformSupport, now clock.Clock, facts platformFactPort) (*RootScopedPlatformStrategy, error) {
+	if !validPlatformSupport(support) || facts == nil || now == nil {
 		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
 	}
 	support.Imports = slices.Clone(support.Imports)
@@ -108,7 +108,7 @@ func newRootScopedPlatformStrategy(ctx context.Context, support RootScopedPlatfo
 	if err != nil {
 		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
 	}
-	s := &RootScopedPlatformStrategy{&platformSupport{descriptor: support, digest: digest, facts: facts, clock: clock, ownerUID: facts.effectiveUID()}}
+	s := &RootScopedPlatformStrategy{&platformSupport{descriptor: support, digest: digest, facts: facts, clock: now, ownerUID: facts.effectiveUID()}}
 	bundle, err := s.observeBundle(ctx)
 	if err != nil {
 		return nil, err
@@ -331,7 +331,7 @@ func (s *RootScopedPlatformStrategy) Select(ctx context.Context, policy Seatbelt
 		return refuse()
 	}
 	p, a := policy.Snapshot.Participant.Clone(), policy.Snapshot.Approval.Clone()
-	policy.Snapshot = port.AccessSnapshot{Participant: &p, Approval: &a}
+	policy.Snapshot = authority.Snapshot{Participant: &p, Approval: &a}
 	policy.Executables = slices.Clone(policy.Executables)
 	policy.ProtectedImages = slices.Clone(policy.ProtectedImages)
 	policy.ProtectedBundle = cloneProtectedBundle(policy.ProtectedBundle)

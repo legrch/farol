@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -89,7 +89,7 @@ func (s *Capability[A]) ofItsOwn(ctx context.Context, limit time.Duration) (cont
 
 // participates reads whether the journal holds a live participant of that ID.
 func (s *Capability[A]) participates(ctx context.Context, id string) (live bool, err error) {
-	err = s.journal.WithSnapshot(ctx, id, func(v port.AccessSnapshot) error {
+	err = s.journal.WithSnapshot(ctx, id, func(v authority.Snapshot) error {
 		live = v.Participant != nil
 		return nil
 	})

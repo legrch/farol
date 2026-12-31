@@ -9,7 +9,7 @@ import (
 )
 
 func TestCheckNamesItsFolderAndCheck(t *testing.T) {
-	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, facts: told}
+	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}}
 	methods := served(t, owner)
 	answers(t, call(t, methods, "computer.folder.check", "one", `{"workspaceId":"w","checkId":"c"}`), `{"status":"done",`+shownState+`}`)
 	owner.outcome = connector.Outcome{Status: connector.RecordUnknown, Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}

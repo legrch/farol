@@ -3,7 +3,7 @@ package access
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -27,7 +27,7 @@ type Root struct {
 	}
 	Store     func() Held
 	Native    func() client.Files
-	Clock     func() port.Clock
+	Clock     func() clock.Clock
 	Approvals func() peer.IntentClock
 	Identity  func() authority.PublicationIdentity
 	Claim     func(operation string) error

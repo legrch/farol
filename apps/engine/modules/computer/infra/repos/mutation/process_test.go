@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -381,9 +381,9 @@ type processTestLease struct {
 
 func (e *processTestLease) Binding() authority.Binding { return e.intent.Binding }
 func (e *processTestLease) Deadline() time.Time        { return e.intent.Deadline }
-func (e *processTestLease) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+func (e *processTestLease) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
 	p, a := e.p.Clone(), e.a.Clone()
-	return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
 }
 
 type processTestSelected struct {
@@ -432,8 +432,8 @@ func processServiceFixture(i process.Intent, s process.ConnectorScope) (*process
 }
 
 // processCommand is the command of one selected operation over its own engine.
-func processCommand(operation string, scope process.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, clock port.Clock) (capability.Process, error) {
-	engine := processcap.New(processcap.Deps{Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return clock }})
+func processCommand(operation string, scope process.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, now clock.Clock) (capability.Process, error) {
+	engine := processcap.New(processcap.Deps{Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() clock.Clock { return now }})
 	return engine.Open(capability.ProcessStart{OperationID: operation, Scope: scope, Lease: lease, Prepared: prepared, Reservations: reservations})
 }
 
@@ -458,12 +458,12 @@ func (r processReader) ConnectorScope() process.ReadScope {
 	}
 	return process.ReadScope{ConnectionID: connection, Host: s.Host, OwnerID: s.OwnerID, ComputerID: s.ComputerID, ComputerGeneration: s.ComputerGeneration}
 }
-func (r processReader) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
-	return r.processTestLease.WithSnapshot(ctx, id, func(snapshot port.AccessSnapshot) error {
+func (r processReader) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+	return r.processTestLease.WithSnapshot(ctx, id, func(snapshot authority.Snapshot) error {
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
 		p.Grant.Capabilities = append(p.Grant.Capabilities, authority.Read)
 		a.Capabilities = append(a.Capabilities, authority.Read)
-		return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+		return inspect(authority.Snapshot{Participant: &p, Approval: &a})
 	})
 }
 func (r processReader) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
@@ -473,7 +473,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 	for _, mode := range []string{"started", "lost-spawn-ack", "lost-reserve-ack", "incomplete-cohort"} {
 		t.Run(mode, func(t *testing.T) {
 			r, m, s, i := processFixture()
-			e, p, clock := processServiceFixture(i, s)
+			e, p, now := processServiceFixture(i, s)
 			if mode == "lost-spawn-ack" {
 				p.err = &process.NativeFailure{Unknown: true}
 			}
@@ -481,7 +481,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 				m.createErr = errors.New("lost ack")
 				m.visibleBeforeError = true
 			}
-			service, err := processCommand(i.OperationID, s, e, p, processAdapter(t, r, s), clock)
+			service, err := processCommand(i.OperationID, s, e, p, processAdapter(t, r, s), now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -511,7 +511,7 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 			successor := newRepository(m)
 			fresh := processAdapter(t, successor, s)
 			processReceipt(t, fresh, i, repo.Existing)
-			restarted, err := processCommand(i.OperationID, s, e, p, fresh, clock)
+			restarted, err := processCommand(i.OperationID, s, e, p, fresh, now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -802,7 +802,7 @@ func TestLegacyTerminalEncodingDoesNotGainSupervisorMeaning(t *testing.T) {
 }
 
 // MatchesPolicy finds the policy of every snapshot unchanged.
-func (*processTestSelected) MatchesPolicy(port.AccessSnapshot) bool { return true }
+func (*processTestSelected) MatchesPolicy(authority.Snapshot) bool { return true }
 
 func TestFullReservationSurvivesRestart(t *testing.T) {
 	r, m, s, i := processFixture()

@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -34,7 +34,7 @@ func (p *settingsProbe) settings() *Service {
 			}
 			return p.native
 		},
-		Clock: func() port.Clock { return p.clock }})
+		Clock: func() clock.Clock { return p.clock }})
 	return New(Deps{Folders: folders,
 		Renew: func(context.Context) error { p.calls = append(p.calls, "renew"); return p.renew },
 		Lease: func(_ context.Context, publication wire.Publication) (capability.CurrentOwnerApproval, error) {

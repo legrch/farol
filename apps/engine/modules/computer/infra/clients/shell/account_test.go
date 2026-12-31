@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -41,7 +40,7 @@ func TestFullSelectsWithoutRestrictedSupport(t *testing.T) {
 	p := authority.Participant{ParticipantID: "main", MutationOwnership: authority.TaskOwnership}
 	p.Grant.Commands, p.Grant.Network, p.Grant.Capabilities, p.Grant.ExpiresAt = authority.FullCommands, authority.ApprovedNetwork, []authority.Capability{authority.Shell}, now.Add(time.Hour)
 	a := authority.Approval{Commands: p.Grant.Commands, Network: p.Grant.Network, Capabilities: p.Grant.Capabilities, ExpiresAt: p.Grant.ExpiresAt}
-	l := admitted{snapshot: port.AccessSnapshot{Approval: &a, Participant: &p}, deadline: a.ExpiresAt}
+	l := admitted{snapshot: authority.Snapshot{Approval: &a, Participant: &p}, deadline: a.ExpiresAt}
 	input := process.ShellInput{Command: "true", RelativeCwd: "."}
 	check := func(want string) {
 		t.Helper()

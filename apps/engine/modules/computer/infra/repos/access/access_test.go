@@ -6,9 +6,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -157,7 +157,7 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 						repo.ProcessJournal
 					}{MutationRepository: journal}, Native: native, Digester: filesystem.Digester{}},
 					Gate:  func() gate.Gate { return &sync.Mutex{} },
-					Clock: func() port.Clock { return f.clock },
+					Clock: func() clock.Clock { return f.clock },
 					Identity: func() authority.PublicationIdentity {
 						return authority.PublicationIdentity{ProfileID: testBinding.ProfileID, OwnerID: "owner", ComputerID: "computer"}
 					},

@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -46,7 +45,7 @@ func (s *Capability[A]) selectRetained(ctx context.Context, cmd connector.OpenCo
 	}
 	r := *s.retained
 	live := false
-	if err := s.journal.WithSnapshot(ctx, r.Seal.ParticipantID, func(v port.AccessSnapshot) error {
+	if err := s.journal.WithSnapshot(ctx, r.Seal.ParticipantID, func(v authority.Snapshot) error {
 		live = v.Participant != nil && authority.SameParticipantCeiling(*v.Participant, r.Seal)
 		return nil
 	}); err != nil {

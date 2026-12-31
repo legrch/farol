@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
@@ -48,7 +48,7 @@ func (s *Capability[A]) observeVerification(ctx context.Context, named SlotHandl
 	}
 	state := wire.VerificationState{Binding: slot.opened.Endpoint.Binding}
 	// One operation lease encloses the final disclosure.
-	if err := lease.WithSnapshot(ctx, slot.opened.Execution.ParticipantID, func(port.AccessSnapshot) error {
+	if err := lease.WithSnapshot(ctx, slot.opened.Execution.ParticipantID, func(authority.Snapshot) error {
 		if !state.Valid() {
 			return s.unavailable()
 		}

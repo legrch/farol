@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -74,7 +74,7 @@ type Prepared struct {
 	command   Command
 	seal      process.Seal
 	boundary  boundary
-	clock     port.Clock
+	clock     clock.Clock
 	schedule  schedule
 	attempted bool
 	execution context.Context
@@ -85,7 +85,7 @@ var _ client.Prepared = (*Prepared)(nil)
 
 // NewPrepared constructs no OS process. The real os/exec boundary is used only by Spawn;
 // its required native qualification remains fail closed when unavailable.
-func NewPrepared(command Command, qualification Qualification, clock port.Clock) (*Prepared, error) {
+func NewPrepared(command Command, qualification Qualification, now clock.Clock) (*Prepared, error) {
 	if qualification == nil {
 		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 	}
@@ -99,7 +99,7 @@ func NewPrepared(command Command, qualification Qualification, clock port.Clock)
 			return nil, err
 		}
 	}
-	return newPrepared(command, nativeBoundary{qualification}, clock, func(d time.Duration, f func()) timer { return time.AfterFunc(d, f) })
+	return newPrepared(command, nativeBoundary{qualification}, now, func(d time.Duration, f func()) timer { return time.AfterFunc(d, f) })
 }
 func copyCommand(c Command) Command {
 	c.Args = append([]string(nil), c.Args...)
@@ -123,8 +123,8 @@ func nativeCommandDigest(command Command) (string, error) {
 	digest := sha256.Sum256(encoded)
 	return hex.EncodeToString(digest[:]), nil
 }
-func newPrepared(command Command, native boundary, clock port.Clock, scheduler schedule) (*Prepared, error) {
-	if native == nil || clock == nil || scheduler == nil || !validCommand(command) {
+func newPrepared(command Command, native boundary, now clock.Clock, scheduler schedule) (*Prepared, error) {
+	if native == nil || now == nil || scheduler == nil || !validCommand(command) {
 		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 	}
 	command = copyCommand(command)
@@ -134,7 +134,7 @@ func newPrepared(command Command, native boundary, clock port.Clock, scheduler s
 	}
 	digest := sha256.Sum256(encoded)
 	seal := process.Seal{Digest: hex.EncodeToString(digest[:]), WorkspaceID: command.WorkspaceID, Root: command.Root, Cwd: command.Cwd, RootIdentity: command.RootIdentity, Write: command.Write}
-	return &Prepared{command: command, seal: seal, boundary: native, clock: clock, schedule: scheduler}, nil
+	return &Prepared{command: command, seal: seal, boundary: native, clock: now, schedule: scheduler}, nil
 }
 
 // The limits of a caller's own command.

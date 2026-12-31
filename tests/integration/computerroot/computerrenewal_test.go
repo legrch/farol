@@ -11,7 +11,6 @@ import (
 	"time"
 
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -224,7 +223,7 @@ func TestComputerRenewalKeepsExistingExecutionDeadline(t *testing.T) {
 	if !old.Deadline().Equal(deadline) {
 		t.Fatal("old deadline extended")
 	}
-	if err := old.WithSnapshot(context.Background(), old.Binding().ParticipantID, func(port.AccessSnapshot) error { t.Fatal("old lease disclosed"); return nil }); err == nil {
+	if err := old.WithSnapshot(context.Background(), old.Binding().ParticipantID, func(authority.Snapshot) error { t.Fatal("old lease disclosed"); return nil }); err == nil {
 		t.Fatal("expired old lease renewed")
 	}
 }

@@ -75,3 +75,24 @@ func TestWindowNamesAPartOutputCanHave(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// A read without full access names no tail and no byte past the retained ones;
+// a tail never names an offset.
+func TestWindowAdmitsWhatAReadMayAsk(t *testing.T) {
+	for name, test := range map[string]struct {
+		window        Window
+		bounded, full bool
+	}{
+		"start":                   {Window{}, true, true},
+		"last retained":           {Window{StdoutOffset: MaximumOutput, StderrOffset: MaximumOutput}, true, true},
+		"stdout past retained":    {Window{StdoutOffset: MaximumOutput + 1}, false, true},
+		"stderr past retained":    {Window{StderrOffset: MaximumOutput + 1}, false, true},
+		"tail":                    {Window{Tail: true}, false, true},
+		"tail with stdout offset": {Window{Tail: true, StdoutOffset: 1}, false, false},
+		"tail with stderr offset": {Window{Tail: true, StderrOffset: 1}, false, false},
+	} {
+		if test.window.Admits(false) != test.bounded || test.window.Admits(true) != test.full {
+			t.Error(name)
+		}
+	}
+}

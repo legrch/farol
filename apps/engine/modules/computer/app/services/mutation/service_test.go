@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -41,7 +41,7 @@ func (l *testLease) Binding() authority.Binding { return l.binding }
 
 func (l *testLease) Deadline() time.Time { return l.deadline }
 
-func (l *testLease) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (l *testLease) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
 	l.calls++
 	if l.hook != nil {
 		l.hook(l.calls)
@@ -52,7 +52,7 @@ func (l *testLease) WithSnapshot(_ context.Context, id string, inspect func(port
 	l.inside = true
 	defer func() { l.inside = false }()
 	p, a := l.p.Clone(), l.a.Clone()
-	return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
 }
 
 type testDigest struct{}
@@ -151,13 +151,13 @@ type executionFixture struct {
 func newExecutionFixture(t *testing.T) executionFixture {
 	t.Helper()
 	now := time.Unix(1700000000, 0)
-	clock := &testClock{now: now}
+	watch := &testClock{now: now}
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1}, ParticipantID: "participant", TurnID: "turn"}
 	policy := authority.Policy{ExpiresAt: now.Add(15 * time.Second), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
 	lease := &testLease{binding: binding, deadline: now.Add(15 * time.Second), p: authority.Participant{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, a: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
 	store := &testStore{lease: lease}
 	native := &testNative{lease: lease}
-	return executionFixture{lease: lease, store: store, native: native, clock: clock}
+	return executionFixture{lease: lease, store: store, native: native, clock: watch}
 }
 
 // records are the journal of a fixture's writes, which runs no process.
@@ -170,7 +170,7 @@ type records struct {
 // hands it to the operations.
 func (f executionFixture) engine(digester client.MutationDigester) *mutationcap.Capability {
 	return mutationcap.New(mutationcap.Deps{Writes: capability.MutationOwners{Repository: records{MutationRepository: f.store}, Native: f.native, Digester: digester},
-		Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return f.clock }})
+		Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() clock.Clock { return f.clock }})
 }
 
 func requireCode(t *testing.T, err error, code string) {
@@ -220,7 +220,7 @@ func TestEveryPortIsNeededBeforeAnAttempt(t *testing.T) {
 		"engine":      func(d *Deps) { d.Engine = nil },
 		"no engine":   func(d *Deps) { d.Engine = func() capability.MutationEngine { return nil } },
 		"clock":       func(d *Deps) { d.Clock = nil },
-		"no clock":    func(d *Deps) { d.Clock = func() port.Clock { return nil } },
+		"no clock":    func(d *Deps) { d.Clock = func() clock.Clock { return nil } },
 		"valid":       func(d *Deps) { d.Valid = nil },
 		"no digester": func(d *Deps) { d.Digester = func() client.MutationDigester { return nil } },
 	} {

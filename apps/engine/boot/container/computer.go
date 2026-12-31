@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
@@ -23,13 +23,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -38,7 +38,6 @@ import (
 	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
-	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/boot"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
@@ -67,7 +66,7 @@ type computerOwners struct {
 	custody                  *custody.Capability
 	approved                 *foldercap.Capability
 	folders                  *folder.Service
-	folderAdmissions         folderrpc.Admissions
+	folderGuide              *guide.Service
 	tunnel                   *tunnelcap.Capability
 	desktopTunnel            *tunnel.Service // the desktop's use cases over tunnel
 	mutationStore            *mutation.Repo
@@ -217,7 +216,7 @@ func (a *computerArea) connector() (*Connector, error) {
 		}
 		a.owned.computer().log = a.stores.operationsLog(a.lifetime, link.Commands())
 		a.owned.computer().support = a.owned.computer().supportOver(a.owned.computer().log.Log)
-		link.Log, err = bind.OperationsLog(a.owned.computer().log)
+		link.Log, err = OperationsLog(a.owned.computer().log)
 		return link, err
 	})
 }
@@ -243,7 +242,7 @@ func newComputerIngress(store *access.Store, chat *lifecycle.Capability, native 
 	if err := workspacerpc.Composable(counterpart, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
-	typed, err := bind.TypedCalls()
+	typed, err := TypedCalls()
 	if err != nil {
 		return nil, err
 	}
@@ -263,7 +262,7 @@ func newComputerIngress(store *access.Store, chat *lifecycle.Capability, native 
 func (s *ComputerIngress) compose() (err error) {
 	s.held = access.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Store: func() access.Held { return s.store }, Native: func() client.Files { return s.native },
-		Clock: func() port.Clock { return access.Clock{} }, Approvals: func() peer.IntentClock { return s.approvals }, Identity: s.publicationIdentity, Claim: s.claim}
+		Clock: func() clock.Clock { return access.Clock{} }, Approvals: func() peer.IntentClock { return s.approvals }, Identity: s.publicationIdentity, Claim: s.claim}
 	s.root, s.claimSet, err = ComputerPublication(s.held)
 	if err != nil {
 		return err

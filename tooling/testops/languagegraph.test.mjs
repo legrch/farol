@@ -50,7 +50,7 @@ test("focused Go policy matches all audited source files and 26 authored top-lev
       .sort();
     assert.deepEqual(declarations, row.topLevelTests);
   }
-  assert.equal(focusedPolicy.packages.flatMap((row) => row.files).length, 6);
+  assert.equal(focusedPolicy.packages.flatMap((row) => row.files).length, 7);
   assert.equal(
     focusedPolicy.packages.flatMap((row) => row.topLevelTests).length,
     26,

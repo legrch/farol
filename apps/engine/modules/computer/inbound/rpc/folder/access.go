@@ -22,11 +22,11 @@ var watching = invocation.Call[wire.FolderObserveGuideRequest, *computerv1.Folde
 
 // Guide binds the operation the desktop can later observe to the ID spent by Once.
 func (s *Server) Guide(ctx context.Context, in *computerv1.FolderGuideRequest) (*computerv1.FolderGuideAnswer, error) {
-	if in.GetOperationId() == "" || in.GetOperationId() != invocation.Operation(ctx) || s.admitted.Guide == nil ||
+	if in.GetOperationId() == "" || in.GetOperationId() != invocation.Operation(ctx) || s.guide == nil ||
 		!validContinuation(in) {
 		return nil, invocation.ErrRequest
 	}
-	result, err := s.admitted.Guide.Guide(ctx, guide.GuideCommand{Request: choices(in)})
+	result, err := s.guide.Guide(ctx, guide.GuideCommand{Request: choices(in)})
 	if err != nil {
 		return nil, err
 	}

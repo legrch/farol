@@ -3,8 +3,8 @@ package mutation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -23,12 +23,12 @@ var _ capability.SettingsExecution = (*ownerService)(nil)
 
 // newOwnerExecution captures one current owner approval and a fixed ordinary
 // lease. No Task/participant, durable admission or native effect is synthesized.
-func newOwnerExecution(ctx context.Context, selected mutation.SettingsSelection, current capability.CurrentOwnerApproval, repository repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*ownerService, error) {
-	if !selected.Valid() || current == nil || repository == nil || native == nil || digester == nil || lock == nil || clock == nil {
+func newOwnerExecution(ctx context.Context, selected mutation.SettingsSelection, current capability.CurrentOwnerApproval, repository repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, watch clock.Clock) (*ownerService, error) {
+	if !selected.Valid() || current == nil || repository == nil || native == nil || digester == nil || lock == nil || watch == nil {
 		return nil, invalid()
 	}
-	now := clock.Now()
-	owner := &ownerAuthority{selected: selected, source: current, clock: clock, deadline: now.Add(authority.OrdinaryExecutionLifetime)}
+	now := watch.Now()
+	owner := &ownerAuthority{selected: selected, source: current, clock: watch, deadline: now.Add(authority.OrdinaryExecutionLifetime)}
 	if ctx != nil {
 		if d, ok := ctx.Deadline(); ok && d.Before(owner.deadline) {
 			owner.deadline = d
@@ -53,7 +53,7 @@ func newOwnerExecution(ctx context.Context, selected mutation.SettingsSelection,
 		return nil, err
 	}
 	return &ownerService{selected: selected, engine: &engine{owner: owner,
-		repository: repository, native: native, digester: digester, gate: lock, clock: clock, deadline: owner.deadline}}, nil
+		repository: repository, native: native, digester: digester, gate: lock, clock: watch, deadline: owner.deadline}}, nil
 }
 
 // Execute implements capability.SettingsExecution.

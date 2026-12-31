@@ -4,7 +4,7 @@
 package mutation
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -29,7 +29,7 @@ type Deps struct {
 	// request.
 	Engine   func() capability.MutationEngine
 	Digester func() client.MutationDigester
-	Clock    func() port.Clock
+	Clock    func() clock.Clock
 	// Valid accepts an operation, call or workspace identifier.
 	Valid func(string) bool
 	// Unavailable is the refusal of a read without a live slot.

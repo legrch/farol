@@ -471,6 +471,7 @@ func open(t *testing.T, text string) *desktop {
 	})
 	d.service = foldersvc.New(foldersvc.Deps{
 		Records: kept, Browser: d, Edits: d, Folders: d.approved,
+		Facts: func() folder.Facts { return d.facts }, Enter: func(string) (func(), bool) { return func() {}, true },
 		Journal:     folderrepo.Repo{Root: filepath.Join(root, "mutations")},
 		WithTimeout: context.WithTimeout, Now: now, NewID: newID,
 	})
@@ -522,13 +523,13 @@ func (d *desktop) run(ctx context.Context) answered {
 	s, approved := d.service, d.approved
 	switch d.step.Op {
 	case "choose":
-		discarded, err := approved.Discard(ctx, foldercap.DiscardCommand{Facts: d.facts})
+		discarded, err := approved.Discard(ctx, foldercap.DiscardCommand{})
 		must(d.t, err)
 		if discarded.Status != connector.RecordDone {
 			return answered{outcome: discarded.Outcome}
 		}
 		d.meanwhile()
-		result, err := approved.Pick(ctx, foldercap.PickCommand{Facts: d.facts, Picked: *a.Picked.value()})
+		result, err := approved.Pick(ctx, foldercap.PickCommand{Picked: *a.Picked.value()})
 		must(d.t, err)
 		if result.Status != connector.RecordDone {
 			return answered{outcome: result.Outcome}
@@ -587,7 +588,7 @@ func (d *desktop) run(ctx context.Context) answered {
 			"relativePath": a.RelativePath, "pattern": a.Pattern, "matches": matches,
 			"resultLimited": result.ResultLimited, "scanLimited": result.ScanLimited})}
 	case "prepare":
-		admitted, err := s.Prepare(ctx, foldersvc.PrepareCommand{Facts: d.facts, WorkspaceID: a.WorkspaceID})
+		admitted, err := s.Prepare(ctx, foldersvc.PrepareCommand{WorkspaceID: a.WorkspaceID})
 		must(d.t, err)
 		if admitted.Status != connector.RecordDone || admitted.Preview != nil {
 			return previewed(admitted.Outcome, admitted.Preview)
@@ -604,7 +605,7 @@ func (d *desktop) run(ctx context.Context) answered {
 		must(d.t, err)
 		return previewed(result.Outcome, result.Preview)
 	case "apply":
-		result, err := s.Apply(ctx, foldersvc.ApplyCommand{Facts: d.facts, OperationID: a.OperationID, OldText: a.OldText, NewText: a.NewText})
+		result, err := s.Apply(ctx, foldersvc.ApplyCommand{OperationID: a.OperationID, OldText: a.OldText, NewText: a.NewText})
 		must(d.t, err)
 		return mutated(result.Outcome, result.Mutation)
 	case "cancel":
@@ -612,11 +613,11 @@ func (d *desktop) run(ctx context.Context) answered {
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "observe":
-		result, err := s.Observe(ctx, foldersvc.ObserveQuery{Facts: d.facts, OperationID: a.OperationID})
+		result, err := s.Observe(ctx, foldersvc.ObserveQuery{OperationID: a.OperationID})
 		must(d.t, err)
 		return mutated(result.Outcome, result.Mutation)
 	case "ack":
-		result, err := s.Acknowledge(ctx, foldersvc.AcknowledgeCommand{Facts: d.facts, OperationID: a.OperationID})
+		result, err := s.Acknowledge(ctx, foldersvc.AcknowledgeCommand{OperationID: a.OperationID})
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "launch":

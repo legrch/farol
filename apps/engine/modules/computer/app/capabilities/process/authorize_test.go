@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -27,7 +27,7 @@ func TestAuthorizeHoldsAFullCommandToTheCurrentLease(t *testing.T) {
 				read.a.Commands = authority.WorkspaceCommands
 			}
 			inspected := 0
-			err := New(Deps{Clock: func() port.Clock { return c }}).Authorize(context.Background(), current, func() error { inspected++; return nil })
+			err := New(Deps{Clock: func() clock.Clock { return c }}).Authorize(context.Background(), current, func() error { inspected++; return nil })
 			if fault == "none" {
 				if err != nil || inspected != 1 {
 					t.Fatal("full command refused", err, inspected)

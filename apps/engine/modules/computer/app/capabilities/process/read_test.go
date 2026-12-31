@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -218,7 +217,7 @@ type connectorLateDeniedDouble struct {
 	calls int
 }
 
-func (d *connectorLateDeniedDouble) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (d *connectorLateDeniedDouble) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	d.calls++
 	if err := d.startedExecution.WithSnapshot(ctx, id, inspect); err != nil {
 		return err

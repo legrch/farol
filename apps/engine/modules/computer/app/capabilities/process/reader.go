@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -19,14 +19,14 @@ type observationGuard struct {
 	binding   authority.Binding
 	deadline  time.Time
 	connector process.ReadScope
-	clock     port.Clock
+	clock     clock.Clock
 }
 
 // newGuard holds what was started under the scope started to the current READ
 // authority. It performs no owner or physical IO.
-func newGuard(started process.ConnectorScope, full bool, current capability.ProcessReader, workspace client.ObservationWorkspace, clock port.Clock) (observationGuard, error) {
+func newGuard(started process.ConnectorScope, full bool, current capability.ProcessReader, workspace client.ObservationWorkspace, watch clock.Clock) (observationGuard, error) {
 	var none observationGuard
-	if current == nil || workspace == nil && !full || clock == nil {
+	if current == nil || workspace == nil && !full || watch == nil {
 		return none, fail("PROCESS_INPUT_INVALID", false)
 	}
 	selected := current.ConnectorScope()
@@ -37,8 +37,8 @@ func newGuard(started process.ConnectorScope, full bool, current capability.Proc
 	if err := started.Readable(selected, binding); err != nil {
 		return none, err
 	}
-	now := clock.Now()
-	guard := observationGuard{current: current, binding: binding, deadline: deadline, connector: selected, clock: clock}
+	now := watch.Now()
+	guard := observationGuard{current: current, binding: binding, deadline: deadline, connector: selected, clock: watch}
 	if deadline.UnixMilli() <= 0 || deadline.UnixMilli() > 9007199254740991 || deadline.After(now.Add(authority.OrdinaryExecutionLifetime)) {
 		return none, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	}
@@ -90,7 +90,7 @@ func (g observationGuard) withAuthority(ctx context.Context, seal process.Seal, 
 	calls := 0
 	var inspected error
 	var grantExpiry, approvalExpiry time.Time
-	err := g.current.WithSnapshot(ctx, g.binding.ParticipantID, func(snapshot port.AccessSnapshot) error {
+	err := g.current.WithSnapshot(ctx, g.binding.ParticipantID, func(snapshot authority.Snapshot) error {
 		calls++
 		reject := func(err error) error { inspected = err; return err }
 		if calls != 1 || snapshot.Participant == nil || snapshot.Approval == nil {

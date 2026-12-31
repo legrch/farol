@@ -7,7 +7,6 @@ import (
 	"context"
 	"sync"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -59,13 +58,13 @@ func (r *Repo) RevokeApproval(id string) {
 	delete(r.approvals, id)
 }
 
-func (r *Repo) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (r *Repo) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	r.mutex.RLock()
 	defer r.mutex.RUnlock()
 	if ctx.Err() != nil {
 		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 	}
-	snapshot := port.AccessSnapshot{}
+	snapshot := authority.Snapshot{}
 	if value, ok := r.participants[id]; ok {
 		copy := participant(value)
 		snapshot.Participant = &copy

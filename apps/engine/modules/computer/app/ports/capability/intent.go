@@ -3,7 +3,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -39,6 +39,6 @@ type IntentIssuer interface {
 type IntentRoute struct {
 	Access  repo.AccessRepository
 	Issuer  IntentIssuer
-	Clock   port.Clock
+	Clock   clock.Clock
 	Install func()
 }

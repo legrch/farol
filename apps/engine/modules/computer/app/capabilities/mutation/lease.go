@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -24,7 +23,7 @@ func (s *engine) current(ctx context.Context, workspaceID, path string, expected
 	}
 	calls := 0
 	var inspected error
-	err := s.lease.WithSnapshot(ctx, s.selected.ParticipantID, func(snapshot port.AccessSnapshot) error {
+	err := s.lease.WithSnapshot(ctx, s.selected.ParticipantID, func(snapshot authority.Snapshot) error {
 		calls++
 		reject := func(err error) error { inspected = err; return err }
 		if calls != 1 {
@@ -51,7 +50,7 @@ func (s *engine) current(ctx context.Context, workspaceID, path string, expected
 		if err := authority.AuthorizeComputer(p, a, action, now); err != nil {
 			return reject(err)
 		}
-		descriptor = client.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
+		descriptor = client.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: scope.Root, ApprovedRoot: client.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
 		depth := len(strings.Split(strings.TrimPrefix(scope.Root, "/"), "/"))
 		if scope.Root == "/" {
 			depth = 0

@@ -32,9 +32,6 @@ func unstarted(*wire.ChatStart) error {
 // it only after the owner explicitly confirms its retained account observation.
 // What is refused here spends no operation.
 func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnStarted, error) {
-	if in.GetConfirmedPrincipalKey() != in.GetObservation().GetPrincipalKey() {
-		return nil, unstarted(nil)
-	}
 	operation := invocation.Operation(ctx)
 	if !envelope.ValidID(operation) {
 		return nil, capability.ErrOperationRefused
@@ -46,7 +43,8 @@ func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnS
 	requested, o := in.GetRequested(), in.GetObservation()
 	out, err := s.turns.Start(ctx, turnsvc.StartCommand{
 		OperationID: operation, SessionID: in.GetSessionId(), Prompt: in.GetPrompt(),
-		Policy: policy, Profiles: profiles,
+		ConfirmedPrincipalKey: in.GetConfirmedPrincipalKey(),
+		Policy:                policy, Profiles: profiles,
 		Request:     selection.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode},
 		Observation: approval.AccountObservation{State: o.GetState(), Source: o.GetSource(), PrincipalKey: o.GetPrincipalKey(), ObservedAtMillis: o.GetObservedAtMillis(), ExpiresAtMillis: o.GetExpiresAtMillis()},
 	})

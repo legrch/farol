@@ -15,7 +15,7 @@ func TestAnAnswerIsReadForACallerThatLeft(t *testing.T) {
 	leave()
 	server := New(nil, nil, func(ctx context.Context) (*computerv1.SettingsState, error) {
 		return &computerv1.SettingsState{}, ctx.Err()
-	}, Admissions{})
+	}, nil)
 	if state, err := server.shown(gone); state == nil || err != nil {
 		t.Fatal(state, err)
 	}
