@@ -10,12 +10,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -640,7 +639,7 @@ type pages struct {
 	last turn.Binding
 }
 
-func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (p *pages) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	reply, err := p.Browser.Prepare(r)
 	if reply != nil {
 		p.last = reply.Binding

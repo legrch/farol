@@ -91,13 +91,9 @@ func (f *Failure) Error() string { return f.Code }
 
 // savedFacts hands the decoded facts of the source to its rules.
 func savedFacts(f client.TaskCurrentSettingsFacts) source.Saved {
-	workspaces := make([]source.Workspace, len(f.Computer.Workspaces))
-	for i, w := range f.Computer.Workspaces {
-		workspaces[i] = source.Workspace(w)
-	}
 	return source.Saved{
 		HostGeneration: f.NativeHosts.Generation, Route: f.NativeHosts.Route, Host: f.NativeHosts.Host,
-		ComputerGeneration: f.Computer.Generation, Workspaces: workspaces,
+		ComputerGeneration: f.Computer.Generation, Workspaces: f.Computer.Workspaces,
 		Verified: f.Setup.Verified,
 	}
 }

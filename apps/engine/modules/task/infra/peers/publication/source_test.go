@@ -53,7 +53,7 @@ func TestSourceMapsEveryFieldOfTheOwnersAnswer(t *testing.T) {
 		ModelAlias: "alias", Model: "model", Effort: "effort", ConfigDigest: "config",
 		ExecutablePath: "/executable", ExecutableSHA256: "executable-sha", Protocol: "protocol",
 		BaseSchemaSHA256: "base", HandoffSchemaSHA256: "handoff",
-		Followup:   &publication.Followup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup-schema"},
+		Followup:   &publication.Control{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup-schema"},
 		SocketPath: "/socket", ExpectedCodexHome: "/home", Sandbox: "sandbox", ApprovalPolicy: "policy",
 		GrantedAt: "granted", ExpiresAt: "expires", HostGeneration: "5", ComputerGeneration: "6",
 		GrantHostGeneration: "7", GrantComputerGeneration: "8", VerifiedWorkspaceID: "verified", VerifiedComputerGeneration: "9",

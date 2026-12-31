@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
 // CompareQuery holds the two saved snapshots to compare.
@@ -90,7 +91,7 @@ func (s *Service) project(f client.TaskCurrentSettingsFacts) (capability.TaskSet
 	out := capability.TaskSettingsProjection{Status: f.Status, Policy: identity, ComputerID: f.Computer.ComputerID,
 		ComputerGeneration: f.Computer.Generation, Setup: f.Setup,
 		NativeHosts: client.TaskCurrentNativeHosts{Generation: f.NativeHosts.Generation, Route: f.NativeHosts.Route},
-		Workspaces:  []client.TaskCurrentWorkspace{}}
+		Workspaces:  []source.Workspace{}}
 	if f.NativeHosts.Host != nil {
 		h := f.NativeHosts.Host
 		out.NativeHosts.Host = map[string]any{"executablePath": h["executablePath"],
@@ -116,7 +117,7 @@ func (s *Service) project(f client.TaskCurrentSettingsFacts) (capability.TaskSet
 	// Sorting by key gives a deterministic multiset order while retaining
 	// duplicate facts.
 	type ordered struct {
-		value client.TaskCurrentWorkspace
+		value source.Workspace
 		key   string
 	}
 	items := make([]ordered, len(out.Workspaces))

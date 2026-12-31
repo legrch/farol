@@ -52,7 +52,7 @@ func (p *product) Save(ctx context.Context, in repo.ContextSaveParams) error {
 	return p.Repo.Save(ctx, in)
 }
 
-func (p *product) Admit(ctx context.Context, in repo.AdmitParams) (session.Admitted, error) {
+func (p *product) Admit(ctx context.Context, in session.Admission) (session.Admitted, error) {
 	defer p.passed()
 	return p.Repo.Admit(ctx, in)
 }

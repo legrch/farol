@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
 // JSONComparator takes the JSON encoding as the canonical form of saved facts:
 // decoded values are bounded and JSON compatible, and object keys are sorted.
 type JSONComparator struct{}
 
-func (JSONComparator) WorkspaceKey(workspace client.TaskCurrentWorkspace) (string, error) {
+func (JSONComparator) WorkspaceKey(workspace source.Workspace) (string, error) {
 	key, err := json.Marshal(workspace)
 	return string(key), err
 }

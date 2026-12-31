@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -31,24 +30,23 @@ func (s *Repo) admissionFiles(a session.Admission) (string, string) {
 // epoch and boundary, once for all processes and restarts. A busy lease answers
 // without a grant; a compaction other than the admitted one answers with the
 // difference and releases the lease.
-func (s *Repo) Admit(ctx context.Context, p repo.AdmitParams) (session.Admitted, error) {
+func (s *Repo) Admit(ctx context.Context, asked session.Admission) (session.Admitted, error) {
 	var none session.Admitted
 	if err := begin(ctx); err != nil {
 		return none, err
 	}
-	if p.SourceEpoch < 1 || p.SourceEpoch > largest {
+	if asked.SourceEpoch < 1 || asked.SourceEpoch > largest {
 		return none, refused(admissionEpoch)
 	}
 	// Deletion of the task reads and removes what is written here.
-	defer s.owner(p.Binding)()
-	if err := s.directory(s.layout.Task(p.Binding)); err != nil {
+	defer s.owner(asked.Binding)()
+	if err := s.directory(s.layout.Task(asked.Binding)); err != nil {
 		return none, err
 	}
-	grant, err := s.acquire(ctx, p.Binding)
+	grant, err := s.acquire(ctx, asked.Binding)
 	if err != nil || grant == nil {
 		return none, err
 	}
-	asked := session.Admission{Binding: p.Binding, SourceEpoch: p.SourceEpoch, Request: p.Request}
 	answer, written, err := s.admit(asked)
 	if err == nil && answer.Conflict == "" {
 		answer.Grant = grant

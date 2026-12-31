@@ -12,11 +12,10 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -31,9 +30,9 @@ import (
 type conversationBrowser struct {
 	verifyHook func(*browser.SendVerification)
 	browserFixture
-	prepares                    []client.PrepareRequest
+	prepares                    []browser.PrepareCommand
 	verifies                    []browser.VerifySendRequest
-	sent                        []client.SendRequest
+	sent                        []browser.SendCommand
 	events                      []browser.Observation
 	verifyFault, sendReplyFault string
 	observeFault                string
@@ -47,7 +46,7 @@ type conversationBrowser struct {
 	observeHook func(browser.ObserveRequest)
 }
 
-func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (b *conversationBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	b.prepares = append(b.prepares, r)
 	if b.unsent == "prepare" {
 		return nil, client.ErrNotHandedOut
@@ -123,7 +122,7 @@ func (b *conversationBrowser) VerifySend(r browser.VerifySendRequest) (*browser.
 	}
 	return v, nil
 }
-func (b *conversationBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
+func (b *conversationBrowser) Send(r browser.SendCommand) (*client.SendResponse, error) {
 	b.sent = append(b.sent, r)
 	if b.unsent == "send" {
 		return nil, client.ErrNotHandedOut

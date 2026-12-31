@@ -117,14 +117,14 @@ const digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 func verifyFixture() browser.VerifySendRequest {
 	return browser.VerifySendRequest{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: bindingFixture(), Requested: selectionFixture(), PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: digest, DeadlineMillis: deadline}
 }
-func sendFixture() client.SendRequest {
+func sendFixture() browser.SendCommand {
 	r := verifyFixture()
-	return client.SendRequest{Binding: r.Binding, IntentDigest: digest, Prompt: "fixture\ninput", DeadlineMillis: deadline, Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: portFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: digest, EvidenceID: "proof-operation"}}
+	return browser.SendCommand{Binding: r.Binding, IntentDigest: digest, Prompt: "fixture\ninput", DeadlineMillis: deadline, Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: portFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: digest, EvidenceID: "proof-operation"}}
 }
 func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.T) {
 	a, e, _ := adapterFixture(t)
 	chosen := selectionFixture()
-	prepare := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: chosen, Resolution: selection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: chosen, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
+	prepare := browser.PrepareCommand{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: chosen, Resolution: selection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: chosen, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
 	reply, err := a.Prepare(prepare)
 	if err != nil || reply.Binding.Reservation != prepare.Lease || !reply.Saved {
 		t.Fatalf("prepare=%+v %v", reply, err)
@@ -153,11 +153,11 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 	if o.Limit != browser.MaxObserveEvents || o.AfterSequence != 0 || o.DeadlineMillis != deadline {
 		t.Fatal("observe bound/default mapping lost")
 	}
-	cancelled, err := a.Cancel(client.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
+	cancelled, err := a.Cancel(browser.CancelCommand{Binding: bindingFixture(), DeadlineMillis: deadline})
 	if err != nil || cancelled.Status != client.CancelRequested {
 		t.Fatal(err)
 	}
-	disposed, err := a.Dispose(client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
+	disposed, err := a.Dispose(browser.DisposeCommand{Lease: leaseFixture(), DeadlineMillis: deadline})
 	if err != nil || !disposed.Confirmed || disposed.Lease != leaseFixture() {
 		t.Fatal(err)
 	}
@@ -174,25 +174,25 @@ func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
 			return err
 		},
 		"backend": func(a *Client) error {
-			r := client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline}
+			r := browser.DisposeCommand{Lease: leaseFixture(), DeadlineMillis: deadline}
 			r.Lease.BackendGeneration = "other"
 			_, err := a.Dispose(r)
 			return err
 		},
 		"ordinal": func(a *Client) error {
-			r := client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline}
+			r := browser.DisposeCommand{Lease: leaseFixture(), DeadlineMillis: deadline}
 			r.Lease.Ordinal = 6
 			_, err := a.Dispose(r)
 			return err
 		},
 		"generation": func(a *Client) error {
-			r := client.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline}
+			r := browser.CancelCommand{Binding: bindingFixture(), DeadlineMillis: deadline}
 			r.Binding.Document.DocumentGeneration = 0
 			_, err := a.Cancel(r)
 			return err
 		},
 		"target": func(a *Client) error {
-			_, err := a.Prepare(client.PrepareRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
+			_, err := a.Prepare(browser.PrepareCommand{Lease: leaseFixture(), DeadlineMillis: deadline})
 			return err
 		},
 		"digest": func(a *Client) error {
@@ -384,7 +384,7 @@ type pages struct {
 	last turn.Binding
 }
 
-func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (p *pages) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	reply, err := p.Browser.Prepare(r)
 	if reply != nil {
 		p.last = reply.Binding
@@ -421,7 +421,7 @@ func TestAGonePagePassesThroughEveryWait(t *testing.T) {
 			want = client.ErrPageGone
 		}
 		verify, send := verifyFixture(), sendFixture()
-		prepare := client.PrepareRequest{Lease: leaseFixture(), DeadlineMillis: deadline, Target: conversation.Target{Required: verify.Required, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}}
+		prepare := browser.PrepareCommand{Lease: leaseFixture(), DeadlineMillis: deadline, Target: conversation.Target{Required: verify.Required, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}}
 		for name, call := range map[string]func() error{
 			"prepare":     func() error { _, err := a.Prepare(prepare); return err },
 			"verify-send": func() error { _, err := a.VerifySend(verify); return err },

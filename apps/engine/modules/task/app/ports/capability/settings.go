@@ -1,6 +1,9 @@
 package capability
 
-import "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+import (
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
+)
 
 type TaskSettingsPolicyKind uint8
 
@@ -33,7 +36,7 @@ type TaskSettingsProjection struct {
 	ComputerID, ComputerGeneration string
 	SelectedWorkspaceID            *string
 	Unique                         bool
-	Workspaces                     []client.TaskCurrentWorkspace
+	Workspaces                     []source.Workspace
 	Setup                          client.TaskCurrentSetup
 }
 
@@ -44,6 +47,6 @@ type TaskSettingsProjection struct {
 // change it.
 type TaskSettingsComparator interface {
 	// WorkspaceKey orders workspaces; equal keys mean equal saved facts.
-	WorkspaceKey(client.TaskCurrentWorkspace) (string, error)
+	WorkspaceKey(source.Workspace) (string, error)
 	Equal(before, candidate TaskSettingsProjection) (bool, error)
 }

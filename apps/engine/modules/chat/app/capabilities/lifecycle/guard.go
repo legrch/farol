@@ -3,9 +3,9 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -18,8 +18,8 @@ type sendCurrent struct {
 	mutation   *mutation
 	revision   uint64
 	active     bool
-	request    client.SendRequest
-	authorized *client.SendRequest
+	request    browser.SendCommand
+	authorized *browser.SendCommand
 }
 
 func (c *sendCurrent) WithCurrent(ctx context.Context, inspect func(turn.TurnBinding) error) error {
@@ -87,7 +87,7 @@ func (c *sendCurrent) AccountSnapshot(ctx context.Context) (approval.AccountObse
 	return c.request.Verification.Account, nil
 }
 
-func (s *Capability) authorizeSend(ctx context.Context, m *mutation, request client.SendRequest) (*client.SendRequest, error) {
+func (s *Capability) authorizeSend(ctx context.Context, m *mutation, request browser.SendCommand) (*browser.SendCommand, error) {
 	s.deps.Gate.Lock()
 	if err := s.current(ctx, m); err != nil {
 		s.deps.Gate.Unlock()

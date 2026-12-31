@@ -5,11 +5,10 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -154,7 +153,7 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 	var browserErr error
 	if frozen || notHandedOut {
 		reply = notSent
-	} else if request, err := s.authorizeSend(ctx, m, client.SendRequest{Verification: verification, Binding: binding, IntentDigest: intentDigest, Prompt: prompt, DeadlineMillis: deadlineMillis}); err != nil {
+	} else if request, err := s.authorizeSend(ctx, m, browser.SendCommand{Verification: verification, Binding: binding, IntentDigest: intentDigest, Prompt: prompt, DeadlineMillis: deadlineMillis}); err != nil {
 		// No physical call occurred. Settle through the same known not-sent
 		// result path; failure to retain/commit still fences the owning mutation.
 		reply = notSent

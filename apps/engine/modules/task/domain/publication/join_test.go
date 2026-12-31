@@ -37,7 +37,7 @@ func query() joining {
 			GrantedAt: granted.Format(time.RFC3339Nano), ExpiresAt: granted.Add(time.Hour).Format(time.RFC3339Nano),
 			HostGeneration: "3", ComputerGeneration: "7", GrantHostGeneration: "3", GrantComputerGeneration: "7",
 			VerifiedWorkspaceID: "workspace", VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true,
-			Followup: &Followup{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
+			Followup: &Control{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
 		},
 		Grant: Grant{Generation: 7, ExpiresAt: granted.Add(2 * time.Hour), Workspaces: []GrantWorkspace{
 			{WorkspaceID: "workspace", Root: "/writer", Access: "write", GitCommonDirectory: "/project/.git", HistoryApproved: true},
@@ -59,7 +59,7 @@ func TestJoinReturnsOwnedExactValues(t *testing.T) {
 		GrantedAt: granted, ExpiresAt: granted.Add(time.Hour),
 		HostGeneration: 3, ComputerGeneration: 7, GrantHostGeneration: 3, GrantComputerGeneration: 7,
 		VerifiedComputerGeneration: 7, VerifiedWorkspaceID: "workspace", Access: "write",
-		Followup: &Followup{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
+		Followup: &Control{Kind: "kind", Protocol: "codex-app-server/v2", BaseSchemaSHA256: "handoff", SchemaSHA256: "followup"},
 	}
 	if !reflect.DeepEqual(selection, want) {
 		t.Fatalf("joined %+v", selection)

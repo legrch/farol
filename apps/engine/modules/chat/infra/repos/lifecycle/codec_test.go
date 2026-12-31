@@ -10,12 +10,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -34,7 +33,7 @@ type providerCodecBrowser struct {
 	sends int
 }
 
-func (*providerCodecBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (*providerCodecBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	b := turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "fixture-view", ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation}}
 	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
@@ -49,7 +48,7 @@ func (*providerCodecBrowser) VerifySend(r browser.VerifySendRequest) (*browser.S
 		Effort:           selection.ControlFact{Value: "low", Literal: "Low", Source: selection.FactPublicControl},
 	}}, nil
 }
-func (b *providerCodecBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
+func (b *providerCodecBrowser) Send(r browser.SendCommand) (*client.SendResponse, error) {
 	b.sends++
 	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
@@ -596,7 +595,7 @@ type unsentCodecBrowser struct {
 	unsent bool
 }
 
-func (b *unsentCodecBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (b *unsentCodecBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	if b.unsent {
 		return nil, client.ErrNotHandedOut
 	}

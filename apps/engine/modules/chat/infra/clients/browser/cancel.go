@@ -5,11 +5,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
-func (a *Client) Cancel(r client.CancelRequest) (*client.CancelResponse, error) {
+func (a *Client) Cancel(r browser.CancelCommand) (*client.CancelResponse, error) {
 	if !a.validBinding(r.Binding) {
 		return nil, Invalid
 	}
-	raw, err := a.call(browser.CancelCommand{Binding: r.Binding, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(r, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}

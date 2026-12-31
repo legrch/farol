@@ -65,7 +65,7 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 			cycle(t, s, 1)
 			cycle(t, s, 2)
 			cycle(t, s, 3)
-			got, err := s.Admit(ctx, repo.AdmitParams{Binding: binding, SourceEpoch: 3, Request: numbered(3)})
+			got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 3, Request: numbered(3)})
 			check(t, err)
 			if got.Grant == nil {
 				t.Fatalf("%+v", got)

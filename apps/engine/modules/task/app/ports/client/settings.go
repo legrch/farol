@@ -1,5 +1,9 @@
 package client
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
+)
+
 type TaskCurrentSettingsFacts struct {
 	Status      string
 	Tasks       []byte
@@ -15,14 +19,7 @@ type TaskCurrentNativeHosts struct {
 
 type TaskCurrentComputer struct {
 	ComputerID, Generation string
-	Workspaces             []TaskCurrentWorkspace
-}
-
-type TaskCurrentWorkspace struct {
-	WorkspaceID, Root, Access string
-	RootIdentity, GitMetadata any
-	ExcludedPaths             []string
-	GitHistoryApproved        *bool
+	Workspaces             []source.Workspace
 }
 
 type TaskCurrentSetup struct {

@@ -149,7 +149,7 @@ func (c *Capability) locked(ctx context.Context, cmd compactCommand, step func(s
 
 // admit takes the lease of the session for one compaction.
 func (c *Capability) admit(ctx context.Context, cmd compactCommand, current session.Session) (session.Admitted, error) {
-	admitted, err := c.deps.Store.Admit(ctx, repo.AdmitParams{Binding: cmd.Binding, SourceEpoch: current.SourceEpoch(), Request: cmd.Request})
+	admitted, err := c.deps.Store.Admit(ctx, session.Admission{Binding: cmd.Binding, SourceEpoch: current.SourceEpoch(), Request: cmd.Request})
 	switch {
 	case err != nil:
 		return admitted, repositoryFailed

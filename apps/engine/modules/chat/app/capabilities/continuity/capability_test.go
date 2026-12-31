@@ -212,7 +212,7 @@ func (m *memory) DeleteCheckpoint(_ context.Context, p repo.DeleteCheckpointPara
 	return nil
 }
 
-func (m *memory) Admit(_ context.Context, p repo.AdmitParams) (session.Admitted, error) {
+func (m *memory) Admit(_ context.Context, p session.Admission) (session.Admitted, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("admit"); err != nil {

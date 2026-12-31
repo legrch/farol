@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 )
 
 func object(v any, required, optional string) (map[string]any, bool) {
@@ -169,7 +170,7 @@ func witness(v any, followup bool) bool {
 	c, ok := object(o["contract"], "version protocol schemaSha256 projectBoundCreateStatus", "")
 	return ok && texts(c, "version protocol schemaSha256") && c["projectBoundCreateStatus"] == true
 }
-func source(v any) bool {
+func taskSource(v any) bool {
 	if v == nil {
 		return true
 	}
@@ -185,7 +186,7 @@ func host(v any) bool {
 		return true
 	}
 	o, ok := object(v, "executablePath executableSha256 version protocol schemaSha256 localVerification", "verifiedAt taskSource liveVerification agentVerification")
-	if !ok || !texts(o, "executablePath executableSha256 version protocol schemaSha256") || !local(o["localVerification"], true) || !source(o["taskSource"]) {
+	if !ok || !texts(o, "executablePath executableSha256 version protocol schemaSha256") || !local(o["localVerification"], true) || !taskSource(o["taskSource"]) {
 		return false
 	}
 	if v, exists := o["verifiedAt"]; exists && !text(v) {
@@ -242,7 +243,7 @@ func facts(v any) (client.TaskCurrentSettingsFacts, error) {
 		return f, errInvalid
 	}
 	f = client.TaskCurrentSettingsFacts{Status: "parsed", NativeHosts: client.TaskCurrentNativeHosts{Generation: n["generation"].(string)},
-		Computer: client.TaskCurrentComputer{ComputerID: c["computerId"].(string), Generation: c["generation"].(string), Workspaces: []client.TaskCurrentWorkspace{}},
+		Computer: client.TaskCurrentComputer{ComputerID: c["computerId"].(string), Generation: c["generation"].(string), Workspaces: []source.Workspace{}},
 		Setup:    client.TaskCurrentSetup{Verified: value(s["verified"]), Reachable: s["reachable"].(string), OutcomeUnknown: s["outcomeUnknown"].(bool)}}
 	f.Tasks, _ = json.Marshal(o["tasks"])
 	if n["route"] != nil {
@@ -260,7 +261,7 @@ func facts(v any) (client.TaskCurrentSettingsFacts, error) {
 		if !ok {
 			return client.TaskCurrentSettingsFacts{}, errInvalid
 		}
-		workspace := client.TaskCurrentWorkspace{WorkspaceID: w["workspaceId"].(string), Root: w["root"].(string), Access: w["access"].(string), RootIdentity: value(w["rootIdentity"]), GitMetadata: value(w["gitMetadata"]), ExcludedPaths: []string{}}
+		workspace := source.Workspace{WorkspaceID: w["workspaceId"].(string), Root: w["root"].(string), Access: w["access"].(string), RootIdentity: value(w["rootIdentity"]), GitMetadata: value(w["gitMetadata"]), ExcludedPaths: []string{}}
 		if w["gitHistoryApproved"] != nil {
 			b := w["gitHistoryApproved"].(bool)
 			workspace.GitHistoryApproved = &b

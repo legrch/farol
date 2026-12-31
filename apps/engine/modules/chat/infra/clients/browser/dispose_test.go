@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
@@ -23,7 +22,7 @@ func TestDisposePreservesUnknownAndRefusesACrossedReply(t *testing.T) {
 				}
 				return reply, nil
 			}
-			reply, err := a.Dispose(client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
+			reply, err := a.Dispose(browser.DisposeCommand{Lease: leaseFixture(), DeadlineMillis: deadline})
 			if fault == "unknown" {
 				if err != nil || reply.Confirmed {
 					t.Fatal("unconfirmed dispose became cleanup")

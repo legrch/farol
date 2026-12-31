@@ -7,11 +7,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
@@ -52,9 +52,9 @@ func TestRevokeDuringBrowserEffectRejectsLateSuccess(t *testing.T) {
 			}
 			entered, release := make(chan struct{}), make(chan struct{})
 			if operation == "send" {
-				b.sendHook = func(client.SendRequest) { close(entered); <-release }
+				b.sendHook = func(browser.SendCommand) { close(entered); <-release }
 			} else {
-				b.prepareHook = func(client.PrepareRequest) { close(entered); <-release }
+				b.prepareHook = func(browser.PrepareCommand) { close(entered); <-release }
 			}
 			done := make(chan error, 1)
 			go func() {

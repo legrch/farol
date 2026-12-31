@@ -17,7 +17,7 @@ func publicationValues() *publication.Publication {
 		GrantedAt: granted, ExpiresAt: granted.Add(time.Hour),
 		HostGeneration: 1, ComputerGeneration: 2, GrantHostGeneration: 3, GrantComputerGeneration: 4,
 		VerifiedComputerGeneration: 5, VerifiedWorkspaceID: "verified", Access: "read",
-		Followup: &publication.Followup{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup"},
+		Followup: &publication.Control{Kind: "kind", Protocol: "followup-protocol", BaseSchemaSHA256: "followup-base", SchemaSHA256: "followup"},
 	}
 }
 

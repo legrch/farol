@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -197,8 +198,8 @@ func (s *Service) followed(ctx context.Context, attached client.CodexConnection,
 
 // admitted is the chosen folder where the settings allow a route over it. The
 // exclusion check precedes verification because changing exclusions clears it.
-func admitted(facts client.TaskCurrentSettingsFacts, choice codex.Choice) (*client.TaskCurrentWorkspace, error) {
-	at := slices.IndexFunc(facts.Computer.Workspaces, func(w client.TaskCurrentWorkspace) bool { return w.WorkspaceID == choice.WorkspaceID })
+func admitted(facts client.TaskCurrentSettingsFacts, choice codex.Choice) (*source.Workspace, error) {
+	at := slices.IndexFunc(facts.Computer.Workspaces, func(w source.Workspace) bool { return w.WorkspaceID == choice.WorkspaceID })
 	if at < 0 {
 		return nil, codex.RefuseRoute(codex.WorkspaceIdentity)
 	}
@@ -228,11 +229,11 @@ func admitted(facts client.TaskCurrentSettingsFacts, choice codex.Choice) (*clie
 // another generation or of no handoff.
 func selection(facts client.TaskCurrentSettingsFacts) (codex.Selected, bool) {
 	host := facts.NativeHosts.Host
-	source := member(host, "taskSource")
-	handoff := member(source, "evidence", "handoff")
+	proven := member(host, "taskSource")
+	handoff := member(proven, "evidence", "handoff")
 	selected := codex.Selected{Path: text(host, "executablePath"), SHA256: text(host, "executableSha256"), Version: text(host, "version"),
 		Protocol: text(host, "protocol"), SchemaSHA256: text(host, "schemaSha256"), HandoffSHA256: text(member(handoff, "contract"), "schemaSha256")}
-	return selected, text(handoff, "status") == "supported" && counts(source["hostGeneration"], facts.NativeHosts.Generation)
+	return selected, text(handoff, "status") == "supported" && counts(proven["hostGeneration"], facts.NativeHosts.Generation)
 }
 
 func member(value any, keys ...string) map[string]any {

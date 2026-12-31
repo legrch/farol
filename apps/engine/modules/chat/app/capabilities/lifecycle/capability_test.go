@@ -95,12 +95,12 @@ func (*journalFixture) Retire(context.Context, journal.RetirementWrite) (*journa
 type browserFixture struct {
 	mu                      sync.Mutex
 	prepares, sends         int
-	prepareHook             func(client.PrepareRequest)
-	sendHook                func(client.SendRequest)
+	prepareHook             func(browser.PrepareCommand)
+	sendHook                func(browser.SendCommand)
 	prepareFault, sendFault string
 }
 
-func (b *browserFixture) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (b *browserFixture) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	b.mu.Lock()
 	b.prepares++
 	b.mu.Unlock()
@@ -129,7 +129,7 @@ func (b *browserFixture) Prepare(r client.PrepareRequest) (*client.PrepareRespon
 func (*browserFixture) VerifySend(browser.VerifySendRequest) (*browser.SendVerification, error) {
 	panic("unused fixture capability")
 }
-func (b *browserFixture) Send(r client.SendRequest) (*client.SendResponse, error) {
+func (b *browserFixture) Send(r browser.SendCommand) (*client.SendResponse, error) {
 	b.mu.Lock()
 	b.sends++
 	b.mu.Unlock()
@@ -156,10 +156,10 @@ func (b *browserFixture) Send(r client.SendRequest) (*client.SendResponse, error
 func (*browserFixture) Observe(browser.ObserveRequest) (*browser.ObserveResponse, error) {
 	panic("unused fixture capability")
 }
-func (*browserFixture) Cancel(client.CancelRequest) (*client.CancelResponse, error) {
+func (*browserFixture) Cancel(browser.CancelCommand) (*client.CancelResponse, error) {
 	panic("unused fixture capability")
 }
-func (*browserFixture) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) {
+func (*browserFixture) Dispose(browser.DisposeCommand) (*browser.DisposedReply, error) {
 	panic("unused fixture capability")
 }
 func (b *browserFixture) counts() (int, int) {
