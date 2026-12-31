@@ -42,14 +42,6 @@ func resolved(s *app.Service, config, selection []byte) app.ResolveResult {
 	return *out
 }
 
-func identified(s *app.Service, config []byte) app.IdentityResult {
-	out, err := s.Identity(context.Background(), app.IdentityQuery{Config: config})
-	if err != nil {
-		panic(err)
-	}
-	return *out
-}
-
 func TestOwnerConfigSourceVectors(t *testing.T) {
 	// Verbatim values from tests/fixtures/task-policy.ts; no TS runtime is used.
 	const owner = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"luna","models":{"luna":{"model":"gpt-6-luna","defaultEffort":"medium"},"sol":{"model":"gpt-6-sol","defaultEffort":"high"},"simple":{"model":"fixture-no-effort"}}}}}`

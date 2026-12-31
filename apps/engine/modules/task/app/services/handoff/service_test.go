@@ -159,9 +159,6 @@ func following(taskID, dispatchID, operation string) MessageCommand {
 	return MessageCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID, Message: "and this"}
 }
 
-// switchedOff takes everything from the connector: no right and no route.
-func (e *engine) switchedOff() *engine { e.SwitchedOff(); return e }
-
 // owner is the service of the owner over the same run.
 func (e *engine) owner(ways capability.HandoffOwners) *ownersvc.Service {
 	return ownersvc.New(ownersvc.Dependencies{Run: &handofffixture.Run{Parts: &e.parts}, Ways: ways, Budget: handofffixture.Deadlines(), Clock: e})

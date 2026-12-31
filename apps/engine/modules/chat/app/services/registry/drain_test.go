@@ -8,21 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// within fails a call that waits for a lock it must not need.
-func within(t *testing.T, call func()) {
-	t.Helper()
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		call()
-	}()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("blocked")
-	}
-}
-
 func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 	w, id := running(t)
 	quiet := w.admit()

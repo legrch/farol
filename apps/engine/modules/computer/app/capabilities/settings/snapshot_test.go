@@ -119,16 +119,6 @@ func started(t *testing.T, w *world) (*Capability, *world) {
 	return s, w
 }
 
-// answer refuses a method that answers with an error.
-func answer(t *testing.T) func(any, error) {
-	return func(_ any, err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 func change(t *testing.T, s *Capability, command request.Change, also ...stated) Outcome {
 	t.Helper()
 	result := s.change(context.Background(), command, beside(also))

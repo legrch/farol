@@ -326,10 +326,6 @@ func (w *world) passes(check capability.ResumeVerification) capability.ResumeAns
 	return capability.ResumeAnswer{Status: connector.RecordDone}
 }
 
-func refuses(context.Context) capability.ConnectionAnswer {
-	return capability.ConnectionAnswer{Status: connector.RecordRefused}
-}
-
 func (w *world) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
 	w.note("measure")
 	if w.measuring != nil {

@@ -511,14 +511,6 @@ func ledgerState(s *SettingsMutationIngress) (out ledgerdomain.State) {
 	return out
 }
 
-func ledgerDisposition(s *SettingsMutationIngress) ledgerdomain.Disposition {
-	out, err := s.RecoveryDisposition(context.Background(), false)
-	if err != nil {
-		panic(err)
-	}
-	return out
-}
-
 // ledgerFree reports whether the caller runs outside the ledger gate: a
 // reading of the ledger which another goroutine makes ends. A gate that another
 // holder has for a moment is waited for; one that the caller itself holds never
