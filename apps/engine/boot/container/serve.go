@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
+	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
@@ -23,7 +24,7 @@ import (
 // NewNativeRuntime composes the native application of one checked launch over
 // its qualified profile, under the build that runs it, over the tunnel of this
 // process. A failed composition closes everything it built.
-func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation, buildID string, tunnel *tunnelsvc.Service) (*container, error) {
+func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation, buildID string, tunnel *tunnelcap.Capability, desktop *tunnelsvc.Service) (*container, error) {
 	if err := launch.Check(ctx, generation, envelope.ValidID); err != nil {
 		return nil, err
 	}
@@ -34,7 +35,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaun
 	if err != nil {
 		return nil, err
 	}
-	runtime := &container{buildID: buildID, profile: qualified, lifetime: desktoplifetime.NewLifetime(ctx), computers: computerOwners{tunnel: tunnel}}
+	runtime := &container{buildID: buildID, profile: qualified, lifetime: desktoplifetime.NewLifetime(ctx), computers: computerOwners{tunnel: tunnel, desktopTunnel: desktop}}
 	if err := runtime.start(ctx, launch, generation); err != nil {
 		return nil, errors.Join(err, runtime.Close())
 	}

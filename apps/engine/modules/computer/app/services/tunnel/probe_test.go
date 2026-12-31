@@ -6,9 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // done waits for the result of the job a call answered.
@@ -93,7 +92,18 @@ func TestOneHostForABackend(t *testing.T) {
 	s.owned()
 	other := host
 	other.Root = "/other"
-	if got := s.probe(ProbeCommand{Host: other}); got.Refused != unusable || len(s.owner.said()) != 0 {
+	if got := s.probe(ProbeCommand{Host: other}); got.Refused != tunnel.CodeUnusable || len(s.owner.said()) != 0 {
+		t.Fatal(got, s.owner.said())
+	}
+}
+
+func TestNobodyJudgesUntilOneIsNamed(t *testing.T) {
+	s := serve(t)
+	s.judgedBy(nil)
+	if got := s.probe(ProbeCommand{Host: host}); got.Refused != "SETTINGS_UNAVAILABLE" {
+		t.Fatal(got)
+	}
+	if got := s.check("run"); got.Refused != "SETTINGS_UNAVAILABLE" || got.Evidence || len(s.owner.said()) != 0 {
 		t.Fatal(got, s.owner.said())
 	}
 }

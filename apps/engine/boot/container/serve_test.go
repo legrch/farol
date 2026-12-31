@@ -33,6 +33,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -88,6 +89,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	run := &container{buildID: "build"}
 	run.computer().ingress, run.computer().store, run.computer().connector = owned.computer().ingress, owned.computer().store, owned.computer().connector
 	run.computer().desktopFacts, run.computer().slot = facts, slot
+	run.computer().tunnel, run.computer().desktopTunnel = Tunnel()
 	run.computer().custody = new(custodysvc.Service)
 	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingssvc.Service), nil)
 	area.compose()
@@ -341,7 +343,7 @@ func TestNativeRuntimeStartConnectsTheLaunchShell(t *testing.T) {
 			if usable {
 				launch.Shell = &shellinfra.Config{RuntimeID: launch.ChildLaunchID, Home: launch.Home, Support: support}
 			}
-			runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID, Tunnel())
+			runtime, err := composed(launch, "generation-1")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -433,7 +435,7 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 	before := recoverySnapshot(t, launch.Profile.Root)
 	launch.StartupMode, launch.SettingsMutations = "fresh", true
 	for n := 0; n < 2; n++ {
-		r, err := NewNativeRuntime(context.Background(), launch, fmt.Sprintf("fresh-writable-%d", n), BuildID, Tunnel())
+		r, err := composed(launch, fmt.Sprintf("fresh-writable-%d", n))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -509,7 +511,7 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	launch.StartupMode = "fresh"
-	if r, err := NewNativeRuntime(context.Background(), launch, "busy-chat", BuildID, Tunnel()); r != nil || err == nil {
+	if r, err := composed(launch, "busy-chat"); r != nil || err == nil {
 		if r != nil {
 			_ = r.Close()
 		}
@@ -518,7 +520,7 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 	if err = fd.Close(); err != nil {
 		t.Fatal(err)
 	}
-	r, err := NewNativeRuntime(context.Background(), launch, "new-chat", BuildID, Tunnel())
+	r, err := composed(launch, "new-chat")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +570,7 @@ func (s claimDroppingStore) Load(ctx context.Context) (deliverydomain.Snapshot, 
 func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 	launch, _, _ := recoveryNativeFixture(t)
 	launch.StartupMode, launch.SettingsMutations = "fresh", true
-	r, err := NewNativeRuntime(context.Background(), launch, "fresh-dropped-claim", BuildID, Tunnel())
+	r, err := composed(launch, "fresh-dropped-claim")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -600,7 +602,7 @@ func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
 	launch, _, _ := recoveryNativeFixture(t)
 	launch.StartupMode = "fresh"
-	r, err := NewNativeRuntime(context.Background(), launch, "fresh-closing", BuildID, Tunnel())
+	r, err := composed(launch, "fresh-closing")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -656,4 +658,10 @@ func freshSessionMethods(t *testing.T, r *container) map[string]envelope.Method 
 		t.Fatal(err)
 	}
 	return methods
+}
+
+// composed is NewNativeRuntime over a tunnel of its own.
+func composed(launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) (*container, error) {
+	client, desktop := Tunnel()
+	return NewNativeRuntime(context.Background(), launch, generation, BuildID, client, desktop)
 }

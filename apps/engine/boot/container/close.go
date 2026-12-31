@@ -167,7 +167,7 @@ func (r *container) closeCodexRead() error {
 // until this process ends, which also closes the pipe of the client's anchor.
 func (r *container) releaseStore() error {
 	computers := r.computer()
-	err := desktoplifetime.Owned(computers.tunnel, closeTunnel)()
+	err := desktoplifetime.Owned(computers.desktopTunnel, closeTunnel)()
 	if err != nil {
 		return err
 	}

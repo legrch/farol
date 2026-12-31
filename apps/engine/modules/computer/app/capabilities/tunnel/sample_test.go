@@ -26,7 +26,7 @@ func TestASampleIsJudgedByTheRuntimeItNames(t *testing.T) {
 		s := serve(t)
 		s.owner.state, s.owner.ready = test.state, test.ready
 		s.owned()
-		if got, sampled := sampleOf(t.Context(), t, s.Service, "mine"); !sampled || got != test.want {
+		if got, sampled := sampleOf(t.Context(), s.Capability, "mine"); !sampled || got != test.want {
 			t.Fatal(name, got, sampled)
 		}
 	}
@@ -38,8 +38,8 @@ func TestAProbeCutShortIsNoSample(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cut := &cutting{owner: s.owner, cancel: cancel}
-	s.Service.owner = cut
-	if got, sampled := sampleOf(ctx, t, s.Service, "mine"); sampled {
+	s.Capability.owner = cut
+	if got, sampled := sampleOf(ctx, s.Capability, "mine"); sampled {
 		t.Fatal(got)
 	}
 }

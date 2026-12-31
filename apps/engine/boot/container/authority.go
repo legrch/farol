@@ -10,6 +10,7 @@ import (
 
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
+	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
@@ -57,7 +58,7 @@ type authorityArea struct {
 
 	// slot is the runtime's.
 	slot      *admission.Slot
-	tunnel    tunnelsvc.Client
+	tunnel    *tunnelcap.Capability
 	facts     *hostcap.Capability
 	starts    *lateStarts
 	authority *authoritysvc.Service
@@ -82,9 +83,9 @@ func (a *authorityArea) compose() {
 		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
 		Unavailable: workspacect.StoreUnavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)}
 	a.slot, a.starts = r.computer().slot, &r.computer().starting
-	a.tunnel = tunnelsvc.Client{Service: func() *tunnelsvc.Service { return r.computer().tunnel }, Host: a.environment().Host,
-		// The folder is known before the desktop names what the client runs in.
-		Unowned: a.environment().Unowned}
+	// The folder is known before the desktop names what the client runs in.
+	a.tunnel = r.computer().tunnel
+	a.tunnel.Place(filepath.Join(a.directory, "secure-mcp-connector"), a.facts)
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
 		Records: settingssvc.Authorities{Settings: a.settings}, Stops: r.computer().ingress.stopOwner,
 		Continuity: r.computer().ingress.continuity, Lifecycle: lifecycle,
@@ -103,7 +104,7 @@ func (a *authorityArea) compose() {
 		MCP:      connectorMCP(),
 		Log:      r.computer().log,
 		RowID:    profile.NewID,
-		Root:     a.environment().Root,
+		Root:     a.tunnel.Root,
 		Held:     tunnelinfra.Held,
 		Shipped:  func() *tunnel.Executable { return a.facts.Facts().Shipped() }, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID, Wait: systemclock.System{}.Wait,
 	})
@@ -114,10 +115,11 @@ func connectorMCP() computerclient.TunnelMCP {
 	return computerclient.TunnelMCP{Program: tunnelinfra.Program(), Command: servercommand.Name}
 }
 
-// Tunnel is the connector's tunnel client of one backend. Its owner is built
-// for the host the desktop names, with this executable as the group's anchor.
-func Tunnel() *tunnelsvc.Service {
-	return tunnelsvc.New(func(host tunnelsvc.Host, report func(tunnel.Report)) (computerclient.Tunnel, error) {
+// Tunnel is the connector's tunnel client of one backend with the desktop's use
+// cases over it. Its owner is built for the host the desktop names, with this
+// executable as the group's anchor.
+func Tunnel() (*tunnelcap.Capability, *tunnelsvc.Service) {
+	client := tunnelcap.New(tunnelcap.Dependencies{Build: func(host tunnel.Host, report func(tunnel.Report)) (computerclient.Tunnel, error) {
 		self, err := tunnelinfra.Executable()
 		if err != nil {
 			return nil, err
@@ -128,11 +130,8 @@ func Tunnel() *tunnelsvc.Service {
 			return nil, err
 		}
 		return owner, nil
-	}, systemclock.System{})
-}
-
-func (a *authorityArea) environment() tunnelsvc.Environment {
-	return tunnelsvc.Environment{Directory: filepath.Join(a.directory, "secure-mcp-connector"), Directories: func() (string, string, bool) { return a.facts.Facts().Directories() }, Held: tunnelinfra.Held, UnownedAt: tunnelinfra.Unowned}
+	}, Held: tunnelinfra.Held, UnownedAt: tunnelinfra.Unowned})
+	return client, tunnelsvc.New(tunnelsvc.Dependencies{Tunnel: client, Timers: systemclock.System{}})
 }
 
 // folderAdmissions is what the folder commands ask around their owner.
@@ -172,7 +171,7 @@ func newAdmissions() (*hostcap.Capability, *admission.Slot) {
 func (r *container) startConnection(area *authorityArea) error {
 	area.facts = r.computer().desktopFacts
 	area.compose()
-	r.computer().reserving.Authority, r.computer().client = area.authority, area.tunnel
+	r.computer().reserving.Authority = area.authority
 	r.computer().folders, r.computer().folderAdmissions = area.folders, area.folderAdmissions()
 	reservation := authoritysvc.Reservation{Authority: area.authority}
 	owner := area.starts.Service
@@ -191,7 +190,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.computer().custody},
 		Reservation: reservation, Slot: area.slot, Folders: foldersvc.Launches{Folders: area.folders, Facts: foldersvc.Admissions(area.facts.Facts, area.slot.Busy)},
 		Taken: reservation.Busy, Busy: area.slot.Busy,
-		Earlier: area.environment().Earlier,
+		Earlier: area.tunnel.Earlier,
 		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
 	r.computer().folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
@@ -200,8 +199,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Resume: resumesvc.NewGuide(resume), BuildID: r.buildID, NewID: profile.NewID,
 	})
 	// connect: the tunnel's owner asks the connection's.
-	r.computer().judge = connectionsvc.TunnelJudge{Owner: r.computer().connection}
-	tunnelsvc.Judge(r.computer().tunnel, r.computer().judge)
+	r.computer().tunnel.Judge(connectionsvc.TunnelJudge{Owner: r.computer().connection})
 	r.task().codexRoute = area.codexRoutes(r.window().NotifyCommanded)
 	return nil
 }

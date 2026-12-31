@@ -42,8 +42,8 @@ func begin(t *testing.T) *session {
 // beginOn composes the core of a launch whose state may already hold settings.
 func beginOn(t *testing.T, launch nativeLaunch) *session {
 	t.Helper()
-	tunnel := container.Tunnel()
-	runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-connection", boot.BuildID, tunnel)
+	client, tunnel := container.Tunnel()
+	runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-connection", boot.BuildID, client, tunnel)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -140,7 +140,8 @@ type Runtime struct {
 
 // Open composes the runtime of launch, or answers why it was refused.
 func Open(ctx context.Context, launch Launch, generation string) (*Runtime, error) {
-	owner, err := container.NewNativeRuntime(ctx, launch, generation, boot.BuildID)
+	client, desktop := container.Tunnel()
+	owner, err := container.NewNativeRuntime(ctx, launch, generation, boot.BuildID, client, desktop)
 	if err != nil {
 		return nil, err
 	}

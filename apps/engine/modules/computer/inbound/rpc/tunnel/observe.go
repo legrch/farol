@@ -31,7 +31,7 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.TunnelObserve) (*co
 // check answers a refusal by what it is worth: unavailable is what the sample
 // found, refused says nothing about the runtime.
 func (s *Server) check(ctx context.Context, runtime string) (*computerv1.TunnelObservation, error) {
-	checked, err := s.owner.Check(ctx, service.CheckQuery{Runtime: runtime})
+	checked, err := s.checker.Check(ctx, runtime)
 	switch {
 	case err != nil:
 		return nil, err

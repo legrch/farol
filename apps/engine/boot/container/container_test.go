@@ -246,7 +246,7 @@ func retirementStorageFixtureAs(t *testing.T, mutations, desktopLayout bool, own
 		}
 	}
 	change(&launch)
-	runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID, Tunnel())
+	runtime, err := composed(launch, "generation-1")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -627,7 +627,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 	launch.StoreMode = "open"
 	launch.HostLifetimeID, launch.ChildLaunchID = "host-2", "child-2"
 	launch.PreviousHostDrainConfirmed = true
-	next, err := NewNativeRuntime(context.Background(), launch, "generation-2", BuildID, Tunnel())
+	next, err := composed(launch, "generation-2")
 	if err != nil {
 		t.Fatal(err)
 	}

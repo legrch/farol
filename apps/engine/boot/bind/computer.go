@@ -6,6 +6,7 @@ import (
 	"connectrpc.com/connect/v2"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
@@ -197,9 +198,9 @@ func Launch(lifetime *lifecyclesvc.Service, fence *fencesvc.Service) invocation.
 
 // Tunnel is the connector's tunnel client as the desktop reads it. Every serve
 // has it, one without a launch too.
-func Tunnel(tunnel *tunnelapp.Service) invocation.Group {
+func Tunnel(tunnel *tunnelapp.Service, checker *tunnelcap.Capability) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { tunnelrpc.New(tunnel).Register(server) },
+		Register: func(server *connect.Server) { tunnelrpc.New(tunnel, checker).Register(server) },
 		Procedures: []string{
 			computerv1connect.TunnelServiceProbeProcedure,
 			computerv1connect.TunnelServiceObserveProcedure,

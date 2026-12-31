@@ -11,16 +11,7 @@ type CloseResult struct{}
 // Close ends the tunnel and joins the jobs. A second one asks the owner again and
 // answers what the owner says. No context ends it: an end once begun is finished.
 func (s *Service) Close(context.Context, CloseCommand) (*CloseResult, error) {
-	s.mutex.lock()
-	s.shut = true
-	s.stops++
-	owner := s.owner
-	s.mutex.unlock()
-	s.cancel()
-	var err error
-	if owner != nil {
-		err = owner.Shutdown()
-	}
+	err := s.deps.Tunnel.Shutdown(s.cancel)
 	s.join()
 	if err != nil {
 		return nil, err
@@ -28,7 +19,7 @@ func (s *Service) Close(context.Context, CloseCommand) (*CloseResult, error) {
 	return &CloseResult{}, nil
 }
 
-// join waits until no job is left. The service is shut, so none begins.
+// join waits until no job is left. The owner is shut, so none begins.
 func (s *Service) join() {
 	s.mutex.lock()
 	if s.jobs == 0 {

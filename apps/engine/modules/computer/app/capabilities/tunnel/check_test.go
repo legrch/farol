@@ -63,7 +63,7 @@ func TestALostJudgeIsNoRefusal(t *testing.T) {
 	for _, row := range []judge{{fails: lost}, {lost: lost}} {
 		s := serve(t)
 		*s.judge = row
-		if got, err := s.Check(t.Context(), CheckQuery{Runtime: "run"}); got != nil || !errors.Is(err, lost) {
+		if got, err := s.Check(t.Context(), "run"); got != nil || !errors.Is(err, lost) {
 			t.Fatal(got, err)
 		}
 	}

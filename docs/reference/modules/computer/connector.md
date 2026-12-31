@@ -485,10 +485,10 @@ owner as `Stops`. Each
 call has its own bound, the publication and the closing included, and what is
 composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
-`app/services/tunnel` holds the one tunnel owner and answers the tunnel and sample
-ports with `Client`: it reaches the owner that the desktop calls reach, and its
-`Sample` judges one probe as the health check does, taking none for a caller that
-stopped waiting. `app/services/lifecycle` answers
+`app/capabilities/tunnel` holds the one tunnel owner and answers the tunnel and
+sample ports itself: they reach the owner that the desktop calls of
+`app/services/tunnel` reach, and its `Sample` judges one probe as the health check
+does, taking none for a caller that stopped waiting. `app/services/lifecycle` answers
 the lifecycle port with `Launch`. The original Stop owner of
 `app/capabilities/stop` records stops, and
 `Slot` of `infra/admission` is the [task
@@ -1360,7 +1360,8 @@ Open points, none guessed at meanwhile:
 ### The desktop calls
 
 `apps/engine/modules/computer/inbound/rpc/tunnel` serves `computer.tunnel.{observe,probe}`
-over `app/services/tunnel`; the
+over `app/services/tunnel`, and
+asks the health check of `app/capabilities/tunnel` directly; the
 configuration, the check, the start and the stop of the client are Go's own, in
 process, and no wire method asks for them. A probe answers with a job; `observe` with `next`
 takes its result, or a lifecycle report, from a queue, and every answer carries the

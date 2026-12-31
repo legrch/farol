@@ -298,7 +298,7 @@ func TestNativeRuntimeCloseReleasesEveryOwnerInOrder(t *testing.T) {
 				launch.StartupMode = "fresh"
 			}
 			before := heldDescriptors()
-			composed, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID, Tunnel())
+			composed, err := composed(launch, "generation-1")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -353,7 +353,7 @@ func chatJournalBytes(t *testing.T, launch NativeLaunch) []byte {
 func requireNoSuccessor(t *testing.T, launch NativeLaunch) {
 	t.Helper()
 	launch.StoreMode, launch.HostLifetimeID, launch.ChildLaunchID, launch.PreviousHostDrainConfirmed = "open", "host-2", "child-2", true
-	next, err := NewNativeRuntime(context.Background(), launch, "generation-2", BuildID, Tunnel())
+	next, err := composed(launch, "generation-2")
 	if next != nil {
 		_ = next.Close()
 		t.Fatal("a successor was admitted without a handoff")
@@ -502,7 +502,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			// Composed here: an injected fault may also fail Close.
 			launch := statefulLaunch(t, emptyProfileLaunch(t, seed))
 			before := heldDescriptors()
-			runtime, err := NewNativeRuntime(context.Background(), launch, "generation-1", BuildID, Tunnel())
+			runtime, err := composed(launch, "generation-1")
 			if err != nil {
 				t.Fatal(err)
 			}

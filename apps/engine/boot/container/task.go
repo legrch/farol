@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
@@ -76,9 +77,9 @@ func (r *container) task() *taskOwners { return &r.tasks }
 // ServeMethods is the part of the serve registry that needs no native runtime, so
 // a launch-less serve has it too: Task's model policy, model catalogue and search
 // for Codex, and the desktop's calls of tunnel.
-func ServeMethods(tunnel *tunnelsvc.Service) (map[string]envelope.Method, error) {
+func ServeMethods(tunnel *tunnelcap.Capability, desktop *tunnelsvc.Service) (map[string]envelope.Method, error) {
 	decoder := modelnative.JSONDecoder{}
-	return invocation.Open(bind.Codex(codexDiscovery(nil)), bind.Tunnel(tunnel), bind.Policy(modelapp.NewCatalogue(modelPolicy(), decoder)))
+	return invocation.Open(bind.Codex(codexDiscovery(nil)), bind.Tunnel(desktop, tunnel), bind.Policy(modelapp.NewCatalogue(modelPolicy(), decoder)))
 }
 
 // modelPolicy is a new policy of the models that Farol may ask Codex for. Each

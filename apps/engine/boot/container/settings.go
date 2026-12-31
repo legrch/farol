@@ -153,8 +153,8 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 	}
 	r.computer().custody = custodysvc.New(custodysvc.Dependencies{
 		Authority: &r.computer().reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys,
-		Process: startsvc.Process{Tunnel: r.currentTunnel().TunnelState, Starts: &r.computer().starting,
-			Left: func(ctx context.Context) error { return r.computer().client.Left(ctx) }},
+		Process: startsvc.Process{Tunnel: r.computer().tunnel.State, Starts: &r.computer().starting,
+			Left: r.computer().tunnel.Left},
 	})
 	return nil
 }
@@ -259,7 +259,7 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 		Browser: r.computer().ingress.browsing, Edits: edits,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
-		Connector: r.currentTunnel(), BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
+		Connector: r.computer().tunnel, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
 		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.computer().slot, Authority: &r.computer().reserving,
 	})
 	area.launch.Model(func(build, home string) {

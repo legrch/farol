@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/role"
@@ -38,19 +38,20 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 	for name, ended := range map[string]error{"ended": nil, "not known to have ended": unconfirmed} {
 		t.Run(name, func(t *testing.T) {
 			launch := role.First(t)
-			service := tunnelsvc.New(func(tunnelsvc.Host, func(tunnel.Report)) (computerclient.Tunnel, error) {
+			client := tunnelcap.New(tunnelcap.Dependencies{Build: func(tunnel.Host, func(tunnel.Report)) (computerclient.Tunnel, error) {
 				return endingTunnel{outcome: ended}, nil
-			}, clock.System{})
-			runtime, err := container.NewNativeRuntime(context.Background(), launch, role.Generation, boot.BuildID, service)
+			}})
+			service := tunnelsvc.New(tunnelsvc.Dependencies{Tunnel: client, Timers: clock.System{}})
+			runtime, err := container.NewNativeRuntime(context.Background(), launch, role.Generation, boot.BuildID, client, service)
 			if err != nil {
 				t.Fatal(err)
 			}
 			// The first call of a start builds the owner.
-			start := tunnelsvc.Client{Service: func() *tunnelsvc.Service { return service },
-				Host: func() (tunnelsvc.Host, bool) {
-					return tunnelsvc.Host{Root: "/root", Home: "/home", Temp: "/temp"}, true
-				}}
-			if err := start.Verify(context.Background(), tunnel.Executable{}); err != nil {
+			owner, code := client.Use(tunnel.Host{Root: "/root", Home: "/home", Temp: "/temp"})
+			if code != "" {
+				t.Fatal(code, runtime.Close())
+			}
+			if err := owner.Verify(context.Background(), tunnel.Executable{}); err != nil {
 				t.Fatal(errors.Join(err, runtime.Close()))
 			}
 			if err := runtime.Close(); !errors.Is(err, ended) {

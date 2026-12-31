@@ -14,7 +14,7 @@ type ObserveQuery struct{ Next, Health, Polling bool }
 // ObserveResult is the state with what was asked for, nil where there was none.
 // Done and Report are the next item, one of them at most.
 type ObserveResult struct {
-	State   Snapshot
+	State   tunnel.Snapshot
 	Health  *tunnel.Health
 	Polling *tunnel.Polling
 	Done    *Done
@@ -28,14 +28,13 @@ func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 		next := s.queue.take(ctx, nextWait)
 		answer.Done, answer.Report = next.done, next.report
 	}
-	owner := s.held()
-	if owner != nil && query.Health {
-		answer.Health = owner.Health(ctx)
+	if query.Health {
+		answer.Health = s.deps.Tunnel.Health(ctx)
 	}
-	if owner != nil && query.Polling {
-		answer.Polling = owner.Polling(ctx)
+	if query.Polling {
+		answer.Polling = s.deps.Tunnel.Polling(ctx)
 	}
-	answer.State = s.snapshot()
+	answer.State = s.deps.Tunnel.Snapshot()
 	return &answer, nil
 }
 

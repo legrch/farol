@@ -4,10 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 func healthOf(t *testing.T, read *tunnel.Health, want string) {
@@ -68,7 +67,7 @@ func TestPollingIsSpelledWithWhatWasReported(t *testing.T) {
 
 func TestAStateIsSpelledWithItsExit(t *testing.T) {
 	code, large := 7, 1<<40
-	for want, state := range map[string]service.Snapshot{
+	for want, state := range map[string]tunnel.Snapshot{
 		`{` + still + `}`: {},
 		`{"state":{"running":true,"unresolved":true,"runtimeGeneration":"run","stops":"2","revision":"3"}}`: {
 			State: tunnel.State{Running: true, Unresolved: true, RuntimeGeneration: "run"}, Stops: 2, Revision: 3},

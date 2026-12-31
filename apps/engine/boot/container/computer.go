@@ -13,6 +13,7 @@ import (
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
+	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -66,7 +67,8 @@ type computerOwners struct {
 	custody                  *custodyapp.Service
 	folders                  *foldersvc.Service
 	folderAdmissions         folderrpc.Admissions
-	tunnel                   *tunnelsvc.Service
+	tunnel                   *tunnelcap.Capability
+	desktopTunnel            *tunnelsvc.Service // the desktop's use cases over tunnel
 	mutationStore            *mutationrepo.Repository
 	historicalProcessUnknown bool
 	support                  func() *evidencerpc.Server // the support report over the connector's log
@@ -87,14 +89,10 @@ type connectionOwners struct {
 	slot *admission.Slot
 	// reserving and starting are the owners of the authority and of the starts as
 	// the owner of the key asks them. That one is composed first and asks when a
-	// key changes. client is the tunnel those starts run, which it asks for one
-	// that was left.
+	// key changes.
 	reserving  authoritysvc.Reservation
 	starting   lateStarts
-	client     tunnelsvc.Client
 	connection *connectionsvc.Service
-	// judge is connection as the tunnel's owner asks it, nil without one.
-	judge computercapability.TunnelJudge
 	// log is the operations log of this backend.
 	log *operations.Capability
 }
@@ -147,10 +145,6 @@ func newComputer(lifetime context.Context, stores *storageArea) *computerArea {
 
 func (a *computerArea) settings() *settingsArea {
 	return &settingsArea{lifetime: a.lifetime, launch: a.launch, peer: a.peer, stores: a.stores, computers: a, owned: a.owned}
-}
-
-func (r *container) currentTunnel() tunnelsvc.Current {
-	return func() *tunnelsvc.Service { return r.computer().tunnel }
 }
 
 func (r *container) window() connectionsvc.Window {
