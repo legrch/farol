@@ -12,7 +12,7 @@ import (
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -22,11 +22,11 @@ import (
 
 type scratchAt struct{ inode uint64 }
 
-func (s *scratchAt) Open(context.Context) (store.Scratch, error) {
+func (s *scratchAt) Open(context.Context) (taskrepo.Scratch, error) {
 	if s.inode == 0 {
-		return store.Scratch{}, task.ErrUnavailable
+		return taskrepo.Scratch{}, task.ErrUnavailable
 	}
-	return store.Scratch{Path: "/private/scratch", Device: 3, Inode: s.inode}, nil
+	return taskrepo.Scratch{Path: "/private/scratch", Device: 3, Inode: s.inode}, nil
 }
 
 // agentCase is a publication an owner approved for agents, with one project of

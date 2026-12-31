@@ -11,7 +11,7 @@ import (
 
 	lifetimecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -131,13 +131,13 @@ func TestRetireThatCannotJoinAReadTellsWhatItsEndSaidAndStillEndsTheLifetime(t *
 }
 
 // working is a scratch that shows how it was released.
-type working struct{ closed []store.ScratchJoins }
+type working struct{ closed []repo.ScratchJoins }
 
-func (w *working) Open(context.Context) (store.Scratch, error) {
-	return store.Scratch{}, nil
+func (w *working) Open(context.Context) (repo.Scratch, error) {
+	return repo.Scratch{}, nil
 }
 
-func (w *working) Close(_ context.Context, joins store.ScratchJoins) error {
+func (w *working) Close(_ context.Context, joins repo.ScratchJoins) error {
 	w.closed = append(w.closed, joins)
 	return nil
 }

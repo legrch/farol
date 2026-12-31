@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -111,7 +111,7 @@ func TestAClientThatMayRunOnIsNotCalledJoined(t *testing.T) {
 	if err := shared.Retire(context.Background(), returned); !errors.Is(err, task.ErrUnknown) || lifetime.closes != 1 {
 		t.Fatal(err, lifetime.closes)
 	}
-	if len(directory.closed) != 1 || directory.closed[0] != (store.ScratchJoins{CallsReturned: true}) {
+	if len(directory.closed) != 1 || directory.closed[0] != (repo.ScratchJoins{CallsReturned: true}) {
 		t.Fatal(directory.closed)
 	}
 }

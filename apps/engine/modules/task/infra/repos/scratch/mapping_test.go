@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 )
 
 func TestSelectedServesThePortOverTheOriginalResource(t *testing.T) {
@@ -12,16 +12,16 @@ func TestSelectedServesThePortOverTheOriginalResource(t *testing.T) {
 	resource := NewWith("/app/tmp", d)
 	selected := Selected{Resource: resource}
 	root, err := selected.Open(context.Background())
-	if err != nil || root != (store.Scratch{Path: resource.Retention().Child.Path, Device: 7, Inode: 4}) || root.Path == "" {
+	if err != nil || root != (repo.Scratch{Path: resource.Retention().Child.Path, Device: 7, Inode: 4}) || root.Path == "" {
 		t.Fatal("qualified path was not served", root, err)
 	}
-	if err := selected.Close(context.Background(), store.ScratchJoins{ClientsExited: true, CallsReturned: true}); err != nil || !resource.Retention().Released {
+	if err := selected.Close(context.Background(), repo.ScratchJoins{ClientsExited: true, CallsReturned: true}); err != nil || !resource.Retention().Released {
 		t.Fatal("original pins were not released", err)
 	}
 }
 
 func TestSelectedNeedsBothOriginalJoins(t *testing.T) {
-	for _, joins := range []store.ScratchJoins{{ClientsExited: true}, {CallsReturned: true}} {
+	for _, joins := range []repo.ScratchJoins{{ClientsExited: true}, {CallsReturned: true}} {
 		d := newDouble()
 		resource := NewWith("/app/tmp", d)
 		selected := Selected{Resource: resource}
@@ -40,7 +40,7 @@ func TestSelectedDisclosesNoPathForAFailedOpening(t *testing.T) {
 	d.fail = "mkdir"
 	root, err := Selected{Resource: NewWith("/app/tmp", d)}.Open(context.Background())
 	requireCode(t, err, Unavailable)
-	if root != (store.Scratch{}) {
+	if root != (repo.Scratch{}) {
 		t.Fatal("failed opening disclosed a path", root)
 	}
 }

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 )
 
 // gate is a lock held by filling it.
@@ -26,7 +26,7 @@ func (g gate) unlock() {
 // one, so the journal is opened once. The run ends it once, after the last
 // handoff call.
 type Capability struct {
-	directory store.ScratchDirectory
+	directory repo.ScratchDirectory
 	open      func() (capability.Profile, error)
 	timeout   func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 	now       func() time.Time
@@ -50,7 +50,7 @@ type Capability struct {
 	// scratching is closed once scratch and missing are answered. The release
 	// takes it, and unreleased keeps what that release came to.
 	scratching chan struct{}
-	scratch    store.Scratch
+	scratch    repo.Scratch
 	missing    error
 	unreleased error
 }
@@ -59,7 +59,7 @@ var _ capability.Lifetime = (*Capability)(nil)
 
 // New opens nothing. timeout is context.WithTimeout and now time.Now,
 // injected because this layer may not reach them.
-func New(directory store.ScratchDirectory, open func() (capability.Profile, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc), now func() time.Time) *Capability {
+func New(directory repo.ScratchDirectory, open func() (capability.Profile, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc), now func() time.Time) *Capability {
 	return &Capability{directory: directory, open: open, timeout: timeout, now: now, mu: make(gate, 1)}
 }
 

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -47,7 +47,7 @@ func TestOneLifetimeAndOneScratchServeBothUsers(t *testing.T) {
 	if err := shared.Retire(context.Background(), returned); err != nil {
 		t.Fatal("asked again", err)
 	}
-	if clean := (store.ScratchJoins{ClientsExited: true, CallsReturned: true}); len(directory.closed) != 1 || directory.closed[0] != clean {
+	if clean := (repo.ScratchJoins{ClientsExited: true, CallsReturned: true}); len(directory.closed) != 1 || directory.closed[0] != clean {
 		t.Fatal("a clean end releases the scratch once", directory.closed)
 	}
 	if got, err := shared.Open(); got != nil || err != task.ErrUnavailable {

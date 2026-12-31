@@ -21,7 +21,6 @@ import (
 	lifetimecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -160,15 +159,15 @@ type handoffScratch struct {
 	events *runEvents
 	opens  atomic.Int32
 	mu     sync.Mutex
-	closed []storeport.ScratchJoins
+	closed []repo.ScratchJoins
 }
 
-func (s *handoffScratch) Open(context.Context) (storeport.Scratch, error) {
+func (s *handoffScratch) Open(context.Context) (repo.Scratch, error) {
 	s.opens.Add(1)
-	return storeport.Scratch{Path: s.path, Device: 7, Inode: 4}, nil
+	return repo.Scratch{Path: s.path, Device: 7, Inode: 4}, nil
 }
 
-func (s *handoffScratch) Close(_ context.Context, joins storeport.ScratchJoins) error {
+func (s *handoffScratch) Close(_ context.Context, joins repo.ScratchJoins) error {
 	s.events.add("scratch released")
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,7 +175,7 @@ func (s *handoffScratch) Close(_ context.Context, joins storeport.ScratchJoins) 
 	return nil
 }
 
-func (s *handoffScratch) releases() []storeport.ScratchJoins {
+func (s *handoffScratch) releases() []repo.ScratchJoins {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.closed)
