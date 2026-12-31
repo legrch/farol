@@ -143,7 +143,7 @@ it("leaves out the fields of a repository method's params", () => {
         : text,
     )["task-journal"];
   expect(grown("ProgressParams")).not.toContain("ANewMember");
-  expect(grown("Operation")).toContain("ANewMember");
+  expect(grown("OperationRecord")).toContain("ANewMember");
 });
 
 it("reads the exported fields no JSON tag names", () => {
