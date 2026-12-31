@@ -62,6 +62,10 @@ func NewConnections(string) *Connections {
 	return &Connections{}
 }
 
+func NewRouteConnections(string) *Connections {
+	return &Connections{}
+}
+
 func (*Connections) Attach(context.Context, client.CodexHost) (client.CodexConnection, error) {
 	return nil, &domain.Failure{Code: domain.RouteUnavailable}
 }

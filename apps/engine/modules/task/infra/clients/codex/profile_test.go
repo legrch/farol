@@ -148,3 +148,9 @@ func TestNativeMakesAVerifierForEveryAuthority(t *testing.T) {
 		t.Fatal("verifiers are shared", first, second)
 	}
 }
+
+func TestTheProfileOfAnAccountIsBelowItsHome(t *testing.T) {
+	if got := Home("/users/owner"); got != "/users/owner/.codex" {
+		t.Fatal(got)
+	}
+}

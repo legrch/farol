@@ -48,6 +48,19 @@ func New(scratchRoot string) *Client {
 		schema: limits{schemaTime, outputBytes, endGrace}, now: time.Now}
 }
 
+// NewCheck is the probe of a check of a Codex. It works below the folder of the
+// state directory that the desktop's own check used, so that what that one left
+// is swept too.
+func NewCheck(stateDirectory string) *Client {
+	return New(filepath.Join(stateDirectory, "codex-host-probe"))
+}
+
+// NewRoute is the probe of the approval of a route, which works in folders of
+// its own below the state directory.
+func NewRoute(stateDirectory string) *Client {
+	return New(filepath.Join(stateDirectory, "codex-route"))
+}
+
 // Probe reads the executable in full before and after it ran. What it answers is
 // about those bytes alone, and only the saved ones are run.
 func (c *Client) Probe(ctx context.Context, selected codex.Selected) (codex.Probed, error) {

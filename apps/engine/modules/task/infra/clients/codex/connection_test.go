@@ -282,3 +282,9 @@ func TestConnectionLeavesTheOwnersQuestionsAlone(t *testing.T) {
 		t.Error("answered ", got)
 	}
 }
+
+func TestTheRouteConnectionsWorkBelowTheStateDirectory(t *testing.T) {
+	if got := NewRouteConnections("/state").scratch; got != "/state/codex-route" {
+		t.Fatal(got)
+	}
+}

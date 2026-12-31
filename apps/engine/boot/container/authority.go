@@ -132,21 +132,9 @@ func connectorMCP() computerclient.TunnelMCP {
 }
 
 // Tunnel is the connector's tunnel client of one backend with the desktop's use
-// cases over it. Its owner is built for the host the desktop names, with this
-// executable as the group's anchor.
+// cases over it. Its owner is built for the host the desktop names.
 func Tunnel() (*tunnelcap.Capability, *tunnelsvc.Service) {
-	client := tunnelcap.New(tunnelcap.Dependencies{Build: func(host tunnel.Host, report func(tunnel.Report)) (computerclient.Tunnel, error) {
-		self, err := tunnelinfra.Executable()
-		if err != nil {
-			return nil, err
-		}
-		owner, err := tunnelinfra.New(tunnelinfra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp,
-			Anchor: []string{self, tunnelinfra.AnchorCommand}, Report: report})
-		if err != nil {
-			return nil, err
-		}
-		return owner, nil
-	}, Held: tunnelinfra.Held, UnownedAt: tunnelinfra.Unowned})
+	client := tunnelcap.New(tunnelcap.Dependencies{Build: tunnelinfra.Build, Held: tunnelinfra.Held, UnownedAt: tunnelinfra.Unowned})
 	return client, tunnelsvc.New(tunnelsvc.Dependencies{Tunnel: client, Timers: systemclock.System{}})
 }
 
@@ -160,23 +148,19 @@ func (a *authorityArea) launchFacts() rules.Facts {
 	return a.facts.Admissions(a.slot.Busy)()
 }
 
-// codexCheck checks a Codex, one that the owner picked or the chosen one, in
-// folders of its own below the folder of the state directory that the desktop's own
-// check used, so that what that one left is swept too.
+// codexCheck checks a Codex, one that the owner picked or the chosen one.
 func codexCheck(directory string) *probesvc.Service {
-	return probesvc.New(probesvc.Dependencies{Probe: probe.New(filepath.Join(directory, "codex-host-probe"))})
+	return probesvc.New(probesvc.Dependencies{Probe: probe.NewCheck(directory)})
 }
 
 // codexRoutes approves the one route to the Codex of this account over the
-// owners of the settings. It runs nothing until it is asked, and what it runs
-// works in folders of its own below the state directory.
+// owners of the settings. It runs nothing until it is asked.
 func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *routesvc.Service {
 	policy := modelPolicy()
-	work := filepath.Join(a.directory, "codex-route")
 	return routesvc.New(routesvc.Dependencies{
 		Settings: routepeer.Settings{Contract: routect.New(a.settings, a.authority), Closed: func() bool { return a.facts.Facts().Closed }, Commanded: commanded}, Decoder: settingsnative.JSONDecoder{}, Models: modelapp.Models{Policy: policy},
-		Folders: codexclient.Folders{}, Probe: probe.New(work), Connections: codexclient.NewConnections(work),
-		Home: filepath.Join(a.home, ".codex"), Now: time.Now, WithTimeout: context.WithTimeout,
+		Folders: codexclient.Folders{}, Probe: probe.NewRoute(a.directory), Connections: codexclient.NewRouteConnections(a.directory),
+		Home: codexclient.Home(a.home), Now: time.Now, WithTimeout: context.WithTimeout,
 	})
 }
 
