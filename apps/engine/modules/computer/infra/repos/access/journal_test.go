@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -170,10 +171,10 @@ func TestStoredJournalKeepsItsRestrictionThroughAStart(t *testing.T) {
 				}
 				if row.restricted {
 					revision := s.current.Revision
-					if err := s.UpdateApproval(ctx, revision, f.approval.Clone()); err == nil || OutcomeUnknown(err) {
+					if err := s.UpdateApproval(ctx, repo.ApprovalParams{Revision: revision, Approval: f.approval.Clone()}); err == nil || OutcomeUnknown(err) {
 						t.Fatal("publication under a restriction", err)
 					}
-					if _, err := s.Admit(ctx, revision, f.admission, f.participant); err == nil {
+					if _, err := s.Admit(ctx, repo.ParticipantParams{Revision: revision, Admission: f.admission, Participant: f.participant}); err == nil {
 						t.Fatal("admission under a restriction")
 					}
 					if err := s.RevokeApproval(ctx, revision); err == nil {

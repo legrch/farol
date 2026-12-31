@@ -138,12 +138,12 @@ func (w *world) Status(context.Context) (repo.ApprovalStatus, error) {
 	return repo.ApprovalStatus{Revision: w.revision, Generation: 3, ApprovalPresent: true}, err
 }
 
-func (w *world) Admit(_ context.Context, revision uint64, a authority.Admission, p authority.ParticipantAdmission) (*authority.Participant, error) {
+func (w *world) Admit(_ context.Context, p repo.ParticipantParams) (*authority.Participant, error) {
 	if err := w.at("store-admit"); err != nil {
 		return nil, err
 	}
-	w.revision = revision + 1
-	return &authority.Participant{Grant: authority.Grant{Identity: a.Identity, Policy: a.Policy}, ParticipantID: p.ParticipantID}, nil
+	w.revision = p.Revision + 1
+	return &authority.Participant{Grant: authority.Grant{Identity: p.Admission.Identity, Policy: p.Admission.Policy}, ParticipantID: p.Participant.ParticipantID}, nil
 }
 
 // The identity of a root, and that of the Chat host that serves it.

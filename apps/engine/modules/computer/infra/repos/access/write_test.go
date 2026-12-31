@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"golang.org/x/sys/unix"
 )
 
@@ -18,7 +19,7 @@ func TestRestoreBarrierFailureDoesNotEnableUnknownPublishedAuthority(t *testing.
 			f := fixtureState(t)
 			approve(t, f)
 			f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-			p, original := f.store.Admit(context.Background(), 1, f.admission, f.participant)
+			p, original := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 1, Admission: f.admission, Participant: f.participant})
 			if p != nil || !OutcomeUnknown(original) {
 				t.Fatal("publication was not retained as unknown")
 			}
@@ -83,7 +84,7 @@ func TestRestoreMustSyncExactObservedFileAndDirectoryBeforeUse(t *testing.T) {
 	f := fixtureState(t)
 	approve(t, f)
 	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	_, original := f.store.Admit(context.Background(), 1, f.admission, f.participant)
+	_, original := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 1, Admission: f.admission, Participant: f.participant})
 	if !OutcomeUnknown(original) {
 		t.Fatal("expected publication unknown")
 	}

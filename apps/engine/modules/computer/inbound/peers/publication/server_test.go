@@ -25,7 +25,7 @@ type unused struct {
 
 type acknowledging struct{ unused }
 
-func (acknowledging) UpdateApproval(context.Context, uint64, authority.Approval) error { return nil }
+func (acknowledging) UpdateApproval(context.Context, repo.ApprovalParams) error { return nil }
 
 func (acknowledging) Status(context.Context) (repo.ApprovalStatus, error) {
 	return repo.ApprovalStatus{Revision: 1, ApprovalPresent: true}, nil
@@ -266,8 +266,8 @@ type renewed struct {
 	revision uint64
 }
 
-func (r *renewed) UpdateApproval(_ context.Context, _ uint64, approval authority.Approval) error {
-	r.approval, r.revision = approval, r.revision+1
+func (r *renewed) UpdateApproval(_ context.Context, p repo.ApprovalParams) error {
+	r.approval, r.revision = p.Approval, r.revision+1
 	return nil
 }
 
@@ -280,9 +280,9 @@ func (r *renewed) WithOwnerApproval(_ context.Context, inspect func(repo.Approva
 	return inspect(repo.ApprovalStatus{Revision: r.revision, Generation: approval.Generation, ApprovalPresent: true}, &approval)
 }
 
-func (r *renewed) UpdateApprovalWithPublication(_ context.Context, _ uint64, approval authority.Approval, publish func(func() error) error) error {
+func (r *renewed) UpdateApprovalWithPublication(_ context.Context, p repo.ApprovalParams, publish func(func() error) error) error {
 	return publish(func() error {
-		r.approval, r.revision = approval, r.revision+1
+		r.approval, r.revision = p.Approval, r.revision+1
 		return nil
 	})
 }

@@ -75,15 +75,15 @@ func (s *memberStore) WithSnapshot(_ context.Context, id string, inspect func(au
 	return inspect(v)
 }
 
-func (s *memberStore) Admit(_ context.Context, revision uint64, admission authority.Admission, identity authority.ParticipantAdmission) (*authority.Participant, error) {
+func (s *memberStore) Admit(_ context.Context, params repo.ParticipantParams) (*authority.Participant, error) {
 	s.calls = append(s.calls, "admit")
 	if s.admitErr != nil {
 		return nil, s.admitErr
 	}
-	if revision != s.revision {
+	if params.Revision != s.revision {
 		return nil, errors.New("changed revision")
 	}
-	p := participantOf(*s.approval, admission, identity)
+	p := participantOf(*s.approval, params.Admission, params.Participant)
 	s.live, s.revision = &p, s.revision+1
 	if s.admitted != nil {
 		return s.admitted(s, &p), nil
@@ -91,12 +91,12 @@ func (s *memberStore) Admit(_ context.Context, revision uint64, admission author
 	return &p, nil
 }
 
-func (s *memberStore) RevokeParticipant(_ context.Context, revision uint64, _ string) error {
+func (s *memberStore) RevokeParticipant(_ context.Context, p repo.RevokeParticipantParams) error {
 	s.calls = append(s.calls, "revoke")
 	if s.revokeErr != nil {
 		return s.revokeErr
 	}
-	if revision != s.revision {
+	if p.Revision != s.revision {
 		return errors.New("changed revision")
 	}
 	s.live, s.revision = nil, s.revision+1
@@ -106,8 +106,8 @@ func (s *memberStore) RevokeParticipant(_ context.Context, revision uint64, _ st
 	return nil
 }
 
-func (s *memberStore) WithdrawOriginalStopParticipant(_ context.Context, parentID, participantID string) error {
-	s.calls = append(s.calls, "stop "+parentID+" "+participantID)
+func (s *memberStore) WithdrawOriginalStopParticipant(_ context.Context, p repo.WithdrawOriginalStopParticipantParams) error {
+	s.calls = append(s.calls, "stop "+p.ParentID+" "+p.ParticipantID)
 	return s.stopErr
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -200,7 +201,7 @@ func TestNativeBootstrapLaterPhaseRevocationAndFixedDeadlineDiscardCollection(t 
 		change     func(*testing.T, stateFixture, *leaseTasks)
 	}{
 		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.RevokeParticipant(context.Background(), status(t, f.store).Revision, "main"); err != nil {
+			if err := f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: "main"}); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -212,7 +213,7 @@ func TestNativeBootstrapLaterPhaseRevocationAndFixedDeadlineDiscardCollection(t 
 		{"generation", "AUTHORITY_COMPUTER_MISMATCH", func(t *testing.T, f stateFixture, _ *leaseTasks) {
 			a := f.approval.Clone()
 			a.Generation++
-			if err := f.store.UpdateApproval(context.Background(), status(t, f.store).Revision, a); err != nil {
+			if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: a}); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -423,7 +424,7 @@ func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 	tasks.binding.ParticipantID = "child"
 	issuer := issuerLeases(t, f.store, f, ceiling, tasks)
 	l := admittedLease(t, issuer, authority.Read)
-	if err = f.store.RevokeParticipant(context.Background(), status(t, f.store).Revision, "main"); err != nil {
+	if err = f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: "main"}); err != nil {
 		t.Fatal(err)
 	}
 	failCode(t, l.WithSnapshot(context.Background(), "child", func(authority.Snapshot) error { return nil }), "COMPUTER_PARTICIPANT_NOT_FOUND")
@@ -436,7 +437,7 @@ func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 	if err = s.RevokeApproval(context.Background(), status(t, s).Revision); err != nil {
 		t.Fatal(err)
 	}
-	failCode(t, s.UpdateApproval(context.Background(), status(t, s).Revision, f.approval), "AUTHORITY_COMPUTER_MISMATCH")
+	failCode(t, s.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, s).Revision, Approval: f.approval}), "AUTHORITY_COMPUTER_MISMATCH")
 }
 
 func TestNativeQualificationRefusesBeforeTrustedTaskInspection(t *testing.T) {
@@ -723,7 +724,7 @@ func fill(t *testing.T, f stateFixture) {
 	for i := range maxParticipants {
 		admission, member := f.admission, f.participant
 		admission.AuthorityID, member.ParticipantID = fmt.Sprintf("authority-%d", i), fmt.Sprintf("participant-%d", i)
-		if _, err := f.store.Admit(context.Background(), status(t, f.store).Revision, admission, member); err != nil {
+		if _, err := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: status(t, f.store).Revision, Admission: admission, Participant: member}); err != nil {
 			t.Fatal(i, err)
 		}
 	}
@@ -764,7 +765,7 @@ func admitAs(f stateFixture, t *testing.T, admission authority.Admission, i int)
 	t.Helper()
 	input, member := admission, f.participant
 	input.AuthorityID, member.ParticipantID = fmt.Sprintf("authority-%d", i), fmt.Sprintf("participant-%d", i)
-	_, err := f.store.Admit(context.Background(), status(t, f.store).Revision, input, member)
+	_, err := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: status(t, f.store).Revision, Admission: input, Participant: member})
 	return err
 }
 
@@ -775,7 +776,7 @@ func TestNativeStoreMakesRoomAtTheByteBound(t *testing.T) {
 	f := fixtureState(t)
 	ctx := context.Background()
 	approval, admission, larger, later := twoApprovals(f)
-	if err := f.store.UpdateApproval(ctx, status(t, f.store).Revision, approval); err != nil {
+	if err := f.store.UpdateApproval(ctx, repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: approval}); err != nil {
 		t.Fatal(err)
 	}
 	admit := func(i int) error { return admitAs(f, t, admission, i) }
@@ -790,7 +791,9 @@ func TestNativeStoreMakesRoomAtTheByteBound(t *testing.T) {
 			t.Fatal("a refused write changed the state", err)
 		}
 	}
-	update := func() error { return f.store.UpdateApproval(ctx, status(t, f.store).Revision, larger) }
+	update := func() error {
+		return f.store.UpdateApproval(ctx, repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: larger})
+	}
 
 	held := 0
 	for held < maxParticipants && admit(held) == nil {
@@ -803,7 +806,7 @@ func TestNativeStoreMakesRoomAtTheByteBound(t *testing.T) {
 	unchanged(update)
 
 	// One revoked member gives room for one more.
-	if err := f.store.RevokeParticipant(ctx, status(t, f.store).Revision, "participant-0"); err != nil {
+	if err := f.store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: "participant-0"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := admit(held); err != nil {
@@ -815,7 +818,7 @@ func TestNativeStoreMakesRoomAtTheByteBound(t *testing.T) {
 	// Six revoked members give room for the larger approval.
 	unchanged(update)
 	for i := 1; i <= 6; i++ {
-		if err := f.store.RevokeParticipant(ctx, status(t, f.store).Revision, fmt.Sprintf("participant-%d", i)); err != nil {
+		if err := f.store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: fmt.Sprintf("participant-%d", i)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -876,12 +879,12 @@ func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 		t.Helper()
 		admission, identity := f.admission, f.participant
 		admission.AuthorityID, identity.ParticipantID = "authority-"+id, id
-		_, err := f.store.Admit(ctx, status(t, f.store).Revision, admission, identity)
+		_, err := f.store.Admit(ctx, repo.ParticipantParams{Revision: status(t, f.store).Revision, Admission: admission, Participant: identity})
 		return err
 	}
 	revoke := func(t *testing.T, f stateFixture, id string) {
 		t.Helper()
-		if err := f.store.RevokeParticipant(ctx, status(t, f.store).Revision, id); err != nil {
+		if err := f.store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: id}); err != nil {
 			t.Fatal(id, err)
 		}
 	}
@@ -944,7 +947,7 @@ func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 			f.store.clock = lapsing{now, cancel}
 			admission, identity := f.admission, f.participant
 			identity.ParticipantID = "next"
-			_, err = f.store.Admit(cancelled, revision, admission, identity)
+			_, err = f.store.Admit(cancelled, repo.ParticipantParams{Revision: revision, Admission: admission, Participant: identity})
 			failCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
 			f.store.clock = now
 			if after, err := os.ReadFile(filepath.Join(f.root, stateName)); err != nil || !bytes.Equal(before, after) || len(saved(f, "filler-1", "next")) != 1 {

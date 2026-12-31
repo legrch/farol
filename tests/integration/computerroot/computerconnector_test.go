@@ -242,7 +242,7 @@ func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in compu
 	if j.preAdmitErr != nil {
 		return computercapabilityport.ConnectorPublication{}, j.preAdmitErr
 	}
-	p, err := j.Admit(ctx, j.revision, in.Admission, in.Participant)
+	p, err := j.Admit(ctx, repo.ParticipantParams{Revision: j.revision, Admission: in.Admission, Participant: in.Participant})
 	if err != nil {
 		return computercapabilityport.ConnectorPublication{}, err
 	}

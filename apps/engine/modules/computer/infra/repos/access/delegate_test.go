@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -20,7 +21,7 @@ func TestNativeStoreMakingRoomKeepsWhatTheHolderWorksWith(t *testing.T) {
 	ctx, store := context.Background(), f.store
 	admission, member := f.admission, f.participant
 	admission.AuthorityID, member.ParticipantID = "authority-7", "participant-7"
-	if _, err := store.Admit(ctx, status(t, store).Revision, admission, member); err != nil {
+	if _, err := store.Admit(ctx, repo.ParticipantParams{Revision: status(t, store).Revision, Admission: admission, Participant: member}); err != nil {
 		t.Fatal("an identical admission is observed", err)
 	}
 	// This one passes the bound: the earlier holder's participants go.
@@ -55,7 +56,7 @@ func TestDelegationAndParticipantRevocationPersistWithoutResurrection(t *testing
 	child.Narrowing.Capabilities = []authority.Capability{authority.Write}
 	_, err = f.store.Delegate(context.Background(), 3, "main", child)
 	failCode(t, err, "AUTHORITY_INFLATION_DENIED")
-	if err = f.store.RevokeParticipant(context.Background(), 3, "main"); err != nil {
+	if err = f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: 3, ParticipantID: "main"}); err != nil {
 		t.Fatal(err)
 	}
 	s := restored(t, f)
@@ -64,7 +65,7 @@ func TestDelegationAndParticipantRevocationPersistWithoutResurrection(t *testing
 			t.Fatal("revoked lineage restored as active")
 		}
 	}
-	_, err = s.Admit(context.Background(), 4, f.admission, f.participant)
+	_, err = s.Admit(context.Background(), repo.ParticipantParams{Revision: 4, Admission: f.admission, Participant: f.participant})
 	failCode(t, err, "AUTHORITY_TASK_MISMATCH")
 	_, err = s.Delegate(context.Background(), 4, "main", child)
 	failCode(t, err, "COMPUTER_PARTICIPANT_NOT_FOUND")

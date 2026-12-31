@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
@@ -86,15 +87,15 @@ func TestEveryMutationSerializesWithDisclosureSnapshot(t *testing.T) {
 					case "approval":
 						a := approval(f.approval)
 						a.ExpiresAt = a.ExpiresAt.Add(time.Hour)
-						err = f.store.UpdateApproval(context.Background(), 2, a)
+						err = f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: 2, Approval: a})
 					case "approval-revoke":
 						err = f.store.RevokeApproval(context.Background(), 2)
 					case "participant":
 						id := f.participant
 						id.ParticipantID = "next"
-						_, err = f.store.Admit(context.Background(), 2, f.admission, id)
+						_, err = f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 2, Admission: f.admission, Participant: id})
 					case "participant-revoke":
-						err = f.store.RevokeParticipant(context.Background(), 2, "main")
+						err = f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: 2, ParticipantID: "main"})
 					case "delegate":
 						_, err = f.store.Delegate(context.Background(), 2, "main", authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Critic, MutationOwnership: authority.NoOwnership}})
 					}

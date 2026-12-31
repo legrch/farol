@@ -22,6 +22,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
@@ -160,18 +161,18 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := mutation.New(ctx, mutation.Root{Path: state, Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: uint32(os.Geteuid())})
+	journalRepo, err := mutation.New(ctx, mutation.Root{Path: state, Device: uint64(st.Dev), Inode: uint64(st.Ino), OwnerUID: uint32(os.Geteuid())})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := repo.Close(); err != nil {
+		if err := journalRepo.Close(); err != nil {
 			t.Error(err)
 			return
 		}
 		repositoryClosed = true
 	})
-	s.root.mutations, err = settingsMutations(root, computerMutationDependencies{Repository: repo, Native: fileOwners, Digester: filesystem.Digester{}})
+	s.root.mutations, err = settingsMutations(root, computerMutationDependencies{Repository: journalRepo, Native: fileOwners, Digester: filesystem.Digester{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +344,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	// Consent is withdrawn by publishing the next generation.
 	withdrawn := latestApproval(root.known()).Clone()
 	withdrawn.Generation++
-	if err := store.UpdateApproval(ctx, status.Revision, withdrawn); err != nil {
+	if err := store.UpdateApproval(ctx, repo.ApprovalParams{Revision: status.Revision, Approval: withdrawn}); err != nil {
 		t.Fatal(err)
 	}
 	if got := p.call(t, "computer.connector.verification", "", observation); got.Status != "refused" || got.Code == nil || *got.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(got.Data) != 0 {

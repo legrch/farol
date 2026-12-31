@@ -35,18 +35,18 @@ func (s *Repo) ValidateOriginalStopConnector(ctx context.Context, p repo.Validat
 // C7 Stop intent. Ordinary Status/Revoke remain closed during pending custody.
 // This is the original connector's existing Store participant withdrawal, NOT
 // approval revocation or permission to change an unrelated participant.
-func (s *Repo) WithdrawOriginalStopParticipant(ctx context.Context, parentID, participantID string) error {
+func (s *Repo) WithdrawOriginalStopParticipant(ctx context.Context, params repo.WithdrawOriginalStopParticipantParams) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
 		return err
 	}
-	original, ok := s.stops.Find(parentID)
-	if !ok || s.activeStopID != parentID || s.stopWithdrawn ||
-		original.Phase != journal.StopEffectIntent || participantID == "" {
+	original, ok := s.stops.Find(params.ParentID)
+	if !ok || s.activeStopID != params.ParentID || s.stopWithdrawn ||
+		original.Phase != journal.StopEffectIntent || params.ParticipantID == "" {
 		return domain.ErrStopRefused
 	}
-	participant, ok := s.current.Participants[participantID]
+	participant, ok := s.current.Participants[params.ParticipantID]
 	if !ok || participant.Revoked || s.current.Revision == ^uint64(0) {
 		return domain.ErrStopRefused
 	}
@@ -59,7 +59,7 @@ func (s *Repo) WithdrawOriginalStopParticipant(ctx context.Context, parentID, pa
 		s.poisoned = true
 		return err
 	}
-	revoked := map[string]bool{participantID: true}
+	revoked := map[string]bool{params.ParticipantID: true}
 	for changed := true; changed; {
 		changed = false
 		for id, p := range next.Participants {

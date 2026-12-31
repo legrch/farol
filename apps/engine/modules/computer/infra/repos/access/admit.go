@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -48,14 +49,14 @@ func (s *Repo) updateApproval(ctx context.Context, revision uint64, value author
 	}
 	return s.commitWithPublication(ctx, n, withPublication)
 }
-func (s *Repo) Admit(ctx context.Context, revision uint64, input authority.Admission, identity authority.ParticipantAdmission) (*authority.Participant, error) {
+func (s *Repo) Admit(ctx context.Context, params repo.ParticipantParams) (*authority.Participant, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	n, err := s.next(ctx, revision)
+	n, err := s.next(ctx, params.Revision)
 	if err != nil {
 		return nil, err
 	}
-	if input.OwnerID != s.binding.OwnerID || input.ComputerID != s.binding.ComputerID || !identifier(input.SessionID, 120) || !identifier(input.TaskID, 120) || !identifier(input.AuthorityID, 120) || !identifier(identity.ParticipantID, 120) || !validPolicy(input.Policy) {
+	if params.Admission.OwnerID != s.binding.OwnerID || params.Admission.ComputerID != s.binding.ComputerID || !identifier(params.Admission.SessionID, 120) || !identifier(params.Admission.TaskID, 120) || !identifier(params.Admission.AuthorityID, 120) || !identifier(params.Participant.ParticipantID, 120) || !validPolicy(params.Admission.Policy) {
 		return nil, invalid()
 	}
 	if n.Approval == nil {
@@ -65,11 +66,11 @@ func (s *Repo) Admit(ctx context.Context, revision uint64, input authority.Admis
 	if err != nil {
 		return nil, err
 	}
-	g, err := authority.Derive(*n.Approval, input, now)
+	g, err := authority.Derive(*n.Approval, params.Admission, now)
 	if err != nil {
 		return nil, err
 	}
-	p, err := authority.Create(*g, identity)
+	p, err := authority.Create(*g, params.Participant)
 	if err != nil {
 		return nil, err
 	}

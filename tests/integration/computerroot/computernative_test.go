@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"golang.org/x/sys/unix"
 
@@ -67,16 +68,16 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	profile, backend := "disposable-profile", "actual-fixture-backend"
-	repo, err := lifecyclerepo.New(ctx, lifecyclerepo.Root{Path: records, ProfileID: profile, Device: uint64(js.Dev), Inode: uint64(js.Ino), OwnerUID: uint32(os.Geteuid())}, lifecyclerepo.Limits{Bytes: 1024 * 1024, Records: 256})
+	journalRepo, err := lifecyclerepo.New(ctx, lifecyclerepo.Root{Path: records, ProfileID: profile, Device: uint64(js.Dev), Inode: uint64(js.Ino), OwnerUID: uint32(os.Geteuid())}, lifecyclerepo.Limits{Bytes: 1024 * 1024, Records: 256})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := repo.Close(); err != nil {
+		if err := journalRepo.Close(); err != nil {
 			t.Error(err)
 		}
 	})
-	owner, err := lifecycle.New(ctx, journal.Scope{ProfileID: profile, BackendGeneration: backend}, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: repo})
+	owner, err := lifecycle.New(ctx, journal.Scope{ProfileID: profile, BackendGeneration: backend}, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: journalRepo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,10 +101,10 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 		}
 	})
 	approval := authority.Approval{OwnerID: binding.OwnerID, ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: workRoot, Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: fmt.Sprint(ws.Dev), Inode: fmt.Sprint(ws.Ino)}}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: time.Now().Truncate(time.Millisecond).Add(time.Hour)}
-	if err := store.UpdateApproval(ctx, 0, approval); err != nil {
+	if err := store.UpdateApproval(ctx, repo.ApprovalParams{Revision: 0, Approval: approval}); err != nil {
 		t.Fatal(err)
 	}
-	participant, err := store.Admit(ctx, 1, authority.Admission{Identity: authority.Identity{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch}, AuthorityID: "authority", ComputerID: approval.ComputerID, ComputerGeneration: approval.Generation, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: workRoot, Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: approval.ExpiresAt}}, authority.ParticipantAdmission{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership})
+	participant, err := store.Admit(ctx, repo.ParticipantParams{Revision: 1, Admission: authority.Admission{Identity: authority.Identity{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch}, AuthorityID: "authority", ComputerID: approval.ComputerID, ComputerGeneration: approval.Generation, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: workRoot, Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: approval.ExpiresAt}}, Participant: authority.ParticipantAdmission{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +177,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 		t.Fatal(churnErr)
 	}
 
-	if err := store.RevokeParticipant(ctx, 2, binding.ParticipantID); err != nil {
+	if err := store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: 2, ParticipantID: binding.ParticipantID}); err != nil {
 		t.Fatal(err)
 	}
 	out = computerInvoke(t, methods["computer.workspace.read"], read)

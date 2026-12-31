@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -46,13 +47,13 @@ type taskPublicationStore struct {
 	unknown bool
 }
 
-func (s *taskPublicationStore) UpdateApproval(ctx context.Context, revision uint64, a authority.Approval) error {
-	if ctx.Err() != nil || revision != s.revision {
+func (s *taskPublicationStore) UpdateApproval(ctx context.Context, p repo.ApprovalParams) error {
+	if ctx.Err() != nil || p.Revision != s.revision {
 		return errors.New("controlled stale publication")
 	}
 	s.updates++
-	s.approval, s.revision = a.Clone(), s.revision+1
-	s.PutApproval(a)
+	s.approval, s.revision = p.Approval.Clone(), s.revision+1
+	s.PutApproval(p.Approval)
 	if s.unknown {
 		return &access.CommitFailure{Unknown: true}
 	}

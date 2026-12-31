@@ -324,8 +324,8 @@ type lossy struct {
 	written, lost int
 }
 
-func (l *lossy) UpdateApprovalWithPublication(ctx context.Context, revision uint64, value authority.Approval, publish func(func() error) error) error {
-	err := l.PublicationStore.UpdateApprovalWithPublication(ctx, revision, value, publish)
+func (l *lossy) UpdateApprovalWithPublication(ctx context.Context, p repo.ApprovalParams, publish func(func() error) error) error {
+	err := l.PublicationStore.UpdateApprovalWithPublication(ctx, p, publish)
 	if err == nil {
 		l.written++
 	}

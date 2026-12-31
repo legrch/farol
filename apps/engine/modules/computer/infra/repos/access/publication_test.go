@@ -21,18 +21,18 @@ func (s *wholeStore) Status(context.Context) (Status, error) {
 	s.reached = append(s.reached, "status")
 	return Status{Revision: 7, Generation: 3, ApprovalPresent: true}, s.failure
 }
-func (s *wholeStore) Admit(_ context.Context, revision uint64, admission authority.Admission, participant authority.ParticipantAdmission) (*authority.Participant, error) {
+func (s *wholeStore) Admit(_ context.Context, p repo.ParticipantParams) (*authority.Participant, error) {
 	s.reached = append(s.reached, "admit")
-	if revision != 7 || admission.AuthorityID != "authority" {
+	if p.Revision != 7 || p.Admission.AuthorityID != "authority" {
 		return nil, errors.New("changed admission")
 	}
-	return &authority.Participant{ParticipantID: participant.ParticipantID}, s.failure
+	return &authority.Participant{ParticipantID: p.Participant.ParticipantID}, s.failure
 }
 func (s *wholeStore) WithOwnerApproval(_ context.Context, inspect func(Status, *authority.Approval) error) error {
 	s.reached = append(s.reached, "owner")
 	return inspect(Status{Revision: 8, Generation: 4, ApprovalPresent: true}, &authority.Approval{OwnerID: "owner"})
 }
-func (s *wholeStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
+func (s *wholeStore) UpdateApprovalWithPublication(context.Context, repo.ApprovalParams, func(func() error) error) error {
 	s.reached = append(s.reached, "renew")
 	return s.failure
 }
@@ -58,10 +58,10 @@ func TestPublicationFollowsTheHeldStore(t *testing.T) {
 	}); err != refused {
 		t.Fatal(err)
 	}
-	if err := held.UpdateApprovalWithPublication(ctx, 1, authority.Approval{}, nil); err != failure {
+	if err := held.UpdateApprovalWithPublication(ctx, repo.ApprovalParams{Revision: 1, Approval: authority.Approval{}}, nil); err != failure {
 		t.Fatal(err)
 	}
-	if got, err := held.Admit(ctx, 7, authority.Admission{AuthorityID: "authority"}, authority.ParticipantAdmission{ParticipantID: "participant"}); got == nil || got.ParticipantID != "participant" || err != failure {
+	if got, err := held.Admit(ctx, repo.ParticipantParams{Revision: 7, Admission: authority.Admission{AuthorityID: "authority"}, Participant: authority.ParticipantAdmission{ParticipantID: "participant"}}); got == nil || got.ParticipantID != "participant" || err != failure {
 		t.Fatal(got, err)
 	}
 	if strings.Join(store.reached, ",") != "status,owner,renew,admit" || len(earlier.reached) != 0 {

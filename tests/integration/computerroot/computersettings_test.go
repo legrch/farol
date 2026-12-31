@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -322,9 +323,9 @@ func (s *leaseStoreFixture) WithOwnerApproval(_ context.Context, inspect func(ac
 
 // UpdateApprovalWithPublication commits a renewal over the scripted status and
 // approval.
-func (s *leaseStoreFixture) UpdateApprovalWithPublication(_ context.Context, _ uint64, a authority.Approval, publish func(func() error) error) error {
+func (s *leaseStoreFixture) UpdateApprovalWithPublication(_ context.Context, p repo.ApprovalParams, publish func(func() error) error) error {
 	return publish(func() error {
-		renewed := a.Clone()
+		renewed := p.Approval.Clone()
 		s.approval = &renewed
 		s.status.Revision++
 		return nil

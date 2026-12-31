@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -30,12 +31,12 @@ type renewalStoreFixture struct {
 	afterUpdate   func()
 }
 
-func (s *renewalStoreFixture) UpdateApproval(ctx context.Context, revision uint64, a authority.Approval) error {
-	return s.updateApproval(ctx, revision, a, func(publish func() error) error { return publish() })
+func (s *renewalStoreFixture) UpdateApproval(ctx context.Context, p repo.ApprovalParams) error {
+	return s.updateApproval(ctx, p.Revision, p.Approval, func(publish func() error) error { return publish() })
 }
 
-func (s *renewalStoreFixture) UpdateApprovalWithPublication(ctx context.Context, revision uint64, a authority.Approval, withPublication func(func() error) error) error {
-	return s.updateApproval(ctx, revision, a, withPublication)
+func (s *renewalStoreFixture) UpdateApprovalWithPublication(ctx context.Context, p repo.ApprovalParams, withPublication func(func() error) error) error {
+	return s.updateApproval(ctx, p.Revision, p.Approval, withPublication)
 }
 
 func (s *renewalStoreFixture) updateApproval(ctx context.Context, revision uint64, a authority.Approval, withPublication func(func() error) error) error {

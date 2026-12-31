@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -63,8 +63,8 @@ type acknowledging struct {
 	revision, generation uint64
 }
 
-func (s *acknowledging) UpdateApproval(_ context.Context, revision uint64, approval authority.Approval) error {
-	s.revision, s.generation = revision+1, approval.Generation
+func (s *acknowledging) UpdateApproval(_ context.Context, p repo.ApprovalParams) error {
+	s.revision, s.generation = p.Revision+1, p.Approval.Generation
 	return nil
 }
 

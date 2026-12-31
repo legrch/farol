@@ -176,7 +176,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		return err
 	}
 	claimed = true
-	if err = s.store.UpdateApprovalWithPublication(ctx, revision, plan.Approval, func(publish func() error) error {
+	if err = s.store.UpdateApprovalWithPublication(ctx, repo.ApprovalParams{Revision: revision, Approval: plan.Approval}, func(publish func() error) error {
 		return s.withRenewalCurrent(ctx, scope, func() error {
 			if s.known != record || !record.Renewable {
 				return s.unavailable()
