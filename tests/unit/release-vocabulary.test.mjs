@@ -53,7 +53,7 @@ it.each([
   ],
   [
     "computer-access",
-    "apps/engine/modules/computer/domain/journal/stop.go",
+    "apps/engine/modules/computer/domain/journal/request.go",
     'json:"stopEffectId"',
     'json:"aNewMember"',
   ],
