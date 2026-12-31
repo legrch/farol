@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 // Secret is the control plane key while it is held in memory. It prints, logs
@@ -106,7 +106,7 @@ func BeginCredential(settings Settings) (Delta, error) {
 	next.Connector.Generation++
 	next.Connector.Confirmation = nil
 	action := "Inspect the credential change before reconnecting."
-	next.Connect.Reachable = ReachabilityUnknown
+	next.Connect.Reachable = snapshot.ReachUnknown
 	next.Connect.NeedsAction = &action
 	next.Connect.Unavailable = nil
 	next.Connect.OutcomeUnknown = true

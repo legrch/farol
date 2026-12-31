@@ -1,6 +1,10 @@
 package connector
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
+)
 
 func TestPendingReadinessCarriesTheUnknownFlag(t *testing.T) {
 	tunnel := "tunnel-1"
@@ -47,7 +51,7 @@ func TestRunningAndAnsweredAreOfOneBuild(t *testing.T) {
 	settings := func() Settings {
 		return Settings{
 			Computer: Computer{Generation: 4, Workspaces: []Workspace{{WorkspaceID: folder}},
-				Verification: &Verification{ConfigRevision: 4, WorkspaceID: &folder}},
+				Verification: &snapshot.Verification{ConfigRevision: 4, WorkspaceID: &folder}},
 			Connector: Connector{Generation: 3, TunnelID: &tunnel, TunnelClient: &TunnelClient{}, Credential: CredentialStored,
 				ChatGPTApp: &AppSelection{Name: "Farol", TunnelID: tunnel, ConnectorGeneration: 3},
 				Runtime: &Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeReady, RuntimeGeneration: runtime,

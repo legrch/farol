@@ -5,8 +5,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 type selection func(facts, json.RawMessage) (settings.Delta, error)
@@ -32,8 +32,8 @@ type observed struct {
 	Root         string   `json:"root"`
 	RootIdentity identity `json:"rootIdentity"`
 	Evidence     struct {
-		AccessCheck *check                  `json:"accessCheck"`
-		Verified    *connector.Verification `json:"verified"`
+		AccessCheck *check                 `json:"accessCheck"`
+		Verified    *snapshot.Verification `json:"verified"`
 	} `json:"evidence"`
 }
 
@@ -162,7 +162,7 @@ func drift(f facts, drifted []observed) (settings.Delta, error) {
 	observations := make([]settings.Observation, len(drifted))
 	for i, o := range drifted {
 		observations[i] = settings.Observation{WorkspaceID: o.WorkspaceID, Root: o.Root, RootIdentity: o.RootIdentity.value(),
-			AccessCheck: o.Evidence.AccessCheck.value(), Verified: verification(o.Evidence.Verified)}
+			AccessCheck: o.Evidence.AccessCheck.value(), Verified: o.Evidence.Verified}
 	}
 	held := settings.ConnectorRuntime{ConnectUnknown: f.Connect.OutcomeUnknown}
 	if runtime := f.Connector.Runtime; runtime != nil {

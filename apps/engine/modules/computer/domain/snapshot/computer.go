@@ -61,11 +61,11 @@ type Readiness struct {
 
 // Verification names what the Computer step last verified.
 type Verification struct {
-	Profile           string
-	ConfigRevision    uint64
-	WorkspaceID       *string
-	RuntimeGeneration string
-	BuildID           string
-	Protocol          string
-	VerifiedAt        string
+	Profile           string  `json:"profile"`
+	ConfigRevision    uint64  `json:"configRevision"`
+	WorkspaceID       *string `json:"workspaceId"`
+	RuntimeGeneration string  `json:"runtimeGeneration"`
+	BuildID           string  `json:"buildId"`
+	Protocol          string  `json:"protocol"`
+	VerifiedAt        string  `json:"verifiedAt"`
 }

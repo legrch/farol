@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 func TestPublishStopAnswersLikeTheDesktop(t *testing.T) {
@@ -19,7 +20,7 @@ func fresh() Settings {
 	tunnel := "tunnel-1"
 	return Settings{Revision: 4, Computer: Computer{Generation: 7},
 		Connector: Connector{Generation: 2, Profile: "farol", TunnelID: &tunnel, TunnelClient: &TunnelClient{}, Credential: CredentialStored},
-		Connect:   Readiness{Visited: true, Configured: true, Reachable: ReachabilityUnknown}}
+		Connect:   Readiness{Visited: true, Configured: true, Reachable: snapshot.ReachUnknown}}
 }
 
 // wrote is the settings after a rule that must not refuse.
@@ -49,7 +50,7 @@ func TestSettlingAnUnknownRuntimeIsAStopThatCannotResume(t *testing.T) {
 	connector, connect := after.Connector, after.Connect
 	if after.Revision != unknown.Revision+1 || connector.Runtime != nil || !connector.Confirmed() ||
 		connector.Generation != unknown.Connector.Generation ||
-		connect.OutcomeUnknown || after.Uncertain() || connect.Reachable != ReachabilityUnknown || connect.Unavailable != nil || connect.NeedsAction == nil || *connect.NeedsAction != "Start the connector and check readiness." {
+		connect.OutcomeUnknown || after.Uncertain() || connect.Reachable != snapshot.ReachUnknown || connect.Unavailable != nil || connect.NeedsAction == nil || *connect.NeedsAction != "Start the connector and check readiness." {
 		t.Fatalf("%+v %+v", connector, connect)
 	}
 	if err := AdmitStart(after, StartGate{OriginalStopClear: true, Fence: &FenceRecovery{Status: "clear"}}); err != nil {
@@ -57,7 +58,7 @@ func TestSettlingAnUnknownRuntimeIsAStopThatCannotResume(t *testing.T) {
 	}
 	// Nothing starts by itself: there is no runtime to give back, however clean
 	// the run before was.
-	saved := Restorable{Settings: after, ComputerReachable: Reachable}
+	saved := Restorable{Settings: after, ComputerReachable: snapshot.Reachable}
 	for _, launch := range []Launch{{PreviousRunClean: true}, {Checked: &Checked{Restore: true}}} {
 		if Resumable(saved) || ShouldResume(launch, saved) {
 			t.Fatal("a settled connector resumes")

@@ -4,6 +4,7 @@ package connector
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 // RuntimeState is the last known state of the connector process.
@@ -13,15 +14,6 @@ const (
 	RuntimeReady       RuntimeState = "ready"
 	RuntimeUnreachable RuntimeState = "unreachable"
 	RuntimeUnknown     RuntimeState = "outcome_unknown"
-)
-
-// Reachability is what the Connect setup step says about the connector.
-type Reachability string
-
-const (
-	ReachabilityUnknown Reachability = "unknown"
-	Reachable           Reachability = "reachable"
-	Unreachable         Reachability = "unreachable"
 )
 
 // Credential says whether the tunnel runtime key is in the private store.
@@ -82,27 +74,16 @@ type Connector struct {
 	Confirmation *Confirmation `json:"confirmed"`
 }
 
-// Verification is one saved setup step verification.
-type Verification struct {
-	Profile           string  `json:"profile"`
-	ConfigRevision    uint64  `json:"configRevision"`
-	WorkspaceID       *string `json:"workspaceId"`
-	RuntimeGeneration string  `json:"runtimeGeneration"`
-	BuildID           string  `json:"buildId"`
-	Protocol          string  `json:"protocol"`
-	VerifiedAt        string  `json:"verifiedAt"`
-}
-
 // Readiness is the Connect setup step.
 type Readiness struct {
-	Visited        bool         `json:"visited"`
-	Skipped        bool         `json:"skipped"`
-	Configured     bool         `json:"configured"`
-	Reachable      Reachability `json:"reachable"`
-	NeedsAction    *string      `json:"needsAction"`
-	Unavailable    *string      `json:"unavailable"`
-	OutcomeUnknown bool         `json:"outcomeUnknown"`
-	Recovery       string       `json:"recovery,omitempty"`
+	Visited        bool                  `json:"visited"`
+	Skipped        bool                  `json:"skipped"`
+	Configured     bool                  `json:"configured"`
+	Reachable      snapshot.Reachability `json:"reachable"`
+	NeedsAction    *string               `json:"needsAction"`
+	Unavailable    *string               `json:"unavailable"`
+	OutcomeUnknown bool                  `json:"outcomeUnknown"`
+	Recovery       string                `json:"recovery,omitempty"`
 }
 
 // RootIdentity is the folder the owner approved, by device and inode.
@@ -131,9 +112,9 @@ type Workspace struct {
 // Computer is what the connector rules read of the Computer settings.
 // Verification is the Computer setup step's, not the connector's.
 type Computer struct {
-	Generation   uint64        `json:"generation"`
-	Workspaces   []Workspace   `json:"workspaces"`
-	Verification *Verification `json:"verified"`
+	Generation   uint64                 `json:"generation"`
+	Workspaces   []Workspace            `json:"workspaces"`
+	Verification *snapshot.Verification `json:"verified"`
 }
 
 // Settings is one revision of the facts the connector rules read. The settings

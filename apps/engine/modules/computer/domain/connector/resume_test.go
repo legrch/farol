@@ -3,6 +3,8 @@ package connector
 import (
 	"slices"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 func TestShouldResumeAnswersLikeTheDesktop(t *testing.T) {
@@ -30,7 +32,7 @@ func TestRenewalOrderAnswersLikeTheDesktop(t *testing.T) {
 // ShouldResume never admits this, so no row reaches it.
 func TestRenewalOrderSkipsFoldersWithoutASelection(t *testing.T) {
 	folder := Settings{Computer: Computer{Workspaces: []Workspace{{WorkspaceID: "folder"}}}}
-	for _, verified := range []*Verification{nil, {BuildID: "old"}} {
+	for _, verified := range []*snapshot.Verification{nil, {BuildID: "old"}} {
 		folder.Computer.Verification = verified
 		for _, checked := range []bool{false, true} {
 			if order, resume := RenewalOrder(folder, "new", checked); resume || !slices.Equal(order, nil) {
@@ -45,11 +47,11 @@ func owed() (Launch, Restorable) {
 	tunnel, selected, reason := "tunnel", "written", drainedForVerification
 	root := &RootIdentity{Device: "1", Inode: "2"}
 	return Launch{Environment: "preview", BuildEnvironment: "preview", PreviousRunClean: true}, Restorable{
-		ComputerReachable: Reachable,
+		ComputerReachable: snapshot.Reachable,
 		Settings: Settings{
 			Computer: Computer{Generation: 7,
 				Workspaces:   []Workspace{{WorkspaceID: selected, RootIdentity: root}},
-				Verification: &Verification{BuildID: "new", ConfigRevision: 7, WorkspaceID: &selected}},
+				Verification: &snapshot.Verification{BuildID: "new", ConfigRevision: 7, WorkspaceID: &selected}},
 			Connector: Connector{Generation: 3, TunnelID: &tunnel, TunnelClient: &TunnelClient{}, Credential: CredentialStored,
 				Runtime: &Runtime{RuntimeObservation: RuntimeObservation{State: RuntimeUnreachable, ComputerGeneration: 7}, ConnectorGeneration: 3}},
 			Connect: Readiness{Unavailable: &reason},
@@ -85,7 +87,7 @@ func TestEveryStateOfAResume(t *testing.T) {
 		{"task route", func(_ *Launch, s *Restorable) { s.TaskRoute = true }, false, false},
 		{"undelivered edit", func(_ *Launch, s *Restorable) { s.PendingEdit = true }, false, false},
 		{"unknown file mark", func(_ *Launch, s *Restorable) { s.ComputerUnknown = true }, true, false},
-		{"Computer not reached", func(_ *Launch, s *Restorable) { s.ComputerReachable = ReachabilityUnknown }, true, false},
+		{"Computer not reached", func(_ *Launch, s *Restorable) { s.ComputerReachable = snapshot.ReachUnknown }, true, false},
 		{"no verification", func(_ *Launch, s *Restorable) { s.Settings.Computer.Verification = nil }, true, false},
 		{"verification of an older approval", func(_ *Launch, s *Restorable) {
 			s.Settings.Computer.Verification.ConfigRevision = 6

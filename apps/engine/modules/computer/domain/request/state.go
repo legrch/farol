@@ -28,7 +28,7 @@ type facts struct {
 
 type computerStep struct {
 	connector.Readiness
-	Verified *connector.Verification `json:"verified"`
+	Verified *snapshot.Verification `json:"verified"`
 }
 
 type identity struct {
@@ -74,13 +74,6 @@ func (c *check) value() *snapshot.AccessCheck {
 		VerifiedAt: c.VerifiedAt, RootIdentity: c.RootIdentity.value(), WritableByOthers: c.WritableByOthers}
 }
 
-func verification(v *connector.Verification) *snapshot.Verification {
-	if v == nil {
-		return nil
-	}
-	return new(snapshot.Verification(*v))
-}
-
 // saved is the part the settings rules read and change.
 func (f facts) saved() settings.State {
 	c := f.Computer
@@ -97,7 +90,7 @@ func (f facts) saved() settings.State {
 		computer.Workspaces = append(computer.Workspaces, out)
 	}
 	return settings.State{Revision: f.Revision, Computer: computer, Step: snapshot.Readiness{
-		Configured: f.Step.Configured, Reachable: snapshot.Reachability(f.Step.Reachable), Verified: verification(f.Step.Verified),
+		Configured: f.Step.Configured, Reachable: f.Step.Reachable, Verified: f.Step.Verified,
 		NeedsAction: f.Step.NeedsAction, Unavailable: f.Step.Unavailable, OutcomeUnknown: f.Step.OutcomeUnknown,
 	}}
 }
