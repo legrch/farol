@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -21,10 +22,10 @@ func (s *Service) SaveObservation(ctx context.Context, cmd SaveObservationComman
 	if s == nil {
 		return nil, failure.New(failure.Refused, codeUnavailable)
 	}
-	writer := Writer{Settings: s,
+	change := request.Change{
 		Rule: settings.RecoverObservation(cmd.State, cmd.Code, cmd.Partition, s.deps.BuildID, stamp(cmd.Updated)), SkipUnchanged: true,
 	}
-	answer, err := writer.Change(ctx, ChangeCommand{})
+	answer, err := s.Change(ctx, ChangeCommand(change))
 	if err != nil {
 		return nil, err
 	}

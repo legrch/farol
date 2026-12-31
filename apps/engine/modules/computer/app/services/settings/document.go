@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // What the ports of the neighbours share: each of them is answered by a type of
@@ -50,8 +50,8 @@ func sourced(outcome Outcome) connector.Recorded {
 }
 
 // made has the owner make one change and answers it as answer reads it.
-func (writer Writer) made(ctx context.Context, command ChangeCommand, answer func(Outcome) connector.Recorded) connector.Recorded {
-	result, err := writer.Change(ctx, command)
+func (s *Service) made(ctx context.Context, change request.Change, answer func(Outcome) connector.Recorded) connector.Recorded {
+	result, err := s.Change(ctx, ChangeCommand(change))
 	if err != nil {
 		return unanswered
 	}

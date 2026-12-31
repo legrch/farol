@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -42,7 +43,7 @@ func TestAChangeWithoutAnAnswerIsComparedWithTheFile(t *testing.T) {
 		}
 	}
 	// The change made again ends it, and so does the owner's word for the file.
-	for name, command := range map[string]Writer{
+	for name, command := range map[string]request.Change{
 		"again": removal,
 		"kept":  keep,
 	} {

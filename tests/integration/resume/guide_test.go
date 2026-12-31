@@ -45,7 +45,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				folders, a, _ := checking(t)
 				ctx := t.Context()
 				change := func(edit settings.Change) {
-					got, err := (app.Writer{Settings: a.owner, Rule: edit}).Change(app.Changes{}.ByOwner(ctx), app.ChangeCommand{})
+					got, err := a.owner.Change(app.Changes{}.ByOwner(ctx), app.ChangeCommand{Rule: edit})
 					if err != nil || got.Status != app.Done {
 						t.Error(got, err)
 					}

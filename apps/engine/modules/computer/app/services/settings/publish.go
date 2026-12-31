@@ -12,7 +12,7 @@ type PublishCommand struct {
 	// Withheld says that the engine before this one withheld a change which nobody
 	// can name, and Unanswered are the owner's changes it gave no answer to.
 	Withheld   bool
-	Unanswered []Asked
+	Unanswered []request.Asked
 	Operations []request.Operation
 	Barrier    *request.Barrier
 }

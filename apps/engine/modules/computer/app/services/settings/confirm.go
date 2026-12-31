@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -52,12 +52,6 @@ func (r Confirmations) Prepare(ctx context.Context, connectorGeneration string) 
 			return
 		}
 		defer release()
-		at := stamp(r.Now())
-		writer := rule(func(s connector.Settings) (connector.Delta, error) {
-			return call.Confirm(s, at)
-		})
-		writer.SkipUnchanged = true
-		writer.Settings = owner
-		writer.made(ctx, ChangeCommand{}, sourced)
+		owner.made(ctx, request.Confirmed(*call, r.Now()), sourced)
 	}
 }

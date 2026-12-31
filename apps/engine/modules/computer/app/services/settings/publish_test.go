@@ -46,13 +46,11 @@ func behind(s *Service, digest string) {
 // it, also where that moves no approval.
 func TestAWritePublishesWhatTheAuthorityHasMeasuredSince(t *testing.T) {
 	s, w := open(t, verified(t))
-	stated := func(page string) Writer {
-		command := requested("general", string(launch(page).Input))
-		command.Beside = func() func() { return func() {} }
-		return command
+	states := func(page string) Outcome {
+		return change(t, s, requested("general", string(launch(page).Input)), stated{beside: func() func() { return func() {} }})
 	}
 	behind(s, "a")
-	outcome(t, change(t, s, stated("computer")), Done, "")
+	outcome(t, states("computer"), Done, "")
 	if order := w.order(); order != "withdraw save publish" {
 		t.Fatal(order)
 	}
@@ -60,7 +58,7 @@ func TestAWritePublishesWhatTheAuthorityHasMeasuredSince(t *testing.T) {
 	// that moves nothing else is still saved.
 	behind(s, "b")
 	w.withdraw, w.restricted = errStop, true
-	outcome(t, change(t, s, stated("home")), Done, "")
+	outcome(t, states("home"), Done, "")
 	if order := w.order(); order != "save" {
 		t.Fatal("a measurement alone asked for a withdrawal under a Stop", order)
 	}
@@ -106,7 +104,7 @@ func TestAPublicationThatAStopRefusedLeavesNothingInDoubt(t *testing.T) {
 	}
 	// Only the exclusion moves here. A desktop edit also withdraws the
 	// folder check, leaving no approval for the replacement below.
-	outcome(t, change(t, s, Writer{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
+	outcome(t, change(t, s, request.Change{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
 	if replaced := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true}); replaced.Publication != rules.DocumentUnknown {
 		t.Fatal(replaced.Publication)
 	}
@@ -648,8 +646,12 @@ func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
 		},
 		"a fence of the write that refused": func(t *testing.T, s *Service, w *world) {
 			fenced := widening()
-			fenced.Admit = func() bool { return false }
-			outcome(t, change(t, s, fenced), Refused, "SETTINGS_WRITE_FAILED")
+			proved := 0
+			fenced.Finishing, fenced.Proof = true, func(*document.Object) bool {
+				proved++
+				return proved == 1
+			}
+			outcome(t, change(t, s, fenced), Refused, "SETUP_INCOMPLETE")
 		},
 		"a write submitted and reported failed": func(t *testing.T, s *Service, w *world) {
 			w.submit = errPort
@@ -719,8 +721,8 @@ func TestNothingIsTriedWhileTheVolumeTakesNoPublication(t *testing.T) {
 
 // A wider grant with the same verification isolates the access bit.
 // Changing it through the desktop would also invalidate the check.
-func widening() Writer {
-	return Writer{Edit: func(d *document.Object) (*document.Object, error) {
+func widening() request.Change {
+	return request.Change{Edit: func(d *document.Object) (*document.Object, error) {
 		folder, _ := d.List("computer.workspaces")[0].(*document.Object)
 		return d.With("revision", d.Count("revision")+1).With("computer.workspaces", []any{folder.With("access", "write")}), nil
 	}}
@@ -784,7 +786,7 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 		"commands off":     {verified(t), applied("commands", `{"commands":"none"}`), false},
 		"Tasks off":        {routed, applied("clearCodexRoute", "{}"), true},
 		"another route": {routed, func(t *testing.T, s *Service) connector.Recorded {
-			return said(change(t, s, Writer{Edit: rules.Routed(route(t, "2"))}))
+			return said(change(t, s, request.Change{Edit: rules.Routed(route(t, "2"))}))
 		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -839,7 +841,7 @@ func TestAnAskedPublicationKeepsARefusedNarrowingHeld(t *testing.T) {
 
 // launch changes only the desktop preference.
 func launch(page string) RecordCommand {
-	return RecordCommand{Asked: Asked{Kind: "general", Input: []byte(`{"openAtLaunch":"` + page + `","sidebarDefault":"full","activityDetail":"summary"}`)}}
+	return RecordCommand{Asked: request.Asked{Kind: "general", Input: []byte(`{"openAtLaunch":"` + page + `","sidebarDefault":"full","activityDetail":"summary"}`)}}
 }
 
 func opensComputer(t *testing.T, s *Service) Outcome {
@@ -949,7 +951,7 @@ func TestFarolsOwnWriteKeepsARefusedNarrowingHeld(t *testing.T) {
 // publishes what is held back, also for a rule that would otherwise write nothing.
 func owners(t *testing.T, s *Service, w *world) {
 	t.Helper()
-	got, err := bind(s, keep).Change(asOwner(t.Context()), ChangeCommand{})
+	got, err := s.Change(asOwner(t.Context()), ChangeCommand(keep))
 	if err != nil || got.Status != Done {
 		t.Fatal(got, err)
 	}
@@ -1089,7 +1091,7 @@ func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
 	written := afterChange(t, verified(t), widening())
 	s, w := open(t, written)
 	w.withdraw, w.restricted = errStop, true
-	got, err := bind(s, readOnly).Change(marked, ChangeCommand{})
+	got, err := s.Change(marked, ChangeCommand(readOnly))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1100,7 +1102,7 @@ func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
 	if got.Status != Done || got.Served.Kind != rules.ServedNone || folder(w.file) != "read" || w.served || w.fenced.Load() {
 		t.Fatal(got.Outcome, w.order())
 	}
-	got, err = bind(s, widening()).Change(marked, ChangeCommand{})
+	got, err = s.Change(marked, ChangeCommand(widening()))
 	if err != nil || got.Status != Refused || folder(w.file) != "read" || w.served {
 		t.Fatal("saved a wider document", got, err)
 	}
@@ -1130,11 +1132,11 @@ func TestTheOwnersWordUnderAStopEndsWhatWasHeld(t *testing.T) {
 	w.save = errPort
 	outcome(t, change(t, s, excluding("/a/b")), Refused, "SETTINGS_WRITE_FAILED")
 	w.save, w.withdraw, w.restricted = nil, errStop, true
-	got, err := bind(s, readOnly).Change(marked, ChangeCommand{})
+	got, err := s.Change(marked, ChangeCommand(readOnly))
 	if err != nil || got.Status != Done || !got.Withheld {
 		t.Fatal(got, err)
 	}
-	got, err = bind(s, keep).Change(marked, ChangeCommand{})
+	got, err = s.Change(marked, ChangeCommand(keep))
 	if err != nil || got.Status != Done || got.Withheld {
 		t.Fatal(got, err)
 	}
@@ -1254,7 +1256,7 @@ func TestForgettingTheChosenCodexIsSavedWhereTheWithdrawalFails(t *testing.T) {
 		s, w := open(t, saved)
 		w.served, w.withdraw, w.asked, w.moved = true, errPort, nil, true
 		if name == "alone" {
-			outcome(t, change(t, s, Writer{Edit: codexAt("/y/codex"), Host: true}), Unknown, "SETTINGS_WRITE_FAILED")
+			outcome(t, change(t, s, request.Change{Edit: codexAt("/y/codex"), Host: true}), Unknown, "SETTINGS_WRITE_FAILED")
 		}
 		outcome(t, change(t, s, clearCodex), Done, "SETTINGS_SAVED_ACCESS_HELD")
 		if w.file.At("nativeHosts.codex") != nil || w.served || w.fenced.Load() {
@@ -1320,11 +1322,11 @@ func TestWhatCountsAsTakenOverAFailedWithdrawal(t *testing.T) {
 	}
 	for name, row := range map[string]struct {
 		saved func(*testing.T) *document.Object
-		edit  Writer
+		edit  request.Change
 		takes bool
 	}{
 		"a rename, which drops what the generation proved": {verified, rename, false},
-		"another Codex file, which drops the route":        {routed, Writer{Edit: codexAt("/y/codex")}, false},
+		"another Codex file, which drops the route":        {routed, request.Change{Edit: codexAt("/y/codex")}, false},
 		"a folder without identity removed":                {unidentified, removal, true},
 		"a folder without identity made read only":         {unidentified, readOnly, true},
 		"a folder under more exclusions than one holds":    {excluded, removal, true},
@@ -1360,7 +1362,7 @@ func TestAReductionAskedAgainIsAnsweredAsHeld(t *testing.T) {
 		}
 		press := func() Outcome {
 			t.Helper()
-			result, err := bind(s, readOnly).Change(asOwner(t.Context()), ChangeCommand{})
+			result, err := s.Change(asOwner(t.Context()), ChangeCommand(readOnly))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1418,18 +1420,18 @@ func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 }
 
 func TestPublicationReportsOnlyWhatRemains(t *testing.T) {
-	read := Asked{Kind: "access", Input: []byte(`{"workspaceId":"` + folderID + `","access":"read"}`)}
-	remove := Asked{Kind: "remove", Input: []byte(`{"workspaceId":"` + folderID + `"}`)}
+	read := request.Asked{Kind: "access", Input: []byte(`{"workspaceId":"` + folderID + `","access":"read"}`)}
+	remove := request.Asked{Kind: "remove", Input: []byte(`{"workspaceId":"` + folderID + `"}`)}
 	for name, row := range map[string]struct {
-		asks []Asked
+		asks []request.Asked
 		want string
 	}{
-		"folder":        {[]Asked{remove}, "folder"},
-		"writing":       {[]Asked{read}, "writing"},
-		"once":          {[]Asked{read, remove, read}, "folder"},
-		"gone":          {[]Asked{{Kind: "remove", Input: []byte(`{"workspaceId":"gone"}`)}}, ""},
-		"unreadable":    {[]Asked{{Kind: "remove", Input: []byte("{")}}, ""},
-		"also commands": {[]Asked{remove, {Kind: "commands", Input: []byte(`{"commands":"none"}`)}}, ""},
+		"folder":        {[]request.Asked{remove}, "folder"},
+		"writing":       {[]request.Asked{read}, "writing"},
+		"once":          {[]request.Asked{read, remove, read}, "folder"},
+		"gone":          {[]request.Asked{{Kind: "remove", Input: []byte(`{"workspaceId":"gone"}`)}}, ""},
+		"unreadable":    {[]request.Asked{{Kind: "remove", Input: []byte("{")}}, ""},
+		"also commands": {[]request.Asked{remove, {Kind: "commands", Input: []byte(`{"commands":"none"}`)}}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			saved, err := widening().Edit(verified(t))

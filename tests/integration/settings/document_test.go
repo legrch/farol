@@ -61,6 +61,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -439,20 +440,19 @@ func (d *desktop) shape() (kind string, input []byte, revision *uint64) {
 type run func(context.Context) (service.Outcome, error)
 
 // makes binds the recorded desktop's checks to the writer for this row.
-func (d *desktop) makes(writer service.Writer, command service.ChangeCommand) run {
-	writer.Settings = d.service
+func (d *desktop) makes(change request.Change) run {
 	switch d.step.M {
 	case "setSetupJourney":
 		// The row records the desktop's judgement, not the sign-in used today.
 		var complete bool
 		d.arg(1, &complete)
-		writer.Proof = func(*document.Object) bool { return complete }
+		change.Proof = func(*document.Object) bool { return complete }
 	case "clearCodexTaskRoute":
 		// The recorded desktop kept the same revision without a route.
-		writer.Supersedes = false
+		change.Supersedes = false
 	}
 	return func(ctx context.Context) (service.Outcome, error) {
-		result, err := writer.Change(ctx, command)
+		result, err := d.service.Change(ctx, service.ChangeCommand(change))
 		if err != nil {
 			return service.Outcome{}, err
 		}
@@ -483,11 +483,11 @@ func (d *desktop) command() run {
 	if kind == "codexHost" || kind == "codexHostFailure" {
 		return d.checkedCodex(kind, input, now)
 	}
-	writer, command, err := service.ParseChange(service.Asked{Kind: kind, Now: now, Revision: revision, Input: input}, "")
+	change, err := request.Asked{Kind: kind, Now: now, Revision: revision, Input: input}.Command("")
 	if err != nil {
 		return nil
 	}
-	return d.makes(writer, command)
+	return d.makes(change)
 }
 
 // checkedCodex is the change that the owner of the settings makes of a check, for
@@ -500,7 +500,7 @@ func (d *desktop) checkedCodex(kind string, input []byte, now string) run {
 		if failure := read.Text("failure"); failure != "unreachable" && failure != "unsupported" {
 			return nil
 		}
-		return d.makes(service.Writer{Rule: settings.HostFailed(read.Text("failure"), read.Text("version")), SkipUnchanged: true, Host: true}, service.ChangeCommand{})
+		return d.makes(request.Change{Rule: settings.HostFailed(read.Text("failure"), read.Text("version")), SkipUnchanged: true, Host: true})
 	}
 	if _, held := read.Member("taskSource"); !held {
 		read = read.With("taskSource", nil)
@@ -510,7 +510,7 @@ func (d *desktop) checkedCodex(kind string, input []byte, now string) run {
 	}
 	host := settings.Host{ExecutablePath: read.Text("executablePath"), ExecutableSHA256: read.Text("executableSha256"), Version: read.Text("version"),
 		Protocol: read.Text("protocol"), SchemaSHA256: read.Text("schemaSha256"), BuildID: read.Text("buildId"), TaskSource: read.At("taskSource")}
-	return d.makes(service.Writer{Rule: settings.RecordHost(host, now), Saved: host.Replaces, Host: true}, service.ChangeCommand{})
+	return d.makes(request.Change{Rule: settings.RecordHost(host, now), Host: true})
 }
 
 type journalEntry struct {
@@ -648,8 +648,8 @@ func (d *desktop) keeps(ctx context.Context) {
 	}
 	step, events, plain, file := d.step, d.events, d.plain, d.fileDigest()
 	d.step = row{}
-	kept := answered((service.Writer{Settings: d.service, Keep: true,
-		Edit: func(held *document.Object) (*document.Object, error) { return held, nil }}).Change(ctx, service.ChangeCommand{}))
+	kept := answered(d.service.Change(ctx, service.ChangeCommand{Keep: true,
+		Edit: func(held *document.Object) (*document.Object, error) { return held, nil }}))
 	if kept.Status != service.Done || kept.Withheld || d.fileDigest() != file {
 		d.t.Fatalf("keeping the saved settings: %v %s", kept.Status, kept.Code)
 	}
@@ -698,7 +698,7 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 		// The desktop refused before it asked any rule: the row holds no
 		// command to send, and the owner answers for its own state.
 		_, _, revision := d.shape()
-		return word(answered((service.Writer{Settings: d.service, Rule: d.rule()}).Change(ctx, service.ChangeCommand{Revision: revision})).Outcome)
+		return word(answered(d.service.Change(ctx, service.ChangeCommand{Rule: d.rule(), Revision: revision})).Outcome)
 	}
 	outcome, err := change(ctx)
 	if err != nil {

@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -19,36 +18,19 @@ type Changes struct{ Settings *Service }
 
 var _ capability.AuthorityChanges = Changes{}
 
-// command binds the same rule for announcement and the eventual write.
-func (c Changes) command(change authority.Change) (Writer, ChangeCommand, error) {
-	asked := Asked{Kind: change.Kind, Now: change.Now, Revision: change.Revision, Input: change.Input}
-	writer, command, err := ParseChange(asked, c.Settings.deps.BuildID)
-	if err != nil || !admission.Applied(asked.Kind) || change.ReduceOnly && change.Kind != "commands" {
-		return Writer{}, ChangeCommand{}, request.ErrInput
-	}
-	if change.Kind == "commands" {
-		writer.Rule = settings.CommandConsent(writer.Rule, change.ReduceOnly, change.CommandGeneration)
-	}
-	if !change.ReduceOnly {
-		command.Generation = change.Generation
-	}
-	writer.Settings = c.Settings
-	return writer, command, nil
-}
-
 // Applied reads one change.
 func (c Changes) Applied(change authority.Change) (func(context.Context) (connector.Recorded, error), error) {
-	writer, command, err := c.command(change)
+	owned, err := request.Owned(change, c.Settings.deps.BuildID)
 	if err != nil {
 		return nil, err
 	}
-	return writer.applying(command), nil
+	return c.Settings.applying(owned, stated{}), nil
 }
 
 // applying makes one change and answers it as its owner is told.
-func (writer Writer) applying(command ChangeCommand) func(context.Context) (connector.Recorded, error) {
+func (s *Service) applying(change request.Change, also stated) func(context.Context) (connector.Recorded, error) {
 	return func(ctx context.Context) (connector.Recorded, error) {
-		result, err := writer.Change(ctx, command)
+		result, err := s.change(ctx, change, also)
 		if err != nil {
 			return connector.Recorded{}, err
 		}
@@ -59,20 +41,20 @@ func (writer Writer) applying(command ChangeCommand) func(context.Context) (conn
 
 // Announced announces one change and takes it back.
 func (c Changes) Announced(change authority.Change) func(context.Context) (unmade func(refused bool) (code string)) {
-	writer, command, err := c.command(change)
+	owned, err := request.Owned(change, c.Settings.deps.BuildID)
 	if err != nil {
 		return func(context.Context) func(bool) string { return func(bool) string { return "" } }
 	}
-	return writer.announcing(AnnounceCommand{Generation: command.Generation})
+	return c.Settings.announcing(owned)
 }
 
 // announcing announces what was decided and takes it back.
-func (writer Writer) announcing(command AnnounceCommand) func(context.Context) (unmade func(refused bool) (code string)) {
+func (s *Service) announcing(change request.Change) func(context.Context) (unmade func(refused bool) (code string)) {
 	return func(ctx context.Context) func(bool) string {
 		// What cannot be marked is said by the change, or by what takes it back.
-		_, _ = writer.Announce(ctx, command)
+		_, _ = s.Announce(ctx, AnnounceCommand(change))
 		return func(refused bool) string {
-			result, err := writer.Settings.Retract(ctx, RetractCommand{Unknown: !refused})
+			result, err := s.Retract(ctx, RetractCommand{Unknown: !refused})
 			if err != nil {
 				return ""
 			}
@@ -92,8 +74,7 @@ func (c Changes) SaveRoute(ctx context.Context, route *document.Object, revision
 
 // ForgetRoute forgets the Task route.
 func (c Changes) ForgetRoute(ctx context.Context) (connector.Recorded, error) {
-	writer := Writer{Settings: c.Settings, Edit: settings.ClearRoute, Supersedes: true}
-	return writer.applying(ChangeCommand{})(ctx)
+	return c.Settings.applying(request.RouteForgotten(), stated{})(ctx)
 }
 
 // AnnouncedRoute announces a route or its removal and takes it back.
@@ -102,7 +83,7 @@ func (c Changes) AnnouncedRoute(route *document.Object) func(context.Context) (u
 	if route != nil {
 		change = settings.Routed(route)
 	}
-	return Writer{Settings: c.Settings, Edit: change}.announcing(AnnounceCommand{})
+	return c.Settings.announcing(request.Change{Edit: change})
 }
 
 // ByOwner is the mark of the owner's write.

@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
@@ -62,11 +63,9 @@ type run func(context.Context, *service.Service) (service.Outcome, error)
 
 func command(in asked) (run, error) {
 	if in.Kind != routeKind {
-		writer, command, err := service.ParseChange(service.Asked{Kind: in.Kind, Now: in.Now, Revision: in.Revision, Input: []byte(in.Input)}, "")
+		change, err := request.Asked{Kind: in.Kind, Now: in.Now, Revision: in.Revision, Input: []byte(in.Input)}.Command("")
 		return func(ctx context.Context, owner *service.Service) (service.Outcome, error) {
-			bound := writer
-			bound.Settings = owner
-			result, err := bound.Change(ctx, command)
+			result, err := owner.Change(ctx, service.ChangeCommand(change))
 			if err != nil {
 				return service.Outcome{}, err
 			}

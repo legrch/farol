@@ -59,7 +59,6 @@ var (
 	errFenced     = errors.New("TASK_SETTINGS_SOURCE_CHANGED")
 	errIncomplete = errors.New("SETUP_INCOMPLETE")
 	errLease      = errors.New("WORKSPACE_MUTATION_PROMOTION_PENDING")
-	errQuit       = errors.New("AUTHORITY_CHANGE_IN_PROGRESS")
 	errReadBack   = errors.New("SETTINGS_READ_BACK_FAILED")
 	errMissing    = errors.New("the settings document of an approved profile is missing")
 	errTasks      = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")

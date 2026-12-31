@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -140,7 +140,7 @@ func TestFullWriteRequiresCurrentRevision(t *testing.T) {
 		}
 		want, level := connector.RecordDone, authority.FullCommands
 		if moved {
-			outcome(t, owned(t, s, Writer{Edit: settings.Visit("verify")}), Done, "")
+			outcome(t, owned(t, s, request.Change{Edit: settings.Visit("verify")}), Done, "")
 			want, level = connector.RecordRefused, authority.NoCommands
 		}
 		got, err := apply(asOwner(t.Context()))
@@ -189,7 +189,7 @@ func TestGuideGrantsFollowComputerGeneration(t *testing.T) {
 					t.Fatal(got, err)
 				}
 			} else {
-				visit, err := s.Record(ctx, RecordCommand{Asked: Asked{Kind: "visitStep", Input: []byte(`{"step":"verify"}`)}})
+				visit, err := s.Record(ctx, RecordCommand{Asked: request.Asked{Kind: "visitStep", Input: []byte(`{"step":"verify"}`)}})
 				if err != nil {
 					t.Fatal(err)
 				}

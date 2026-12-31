@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -129,9 +130,9 @@ func answer(t *testing.T) func(any, error) {
 	}
 }
 
-func change(t *testing.T, s *Service, command Writer) Outcome {
+func change(t *testing.T, s *Service, command request.Change, also ...stated) Outcome {
 	t.Helper()
-	result, err := bind(s, command).Change(context.Background(), ChangeCommand{})
+	result, err := s.change(context.Background(), command, beside(also))
 	if err != nil {
 		t.Fatal(err)
 	}

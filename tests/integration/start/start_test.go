@@ -161,7 +161,7 @@ func (d *desktop) meanwhile(event string) {
 		value, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"full","activityDetail":"technical"}`))
 		must(d.t, err)
 		general, _ := value.(*document.Object)
-		result, err := (owner.Writer{Settings: d.owner, Edit: settings.General(general)}).Change(context.Background(), owner.ChangeCommand{})
+		result, err := d.owner.Change(context.Background(), owner.ChangeCommand{Edit: settings.General(general)})
 		must(d.t, err)
 		if result.Status != owner.Done {
 			d.t.Fatal("the other write was not made", result.Code)

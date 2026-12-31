@@ -27,6 +27,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -220,7 +221,7 @@ func (d *desktop) left(context.Context) error {
 // write makes the other writer's changes of the row, past the recorded ports.
 func (d *desktop) write() {
 	for _, w := range d.step.W {
-		writer := owner.Writer{Settings: d.owner}
+		var writer request.Change
 		if w.General != nil {
 			value, err := document.Decode(w.General)
 			must(d.t, err)
@@ -229,7 +230,7 @@ func (d *desktop) write() {
 		} else {
 			writer.Rule, writer.SkipUnchanged = ruled(d.t, w.C), strings.Contains(w.C, `"kind":"commands"`)
 		}
-		result, err := writer.Change(context.Background(), owner.ChangeCommand{})
+		result, err := d.owner.Change(context.Background(), owner.ChangeCommand(writer))
 		must(d.t, err)
 		if result.Status != owner.Done {
 			d.t.Fatal("the other write was not made", result.Code)
@@ -472,7 +473,7 @@ func TestConnectBindsTheFenceAfterTheClientCheck(t *testing.T) {
 	case early := <-result:
 		t.Fatal(early)
 	}
-	edited, err := d.owner.Record(t.Context(), owner.RecordCommand{Asked: owner.Asked{Kind: "general", Now: "2026-12-25T00:00:00.000Z",
+	edited, err := d.owner.Record(t.Context(), owner.RecordCommand{Asked: request.Asked{Kind: "general", Now: "2026-12-25T00:00:00.000Z",
 		Input: []byte(`{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`)}})
 	close(resume)
 	got := <-result

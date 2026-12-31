@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -501,7 +502,7 @@ func TestTheControlsOfAPickCountOnlyWithItsRecord(t *testing.T) {
 // Named as an end of the Task route it is held against what was saved: another
 // Codex took the route away, and otherwise the route waits for the owner.
 func TestALostChoiceHoldsTheRouteUnlessItWasSaved(t *testing.T) {
-	lost := PublishCommand{Unanswered: []Asked{{Kind: "clearCodexRoute", Now: "2026-10-04T10:00:00.000Z", Input: []byte(`{}`)}}}
+	lost := PublishCommand{Unanswered: []request.Asked{{Kind: "clearCodexRoute", Now: "2026-10-04T10:00:00.000Z", Input: []byte(`{}`)}}}
 	for name, saved := range map[string]bool{"saved": true, "not saved": false} {
 		s, w := open(t, routed(t))
 		s.deps.Codex, s.deps.CodexFiles, s.deps.BuildID = &program{answer: handing("/y/codex", otherDigest), let: closed()}, &places{}, strings.Repeat("c", 64)

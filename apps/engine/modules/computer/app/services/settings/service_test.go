@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -245,9 +246,9 @@ func (w *world) order() string {
 }
 
 // owned is change made by the owner.
-func owned(t *testing.T, s *Service, command Writer) Outcome {
+func owned(t *testing.T, s *Service, command request.Change, also ...stated) Outcome {
 	t.Helper()
-	result, err := bind(s, command).Change(asOwner(context.Background()), ChangeCommand{})
+	result, err := s.change(asOwner(context.Background()), command, beside(also))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,4 +266,30 @@ func outcome(t *testing.T, got Outcome, status Status, code string) {
 	if got.Status != status || got.Code != code {
 		t.Fatalf("status %d %q, want %d %q", got.Status, got.Code, status, code)
 	}
+}
+
+// first is a document with nothing set up.
+func first(t *testing.T) *document.Object {
+	t.Helper()
+	d, err := document.Default(computerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// signedInFinish is a Finish beside the sign-in the desktop saw and the build it
+// was checked under.
+func signedInFinish(state, build string) string {
+	const reading = `{"documentGeneration":1,"sequence":1}`
+	return `{"currentStep":"connect","dismissed":true,"signIn":{"state":"` + state + `","binding":` + reading +
+		`,"check":{"buildId":"` + build + `","binding":` + reading + `}}}`
+}
+
+// beside is what a test states beside a change, nothing where it states none.
+func beside(also []stated) stated {
+	if len(also) == 0 {
+		return stated{}
+	}
+	return also[0]
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/tests/support/kinds"
 )
 
@@ -47,7 +48,7 @@ func finished(t *testing.T) *document.Object {
 // told and no request names.
 func TestARecordedFinishIsJudgedUnderTheRunningBuild(t *testing.T) {
 	build := strings.Repeat("c", 64)
-	finish := RecordCommand{Asked: Asked{Kind: "journey", Input: []byte(signedInFinish("authenticated", build))}}
+	finish := RecordCommand{Asked: request.Asked{Kind: "journey", Input: []byte(signedInFinish("authenticated", build))}}
 	for running, judged := range map[string]bool{build: true, strings.Repeat("b", 64): false, "": false} {
 		s, _ := open(t, finished(t))
 		s.deps.BuildID = running
@@ -110,11 +111,11 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		if input == "" {
 			continue
 		}
-		if _, err := (Asked{Kind: kind, Input: []byte(input)}).Command(""); err != nil {
+		if _, err := (request.Asked{Kind: kind, Input: []byte(input)}).Command(""); err != nil {
 			t.Fatal(kind, "is not the input the change reads:", err)
 		}
 		s, w := open(t, first(t))
-		result, err := s.Record(t.Context(), RecordCommand{Asked: Asked{Kind: kind, Now: "2026-12-23T00:00:00.000Z", Input: []byte(input)}})
+		result, err := s.Record(t.Context(), RecordCommand{Asked: request.Asked{Kind: kind, Now: "2026-12-23T00:00:00.000Z", Input: []byte(input)}})
 		if err != nil {
 			t.Fatal(kind, err)
 		}
@@ -124,7 +125,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 	}
 	// Whatever is added to the kinds is refused until it is named here too.
 	for _, kind := range kinds.Settings {
-		if _, listed := recorded[kind]; !listed && (Asked{Kind: kind}).Recordable() {
+		if _, listed := recorded[kind]; !listed && (request.Change{Kind: kind}).Recordable() {
 			t.Error("the desktop records a kind no test names:", kind)
 		}
 	}
@@ -132,7 +133,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 
 func TestAnInvalidCommandPrecedesAValidRecord(t *testing.T) {
 	s, w := open(t, first(t))
-	general := RecordCommand{Asked: Asked{Kind: "general", Now: "2026-12-25T00:00:00.000Z",
+	general := RecordCommand{Asked: request.Asked{Kind: "general", Now: "2026-12-25T00:00:00.000Z",
 		Input: []byte(`{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`)}}
 	record := func() Outcome {
 		t.Helper()
@@ -142,7 +143,7 @@ func TestAnInvalidCommandPrecedesAValidRecord(t *testing.T) {
 		}
 		return result.Outcome
 	}
-	result, err := s.Record(t.Context(), RecordCommand{Asked: Asked{Kind: "general", Input: []byte(`{}`)}})
+	result, err := s.Record(t.Context(), RecordCommand{Asked: request.Asked{Kind: "general", Input: []byte(`{}`)}})
 	if err != nil {
 		t.Fatal(err)
 	}

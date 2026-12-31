@@ -5,83 +5,53 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// ChangeCommand binds a write to the document and approval it was decided over.
-type ChangeCommand struct {
-	Revision, Generation *uint64
-}
+// ChangeCommand is one change of the settings.
+type ChangeCommand request.Change
 
 // ChangeResult is its answer.
 type ChangeResult struct{ Outcome }
 
 // Change admits one change and writes it.
-func (writer Writer) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
-	s := writer.Settings
+func (s *Service) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
+	return s.change(ctx, request.Change(command), stated{})
+}
+
+// stated is what only the check of a Codex asks of its change beside it.
+type stated struct {
+	// saved, when set, refuses a change over the document as the file has it: what
+	// is only withdrawn in memory is still there. Its refusal is answered as its
+	// own code. A profile without settings has the saved default, so where nobody
+	// can say what the file has, it could not be read, and the change is refused.
+	saved func(*document.Object) error
+	// beside takes what the change states and the document does not save, once
+	// the turn is this change's, so that its publication can carry it. undo takes
+	// it back under the same turn where the change is not done, which is shown as
+	// a state of its own; it is nil where the change stated nothing.
+	beside func() (undo func())
+}
+
+// change is Change with what is stated beside it.
+func (s *Service) change(ctx context.Context, change request.Change, also stated) (*ChangeResult, error) {
 	s.turn.lock()
 	defer s.turn.unlock()
 	lost := s.lost()
 	var undo func()
-	if writer.Beside != nil {
-		undo = writer.Beside()
+	if also.beside != nil {
+		undo = also.beside()
 	}
-	outcome := writer.write(ctx, command, undo != nil)
+	outcome := s.write(ctx, change, also.saved, undo != nil)
 	if outcome.Status == Done || undo == nil {
-		return &ChangeResult{s.ended(ctx, lost, writer.change(), outcome)}, nil
+		return &ChangeResult{s.ended(ctx, lost, change.Decided(), outcome)}, nil
 	}
 	undo()
 	s.mu.lock()
 	undone := s.sequence
 	s.mu.unlock()
-	return &ChangeResult{s.takenBack(undone, s.ended(ctx, lost, writer.change(), outcome))}, nil
-}
-
-// Writer binds one rule or edit and its checks to the settings turn.
-// The order is durable source, finish proof, then admission.
-type Writer struct {
-	Settings *Service
-	// Rule is a change a domain rule decides over the current document. Its
-	// refusal is answered as its own code.
-	Rule settings.Change
-	// Edit is a change the write makes; one it cannot make is invalid input.
-	Edit settings.Change
-	// Require is what the document must still hold for the measured values.
-	Require func(*document.Object) bool
-	// Saved, when set, refuses a change over the document as the file has it: what
-	// is only withdrawn in memory is still there. Its refusal is answered as its
-	// own code. A profile without settings has the saved default, so where nobody
-	// can say what the file has, it could not be read, and the change is refused.
-	Saved func(*document.Object) error
-	// SkipUnchanged writes nothing for a rule that changes nothing. Otherwise
-	// the document is written as it is, so that the invalidations still run.
-	SkipUnchanged bool
-	// Supersedes: the saved document gets a new revision also where the change
-	// changes nothing, so that nothing decided before it can be saved after it.
-	Supersedes bool
-	// Admit is the caller's admission, asked once the rule has answered and
-	// again immediately before the replacement.
-	Admit func() bool
-	// Holds is what a ruled document must hold to be this change's answer.
-	Holds func(next, before *document.Object) bool
-	// Proven says the rule proved what became of a pending app check.
-	Proven bool
-	// Settle is a credential settlement: written only over the durable document
-	// it was decided over.
-	Settle bool
-	// Host is a trusted check of the Codex host.
-	Host bool
-	// Finishing moves setup to finished, which the first time needs Proof.
-	Finishing bool
-	Proof     func(*document.Object) bool
-	// Beside takes what the change states and the document does not save, once
-	// the turn is this change's, so that its publication can carry it. undo takes
-	// it back under the same turn where the change is not done, which is shown as
-	// a state of its own; it is nil where the change stated nothing.
-	Beside func() (undo func())
-	// Keep is the owner's word that the saved settings are what he wants: it ends
-	// every hold, once it is saved. No other change does.
-	Keep bool
+	return &ChangeResult{s.takenBack(undone, s.ended(ctx, lost, change.Decided(), outcome))}, nil
 }
 
 // takenBack shows the state without what a change stated beside the document: a
@@ -97,61 +67,46 @@ func (s *Service) takenBack(undone uint64, outcome Outcome) Outcome {
 	return outcome
 }
 
-// change is the rule used both for announcement and for the write.
-func (writer Writer) change() settings.Change {
-	if writer.Rule != nil {
-		return writer.Rule
-	}
-	return writer.Edit
-}
-
-func matchesGeneration(current *document.Object, expected *uint64) bool {
-	return expected == nil || current != nil && current.Count("computer.generation") == *expected
-}
-
-// write runs under the turn. Measured controls are already in place.
-func (writer Writer) write(ctx context.Context, command ChangeCommand, measured bool) Outcome {
-	s := writer.Settings
-	if (writer.Rule == nil) == (writer.Edit == nil) {
+// write runs under the turn. Measured controls are already in place. The order
+// is durable source, finish proof, then admission.
+func (s *Service) write(ctx context.Context, change request.Change, fromFile func(*document.Object) error, measured bool) Outcome {
+	if !change.Formed() {
 		return s.refused(codeInvalid)
 	}
 	if !s.readable() {
-		return s.unheard(ctx, writer.change())
+		return s.unheard(ctx, change.Decided())
 	}
 	current := s.current()
-	if writer.Settle && current == nil {
+	if change.Settle && current == nil {
 		return s.refused(codeUncertain)
 	}
-	if command.Revision != nil && (current == nil || current.Count("revision") != *command.Revision) {
+	if !change.Current(current) {
 		return s.refused(codeAuthority)
 	}
-	if !matchesGeneration(current, command.Generation) {
-		return s.refused(codeAuthority)
-	}
-	if writer.Require != nil && (current == nil || !writer.Require(current)) {
+	if !change.Required(current) {
 		return s.refused(codeInvalid)
 	}
-	if writer.Saved != nil {
+	if fromFile != nil {
 		saved := s.inFile()
 		if saved == nil {
 			return s.refused(codeReadFailed)
 		}
-		if err := writer.Saved(saved); err != nil {
+		if err := fromFile(saved); err != nil {
 			return s.refused(settings.RuleCode(err))
 		}
 	}
-	w := writing{change: writer.Edit, proven: writer.Proven, fresh: writer.Host, adopt: writer.Settle,
-		keep: writer.Keep && byOwner(ctx), measured: measured}
+	w := writing{change: change.Edit, proven: change.Proven, fresh: change.Host, adopt: change.Settle,
+		keep: change.Keep && byOwner(ctx), measured: measured}
 	changed := false
 	var written, replaced checks
-	if writer.Settle {
+	if change.Settle {
 		w.proven = true
 		written = append(written, s.durable(current, &changed))
 	}
-	if writer.Finishing && (current == nil || settings.Completing(current, true)) {
+	if change.Finishing && (current == nil || settings.Completing(current, true)) {
 		complete := func() bool {
 			held := s.current()
-			return held != nil && writer.Proof != nil && writer.Proof(held)
+			return held != nil && change.Proof != nil && change.Proof(held)
 		}
 		if !complete() {
 			return s.refused(codeIncomplete)
@@ -163,40 +118,23 @@ func (writer Writer) write(ctx context.Context, command ChangeCommand, measured 
 			return nil
 		})
 	}
-	if writer.Admit != nil {
-		open := func() error {
-			if !writer.Admit() {
-				return errQuit
-			}
-			return nil
-		}
-		written, replaced = append(written, open), append(replaced, open)
-	}
 	w.fence = repo.DocumentFence{BeforeWrite: written.all, BeforePublication: replaced.all}
-	if writer.Rule != nil {
+	if change.Rule != nil {
 		if current == nil {
 			return s.refused(codeUnavailable)
 		}
 		before := s.floored(current)
-		next, err := writer.Rule(before)
+		next, err := change.Ruled(before)
 		if err != nil {
 			return s.refused(settings.RuleCode(err))
 		}
-		if writer.Holds != nil && !writer.Holds(next, before) {
-			return s.refused(codeUnavailable)
-		}
-		if writer.Admit != nil && !writer.Admit() {
-			return s.refused(codeAuthority)
-		}
-		if writer.SkipUnchanged && !writer.Supersedes && next == before && !s.confirms(ctx) && !(w.keep && !s.asked.None()) {
+		if change.SkipUnchanged && !change.Supersedes && next == before && !s.confirms(ctx) && !(w.keep && !s.asked.None()) {
 			return s.done()
 		}
 		w.change = func(*document.Object) (*document.Object, error) { return next, nil }
 	}
-	if writer.Supersedes {
-		w.change = settings.Superseding(w.change)
-	}
-	if !writer.Host {
+	w.change = change.Superseded(w.change)
+	if !change.Host {
 		outcome := s.commit(ctx, w)
 		outcome.SourceChanged = changed
 		return outcome

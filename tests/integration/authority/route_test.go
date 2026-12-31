@@ -267,7 +267,7 @@ func (a *approving) configure() {
 
 func (a *approving) edit(change settings.Change) {
 	a.t.Helper()
-	made, err := (owner.Writer{Settings: a.saved, Edit: change}).Change(context.Background(), owner.ChangeCommand{})
+	made, err := a.saved.Change(context.Background(), owner.ChangeCommand{Edit: change})
 	must(a.t, err)
 	if made.Status != owner.Done {
 		a.t.Fatal("the settings were not changed: ", made.Outcome)

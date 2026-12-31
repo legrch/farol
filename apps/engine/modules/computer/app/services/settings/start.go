@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // Starts is the connector record as a start uses it: each record of a start is
@@ -28,15 +28,13 @@ func (r Starts) Withheld(ctx context.Context) bool {
 	return err != nil || shown.Withheld
 }
 
-func (r Starts) change(ctx context.Context, rule func(connector.Settings) (connector.Delta, error)) connector.Recorded {
-	return Writer{Settings: r.Settings, Rule: settings.Recorded(rule)}.made(ctx, ChangeCommand{}, said)
+func (r Starts) change(ctx context.Context, change request.Change) connector.Recorded {
+	return r.Settings.made(ctx, change, said)
 }
 
 // Stopped withdraws the live records of a stopped connector.
 func (r Starts) Stopped(ctx context.Context, stop connector.Stop, at time.Time) connector.Recorded {
-	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
-		return connector.PublishStop(s, stop, stamp(at))
-	})
+	return r.change(ctx, request.Stopped(stop, at))
 }
 
 // Settled publishes the stop of a connector whose runtime was of unknown
@@ -51,36 +49,25 @@ func (r Starts) Settled(ctx context.Context) connector.Recorded {
 
 // Runtime saves what a start saw.
 func (r Starts) Runtime(ctx context.Context, observed connector.RuntimeObservation, at time.Time) connector.Recorded {
-	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
-		return connector.ObserveRuntime(s, observed, stamp(at))
-	})
+	return r.change(ctx, request.Runtime(observed, at))
 }
 
 // CredentialMissing notes that the key file holds no key.
 func (r Starts) CredentialMissing(ctx context.Context) connector.Recorded {
-	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
-		return connector.RecordCredential(s, connector.CredentialMissing)
-	})
+	return r.change(ctx, request.Credential(connector.CredentialMissing))
 }
 
 // App saves the owner's ChatGPT app choice.
 func (r Starts) App(ctx context.Context, selection connector.AppSelection) connector.Recorded {
-	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
-		return connector.SelectApp(s, selection)
-	})
+	return r.change(ctx, request.App(selection))
 }
 
 // SaveClient admits discovery only over the revision the probe began on.
 func (r Starts) SaveClient(ctx context.Context, selection connector.ClientSelection, revision uint64) connector.Recorded {
-	writer := Writer{Settings: r.Settings, Rule: settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
-		return connector.SelectClient(s, selection, stamp(r.Settings.deps.Now()))
-	})}
-	return writer.made(ctx, ChangeCommand{Revision: &revision}, said)
+	return r.change(ctx, request.Client(selection, r.Settings.deps.Now()).Over(revision))
 }
 
 // Client saves the chosen tunnel client.
 func (r Starts) Client(ctx context.Context, selection connector.ClientSelection, at time.Time) connector.Recorded {
-	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
-		return connector.SelectClient(s, selection, stamp(at))
-	})
+	return r.change(ctx, request.Client(selection, at))
 }

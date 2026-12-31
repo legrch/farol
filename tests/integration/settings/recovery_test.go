@@ -42,6 +42,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -559,7 +560,7 @@ func TestAStateIsAnsweredWhileAnApprovalIsRestoredSlowly(t *testing.T) {
 				var entered <-chan struct{}
 				entered, release = c.file.stall("save")
 				go func() {
-					visit := service.Asked{Kind: "visitStep", Input: []byte(`{"step":"verify"}`)}
+					visit := request.Asked{Kind: "visitStep", Input: []byte(`{"step":"verify"}`)}
 					_, _ = c.owner.Record(ctx, service.RecordCommand{Asked: visit})
 				}()
 				within(t, "the turn taken", entered)

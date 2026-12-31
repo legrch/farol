@@ -33,54 +33,8 @@ func (asked Asked) Command(buildID string) (Change, error) {
 	} else if command, err = edit(input, asked, buildID); err != nil {
 		return Change{}, ErrInput
 	}
-	command.Revision = asked.Revision
+	command.Kind, command.Revision = asked.Kind, asked.Revision
 	return command, nil
-}
-
-// Recordable reports a change the desktop may ask for by itself: what it measured
-// and what the owner prefers. Any other kind is refused, a new one too: a change
-// of the authority belongs to its owner, and the records of the key, the connector
-// and the edits to theirs.
-func (asked Asked) Recordable() bool {
-	switch asked.Kind {
-	case "general", "visitStep", "journey", "observeChatGpt", "selectClient", "selectApp":
-		return true
-	}
-	return false
-}
-
-// Change describes a validated rule or edit and its write conditions.
-type Change struct {
-	// Revision, when set, is the revision the change was decided over.
-	Revision *uint64
-	// Rule is a change a domain rule decides over the current document. Its
-	// refusal is answered as its own code.
-	Rule settings.Change
-	// Edit is a change the write makes; one it cannot make is invalid input.
-	Edit settings.Change
-	// Require is what the document must still hold for the measured values.
-	Require func(*document.Object) bool
-	// SkipUnchanged writes nothing for a rule that changes nothing. Otherwise
-	// the document is written as it is, so that the invalidations still run.
-	SkipUnchanged bool
-	// Supersedes: the saved document gets a new revision also where the change
-	// changes nothing, so that nothing decided before it can be saved after it.
-	Supersedes bool
-	// Holds is what a ruled document must hold to be this change's answer.
-	Holds func(next, before *document.Object) bool
-	// Proven says the rule proved what became of a pending app check.
-	Proven bool
-	// Settle is a credential settlement: written only over the durable document
-	// it was decided over.
-	Settle bool
-	// Host is a trusted check of the Codex host.
-	Host bool
-	// Finishing moves setup to finished, which the first time needs Proof.
-	Finishing bool
-	Proof     func(*document.Object) bool
-	// Keep is the owner's word that the saved settings are what he wants: it ends
-	// every hold, once it is saved. No other change does.
-	Keep bool
 }
 
 // ErrInput is an input that is no change. Nothing was asked for it.
@@ -100,19 +54,21 @@ var ruled = map[string]func(*Change){
 	"selectClient": nil, "selectTunnel": nil, "recordCredential": nil, "selectApp": nil,
 	"publishStop": nil, "verify": nil,
 	"access": unchanged, "history": unchanged, "commands": unchanged, "policy": unchanged,
-	"drift": unchanged,
-	// The key is replaced only behind a fence this answer really raised.
-	"beginCredential": func(c *Change) {
-		c.Holds = func(next, before *document.Object) bool {
-			return next.Flag("setup.connect.outcomeUnknown") &&
-				next.Count("connectors.secureMcp.generation") == before.Count("connectors.secureMcp.generation")+1
-		}
-	},
+	"drift":              unchanged,
+	"beginCredential":    fenced,
 	"completeCredential": settlement, "releaseCredential": settlement,
 	"observeRuntime": shown,
 }
 
 func unchanged(c *Change) { c.SkipUnchanged = true }
+
+// The key is replaced only behind a fence this answer really raised.
+func fenced(c *Change) {
+	c.Holds = func(next, before *document.Object) bool {
+		return next.Flag("setup.connect.outcomeUnknown") &&
+			next.Count("connectors.secureMcp.generation") == before.Count("connectors.secureMcp.generation")+1
+	}
+}
 
 func settlement(c *Change) { c.Settle = true }
 
@@ -153,7 +109,7 @@ var edits = map[string]func(input *document.Object, asked Asked, buildID string)
 		return Change{Edit: settings.ClearHost, Host: true}, nil
 	},
 	"clearCodexRoute": func(*document.Object, Asked, string) (Change, error) {
-		return Change{Edit: settings.ClearRoute, Supersedes: true}, nil
+		return RouteForgotten(), nil
 	},
 }
 

@@ -159,7 +159,7 @@ func (c *composed) choose(proven codex.Probed) {
 			return d.With("nativeHosts.taskRoute", route).With("revision", d.Count("revision")+1), nil
 		},
 	} {
-		if made := answered((service.Writer{Settings: c.owner, Edit: edit}).Change(context.Background(), service.ChangeCommand{})); made.Status != service.Done {
+		if made := answered(c.owner.Change(context.Background(), service.ChangeCommand{Edit: edit})); made.Status != service.Done {
 			c.t.Fatal("the choice was not saved: ", made.Code)
 		}
 	}

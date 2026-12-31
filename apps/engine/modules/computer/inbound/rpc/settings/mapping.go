@@ -7,6 +7,7 @@ import (
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -20,8 +21,8 @@ func answering[Body any](request string) invocation.Call[Body, *computerv1.Setti
 }
 
 // asked is one change as the desktop spells it.
-func asked(in *computerv1.SettingsDocumentChange) service.Asked {
-	return service.Asked{Kind: in.GetKind(), Now: in.GetNow(), Revision: in.Revision, Input: []byte(in.GetInput())}
+func asked(in *computerv1.SettingsDocumentChange) request.Asked {
+	return request.Asked{Kind: in.GetKind(), Now: in.GetNow(), Revision: in.Revision, Input: []byte(in.GetInput())}
 }
 
 var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}

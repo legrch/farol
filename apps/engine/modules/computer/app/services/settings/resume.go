@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // Resumes is the settings owner as the automatic resume uses it: the one record
@@ -48,10 +48,6 @@ func (r Resumes) Owed(ctx context.Context) bool {
 // RecordDrained publishes the stop for a check of Farol's own: a
 // ready runtime stays saved, unreachable and owed back.
 func (r Resumes) RecordDrained(ctx context.Context) connector.Recorded {
-	now := stamp(r.Now())
-	writer := Writer{Settings: r.Settings, Rule: settings.Recorded(
-		func(s connector.Settings) (connector.Delta, error) {
-			return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForVerification}, now)
-		})}
-	return writer.made(ctx, ChangeCommand{}, said)
+	change := request.Stopped(connector.Stop{Purpose: connector.StopForVerification}, r.Now())
+	return r.Settings.made(ctx, change, said)
 }

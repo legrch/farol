@@ -15,8 +15,7 @@ func TestAnUnrelatedWriteWithdrawsNothingForAMeasurement(t *testing.T) {
 		behind(s, "a")
 		w.withdraw, w.amend = errPort, failure
 		command := requested("general", string(launch("computer").Input))
-		command.Beside = func() func() { return nil }
-		outcome(t, change(t, s, command), Done, "")
+		outcome(t, change(t, s, command, stated{beside: func() func() { return nil }}), Done, "")
 		if order := w.order(); order != "save amend" || s.doubted != nil || s.lost() || w.published.Text("general.openAtLaunch") != "computer" {
 			t.Fatal(name, order)
 		}

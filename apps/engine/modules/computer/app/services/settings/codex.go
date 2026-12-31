@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -79,8 +80,8 @@ func (c Codexes) Check(ctx context.Context, choice settings.CodexChoice) (capabi
 			rule = settings.WhileOf(saved, rule)
 		}
 		out.Unchanged = func(ctx context.Context) bool { return s.leaves(ctx, rule) }
-		writer := Writer{Settings: s, Rule: rule, SkipUnchanged: true, Host: true}
-		out.Apply, out.Announce = writer.applying(ChangeCommand{}), writer.announcing(AnnounceCommand{})
+		change := request.Change{Rule: rule, SkipUnchanged: true, Host: true}
+		out.Apply, out.Announce = s.applying(change, stated{}), s.announcing(change)
 		return out, ctx.Err()
 	}
 	out.Found = &found
@@ -91,8 +92,9 @@ func (c Codexes) Check(ctx context.Context, choice settings.CodexChoice) (capabi
 		host.MissingPath = s.missing(ctx)
 	}
 	rule := settings.StillOf(saved, settings.RecordHost(host, stamp(s.deps.Now())))
-	writer := Writer{Settings: s, Rule: rule, Saved: host.Replaces, Host: true, Beside: s.beside(&found.Controls)}
-	out.Apply, out.Announce = writer.applying(ChangeCommand{}), writer.announcing(AnnounceCommand{})
+	change := request.Change{Rule: rule, Host: true}
+	out.Apply = s.applying(change, stated{saved: host.Replaces, beside: s.beside(&found.Controls)})
+	out.Announce = s.announcing(change)
 	return out, ctx.Err()
 }
 
