@@ -634,7 +634,7 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
       });
       expect(settings().computer.pendingEdit).toMatchObject({
         operationId: preview.operationId,
-        profileId: host.settingsMutationProfile(),
+        profileId: host.historyContext!.profileId,
         computerGeneration: generation,
         beforeSha256: beforeHash,
       });

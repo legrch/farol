@@ -275,12 +275,6 @@ function transport(fault?: Fault) {
     closeAndObserve,
     verifiedContext: context,
     verifiedProfileMutations: true,
-    verifiedCapabilities: Object.freeze([
-      "core.status",
-      "computer.settings.list",
-      "chat.retired.list",
-      "chat.retired.read",
-    ]),
   } as unknown as Client;
   return {
     client,
@@ -763,9 +757,6 @@ describe("normal Go host startup", () => {
     expect(ports.runtime).toHaveBeenCalledTimes(1);
     expect(start).toHaveBeenCalledTimes(1);
     expect(host.shellAvailable).toBe(false);
-    expect(() => host.settingsMutationProfile()).toThrow(
-      "host_mutation_storage_unavailable",
-    );
     await host.close();
   });
 
@@ -1293,18 +1284,6 @@ it("preserves unknown post-connect startup cleanup on later Quit", async () => {
   expect(f.events).not.toContain("core.retirement.prepare");
   expect(AttestedCore.prototype.completeRetirement).not.toHaveBeenCalled();
   expect(f.close).toHaveBeenCalledTimes(1);
-});
-
-describe("normal host Go Settings mutation route", () => {
-  it("does not enable writes for a legacy profile or infer readiness from settings", async () => {
-    const f = transport();
-    const host = new DesktopGoCore(f.client);
-    expect(() => host.settingsMutationProfile()).toThrow(
-      "host_mutation_storage_unavailable",
-    );
-    expect(f.request).not.toHaveBeenCalled();
-    await host.close();
-  });
 });
 
 // An engine that is gone: every poll that was out fails, no request is taken any

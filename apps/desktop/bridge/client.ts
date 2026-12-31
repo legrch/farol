@@ -45,7 +45,6 @@ export class Client {
   private context: Context | undefined;
   private identity: Identity | undefined;
   private connecting = false;
-  private diagnosticBytes = 0;
   private readonly decoder = new Decoder();
   private readonly sequencer = createSequencer();
   private readonly listeners = new Listeners();
@@ -93,13 +92,7 @@ export class Client {
       data: (bytes) => this.read(bytes),
       end: () => this.readEnd(),
       streamError: () => this.ending.fail("transport_failed"),
-      diagnostic: (bytes) => {
-        this.diagnosticBytes = Math.min(
-          65536,
-          this.diagnosticBytes + bytes.length,
-        );
-        reading(bytes);
-      },
+      diagnostic: reading,
       childError: () => this.ending.childError(),
       childClose: (exitCode, signal) =>
         this.ending.childClose(exitCode, signal),
@@ -145,15 +138,6 @@ export class Client {
     if (!this.context)
       throw new BridgeError("unavailable", "handshake_required");
     return this.context;
-  }
-
-  // Original validated handshake facts, never a request, renewed handshake,
-  // effect probe or authority grant. The retained array is frozen on adoption.
-  get verifiedCapabilities(): readonly string[] {
-    void this.verifiedContext;
-    if (!this.identity)
-      throw new BridgeError("unavailable", "handshake_required");
-    return this.identity.capabilities;
   }
 
   get savedSettings(): boolean {
@@ -231,10 +215,6 @@ export class Client {
 
   get cleanupState(): "none" | "pending" | "confirmed" | "unknown" {
     return this.ending.cleanupState;
-  }
-
-  get diagnosticByteCount(): number {
-    return this.diagnosticBytes;
   }
 
   get lifecycleObservations(): readonly BackendLifecycleObservation[] {

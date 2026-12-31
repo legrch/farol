@@ -219,10 +219,6 @@ export function activationDecision(activated: Activated): ActivationDecision {
     : { kind: "not_activated" };
 }
 
-export function submissionMayHaveOccurred(phase: SubmissionPhase): boolean {
-  return phase === "awaiting_acknowledgement" || phase === "submitted";
-}
-
 export function isTaskDocumentUnavailable(error: unknown): boolean {
   return (
     error instanceof Error &&

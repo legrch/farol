@@ -100,12 +100,10 @@ app.whenReady().then(async () => {
     const domReady = new Promise(resolve => contents.once('dom-ready', resolve));
     const navigation = contents.loadURL(origin+'/?retained-load=true&temporary-chat=true');
     await Promise.race([retainedRequested, navigation]);
-    assert.equal(route.hasPendingReadinessDocument(),true);
     assert.equal((await route.observeSignInStatus()).state, 'unknown');
     assert.equal(route.isCurrentSignInStatus(initialObservation), false);
     releaseRetained();
     await domReady;
-    assert.equal(route.hasPendingReadinessDocument(), false);
     assert.equal((await route.observeSignInStatus()).state, 'signed_out');
     // WebContents waits for the full load, which the held image prevents.
     await contents.mainFrame.executeJavaScript("document.getElementById('session-hydration').remove()");

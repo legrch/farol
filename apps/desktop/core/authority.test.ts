@@ -363,31 +363,11 @@ describe("Go Computer host authority mapping", () => {
     await expect(f.bridge.spend(f.admit)).rejects.toMatchObject({
       code: "computer_publication_unavailable",
     });
-    expect(
-      f.bridge.settingsMutationPublication(computer.generation),
-    ).toMatchObject({ generation: String(computer.generation) });
-    expect(f.bridge.settingsReadState(computer.generation)).toBe("available");
     expect(f.request).not.toHaveBeenCalled();
+    await expect(
+      f.bridge.listSettings(computer.generation, folder.workspaceId, "."),
+    ).resolves.toMatchObject({
+      publication: { generation: String(computer.generation) },
+    });
   });
-});
-
-it("selects an immutable acknowledged mutation publication without transport or renewal", async () => {
-  const f = await fixture();
-  expect(() => f.bridge.settingsMutationPublication(1)).toThrow(
-    "computer_publication_unavailable",
-  );
-  f.serve();
-  const publication = f.bridge.settingsMutationPublication(1);
-  expect(publication.generation).toBe("1");
-  Object.assign(publication, { fence: "999" });
-  expect(f.bridge.settingsMutationPublication(1).fence).toBe("1");
-  expect(() => f.bridge.settingsMutationPublication(2)).toThrow(
-    "computer_publication_unavailable",
-  );
-  expect(f.request).not.toHaveBeenCalled();
-  f.serve("none");
-  expect(() => f.bridge.settingsMutationPublication(1)).toThrow(
-    "computer_publication_unavailable",
-  );
-  expect(f.bridge.settingsReadState(1)).toBe("inactive");
 });

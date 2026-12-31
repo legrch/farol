@@ -33,15 +33,3 @@ export function folderAccessChecked(
     !settings.setup.computer.outcomeUnknown
   );
 }
-
-export function allFoldersChecked(
-  settings: ProductSettings,
-  buildId: string,
-): boolean {
-  return (
-    settings.computer.workspaces.length > 0 &&
-    settings.computer.workspaces.every((workspace) =>
-      folderAccessChecked(settings, workspace, buildId),
-    )
-  );
-}

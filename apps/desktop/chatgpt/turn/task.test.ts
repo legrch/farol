@@ -12,7 +12,6 @@ import {
   preparedTaskDecision,
   readinessRefusal,
   remainingMs,
-  submissionMayHaveOccurred,
   taskCallRefusal,
   taskDeadline,
   taskInProgressRefusal,
@@ -288,14 +287,6 @@ describe("a throw never undoes a send", () => {
     "awaiting_acknowledgement",
     "submitted",
   ];
-
-  it.each([
-    ["not_attempted", false],
-    ["awaiting_acknowledgement", true],
-    ["submitted", true],
-  ] as const)("submissionMayHaveOccurred(%s) is %s", (phase, may) => {
-    expect(submissionMayHaveOccurred(phase)).toBe(may);
-  });
 
   it.each(["awaiting_acknowledgement", "submitted"] as const)(
     "is outcome_unknown, never failed_before_submit, in phase %s",

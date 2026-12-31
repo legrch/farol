@@ -1,7 +1,4 @@
-import {
-  classifyConfigurationResponse,
-  configurationEffectOutcome,
-} from "../../apps/desktop/renderer/command/outcome";
+import { classifyConfigurationResponse } from "../../apps/desktop/renderer/command/outcome";
 import { nativeRefusalReason } from "../../apps/desktop/bridge/refusal";
 import type {
   ComputerConnectorProcessResult,
@@ -1488,7 +1485,7 @@ it("preserves the settings producer's unknown effect after failed write readback
     value,
   });
   expect(configured.kind).toBe("refused");
-  expect(configurationEffectOutcome(configured)).toBe("unknown");
+  expect(configured.effect).toBe("unknown");
 });
 
 // Real bridge validation with injected wire replies; no native process is run.

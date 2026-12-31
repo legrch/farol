@@ -14,10 +14,7 @@ import {
   type ProductConfigurationCommand,
   type ProductSettings,
 } from "../../apps/desktop/ipc/configuration/contract";
-import {
-  classifyConfigurationResponse,
-  configurationEffectOutcome,
-} from "../../apps/desktop/renderer/command/outcome";
+import { classifyConfigurationResponse } from "../../apps/desktop/renderer/command/outcome";
 import {
   changeRefusal,
   writtenRefusal,
@@ -519,12 +516,10 @@ describe("a refusal from main", () => {
           )
             hole("success");
           const unknown =
-            configurationEffectOutcome(
-              classifyConfigurationResponse({
-                settled: "fulfilled",
-                value: refusal(asked!, code, page.h.configuration()),
-              }),
-            ) === "unknown";
+            classifyConfigurationResponse({
+              settled: "fulfilled",
+              value: refusal(asked!, code, page.h.configuration()),
+            }).effect === "unknown";
           if (
             (unknown &&
               /try(ing)? (it )?again|before trying|\bconnect again|retry/iu.test(

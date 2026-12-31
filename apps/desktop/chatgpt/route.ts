@@ -23,11 +23,7 @@ import {
 } from "./navigation/navigation";
 import type { ChatGptTaskObserver } from "./turn/observer";
 import { openRouteWindow } from "./surface/opening";
-import {
-  checkRouteOptions,
-  protectsManualMessages,
-  type ChatGptRouteOptions,
-} from "./options";
+import { checkRouteOptions, type ChatGptRouteOptions } from "./options";
 import { createPhysicalView } from "./surface/physical";
 import type { ChatGptPageObservation } from "./policy";
 import { createPopups, type Popups } from "./navigation/popup";
@@ -392,22 +388,6 @@ export class ChatGptRoute {
 
   isCurrentSignInStatus(result: ChatGptSignInStatusObservation): boolean {
     return this.readiness.isCurrentSignInStatus(result);
-  }
-
-  // This is permission to keep observing a loading ordinary browser, never
-  // authentication or permission to retry a failed/protected opener. The load
-  // slot stays "failed" until DOM readiness; terminal load errors have a separate flag.
-  hasPendingReadinessDocument(): boolean {
-    return (
-      !protectsManualMessages(this.options) &&
-      !this.disposing &&
-      !this.taskInFlight &&
-      !this.live.loaded() &&
-      this.live.physicalGeneration() > 0 &&
-      !this.live.loadFailed() &&
-      this.routeWindow !== null &&
-      !this.routeWindow.isDestroyed()
-    );
   }
 
   runReadonlyTask(

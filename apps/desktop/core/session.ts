@@ -236,16 +236,6 @@ export class DesktopGoCore extends CoreBridges {
       throw new BridgeError("unavailable", "host_connector_unavailable");
     return this.connector.observePolling(samples);
   }
-  settingsMutationProfile(): string {
-    if (
-      this.coreLifetime.closing ||
-      !this.hasMutationStorage ||
-      this.documents.state !== "running"
-    )
-      throw new BridgeError("unavailable", "host_mutation_storage_unavailable");
-    return this.client.verifiedContext.profileId;
-  }
-
   /** The commands on the preview that is held. */
   get readonlyTask(): Pick<
     ReadonlyTaskBridge,

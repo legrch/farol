@@ -20,7 +20,7 @@ import { createExecutableHost } from "../../apps/desktop/host/computer/executabl
 import { configurationFailures } from "../../apps/desktop/host/startup/failure";
 import { desktopStatePaths } from "../../apps/desktop/host/profile/paths";
 import { hostCells } from "../../apps/desktop/host/state";
-import { writeRunMarker } from "../../apps/desktop/recovery/marker";
+import { leaveRunMarker } from "./marker";
 import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity";
 import type {
   ProductConfigurationResult,
@@ -431,7 +431,7 @@ export async function launch(mac: Machine) {
   // the test's own. A drained Quit has left no marker to change.
   async function leave() {
     if (fs.existsSync(path.join(mac.paths.state, "running.json")))
-      await writeRunMarker(mac.paths.state, {
+      await leaveRunMarker(mac.paths.state, {
         pid: 2_147_000_000,
         now: 0,
         bootTime: null,

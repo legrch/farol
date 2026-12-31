@@ -1,8 +1,5 @@
 import type { z } from "zod";
-import {
-  configurationEffect,
-  ProductConfigurationReceiptSchema,
-} from "../../ipc/configuration/result";
+import { ProductConfigurationReceiptSchema } from "../../ipc/configuration/result";
 
 export function classifyConfigurationResponse(
   transport: ConfigurationTransport,
@@ -30,15 +27,3 @@ export type ConfigurationOutcome =
       effect?: "unknown";
       reason: "malformed-response" | "transport-rejected";
     };
-
-/** Typed callers may supply a result directly without decoding the wire. */
-export function configurationEffectOutcome(
-  outcome:
-    | ConfigurationOutcome
-    | Omit<Extract<ConfigurationOutcome, { result: unknown }>, "effect">,
-) {
-  if (outcome.kind === "unconfirmed") return "unknown";
-  return "effect" in outcome
-    ? outcome.effect
-    : configurationEffect(outcome.result);
-}

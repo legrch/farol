@@ -9,7 +9,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { writeRunMarker } from "../../recovery/marker";
+import { leaveRunMarker } from "../../../../tests/support/marker";
 import { createStartup, type StartupPorts } from "./startup";
 
 // Startup admission over scripted owners and a disposable state root. Main's
@@ -58,7 +58,7 @@ function ports(
 /** The marker of a predecessor that ended in another boot. */
 async function crashed(root: string): Promise<void> {
   await rm(path.join(root, "running.json"), { force: true });
-  await writeRunMarker(root, {
+  await leaveRunMarker(root, {
     pid: process.pid,
     now: Date.now(),
     bootTime: 1_000,
