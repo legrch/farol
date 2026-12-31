@@ -3,21 +3,22 @@ package resume_test
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
-	owner := &admission.Slot{}
+	owner := slotcap.New(&sync.Mutex{})
 	hold := capability.StartSlot(owner)
 	if hold.Busy() {
 		t.Fatal("held")
@@ -43,7 +44,7 @@ type checked struct {
 }
 
 // checks are the real owners of the verifications over one slot.
-func checks(t *testing.T, slot *admission.Slot) []checked {
+func checks(t *testing.T, slot *slotcap.Capability) []checked {
 	t.Helper()
 	ctx := context.Background()
 	return []checked{
@@ -117,7 +118,7 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 
 // A Stop blocks a hold across calls. Folder verification takes a single call.
 func TestAStopRefusesNewHoldsButAllowsFolderVerification(t *testing.T) {
-	slot := &admission.Slot{}
+	slot := slotcap.New(&sync.Mutex{})
 	stopped := slot.Stop()
 	slot.EndChecks()
 	if release, ok := slot.Hold(func() {}); ok || release != nil {

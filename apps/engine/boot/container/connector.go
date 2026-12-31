@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	admissioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/admission"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
@@ -33,7 +34,6 @@ import (
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
@@ -163,7 +163,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 			Slot: func(p *ConnectorParts) *publication.Renewals { return &p.Renewals }}},
 		connectorOwners: connectorOwners{connectorcap.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorcap.Capability { return p.Owner }, Unavailable: workspacedomain.Unavailable}}}
 	c.home = connectorHome(c)
-	c.Service, err = sessioncap.New(sessioncap.Dependencies[*ConnectorParts]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
+	c.Service, err = sessioncap.New(sessioncap.Dependencies[*ConnectorParts]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admissioncap.New(), Clock: c.Clock,
 		Timers: timers, Root: c, OriginalStop: originalStop, Restriction: restriction, Unavailable: workspacedomain.Unavailable,
 		Settings: c, Gate: c, Home: c.Edits(), IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath},
 		Parts: c, Journal: c, Observer: c, Verifier: c, Confirmations: &c.confirmations})

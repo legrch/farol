@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -25,7 +27,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -378,7 +379,7 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 		_, stops, held := process(t, root, create, &fuse{}, "1")
 		desktop := &bench{t: t, root: root, plan: plan{Running: true}}
 		lifetime := marked{launchRoot(t, root), f}
-		return start.New(start.Dependencies{Slot: new(admission.Slot), Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
+		return start.New(start.Dependencies{Slot: slotcap.New(&sync.Mutex{}), Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
 			Tunnel: stoppable{tunnel{d: desktop}, f}, Session: closable{session{d: desktop}, f},
 			Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now}), lifetime, held
 	}

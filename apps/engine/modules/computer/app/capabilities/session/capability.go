@@ -44,7 +44,7 @@ type Root[A any] interface {
 type Dependencies[A any] struct {
 	Lifetime     context.Context
 	Cancel       context.CancelFunc
-	Admission    client.Admission
+	Admission    capability.Admission
 	Clock        port.Clock
 	Timers       client.Timers
 	Root         Root[A]
@@ -71,7 +71,7 @@ type Dependencies[A any] struct {
 type Capability[A any] struct {
 	lifetime      context.Context
 	cancel        context.CancelFunc
-	admission     client.Admission
+	admission     capability.Admission
 	clock         port.Clock
 	timers        client.Timers
 	root          Root[A]

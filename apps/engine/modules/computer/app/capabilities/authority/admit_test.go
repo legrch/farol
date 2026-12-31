@@ -3,11 +3,12 @@ package authority
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
-	checks "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
 // Admit answers what Change would first answer, and does nothing.
@@ -108,7 +109,7 @@ func TestAdmissionAnswers(t *testing.T) {
 
 func TestTheConnectorIsAskedOfItsOwners(t *testing.T) {
 	w := &world{}
-	s := &Capability{deps: Dependencies{Starts: w, Slot: worldSlot{w, new(checks.Slot)}}}
+	s := &Capability{deps: Dependencies{Starts: w, Slot: worldSlot{w, slotcap.New(&sync.Mutex{})}}}
 	if s.facts().ConnectorRunning || !s.facts().Drainable {
 		t.Fatal("an idle connector")
 	}

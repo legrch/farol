@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	grant "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -17,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	checks "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
 const (
@@ -604,7 +605,7 @@ func (around) Facts() host.Facts                                  { return host.
 // end of the change, but for the one that a verification of a folder is.
 func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 	for kind, admitted := range map[string]bool{"computer.rename": false, "computer.verify-workspace": true} {
-		slot, seen := &checks.Slot{}, map[string]bool{}
+		slot, seen := slotcap.New(&sync.Mutex{}), map[string]bool{}
 		check := func(at string) {
 			release, ok := slot.Check()
 			if ok {

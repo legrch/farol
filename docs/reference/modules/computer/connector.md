@@ -494,7 +494,7 @@ sample ports itself: they reach the owner that the desktop calls of
 does, taking none for a caller that stopped waiting. `app/capabilities/lifecycle`
 answers the lifecycle port. The original Stop owner of
 `app/capabilities/stop` records stops, and
-`Slot` of `infra/admission` is the [task
+`app/capabilities/slot` is the [task
 slot](#the-task-slot-in-checks-and-verifications).
 
 The start owner takes a `connector.StartIntent`. The two ports translate their
@@ -858,7 +858,7 @@ neither.
 
 ### The task slot in checks and verifications
 
-`Slot` of `infra/admission` has two claims. A start, a resume's drain and a change
+`app/capabilities/slot` has two claims. A start, a resume's drain and a change
 of the authority or the key claim it alone (`Claim`). A change over an idle
 connector claims it too, from the connector's Stop to the end of the change; the
 verification of a folder does not, because it claims the slot itself. `Busy` says
@@ -997,7 +997,7 @@ at launch, after a command and after a delay over an unknown file mark.
   it. `app/capabilities/settings` records the withdrawal of a check as
   `Folders`, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
   Its two holds are the start's reservation and slot:
-  `app/capabilities/reservation` answers the first, `infra/admission` the second. Its connector is
+  `app/capabilities/reservation` answers the first, `app/capabilities/slot` the second. Its connector is
   `app/capabilities/start`: `State` from memory, a
   `Start` under its own admissions, and `Drain`, the confirmed stop under the
   holds the resume has. It is refused where it asked nothing, without them or

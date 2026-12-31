@@ -17,6 +17,7 @@ import (
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -30,7 +31,6 @@ import (
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
@@ -61,7 +61,7 @@ type authorityArea struct {
 	commands *foldersvc.Service
 
 	// slot is the runtime's.
-	slot   *admission.Slot
+	slot   *slotcap.Capability
 	tunnel *tunnelcap.Capability
 	facts  *hostcap.Capability
 	starts *lateStarts
@@ -167,8 +167,8 @@ func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *rout
 
 // newAdmissions is what the desktop alone knows and the connector's one slot.
 // Until the facts were pushed, admission is closed.
-func newAdmissions() (*hostcap.Capability, *admission.Slot) {
-	return hostcap.New(tunnelinfra.Bundle(connectorMCP().Program)), new(admission.Slot)
+func newAdmissions() (*hostcap.Capability, *slotcap.Capability) {
+	return hostcap.New(tunnelinfra.Bundle(connectorMCP().Program)), slotcap.New(&sync.Mutex{})
 }
 
 // startConnection composes the change of the authority and the life of the

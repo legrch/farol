@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"sync"
 	"testing"
 	"testing/synctest"
 
@@ -14,11 +15,11 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -221,7 +222,7 @@ func (still) Facts() host.Facts        { return host.Facts{} }
 func (still) State() connector.Process { return connector.Process{} }
 
 // holds is the owner of the authority over slot, beside a desktop at rest.
-func holds(slot *admission.Slot) (*service.Service, *reservation.Capability) {
+func holds(slot *slotcap.Capability) (*service.Service, *reservation.Capability) {
 	ids := 0
 	held := reservation.New(reservation.Dependencies{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: slot})
 	return service.New(service.Dependencies{Desktop: still{}, Slot: slot,
@@ -237,7 +238,7 @@ func reserved(t *testing.T, held *reservation.Capability) bool {
 // A hold whose answer is lost is known by nobody: it is given back at once, over a
 // connection that stays, and what became of the call is not known by it.
 func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
-	slot, lost := new(admission.Slot), errors.New("lost")
+	slot, lost := slotcap.New(&sync.Mutex{}), errors.New("lost")
 	owner, held := holds(slot)
 	taken := 0
 	methods := opened(t, new(recorder), owner, func(context.Context) (*computerv1.SettingsState, error) {
@@ -261,7 +262,7 @@ func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
 // a stranger's name does, and is not told, and it ends with its own.
 func TestAHoldIsOfTheConnectionItWasTakenOver(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		slot := new(admission.Slot)
+		slot := slotcap.New(&sync.Mutex{})
 		owner, reservation := holds(slot)
 		methods := opened(t, new(recorder), owner, new(recorder).state)
 		connection, end := context.WithCancel(t.Context())

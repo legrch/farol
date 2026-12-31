@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -26,7 +28,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
-	slots "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	measure "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -62,7 +63,7 @@ type quiet struct {
 	capability.ExecutionLifecycle
 	capability.OriginalStops
 	*owner.Capability
-	slot *slots.Slot
+	slot *slotcap.Capability
 }
 
 func (quiet) Facts() host.Facts              { return host.Facts{} }
@@ -103,7 +104,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	}
 
 	disk := unmounted{entered: make(chan struct{}, 1), mounted: make(chan struct{}), returned: make(chan struct{})}
-	slot := &slots.Slot{}
+	slot := slotcap.New(&sync.Mutex{})
 	// The bound of the folder reads ends when the test says so.
 	bounds := make(chan context.CancelFunc, 1)
 	folders := foldercap.New(foldercap.Dependencies{Records: records, Roots: disk, Connector: quiet{slot: slot}, Slot: slot,
