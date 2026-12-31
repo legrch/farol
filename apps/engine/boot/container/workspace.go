@@ -12,7 +12,6 @@ import (
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
@@ -155,9 +154,9 @@ func TypedCalls() (workspacerpc.Typed, error) {
 // supportOver is the support report over the connector's log and the settings
 // owner, built when the methods are listed: the settings owner is composed
 // after the connector.
-func (o *computerOwners) supportOver(log *auditsvc.Service) func() *evidencerpc.Server {
+func (o *computerOwners) supportOver(log computercapability.RetainedLog) func() *evidencerpc.Server {
 	return func() *evidencerpc.Server {
-		return evidencerpc.New(evidencesvc.New(evidencesvc.Dependencies{Log: auditsvc.Evidence{Log: log},
+		return evidencerpc.New(evidencesvc.New(evidencesvc.Dependencies{Log: log,
 			Settings: settingssvc.Evidence{Settings: o.settings}, Files: evidencerepo.File{}, Timers: systemclock.System{}}))
 	}
 }

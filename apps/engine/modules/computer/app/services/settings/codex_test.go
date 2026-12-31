@@ -9,9 +9,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -474,7 +474,7 @@ func TestARefusedProofIsReportedWithItsTime(t *testing.T) {
 				t.Fatal(name, "told before it was admitted")
 			}
 			checked.Report(t.Context())
-			if !slices.Equal(rows.told, []settings.SchemaRefusal{refused}) || rows.took[0] != 3*time.Second {
+			if !slices.Equal(rows.told, []audit.Own{rowOf(refused, 3*time.Second)}) {
 				t.Fatal(name, rows)
 			}
 			p.refused = nil

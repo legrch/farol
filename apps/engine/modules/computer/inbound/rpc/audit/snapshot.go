@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,7 +15,7 @@ var paging = invocation.Call[wire.OperationLogSnapshotRequest, *computerv1.Opera
 
 // Snapshot answers one page of the retained log.
 func (s *Server) Snapshot(ctx context.Context, in *computerv1.OperationLogSnapshotRequest) (*computerv1.OperationLogSnapshotResponse, error) {
-	result, err := s.log.Snapshot(ctx, service.SnapshotQuery{Writer: in.GetWriter(), Known: in.GetKnown(), Cursor: in.GetCursor()})
+	result, err := s.log.Snapshot(ctx, in.GetWriter(), in.GetKnown(), in.GetCursor())
 	if err != nil {
 		return nil, err
 	}

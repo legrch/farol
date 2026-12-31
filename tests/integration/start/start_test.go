@@ -21,19 +21,19 @@ import (
 	"testing"
 	"time"
 
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
@@ -510,7 +510,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 	d.service = service.New(service.Dependencies{
 		Records:     records{owner.Starts{Settings: d.owner}, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
-		Keys: d, Desktop: d, Log: unlogged{},
+		Keys: d, Desktop: d, Log: unlogged{}, RowID: func() string { return "row" },
 		Shipped: func() *tunneldomain.Executable {
 			return &tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}
 		},
@@ -704,7 +704,4 @@ func (d *desktop) same(events []string, digest string) {
 // unlogged drops the rows of the operations log, which no recorded row holds.
 type unlogged struct{}
 
-func (unlogged) Begin(context.Context, capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
-	return func(context.Context, capability.ConnectorEnd) {}
-}
-func (unlogged) Sampled(context.Context, capability.ConnectorSample) {}
+func (unlogged) Write(context.Context, audit.Own) {}

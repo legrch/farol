@@ -10,7 +10,6 @@ import (
 
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
@@ -101,7 +100,8 @@ func (a *authorityArea) compose() {
 		Slot: a.slot, Stops: r.computer().ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: custodysvc.Keys{Custody: r.computer().custody}, Desktop: a.facts,
 		MCP:     connectorMCP(),
-		Log:     auditsvc.NewConnectors(r.computer().log, &sync.Mutex{}, profile.NewID, time.Now),
+		Log:     r.computer().log,
+		RowID:   profile.NewID,
 		Root:    a.environment().Root,
 		Held:    tunnelinfra.Held,
 		Shipped: a.facts.Shipped, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID, Wait: systemclock.System{}.Wait,

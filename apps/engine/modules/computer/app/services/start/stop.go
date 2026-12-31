@@ -57,15 +57,15 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		}
 	}
 	if other := s.stop; other != nil {
-		joins := command.source() == capability.LogOwner && other.source != capability.LogOwner
+		joins := command.source() == logOwner && other.source != logOwner
 		beside := joins && other.told
 		if joins {
-			other.source = capability.LogOwner
+			other.source = logOwner
 		}
 		s.mu.unlock()
 		end := haltUnconfirmed
 		if beside {
-			told := s.deps.Log.Begin(kept, capability.ConnectorOperation{Kind: capability.LogStop, Source: capability.LogOwner})
+			told := s.beginRow(kept, connectorOperation{kind: logStop, source: logOwner})
 			defer func() { told(kept, stopEnd(end)) }()
 		}
 		select {
@@ -105,9 +105,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 // source is who the operations log says asked for it.
 func (c StopCommand) source() string {
 	if c.Owner && !c.Renewed && !c.Change && c.Since == nil {
-		return capability.LogOwner
+		return logOwner
 	}
-	return capability.LogFarol
+	return logFarol
 }
 
 func (c StopCommand) ended() connector.SessionEnd {
@@ -326,11 +326,11 @@ type order struct {
 
 // stopEnd is a stop's end as the operations log says it. One that is not
 // confirmed is never told as one of a known end.
-func stopEnd(end halting) capability.ConnectorEnd {
+func stopEnd(end halting) connectorEnd {
 	if end == haltConfirmed {
-		return capability.ConnectorEnd{}
+		return connectorEnd{}
 	}
-	return capability.ConnectorEnd{Code: string(end.unconfirmed()), Lost: true}
+	return connectorEnd{code: string(end.unconfirmed()), lost: true}
 }
 
 // take gets the one turn of a halt, waiting for another's until ctx ends. A free

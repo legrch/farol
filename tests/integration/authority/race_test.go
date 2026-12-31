@@ -198,7 +198,7 @@ func composed(t *testing.T) *around {
 	a.records = owner.Starts{Settings: a.saved}
 	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: service.Reservation{Authority: a.changes}, Slot: slot,
 		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Desktop: world,
-		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name})
+		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name, RowID: name})
 	return a
 }
 

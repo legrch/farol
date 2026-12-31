@@ -132,7 +132,8 @@ ordinary scoped Shell; the transport source remains in Git history (PR #45).
 
 The operations log has one owner per launch: `domain/audit` holds its admission,
 retention and terminal rules, `infra/repos/audit` its files,
-`app/services/audit` its use cases and its lifetime: the bound of every call, the
+`app/capabilities/audit` the log and its state, and `app/capabilities/operations`
+the log as one running backend serves it: the bound of every call, the
 observation of process ends and the order of a close. `inbound/rpc/audit` serves its
 methods over `api/proto/computer/v1/audit.proto`, once to the desktop and once
 to the process attached to a connector slot. The core's own writes are synchronized before they

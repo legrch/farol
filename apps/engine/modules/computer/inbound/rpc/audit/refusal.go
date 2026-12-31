@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -17,8 +17,8 @@ func refusal(err error) (*envelope.Outcome, error) {
 	switch {
 	case errors.Is(err, errRequest):
 		return envelope.InvalidRequest()
-	case errors.Is(err, service.ErrStalled):
-		return &envelope.Outcome{Status: "unknown", Code: service.ErrStalled.Code()}, nil
+	case errors.Is(err, operations.ErrStalled):
+		return &envelope.Outcome{Status: "unknown", Code: operations.ErrStalled.Code()}, nil
 	}
 	return envelope.Result(nil, err)
 }

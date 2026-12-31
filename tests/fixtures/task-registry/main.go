@@ -31,8 +31,9 @@ import (
 	stored "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
 	repository "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
+	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -123,9 +124,9 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 // operationsLog is the operations log of a state directory. No process runs
 // here whose end it could read.
 func operationsLog(ctx context.Context, directory, generation string) (auditrpc.Pipes, error) {
-	served := auditsvc.New(auditsvc.Dependencies{Clock: accessrepo.Clock{}, Limits: audit.Kept,
+	served := auditcap.New(auditcap.Dependencies{Clock: accessrepo.Clock{}, Limits: audit.Kept,
 		Generation: generation, Gate: &sync.Mutex{}, Repository: auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)})
-	return bind.OperationsLog(auditsvc.Open(ctx, auditsvc.LifetimeDependencies{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}}))
+	return bind.OperationsLog(operations.New(ctx, operations.Dependencies{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
 }
 
 // held keeps a request waiting while the folder names its method, or until the

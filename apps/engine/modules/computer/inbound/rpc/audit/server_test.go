@@ -10,8 +10,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -63,8 +64,8 @@ type clock struct{}
 
 func (clock) Now() time.Time { return time.UnixMilli(1_790_000_000_000) }
 
-func composed(store repo.Audit) *service.Service {
-	return service.New(service.Dependencies{Repository: store, Clock: clock{}, Limits: audit.Kept, Gate: &sync.Mutex{}})
+func composed(store repo.Audit) *auditcap.Capability {
+	return auditcap.New(auditcap.Dependencies{Repository: store, Clock: clock{}, Limits: audit.Kept, Gate: &sync.Mutex{}})
 }
 
 // hurried are the timers of the system with other lengths for some waits.
@@ -117,10 +118,10 @@ func bound(t *testing.T, served *Server, procedures ...string) map[string]rpc.Me
 }
 
 // openedWith opens the methods as boot does.
-func openedWith(t *testing.T, log *service.Service) opened {
+func openedWith(t *testing.T, log *auditcap.Capability) opened {
 	t.Helper()
 	timers := &hurried{ticks: make(chan time.Time)}
-	lifetime := service.Open(t.Context(), service.LifetimeDependencies{Log: log, Timers: timers, Gate: &sync.Mutex{}})
+	lifetime := operations.New(t.Context(), operations.Dependencies{Log: log, Timers: timers, Gate: &sync.Mutex{}, Now: clock{}.Now, Stored: true})
 	return opened{Pipes: Pipes{Owner: lifetime,
 		Desktop: bound(t, New(lifetime, true), computerv1connect.AuditServiceAppendProcedure, computerv1connect.AuditServiceLabelProcedure,
 			computerv1connect.AuditServiceSnapshotProcedure, computerv1connect.AuditServiceNoticeProcedure, computerv1connect.AuditServiceFlushProcedure),
@@ -188,24 +189,19 @@ type settled struct {
 	drained bool
 }
 
-func (settled) Append(context.Context, service.AppendCommand) (*service.AppendResult, error) {
-	return &service.AppendResult{Entries: []string{"kept", "refused"}}, nil
+func (settled) Append(context.Context, string, []audit.Item, []byte) ([]string, bool, error) {
+	return []string{"kept", "refused"}, false, nil
 }
-func (settled) Label(context.Context, service.LabelCommand) (*service.LabelResult, error) {
-	return &service.LabelResult{Workspaces: []service.Workspace{{ID: "ws", Label: "<Docs>"}}, Saved: true}, nil
+func (settled) Label(context.Context, bool, []audit.Label) ([]audit.Label, bool, error) {
+	return []audit.Label{{WorkspaceID: "ws", Label: "<Docs>"}}, true, nil
 }
-func (settled) Notice(context.Context, service.NoticeCommand) (*service.NoticeResult, error) {
-	return &service.NoticeResult{}, nil
+func (settled) Notice(context.Context) (bool, error)                { return false, nil }
+func (settled) Flush(context.Context, string, []byte) (bool, error) { return true, nil }
+func (s settled) Drain(context.Context, string, []byte) (bool, bool, error) {
+	return true, s.drained, nil
 }
-func (settled) Flush(context.Context, service.FlushCommand) (*service.FlushResult, error) {
-	return &service.FlushResult{Saved: true}, nil
-}
-func (s settled) Drain(context.Context, service.FlushCommand) (*service.DrainResult, error) {
-	return &service.DrainResult{Saved: true, Drained: s.drained}, nil
-}
-func (s settled) For(func(context.Context) string) service.Reader { return s }
-func (settled) Lookup(context.Context, audit.LookupQuery) (*service.LookupResult, error) {
-	return &service.LookupResult{Status: audit.Found, Stage: "stage", Reason: "reason"}, nil
+func (settled) Lookup(context.Context, audit.LookupQuery, func(context.Context) string) (string, string, string, error) {
+	return audit.Found, "stage", "reason", nil
 }
 
 func TestEveryAnswerIsSpelledAsTheWireSpellsIt(t *testing.T) {

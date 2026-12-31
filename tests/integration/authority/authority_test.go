@@ -332,7 +332,7 @@ func (s starts) State(context.Context, start.StateQuery) (*start.StateResult, er
 // over composes the connector of a change over the owner of its stops.
 func over(d *bench, lifecycle capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) start.Connector {
 	owner := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
-		Lifecycle: lifecycle, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}})
+		Lifecycle: lifecycle, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now})
 	return start.Connector{Tunnel: stopped, Slot: d, Session: sessions, Starts: starts{owner, d}, Ended: func(bool) {}}
 }
 

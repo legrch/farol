@@ -7,7 +7,6 @@ import (
 	"errors"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -18,12 +17,12 @@ import (
 type answering struct {
 	Log
 	page  audit.Page
-	asked service.SnapshotQuery
+	asked [3]string
 	calls int
 }
 
-func (a *answering) Snapshot(_ context.Context, query service.SnapshotQuery) (*audit.Page, error) {
-	a.asked, a.calls = query, a.calls+1
+func (a *answering) Snapshot(_ context.Context, writer, known, cursor string) (*audit.Page, error) {
+	a.asked, a.calls = [3]string{writer, known, cursor}, a.calls+1
 	return &a.page, nil
 }
 
@@ -42,7 +41,7 @@ func TestAPageIsSpelledAsTheWireSpellsIt(t *testing.T) {
 	} {
 		log := &answering{page: page}
 		out, err := log.methods(t)["operation.log.snapshot"].Handle(t.Context(), envelope.Request{Body: []byte(`{"writer":"w","known":"k","cursor":"c"}`)})
-		if err != nil || out.Status != "ok" || log.asked != (service.SnapshotQuery{Writer: "w", Known: "k", Cursor: "c"}) {
+		if err != nil || out.Status != "ok" || log.asked != [3]string{"w", "k", "c"} {
 			t.Fatal(out, err, log.asked)
 		}
 		response := wire.OperationLogSnapshotResponse{Revision: page.Revision, Names: page.Names, Unchanged: page.Unchanged, CorruptLines: uint32(page.Corrupt),

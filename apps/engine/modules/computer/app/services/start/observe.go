@@ -3,7 +3,6 @@ package start
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
@@ -135,8 +134,8 @@ func (s *Service) check(ctx context.Context, result *ObserveResult) {
 			return
 		}
 		if sampled {
-			s.deps.Log.Sampled(ctx, capability.ConnectorSample{
-				Runtime: original.RuntimeGeneration, State: health(verdict), Took: s.deps.Now().Sub(asked)})
+			s.sampled(ctx, connectorSample{
+				runtime: original.RuntimeGeneration, state: health(verdict), took: s.deps.Now().Sub(asked)})
 		}
 		switch connector.Judge(verdict, sampled, number) {
 		case connector.MoveLeave:
@@ -166,9 +165,9 @@ func (s *Service) check(ctx context.Context, result *ObserveResult) {
 // failed its check.
 func health(verdict connector.Verdict) string {
 	if verdict == connector.TransportHealthy {
-		return capability.SampleHealthy
+		return sampleHealthy
 	}
-	return capability.SampleFailed
+	return sampleFailed
 }
 
 // claim spends a runtime for the observation made under epoch, unless that

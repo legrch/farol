@@ -6,9 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 func run(t *testing.T, s *Service, command StartCommand) Outcome {
@@ -160,7 +159,7 @@ func TestAStartAndARepairHaveARowOfTheirOwn(t *testing.T) {
 // The log reads an end without a code as done.
 func TestWhatWasNotDoneIsNeverToldAsDone(t *testing.T) {
 	for _, status := range []Status{connector.RecordRefused, Unknown} {
-		if end := startEnd(Outcome{Status: status}); end.Code != string(connector.RefusedStart) {
+		if end := startEnd(Outcome{Status: status}); end.code != string(connector.RefusedStart) {
 			t.Fatal(status, end)
 		}
 	}

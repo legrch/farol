@@ -2,8 +2,9 @@ package start
 
 import (
 	"context"
+	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -12,6 +13,102 @@ import (
 // what became of it: the halt which closes what it sent can. Its row is left to
 // that halt. The start does not wait for it, since that halt waits for the start.
 
+// What the operations log says was asked of the connector.
+const (
+	logStart  = "connection.start"
+	logRepair = "connection.repair"
+	logStop   = "connection.stop"
+	logHealth = "connection.health"
+)
+
+// Who the operations log says asked: the owner, or Farol by itself.
+const (
+	logOwner = "You"
+	logFarol = "Setup"
+)
+
+// connectorOperation is one row's subject.
+type connectorOperation struct{ kind, source string }
+
+// connectorEnd is what became of an operation as its row says it. The zero
+// value is one that did what was asked.
+type connectorEnd struct {
+	// code is the answer's own; empty where it did what was asked.
+	code string
+	// lost: the end of what was sent is not known, whatever code alone says.
+	lost bool
+}
+
+// The samples of the running connector's health.
+const (
+	sampleHealthy = "healthy"
+	sampleFailed  = "failed"
+	sampleUnknown = "unknown"
+)
+
+// connectorSample is one passive health check of a running connector.
+type connectorSample struct {
+	// runtime names the connector that was sampled.
+	runtime string
+	// state is one of the samples; a check that took none is not told.
+	state string
+	took  time.Duration
+}
+
+// healthTold is the health of the running connector as the operations log was last
+// told it, and of which connector.
+type healthTold struct {
+	// gate guards the rest. It is not the log's: a row is written while it is held.
+	gate            gate
+	runtime, health string
+}
+
+// beginRow writes the pending row of an operation and answers what writes the
+// observed one, once. A row that cannot be written is left out; the log counts
+// it and nothing else happens. The log waits for a row only shortly, so a disk
+// that does not answer holds back no start and no stop.
+func (s *Service) beginRow(ctx context.Context, operation connectorOperation) func(context.Context, connectorEnd) {
+	id, begun := s.deps.RowID(), s.deps.Now()
+	s.deps.Log.Write(ctx, audit.Own{Source: operation.source, Kind: operation.kind, Outcome: audit.OutcomePending, Lifecycle: &audit.Lifecycle{ID: id, Phase: "started"}})
+	// Filled by the first end told; there is no second.
+	ended := make(chan struct{}, 1)
+	return func(ctx context.Context, end connectorEnd) {
+		select {
+		case ended <- struct{}{}:
+			outcome, code := audit.Settled(end.code, end.lost)
+			s.deps.Log.Write(ctx, audit.Own{Source: operation.source, Kind: operation.kind, Outcome: outcome, Code: code, Took: s.deps.Now().Sub(begun),
+				Lifecycle: &audit.Lifecycle{ID: id, Phase: "observed"}})
+		default:
+		}
+	}
+}
+
+// sampled writes a row where the health of this connector changed. Every
+// connector begins as healthy.
+func (s *Service) sampled(ctx context.Context, sample connectorSample) {
+	var code string
+	switch sample.state {
+	case sampleHealthy:
+	case sampleFailed:
+		code = "CONNECTION_HEALTH_FAILED"
+	case sampleUnknown:
+		code = "OPERATION_OUTCOME_UNKNOWN"
+	default:
+		return
+	}
+	s.last.gate.lock()
+	defer s.last.gate.unlock()
+	if s.last.runtime != sample.runtime || s.last.health == "" {
+		s.last.runtime, s.last.health = sample.runtime, sampleHealthy
+	}
+	if s.last.health == sample.state {
+		return
+	}
+	s.last.health = sample.state
+	outcome, recorded := audit.Settled(code, false)
+	s.deps.Log.Write(ctx, audit.Own{Source: logFarol, Kind: logHealth, Outcome: outcome, Code: recorded, Took: sample.took})
+}
+
 // row opens the row of a start or a repair and answers what writes its end, or
 // leaves it to a halt where left says so. A start under a key change is part of its
 // caller's change, which has a row of its own.
@@ -19,15 +116,15 @@ func (s *Service) row(ctx context.Context, intent connector.StartIntent) func(ou
 	if intent.Reserved() {
 		return func(outcome Outcome, _ bool) Outcome { return outcome }
 	}
-	operation := capability.ConnectorOperation{Kind: capability.LogStart, Source: capability.LogOwner}
+	operation := connectorOperation{kind: logStart, source: logOwner}
 	if intent.Repairs() {
-		operation.Kind = capability.LogRepair
+		operation.kind = logRepair
 	}
 	if intent.ByFarol() {
-		operation.Source = capability.LogFarol
+		operation.source = logFarol
 	}
 	kept := context.WithoutCancel(ctx)
-	ended := s.deps.Log.Begin(kept, operation)
+	ended := s.beginRow(kept, operation)
 	return func(outcome Outcome, left bool) Outcome {
 		if left {
 			s.leaveRow(func(end halting) { ended(kept, haltedEnd(end)) })
@@ -40,21 +137,21 @@ func (s *Service) row(ctx context.Context, intent connector.StartIntent) func(ou
 
 // startEnd is a start's end as the operations log says it. What was not done is
 // never told without a code: the log reads that as done.
-func startEnd(outcome Outcome) capability.ConnectorEnd {
-	end := capability.ConnectorEnd{Code: outcome.Code, Lost: outcome.Attempt != nil && outcome.Attempt.Unknown}
-	if outcome.Status != connector.RecordDone && end.Code == "" {
-		end.Code = string(connector.RefusedStart)
+func startEnd(outcome Outcome) connectorEnd {
+	end := connectorEnd{code: outcome.Code, lost: outcome.Attempt != nil && outcome.Attempt.Unknown}
+	if outcome.Status != connector.RecordDone && end.code == "" {
+		end.code = string(connector.RefusedStart)
 	}
 	return end
 }
 
 // haltedEnd is the end of a row that was left to a halt: a start that failed
 // where the halt was confirmed, and one of unknown outcome otherwise.
-func haltedEnd(end halting) capability.ConnectorEnd {
+func haltedEnd(end halting) connectorEnd {
 	if end == haltConfirmed {
-		return capability.ConnectorEnd{Code: string(connector.RefusedStart)}
+		return connectorEnd{code: string(connector.RefusedStart)}
 	}
-	return capability.ConnectorEnd{Code: string(connector.RefusedUnknown), Lost: true}
+	return connectorEnd{code: string(connector.RefusedUnknown), lost: true}
 }
 
 // leaveRow leaves the end of the row of the attempt under way to a halt. One
@@ -133,6 +230,6 @@ func (s *Service) haltRow(ctx context.Context, asked order) func(halting) {
 	if source == "" {
 		return func(halting) {}
 	}
-	told := s.deps.Log.Begin(ctx, capability.ConnectorOperation{Kind: capability.LogStop, Source: source})
-	return func(end halting) { told(ctx, stopEnd(end)) }
+	ended := s.beginRow(ctx, connectorOperation{kind: logStop, source: source})
+	return func(end halting) { ended(ctx, stopEnd(end)) }
 }

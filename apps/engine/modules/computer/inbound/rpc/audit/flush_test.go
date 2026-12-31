@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	"github.com/legrch/farol/pkg/envelope"
@@ -75,7 +75,7 @@ func (o over) ProcessEnd(_ context.Context, reference audit.Reference) (audit.Fa
 func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {
 	store := &memory{}
 	ended := over{asked: make(chan struct{}, 8)}
-	served := service.New(service.Dependencies{Repository: store, Ends: ended, Clock: clock{}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
+	served := auditcap.New(auditcap.Dependencies{Repository: store, Ends: ended, Clock: clock{}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
 	log := openedWith(t, served)
 	host, socket := log.Host(), log.Socket(nil)
 	request := `{"writer":"` + writer + `"`
@@ -122,7 +122,7 @@ func TestTheStopsOwnEntriesKeepTheLogWithinItsLimits(t *testing.T) {
 			var ticks atomic.Int64
 			now := func() time.Time { return clock{}.Now().Add(time.Duration(ticks.Add(1)) * time.Millisecond) }
 			on := func() opened {
-				return openedWith(t, service.New(service.Dependencies{Repository: auditrepo.New(directory, limits, now), Clock: clock{}, Limits: limits, Gate: &sync.Mutex{}}))
+				return openedWith(t, auditcap.New(auditcap.Dependencies{Repository: auditrepo.New(directory, limits, now), Clock: clock{}, Limits: limits, Gate: &sync.Mutex{}}))
 			}
 			appended := func(log opened) {
 				for range 4 {

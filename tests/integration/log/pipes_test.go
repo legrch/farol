@@ -10,8 +10,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
@@ -42,7 +43,7 @@ func (*journal) NewID() string                             { return "99999999-00
 // record of the stop.
 func TestTheOperationsLogTellsTheDesktopFromAnAttachedProcess(t *testing.T) {
 	store, timers := &journal{}, &fake.Timers{}
-	log := app.Open(t.Context(), app.LifetimeDependencies{Timers: timers, Gate: &sync.Mutex{}, Log: app.New(app.Dependencies{
+	log := operations.New(t.Context(), operations.Dependencies{Timers: timers, Gate: &sync.Mutex{}, Now: time.Now, Stored: true, Log: auditcap.New(auditcap.Dependencies{
 		Repository: store, Clock: fake.Clock{At: time.UnixMilli(1_790_000_000_000)}, Limits: audit.Kept, Gate: &sync.Mutex{}})})
 	pipes, err := bind.OperationsLog(log)
 	if err != nil {

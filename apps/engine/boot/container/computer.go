@@ -9,13 +9,13 @@ import (
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
@@ -95,7 +95,7 @@ type connectionOwners struct {
 	// judge is connection as the tunnel's owner asks it, nil without one.
 	judge computercapability.TunnelJudge
 	// log is the operations log of this backend.
-	log *auditsvc.Lifetime
+	log *operations.Capability
 }
 
 // ComputerIngress belongs to trusted root composition. It never restores live

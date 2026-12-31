@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -45,13 +46,13 @@ func (p *program) Check(ctx context.Context, pick settings.CodexPick) (settings.
 }
 
 // refusalRows keeps the rows that were asked for.
-type refusalRows struct {
-	told []settings.SchemaRefusal
-	took []time.Duration
-}
+type refusalRows struct{ told []audit.Own }
 
-func (r *refusalRows) Refused(_ context.Context, refusal settings.SchemaRefusal, took time.Duration) {
-	r.told, r.took = append(r.told, refusal), append(r.took, took)
+func (r *refusalRows) Write(_ context.Context, own audit.Own) { r.told = append(r.told, own) }
+
+// rowOf is the row of a refusal after a check that took so long.
+func rowOf(refusal settings.SchemaRefusal, took time.Duration) audit.Own {
+	return audit.CodexRefusal(refusal.Proof, refusal.Code, took)
 }
 
 // probes is a service of a launch that may control tasks, over saved, with a check
@@ -296,8 +297,8 @@ func TestARefusedProofIsToldOnce(t *testing.T) {
 				time.Sleep(3 * time.Second)
 				close(p.let)
 				synctest.Wait()
-				if want := map[bool]int{true: 1}[row.refused != nil]; len(rows.told) != want || want == 1 && (rows.told[0] != *lacks || rows.took[0] != 3*time.Second) {
-					t.Fatal(rows.told, rows.took)
+				if want := map[bool]int{true: 1}[row.refused != nil]; len(rows.told) != want || want == 1 && rows.told[0] != rowOf(*lacks, 3*time.Second) {
+					t.Fatal(rows.told)
 				}
 				if (provenOf(t, s) != nil) != (row.fails == nil) {
 					t.Fatal("held", provenOf(t, s))

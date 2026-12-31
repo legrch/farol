@@ -4,7 +4,6 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -102,7 +101,7 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	}
 	// The lifecycle, the tunnel and exactly this session must acknowledge the
 	// stop: a close that did nothing is no evidence.
-	closure, end := s.turned(a.ctx, order{ended: connector.EndedByLoss, source: capability.LogFarol}, &a.seen)
+	closure, end := s.turned(a.ctx, order{ended: connector.EndedByLoss, source: logFarol}, &a.seen)
 	if end == haltYielded {
 		return a.end(connector.RefusedAuthority)
 	}

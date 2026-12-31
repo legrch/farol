@@ -13,16 +13,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 var build = strings.Repeat("a", 64)
@@ -108,6 +108,7 @@ func (w *world) service() *Service {
 		Root:    func() (string, bool) { return "root", true },
 		Held:    func(string) bool { w.mu.Lock(); defer w.mu.Unlock(); return w.held },
 		BuildID: build,
+		RowID:   func() string { return "row" },
 		Now:     func() time.Time { return time.Unix(0, 0) },
 		NewID: func() string {
 			w.ids++
@@ -123,16 +124,18 @@ func (w *world) logged(row string) {
 	w.rows = append(w.rows, row)
 }
 
-func (w *world) Begin(_ context.Context, operation capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
-	w.asked("row")
-	w.logged(operation.Source + " " + operation.Kind + " pending")
-	return func(_ context.Context, end capability.ConnectorEnd) {
-		w.logged(fmt.Sprintf("%s %q %v", operation.Kind, end.Code, end.Lost))
+// Write notes a row as its subject and what it says of the end.
+func (w *world) Write(_ context.Context, own audit.Own) {
+	if own.Kind == logHealth {
+		w.logged(own.Source + " " + own.Kind + " " + own.Outcome + " " + own.Code)
+		return
 	}
-}
-
-func (w *world) Sampled(_ context.Context, sample capability.ConnectorSample) {
-	w.logged(sample.Runtime + " " + sample.State)
+	if own.Lifecycle.Phase == "started" {
+		w.asked("row")
+		w.logged(own.Source + " " + own.Kind + " " + own.Outcome)
+		return
+	}
+	w.logged(fmt.Sprintf("%s %q %v", own.Kind, own.Code, own.Outcome == "unknown"))
 }
 
 // wrote compares the rows written since the last call.

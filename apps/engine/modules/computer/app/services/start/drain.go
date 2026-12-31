@@ -3,7 +3,6 @@ package start
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -25,7 +24,7 @@ func (s *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, erro
 	if !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(kept) || !s.stopClear(kept) {
 		return &DrainResult{s.refused(kept, connector.RefusedAuthority)}, nil
 	}
-	switch _, end := s.turned(kept, order{ended: connector.EndedByChange, source: capability.LogOwner, own: true}, new(connector.StartRevision)); end {
+	switch _, end := s.turned(kept, order{ended: connector.EndedByChange, source: logOwner, own: true}, new(connector.StartRevision)); end {
 	case haltConfirmed:
 		return &DrainResult{s.answer(kept, connector.RecordDone, "")}, nil
 	// The look which counts is the halt's own: what it did not begin is refused.

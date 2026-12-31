@@ -40,14 +40,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // Status is what became of one command.
@@ -123,7 +122,7 @@ type Dependencies struct {
 	// It looks once, waits for nothing and signals nothing. Nil cannot tell.
 	Held func(root string) bool
 	// Log takes the rows of the operations log about the connector.
-	Log capability.ConnectorLog
+	Log capability.OperationsLog
 	// Shipped answers the tunnel client this app carries, to which a saved choice
 	// that differs is rebound. It answers nil where a test fixture chooses the
 	// client, and may be nil itself then.
@@ -133,6 +132,9 @@ type Dependencies struct {
 	Now     func() time.Time
 	// NewID names a runtime and an open.
 	NewID func() string
+	// RowID names the lifecycle of a row of the operations log. It is not NewID:
+	// writing a row takes no name from the runtimes and the opens.
+	RowID func() string
 	// Wait is a timer, injected because this layer reads no clock of its own.
 	Wait func(context.Context, time.Duration) error
 }
@@ -181,6 +183,8 @@ type Service struct {
 	wake       chan struct{}
 	// turn admits one halt at a time.
 	turn gate
+	// told is what the log was last told of the connector's health.
+	last healthTold
 }
 
 type underway struct {
@@ -194,7 +198,8 @@ type underway struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
-	return &Service{deps: deps, mu: make(gate, 1), turn: make(gate, 1), wake: make(chan struct{})}
+	return &Service{deps: deps, mu: make(gate, 1), turn: make(gate, 1), wake: make(chan struct{}),
+		last: healthTold{gate: make(gate, 1)}}
 }
 
 // begin registers the one attempt, before it is admitted, so that Withdraw

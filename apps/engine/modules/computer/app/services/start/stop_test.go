@@ -556,7 +556,7 @@ func TestAnUnprovenHaltKeepsTheEndpoint(t *testing.T) {
 // only the tunnel's owner can say that it ended.
 func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
 	for source, command := range map[string]StopCommand{
-		capability.LogOwner: {Owner: true}, capability.LogFarol: {Owner: true, Renewed: true},
+		logOwner: {Owner: true}, logFarol: {Owner: true, Renewed: true},
 	} {
 		w, s := newWorld(t, "stopped")
 		w.fresh, w.answers["tunnel-stop"] = true, "held"
@@ -565,8 +565,8 @@ func TestTheStopOfAFreshSessionIsUnknownWhileAClientIsLeft(t *testing.T) {
 			result.Status != Unknown || result.Code != client.TunnelEarlierClient {
 			t.Fatal(source, result, err, w.calls())
 		}
-		w.wrote(t, opened(source, capability.LogStop),
-			closedRow(capability.LogStop, capability.ConnectorEnd{Code: client.TunnelEarlierClient, Lost: true}))
+		w.wrote(t, opened(source, logStop),
+			closedRow(logStop, connectorEnd{code: client.TunnelEarlierClient, lost: true}))
 		clear(w.answers)
 		// It binds no start of the owner, which asks the client's lock itself.
 		if made := run(t, s, StartCommand{}); made.Status != connector.RecordDone {
@@ -588,7 +588,7 @@ func TestTheStopAfterAClientWasLeftTellsItsEnd(t *testing.T) {
 	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true, Since: &first.Begun}); outcome.Status != connector.RecordDone {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
-	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closedRow(capability.LogStop, capability.ConnectorEnd{}))
+	w.wrote(t, opened(logFarol, logStop), closedRow(logStop, connectorEnd{}))
 }
 
 // A lock that could not be asked says nothing about a client that was left: the
@@ -601,8 +601,8 @@ func TestAFreshSessionsStopThatLearnsNothingOfTheLockBindsTheStarts(t *testing.T
 		t.Fatal(result, err, w.calls())
 	}
 	unconfirmedStop(t, "not asked", result.Outcome)
-	w.wrote(t, opened(capability.LogOwner, capability.LogStop),
-		closedRow(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
+	w.wrote(t, opened(logOwner, logStop),
+		closedRow(logStop, connectorEnd{code: string(connector.RefusedStopUnconfirmed), lost: true}))
 	clear(w.answers)
 	if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != connector.RecordDone || !s.confirmed(context.Background()) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
@@ -630,7 +630,7 @@ func TestAHaltThatAnEarlierClientHoldsSaysSo(t *testing.T) {
 	const earlier = client.TunnelEarlierClient
 	row := func(source string) []string {
 		return []string{
-			opened(source, capability.LogStop), closedRow(capability.LogStop, capability.ConnectorEnd{Code: earlier, Lost: true}),
+			opened(source, logStop), closedRow(logStop, connectorEnd{code: earlier, lost: true}),
 		}
 	}
 	for name, fresh := range map[string]bool{"the whole way": false, "a fresh session": true} {
@@ -639,7 +639,7 @@ func TestAHaltThatAnEarlierClientHoldsSaysSo(t *testing.T) {
 		if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != Unknown || outcome.Code != earlier {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
-		w.wrote(t, row(capability.LogOwner)...)
+		w.wrote(t, row(logOwner)...)
 		// The next Stop is done once the client is gone.
 		clear(w.answers)
 		if outcome := stop(t, s, context.Background(), StopCommand{Owner: true}); outcome.Status != connector.RecordDone {
@@ -693,7 +693,7 @@ func TestTheSecondStopRunsOnlyWhereNothingWasBegunSince(t *testing.T) {
 	if outcome := since(first.Begun); outcome.Status != connector.RecordDone || outcome.Begun != 1 {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
-	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closedRow(capability.LogStop, capability.ConnectorEnd{}))
+	w.wrote(t, opened(logFarol, logStop), closedRow(logStop, connectorEnd{}))
 	// One that did something ends it: nothing is asked.
 	if started := run(t, s, StartCommand{}); started.Status != connector.RecordDone {
 		t.Fatal(started.Status, started.Code)

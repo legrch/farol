@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
@@ -214,7 +214,7 @@ func Tunnel(tunnel *tunnelapp.Service) invocation.Group {
 // the desktop's pipe and on those of the attached processes. Each kind has a
 // registry of its own, for the same methods mean another thing there. A launch
 // without a repository still has a log; log is never nil.
-func OperationsLog(log *auditsvc.Lifetime) (auditrpc.Pipes, error) {
+func OperationsLog(log *operations.Capability) (auditrpc.Pipes, error) {
 	desktop, err := openLog(auditrpc.New(log, true),
 		computerv1connect.AuditServiceAppendProcedure,
 		computerv1connect.AuditServiceLabelProcedure,

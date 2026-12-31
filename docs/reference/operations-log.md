@@ -11,7 +11,7 @@ The desktop records content-free operation observations in the current profile's
 Production, Dev, Owner Preview and disposable test profiles keep their existing
 identity isolation. The Go core of the launch is the only reader and writer of
 that directory: `apps/engine/modules/computer` holds the rules (`domain/audit`), the files
-(`infra/repos/audit`), the use cases (`app/services/audit`) and the pipe methods
+(`infra/repos/audit`), the log and its serving (`app/capabilities/audit`, `app/capabilities/operations`) and the pipe methods
 (`inbound/rpc/audit`). File names, bytes, modes and limits are those of the earlier
 TypeScript writer, so existing history opens and an earlier build reads what the
 core writes.

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -51,7 +52,7 @@ func (c Codexes) Check(ctx context.Context, choice settings.CodexChoice) (capabi
 	}
 	out := capability.CodexChecked{Report: func(ctx context.Context) {
 		if refused != nil && s.deps.Refusals != nil {
-			s.deps.Refusals.Refused(ctx, *refused, took)
+			s.deps.Refusals.Write(ctx, audit.CodexRefusal(refused.Proof, refused.Code, took))
 		}
 	}}
 	var host settings.Host

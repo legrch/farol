@@ -50,14 +50,14 @@ func authority(ctx context.Context, read *computerv1.ReadRequest) func(context.C
 // Lookup finds one retained read diagnostic. A call that carries no authority
 // finds nothing.
 func (s *Server) Lookup(ctx context.Context, in *computerv1.OperationLogLookupRequest) (*computerv1.OperationLogLookupResponse, error) {
-	result, err := s.log.For(authority(ctx, in.GetRead())).Lookup(ctx, audit.LookupQuery{Writer: in.GetWriter(), Counters: in.GetDiagnostics(), RequestID: in.GetRequestId(),
-		WorkspaceID: in.GetRead().GetWorkspaceId(), RelativePath: in.GetRead().GetRelativePath()})
+	status, stage, reason, err := s.log.Lookup(ctx, audit.LookupQuery{Writer: in.GetWriter(), Counters: in.GetDiagnostics(), RequestID: in.GetRequestId(),
+		WorkspaceID: in.GetRead().GetWorkspaceId(), RelativePath: in.GetRead().GetRelativePath()}, authority(ctx, in.GetRead()))
 	if err != nil {
 		return nil, err
 	}
-	out := &computerv1.OperationLogLookupResponse{Status: result.Status}
-	if result.Status == audit.Found {
-		out.Stage, out.Reason = &result.Stage, &result.Reason
+	out := &computerv1.OperationLogLookupResponse{Status: status}
+	if status == audit.Found {
+		out.Stage, out.Reason = &stage, &reason
 	}
 	return out, nil
 }

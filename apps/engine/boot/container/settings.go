@@ -6,12 +6,13 @@ import (
 	"sync"
 	"time"
 
+	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
@@ -58,14 +59,15 @@ func (a *storageArea) mutationRoot() mutationrepo.Root {
 // operationsLog is the log of this launch's state directory, with the reading
 // of process ends over it. A launch without one has a log that refuses every
 // call and runs nothing.
-func (a *storageArea) operationsLog(lifetime context.Context, ends peer.ProcessEnds) *auditsvc.Lifetime {
-	parts := auditsvc.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
+func (a *storageArea) operationsLog(lifetime context.Context, ends peer.ProcessEnds) *operations.Capability {
+	parts := auditcap.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
 		Interrupted: func() map[string]time.Time { return a.owned.computer().mutationStore.UnsettledWrites() }}
 	_ = a.launch.State(func(directory string) error {
 		parts.Repository = auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)
 		return nil
 	})
-	return auditsvc.Open(lifetime, auditsvc.LifetimeDependencies{Log: auditsvc.New(parts), Timers: systemclock.System{}, Gate: &sync.Mutex{}})
+	return operations.New(lifetime, operations.Dependencies{Log: auditcap.New(parts), Timers: systemclock.System{}, Gate: &sync.Mutex{}, Now: time.Now,
+		Stored: parts.Repository != nil})
 }
 
 // settingsArea wires the Settings mutation route of a profile qualified for
@@ -122,7 +124,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
 		Hold: func(ctx context.Context) (func(), bool) { return r.computer().reserving.HoldSettled(ctx) }, Now: time.Now,
-		Codex: probepeer.Codex{Task: probect.New(codexCheck(directory))}, CodexFiles: filesystem.Codex{}, Refusals: auditsvc.NewCodex(r.computer().log, time.Now),
+		Codex: probepeer.Codex{Task: probect.New(codexCheck(directory))}, CodexFiles: filesystem.Codex{}, Refusals: r.computer().log,
 		BuildID:     r.buildID,
 		Publication: func(ctx context.Context) (func(), string) { return r.computer().reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.

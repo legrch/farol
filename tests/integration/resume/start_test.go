@@ -9,19 +9,19 @@ import (
 	"testing"
 	"time"
 
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
@@ -123,10 +123,7 @@ func (o *outside) Last() connector.Session {
 func (o *outside) Close(context.Context, capability.CloseOrder) (connector.Closure, error) {
 	return connector.Closure{}, nil
 }
-func (o *outside) Begin(context.Context, capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
-	return func(context.Context, capability.ConnectorEnd) {}
-}
-func (o *outside) Sampled(context.Context, capability.ConnectorSample)      {}
+func (o *outside) Write(context.Context, audit.Own)                         {}
 func (o *outside) Sample(context.Context, string) (connector.Verdict, bool) { return "", false }
 func (o *outside) Reference(context.Context) (string, bool, error)          { return "file:/key", true, nil }
 func (o *outside) Closed() bool                                             { return false }
@@ -216,7 +213,7 @@ func startsOver(records app.Starts, holder *authorityapp.Service, slot *admissio
 	around := &outside{reservation: authorityapp.Reservation{Authority: holder}, slot: slot}
 	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
-		Keys: around, Desktop: around, Log: around, BuildID: strings.Repeat("a", 64),
+		Keys: around, Desktop: around, Log: around, RowID: func() string { return "row" }, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		NewID: func() string { return workspace },
 		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})

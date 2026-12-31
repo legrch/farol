@@ -2,23 +2,28 @@ package start
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
+	"reflect"
+	"strconv"
 	"testing"
 	"testing/synctest"
+	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func opened(source, kind string) string { return source + " " + kind + " pending" }
 
-func closedRow(kind string, end capability.ConnectorEnd) string {
-	return fmt.Sprintf("%s %q %v", kind, end.Code, end.Lost)
+func closedRow(kind string, end connectorEnd) string {
+	return fmt.Sprintf("%s %q %v", kind, end.code, end.lost)
 }
 
 var (
-	failedStart  = capability.ConnectorEnd{Code: string(connector.RefusedStart)}
-	unknownStart = capability.ConnectorEnd{Code: string(connector.RefusedUnknown), Lost: true}
+	failedStart  = connectorEnd{code: string(connector.RefusedStart)}
+	unknownStart = connectorEnd{code: string(connector.RefusedUnknown), lost: true}
 )
 
 // sentAndWithdrawn runs a start which is withdrawn while its client starts.
@@ -30,7 +35,7 @@ func sentAndWithdrawn(t *testing.T) (*world, *Service) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	clear(w.hooks)
-	w.wrote(t, opened(capability.LogOwner, capability.LogStart))
+	w.wrote(t, opened(logOwner, logStart))
 	return w, s
 }
 
@@ -44,13 +49,13 @@ func signalClosed(t *testing.T, s *Service) {
 // The Stop which overtook a sent start decides the end of its row. The start
 // does not wait for that Stop, which waits for the start.
 func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
-	for _, kind := range []string{capability.LogStart, capability.LogRepair} {
-		for fails, end := range map[string]capability.ConnectorEnd{"": failedStart, "confirm-stop": unknownStart} {
+	for _, kind := range []string{logStart, logRepair} {
+		for fails, end := range map[string]connectorEnd{"": failedStart, "confirm-stop": unknownStart} {
 			t.Run(kind+" "+fails, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					w, s := newWorld(t, "stopped")
 					intent := connector.StartByOwner
-					if kind == capability.LogRepair {
+					if kind == logRepair {
 						intent = connector.RepairByOwner
 						w, s = connected(t)
 					}
@@ -65,19 +70,19 @@ func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 					if started.Code != string(connector.RefusedUnknown) || (outcome.Status == connector.RecordDone) != (fails == "") {
 						t.Fatal(started.Status, started.Code, outcome.Status, outcome.Code, w.calls())
 					}
-					stopEnded := capability.ConnectorEnd{}
+					stopEnded := connectorEnd{}
 					if fails != "" {
-						stopEnded = capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}
+						stopEnded = connectorEnd{code: string(connector.RefusedStopUnconfirmed), lost: true}
 					}
-					w.wrote(t, opened(capability.LogOwner, kind), opened(capability.LogOwner, capability.LogStop),
-						closedRow(capability.LogStop, stopEnded), closedRow(kind, end))
+					w.wrote(t, opened(logOwner, kind), opened(logOwner, logStop),
+						closedRow(logStop, stopEnded), closedRow(kind, end))
 
 					// The row is ended: no later halt or close ends it again.
 					clear(w.hooks)
 					clear(w.answers)
 					stop(t, s, context.Background(), StopCommand{Owner: true})
 					signalClosed(t, s)
-					w.wrote(t, opened(capability.LogOwner, capability.LogStop), closedRow(capability.LogStop, capability.ConnectorEnd{}))
+					w.wrote(t, opened(logOwner, logStop), closedRow(logStop, connectorEnd{}))
 				})
 			})
 		}
@@ -98,18 +103,18 @@ func TestAStartWhichEndsAfterItsHaltStillEndsItsRow(t *testing.T) {
 		synctest.Wait()
 		cancel()
 		unconfirmedStop(t, "a start that does not end in time", <-stopped)
-		w.wrote(t, opened(capability.LogOwner, capability.LogStart), opened(capability.LogOwner, capability.LogStop),
-			closedRow(capability.LogStop, capability.ConnectorEnd{Code: string(connector.RefusedStopUnconfirmed), Lost: true}))
+		w.wrote(t, opened(logOwner, logStart), opened(logOwner, logStop),
+			closedRow(logStop, connectorEnd{code: string(connector.RefusedStopUnconfirmed), lost: true}))
 		close(release)
 		<-started
-		w.wrote(t, closedRow(capability.LogStart, unknownStart))
+		w.wrote(t, closedRow(logStart, unknownStart))
 	})
 }
 
 func TestARowNoStopTookEndsUnknownAtTheClose(t *testing.T) {
 	w, s := sentAndWithdrawn(t)
 	signalClosed(t, s)
-	w.wrote(t, closedRow(capability.LogStart, unknownStart))
+	w.wrote(t, closedRow(logStart, unknownStart))
 	signalClosed(t, s)
 	w.wrote(t)
 
@@ -120,7 +125,7 @@ func TestARowNoStopTookEndsUnknownAtTheClose(t *testing.T) {
 		signalClosed(t, s)
 	}
 	run(t, s, StartCommand{})
-	w.wrote(t, opened(capability.LogOwner, capability.LogStart), closedRow(capability.LogStart, unknownStart))
+	w.wrote(t, opened(logOwner, logStart), closedRow(logStart, unknownStart))
 }
 
 // A Quit closes the supervision before its Stop halts: that Stop still decides,
@@ -131,14 +136,14 @@ func TestTheCloseOfAQuitLeavesTheRowToItsStop(t *testing.T) {
 	signalClosed(t, s)
 	w.wrote(t)
 	stop(t, s, context.Background(), StopCommand{})
-	w.wrote(t, opened(capability.LogFarol, capability.LogStop), closedRow(capability.LogStop, capability.ConnectorEnd{}),
-		closedRow(capability.LogStart, failedStart))
+	w.wrote(t, opened(logFarol, logStop), closedRow(logStop, connectorEnd{}),
+		closedRow(logStart, failedStart))
 
 	w, s = sentAndWithdrawn(t)
 	w.closed = true
 	signalClosed(t, s)
 	signalClosed(t, s)
-	w.wrote(t, closedRow(capability.LogStart, unknownStart))
+	w.wrote(t, closedRow(logStart, unknownStart))
 }
 
 // The start of the window's folder flow is Farol's.
@@ -147,14 +152,130 @@ func TestTheRowSaysWhoAskedForAStart(t *testing.T) {
 		command StartCommand
 		source  string
 	}{
-		{StartCommand{}, capability.LogOwner},
-		{StartCommand{Intent: connector.ResumeAtLaunch}, capability.LogFarol},
-		{StartCommand{Intent: connector.StartAfterChange}, capability.LogFarol},
+		{StartCommand{}, logOwner},
+		{StartCommand{Intent: connector.ResumeAtLaunch}, logFarol},
+		{StartCommand{Intent: connector.StartAfterChange}, logFarol},
 	} {
 		w, s := newWorld(t, "stopped")
 		if outcome := run(t, s, row.command); outcome.Status != connector.RecordDone {
 			t.Fatal(outcome)
 		}
-		w.wrote(t, opened(row.source, capability.LogStart), closedRow(capability.LogStart, capability.ConnectorEnd{}))
+		w.wrote(t, opened(row.source, logStart), closedRow(logStart, connectorEnd{}))
+	}
+}
+
+// kept is the log as the rows about the connector reach it.
+type kept struct{ rows []audit.Own }
+
+func (k *kept) Write(_ context.Context, own audit.Own) { k.rows = append(k.rows, own) }
+
+// reporting is a service that only tells its rows.
+func reporting(now func() time.Time) (*Service, *kept) {
+	log, next := &kept{}, 0
+	return New(Dependencies{Log: log, Now: now, RowID: func() string {
+		next++
+		return "00000000-0000-4000-8000-" + strconv.Itoa(100000000000+next)
+	}}), log
+}
+
+func TestAnOperationHasAPendingRowAndOneObservedRow(t *testing.T) {
+	now := time.UnixMilli(1_792_670_400_000)
+	s, log := reporting(func() time.Time { return now })
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	ended := s.beginRow(gone, connectorOperation{kind: logStop, source: logOwner})
+	now = now.Add(1500 * time.Millisecond)
+	ended(gone, connectorEnd{})
+	ended(gone, connectorEnd{code: "CONNECTOR_STOP_UNCONFIRMED"})
+	if len(log.rows) != 2 {
+		t.Fatal(len(log.rows))
+	}
+	begun, observed := log.rows[0], log.rows[1]
+	if begun.Outcome != "pending" || begun.Took != 0 || begun.Code != "" || begun.Lifecycle.Phase != "started" {
+		t.Fatalf("%+v", begun)
+	}
+	if observed.Outcome != "done" || observed.Took != 1500*time.Millisecond || observed.Code != "" ||
+		observed.Lifecycle.Phase != "observed" || observed.Lifecycle.ID != begun.Lifecycle.ID {
+		t.Fatalf("%+v", observed)
+	}
+}
+
+func TestOnlyAChangeOfHealthIsARow(t *testing.T) {
+	s, log := reporting(time.Now)
+	for _, sample := range []string{"a healthy", "a failed", "a failed", "a ", "b healthy", "b unknown"} {
+		s.sampled(context.Background(), connectorSample{runtime: sample[:1], state: sample[2:]})
+	}
+	if len(log.rows) != 2 || log.rows[0].Code != "CONNECTION_HEALTH_FAILED" ||
+		log.rows[1].Code != "OPERATION_OUTCOME_UNKNOWN" || log.rows[0].Lifecycle != nil {
+		t.Fatalf("%+v", log.rows)
+	}
+}
+
+// The rows are those the desktop wrote: tests/fixtures/connector-log-cases.json,
+// which tests/integration/log holds the log owner to for the desktop's reports.
+func TestTheRowsAreThoseTheDesktopWrote(t *testing.T) {
+	raw, err := os.ReadFile("../../../../../../../tests/fixtures/connector-log-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type row struct {
+		Source  string  `json:"source"`
+		Kind    string  `json:"kind"`
+		Outcome string  `json:"outcome"`
+		Code    *string `json:"code"`
+		Phase   *string `json:"phase"`
+	}
+	var fixture struct {
+		Schema string `json:"schema"`
+		Cases  []struct {
+			Name      string `json:"name"`
+			Operation *struct {
+				Source string `json:"source"`
+				Kind   string `json:"kind"`
+			} `json:"operation"`
+			End *struct {
+				Code string `json:"code"`
+				Lost bool   `json:"lost"`
+			} `json:"end"`
+			Samples []struct {
+				Runtime string `json:"runtime"`
+				State   string `json:"state"`
+			} `json:"samples"`
+			Rows []row `json:"rows"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil || fixture.Schema != "farol.connector-log-cases/1" || len(fixture.Cases) == 0 {
+		t.Fatal(fixture.Schema, len(fixture.Cases), err)
+	}
+	for _, each := range fixture.Cases {
+		t.Run(each.Name, func(t *testing.T) {
+			s, log := reporting(time.Now)
+			ctx := context.Background()
+			if each.Operation != nil {
+				ended := s.beginRow(ctx, connectorOperation{kind: each.Operation.Kind, source: each.Operation.Source})
+				ended(ctx, connectorEnd{code: each.End.Code, lost: each.End.Lost})
+			}
+			for _, sample := range each.Samples {
+				s.sampled(ctx, connectorSample{runtime: sample.Runtime, state: sample.State})
+			}
+			var written []row
+			for _, own := range log.rows {
+				observation, ok := audit.Observed(audit.Marshal(own.Event(time.Now())), nil, nil, s.deps.RowID())
+				if !ok {
+					t.Fatalf("the log takes no such row: %+v", own)
+				}
+				entry := observation.Row
+				found := row{Source: entry.Source, Kind: entry.Kind, Outcome: entry.Outcome, Code: entry.Code}
+				if entry.Lifecycle != nil {
+					found.Phase = &entry.Lifecycle.Phase
+				}
+				written = append(written, found)
+			}
+			if !reflect.DeepEqual(written, each.Rows) {
+				got, _ := json.Marshal(written)
+				recorded, _ := json.Marshal(each.Rows)
+				t.Fatalf("rows\n got %s\nwant %s", got, recorded)
+			}
+		})
 	}
 }

@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -21,6 +19,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -374,7 +374,7 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 		lifetime := marked{launchRoot(t, root), f}
 		return start.New(start.Dependencies{Slot: new(admission.Slot), Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
 			Tunnel: stoppable{tunnel{d: desktop}, f}, Session: closable{session{d: desktop}, f},
-			Desktop: onDesktop{}, Log: unlogged{}}), lifetime, held
+			Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now}), lifetime, held
 	}
 	for at, step := range steps {
 		t.Run(step, func(t *testing.T) {
@@ -424,7 +424,4 @@ func (nothingShown) Current(context.Context) *document.Object { return nil }
 // unlogged drops the rows of the operations log.
 type unlogged struct{}
 
-func (unlogged) Begin(context.Context, capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
-	return func(context.Context, capability.ConnectorEnd) {}
-}
-func (unlogged) Sampled(context.Context, capability.ConnectorSample) {}
+func (unlogged) Write(context.Context, audit.Own) {}

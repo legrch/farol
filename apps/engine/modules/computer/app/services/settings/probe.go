@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -67,7 +68,7 @@ func (s *Service) probe(ctx context.Context) {
 	begun := s.deps.Now()
 	found, refused, err := s.deps.Codex.Check(bounded, settings.CodexPick{Path: chosen.ExecutablePath, Expected: chosen})
 	if refused != nil && s.deps.Refusals != nil && ctx.Err() == nil {
-		s.deps.Refusals.Refused(ctx, *refused, s.deps.Now().Sub(begun))
+		s.deps.Refusals.Write(ctx, audit.CodexRefusal(refused.Proof, refused.Code, s.deps.Now().Sub(begun)))
 	}
 	if err == nil {
 		s.remeasure(ctx, found)

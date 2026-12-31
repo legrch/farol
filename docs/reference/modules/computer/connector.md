@@ -671,7 +671,7 @@ the tunnel is stopped and the session closed whatever the lifecycle said.
 - A halt which waits for another gives up once its start is withdrawn.
 
 The start owner writes the connector's rows of the operations log through
-`ConnectorLog`: of a start or a repair that is its own command (not of one inside
+`OperationsLog`: of a start or a repair that is its own command (not of one inside
 a change that holds already), of the owner's Stop, a drain's, Quit's and a
 recovery's halt, and of each change of the running connector's health. A stop's
 row is opened past every look that may refuse, right before the halt, so a

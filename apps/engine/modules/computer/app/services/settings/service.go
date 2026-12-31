@@ -146,7 +146,7 @@ type Dependencies struct {
 	// can say that the saved Codex is gone.
 	CodexFiles client.CodexFiles
 	// Refusals is told which schema proof refused in a check. It may be absent.
-	Refusals capability.CodexLog
+	Refusals capability.OperationsLog
 }
 
 // Service is the one writer of the settings document.

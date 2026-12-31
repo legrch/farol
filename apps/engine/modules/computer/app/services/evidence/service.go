@@ -5,6 +5,7 @@
 package evidence
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -12,7 +13,7 @@ import (
 
 // Dependencies are the owners the report is read from and the file it goes to.
 type Dependencies struct {
-	Log      peer.EvidenceLog
+	Log      capability.RetainedLog
 	Settings peer.EvidenceSettings
 	Files    repo.Evidence
 	Timers   client.Timers

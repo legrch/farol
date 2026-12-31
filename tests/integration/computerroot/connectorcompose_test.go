@@ -10,11 +10,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -189,7 +190,7 @@ func (l *carriedLog) Stopped(confirmed bool) { l.stopped = append(l.stopped, con
 func TestConnectorCarriesTheOperationsLog(t *testing.T) {
 	c := connectorComposition(t).composed(t)
 	// The methods are those boot opens; the test only watches how the log ends.
-	pipes, err := bind.OperationsLog(auditsvc.Open(t.Context(), auditsvc.LifetimeDependencies{Log: auditsvc.New(auditsvc.Dependencies{}), Timers: systemclock.System{}, Gate: &sync.Mutex{}}))
+	pipes, err := bind.OperationsLog(operations.New(t.Context(), operations.Dependencies{Log: auditcap.New(auditcap.Dependencies{}), Timers: systemclock.System{}, Gate: &sync.Mutex{}}))
 	if err != nil {
 		t.Fatal(err)
 	}
