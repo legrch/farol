@@ -8,7 +8,7 @@ import (
 )
 
 func TestHistoryReadRechecksSameAuthorityAroundEveryIO(t *testing.T) {
-	for _, at := range []string{"before", "history", "result", "reactivate-history", "reactivate-result", "scope-result"} {
+	for _, at := range []string{"before", "history", "result", "reactivate-history", "reactivate-result", "scope-result", "cancel-history"} {
 		t.Run(at, func(t *testing.T) {
 			r, store, a, results, _ := historyFixture(t)
 			withdraw := func() { a.active = false }
@@ -26,14 +26,19 @@ func TestHistoryReadRechecksSameAuthorityAroundEveryIO(t *testing.T) {
 			case "scope-result":
 				results.hook = func() { a.scope.OwnerID = "other" }
 			}
-			got, err := r.Read(context.Background(), historyKey())
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if at == "cancel-history" {
+				store.hook = cancel
+			}
+			got, err := r.Read(ctx, historyKey())
 			if err == nil || got != nil {
 				t.Fatal("withdrawn authority exposed content")
 			}
 			if at == "before" && store.finds != 0 {
 				t.Fatal("unadmitted history IO")
 			}
-			if (at == "history" || at == "reactivate-history") && results.reads != 0 {
+			if (at == "history" || at == "reactivate-history" || at == "cancel-history") && results.reads != 0 {
 				t.Fatal("withdrawn authority reached result IO")
 			}
 		})

@@ -18,10 +18,10 @@ import (
 // host terminal/drain, boot activation or an actual historical UI read.
 type historyStore struct {
 	memoryStore
-	match               repo.HistoryMatch
-	pages, finds, tails int
-	hook                func()
-	pageFault           string
+	match        repo.HistoryMatch
+	pages, finds int
+	hook         func()
+	pageFault    string
 }
 
 func (s *historyStore) HistoryPage(_ context.Context, a repo.HistoryAnchor, owner string, offset uint32) (*repo.HistoryPage, error) {
@@ -63,21 +63,6 @@ func (s *historyStore) HistoryFind(_ context.Context, a repo.HistoryAnchor, owne
 		return nil, Refused
 	}
 	if owner != "owner" || key.OperationID == "missing" {
-		return nil, nil
-	}
-	v := s.match
-	return &v, nil
-}
-
-func (s *historyStore) HistoryTail(_ context.Context, a repo.HistoryAnchor, owner, conversationID string) (*repo.HistoryMatch, error) {
-	s.tails++
-	if s.hook != nil {
-		s.hook()
-	}
-	if a.HeadDigest != s.head.Digest {
-		return nil, Refused
-	}
-	if owner != "owner" || conversationID == "missing" {
 		return nil, nil
 	}
 	v := s.match

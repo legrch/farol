@@ -19,9 +19,8 @@ func (r *HistoryReader) match(v repo.HistoryMatch, scope capability.HistoryReadS
 		v.Turn.Binding.OwnerID == scope.OwnerID && domainhandoff.CompletedRetained(v.Turn, journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, b.ChatRoot, v.PreviousRevision)
 }
 
-// readRetained is shared by Read and predecessor minting. The caller has
-// validated the match and current lease after selection. Keep result binding,
-// payload and conversation verification identical for both read surfaces.
+// readRetained checks the stored result of a match. The caller has validated the
+// match and current lease after selection.
 func (r *HistoryReader) readRetained(ctx context.Context, lease capability.HistoryReadLease, scope capability.HistoryReadScope, v repo.HistoryMatch) (*store.RetainRequest, error) {
 	read := store.ResultRead{Binding: v.Turn.Binding, Result: v.Turn.Snapshot.Result, Publication: v.Turn.ResultPublication}
 	retained, err := r.deps.Results.Read(ctx, read)

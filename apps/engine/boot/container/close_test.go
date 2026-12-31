@@ -119,10 +119,6 @@ func (*nativeReadHandoffStore) HistoryFind(context.Context, repo.HistoryAnchor, 
 	return nil, chathandoff.Refused
 }
 
-func (*nativeReadHandoffStore) HistoryTail(context.Context, repo.HistoryAnchor, string, string) (*repo.HistoryMatch, error) {
-	return nil, chathandoff.Refused
-}
-
 func (s *nativeReadHandoffStore) Guard() owner.Gate { return &s.guard }
 
 func (s *nativeReadHandoffStore) Fence(context.Context) error { return nil }

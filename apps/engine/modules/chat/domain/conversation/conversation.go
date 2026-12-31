@@ -74,19 +74,6 @@ func (i Input) Follows(previous turn.TurnBinding, target Target) bool {
 		i.Selection == target.Selection && i.Required == target.Required && i.Resolution == target.Resolution
 }
 
-// Resumes checks a retained turn from an earlier backend. The old record has
-// no required mask, so observed effort cannot become optional on recovery.
-func (i Input) Resumes(previous turn.TurnBinding, requested selection.Selection, observed selection.Facts, evidence selection.Evidence) bool {
-	b := i.Binding
-	if previous.ProfileID != b.ProfileID || previous.OwnerID != b.OwnerID || previous.BackendGeneration == b.BackendGeneration ||
-		previous.OperationID == b.OperationID || previous.TurnID == b.TurnID || i.Selection != requested ||
-		evidence.Requested != requested || evidence.Observed != observed || i.Resolution != evidence.Resolution {
-		return false
-	}
-	minimum := selection.RequiredControls{Model: true, Effort: observed.Effort.Known(), Mode: requested.Mode != "", Connector: requested.ToolsEnabled}
-	return observed.Matches(requested, minimum) && i.Required.Valid(i.Selection) && (!minimum.Effort || i.Required.Effort)
-}
-
 // After targets only the provider conversation and the exact preceding pair.
 // Missing anchors make the target invalid, never a request to start over.
 func (i Input) After(conversationID, userTurnID, replyID string) Target {

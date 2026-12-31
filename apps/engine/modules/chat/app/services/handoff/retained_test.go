@@ -20,6 +20,9 @@ func TestHistoryReadRefusesCrossedOriginBeforeResultIO(t *testing.T) {
 		"receipt":             func(v *repo.HistoryMatch) { v.Origin.ReceiptDigest = [32]byte{} },
 		"unacknowledged":      func(v *repo.HistoryMatch) { v.Turn.AcknowledgedRevision = 0 },
 		"unsettled":           func(v *repo.HistoryMatch) { v.Turn.Quiescence.Confirmed = false },
+		"current-backend":     func(v *repo.HistoryMatch) { v.Origin.Binding.BackendGeneration = "generation-2" },
+		"unreleased":          func(v *repo.HistoryMatch) { v.Turn.ReleasedRevision = 0 },
+		"incomplete":          func(v *repo.HistoryMatch) { v.Turn.Snapshot.DeliveryAcknowledged = false },
 		"missing-publication": func(v *repo.HistoryMatch) { v.Turn.ResultPublication = journal.ResultPublication{} },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -34,7 +37,7 @@ func TestHistoryReadRefusesCrossedOriginBeforeResultIO(t *testing.T) {
 }
 
 func TestHistoryReadRefusesBadRetainedPayloadAndLateCancellation(t *testing.T) {
-	for _, fault := range []string{"nil", "error", "binding", "result", "metadata", "generic", "capacity", "utf8", "cancel"} {
+	for _, fault := range []string{"nil", "error", "binding", "result", "metadata", "user", "reply", "incomplete", "evidence", "generic", "capacity", "utf8", "cancel"} {
 		t.Run(fault, func(t *testing.T) {
 			r, _, _, results, _ := historyFixture(t)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -48,6 +51,14 @@ func TestHistoryReadRefusesBadRetainedPayloadAndLateCancellation(t *testing.T) {
 				results.value.Result.ID = "other"
 			case "metadata":
 				results.value.Conversation.ProviderConversationID = "other"
+			case "user":
+				results.value.Conversation.ProviderUserTurnID = ""
+			case "reply":
+				results.value.Conversation.ProviderReplyID = ""
+			case "incomplete":
+				results.value.Conversation.Complete = false
+			case "evidence":
+				results.value.Conversation.Evidence.Observed.Model.Value = "crossed"
 			case "generic":
 				results.value.Conversation = conversation.Retained{}
 			case "capacity":

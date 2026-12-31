@@ -992,14 +992,6 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 		if err != nil || match == nil || *match != want {
 			t.Fatal("native find lost exact ancestor", err)
 		}
-		if got, err := repo.HistoryTail(ctx, a, "owner", "conversation"); err != nil || got == nil || *got != want {
-			t.Fatal("native tail lost exact ancestor", err)
-		}
-		for _, pair := range [][2]string{{"other-owner", "conversation"}, {"owner", "missing"}} {
-			if got, err := repo.HistoryTail(ctx, a, pair[0], pair[1]); err != nil || got != nil {
-				t.Fatal("native crossed/missing tail leaked", err)
-			}
-		}
 		if got, err := repo.HistoryFind(ctx, a, "other-owner", key); got != nil || err != nil {
 			t.Fatal("native wrong-owner leak", err)
 		}
@@ -1031,7 +1023,7 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 }
 
 func TestNativeHistoryPhysicalAndSuffixFencesAfterMatch(t *testing.T) {
-	for _, lookup := range []string{"page", "find", "tail"} {
+	for _, lookup := range []string{"page", "find"} {
 		for _, fault := range []string{"attempt-only", "orphan-commit", "gap", "unknown-name", "malformed-suffix", "unknown-fence",
 			"record-mode", "record-hardlink", "record-symlink", "record-fifo", "claim-mode", "claim-replaced", "claim-removed", "parent-mode", "chat-replaced"} {
 			t.Run(lookup+"/"+fault, func(t *testing.T) {
@@ -1090,11 +1082,7 @@ func TestNativeHistoryPhysicalAndSuffixFencesAfterMatch(t *testing.T) {
 					must(os.Rename(roots.Chat.Path, roots.Chat.Path+"-original"))
 					must(os.Mkdir(roots.Chat.Path, 0700))
 				}
-				if lookup == "tail" {
-					if got, err := repo.HistoryTail(ctx, a, "owner", "conversation"); got != nil || !errors.Is(err, Unknown) {
-						t.Fatal("native invalid tail exposed history", err)
-					}
-				} else if lookup == "page" {
+				if lookup == "page" {
 					if got, err := repo.HistoryPage(ctx, a, "owner", 0); got != nil || !errors.Is(err, Unknown) {
 						t.Fatal("native fault exposed page", got, err)
 					}
@@ -1141,7 +1129,7 @@ func TestNativeHistoryClaimExclusiveAndUnknownReopen(t *testing.T) {
 
 // File wall times can be restored or skewed independently of journal order.
 // Disposable native files qualify this counterexample, not live continuation.
-func TestNativeHistoryTailIgnoresReversedFileWallTimes(t *testing.T) {
+func TestNativeHistoryPageIgnoresReversedFileWallTimes(t *testing.T) {
 	ctx := context.Background()
 	roots := nativeRoots(t)
 	repo := openRepo(t, roots)
@@ -1166,11 +1154,12 @@ func TestNativeHistoryTailIgnoresReversedFileWallTimes(t *testing.T) {
 	if before[stepName(4, "attempt")].modified.Sec <= before[stepName(8, "attempt")].modified.Sec {
 		t.Fatal("fixture did not reverse consumed publication wall times")
 	}
-	if got, err := repo.HistoryTail(ctx, a, "owner", "conversation"); err != nil || got == nil || got.Turn != second.Receipt.Write.Turns[0] {
-		t.Fatal("wall times/lexical IDs overrode consumed ancestry", got, err)
+	page, err := repo.HistoryPage(ctx, a, "owner", 0)
+	if err != nil || page == nil || len(page.Entries) != 2 || page.Entries[0].Turn != first.Receipt.Write.Turns[0] || page.Entries[1].Turn != second.Receipt.Write.Turns[0] {
+		t.Fatal("wall times/lexical IDs overrode consumed ancestry", page, err)
 	}
 	if after := historyNativeFiles(t, roots); !reflect.DeepEqual(before, after) {
-		t.Fatal("tail lookup changed native files")
+		t.Fatal("page lookup changed native files")
 	}
 }
 

@@ -266,6 +266,47 @@ func TestConversationReplayNeverSucceedsBeforeTheTurnIsQueued(t *testing.T) {
 	}
 }
 
+// A turn another writer queued meanwhile will start, even if its creator then
+// gives up: the replay must not report it as unqueued.
+func TestConversationReplayKeepsAnotherWritersQueueing(t *testing.T) {
+	s, _, j, _ := conversationOwner(t)
+	ctx := context.Background()
+	other, err := createOn(s, ctx, input("other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := &unlockGate{Gate: s.deps.Gate}
+	s.deps.Gate = gate
+	operation := input("1").Binding.OperationID
+	var held *mutation
+	gate.released = func() {
+		h := s.handles[operation]
+		if h == nil || held != nil || s.pending != nil {
+			return
+		}
+		applyOK(t, s, h, change{Action: actionEnqueue})
+		held, err = s.stage(ctx, other.handle, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+			after, err := q.Cancel(other.handle.fixed.Identity(), "cancel-other")
+			return repo.JournalEntry{Binding: other.handle.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := createOn(s, ctx, input("1"))
+	gate.released = nil
+	if held == nil || c == nil || err != Unavailable {
+		t.Fatal("creator was not refused by the other write", held != nil, c != nil, err)
+	}
+	if err := s.commit(ctx, held, true); err != nil {
+		t.Fatal(err)
+	}
+	writes := j.count()
+	if again, err := createOn(s, ctx, input("1")); again != c || err != nil || j.count() != writes {
+		t.Fatal("queued turn reported as refused", again == c, err)
+	}
+}
+
 // Two exact calls can both find no turn. Whoever admits second replays the
 // first one's turn: it is not a conflict and queues nothing itself.
 func TestConversationExactCallOvertakenByItsTwinReplaysIt(t *testing.T) {

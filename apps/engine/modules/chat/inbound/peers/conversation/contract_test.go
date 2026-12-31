@@ -531,10 +531,6 @@ func TestFacadeRefusesTypedNilServiceLikeAMissingOne(t *testing.T) {
 			_, err := f.StageReadIntent(ctx, &conversation.ReadIntent{}, conversation.Input{}, authorization)
 			return err
 		},
-		"retained": func() error {
-			_, err := f.ContinueRetainedAuthorized(ctx, nil, "conversation", conversation.Input{}, authorization)
-			return err
-		},
 		"admit": func() error { _, err := f.AdmitReadIntent(ctx, conversation.Binding{}, "digest"); return err },
 		"promote": func() error {
 			_, err := f.PromoteReadIntent(ctx, &conversation.ReadIntent{}, conversation.Input{})

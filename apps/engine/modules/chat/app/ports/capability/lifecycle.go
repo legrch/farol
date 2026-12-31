@@ -13,7 +13,4 @@ type LifecycleCodec interface {
 	Frame(stream.ResponseEvent) ([]byte, error)
 	// TurnIntent writes the intent of one new or followed turn.
 	TurnIntent(turn.TurnBinding, conversation.Target, string) ([]byte, error)
-	// RetainedIntent writes the intent of a turn continued from a retained
-	// predecessor.
-	RetainedIntent(turn.TurnBinding, conversation.Target, string, HistoryPredecessorView) ([]byte, error)
 }

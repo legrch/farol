@@ -109,7 +109,6 @@ type conversations interface {
 	PreparedOwner(context.Context, lifecycle.PreparedOwnerQuery) (*lifecycle.PreparedOwnerResult, error)
 	Authorized(context.Context, domainconversation.Input, capability.SendAuthorization) (*lifecycle.Conversation, error)
 	Stage(context.Context, *lifecycle.Handle, domainconversation.Input, capability.SendAuthorization) (*lifecycle.Conversation, error)
-	Continue(context.Context, capability.HistoryPredecessor, domainconversation.Input, capability.SendAuthorization) (*lifecycle.Conversation, error)
 	Admit(context.Context, turn.TurnBinding, string) (*lifecycle.Handle, error)
 	Promote(context.Context, *lifecycle.Handle, domainconversation.Input) (*lifecycle.Conversation, error)
 	Withdraw(context.Context, *lifecycle.Handle) error
