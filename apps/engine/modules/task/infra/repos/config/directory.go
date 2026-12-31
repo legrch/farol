@@ -23,7 +23,7 @@ type binding struct {
 
 // Open records the private profile and any missing home at launch.
 func Open(path string) *Repo {
-	f := &Repo{path: path, exchange: descriptor.Exchange, move: descriptor.MoveNew}
+	f := &Repo{path: path, exchange: descriptor.Exchange, move: descriptor.MoveNew, sync: unix.Fsync}
 	home := filepath.Dir(path)
 	if filepath.Base(home) == "codex-home" {
 		f.profile = bind(filepath.Dir(filepath.Dir(home)))

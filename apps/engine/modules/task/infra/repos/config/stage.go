@@ -45,7 +45,11 @@ func (f *Repo) stage(operation func(int, int) error) error {
 	if cleanup := unix.Unlinkat(dir, name, unix.AT_REMOVEDIR); cleanup != nil {
 		return cleanup
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// The change stands either way: a failure leaves its durability unknown.
+	return f.sync(int(f.dir.Fd()))
 }
 
 func absent(dir int, name string) bool {

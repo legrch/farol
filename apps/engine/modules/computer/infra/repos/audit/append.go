@@ -97,6 +97,13 @@ func (r *Repo) openSegment(day int64) (*os.File, int64, fs.FileInfo, error) {
 		return nil, 0, nil, err
 	}
 	size := info.Size()
+	// Empty, it was just made, or an earlier batch failed before its name was
+	// known to be on the disk.
+	if size == 0 {
+		if err := r.syncDirectory(); err != nil {
+			return nil, 0, nil, errors.Join(err, file.Close())
+		}
+	}
 	if size > 0 && size >= r.limits.SegmentBytes {
 		if err := file.Close(); err != nil {
 			return nil, 0, nil, err

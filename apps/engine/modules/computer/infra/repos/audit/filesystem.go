@@ -82,3 +82,14 @@ func (r *Repo) replace(name string, data []byte) (err error) {
 	}
 	return os.Rename(r.path(temporary), r.path(name))
 }
+
+// syncDirectory keeps the name of a segment just made over a loss of power: the
+// sync of the file does not. A file that replace swaps in needs none: the
+// one before it, which a loss of power would bring back, is as good.
+func (r *Repo) syncDirectory() error {
+	directory, err := os.OpenFile(r.directory, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	return errors.Join(r.sync(directory), directory.Close())
+}

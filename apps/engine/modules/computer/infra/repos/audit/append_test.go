@@ -466,3 +466,29 @@ func TestWhatAFilesFactsSettleDoesNotStopAReadStanding(t *testing.T) {
 		t.Fatal(read.Corrupt, read.Until)
 	}
 }
+
+func TestANewSegmentSyncsTheDirectoryOnce(t *testing.T) {
+	directory := private(t)
+	r := New(directory, audit.Kept, clockAt(start))
+	synced := 0
+	var failure error
+	sync := r.sync
+	r.sync = func(file *os.File) error {
+		if file.Name() != directory {
+			return sync(file)
+		}
+		synced++
+		return errors.Join(failure, sync(file))
+	}
+	failure = syscall.EIO
+	if err := r.Append([]audit.Entry{entryAt(1, start)}); !errors.Is(err, syscall.EIO) || synced != 1 {
+		t.Fatal(synced, err)
+	}
+	// The name of the empty segment is still not known to be kept.
+	failure = nil
+	for n := 2; n < 4; n++ {
+		if err := r.Append([]audit.Entry{entryAt(n, start)}); err != nil || synced != 2 {
+			t.Fatal(synced, err)
+		}
+	}
+}
