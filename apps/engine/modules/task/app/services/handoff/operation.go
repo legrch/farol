@@ -23,11 +23,20 @@ type OperationResult struct {
 // no provider. Collection or a foreground observation may settle the outcome.
 func (call oneCall) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
 	s := call.s
-	grant, err := s.enter(ctx, call.caller)
-	if err != nil {
+	if err := asked(ctx, call.caller); err != nil {
 		return nil, err
 	}
-	op, err := s.operation(ctx, grant, q.OperationID)
+	if !task.ID(q.OperationID) {
+		return nil, task.ErrInvalid
+	}
+	op, err := s.d.Journal.Lookup(ctx, q.OperationID)
+	if err != nil {
+		return nil, task.ErrUnknown
+	}
+	if op == nil || !s.own(op.Intent.Binding, op.Intent.Parent, op.Intent.Admission) {
+		return nil, task.ErrNotFound
+	}
+	reader, err := s.reading(ctx, op.Intent.Binding)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +44,7 @@ func (call oneCall) Operation(ctx context.Context, q OperationQuery) (*Operation
 	receipt := op.Receipt
 	receipt.Result = ""
 	out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: receipt}
-	if err := s.discloseJournal(ctx, call.caller, grant); err != nil {
+	if err := s.discloseJournal(ctx, call.caller, reader); err != nil {
 		return nil, err
 	}
 	return out, nil

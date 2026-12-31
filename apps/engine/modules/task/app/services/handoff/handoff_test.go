@@ -330,6 +330,34 @@ func (e *engine) Open(selected clientport.ProfileSelection, _ func(context.Conte
 	return client, nil
 }
 
+// The agents of these tests hold no Codex, and their reading covers the project
+// of the saved route alone.
+func (e *engine) Journal(_ context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+	if e.published != nil {
+		return nil, e.published
+	}
+	if !binding.Same(e.grant.Selection.Binding()) {
+		return nil, task.ErrIdentity
+	}
+	recheck := func(_ context.Context, asked task.Binding) error {
+		if asked != binding {
+			return task.ErrIdentity
+		}
+		return e.recheck
+	}
+	return &capability.HandoffGrant{Origin: e.grant.Origin, Selection: selection{binding: binding}, Authority: proofless{binding}, RecheckJournal: recheck,
+		Sandbox: "workspace-write", ApprovalPolicy: "never", ExpiresAt: e.grant.ExpiresAt, See: true}, nil
+}
+func (e *engine) Stored(_ context.Context, binding task.Binding, _ bool) (publication.Candidate, error) {
+	if !binding.Same(e.grant.Selection.Binding()) {
+		return publication.Candidate{}, task.ErrIdentity
+	}
+	return publication.Candidate{}, task.ErrUnavailable
+}
+func (e *engine) Execute(context.Context, publication.Candidate) (*capability.HandoffGrant, error) {
+	return nil, task.ErrUnavailable
+}
+
 // approval is the authority of one read of the publication. It holds while that
 // is still the one published, and for its exact binding.
 type approval struct {
@@ -448,9 +476,10 @@ func (e *engine) run(g capability.HandoffGrant) *engine {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	if next.Service, err = New(Dependencies{Origin: g.Origin, Journal: journal, Lifetime: served, Grants: next, Revisions: next, IDs: id.Random{}, Clock: next}); err != nil {
+	if next.Service, err = New(Dependencies{Origin: g.Origin, Journal: journal, Lifetime: served, Grants: next, Work: next, Agents: next, Revisions: next, IDs: id.Random{}, Clock: next}); err != nil {
 		e.t.Fatal(err)
 	}
+	next.rights = Rights{See: true, Create: true, Control: true}
 	next.project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }
 	e.t.Cleanup(next.stop)
 	return next

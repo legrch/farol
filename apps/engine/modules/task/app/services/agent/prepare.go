@@ -37,6 +37,10 @@ func (s *Service) prepare(ctx context.Context, starts bool) (*PrepareResult, err
 	}
 	var shared *flight
 	for shared == nil || shared.absent && starts {
+		// A caller that has left begins and joins nothing.
+		if ctx.Err() != nil {
+			return nil, task.ErrUnavailable
+		}
 		s.mu.lock()
 		if s.life.Err() != nil {
 			s.mu.unlock()
@@ -52,7 +56,11 @@ func (s *Service) prepare(ctx context.Context, starts bool) (*PrepareResult, err
 		select {
 		case <-shared.done:
 		case <-ctx.Done():
-			return nil, &codex.Failure{Code: codex.AgentPreparing}
+			select {
+			case <-shared.done:
+			default:
+				return nil, &codex.Failure{Code: codex.AgentPreparing}
+			}
 		}
 	}
 	if !unmoved(shared.facts, facts) {

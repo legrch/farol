@@ -221,3 +221,65 @@ func TestTheEndOfTheLifetimeCutsAPreparation(t *testing.T) {
 		t.Fatal(err, w.calls)
 	}
 }
+
+// left is a context that has ended by the second time it is looked at.
+type left struct {
+	waiter
+	looks *int
+}
+
+func (l left) Err() error {
+	if *l.looks++; *l.looks > 1 {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestACallerWhoseContextEndedBeginsAndJoinsNoPreparation(t *testing.T) {
+	w := newWorld()
+	service := w.service(t)
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	refused := func() {
+		t.Helper()
+		if _, err := service.Prepare(gone, agent.PrepareQuery{}); err != task.ErrUnavailable {
+			t.Fatal(err)
+		}
+	}
+	refused()
+	if w.count("select "+saved.Path) != 0 {
+		t.Fatal("began a preparation", w.calls)
+	}
+	entered, release := w.held()
+	first := ask(t, context.Background(), service)
+	await(t, entered)
+	refused() // It joins none either.
+	close(release)
+	if got := await(t, first); got.err != nil {
+		t.Fatal(got.err)
+	}
+	// So it is in the round after one that found nothing: that caller begins no
+	// preparation of its own.
+	looking, found := make(chan struct{}), make(chan struct{})
+	w.find = func(context.Context) (bool, error) {
+		close(looking)
+		<-found
+		return false, nil
+	}
+	go func() {
+		_, _ = service.Stored(context.Background(), agent.StoredQuery{Binding: stored()})
+	}()
+	await(t, looking)
+	caller := left{waiter{context.Background(), make(chan struct{})}, new(int)}
+	answered := make(chan error, 1)
+	ensured := w.count("ensure")
+	go func() {
+		_, err := service.Prepare(caller, agent.PrepareQuery{})
+		answered <- err
+	}()
+	await(t, caller.waiting)
+	close(found)
+	if err := await(t, answered); err != task.ErrUnavailable || w.count("ensure") != ensured {
+		t.Fatal(err, w.calls)
+	}
+}

@@ -17,10 +17,13 @@ import (
 
 // Dependencies are the ports of one profile lifetime. Origin is that lifetime's.
 type Dependencies struct {
-	Origin    codexdomain.ProfileOrigin
-	Journal   repo.ProfileJournal
-	Lifetime  capability.HandoffLifetime
-	Grants    capability.HandoffGrants
+	Origin   codexdomain.ProfileOrigin
+	Journal  repo.ProfileJournal
+	Lifetime capability.HandoffLifetime
+	Grants   capability.HandoffGrants
+	// Work and Agents give the grant of a stored task by its own journal row.
+	Work      capability.AgentWork
+	Agents    capability.AgentGrants
 	Revisions clientport.Revisions
 	IDs       clientport.IDs
 	Clock     clientport.Clock
@@ -30,10 +33,12 @@ type Service struct {
 	d       Dependencies
 	project capability.ProjectAccess
 	watch   func()
+	// rights are those of the run: they say what a status may offer.
+	rights Rights
 }
 
 func New(d Dependencies) (*Service, error) {
-	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
+	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Work == nil || d.Agents == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Service{d: d}, nil

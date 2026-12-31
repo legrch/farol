@@ -3,6 +3,7 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -22,15 +23,20 @@ type ResultResult struct {
 
 func (call oneCall) Result(ctx context.Context, q ResultQuery) (*ResultResult, error) {
 	s := call.s
-	grant, err := s.enter(ctx, call.caller)
+	found, reader, err := s.told(ctx, call.caller, q.TaskID)
 	if err != nil {
 		return nil, err
 	}
-	_, observed, err := s.latest(ctx, grant, q.TaskID)
+	// A result offers nothing, so an ended row asks no Codex.
+	var observing *capability.HandoffGrant
+	if unsettled(found) {
+		observing = s.witnessing(ctx, found.Task.Binding)
+	}
+	_, observed, err := s.observe(ctx, observing, found)
 	if err != nil {
 		return nil, err
 	}
-	op, err := s.operation(ctx, grant, q.DispatchID)
+	op, err := s.operation(ctx, reader, q.DispatchID)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +59,7 @@ func (call oneCall) Result(ctx context.Context, q ResultQuery) (*ResultResult, e
 		// Codex always ends a completed turn with text. Empty means unreadable.
 		out.Retained = run.Lifecycle.Terminal() && (run.Lifecycle != task.Completed || run.Result != "")
 	}
-	if err := s.discloseJournal(ctx, call.caller, grant); err != nil {
+	if err := s.discloseJournal(ctx, call.caller, reader); err != nil {
 		return nil, err
 	}
 	return out, nil

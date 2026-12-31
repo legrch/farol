@@ -9,6 +9,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	agentsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
+	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -623,5 +629,76 @@ func TestNativeCodexReadWithdrawnRuntimeRefusesBeforeItsRead(t *testing.T) {
 	nativeReadCode(t, out, err, "TASK_UNAVAILABLE")
 	if f.opens.Load() != 0 || f.source.factories.Load() != 0 || len(f.dirs.calls) != 0 {
 		t.Fatal("withdrawn runtime reached its read")
+	}
+}
+
+// Composing the handoff of a launch starts and writes nothing: the folders of
+// Codex and of the agents' work stay empty until a read asks.
+func TestComposingTheHandoffStartsNothing(t *testing.T) {
+	home, directory, temporary := t.TempDir(), t.TempDir(), t.TempDir()
+	tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: &ComputerIngress{}}},
+		home: home, directory: directory, read: tasklaunch.Read{HostID: "codex", TrustedTemp: temporary, Handoff: tasklaunch.HandoffRights{See: true, Create: true}}}
+	if tasks.handoff(nil) == nil {
+		t.Fatal("no handoff")
+	}
+	for _, folder := range []string{home, directory, temporary} {
+		if entries, err := os.ReadDir(folder); err != nil || len(entries) != 0 {
+			t.Fatal(folder, entries, err)
+		}
+	}
+}
+
+// preparing is an agent's publication and a search for Codex that lasts until it
+// is given up. No port beside them is reached.
+type preparing struct {
+	clientport.CodexDaemon
+	clientport.CodexConnections
+	clientport.CodexFolders
+	entered chan struct{}
+}
+
+func (preparing) Facts(context.Context) (projectdomain.AgentFacts, error) {
+	return projectdomain.AgentFacts{Grant: projectdomain.Grant{FullShell: true, Generation: 1,
+		Workspaces: []projectdomain.GrantWorkspace{{WorkspaceID: "work", Root: "/work", Access: "write"}}}}, nil
+}
+func (p preparing) Select(ctx context.Context, _ codexdomain.Expected) (codexdomain.Probed, error) {
+	close(p.entered)
+	<-ctx.Done()
+	return codexdomain.Probed{}, ctx.Err()
+}
+
+func TestRetirementClosesAPreparationUnderWayBeforeTheLifetime(t *testing.T) {
+	ports := preparing{entered: make(chan struct{})}
+	agent, err := agentsvc.New(context.Background(), agentsvc.Dependencies{Publication: ports, Hosts: ports, Daemon: ports, Connections: ports, Folders: ports,
+		Models: modelapp.AgentModels{Policy: modelPolicy()}, ProfileID: "profile", HostID: "codex", Home: "/fixture/.codex", WithTimeout: context.WithTimeout})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared := make(chan error, 1)
+	go func() {
+		_, err := agent.Prepare(context.Background(), agentsvc.PrepareQuery{})
+		prepared <- err
+	}()
+	<-ports.entered
+	ended := false
+	next := func(context.Context, func(context.Context) bool) error {
+		ended = true
+		if _, err := agent.Prepare(context.Background(), agentsvc.PrepareQuery{}); err != task.ErrUnavailable {
+			t.Error("the lifetime ends beside an open agent service", err)
+		}
+		return nil
+	}
+	daemon := codexclient.NewDaemon("/fixture", "/fixture/work", nil)
+	retire := retireAgents(func() (*agentsvc.Service, error) { return agent, nil }, daemon, next)
+	if err := retire(context.Background(), func(context.Context) bool { return true }); err != nil || !ended {
+		t.Fatal(err, ended)
+	}
+	select {
+	case err := <-prepared:
+		if err != task.ErrUnavailable {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the preparation outlives retirement")
 	}
 }

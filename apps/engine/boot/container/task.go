@@ -2,6 +2,8 @@ package container
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
@@ -27,6 +29,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	agentsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
@@ -52,6 +55,7 @@ import (
 	claude "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/signature"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
@@ -87,7 +91,7 @@ func (r *container) task() *taskOwners { return &r.tasks }
 // for Codex, and the desktop's calls of tunnel.
 func ServeMethods(tunnel *tunnelsvc.Service) (map[string]envelope.Method, error) {
 	decoder := modelnative.JSONDecoder{}
-	return invocation.Open(bind.Codex(codexDiscovery()), bind.Tunnel(tunnel), bind.Policy(modelapp.NewCatalogue(modelPolicy(), decoder)))
+	return invocation.Open(bind.Codex(codexDiscovery(nil)), bind.Tunnel(tunnel), bind.Policy(modelapp.NewCatalogue(modelPolicy(), decoder)))
 }
 
 // modelPolicy is a new policy of the models that Farol may ask Codex for. Each
@@ -96,10 +100,11 @@ func modelPolicy() *modelapp.Service {
 	return modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
 }
 
-// codexDiscovery looks for Codex in this account's places.
-func codexDiscovery() *discoverapp.Service {
+// codexDiscovery looks for Codex in this account's places. pick runs a found one
+// where the caller resolves it, and is nil where it only searches.
+func codexDiscovery(pick clientport.CodexPick) *discoverapp.Service {
 	return discoverapp.New(discoverapp.Dependencies{Places: filesystem.Places(runtime.GOARCH), Files: filesystem.Executables{},
-		Signatures: signature.New(), WithTimeout: context.WithTimeout})
+		Signatures: signature.New(), Probe: pick, WithTimeout: context.WithTimeout})
 }
 
 // taskReaders answers in process what the settings writer asks of Task.
@@ -195,6 +200,9 @@ func newTask(lifetime context.Context, owned *container) *taskArea {
 type taskArea struct {
 	lifetime context.Context
 	owned    *container
+	// home is the account's and directory the state directory: the agents' side of
+	// the handoff works in them.
+	home, directory string
 	// read is the launch's selection; only a launch that made one asks for it.
 	read tasklaunch.Read
 
@@ -288,7 +296,22 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 	grants := taskPublication(current.published).Handoff(a.read, shared.Scratch(), a.codexOf().native.Verifier, a.codexOf().read.Now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
 	turns := tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
-	return handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: shared.Retire,
+	published := publicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsnative.JSONDecoder{}}
+	// The commands of the daemon and the checks and connections of Codex work in
+	// folders of their own: the scratch of the reads has to stay empty.
+	work, codexHome := filepath.Join(a.directory, "codex-agent"), filepath.Join(a.home, ".codex")
+	daemon := codexclient.NewDaemon(a.home, work, signature.New())
+	// Both openings share one agent service, which is inert until a read asks it.
+	agents := sync.OnceValues(func() (*agentsvc.Service, error) {
+		return agentsvc.New(a.lifetime, agentsvc.Dependencies{Publication: published,
+			Hosts:  discoverapp.Selector{Discover: codexDiscovery(probe.New(work))},
+			Daemon: daemon, Connections: codexclient.NewConnections(work), Folders: codexclient.Folders{},
+			Models:    modelapp.AgentModels{Policy: modelPolicy()},
+			ProfileID: parentpeer.Origin(chats).ProfileID, HostID: a.read.HostID, Home: codexHome, WithTimeout: context.WithTimeout})
+	})
+	granting := &publicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch(),
+		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, Retained: grants.Retained}
+	return handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: retireAgents(agents, daemon, shared.Retire),
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		Ways: grants.Owners(measured),
 		Open: func() (none handoffsvc.Dependencies, err error) {
@@ -297,9 +320,30 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 				return none, err
 			}
 			served, err := profilesvc.NewHandoff(p.service(), turns.Build)
+			if err != nil {
+				return none, err
+			}
+			agent, err := agents()
 			return handoffsvc.Dependencies{
+				Work: agentsvc.AgentWork{Agent: agent}, Agents: granting,
 				Origin:  parentpeer.Origin(chats),
 				Journal: profilesvc.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Lifetime: served, Grants: grants,
 				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}, err
 		}})
+}
+
+// retireAgents ends the agents' side of the handoff before next ends the lifetime
+// and its clients: the preparation under way first, then the daemon's commands.
+func retireAgents(agents func() (*agentsvc.Service, error), daemon *codexclient.Daemon,
+	next func(context.Context, func(context.Context) bool) error) func(context.Context, func(context.Context) bool) error {
+	return func(ctx context.Context, join func(context.Context) bool) error {
+		agent, err := agents()
+		if err != nil {
+			daemon.Close()
+			return next(ctx, join)
+		}
+		_, closed := agent.Close(ctx, agentsvc.CloseCommand{})
+		daemon.Close()
+		return errors.Join(closed, next(ctx, join))
+	}
 }

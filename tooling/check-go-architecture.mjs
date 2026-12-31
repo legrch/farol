@@ -371,10 +371,6 @@ const inboundKinds = new Set(["rpc", "cli", "peers"]);
 const engineCommand = `${engineRoot}/cmd/farol`;
 const unreachedPackages = new Map([
   ["pkg/fake", "values that tests of several modules share"],
-  [
-    "apps/engine/modules/task/app/services/agent",
-    "agent projects, which boot wires with the grant over them",
-  ],
 ]);
 const buildTargets = [
   ["darwin", "arm64", "arm64.v8.0"],

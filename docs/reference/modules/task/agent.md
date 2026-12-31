@@ -1,8 +1,12 @@
 # Agent projects
 
 `app/services/agent` says which projects an agent may work in now, whether or
-not a route is saved. It grants nothing and starts no task. Nothing calls it
-yet.
+not a route is saved. It grants nothing and starts no task. A launch of the
+[handoff](handoff.md) composes it for the reading of stored tasks. It is made on
+the first use and starts nothing by itself. It works in the Codex home of the
+account, `.codex`, and keeps the folders of its checks and server commands in
+`codex-agent` of the state directory. Retiring the handoff closes it, then the
+daemon, before the lifetime of the handoff ends.
 
 `Prepare` reads what the publication says to agents. Facts that refuse agent
 work are that refusal, and no host is touched. Then one preparation serves all
@@ -10,7 +14,8 @@ callers at once, for at most 40 seconds, and ends with the engine. It proves the
 Codex that asks, reads the facts again, makes sure that the shared server runs
 and proves the managed program of that server, which is the one that works for
 an agent. A caller that leaves gets `CODEX_AGENT_PREPARING` while the
-preparation goes on. A finished preparation is not kept.
+preparation goes on. A caller whose context has ended begins and joins none. A
+finished preparation is not kept.
 
 `Projects` prepares, attaches to the server and reads its models and projects.
 The model is that of the saved policy, or the runtime's default where none is
@@ -30,7 +35,7 @@ directory. The answer carries the folder as measured, since a reboot may
 renumber the volume. Then the Codex is prepared as `Prepare` does it, and the
 publication is read once more. Neither the models nor the projects are asked: a
 task is read even where its model or project is gone. `capability.AgentWork` is
-this use case for a neighbor. Nothing calls it yet.
+this use case for a neighbor: the handoff.
 
 With `Begin` unset no server is started: the daemon is only looked for, and
 without a server the answer is `CODEX_DAEMON_UNAVAILABLE`. There is still one
@@ -50,7 +55,7 @@ questions. Another default model is another row.
 ## Grants
 
 `infra/peers/publication.AgentGrants` turns one listed row into the grant of the
-handoff, and grants the reading of stored work. Nothing calls it yet. It reads
+handoff, and grants the reading of stored work. The handoff calls both. It reads
 the publication and measures the socket and folders; it cannot find, start or ask
 a Codex.
 

@@ -1029,16 +1029,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/agent",
-      "detail": "No other production package uses Dependencies"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/policy",
-      "detail": "No other production package uses AgentModels"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/task/app/services/policy",
       "detail": "No other production package uses CatalogueFailure"
     },

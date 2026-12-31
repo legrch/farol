@@ -3,6 +3,7 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -35,37 +36,49 @@ type StatusResult struct {
 // Status observes a running turn, or says that it did not.
 func (call oneCall) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
 	s := call.s
-	grant, err := s.enter(ctx, call.caller)
+	found, reader, err := s.told(ctx, call.caller, q.TaskID)
 	if err != nil {
 		return nil, err
 	}
-	found, observed, err := s.latest(ctx, grant, q.TaskID)
+	var observing *capability.HandoffGrant
+	if unsettled(found) || q.IncludeEvidence || s.rights.Control {
+		observing = s.witnessing(ctx, found.Task.Binding)
+	}
+	found, observed, err := s.observe(ctx, observing, found)
 	if err != nil {
 		return nil, err
 	}
 	stored := repo.ProfileTask{Snapshot: *found}
 	if found.Pending != "" {
-		op, err := s.operation(ctx, grant, found.Pending)
+		op, err := s.operation(ctx, reader, found.Pending)
 		if err != nil {
 			return nil, task.ErrUnknown
 		}
 		stored.Pending = op.Intent.Action
 	}
-	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference, Capabilities: s.now(ctx, grant, found),
-		MayNeedApproval: found.Task.Lifecycle == task.Running && grant.ApprovalPolicy != "never"}
+	// An agent's turn asks nobody, which its reading grant says too.
+	policy, offered := reader.ApprovalPolicy, task.Capabilities{}
+	if observing != nil {
+		policy = observing.ApprovalPolicy
+		if s.rights.Control {
+			offered = s.now(ctx, observing, found)
+		}
+	}
+	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference, Capabilities: offered,
+		MayNeedApproval: found.Task.Lifecycle == task.Running && policy != "never"}
 	if q.IncludeEvidence {
 		out.EvidenceState = evidenceTurnNotSeenEnded
 		if observed && found.Pending == "" && found.Task.Lifecycle.Terminal() && found.Task.Reference.Complete(task.Codex) {
 			// A turn whose work cannot be read is still a turn that ended.
 			out.EvidenceState = evidenceUnreadable
-			if grant.Control {
-				if read, err := s.d.Lifetime.Evidence(ctx, scope(grant, found.Task.Admission.Binding), found.Task.Reference); err == nil && grant.Authority.Recheck(ctx, grant.Selection.Binding()) == nil {
+			if observing != nil {
+				if read, err := s.d.Lifetime.Evidence(ctx, scope(observing, found.Task.Admission.Binding), found.Task.Reference); err == nil && observing.Authority.Recheck(ctx, observing.Selection.Binding()) == nil {
 					out.Evidence, out.EvidenceState = &read, evidenceRead
 				}
 			}
 		}
 	}
-	if err := s.discloseJournal(ctx, call.caller, grant); err != nil {
+	if err := s.discloseJournal(ctx, call.caller, reader); err != nil {
 		return nil, err
 	}
 	return out, nil

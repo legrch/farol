@@ -120,7 +120,7 @@ func NewRun(d RunDependencies) *Run {
 		if err != nil {
 			return nil, err
 		}
-		s.watch = func() { r.watch(s) }
+		s.watch, s.rights = func() { r.watch(s) }, r.rights
 		s.watch()
 		return func(caller capability.HandoffCaller, project capability.ProjectAccess) calls {
 			bound := *s

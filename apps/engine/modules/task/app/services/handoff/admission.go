@@ -11,10 +11,7 @@ import (
 // enter asks the caller, then reads the live grant. Nothing is read for a caller
 // that may not see.
 func (s *Service) enter(ctx context.Context, caller capability.HandoffCaller) (*capability.HandoffGrant, error) {
-	if caller == nil {
-		return nil, task.ErrUnavailable
-	}
-	if err := caller(ctx); err != nil {
+	if err := asked(ctx, caller); err != nil {
 		return nil, err
 	}
 	grant, err := s.granted(ctx)
@@ -46,13 +43,26 @@ func (s *Service) checkProject(ctx context.Context, g *capability.HandoffGrant) 
 	return s.project(ctx, project)
 }
 
-// granted reads the live grant.
+// asked asks the caller. Nothing is read for one that may not ask.
+func asked(ctx context.Context, caller capability.HandoffCaller) error {
+	if caller == nil {
+		return task.ErrUnavailable
+	}
+	return caller(ctx)
+}
+
+// granted reads the live grant of the saved route.
 func (s *Service) granted(ctx context.Context) (*capability.HandoffGrant, error) {
 	grant, err := s.d.Grants.Current(ctx)
-	if err != nil || grant == nil || grant.Selection == nil || grant.Authority == nil || grant.Origin != s.d.Origin || !grant.See || !s.d.Clock.Now().Before(grant.ExpiresAt) {
+	if err != nil || !s.live(grant) {
 		return nil, task.ErrUnavailable
 	}
 	return grant, nil
+}
+
+// live reports a whole grant of this lifetime that may see and has not expired.
+func (s *Service) live(grant *capability.HandoffGrant) bool {
+	return grant != nil && grant.Selection != nil && grant.Authority != nil && grant.Origin == s.d.Origin && grant.See && s.d.Clock.Now().Before(grant.ExpiresAt)
 }
 
 // Stored rows need the same publication, participant and physical folder.

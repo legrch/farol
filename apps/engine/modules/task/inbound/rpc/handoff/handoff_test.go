@@ -23,6 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
@@ -153,6 +154,24 @@ func (a *approved) Current(context.Context) (*capability.HandoffGrant, error) {
 	grant.RecheckJournal = grant.Authority.Recheck
 	return &grant, nil
 }
+
+// The agents of these tests hold no Codex, and their reading covers the project
+// of the saved route alone.
+func (a *approved) Journal(_ context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+	if !binding.Same(a.grant.Selection.Binding()) {
+		return nil, task.ErrIdentity
+	}
+	grant := a.grant
+	grant.Selection, grant.Authority, grant.RecheckJournal = selection{binding}, a, a.Recheck
+	grant.ApprovalPolicy, grant.Control, grant.Capabilities = "never", false, task.Capabilities{}
+	return &grant, nil
+}
+func (a *approved) Stored(context.Context, task.Binding, bool) (publication.Candidate, error) {
+	return publication.Candidate{}, task.ErrUnavailable
+}
+func (a *approved) Execute(context.Context, publication.Candidate) (*capability.HandoffGrant, error) {
+	return nil, task.ErrUnavailable
+}
 func (a *approved) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return a.grant.Selection.Binding(), nil
 }
@@ -241,7 +260,7 @@ func running(t *testing.T) *engine {
 			}
 			served, err := profile.NewHandoff(lifetime.service, tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: deadlines()}.Build)
 			return handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
-				Grants: e.publication, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication}, err
+				Grants: e.publication, Work: e.publication, Agents: e.publication, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication}, err
 		}})
 	e.methods = methods(e.run.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })

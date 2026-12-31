@@ -23,9 +23,10 @@ func (a agentAnswer) Agent(context.Context, execution.AgentQuery) (*execution.Ag
 }
 
 // An answer without a common directory, as for a repository below the approved
-// folder, is admitted only with full commands. A named one has to be the proven
-// one. Only full commands cover a sandbox.
-func TestTaskAdmitsAnAgentAnswerWithoutCommonDirectoryOnlyWithFullCommands(t *testing.T) {
+// folder, is admitted for reading under any commands and for control only with
+// full ones. A named one has to be the proven one. Only full commands cover a
+// sandbox.
+func TestTaskControlsAnAgentAnswerWithoutCommonDirectoryOnlyWithFullCommands(t *testing.T) {
 	const full, workspace = authority.FullCommands, authority.WorkspaceCommands
 	for _, c := range []struct {
 		answer, asked    string
@@ -37,7 +38,7 @@ func TestTaskAdmitsAnAgentAnswerWithoutCommonDirectoryOnlyWithFullCommands(t *te
 		{"/other/.git", "/work/repo/.git", full, false, true},
 		{"", "", full, false, true},
 		{"/work/.git", "/work/.git", workspace, false, false},
-		{"", "/work/repo/.git", workspace, false, true},
+		{"", "/work/repo/.git", workspace, false, false},
 		{"/other/.git", "/work/repo/.git", workspace, false, true},
 	} {
 		project := approvalpeer.Project(approvalct.New(agentAnswer{c.answer, c.commands}))
