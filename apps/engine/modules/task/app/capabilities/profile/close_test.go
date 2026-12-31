@@ -89,6 +89,13 @@ func TestCloseAnswersSuccessOnceAndRefusesAbsentLifetimes(t *testing.T) {
 	}
 }
 
+func TestCloseOfAnUnusedLifetimeClosesOnlyItsJournal(t *testing.T) {
+	f := newFixture(t)
+	if err := f.profile.Close(context.Background()); err != nil || strings.Join(f.events, " ") != "journal" {
+		t.Fatal(err, f.events)
+	}
+}
+
 func TestCloseWithPendingEffectDoesNotRepeatCleanupOrDispatch(t *testing.T) {
 	f := newHandoffFixture(t)
 	f.found = &repo.Operation{}
