@@ -269,11 +269,9 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			if !ledgerFree(s.mutations()) {
 				t.Fatal("wait holds ledger gate")
 			}
-			gate := connectorGuardGate(s, connectorSlotHandle(t, s).Attachment().Guard)
-			if !gate.TryLock() {
+			if !guardFree(connectorSlotHandle(t, s).Attachment().Guard) {
 				t.Fatal("wait holds connector gate")
 			}
-			gate.Unlock()
 			if fault == "withdrawn" {
 				connectorSlotHandle(t, s).Attachment().Guard.Close()
 			}
