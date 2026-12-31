@@ -22,6 +22,7 @@ import (
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -93,7 +94,7 @@ func readConnector(t *testing.T, f *taskReadSourceFixture, endpoint *connectorEn
 	s.Connector, err = container.ComputerConnector(ctx, s.root.shared(), s.root.root, s.root.typed,
 		func() writecap.Writer { return writecap.Writer{} }, func() commandcap.Writer { return commandcap.Writer{} },
 		func() computercapability.ShellSelection { return nil },
-		func() *handoffsvc.Run { return nil }, readBuildID, journal, p.store.clock, start, nil, journal)
+		func(capability.HandoffSlot) *handoffsvc.Service { return nil }, readBuildID, journal, p.store.clock, start, nil, journal)
 	if err != nil {
 		t.Fatal(err)
 	}

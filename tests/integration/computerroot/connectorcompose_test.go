@@ -25,6 +25,7 @@ import (
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -39,7 +40,7 @@ type connectorInputs struct {
 	edits    func() writecap.Writer
 	commands func() commandcap.Writer
 	shell    func() computercapability.ShellSelection
-	handoff  func() *handoffsvc.Run
+	handoff  func(capability.HandoffSlot) *handoffsvc.Service
 	journal  computerrepo.ConnectorJournal
 	clock    port.Clock
 	start    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error)
@@ -61,7 +62,7 @@ func connectorComposition(t *testing.T) *connectorInputs {
 	t.Cleanup(cancel)
 	endpoint := &connectorEndpointFixture{t: t}
 	return &connectorInputs{ctx: ctx, root: held.root, edits: held.lateEdits, commands: held.lateCommands, shell: held.lateShell,
-		handoff: func() *handoffsvc.Run { return nil },
+		handoff: func(capability.HandoffSlot) *handoffsvc.Service { return nil },
 		journal: &connectorJournalFixture{settingsStoreFixture: store}, clock: store.clock,
 		start: func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (computerclient.ConnectorTransport, error) {
 			endpoint.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: connectorFixtureToken}

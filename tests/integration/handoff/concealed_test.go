@@ -315,9 +315,9 @@ func hosted(t *testing.T) *host {
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil
 	}
-	front := handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: h, Revisions: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline})
-	connector := front.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(h)), Read: lease, Write: lease,
-		Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
+	connector := handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: h, Revisions: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
+		Slot: capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(h)), Read: lease, Write: lease,
+			Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}})
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })
 	for _, project := range []string{"one", "two"} {
 		h.binding = task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: project, WorkspaceID: "work",

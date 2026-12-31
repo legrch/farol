@@ -15,9 +15,10 @@ import (
 type Run struct {
 	Parts   *capability.HandoffParts
 	Opening error
-	// Opens counts the lifetimes it opened, at most one.
-	Opens int
-	Ended atomic.Bool
+	// Opens counts the lifetimes it opened, at most one, and Asked the calls that
+	// asked for one.
+	Opens, Asked int
+	Ended        atomic.Bool
 }
 
 func (r *Run) Enter(bool) (func(), error) {
@@ -28,7 +29,7 @@ func (r *Run) Enter(bool) (func(), error) {
 }
 
 func (r *Run) Open() (*capability.HandoffParts, error) {
-	r.Opens = 1
+	r.Opens, r.Asked = 1, r.Asked+1
 	if r.Opening != nil {
 		return nil, r.Opening
 	}

@@ -23,7 +23,7 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	c := ReleaseCommand{Target: rows[0].Release}
-	held, err := e.d.Lifetime.Claim("op", owner)
+	held, err := e.Served.Claim("op", owner)
 	if err != nil {
 		t.Fatal(err)
 	}

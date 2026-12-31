@@ -27,18 +27,15 @@ type StopResult struct {
 }
 
 // Stop asks Codex once to interrupt the named turn, then looks whether it ended.
-func (call oneCall) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
-	stopped, err := call.s.d.Effects.Stop(ctx, call.by, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
-	if err != nil {
-		return nil, err
-	}
-	return &StopResult{TaskID: c.TaskID, Requested: true, Ended: stopped.Ended, Receipt: stopped.Receipt}, nil
-}
-
+//
 // Stop ends work, so it may still be sent while the run retires.
-func (c *Connector) Stop(ctx context.Context, d StopCommand) (*StopResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, task.Cancel, func(ctx context.Context, calls calls) (*StopResult, error) {
-		return calls.Stop(ctx, d)
+func (s *Service) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
+	return changed(ctx, s, c.DeadlineMillis, task.Cancel, func(ctx context.Context, one call) (*StopResult, error) {
+		stopped, err := one.Effects.Stop(ctx, one.by, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
+		if err != nil {
+			return nil, err
+		}
+		return &StopResult{TaskID: c.TaskID, Requested: true, Ended: stopped.Ended, Receipt: stopped.Receipt}, nil
 	})
 }
 

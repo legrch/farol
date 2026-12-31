@@ -131,8 +131,8 @@ func (o *writeOwner) Delivery(store computerrepo.DeliveryStore, publication comp
 
 // handoffGroup is the methods of the handoff for one connector slot, where the launch
 // turned it on.
-func handoffGroup(handoff *handoffsvc.Run, parts *ConnectorParts) invocation.Group {
-	return bind.Handoff(handoff.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(parts.Route)), Read: parts.LendRead, Published: connectorcap.Lent{Owner: parts.Owner, Unavailable: workspacedomain.Unavailable}.Published, Stopped: envelope.StopOf,
+func handoffGroup(handoff func(capability.HandoffSlot) *handoffsvc.Service, parts *ConnectorParts) invocation.Group {
+	return bind.Handoff(handoff(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(parts.Route)), Read: parts.LendRead, Published: connectorcap.Lent{Owner: parts.Owner, Unavailable: workspacedomain.Unavailable}.Published, Stopped: envelope.StopOf,
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
 			return parts.Route.Lend(ctx, authority.Write)
 		}}))

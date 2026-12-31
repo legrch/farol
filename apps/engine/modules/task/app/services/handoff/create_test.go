@@ -186,7 +186,7 @@ func TestUnstartedCreateAfterGrantChange(t *testing.T) {
 				g.Selection = next
 			}
 			e = e.run(g)
-			release, err := e.d.Lifetime.Claim("lost", owner)
+			release, err := e.Served.Claim("lost", owner)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -234,9 +234,9 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 
 // collected is one connector slot over a real run whose reader collects.
 type collected struct {
-	*Connector
+	*Service
 	run  *handoffcap.Capability
-	over func(capability.HandoffSlot) *Connector
+	over func(capability.HandoffSlot) *Service
 }
 
 func collecting(t *testing.T, e *engine, slot *slotted) collected {
@@ -255,11 +255,14 @@ func collecting(t *testing.T, e *engine, slot *slotted) collected {
 			t.Error(err)
 		}
 	})
-	d := parts()
-	d.Rights.Create = true
-	d.Run, d.Grants, d.Clock, d.WithDeadline = run, grants, e, e.Compressed(10*time.Second)
-	front := NewRun(d)
-	return collected{front.Over(slot.slot()), run, front.Over}
+	d := Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: grants, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
+		WithDeadline: e.Compressed(10 * time.Second)}
+	over := func(slot capability.HandoffSlot) *Service {
+		own := d
+		own.Slot = slot
+		return New(own)
+	}
+	return collected{over(slot.slot()), run, over}
 }
 
 func TestCollectAfterCallerLeaves(t *testing.T) {

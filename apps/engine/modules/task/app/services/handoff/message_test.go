@@ -61,10 +61,10 @@ func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 			var err error
 			if action == task.Message {
 				command := following(id, "op", "gone")
-				_, err = e.call(caller).Message(context.Background(), command)
+				_, err = e.sending(caller).Message(context.Background(), command)
 			} else {
 				command := stopping(id, "op", "gone")
-				_, err = e.call(caller).Stop(context.Background(), command)
+				_, err = e.sending(caller).Stop(context.Background(), command)
 			}
 			op, lookup := e.Store.Lookup(context.Background(), "gone")
 			if lookup != nil {

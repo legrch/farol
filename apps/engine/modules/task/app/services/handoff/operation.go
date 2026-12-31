@@ -21,37 +21,32 @@ type OperationResult struct {
 
 // Operation is how a caller learns what became of an answer it never got. It asks
 // no provider. Collection or a foreground observation may settle the outcome.
-func (call oneCall) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
-	s := call.s
-	if err := asked(ctx, call.by.Caller); err != nil {
-		return nil, err
-	}
-	if !task.ID(q.OperationID) {
-		return nil, task.ErrInvalid
-	}
-	op, err := s.d.Journal.Lookup(ctx, q.OperationID)
-	if err != nil {
-		return nil, task.ErrUnknown
-	}
-	if op == nil || !s.own(op.Intent.Binding, op.Intent.Parent, op.Intent.Admission) {
-		return nil, task.Absent(s.d.Journal.Fenced())
-	}
-	reader, err := s.d.Access.Reading(ctx, call.by, op.Intent.Binding)
-	if err != nil {
-		return nil, s.concealed(err)
-	}
-	// Result is the only connector operation that can disclose retained text.
-	receipt := op.Receipt
-	receipt.Result = ""
-	out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: receipt}
-	if err := s.closing(ctx, call.by, reader, nil); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *Connector) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
-	return seen(ctx, c, func(ctx context.Context, calls calls) (*OperationResult, error) {
-		return calls.Operation(ctx, q)
+func (s *Service) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
+	return seen(ctx, s, func(ctx context.Context, one call) (*OperationResult, error) {
+		if err := asked(ctx, one.by.Caller); err != nil {
+			return nil, err
+		}
+		if !task.ID(q.OperationID) {
+			return nil, task.ErrInvalid
+		}
+		op, err := one.Journal.Lookup(ctx, q.OperationID)
+		if err != nil {
+			return nil, task.ErrUnknown
+		}
+		if op == nil || !one.own(op.Intent.Binding, op.Intent.Parent, op.Intent.Admission) {
+			return nil, task.Absent(one.Journal.Fenced())
+		}
+		reader, err := one.Access.Reading(ctx, one.by, op.Intent.Binding)
+		if err != nil {
+			return nil, one.concealed(err)
+		}
+		// Result is the only connector operation that can disclose retained text.
+		receipt := op.Receipt
+		receipt.Result = ""
+		out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: receipt}
+		if err := one.closing(ctx, reader, nil); err != nil {
+			return nil, err
+		}
+		return out, nil
 	})
 }

@@ -15,21 +15,16 @@ type ContinueResult MessageResult
 
 // Continue starts the next turn of a task whose last one completed, failed or was
 // interrupted, also one that was stopped.
-func (call oneCall) Continue(ctx context.Context, c ContinueCommand) (*ContinueResult, error) {
-	s := call.s
-	receipt, err := s.d.Effects.Follow(ctx, call.by, capability.HandoffEffect{Action: task.Continue, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message})
-	if err != nil {
-		return nil, err
-	}
-	out := &ContinueResult{TaskID: c.TaskID, Accepted: true, Receipt: receipt}
-	if receipt.State == task.Known {
-		out.DispatchID = c.OperationID
-	}
-	return out, nil
-}
-
-func (c *Connector) Continue(ctx context.Context, d ContinueCommand) (*ContinueResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, task.Continue, func(ctx context.Context, calls calls) (*ContinueResult, error) {
-		return calls.Continue(ctx, d)
+func (s *Service) Continue(ctx context.Context, c ContinueCommand) (*ContinueResult, error) {
+	return changed(ctx, s, c.DeadlineMillis, task.Continue, func(ctx context.Context, one call) (*ContinueResult, error) {
+		receipt, err := one.Effects.Follow(ctx, one.by, capability.HandoffEffect{Action: task.Continue, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message})
+		if err != nil {
+			return nil, err
+		}
+		out := &ContinueResult{TaskID: c.TaskID, Accepted: true, Receipt: receipt}
+		if receipt.State == task.Known {
+			out.DispatchID = c.OperationID
+		}
+		return out, nil
 	})
 }

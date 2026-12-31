@@ -3,8 +3,8 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -15,18 +15,17 @@ import (
 
 // ownerCalls serves the owner of one profile lifetime.
 type ownerCalls struct {
-	d    bound
+	d    owning
 	ways capability.HandoffOwners
 }
 
-// newOwner needs of d the Origin, Journal, Lifetime, Access, Observation,
-// Effects and Clock. Grants are
-// never asked.
-func newOwner(d bound, ways capability.HandoffOwners) (*ownerCalls, error) {
-	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Effects == nil || d.Clock == nil || ways == nil {
-		return nil, task.ErrUnavailable
-	}
-	return &ownerCalls{d: d, ways: ways}, nil
+type owning struct {
+	*capability.HandoffParts
+	Clock clock.Clock
+}
+
+func newOwner(parts *capability.HandoffParts, now clock.Clock, ways capability.HandoffOwners) (*ownerCalls, error) {
+	return &ownerCalls{d: owning{parts, now}, ways: ways}, nil
 }
 
 // owns is visible without a grant.

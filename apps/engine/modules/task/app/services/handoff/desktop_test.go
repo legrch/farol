@@ -19,13 +19,14 @@ func press() OwnerStop {
 // The owner has their operations whatever the connector is granted.
 func TestTheOwnerNeedsNoRight(t *testing.T) {
 	for name, rights := range map[string]task.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
-		s := served(rights, &handofffixture.OwnerWay{})
-		if s.Owner() == nil || s.connector().Sees() != rights.See || s.connector().Controls() != rights.Control {
+		s := ownedOver(t, rights, &handofffixture.OwnerWay{})
+		c := Rights(served(t, rights).connector())
+		if s.Owner() == nil || c.See != rights.See || c.Controls() != rights.Control {
 			t.Fatal(name)
 		}
 	}
-	// Without the owner nothing changes: no right, no run.
-	if served(task.HandoffRights{}, nil).Run != nil || served(task.HandoffRights{See: true}, nil).Owner() != nil {
+	// Without the owner nothing changes.
+	if ownedOver(t, task.HandoffRights{}, nil).Run != nil || ownedOver(t, task.HandoffRights{See: true}, nil).Owner() != nil {
 		t.Fatal("the owner's operations without an owner")
 	}
 }
@@ -121,9 +122,10 @@ func ownedOver(t *testing.T, rights task.HandoffRights, ways capability.HandoffO
 			join(ctx)
 			return nil
 		}})
-	d := parts()
-	d.Rights, d.Grants, d.Ways, d.Run = rights, s.grants, ways, s.lifetime
-	s.Run = NewRun(d)
+	s.Run = NewRun(RunDependencies{Run: s.lifetime, Ways: ways, Budget: handofffixture.Deadlines(), Clock: wall{}})
+	if s.Run == nil {
+		return s
+	}
 	s.owned = func() (ownedTasks, error) {
 		_, err := s.lifetime.Open()
 		return s.owner, err

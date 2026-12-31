@@ -64,7 +64,7 @@ func Route(routes *routeapp.Service, claim func(string) error) invocation.Group 
 
 // Handoff is the tasks that no Chat turn started, for one connector slot: what the
 // owner granted decides which of the methods it has.
-func Handoff(tasks *handoffapp.Connector) invocation.Group {
+func Handoff(tasks *handoffapp.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { handoffrpc.New(tasks).Register(server) },
 		Procedures: []string{
@@ -76,9 +76,9 @@ func Handoff(tasks *handoffapp.Connector) invocation.Group {
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
-				envelope.When(tasks.Sees(), func() map[string]envelope.Method { return handoffrpc.Reads(opened) }),
-				envelope.When(tasks.Creates(), func() map[string]envelope.Method { return handoffrpc.Starts(opened) }),
-				envelope.When(tasks.Controls(), func() map[string]envelope.Method { return handoffrpc.Changes(opened) }),
+				envelope.When(handoffapp.Rights(tasks).See, func() map[string]envelope.Method { return handoffrpc.Reads(opened) }),
+				envelope.When(handoffapp.Rights(tasks).Creates(), func() map[string]envelope.Method { return handoffrpc.Starts(opened) }),
+				envelope.When(handoffapp.Rights(tasks).Controls(), func() map[string]envelope.Method { return handoffrpc.Changes(opened) }),
 			}
 		},
 	}

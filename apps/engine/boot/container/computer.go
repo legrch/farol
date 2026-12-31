@@ -140,7 +140,7 @@ type ComputerIngress struct {
 	// built, and the connector reads them when it calls.
 	mutations *writeOwner
 	processes computercapability.ShellSelection
-	handoff   *handoffsvc.Run
+	handoff   handoffsvc.Dependencies
 }
 
 func newComputer(lifetime context.Context, stores *storageArea) *computerArea {

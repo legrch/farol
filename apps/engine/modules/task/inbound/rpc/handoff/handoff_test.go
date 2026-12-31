@@ -290,9 +290,9 @@ func running(t *testing.T) *engine {
 			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
 				Access: may, Observation: looks, Effects: changes}, err
 		}})
-	front := handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
-		Clock: e.publication, WithDeadline: context.WithDeadline})
-	e.methods = methods(front.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
+	e.methods = methods(handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
+		Clock: e.publication, WithDeadline: context.WithDeadline,
+		Slot: capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })
 	return e
 }

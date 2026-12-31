@@ -31,6 +31,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
@@ -167,7 +168,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 		t.Error("a launch without a selection composed one", read)
 		tasks.compose(r, read)
 	})
-	if r.task().handoff != nil || r.computer().ingress.handoff != nil {
+	if r.task().handoff != nil || r.computer().ingress.handoff.Run != nil {
 		t.Fatal("composed without a selection")
 	}
 	if r.task().front.Owner() != nil {
@@ -177,8 +178,9 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 		t.Error("a lease was asked for")
 		return time.Time{}, nil, task.ErrUnavailable
 	}
-	served := r.computer().ingress.handoff.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return false, task.ErrUnavailable }, Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
-	if served.Sees() || served.Controls() {
+	slotted := r.computer().ingress.handoff
+	slotted.Slot = capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return false, task.ErrUnavailable }, Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}
+	if served := handoffsvc.New(slotted); served != nil || handoffsvc.Rights(served) != (tasklaunch.Read{}).Handoff {
 		t.Fatal("connector")
 	}
 	if (settingssvc.Measurements{Settings: r.computer().settings}).Last() != nil {
@@ -369,7 +371,7 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 			s, _, endpoint, _ := handoffConnectorWith(t, func(s *computerConnector, _ *taskReadSourceFixture) {
 				tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: s.root}},
 					read: tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: c.rights}}
-				_, s.root.handoff = tasks.handoff(nil)
+				_, s.root.handoff, _ = tasks.handoff(nil)
 			})
 			handoff := func(methods map[string]envelope.Method) (named []string) {
 				for _, method := range slices.Sorted(maps.Keys(methods)) {
@@ -877,7 +879,7 @@ func TestComposingTheHandoffStartsNothing(t *testing.T) {
 	home, directory, temporary := t.TempDir(), t.TempDir(), t.TempDir()
 	tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: &ComputerIngress{}}},
 		home: home, directory: directory, read: tasklaunch.Read{HostID: "codex", TrustedTemp: temporary, Handoff: task.HandoffRights{See: true, Create: true}}}
-	if run, front := tasks.handoff(nil); run == nil || front == nil {
+	if run, served, front := tasks.handoff(nil); run == nil || served.Run == nil || front == nil {
 		t.Fatal("no handoff")
 	}
 	for _, folder := range []string{home, directory, temporary} {

@@ -26,21 +26,16 @@ type CreateResult struct {
 // Create starts one worker per OperationID, however often and from however many
 // calls or engine runs it is asked. An error other than task.ErrUnknown or
 // capability.ErrHandoffHeld says that this call stored nothing.
-func (call oneCall) Create(ctx context.Context, c CreateCommand) (*CreateResult, error) {
-	s := call.s
-	taskID, receipt, err := s.d.Effects.Create(ctx, call.by, capability.HandoffCreation{OperationID: c.OperationID, ProjectID: c.ProjectID, Revision: c.ExpectedRevision, Message: c.Message})
-	if err != nil {
-		return nil, err
-	}
-	out := &CreateResult{TaskID: taskID, Accepted: true, Receipt: receipt}
-	if receipt.State == task.Known {
-		out.DispatchID = c.OperationID
-	}
-	return out, nil
-}
-
-func (c *Connector) Create(ctx context.Context, d CreateCommand) (*CreateResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, task.Create, func(ctx context.Context, calls calls) (*CreateResult, error) {
-		return calls.Create(ctx, d)
+func (s *Service) Create(ctx context.Context, c CreateCommand) (*CreateResult, error) {
+	return changed(ctx, s, c.DeadlineMillis, task.Create, func(ctx context.Context, one call) (*CreateResult, error) {
+		taskID, receipt, err := one.Effects.Create(ctx, one.by, capability.HandoffCreation{OperationID: c.OperationID, ProjectID: c.ProjectID, Revision: c.ExpectedRevision, Message: c.Message})
+		if err != nil {
+			return nil, err
+		}
+		out := &CreateResult{TaskID: taskID, Accepted: true, Receipt: receipt}
+		if receipt.State == task.Known {
+			out.DispatchID = c.OperationID
+		}
+		return out, nil
 	})
 }

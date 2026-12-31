@@ -100,7 +100,7 @@ func TestARefusedContinueCanBeAskedAgain(t *testing.T) {
 				}
 				return nil
 			}
-			if out, err := e.call(caller).Continue(context.Background(), command); err == nil || errors.Is(err, task.ErrUnknown) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+			if out, err := e.sending(caller).Continue(context.Background(), command); err == nil || errors.Is(err, task.ErrUnknown) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 				t.Fatal(restarted, out, err)
 			}
 		}

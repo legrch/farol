@@ -68,7 +68,9 @@ type Engine struct {
 	Grant     capability.HandoffGrant
 	Published error
 	// Reads counts how often the grant was read.
-	Reads    int
+	Reads int
+	// counting guards Reads: calls read the grant side by side.
+	counting sync.Mutex
 	Recheck  error
 	Revision string
 	// OnHead runs while a create reads the revision, after it found the folder idle.
@@ -90,7 +92,9 @@ type Engine struct {
 }
 
 func (e *Engine) Current(context.Context) (*capability.HandoffGrant, error) {
+	e.counting.Lock()
 	e.Reads++
+	e.counting.Unlock()
 	if e.Published != nil {
 		return nil, e.Published
 	}

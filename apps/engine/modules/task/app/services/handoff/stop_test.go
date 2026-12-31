@@ -12,7 +12,7 @@ import (
 )
 
 func stopping(taskID, dispatchID, operation string) StopCommand {
-	return StopCommand{OperationID: operation, TaskID: taskID, DispatchID: dispatchID}
+	return StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID}
 }
 
 func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
@@ -156,7 +156,7 @@ func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
 			}
 			return nil
 		}
-		_, err := e.call(caller).Stop(context.Background(), command)
+		_, err := e.sending(caller).Stop(context.Background(), command)
 		op, lookup := e.Store.Lookup(context.Background(), "stop")
 		if lookup != nil {
 			t.Fatal(lookup)

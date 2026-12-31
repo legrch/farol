@@ -33,7 +33,7 @@ func TestCatalogueNamesTheOneGrantedProject(t *testing.T) {
 	if out := ask(); out.Project != nil {
 		t.Fatal("a project without the right to see it", out.Project)
 	}
-	if _, err := e.call(func(context.Context) error { return task.ErrState }).Catalogue(context.Background(), CatalogueQuery{}); !errors.Is(err, task.ErrState) {
+	if _, err := e.call(func(context.Context) error { return task.ErrState }).Catalogue(context.Background(), CatalogueQuery{}); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal(err)
 	}
 }

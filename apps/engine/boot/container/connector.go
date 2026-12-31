@@ -37,6 +37,7 @@ import (
 	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -93,7 +94,7 @@ type Connector struct {
 	commands     func() commandcap.Writer
 	shell        func() computercapability.ShellSelection
 	shellRefusal processdomain.NativeRefusalReason
-	handoff      func() *handoffsvc.Run
+	handoff      func(capability.HandoffSlot) *handoffsvc.Service
 	typed        workspacerpc.Typed
 	auditSlots   chan struct{}
 	// home answers the ports of the slots. Composition makes it once: ports
@@ -125,7 +126,11 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 		func() writecap.Writer { return s.mutations.EditWriter(mutationcap.RootOf(s.root)) },
 		func() commandcap.Writer { return s.mutations.CommandWriter() },
 		func() computercapability.ShellSelection { return s.processes },
-		func() *handoffsvc.Run { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
+		func(slot capability.HandoffSlot) *handoffsvc.Service {
+			served := s.handoff
+			served.Slot = slot
+			return handoffsvc.New(served)
+		}, buildID, journal, clock, start, originalStop, restriction)
 }
 
 // ComputerConnector composes the one connector of a root and its one session.
@@ -135,7 +140,7 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Capability, typed workspacerpc.Typed,
 
 	edits func() writecap.Writer, commands func() commandcap.Writer, shell func() computercapability.ShellSelection,
-	handoff func() *handoffsvc.Run,
+	handoff func(capability.HandoffSlot) *handoffsvc.Service,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*Connector, error) {
 	err := connectorrpc.Owned(ctx != nil && ctx.Err() == nil, held.Claim != nil, held.Native != nil, root != nil, edits != nil, commands != nil, shell != nil, handoff != nil, journal != nil, clock != nil, start != nil)
@@ -294,7 +299,7 @@ func (c *Connector) Route(parts *ConnectorParts, slot *sessioncap.Slot[*Connecto
 	methods, err := connectorrpc.SocketMethods{
 		Workspace:    func() (map[string]envelope.Method, error) { return served, nil },
 		Verification: func() (map[string]envelope.Method, error) { return bind.SlotConnector(c.Service, slot) },
-		Reads:        func() (map[string]envelope.Method, error) { return invocation.Open(handoffGroup(c.handoff(), parts)) },
+		Reads:        func() (map[string]envelope.Method, error) { return invocation.Open(handoffGroup(c.handoff, parts)) },
 		Editing:      func() bool { return c.edits().Editing() },
 		Edits: func() (map[string]envelope.Method, error) {
 			return bind.SlotMutation(c.Writes, c.SlotPort(slot), c.Confirm(slot))

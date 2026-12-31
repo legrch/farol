@@ -23,75 +23,94 @@ type ListResult struct {
 }
 
 // List reads the journal and asks no provider.
-func (call oneCall) List(ctx context.Context, q ListQuery) (*ListResult, error) {
-	s := call.s
-	if q.Limit < 0 || q.Limit > maxRows || q.Cursor != "" && !task.ID(q.Cursor) {
-		return nil, task.ErrInvalid
-	}
-	if err := asked(ctx, call.by.Caller); err != nil {
-		return nil, err
-	}
-	// No row is asked about for an empty journal, and nothing is told all the
-	// same to a participant that is not bound.
-	if call.by.Project == nil {
-		return nil, task.ErrUnavailable
-	}
-	limit := q.Limit
-	if limit == 0 {
-		limit = maxRows
-	}
-	stored, err := s.d.Journal.List(ctx)
-	if err != nil {
-		return nil, task.ErrUnknown
-	}
-	out := &ListResult{Rows: []Row{}}
-	// readers has the grant of each binding asked, nil where its rows are left
-	// out, and told those whose rows the answer speaks of.
-	readers := map[task.Binding]*capability.HandoffGrant{}
-	var told []*capability.HandoffGrant
-	for _, found := range stored {
-		t := found.Snapshot.Task
-		if t.ID <= q.Cursor || !s.own(t.Binding, t.Parent, t.Admission.Binding) {
-			continue
+func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+	return seen(ctx, s, func(ctx context.Context, one call) (*ListResult, error) {
+		if q.Limit < 0 || q.Limit > maxRows || q.Cursor != "" && !task.ID(q.Cursor) {
+			return nil, task.ErrInvalid
 		}
-		reader, known := readers[t.Binding]
-		if !known {
-			if reader, err = s.listing(ctx, call.by, t.Binding); err != nil {
+		if err := asked(ctx, one.by.Caller); err != nil {
+			return nil, err
+		}
+		// No row is asked about for an empty journal, and nothing is told all the
+		// same to a participant that is not bound.
+		if one.by.Project == nil {
+			return nil, task.ErrUnavailable
+		}
+		limit := q.Limit
+		if limit == 0 {
+			limit = maxRows
+		}
+		stored, err := one.Journal.List(ctx)
+		if err != nil {
+			return nil, task.ErrUnknown
+		}
+		out := &ListResult{Rows: []Row{}}
+		// readers has the grant of each binding asked, nil where its rows are left
+		// out, and told those whose rows the answer speaks of.
+		readers := map[task.Binding]*capability.HandoffGrant{}
+		var told []*capability.HandoffGrant
+		for _, found := range stored {
+			t := found.Snapshot.Task
+			if t.ID <= q.Cursor || !one.own(t.Binding, t.Parent, t.Admission.Binding) {
+				continue
+			}
+			reader, known := readers[t.Binding]
+			if !known {
+				if reader, err = one.listing(ctx, t.Binding); err != nil {
+					return nil, err
+				}
+				readers[t.Binding] = reader
+			}
+			if reader == nil {
+				continue
+			}
+			// The row that only says there is a next page is told of too.
+			if !slices.Contains(told, reader) {
+				told = append(told, reader)
+			}
+			if len(out.Rows) == limit {
+				out.Next = out.Rows[limit-1].TaskID
+				break
+			}
+			out.Rows = append(out.Rows, row(found))
+		}
+		// Without a row there is no grant to disclose, and the caller is still asked.
+		if len(told) == 0 {
+			if err := one.by.Caller(ctx); err != nil {
 				return nil, err
 			}
-			readers[t.Binding] = reader
 		}
-		if reader == nil {
-			continue
+		for _, reader := range told {
+			if err := one.discloseJournal(ctx, reader); err != nil {
+				return nil, err
+			}
 		}
-		// The row that only says there is a next page is told of too.
-		if !slices.Contains(told, reader) {
-			told = append(told, reader)
-		}
-		if len(out.Rows) == limit {
-			out.Next = out.Rows[limit-1].TaskID
-			break
-		}
-		out.Rows = append(out.Rows, row(found))
-	}
-	// Without a row there is no grant to disclose, and the caller is still asked.
-	if len(told) == 0 {
-		if err := call.by.Caller(ctx); err != nil {
-			return nil, err
-		}
-	}
-	for _, reader := range told {
-		if err := s.discloseJournal(ctx, call.by, reader); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
+		return out, nil
+	})
 }
 
-func (c *Connector) List(ctx context.Context, q ListQuery) (*ListResult, error) {
-	return seen(ctx, c, func(ctx context.Context, calls calls) (*ListResult, error) {
-		return calls.List(ctx, q)
-	})
+const maxRows = 50
+
+// listing is the reading grant of a listed binding, nil where its rows are left
+// out.
+func (c call) listing(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+	reader, err := c.Access.Reading(ctx, c.by, binding)
+	switch {
+	case task.RowAlone(err):
+		return nil, nil
+	case err != nil:
+		return nil, task.ErrUnavailable
+	}
+	return reader, nil
+}
+
+// discloseJournal ends a list, for one of the grants whose rows it speaks of. A
+// grant that is lost by then withholds the whole list, whatever refused it.
+func (c call) discloseJournal(ctx context.Context, reader *capability.HandoffGrant) error {
+	if c.Access.Reread(ctx, c.by, reader) != nil {
+		return task.ErrUnavailable
+	}
+	return c.by.Caller(ctx)
 }
 
 // List reads the journal and asks no provider. It has at most maxRows rows:
@@ -142,8 +161,6 @@ func (o *ownerCalls) List(ctx context.Context) ([]OwnedRow, error) {
 func (d *Desktop) List(ctx context.Context) ([]OwnedRow, error) {
 	return own(d.run, false, func(owned ownedTasks) ([]OwnedRow, error) { return owned.List(ctx) })
 }
-
-const maxRows = 50
 
 // OwnedRow is a row as its owner is told it. Folder is where the task writes.
 // StartedAt and SeenAt are those of repo.ProfileTask. Reported is the end Codex
