@@ -60,18 +60,6 @@ func mapSendAuthorization(selected SendAuthorization) capability.SendAuthorizati
 	}
 }
 
-// CreateAuthorized captures the final Send guard in the existing Chat lifecycle.
-func (f *Facade) CreateAuthorized(ctx context.Context, input Input, authorization SendAuthorization) (*Handle, error) {
-	if f == nil || f.service == nil || authorization == nil {
-		return nil, failure(lifecycle.Invalid)
-	}
-	out, err := f.service.Authorized(ctx, toInput(input), mapSendAuthorization(authorization))
-	if out == nil {
-		return nil, failure(err)
-	}
-	return &Handle{facade: f, current: out}, failure(err)
-}
-
 // StageReadIntent promotes a preview for a consumer that has checks of its own
 // left: the returned turn is not queued and cannot Send until Confirm.
 func (f *Facade) StageReadIntent(ctx context.Context, r *ReadIntent, input Input, authorization SendAuthorization) (*Handle, error) {
@@ -82,5 +70,5 @@ func (f *Facade) StageReadIntent(ctx context.Context, r *ReadIntent, input Input
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &Handle{facade: f, current: staged}, nil
+	return &Handle{current: staged}, nil
 }

@@ -11,7 +11,6 @@ import (
 func TestAnUnknownHandleReachesNothing(t *testing.T) {
 	r, ctx := newRegistry(t), context.Background()
 	for name, call := range map[string]func() error{
-		"get":     func() error { _, err := r.views.Get("none", nil); return err },
 		"send":    func() error { _, err := r.Send(ctx, SendCommand{Handle: "none"}); return err },
 		"observe": func() error { _, err := r.Observe(ctx, ObserveCommand{Handle: "none"}); return err },
 		"result":  func() error { _, err := r.Read(ctx, ReadQuery{Handle: "none"}); return err },
@@ -19,7 +18,7 @@ func TestAnUnknownHandleReachesNothing(t *testing.T) {
 		"state":   func() error { _, err := r.State(ctx, StateQuery{Handle: "none"}); return err },
 		"ack":     func() error { _, err := r.Acknowledge(ctx, AcknowledgeCommand{Handle: "none"}); return err },
 		"frame":   func() error { _, err := r.AcknowledgeFrame(ctx, AcknowledgeFrameCommand{Handle: "none"}); return err },
-		"retain":  func() error { _, err := r.views.Retain("none", turn.TurnBinding{}, nil, nil, nil); return err },
+		"retain":  func() error { return r.views.Retain("none", turn.TurnBinding{}, nil, nil) },
 	} {
 		if err := call(); err != ErrHandleRefused {
 			t.Fatal(name, err)
@@ -34,7 +33,7 @@ func TestNoUseOfARetainedTurnHoldsTheRegistry(t *testing.T) {
 	var ran []string
 	live := &scriptedLive{step: func(_ context.Context, call string) { ran = append(ran, call); r.free(t, call) }}
 	before := func(context.Context) error { ran = append(ran, "check"); r.free(t, "check"); return nil }
-	if _, err := r.views.Retain("live", turn.TurnBinding{}, live, before, live); err != nil {
+	if err := r.views.Retain("live", turn.TurnBinding{}, live, before); err != nil {
 		t.Fatal(err)
 	}
 	r.chats.prepared = &turn.TurnBinding{}

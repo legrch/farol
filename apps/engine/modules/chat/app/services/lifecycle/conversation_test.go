@@ -37,6 +37,8 @@ type conversationBrowser struct {
 	verifyFault, sendReplyFault string
 	observeFault                string
 	prepareOther                bool
+	// ownerRequired: the page of a preparation waits for its owner.
+	ownerRequired bool
 	// gone names the one wait that the end of the desktop's pipe cuts.
 	gone string
 	// unsent names the one command that no desktop is given.
@@ -68,7 +70,11 @@ func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareR
 	} else {
 		state, saved = domainbrowser.ProviderBound, true
 	}
-	return &client.PrepareResponse{Saved: saved, Readiness: client.Ready, Binding: domainbrowser.Binding{ProviderState: state, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	readiness := client.Ready
+	if b.ownerRequired {
+		readiness = client.OwnerRequired
+	}
+	return &client.PrepareResponse{Saved: saved, Readiness: readiness, Binding: domainbrowser.Binding{ProviderState: state, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
 }
 func (b *conversationBrowser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
 	b.verifies = append(b.verifies, r)

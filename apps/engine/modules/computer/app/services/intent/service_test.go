@@ -199,7 +199,7 @@ func (o *ownerFake) Promote(_ context.Context, in intent.Promotion, authorize fu
 	return o, nil
 }
 
-func (o *ownerFake) Retain(id string, before func(context.Context) error) (intent.Handle, error) {
+func (o *ownerFake) Retain(_ context.Context, id string, before func(context.Context) error) (intent.Handle, error) {
 	err := o.w.at("retain")
 	o.before = before
 	if o.registered != nil {

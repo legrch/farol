@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -211,39 +212,67 @@ func createTurn(ctx context.Context, chat *ChatIngress, operation string, input 
 	return &wire.ChatHandle{HandleId: out.Handle, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}, nil
 }
 
-func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) conversation.Turn {
+// heldTurn is a retained turn as a program reaches it: its handle and the
+// service of the turns.
+type heldTurn struct {
+	id    string
+	turns *turnsvc.Service
+}
+
+func (h heldTurn) Send(ctx context.Context, deadline uint64) error {
+	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.id, DeadlineMillis: deadline})
+	return err
+}
+
+func (h heldTurn) Observe(ctx context.Context, deadline uint64) error {
+	_, err := h.turns.Observe(ctx, turnsvc.ObserveCommand{Handle: h.id, DeadlineMillis: deadline})
+	return err
+}
+
+func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
+	out, err := h.turns.Events(ctx, turnsvc.EventsQuery{Handle: h.id})
+	if err != nil {
+		return nil, err
+	}
+	return out.Frames, nil
+}
+
+// prepare gives the oldest queued turn its page, which is the given one's.
+func (f *chatComputerFixture) prepare(t *testing.T, id string) {
+	t.Helper()
+	out, err := f.ingress.Service.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: 10000})
+	if err != nil || out.Handle != id {
+		t.Fatal("prepare", out, err)
+	}
+}
+
+func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) heldTurn {
 	t.Helper()
 	ctx := context.Background()
 	h, err := createTurn(ctx, f.ingress, operation, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := f.ingress.Facade.PrepareNext(ctx, 10000)
-	if err != nil || p.Binding.TaskID != h.Binding.TaskId {
-		t.Fatal("prepare", p, err)
-	}
-	actual, err := f.ingress.Get(h.HandleId)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = actual.Conversation.Send(ctx, 10000); err != nil {
+	f.prepare(t, h.HandleId)
+	actual := heldTurn{h.HandleId, f.ingress.Service}
+	if err = actual.Send(ctx, 10000); err != nil {
 		t.Fatal("send", err)
 	}
 	for n := 0; n < 2; n++ {
-		if err = actual.Conversation.Observe(ctx, 10000); err != nil {
+		if err = actual.Observe(ctx, 10000); err != nil {
 			t.Fatal("observe before tool", err)
 		}
 	}
-	frames, err := actual.Conversation.Events(ctx, 0)
+	frames, err := actual.Events(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	useful := false
 	for _, frame := range frames {
-		if frame.Type == "response.completed" {
+		if strings.Contains(string(frame.Data), "response.completed") {
 			t.Fatal("premature completion")
 		}
-		if frame.Type == "response.output_text.delta" && strings.Contains(string(frame.JSON), "Useful before tool") {
+		if strings.Contains(string(frame.Data), "response.output_text.delta") && strings.Contains(string(frame.Data), "Useful before tool") {
 			useful = true
 		}
 	}

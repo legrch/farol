@@ -22,8 +22,9 @@ import (
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
@@ -219,39 +220,88 @@ func createTurn(ctx context.Context, chat *container.ChatIngress, operation stri
 	return &wire.ChatHandle{HandleId: out.Handle, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}, nil
 }
 
-func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) conversation.Turn {
+// heldTurn is a retained turn as a program reaches it: its handle and the
+// service of the turns.
+type heldTurn struct {
+	id    string
+	turns *turnsvc.Service
+}
+
+func (h heldTurn) Send(ctx context.Context, deadline uint64) error {
+	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.id, DeadlineMillis: deadline})
+	return err
+}
+
+func (h heldTurn) Observe(ctx context.Context, deadline uint64) error {
+	_, err := h.turns.Observe(ctx, turnsvc.ObserveCommand{Handle: h.id, DeadlineMillis: deadline})
+	return err
+}
+
+func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
+	out, err := h.turns.Events(ctx, turnsvc.EventsQuery{Handle: h.id})
+	if err != nil {
+		return nil, err
+	}
+	return out.Frames, nil
+}
+
+func (h heldTurn) Result(ctx context.Context) (*domainconversation.Result, error) {
+	out, err := h.turns.Read(ctx, turnsvc.ReadQuery{Handle: h.id})
+	if err != nil {
+		return nil, err
+	}
+	return &out.Result, nil
+}
+
+func (h heldTurn) State(ctx context.Context) (domainconversation.State, error) {
+	out, err := h.turns.State(ctx, turnsvc.StateQuery{Handle: h.id})
+	if err != nil {
+		return domainconversation.State{}, err
+	}
+	return out.State, nil
+}
+
+func (h heldTurn) Acknowledge(ctx context.Context, resultID string) error {
+	_, err := h.turns.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: h.id, ResultID: resultID})
+	return err
+}
+
+// prepare gives the oldest queued turn its page, which is the given one's.
+func (f *chatComputerFixture) prepare(t *testing.T, id string) {
+	t.Helper()
+	out, err := f.ingress.Service.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: 10000})
+	if err != nil || out.Handle != id {
+		t.Fatal("prepare", out, err)
+	}
+}
+
+func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) heldTurn {
 	t.Helper()
 	ctx := context.Background()
 	h, err := createTurn(ctx, f.ingress, operation, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := f.ingress.Facade.PrepareNext(ctx, 10000)
-	if err != nil || p.Binding.TaskID != h.Binding.TaskId {
-		t.Fatal("prepare", p, err)
-	}
-	actual, err := f.ingress.Get(h.HandleId)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = actual.Conversation.Send(ctx, 10000); err != nil {
+	f.prepare(t, h.HandleId)
+	actual := heldTurn{h.HandleId, f.ingress.Service}
+	if err = actual.Send(ctx, 10000); err != nil {
 		t.Fatal("send", err)
 	}
 	for n := 0; n < 2; n++ {
-		if err = actual.Conversation.Observe(ctx, 10000); err != nil {
+		if err = actual.Observe(ctx, 10000); err != nil {
 			t.Fatal("observe before tool", err)
 		}
 	}
-	frames, err := actual.Conversation.Events(ctx, 0)
+	frames, err := actual.Events(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	useful := false
 	for _, frame := range frames {
-		if frame.Type == "response.completed" {
+		if strings.Contains(string(frame.Data), "response.completed") {
 			t.Fatal("premature completion")
 		}
-		if frame.Type == "response.output_text.delta" && strings.Contains(string(frame.JSON), "Useful before tool") {
+		if strings.Contains(string(frame.Data), "response.output_text.delta") && strings.Contains(string(frame.Data), "Useful before tool") {
 			useful = true
 		}
 	}
@@ -263,29 +313,29 @@ func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.C
 
 // end observes the started turn to its whole reply, after which it is nobody's
 // parent. It takes no test: a provider's hook calls it on another goroutine.
-func (f *chatComputerFixture) end(h conversation.Turn) error {
+func (f *chatComputerFixture) end(h heldTurn) error {
 	for range 2 {
-		if err := h.Conversation.Observe(context.Background(), 10000); err != nil {
+		if err := h.Observe(context.Background(), 10000); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (f *chatComputerFixture) finish(t *testing.T, h conversation.Turn) *conversation.Result {
+func (f *chatComputerFixture) finish(t *testing.T, h heldTurn) *domainconversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	if err := f.end(h); err != nil {
 		t.Fatal("observe after tool", err)
 	}
-	result, err := h.Conversation.Result(ctx)
+	result, err := h.Result(ctx)
 	if err != nil || !result.Complete || result.Acknowledged {
 		t.Fatal("result", result, err)
 	}
-	if err = h.Conversation.Acknowledge(ctx, result.ResultID); err != nil {
+	if err = h.Acknowledge(ctx, result.ResultID); err != nil {
 		t.Fatal("result ACK", err)
 	}
-	if err = h.Conversation.Observe(ctx, 10000); err != nil {
+	if err = h.Observe(ctx, 10000); err != nil {
 		t.Fatal("quiescence", err)
 	}
 	return result

@@ -15,24 +15,16 @@ type SendCommand struct {
 type SendResult struct{}
 
 func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error) {
-	if err := s.send(ctx, cmd.Handle, nil, cmd.DeadlineMillis); err != nil {
+	if err := s.send(ctx, cmd.Handle, cmd.DeadlineMillis); err != nil {
 		return nil, err
 	}
 	return &SendResult{}, nil
 }
 
-// Send requires the exact view issued to this peer.
-func (r Registry) Send(ctx context.Context, view *View, deadline uint64) error {
-	if view == nil {
-		return ErrHandleRefused
-	}
-	return r.Turns.send(ctx, view.Handle, view, deadline)
-}
-
-func (s *Service) send(ctx context.Context, handle string, view *View, deadline uint64) error {
+func (s *Service) send(ctx context.Context, handle string, deadline uint64) error {
 	s.parts.Gate.Lock()
 	held := s.entries[handle]
-	if held == nil || (view != nil && held.view != view) {
+	if held == nil {
 		s.parts.Gate.Unlock()
 		return ErrHandleRefused
 	}

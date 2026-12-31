@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
@@ -26,7 +25,7 @@ import (
 type taskProfileTestFixture struct {
 	profile *TaskProfile
 	chat    *chatComputerFixture
-	parent  conversation.Turn
+	parent  heldTurn
 	task    *taskfixture.TaskIngressTestFixture
 	input   codexTurn
 	closed  atomic.Int32

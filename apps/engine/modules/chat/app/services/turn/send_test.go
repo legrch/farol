@@ -23,7 +23,7 @@ func TestTheRetainedCheckRunsBeforeEverySend(t *testing.T) {
 		}
 		return refuse
 	}
-	if _, err := r.views.Retain("live", turn.TurnBinding{}, live, check, live); err != nil {
+	if err := r.views.Retain("live", turn.TurnBinding{}, live, check); err != nil {
 		t.Fatal(err)
 	}
 	for n := 1; n <= 2; n++ {
@@ -37,45 +37,35 @@ func TestTheRetainedCheckRunsBeforeEverySend(t *testing.T) {
 	}
 }
 
-// A caller that kept a turn sends that one, and nothing once another conversation
-// was retained under its handle.
+// A turn retained again is sent with the check and to the conversation of the
+// later registration, and one that is replaced while its check runs is not sent.
 func TestAKeptTurnNeverSendsItsReplacement(t *testing.T) {
 	r, ctx := newRegistry(t), context.Background()
 	var checks int
 	binding := turn.TurnBinding{TurnID: "same"}
 	kept, replacement := scriptedAdmission(binding), scriptedAdmission(binding)
-	first, err := r.views.Retain("live", binding, kept, nil, kept)
-	if err != nil {
+	if err := r.views.Retain("live", binding, kept, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.views.Send(ctx, first, 100); err != nil || kept.sent != 1 {
+	if _, err := r.Send(ctx, SendCommand{Handle: "live"}); err != nil || kept.sent != 1 {
 		t.Fatal(err, kept.sent)
 	}
 	check := func(context.Context) error { checks++; return nil }
-	second, err := r.views.Retain("live", binding, replacement, check, replacement)
-	if err != nil {
+	if err := r.views.Retain("live", binding, replacement, check); err != nil {
 		t.Fatal(err)
 	}
-	copy := *second
-	for _, stale := range []*View{first, &copy, nil} {
-		if err := r.views.Send(ctx, stale, 100); err != ErrHandleRefused || checks != 0 || kept.sent != 1 || replacement.sent != 0 {
-			t.Fatal(err, checks, kept.sent, replacement.sent)
-		}
-	}
-	if err := r.views.Send(ctx, second, 100); err != nil || replacement.sent != 1 || checks != 1 {
-		t.Fatal(err, replacement.sent, checks)
+	if _, err := r.Send(ctx, SendCommand{Handle: "live"}); err != nil || kept.sent != 1 || replacement.sent != 1 || checks != 1 {
+		t.Fatal(err, kept.sent, replacement.sent, checks)
 	}
 
 	// A replacement can win during the guard, even with the same live pointer.
 	replace := func(context.Context) error {
-		_, err := r.views.Retain("live", binding, replacement, check, replacement)
-		return err
+		return r.views.Retain("live", binding, replacement, check)
 	}
-	third, err := r.views.Retain("live", binding, replacement, replace, replacement)
-	if err != nil {
+	if err := r.views.Retain("live", binding, replacement, replace); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.views.Send(ctx, third, 100); err != ErrHandleRefused || replacement.sent != 1 || checks != 1 {
+	if _, err := r.Send(ctx, SendCommand{Handle: "live"}); err != ErrHandleRefused || replacement.sent != 1 || checks != 1 {
 		t.Fatal(err, replacement.sent, checks)
 	}
 }
@@ -88,7 +78,7 @@ func TestSendReturnsTheFailureAsItIs(t *testing.T) {
 	handle := admitted.Handle
 	live.step = func(ctx context.Context, _ string) {
 		r.free(t, "send")
-		if _, err := r.views.Retain(handle, admitted.Binding, scriptedAdmission(admitted.Binding), nil, nil); err != ErrHandleRefused {
+		if err := r.views.Retain(handle, admitted.Binding, scriptedAdmission(admitted.Binding), nil); err != ErrHandleRefused {
 			t.Fatal("released a turn while its send was blocked", err)
 		}
 		if _, err := r.Send(ctx, SendCommand{Handle: handle}); err != capability.ErrBusy {

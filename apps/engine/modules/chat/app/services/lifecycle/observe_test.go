@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -467,5 +468,52 @@ func TestResponseFrameGoldenBytes(t *testing.T) {
 		if got := frameLines(t, c); got != tc.want {
 			t.Errorf("changed bytes: %s %s", tc.name, got)
 		}
+	}
+}
+
+// A consumer is served the committed delta while the next observation waits for
+// its page: nothing of the end is there before it is written.
+func TestUsefulModelConsumerDeltaBeforeBarrierReleasesTerminal(t *testing.T) {
+	s, b, _, _ := conversationOwner(t)
+	ctx := context.Background()
+	c, _ := createPrepared(t, s)
+	b.events = observations("user-1", "reply-1", "line two")
+	if err := c.Send(ctx, 100); err != nil {
+		t.Fatal(err)
+	}
+	observeOK(t, c)
+	observeOK(t, c)
+	entered, release := make(chan struct{}), make(chan struct{})
+	b.observeHook = func(browser.ObserveRequest) {
+		close(entered)
+		<-release
+	}
+	var once sync.Once
+	defer once.Do(func() { close(release) })
+	done := make(chan error, 1)
+	go func() { done <- c.Observe(ctx, 100) }()
+	<-entered
+	frames, err := c.Events(ctx, 0)
+	if err != nil || len(frames) != 4 {
+		t.Fatalf("consumer frames=%+v %v", frames, err)
+	}
+	if !strings.Contains(string(frames[3].Data), "response.output_text.delta") || !strings.Contains(string(frames[3].Data), "line two") {
+		t.Fatalf("useful delta=%q", frames[3].Data)
+	}
+	for _, frame := range frames {
+		if strings.Contains(string(frame.Data), "response.completed") {
+			t.Fatal("terminal escaped barrier")
+		}
+	}
+	if _, err := c.Result(ctx); err == nil {
+		t.Fatal("future durable result invented")
+	}
+	once.Do(func() { close(release) })
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	result, err := c.Result(ctx)
+	if err != nil || !result.Complete || result.Acknowledged || len(b.sent) != 1 {
+		t.Fatalf("released result=%+v %v", result, err)
 	}
 }

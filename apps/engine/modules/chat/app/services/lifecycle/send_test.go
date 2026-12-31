@@ -135,3 +135,14 @@ func TestAMessageThatWasNotHandedOutIsSettledAsNotSent(t *testing.T) {
 		}
 	}
 }
+
+func TestATurnThatAwaitsItsOwnerNeverSends(t *testing.T) {
+	s, b, _, _ := conversationOwner(t)
+	b.ownerRequired = true
+	c, _ := createPrepared(t, s)
+	for range 2 {
+		if err := c.Send(context.Background(), 100); err == nil || len(b.verifies) != 0 || len(b.sent) != 0 {
+			t.Fatal("await-owner sent", err)
+		}
+	}
+}

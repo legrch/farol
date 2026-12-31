@@ -4,7 +4,6 @@ package conversation
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
@@ -35,47 +34,6 @@ type Input struct {
 	Resolution ModelResolution
 	Prompt     string
 }
-type Prepared struct {
-	ProviderState                      string
-	Binding                            Binding
-	SlotOrdinal                        uint8
-	SlotGeneration                     uint64
-	ViewID                             string
-	ViewGeneration, DocumentGeneration uint64
-	ConversationID                     string
-}
-type State struct {
-	Binding              Binding
-	ConversationID       string
-	Requested            Selection
-	Evidence             SelectionEvidence
-	Prepared             bool
-	Phase                string
-	HasResult            bool
-	DeliveryAcknowledged bool
-	LifecycleSettled     bool
-	Released             bool
-	// FollowReady is an observation, never admission or future Send authority.
-	FollowReady bool
-}
-type Result struct {
-	Binding                                       Binding
-	ConversationID, UserTurnID, ReplyID, ResultID string
-	Requested                                     Selection
-	Observed                                      SelectionFacts
-	Evidence                                      SelectionEvidence
-	Phase, Outcome, Code                          string
-	Text                                          string
-	Complete, Acknowledged                        bool
-}
-
-// JSON is transient authorized model output. A consumer must drain/ACK frames
-// separately from the initiating client's terminal delivery acknowledgement.
-type Frame struct {
-	Sequence uint64
-	Type     string
-	JSON     []byte
-}
 type Failure struct{ Code, Source, Retry string }
 
 func (f *Failure) Error() string { return f.Code }
@@ -103,11 +61,6 @@ func failure(err error) error {
 
 // conversations is what the facade asks of the lifecycle owner.
 type conversations interface {
-	Create(context.Context, domainconversation.Input) (*lifecycle.Conversation, error)
-	Follow(context.Context, *lifecycle.Conversation, domainconversation.Input) (*lifecycle.Conversation, error)
-	PrepareNext(context.Context, lifecycle.PrepareNextCommand) (*lifecycle.PrepareNextResult, error)
-	PreparedOwner(context.Context, lifecycle.PreparedOwnerQuery) (*lifecycle.PreparedOwnerResult, error)
-	Authorized(context.Context, domainconversation.Input, capability.SendAuthorization) (*lifecycle.Conversation, error)
 	Stage(context.Context, *lifecycle.Handle, domainconversation.Input, capability.SendAuthorization) (*lifecycle.Conversation, error)
 	Admit(context.Context, turn.TurnBinding, string) (*lifecycle.Handle, error)
 	Withdraw(context.Context, *lifecycle.Handle) error
@@ -116,10 +69,7 @@ type conversations interface {
 // Facade is captured from trusted composition of one existing lifecycle owner.
 // Handle is created only by successful source admission; IDs/URLs cannot forge it.
 type Facade struct{ service conversations }
-type Handle struct {
-	facade  *Facade
-	current *lifecycle.Conversation
-}
+type Handle struct{ current *lifecycle.Conversation }
 
 func New(service conversations) *Facade {
 	// A nil service must stay absent so that every operation refuses it.
@@ -127,117 +77,6 @@ func New(service conversations) *Facade {
 		return &Facade{}
 	}
 	return &Facade{service: service}
-}
-func (f *Facade) Create(ctx context.Context, input Input) (*Handle, error) {
-	if f == nil || f.service == nil {
-		return nil, failure(lifecycle.Invalid)
-	}
-	created, err := f.service.Create(ctx, toInput(input))
-	if created == nil {
-		return nil, failure(err)
-	}
-	return &Handle{facade: f, current: created}, failure(err)
-}
-func (f *Facade) Follow(ctx context.Context, previous *Handle, input Input) (*Handle, error) {
-	if f == nil || f.service == nil || previous == nil || previous.facade != f || previous.current == nil {
-		return nil, failure(lifecycle.Invalid)
-	}
-	followed, err := f.service.Follow(ctx, previous.current, toInput(input))
-	if followed == nil {
-		return nil, failure(err)
-	}
-	return &Handle{facade: f, current: followed}, failure(err)
-}
-
-// PrepareNext prepares the oldest queued turn. With an unavailable error the
-// result names, by its Binding alone, the turn that ended because no browser was
-// given its preparation.
-func (f *Facade) PrepareNext(ctx context.Context, deadline uint64) (*Prepared, error) {
-	if f == nil || f.service == nil {
-		return nil, failure(lifecycle.Invalid)
-	}
-	prepared, err := f.service.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
-	if err != nil {
-		if prepared != nil {
-			return &Prepared{Binding: fromBinding(prepared.Withdrawn)}, failure(err)
-		}
-		return nil, failure(err)
-	}
-	b := prepared.Binding
-	owner, err := f.service.PreparedOwner(ctx, lifecycle.PreparedOwnerQuery{Binding: b})
-	if err != nil {
-		return nil, failure(err)
-	}
-	return &Prepared{ProviderState: string(b.ProviderState), Binding: fromBinding(owner.Binding), SlotOrdinal: b.Lease.SlotOrdinal, SlotGeneration: b.Lease.SlotGeneration, ViewID: b.ViewID, ViewGeneration: b.ViewGeneration, DocumentGeneration: b.DocumentGeneration, ConversationID: b.ConversationID}, nil
-}
-func (h *Handle) Send(ctx context.Context, deadline uint64) error {
-	if h == nil || h.current == nil {
-		return failure(lifecycle.Invalid)
-	}
-	return failure(h.current.Send(ctx, deadline))
-}
-func (h *Handle) Observe(ctx context.Context, deadline uint64) error {
-	if h == nil || h.current == nil {
-		return failure(lifecycle.Invalid)
-	}
-	return failure(h.current.Observe(ctx, deadline))
-}
-func (h *Handle) Result(ctx context.Context) (*Result, error) {
-	if h == nil || h.current == nil {
-		return nil, failure(lifecycle.Invalid)
-	}
-	r, err := h.current.Result(ctx)
-	if err != nil {
-		return nil, failure(err)
-	}
-	return &Result{Binding: fromBinding(r.Binding), ConversationID: r.ProviderConversationID, UserTurnID: r.ProviderUserTurnID, ReplyID: r.ProviderReplyID, ResultID: r.ResultID, Requested: fromSelection(r.Requested), Observed: fromFacts(r.Observed), Text: r.Text, Evidence: fromEvidence(r.Evidence), Phase: r.Phase, Outcome: r.Outcome, Code: r.Code, Complete: r.Complete, Acknowledged: r.Acknowledged}, nil
-}
-func (h *Handle) WithState(ctx context.Context, inspect func(State) error) error {
-	if h == nil || h.current == nil || inspect == nil {
-		return failure(lifecycle.Invalid)
-	}
-	var inspected error
-	err := h.current.WithConversation(ctx, func(s domainconversation.State) error {
-		inspected = inspect(State{Binding: fromBinding(s.Binding), ConversationID: s.ProviderConversationID, Requested: fromSelection(s.Requested), Evidence: fromEvidence(s.Evidence), Prepared: s.Prepared, Phase: s.Phase, HasResult: s.HasResult, DeliveryAcknowledged: s.DeliveryAcknowledged, LifecycleSettled: s.LifecycleSettled, Released: s.Released, FollowReady: s.FollowReady})
-		return inspected
-	})
-	if inspected != nil {
-		return inspected
-	}
-	return failure(err)
-}
-func (h *Handle) Events(ctx context.Context, after uint64) ([]Frame, error) {
-	if h == nil || h.current == nil {
-		return nil, failure(lifecycle.Invalid)
-	}
-	frames, err := h.current.Events(ctx, after)
-	if err != nil {
-		return nil, failure(err)
-	}
-	out := make([]Frame, 0, len(frames))
-	for _, frame := range frames {
-		var event struct {
-			Type string `json:"type"`
-		}
-		if json.Unmarshal(frame.Data, &event) != nil {
-			return nil, failure(lifecycle.Unsettled)
-		}
-		out = append(out, Frame{Sequence: frame.Sequence, Type: event.Type, JSON: append([]byte(nil), frame.Data...)})
-	}
-	return out, nil
-}
-func (h *Handle) Acknowledge(ctx context.Context, resultID string) error {
-	if h == nil || h.current == nil {
-		return failure(lifecycle.Invalid)
-	}
-	return failure(h.current.Acknowledge(ctx, resultID))
-}
-func (h *Handle) AcknowledgeFrame(ctx context.Context, sequence uint64) (string, error) {
-	if h == nil || h.current == nil {
-		return "", failure(lifecycle.Invalid)
-	}
-	status, err := h.current.AcknowledgeFrame(ctx, sequence)
-	return string(status), failure(err)
 }
 func toInput(i Input) domainconversation.Input {
 	return domainconversation.Input{Required: toRequired(i.Required), Binding: toBinding(i.Binding), Selection: toSelection(i.Selection), Resolution: toResolution(i.Resolution), Prompt: i.Prompt}
@@ -251,14 +90,10 @@ func fromBinding(b turn.TurnBinding) Binding {
 func toSelection(s Selection) selection.Selection {
 	return selection.Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountID, ModelID: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorID, ConnectorGrantID: s.ConnectorGrantID}
 }
-func fromSelection(s selection.Selection) Selection {
-	return Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountID, ModelID: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorID, ConnectorGrantID: s.ConnectorGrantID}
-}
 
-// BusyCode is the Failure code with which StageReadIntent, Confirm, Observe and
-// a Handle's reads say that work in flight holds them off. All but Observe answer
-// it before they write or change anything. Observe may have written part of the
-// event, which the next observation reads again and finishes.
+// BusyCode is the Failure code with which StageReadIntent and Confirm say that
+// work in flight holds them off. Both answer it before they write or change
+// anything.
 const BusyCode = string(lifecycle.Busy)
 
 // Confirm queues a staged turn and holds Chat's writer until live answers: true
@@ -277,39 +112,13 @@ type ModelResolution struct {
 	Resolved                                                          Selection
 	ConfigSHA256, TranslationID                                       string
 }
-type SelectionEvidence struct {
-	Requested         Selection
-	Resolution        ModelResolution
-	ResolutionSource  string
-	Admitted          Selection
-	AdmissionSource   string
-	Observed          SelectionFacts
-	PinnedSource      string
-	ObservationSource string
-	EvidenceID        string
-}
 
 func toResolution(r ModelResolution) selection.ModelResolution {
 	return selection.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: toSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
 }
-func fromEvidence(e selection.Evidence) SelectionEvidence {
-	r := e.Resolution
-	return SelectionEvidence{Requested: fromSelection(e.Requested), Resolution: ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: fromSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}, ResolutionSource: e.ResolutionSource, Admitted: fromSelection(e.Admitted), AdmissionSource: e.AdmissionSource, PinnedSource: e.PinnedSource, Observed: fromFacts(e.Observed), ObservationSource: e.ObservationSource, EvidenceID: e.EvidenceID}
-}
 
 type RequiredControls struct{ Model, Effort, Mode, Connector bool }
-type ControlFact struct{ Value, Literal, Source string }
-type SelectionFacts struct {
-	Model, Effort, Mode, Connector ControlFact
-	ObservedAtMillis               uint64
-}
 
 func toRequired(v RequiredControls) selection.RequiredControls {
 	return selection.RequiredControls{Model: v.Model, Effort: v.Effort, Mode: v.Mode, Connector: v.Connector}
-}
-func fromFact(v selection.ControlFact) ControlFact {
-	return ControlFact{Value: v.Value, Literal: v.Literal, Source: string(v.Source)}
-}
-func fromFacts(v selection.Facts) SelectionFacts {
-	return SelectionFacts{Model: fromFact(v.Model), Effort: fromFact(v.Effort), Mode: fromFact(v.Mode), Connector: fromFact(v.Connector), ObservedAtMillis: v.ObservedAtMillis}
 }

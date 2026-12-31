@@ -144,7 +144,9 @@ func (t *turn) Confirm(ctx context.Context, check func() bool) error {
 }
 
 // Retain registers the handle with the check that precedes every Send.
-func (t *turn) Retain(id string, beforeSend func(context.Context) error) (intentdomain.Handle, error) {
-	registered, binding, err := t.owner.chat.retain(id, t.owner.binding, t.live, beforeSend)
-	return intentdomain.Handle{ID: registered, Binding: portBinding(binding)}, err
+func (t *turn) Retain(ctx context.Context, id string, beforeSend func(context.Context) error) (intentdomain.Handle, error) {
+	if err := t.owner.chat.retain(ctx, id, t.owner.binding, t.live, beforeSend); err != nil {
+		return intentdomain.Handle{}, err
+	}
+	return intentdomain.Handle{ID: id, Binding: portBinding(t.owner.binding)}, nil
 }

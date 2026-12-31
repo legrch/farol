@@ -47,9 +47,9 @@ func accountSendFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, i
 	t.Helper()
 	control := &accountControl{clock: readintent.Clock{Now: 1}}
 	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
-		shared := container.IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
-			h, err := chat.Retain(id, binding, live, beforeSend)
-			return h.ID, h.Binding, err
+		// No check ahead of the Send: the conversation's own guard is what refuses.
+		shared := container.IntentChat(chat.Facade, func(ctx context.Context, id string, binding conversation.Binding, live *conversation.Handle, _ func(context.Context) error) error {
+			return chat.Retain(ctx, id, binding, live, nil)
 		})
 		return intentsvc.Share(computer.intents, accountChat{shared, control})
 	})
@@ -128,13 +128,8 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.ingress.Facade.PrepareNext(ctx, 10000); err != nil {
-				t.Fatal(err)
-			}
-			actual, err := f.ingress.Get(h.HandleId)
-			if err != nil {
-				t.Fatal(err)
-			}
+			f.prepare(t, h.HandleId)
+			actual := heldTurn{h.HandleId, f.ingress.Service}
 			verified := false
 			f.physical.verifyHook = func() {
 				verified = true
@@ -147,9 +142,9 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 					control.clock.Now = 100
 				}
 			}
-			// Bypass the ingress convenience wrapper: the actual Chat handle retains
-			// this final authorization, so direct callers cannot omit account checking.
-			if err := actual.Conversation.Send(ctx, 10000); err != nil {
+			// The turn was retained without a check: the actual Chat handle keeps this
+			// final authorization, so no caller can omit account checking.
+			if err := actual.Send(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
 			if !verified {
@@ -164,12 +159,12 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 			if f.physical.sends != 0 {
 				t.Fatal("unapproved account disclosed prompt")
 			}
-			result, err := actual.Conversation.Result(ctx)
+			result, err := actual.Result(ctx)
 			if err != nil || result.Code != "SEND_NOT_SENT" || result.Outcome != "failed" {
 				t.Fatal("known refusal lost", result, err)
 			}
 			entries := len(f.journal.entries)
-			if err := actual.Conversation.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != entries {
+			if err := actual.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != entries {
 				t.Fatal("refused account dispatch replayed", err)
 			}
 		})
@@ -185,18 +180,13 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = f.ingress.Facade.PrepareNext(ctx, 10000); err != nil {
-				t.Fatal(err)
-			}
-			actual, err := f.ingress.Get(h.HandleId)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err = actual.Conversation.Send(ctx, 10000); err != nil {
+			f.prepare(t, h.HandleId)
+			actual := heldTurn{h.HandleId, f.ingress.Service}
+			if err = actual.Send(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
 			for n := 0; n < 2; n++ {
-				if err = actual.Conversation.Observe(ctx, 10000); err != nil {
+				if err = actual.Observe(ctx, 10000); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -212,13 +202,10 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 			if follow.Binding.TaskId != a.TaskID || follow.Binding.TurnId == a.TurnID {
 				t.Fatal("followup identity lost")
 			}
-			prepared, err := f.ingress.Facade.PrepareNext(ctx, 10000)
-			if err != nil || prepared.ConversationID != result.ConversationID {
-				t.Fatal("provider identity lost", err)
-			}
-			second, err := f.ingress.Get(follow.HandleId)
-			if err != nil {
-				t.Fatal(err)
+			f.prepare(t, follow.HandleId)
+			second := heldTurn{follow.HandleId, f.ingress.Service}
+			if state, err := second.State(ctx); err != nil || state.ProviderConversationID != result.ProviderConversationID {
+				t.Fatal("provider identity lost", state, err)
 			}
 			f.physical.verifyHook = func() {
 				if variant == "account-expired" {
@@ -230,7 +217,7 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 					}
 				}
 			}
-			if err = second.Conversation.Send(ctx, 10000); err != nil {
+			if err = second.Send(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
 			if variant == "matching" {
@@ -242,7 +229,7 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 			if f.physical.sends != 1 {
 				t.Fatal("followup dropped captured account authority")
 			}
-			refused, err := second.Conversation.Result(ctx)
+			refused, err := second.Result(ctx)
 			if err != nil || refused.Code != "SEND_NOT_SENT" {
 				t.Fatal("followup refusal missing", refused, err)
 			}

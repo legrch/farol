@@ -253,7 +253,7 @@ func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string
 		return nil, err
 	}
 	facade := conversation.New(chatlifecycle.For(chat))
-	return &ChatIngress{Turns: conversation.NewTurns(facade, turn.Registry{Turns: turns}), peer: peer, owner: owner, Facade: facade, Service: turns, Sender: sender}, nil
+	return &ChatIngress{Turns: conversation.NewTurns(turn.Registry{Turns: turns}), peer: peer, owner: owner, Facade: facade, Service: turns, Sender: sender}, nil
 }
 
 // IntentChat is one Chat facade as the read intents promote into it.

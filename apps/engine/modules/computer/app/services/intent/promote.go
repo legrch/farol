@@ -75,7 +75,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		s.deps.Root.Poison()
 		return nil, errPromotionUnconfirmed
 	}
-	handle, err := turn.Retain(id, c.checkDisclosure)
+	handle, err := turn.Retain(ctx, id, c.checkDisclosure)
 	if err != nil || handle.ID != id || !s.deps.ValidID(handle.ID) || handle.Binding != c.binding {
 		// Chat has staged the admission. Never confirm or replace it.
 		s.deps.Root.Poison()

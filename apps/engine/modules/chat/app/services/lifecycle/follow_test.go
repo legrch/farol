@@ -646,3 +646,12 @@ func TestFollowOverASuccessorThatMayStartStillConflicts(t *testing.T) {
 		}
 	})
 }
+
+func TestFollowRefusesAnotherOwnersConversation(t *testing.T) {
+	s, b, _, _ := conversationOwner(t)
+	previous, next := completedFirst(t, s, b)
+	other, _, journal, _ := conversationOwner(t)
+	if c, err := followOn(other, context.Background(), previous, next); c != nil || err != Invalid || journal.count() != 0 {
+		t.Fatal("another owner's conversation was followed", c, err)
+	}
+}

@@ -25,7 +25,6 @@ type entry struct {
 	live       capability.LiveConversation
 	beforeSend func(context.Context) error
 	model      capability.CapturedModel
-	view       *View
 	phase      sendPhase
 }
 
@@ -38,7 +37,7 @@ const (
 )
 
 // find returns the immutable conversation and binding. Only the gate may
-// read or change the view and send phase.
+// read or change the send phase.
 func (s *Service) find(handle string) (*entry, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()

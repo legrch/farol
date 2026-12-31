@@ -29,9 +29,11 @@ import (
 	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -224,10 +226,12 @@ type chatFixture struct {
 	physical *chatPhysical
 }
 
-// held is one retained turn as a test drives it.
+// held is one retained turn as a test drives it: its handle and the service of
+// the turns.
 type held struct {
-	conversation.Turn
-	turns *turnsvc.Service
+	ID      string
+	Binding domainturn.TurnBinding
+	turns   *turnsvc.Service
 }
 
 func (h held) Send(ctx context.Context, deadline uint64) error {
@@ -235,18 +239,78 @@ func (h held) Send(ctx context.Context, deadline uint64) error {
 	return err
 }
 
+func (h held) Observe(ctx context.Context, deadline uint64) error {
+	_, err := h.turns.Observe(ctx, turnsvc.ObserveCommand{Handle: h.ID, DeadlineMillis: deadline})
+	return err
+}
+
+func (h held) Events(ctx context.Context, after uint64) ([]stream.Frame, error) {
+	out, err := h.turns.Events(ctx, turnsvc.EventsQuery{Handle: h.ID, After: after})
+	if err != nil {
+		return nil, err
+	}
+	return out.Frames, nil
+}
+
+func (h held) Result(ctx context.Context) (*domainconversation.Result, error) {
+	out, err := h.turns.Read(ctx, turnsvc.ReadQuery{Handle: h.ID})
+	if err != nil {
+		return nil, err
+	}
+	return &out.Result, nil
+}
+
+func (h held) State(ctx context.Context) (domainconversation.State, error) {
+	out, err := h.turns.State(ctx, turnsvc.StateQuery{Handle: h.ID})
+	if err != nil {
+		return domainconversation.State{}, err
+	}
+	return out.State, nil
+}
+
+func (h held) Acknowledge(ctx context.Context, resultID string) error {
+	_, err := h.turns.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: h.ID, ResultID: resultID})
+	return err
+}
+
 // wire is the turn as the desktop names it.
 func (h held) wire(t *testing.T) wire.ChatHandle {
 	t.Helper()
-	return shown[wire.ChatHandle](t, handle(h.ID, domainturn.TurnBinding(h.Binding)))
+	return shown[wire.ChatHandle](t, handle(h.ID, h.Binding))
 }
 
 func (f *chatFixture) get(id string) (held, error) {
-	turn, err := f.shared.Get(id)
+	out, err := f.turns.State(context.Background(), turnsvc.StateQuery{Handle: id})
 	if err != nil {
 		return held{}, err
 	}
-	return held{Turn: turn, turns: f.turns}, nil
+	return held{ID: id, Binding: out.Binding, turns: f.turns}, nil
+}
+
+// staged is a turn that the contract admits beside the wire and does not queue.
+func (f *chatFixture) staged(t *testing.T, input conversation.Input) *conversation.Handle {
+	t.Helper()
+	ctx := context.Background()
+	admitted, err := f.facade.AdmitReadIntent(ctx, input.Binding, strings.Repeat("a", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := f.facade.StageReadIntent(ctx, admitted, input, func(ctx context.Context, current *conversation.SendCurrent) error {
+		return current.WithCurrent(ctx, func(*conversation.Binding) error { return nil })
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return live
+}
+
+// next gives the oldest queued turn its page.
+func (f *chatFixture) next(t *testing.T, id string) {
+	t.Helper()
+	out, err := f.turns.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: 10000})
+	if err != nil || out.Handle != id {
+		t.Fatal("prepare", out, err)
+	}
 }
 
 func newChatFixture(t *testing.T, choose ...func(*turnsvc.Dependencies)) *chatFixture {
@@ -283,7 +347,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 		t.Fatal(err)
 	}
 	opened, methods := served(t, turns, sender)
-	return &chatFixture{opened: opened, methods: methods, turns: turns, sender: sender, facade: facade, shared: conversation.NewTurns(facade, turnsvc.Registry{Turns: turns}), journal: journal, physical: physical}
+	return &chatFixture{opened: opened, methods: methods, turns: turns, sender: sender, facade: facade, shared: conversation.NewTurns(turnsvc.Registry{Turns: turns}), journal: journal, physical: physical}
 }
 
 func chatInput(tools bool) wire.ChatCreate {
@@ -304,32 +368,29 @@ func (f *chatFixture) admitted(t *testing.T, operation string, input wire.ChatCr
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := f.facade.PrepareNext(ctx, 10000)
-	if err != nil || p.Binding.TaskID != h.Binding.TaskId {
-		t.Fatal("prepare", p, err)
-	}
+	f.next(t, h.HandleId)
 	actual, err := f.get(h.HandleId)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = actual.Conversation.Send(ctx, 10000); err != nil {
+	if err = actual.Send(ctx, 10000); err != nil {
 		t.Fatal("send", err)
 	}
 	for n := 0; n < 2; n++ {
-		if err = actual.Conversation.Observe(ctx, 10000); err != nil {
+		if err = actual.Observe(ctx, 10000); err != nil {
 			t.Fatal("observe before tool", err)
 		}
 	}
-	frames, err := actual.Conversation.Events(ctx, 0)
+	frames, err := actual.Events(ctx, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	useful := false
 	for _, frame := range frames {
-		if frame.Type == "response.completed" {
+		if strings.Contains(string(frame.Data), "response.completed") {
 			t.Fatal("premature completion")
 		}
-		if frame.Type == "response.output_text.delta" && strings.Contains(string(frame.JSON), "Useful before tool") {
+		if strings.Contains(string(frame.Data), "response.output_text.delta") && strings.Contains(string(frame.Data), "Useful before tool") {
 			useful = true
 		}
 	}
@@ -339,22 +400,22 @@ func (f *chatFixture) admitted(t *testing.T, operation string, input wire.ChatCr
 	return actual
 }
 
-func (f *chatFixture) finish(t *testing.T, h held) *conversation.Result {
+func (f *chatFixture) finish(t *testing.T, h held) *domainconversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for n := 0; n < 2; n++ {
-		if err := h.Conversation.Observe(ctx, 10000); err != nil {
+		if err := h.Observe(ctx, 10000); err != nil {
 			t.Fatal("observe after tool", err)
 		}
 	}
-	result, err := h.Conversation.Result(ctx)
+	result, err := h.Result(ctx)
 	if err != nil || !result.Complete || result.Acknowledged {
 		t.Fatal("result", result, err)
 	}
-	if err = h.Conversation.Acknowledge(ctx, result.ResultID); err != nil {
+	if err = h.Acknowledge(ctx, result.ResultID); err != nil {
 		t.Fatal("result ACK", err)
 	}
-	if err = h.Conversation.Observe(ctx, 10000); err != nil {
+	if err = h.Observe(ctx, 10000); err != nil {
 		t.Fatal("quiescence", err)
 	}
 	return result
@@ -483,10 +544,7 @@ func (f *chatStartFixture) owned(t *testing.T, h wire.ChatHandle) held {
 func (f *chatStartFixture) prepare(t *testing.T, h wire.ChatHandle) held {
 	t.Helper()
 	actual := f.owned(t, h)
-	p, err := f.facade.PrepareNext(context.Background(), 10000)
-	if err != nil || p == nil || p.Binding != actual.Binding {
-		t.Fatal("prepare original owner", p, err)
-	}
+	f.next(t, h.HandleId)
 	return actual
 }
 
@@ -611,24 +669,31 @@ func picked(t *testing.T, w wire.BrowserSelection) domainselection.Selection {
 	return chosen(message)
 }
 
-func publishedResolution(t *testing.T, w wire.BrowserResolution) conversation.ModelResolution {
+func publishedResolution(t *testing.T, w wire.BrowserResolution) domainselection.ModelResolution {
 	t.Helper()
 	message := &chatv1.TurnResolution{}
 	if err := contract(w, message); err != nil {
 		t.Fatal(err)
 	}
-	r := resolution(message)
-	return conversation.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: conversation.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
+	return resolution(message)
 }
 
 // published is a turn that the contract admits beside the wire.
 func published(t *testing.T, b conversation.Binding) conversation.Input {
 	t.Helper()
 	w := chatInput(false)
-	return conversation.Input{Binding: b, Required: conversation.RequiredControls{Model: true, Effort: true, Mode: true}, Selection: conversation.Selection(picked(t, w.Selection)), Resolution: publishedResolution(t, w.Resolution), Prompt: w.Prompt}
+	return conversation.Input{Binding: b, Required: conversation.RequiredControls{Model: true, Effort: true, Mode: true}, Selection: conversation.Selection(picked(t, w.Selection)), Resolution: beside(publishedResolution(t, w.Resolution)), Prompt: w.Prompt}
 }
 
-func finishTurn(t *testing.T, h *conversation.Handle) *conversation.Result {
+func beside(r domainselection.ModelResolution) conversation.ModelResolution {
+	return conversation.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: conversation.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
+}
+
+func contracted(b domainturn.TurnBinding) conversation.Binding {
+	return conversation.Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+}
+
+func finishTurn(t *testing.T, h held) *domainconversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for range 4 {
@@ -637,7 +702,7 @@ func finishTurn(t *testing.T, h *conversation.Handle) *conversation.Result {
 		}
 	}
 	r, err := h.Result(ctx)
-	if err != nil || r == nil || !r.Complete || r.Acknowledged || r.Outcome != "completed" || r.ConversationID == "" {
+	if err != nil || r == nil || !r.Complete || r.Acknowledged || r.Outcome != "completed" || r.ProviderConversationID == "" {
 		t.Fatal("completed result before ACK", r, err)
 	}
 	if err := h.Acknowledge(ctx, r.ResultID); err != nil {
@@ -646,33 +711,32 @@ func finishTurn(t *testing.T, h *conversation.Handle) *conversation.Result {
 	if err := h.Observe(ctx, 10000); err != nil {
 		t.Fatal("injected quiescence/settlement", err)
 	}
-	if err := h.WithState(ctx, func(s conversation.State) error {
-		if !s.DeliveryAcknowledged || !s.LifecycleSettled || !s.Released || !s.FollowReady {
-			t.Fatal("Follow before actual ACK/settlement/release", s)
-		}
-		return nil
-	}); err != nil {
+	state, err := h.State(ctx)
+	if err != nil {
 		t.Fatal("settled first turn", err)
+	}
+	if !state.DeliveryAcknowledged || !state.LifecycleSettled || !state.Released || !state.FollowReady {
+		t.Fatal("Follow before actual ACK/settlement/release", state)
 	}
 	return r
 }
 
-func assertRefusedSend(t *testing.T, f *chatFixture, h *conversation.Handle, binding conversation.Binding, sends int) {
+func assertRefusedSend(t *testing.T, f *chatFixture, h held, binding domainturn.TurnBinding, sends int) {
 	t.Helper()
 	ctx := context.Background()
 	r, err := h.Result(ctx)
 	if err != nil || r == nil || r.Binding != binding || r.Outcome != "failed" || r.Code != "SEND_NOT_SENT" || r.Complete || r.Acknowledged || f.physical.sends != sends {
 		t.Fatal("known final refusal or physical Send count changed", r, f.physical.sends, err)
 	}
-	if sends == 0 && (r.ConversationID != "" || r.UserTurnID != "" || r.ReplyID != "" || r.Text != "") {
+	if sends == 0 && (r.ProviderConversationID != "" || r.ProviderUserTurnID != "" || r.ProviderReplyID != "" || r.Text != "") {
 		t.Fatal("never-sent result invented provider output", r)
 	}
 	entries, prepares, observes := len(f.journal.entries), f.physical.prepares, f.physical.observes
 	// This explicit prohibited replay probe must refuse locally, with no new
 	// verification, journal write or Exchange Send. It is not a provider retry.
 	err = h.Send(ctx, 10000)
-	var failure *conversation.Failure
-	if !errors.As(err, &failure) || failure.Retry != "never" || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.journal.entries) != entries {
+	var code domainturn.Code
+	if !errors.As(err, &code) || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.journal.entries) != entries {
 		t.Fatal("known refusal admitted a replay", err)
 	}
 }

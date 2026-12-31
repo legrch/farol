@@ -80,6 +80,21 @@ func readIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, in
 	return f, computer, a
 }
 
+// unguardedReadIntentFixture retains the promoted turn without the check ahead
+// of a Send, so that the conversation's own guard is what refuses.
+func unguardedReadIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIngress, intentdomain.Receipt) {
+	t.Helper()
+	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
+		return intentsvc.Share(computer.intents, container.IntentChat(chat.Facade, func(ctx context.Context, id string, binding conversation.Binding, live *conversation.Handle, _ func(context.Context) error) error {
+			return chat.Retain(ctx, id, binding, live, nil)
+		}))
+	})
+	approveReadAccountFixture(t, computer, a)
+	resolveReadSelectionFixture(t, computer, a)
+	f.physical.account = readintent.Snapshot()
+	return f, computer, a
+}
+
 func readIntentPromotion(a intentdomain.Receipt) readPromotion {
 	in := chatComputerInput(false)
 	in.Selection.AccountId = strings.Repeat("c", 64)
@@ -109,38 +124,32 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(h, again) || len(f.journal.entries) != entries || computer.claims().Len() != claims {
 		t.Fatal("known replay created another owner or write", again, err)
 	}
-	p, err := f.ingress.Facade.PrepareNext(ctx, 10000)
-	if err != nil || p.Binding.OperationID != a.OperationID {
-		t.Fatal("prepare original", p, err)
-	}
-	actual, err := f.ingress.Get(h.HandleId)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f.prepare(t, h.HandleId)
+	actual := heldTurn{h.HandleId, f.ingress.Service}
 	if err := actual.Send(ctx, 10000); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
-		if err := actual.Conversation.Observe(ctx, 10000); err != nil {
+		if err := actual.Observe(ctx, 10000); err != nil {
 			t.Fatal(err)
 		}
 	}
-	frames, err := actual.Conversation.Events(ctx, 0)
+	frames, err := actual.Events(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	useful := false
 	for _, frame := range frames {
-		if frame.Type == "response.completed" {
+		if strings.Contains(string(frame.Data), "response.completed") {
 			t.Fatal("terminal before useful output")
 		}
-		useful = useful || frame.Type == "response.output_text.delta"
+		useful = useful || strings.Contains(string(frame.Data), "response.output_text.delta")
 	}
 	if !useful {
 		t.Fatal("no useful incremental output")
 	}
 	result := f.finish(t, actual)
-	retained, err := actual.Conversation.Result(ctx)
+	retained, err := actual.Result(ctx)
 	if err != nil || retained.Text != result.Text || f.physical.sends != 1 {
 		t.Fatal("retained result replay", retained, err)
 	}
@@ -151,24 +160,21 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 	if err != nil || follow.Binding.TaskId != a.TaskID || follow.Binding.ParticipantId != a.ParticipantID || follow.Binding.TurnId == a.TurnID || follow.Binding.OperationId == a.OperationID {
 		t.Fatal("same conversation follow", follow, err)
 	}
-	preparedFollow, err := f.ingress.Facade.PrepareNext(ctx, 10000)
-	if err != nil || preparedFollow.ConversationID != result.ConversationID {
-		t.Fatal("follow-up changed provider conversation", preparedFollow, err)
+	f.prepare(t, follow.HandleId)
+	second := heldTurn{follow.HandleId, f.ingress.Service}
+	if state, err := second.State(ctx); err != nil || state.ProviderConversationID != result.ProviderConversationID {
+		t.Fatal("follow-up changed provider conversation", state, err)
 	}
-	second, err := f.ingress.Get(follow.HandleId)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := second.Conversation.Send(ctx, 10000); err != nil {
+	if err := second.Send(ctx, 10000); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
-		if err := second.Conversation.Observe(ctx, 10000); err != nil {
+		if err := second.Observe(ctx, 10000); err != nil {
 			t.Fatal(err)
 		}
 	}
 	secondResult := f.finish(t, second)
-	if secondResult.ConversationID != result.ConversationID || f.physical.sends != 2 {
+	if secondResult.ProviderConversationID != result.ProviderConversationID || f.physical.sends != 2 {
 		t.Fatal("follow-up result lost identity or duplicated Send", secondResult)
 	}
 }
@@ -180,16 +186,11 @@ func TestReadIntentRechecksAuthorityAfterQueueBeforeSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.ingress.Facade.PrepareNext(ctx, 10000); err != nil {
-		t.Fatal(err)
-	}
+	f.prepare(t, h.HandleId)
 	if _, err := computer.Deactivate(ctx, "revoke-after-queue"); err != nil {
 		t.Fatal(err)
 	}
-	actual, err := f.ingress.Get(h.HandleId)
-	if err != nil {
-		t.Fatal(err)
-	}
+	actual := heldTurn{h.HandleId, f.ingress.Service}
 	before := len(f.journal.entries)
 	if err := actual.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != before {
 		t.Fatal("revoked queued intent reached Send", err)
@@ -268,19 +269,18 @@ func TestReadIntentWithdrawalWorksWithManySettledClaims(t *testing.T) {
 func TestReadIntentRevokedDuringVerifyNeverPhysicallySends(t *testing.T) {
 	for _, raw := range []bool{false, true} {
 		t.Run(map[bool]string{false: "ingress", true: "direct-handle"}[raw], func(t *testing.T) {
-			f, computer, a := readIntentFixture(t)
+			fixture := readIntentFixture
+			if raw {
+				fixture = unguardedReadIntentFixture
+			}
+			f, computer, a := fixture(t)
 			ctx := context.Background()
 			h, err := computer.promoteRead(ctx, "promote", readIntentPromotion(a))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.ingress.Facade.PrepareNext(ctx, 10000); err != nil {
-				t.Fatal(err)
-			}
-			actual, err := f.ingress.Get(h.HandleId)
-			if err != nil {
-				t.Fatal(err)
-			}
+			f.prepare(t, h.HandleId)
+			actual := heldTurn{h.HandleId, f.ingress.Service}
 			verified := false
 			f.physical.verifyHook = func() {
 				verified = true
@@ -288,23 +288,19 @@ func TestReadIntentRevokedDuringVerifyNeverPhysicallySends(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if raw {
-				err = actual.Conversation.Send(ctx, 10000)
-			} else {
-				err = actual.Send(ctx, 10000)
-			}
+			err = actual.Send(ctx, 10000)
 			if err != nil || !verified || f.physical.sends != 0 || f.count("dispatch") != 1 || f.count("send-settled") != 1 {
 				t.Fatal("revoked disclosure sent or failed to settle", err, verified, f.physical.sends)
 			}
-			result, err := actual.Conversation.Result(ctx)
+			result, err := actual.Result(ctx)
 			if err != nil || result.Outcome != "failed" || result.Code != "SEND_NOT_SENT" || result.Text != "" || result.Complete {
 				t.Fatal("known not-sent result not retained", result, err)
 			}
 			before := len(f.journal.entries)
-			if err := actual.Conversation.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != before {
+			if err := actual.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != before {
 				t.Fatal("refused disclosure retried", err)
 			}
-			retained, err := actual.Conversation.Result(ctx)
+			retained, err := actual.Result(ctx)
 			if err != nil || !reflect.DeepEqual(retained, result) {
 				t.Fatal("retained refusal changed", retained, err)
 			}
@@ -334,9 +330,8 @@ func TestReadIntentHandleCollisionLeavesThePromotionStaged(t *testing.T) {
 	ctx := context.Background()
 	var occupied string
 	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
-		shared := container.IntentChat(chat.Facade, func(_ string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
-			h, err := chat.Retain(occupied, binding, live, beforeSend)
-			return h.ID, h.Binding, err
+		shared := container.IntentChat(chat.Facade, func(ctx context.Context, _ string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) error {
+			return chat.Retain(ctx, occupied, binding, live, beforeSend)
 		})
 		return intentsvc.Share(computer.intents, shared)
 	})
@@ -348,7 +343,7 @@ func TestReadIntentHandleCollisionLeavesThePromotionStaged(t *testing.T) {
 		t.Fatal(err)
 	}
 	occupied = earlier.HandleId
-	original, err := f.ingress.Get(occupied)
+	original, err := heldTurn{occupied, f.ingress.Service}.State(ctx)
 	if err != nil || readIntentPrepared(t, f) != occupied {
 		t.Fatal(original, err)
 	}
@@ -358,7 +353,7 @@ func TestReadIntentHandleCollisionLeavesThePromotionStaged(t *testing.T) {
 	if h != nil || readIntentClass(h, err) != "unknown read_intent_promotion_unconfirmed" || !computer.rootState().Unknown() {
 		t.Error("collision published a promotion", h, err)
 	}
-	if got, err := f.ingress.Get(occupied); err != nil || got != original {
+	if got, err := (heldTurn{occupied, f.ingress.Service}).State(ctx); err != nil || got.Binding != original.Binding {
 		t.Fatal("original turn replaced", got, err)
 	}
 	if f.count("promote-conversation") != 0 {
@@ -447,18 +442,13 @@ func TestChatStateProjectsReleasedOriginalAndLatestSuccessor(t *testing.T) {
 	if initial.HasResult || initial.FollowReady || initial.Released || initial.DeliveryAcknowledged || initial.LifecycleSettled {
 		t.Fatal(initial)
 	}
-	if _, err = f.ingress.Facade.PrepareNext(ctx, 10000); err != nil {
-		t.Fatal(err)
-	}
-	owned, err := f.ingress.Get(h.HandleId)
-	if err != nil {
-		t.Fatal(err)
-	}
+	f.prepare(t, h.HandleId)
+	owned := heldTurn{h.HandleId, f.ingress.Service}
 	if err = owned.Send(ctx, 10000); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
-		if err = owned.Conversation.Observe(ctx, 10000); err != nil {
+		if err = owned.Observe(ctx, 10000); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -469,7 +459,7 @@ func TestChatStateProjectsReleasedOriginalAndLatestSuccessor(t *testing.T) {
 	writes, sends := len(f.journal.entries), f.physical.sends
 	for n := 0; n < 3; n++ {
 		observed := readChatStateFixture(t, f.ingress, *h)
-		if !observed.HasResult || !observed.DeliveryAcknowledged || !observed.LifecycleSettled || !observed.Released || !observed.FollowReady || observed.ConversationId != result.ConversationID {
+		if !observed.HasResult || !observed.DeliveryAcknowledged || !observed.LifecycleSettled || !observed.Released || !observed.FollowReady || observed.ConversationId != result.ProviderConversationID {
 			t.Fatal(observed)
 		}
 	}
@@ -831,12 +821,13 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-	shared := container.IntentChat(f.ingress.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding, error) {
-		h, err := f.ingress.Retain(id, binding, live, beforeSend)
+	// No check ahead of a Send, so that a Send asks the conversation itself.
+	shared := container.IntentChat(f.ingress.Facade, func(ctx context.Context, id string, binding conversation.Binding, live *conversation.Handle, _ func(context.Context) error) error {
+		err := f.ingress.Retain(ctx, id, binding, live, nil)
 		if registered != nil {
-			registered(h.ID)
+			registered(id)
 		}
-		return h.ID, h.Binding, err
+		return err
 	})
 	var installed computerpeer.IntentChat = shared
 	if asked != nil {
@@ -1119,10 +1110,7 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 				if f.count("promote-conversation") != queued || f.count("cancel") != queued {
 					t.Fatal("queue writes", f.count("promote-conversation"), f.count("cancel"))
 				}
-				actual, err := f.ingress.Get(registered)
-				if err != nil {
-					t.Fatal(err)
-				}
+				actual := heldTurn{registered, f.ingress.Service}
 				later, err := createTurn(ctx, f.ingress, "later", chatComputerInput(false))
 				if err != nil {
 					t.Fatal(err)
@@ -1133,12 +1121,11 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 					}
 				}
 				readIntentNothingQueued(t, f)
-				var failure *conversation.Failure
 				if wait == "registry" {
-					if err := actual.Conversation.Send(ctx, 10000); !errors.As(err, &failure) || failure.Code != "CHAT_TRANSITION" {
+					if err := actual.Send(ctx, 10000); err == nil || err.Error() != "CHAT_TRANSITION" {
 						t.Fatal("staged turn sent", err)
 					}
-				} else if result, err := actual.Conversation.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" || result.Outcome != "cancelled" {
+				} else if result, err := actual.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" || result.Outcome != "cancelled" {
 					t.Fatal("withdrawn turn", result, err)
 				}
 				if f.physical.sends != 0 {

@@ -3,6 +3,7 @@ package turn
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -42,11 +43,10 @@ func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 		}
 	}
 	// Another task's admission, outside the calls that serve the reads.
-	other := owned.Binding
+	other := contracted(owned.Binding)
 	other.TaskID, other.TurnID, other.OperationID = "other-task", "other-turn", "other"
-	input := published(t, other)
 	go func() {
-		_, err := f.facade.Create(context.Background(), input)
+		_, err := f.facade.AdmitReadIntent(context.Background(), other, strings.Repeat("a", 64))
 		written <- err
 	}()
 	<-held
