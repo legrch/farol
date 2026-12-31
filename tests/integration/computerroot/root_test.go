@@ -21,6 +21,7 @@ import (
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -116,7 +117,7 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // lateEdits and lateCommands ask the mutation owner the root has when they are
 // called.
 func (s *ComputerIngress) lateEdits() mutationsvc.Writer {
-	return s.mutations.owned().EditWriter(mutationsvc.RootOf(s.root))
+	return s.mutations.owned().EditWriter(mutationcap.RootOf(s.root))
 }
 
 func (s *ComputerIngress) lateCommands() commandcap.Writer {
@@ -147,7 +148,7 @@ func settingsMutations(computer *ComputerIngress, writes computercapability.Muta
 	if err != nil {
 		return nil, err
 	}
-	return &SettingsMutationIngress{writeOwner: owner, Capability: owner.Capability, computer: computer, held: &owner.Root, dependencies: &owner.Writes}, nil
+	return &SettingsMutationIngress{writeOwner: owner, Capability: owner.Capability, computer: computer, held: &owner.Dependencies, dependencies: &owner.Writes}, nil
 }
 
 func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (computercapability.CurrentOwnerApproval, error) {

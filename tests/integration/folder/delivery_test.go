@@ -16,11 +16,11 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -124,7 +124,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	native := filesystem.New(house)
 	writer, err := filesystem.NewMutableWithFilePolicy(house, authority.LegacyProtectedFiles)
 	must(t, err)
-	mutations, err := container.WriteOwner(mutationsvc.Root{ID: mutationsvc.RootOf(&struct{ int }{}), Identity: identity,
+	mutations, err := container.WriteOwner(mutationcap.Dependencies{ID: mutationcap.RootOf(&struct{ int }{}), Identity: identity,
 		Renew: func(ctx context.Context) error {
 			return root.Refresh(ctx)
 		},

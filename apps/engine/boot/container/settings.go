@@ -10,9 +10,9 @@ import (
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
-	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -20,7 +20,6 @@ import (
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -49,7 +48,6 @@ import (
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
-	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
 )
@@ -212,7 +210,18 @@ func (r *container) startSettings(ctx context.Context, settings *settingsArea) (
 	// connect: the connector reads both when it is called, never during start.
 	r.computer().ingress.mutations = r.computer().mutations
 	r.computer().ingress.processes, r.computer().connector.shellRefusal = settings.readShell()
-	return nil
+	// wire: that owner's one delivery of the pending edit, over the writer of the
+	// state directory.
+	return settings.launch.State(func(string) error { return r.startDelivery(settings) })
+}
+
+// startDelivery composes pending edit delivery over the mutation owner, for the
+// folder commands and for retirement to freeze. A launch without that owner or
+// without a state directory keeps the nil delivery, which takes no edit.
+func (r *container) startDelivery(area *settingsArea) (err error) {
+	r.computer().settingsDelivery, err = r.computer().mutations.Delivery(settingssvc.Deliveries{Settings: area.writer,
+		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, r.computer().ingress.root)
+	return err
 }
 
 func (r *container) checkRoots() error {
@@ -238,22 +247,10 @@ func (r *container) openSettings(ctx context.Context, area *settingsArea) error 
 
 // startFolders composes the folder commands of a launch that serves a settings
 // document: its writer records them and the published approval serves their
-// reads. Where the launch also has a mutation owner, that owner's one delivery
-// takes their edit, and retirement freezes it; elsewhere an edit is refused
-// before anything is saved.
+// reads. The delivery the Settings step composed takes their edit; without one an
+// edit is refused before anything is saved.
 func (r *container) startFolders(area *settingsArea, directory string) error {
 	settingssvc.BindShell(area.writer, r.computer().connector.shellRefusal)
-	// Without a mutation owner the delivery stays nil, which takes no edit.
-	var edits *computerdelivery.Capability
-	composeEdits := desktoplifetime.Owned(r.computer().mutations, func(mutations *writeOwner) (err error) {
-		edits, err = mutations.Delivery(settingssvc.Deliveries{Settings: area.writer,
-			Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, r.computer().ingress.root)
-		return err
-	})
-	if err := composeEdits(); err != nil {
-		return err
-	}
-	r.computer().settingsDelivery = edits
 	owners := newAuthority(r, directory, area.launch.Home, area.writer)
 	records, browser := settingssvc.Folders{Settings: area.writer}, r.computer().ingress.browsing
 	owners.folders = foldercap.New(foldercap.Dependencies{
@@ -262,7 +259,7 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 		Slot: r.computer().slot, Authority: &r.computer().reserving,
 	})
 	owners.commands = foldersvc.New(foldersvc.Dependencies{
-		Records: records, Browser: browser, Edits: edits, Folders: owners.folders,
+		Records: records, Browser: browser, Edits: r.computer().settingsDelivery, Folders: owners.folders,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal: folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
 		Now:     time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout,
@@ -288,6 +285,6 @@ func SettingsMutations(held rootinfra.Root, root *publication.Capability, operat
 	if err := connectorrpc.Owned(root != nil); err != nil {
 		return nil, err
 	}
-	return WriteOwner(mutationsvc.Root{ID: mutationsvc.RootOf(root), Identity: held.Identity, Renew: root.Refresh,
+	return WriteOwner(mutationcap.Dependencies{ID: mutationcap.RootOf(root), Identity: held.Identity, Renew: root.Refresh,
 		Authority: root.Approval, Clock: held.Clock, Fallback: accessrepo.Clock{}, Writes: writes}, held.Claim, operations)
 }

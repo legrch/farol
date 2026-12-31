@@ -245,7 +245,7 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 		damage          func(*testing.T, NativeLaunch)
 		recorded        recorded
 	}{
-		// The edit delivery is composed with the folder commands, after this check.
+		// The edit delivery is composed at the end of the Settings step, after this check.
 		"settings-recheck":            {settings: true, at: "mutation store", damage: damageRoots, want: "PROFILE_ROOT_REFUSED"},
 		"history-before-codex-read":   {at: "chat lifecycle", damage: damageRoots, want: "PROFILE_ROOT_REFUSED"},
 		"codex-read-before-the-claim": {fresh: true, at: "chat lifecycle", damage: loseClaim, want: "FRESH_SESSION_CLAIM_UNCONFIRMED", recorded: recorded{history: true, read: true}},

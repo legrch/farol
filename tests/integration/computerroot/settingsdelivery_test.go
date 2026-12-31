@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -286,7 +286,7 @@ func deliveryPendingFixture(store *deliveryStoreFixture, in wire.ComputerSetting
 func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
 	s, store, j, n, _ := deliveryFixture(t)
 	rootless := withLedger(&SettingsMutationIngress{}, nil)
-	*rootless.held = mutationsvc.Root{}
+	*rootless.held = mutationcap.Dependencies{}
 	for name, attempt := range map[string]struct {
 		mutations   *SettingsMutationIngress
 		store       repo.DeliveryStore

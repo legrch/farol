@@ -9,6 +9,7 @@ import (
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
@@ -120,7 +121,7 @@ func (p *ConnectorParts) LendRead(ctx context.Context) (time.Time, func(context.
 // root when called.
 func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*Connector, error) {
 	return ComputerConnector(ctx, s.held, s.root, s.typed,
-		func() mutationsvc.Writer { return s.mutations.EditWriter(mutationsvc.RootOf(s.root)) },
+		func() mutationsvc.Writer { return s.mutations.EditWriter(mutationcap.RootOf(s.root)) },
 		func() commandcap.Writer { return s.mutations.CommandWriter() },
 		func() computercapability.ShellSelection { return s.processes },
 		func() *handoffsvc.Run { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)

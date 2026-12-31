@@ -47,19 +47,19 @@ import (
 // NativeRuntime owns this journal only in a qualified version 2 profile. The
 // host route and legacy writer cutover have separate acceptance gates.
 type writeOwner struct {
-	mutationsvc.Root
+	mutationcap.Dependencies
 	// The one ledger owns the records, their admission state and the one
 	// ledger lock.
 	*ledgercap.Capability[*mutationsvc.Attempt, *commandcap.Attempt]
 }
 
 // WriteOwner joins the root to one ledger after checking the required engines.
-func WriteOwner(root mutationsvc.Root, claim func(string) error, claims *claimcap.Capability) (*writeOwner, error) {
-	root.Gate = func() mutationsvc.Gate { return &sync.Mutex{} }
+func WriteOwner(root mutationcap.Dependencies, claim func(string) error, claims *claimcap.Capability) (*writeOwner, error) {
+	root.Gate = func() mutationcap.Gate { return &sync.Mutex{} }
 	if err := root.Complete(envelope.ValidID); err != nil {
 		return nil, connectorrpc.CompositionFailure(err)
 	}
-	o := &writeOwner{Root: root}
+	o := &writeOwner{Dependencies: root}
 	if err := o.compose(claim, claims); err != nil {
 		return nil, connectorrpc.CompositionFailure(err)
 	}
@@ -90,16 +90,13 @@ func (o *writeOwner) Edits() *editcap.Capability {
 // EditWriter is this owner as the edits of a connector of root write through it
 // now: its ledger, whether it serves that root and its write owners. A nil owner
 // has none of them.
-func (o *writeOwner) EditWriter(root mutationsvc.RootID) mutationsvc.Writer {
+func (o *writeOwner) EditWriter(root mutationcap.RootID) mutationsvc.Writer {
 	o = o.own()
 	return mutationsvc.WriterOf(o.Capability, o.Serves(root), o.engine(), o.Writes.Digester)
 }
 
 // engine is the engine of one edit over this owner's root as it is now.
-func (o *writeOwner) engine() *mutationcap.Capability {
-	return mutationcap.New(mutationcap.Dependencies{Writes: o.Writes, Gate: func() mutationcap.Gate { return o.Gate() }, Identity: o.Identity,
-		Authority: o.Authority, Clock: o.Clock, Fallback: o.Fallback})
-}
+func (o *writeOwner) engine() *mutationcap.Capability { return mutationcap.New(o.Dependencies) }
 
 // CommandWriter is this owner as the commands of a connector write through it
 // now. A nil owner has none.
@@ -109,7 +106,7 @@ func (o *writeOwner) CommandWriter() commandcap.Writer {
 }
 
 // Joined reports that this owner serves exactly root.
-func (o *writeOwner) Joined(root mutationsvc.RootID) bool { return o.own().Serves(root) }
+func (o *writeOwner) Joined(root mutationcap.RootID) bool { return o.own().Serves(root) }
 
 // Retire freezes this owner for retirement; a runtime without one has nothing
 // to retire.

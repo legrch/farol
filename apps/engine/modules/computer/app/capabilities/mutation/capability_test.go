@@ -3,6 +3,7 @@ package mutation
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -222,5 +223,107 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 	out, err = c.Open(context.Background(), "operation", 7, wire.Publication{})
 	if err != nil || out.(*ownerService).engine.clock != clock || out.(*ownerService).selected != f.selected || gates != 2 {
 		t.Fatal("the root's clock", out, err, gates)
+	}
+}
+
+type composingRoot struct{ name string }
+
+// completeRoot is one complete root: its identity and the write owners.
+func completeRoot() Dependencies {
+	return Dependencies{ID: RootOf(&composingRoot{"root"}),
+		Identity: func() authority.PublicationIdentity {
+			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
+		},
+		Renew: func(context.Context) error { return nil },
+		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+			return nil, errors.New("authority")
+		},
+		Clock: func() port.Clock { return nil }, Fallback: &testClock{time.Unix(1, 0)}, Gate: func() Gate { return nil },
+		Writes: capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ storeport.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}}
+}
+
+func named(id string) bool { return id != "" }
+
+func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
+	identity := func(profile, owner, computer string) func(*Dependencies) {
+		return func(r *Dependencies) {
+			r.Identity = func() authority.PublicationIdentity {
+				return authority.PublicationIdentity{ProfileID: profile, OwnerID: owner, ComputerID: computer}
+			}
+		}
+	}
+	for name, edit := range map[string]func(*Dependencies){
+		"root":       func(r *Dependencies) { r.ID = RootID{} },
+		"typed nil":  func(r *Dependencies) { r.ID = RootOf((*composingRoot)(nil)) },
+		"identity":   func(r *Dependencies) { r.Identity = nil },
+		"renew":      func(r *Dependencies) { r.Renew = nil },
+		"authority":  func(r *Dependencies) { r.Authority = nil },
+		"clock":      func(r *Dependencies) { r.Clock = nil },
+		"fallback":   func(r *Dependencies) { r.Fallback = nil },
+		"gate":       func(r *Dependencies) { r.Gate = nil },
+		"profile":    identity("", "owner", "computer"),
+		"owner":      identity("profile", "", "computer"),
+		"computer":   identity("profile", "owner", ""),
+		"repository": func(r *Dependencies) { r.Writes.Repository = nil },
+		"native":     func(r *Dependencies) { r.Writes.Native = nil },
+		"digester":   func(r *Dependencies) { r.Writes.Digester = nil },
+	} {
+		r := completeRoot()
+		edit(&r)
+		if err := r.Complete(named); err == nil {
+			t.Error(name)
+		}
+	}
+	r := completeRoot()
+	if err := r.Complete(named); err != nil || !r.Ready() {
+		t.Fatal("a complete root was refused", err)
+	}
+	for name, edit := range map[string]func(*Dependencies){
+		"repository": func(r *Dependencies) { r.Writes.Repository = nil },
+		"native":     func(r *Dependencies) { r.Writes.Native = nil },
+		"digester":   func(r *Dependencies) { r.Writes.Digester = nil },
+	} {
+		r := completeRoot()
+		edit(&r)
+		if r.Ready() {
+			t.Fatal("ready without", name)
+		}
+	}
+}
+
+// Only the composing root itself is served: another root of the same values is
+// another one, and no root is none.
+func TestRootServesOnlyItself(t *testing.T) {
+	r, own := completeRoot(), &composingRoot{"root"}
+	r.ID = RootOf(own)
+	if !r.Serves(RootOf(own)) || r.Serves(RootOf(&composingRoot{"root"})) || r.Serves(RootID{}) || r.Serves(RootOf((*composingRoot)(nil))) {
+		t.Fatal("another root was served")
+	}
+	if (&Dependencies{}).Serves(RootID{}) {
+		t.Fatal("no root was served")
+	}
+}
+
+func TestRootIsReadWhenCalled(t *testing.T) {
+	r := completeRoot()
+	name, clock := "owner", port.Clock(nil)
+	r.Identity = func() authority.PublicationIdentity {
+		return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
+	}
+	r.Clock = func() port.Clock { return clock }
+	if id, held := r.Held(); id.OwnerID != "owner" || held != r.Fallback {
+		t.Fatal("a root without a clock", id, held)
+	}
+	name, clock = "later", &testClock{time.Unix(2, 0)}
+	if id, held := r.Held(); id != r.Identity() || held != clock {
+		t.Fatal("held", id, held)
+	}
+}
+
+// An owner that lost its root has no identity or clock.
+func TestRootlessOwnerHoldsNothing(t *testing.T) {
+	r := Dependencies{Writes: completeRoot().Writes}
+	if id, clock := r.Held(); !reflect.DeepEqual(id, authority.PublicationIdentity{}) || clock != nil {
+		t.Fatal(id, clock)
 	}
 }

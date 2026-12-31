@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/edit"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -48,9 +49,9 @@ type taskSelection = publicationpeer.Selection
 // writeOwner is the mutation owner a runtime composes, as its neighbours ask it.
 type writeOwner interface {
 	Edits() *edit.Capability
-	EditWriter(mutationsvc.RootID) mutationsvc.Writer
+	EditWriter(mutationcap.RootID) mutationsvc.Writer
 	CommandWriter() commandcap.Writer
-	Joined(mutationsvc.RootID) bool
+	Joined(mutationcap.RootID) bool
 	Delivery(repo.DeliveryStore, computercapability.FolderPublication) (*delivery.Capability, error)
 	Retire() error
 }
@@ -62,7 +63,7 @@ type SettingsMutationIngress struct {
 	writeOwner
 	*ledgercap.Capability[*mutationsvc.Attempt, *commandcap.Attempt]
 	computer     *ComputerIngress
-	held         *mutationsvc.Root
+	held         *mutationcap.Dependencies
 	dependencies *computercapability.MutationOwners
 }
 
@@ -483,7 +484,7 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 	if err != nil {
 		panic(err)
 	}
-	*owner.held = mutationsvc.Root{Fallback: accessrepo.Clock{}}
+	*owner.held = mutationcap.Dependencies{Fallback: accessrepo.Clock{}}
 	owner.computer = nil
 	*s = *owner
 	for id, record := range records {
@@ -820,11 +821,11 @@ func TestSettingsMutationLedgerRulesTakeNoRootLock(t *testing.T) {
 }
 
 func TestAnAbsentOwnerRefusesAllWriters(t *testing.T) {
-	absent, err := container.WriteOwner(mutationsvc.Root{}, nil, nil)
+	absent, err := container.WriteOwner(mutationcap.Dependencies{}, nil, nil)
 	if absent != nil || err == nil {
 		t.Fatal(absent, err)
 	}
-	if absent.EditWriter(mutationsvc.RootID{}).Editing() || absent.CommandWriter().Records != nil || absent.Joined(mutationsvc.RootID{}) {
+	if absent.EditWriter(mutationcap.RootID{}).Editing() || absent.CommandWriter().Records != nil || absent.Joined(mutationcap.RootID{}) {
 		t.Fatal("absent owner admitted a mutation")
 	}
 	if err := absent.Retire(); err != nil {
