@@ -44,7 +44,7 @@ func TestExpiredKeepsTheProtectedAndTheNewest(t *testing.T) {
 
 func holds(t *testing.T, s *Repo, b session.Binding, id string, want bool) {
 	t.Helper()
-	_, found, err := s.Checkpoint(ctx, b, id)
+	_, found, err := s.checkpoint(b, id)
 	check(t, err)
 	if found != want {
 		t.Errorf("%s: %v", id, found)

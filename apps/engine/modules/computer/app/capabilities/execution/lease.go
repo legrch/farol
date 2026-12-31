@@ -25,10 +25,6 @@ func (l *Lease) Deadline() time.Time {
 
 func (l *Lease) Binding() authority.Binding { return l.binding }
 
-func (l *Lease) Participant() authority.Participant {
-	return l.fixed.Participant()
-}
-
 func (l *Lease) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	if l == nil || l.issuer == nil || inspect == nil {
 		return unavailable()

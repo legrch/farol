@@ -23,8 +23,8 @@ func TestClaimConsumesEachIDOnce(t *testing.T) {
 		}
 	}
 	f := h.claims.claimed
-	if f.Len() != 1 || f.State("op") != fence.Pending || f.State("invalid") != fence.Absent {
-		t.Fatal("claim set", f.Len())
+	if !errors.Is(f.Claim("op"), fence.ErrReused) || f.Claim("invalid") != nil {
+		t.Fatal("claim set")
 	}
 }
 
@@ -42,7 +42,7 @@ func TestClaimAfterRevocationRefusesWithoutRecording(t *testing.T) {
 			t.Fatal("revoked root claimed", id)
 		}
 	}
-	if f := h.claims.claimed; f.Len() != 1 || f.State("after") != fence.Absent {
+	if f := h.claims.claimed; !errors.Is(f.Claim("before"), fence.ErrReused) || f.Claim("after") != nil {
 		t.Fatal("revoked claim was recorded")
 	}
 }
@@ -57,7 +57,7 @@ func TestClaimWaitsForRootGate(t *testing.T) {
 		h.revoked = true
 		h.root.Unlock()
 	})
-	if !errors.Is(err, errUnavailable) || h.claims.claimed.Len() != 0 {
+	if !errors.Is(err, errUnavailable) || h.claims.claimed.Claim("op") != nil {
 		t.Fatal("claim crossed a revocation held under the root gate", err)
 	}
 }
@@ -74,7 +74,7 @@ func TestAdmissionBarIsReadInsideTheClaimGate(t *testing.T) {
 	if AdmissionClaim(nil, barred) != nil || AdmissionClaim(claims, nil) != nil {
 		t.Fatal("incomplete admission claim")
 	}
-	if ok, err := AdmissionClaim(claims, barred)("op"); ok || err != nil || h.claims.claimed.Len() != 0 {
+	if ok, err := AdmissionClaim(claims, barred)("op"); ok || err != nil {
 		t.Fatal("barred claim", ok, err)
 	}
 	if _, err := h.claims.Claim(t.Context(), ClaimCommand{OperationID: "op"}); err != nil {

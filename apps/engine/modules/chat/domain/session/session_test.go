@@ -191,7 +191,7 @@ func TestWhatASessionGivesOutDoesNotChangeIt(t *testing.T) {
 	s := held()
 	operation := s.Operation()
 	for _, given := range []*string{operation.CheckpointID, operation.HostContextRef, &operation.OperationID,
-		s.LastCheckpointID(), s.LastCompletedOperationID(), &s.LastCompletedRequest().OperationID, s.BlockedCode()} {
+		s.LastCheckpointID(), s.LastCompletedOperationID()} {
 		*given = "changed"
 	}
 	if !reflect.DeepEqual(s, held()) {
@@ -199,7 +199,7 @@ func TestWhatASessionGivesOutDoesNotChangeIt(t *testing.T) {
 	}
 	empty := New(s.binding)
 	if empty.Operation() != nil || empty.LastCheckpointID() != nil || empty.LastCompletedOperationID() != nil ||
-		empty.LastCompletedRequest() != nil || empty.BlockedCode() != nil {
+		empty.lastCompletedRequest != nil || empty.blockedCode != nil {
 		t.Fatal("made up a value")
 	}
 }

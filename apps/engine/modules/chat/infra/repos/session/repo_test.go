@@ -128,7 +128,7 @@ func admit(t *testing.T, s *Repo, request session.Request) *flight {
 	if !found {
 		current = session.New(binding)
 	}
-	got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: current.Epoch(), Request: request})
+	got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: current.SourceEpoch(), Request: request})
 	check(t, err)
 	if got.Grant == nil {
 		t.Fatalf("not admitted: %+v", got)
@@ -239,7 +239,7 @@ func TestSurvivesANewStoreWithExactBindingAndPrivateModes(t *testing.T) {
 	if !found || string(session.Encode(loaded.Value())) != string(session.Encode(saved.Value())) {
 		t.Errorf("session %s", session.Encode(loaded.Value()))
 	}
-	read, found, err := again.Checkpoint(ctx, binding, "checkpoint-1")
+	read, found, err := again.checkpoint(binding, "checkpoint-1")
 	check(t, err)
 	if !found || !same(read, stored) {
 		t.Error("checkpoint")
@@ -249,7 +249,7 @@ func TestSurvivesANewStoreWithExactBindingAndPrivateModes(t *testing.T) {
 	if _, found, err := again.Load(ctx, foreign); found || err != nil {
 		t.Errorf("foreign session %v %v", found, err)
 	}
-	if _, found, err := again.Checkpoint(ctx, foreign, "checkpoint-1"); found || err != nil {
+	if _, found, err := again.checkpoint(foreign, "checkpoint-1"); found || err != nil {
 		t.Errorf("foreign checkpoint %v %v", found, err)
 	}
 	for _, e := range snapshot(t, dir) {
@@ -344,7 +344,6 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 			return err
 		},
 		func() error { return s.Release(canceled, session.Grant{}) },
-		func() error { _, _, err := s.Checkpoint(canceled, binding, "c"); return err },
 		func() error { return s.PutCheckpoint(canceled, session.Envelope{}) },
 		func() error {
 			_, _, err := s.Source(canceled, repo.TraceParams{Binding: binding, OperationID: "o"})
@@ -361,8 +360,6 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 		},
 		func() error { _, err := s.Attempts(canceled, binding); return err },
 		func() error { return s.DeleteAttempt(canceled, repo.TraceParams{Binding: binding, OperationID: "o"}) },
-		func() error { _, err := s.Publish(canceled, Publication{}, session.Grant{}); return err },
-		func() error { _, err := s.Observe(canceled, binding, "o"); return err },
 		func() error { _, err := s.Tasks(canceled); return err },
 		func() error { return s.DeleteTask(canceled, binding) },
 		func() error { _, err := s.Sweep(canceled, Inventory{Loaded: true}, otherBinding); return err },

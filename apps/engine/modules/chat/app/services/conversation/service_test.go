@@ -47,14 +47,6 @@ func (r *record) Remove(context.Context) (*capability.SavedRemoval, error) {
 	return &capability.SavedRemoval{Known: stored, Dismissed: "id"}, nil
 }
 
-func (r *record) Retain(_ context.Context, id string, outcome conversation.Outcome, page conversation.Shown) (conversation.Known, error) {
-	r.asked = []any{id, outcome, page.Routed, *page.Address}
-	if r.err != nil {
-		return conversation.Known{}, r.err
-	}
-	return stored, nil
-}
-
 func TestTheSavedConversationIsRequired(t *testing.T) {
 	if s, err := New(Deps{}); s != nil || !errors.Is(err, errDependencies) {
 		t.Fatal(s, err)

@@ -194,7 +194,7 @@ func TestTaskReadScratchCPUOneLifetimeRetention(t *testing.T) {
 	if root != (Root{Path: d.paths[3], Device: 7, Inode: 4, OwnerUID: 501, Mode: 0700}) {
 		t.Fatalf("unexpected qualified root: %+v", root)
 	}
-	if held := q.Retention(); held.Child != root || !held.Qualified || held.Released || len(d.closed) != 0 {
+	if held := q.owner.retained; held.Child != root || !held.Qualified || held.Released || len(d.closed) != 0 {
 		t.Fatal("open retention", held)
 	}
 	copyOwner := *q
@@ -223,7 +223,7 @@ func TestTaskReadScratchCPUOneLifetimeRetention(t *testing.T) {
 	}
 	requireCloses(t, d)
 	calls := len(d.calls)
-	if q.Retention() != retained || (&Repo{}).Retention() != (Retention{}) || (*Repo)(nil).Retention() != (Retention{}) || len(d.calls) != calls {
+	if q.owner.retained != retained || len(d.calls) != calls {
 		t.Fatal("retention observation performed work or changed")
 	}
 	r2, e2 := copyOwner.Close(context.Background(), Joined{})

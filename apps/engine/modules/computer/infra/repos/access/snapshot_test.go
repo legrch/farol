@@ -7,12 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"golang.org/x/sys/unix"
 )
 
 func TestNativeDiscoveryAcrossOuterExpiryFreshTurnReconnectAndColdRestore(t *testing.T) {
@@ -73,7 +74,7 @@ func TestNativeColdRestartNeedsCurrentTaskProofAndDoesNotReviveOldLease(t *testi
 }
 
 func TestEveryMutationSerializesWithDisclosureSnapshot(t *testing.T) {
-	for _, kind := range []string{"approval", "approval-revoke", "participant", "participant-revoke", "delegate"} {
+	for _, kind := range []string{"approval", "approval-revoke", "participant", "participant-revoke"} {
 		t.Run(kind, func(t *testing.T) {
 			f := fixtureState(t)
 			approve(t, f)
@@ -96,8 +97,6 @@ func TestEveryMutationSerializesWithDisclosureSnapshot(t *testing.T) {
 						_, err = f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 2, Admission: f.admission, Participant: id})
 					case "participant-revoke":
 						err = f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: 2, ParticipantID: "main"})
-					case "delegate":
-						_, err = f.store.Delegate(context.Background(), 2, "main", authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Critic, MutationOwnership: authority.NoOwnership}})
 					}
 					done <- err
 				}()

@@ -46,7 +46,6 @@ import (
 type selection struct{ binding task.Binding }
 
 func (s selection) Binding() task.Binding { return s.binding }
-func (selection) Follows() bool           { return true }
 
 // server is the scripted Codex: the turns it has and how often it was written to.
 type server struct {

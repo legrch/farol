@@ -23,14 +23,7 @@ func same(a, b envelopeValue) bool {
 	return string(session.Encode(a.Value())) == string(session.Encode(b.Value()))
 }
 
-// Checkpoint reads a stored checkpoint, or false when there is none.
-func (s *Repo) Checkpoint(ctx context.Context, binding session.Binding, id string) (session.Envelope, bool, error) {
-	if err := begin(ctx); err != nil {
-		return session.Envelope{}, false, err
-	}
-	return s.checkpoint(binding, id)
-}
-
+// checkpoint reads a stored checkpoint, or false when there is none.
 func (s *Repo) checkpoint(binding session.Binding, id string) (session.Envelope, bool, error) {
 	if !session.Named(id) {
 		return session.Envelope{}, false, refused(checkpointIDInvalid)
@@ -101,7 +94,7 @@ func (s *Repo) PutCheckpoint(ctx context.Context, envelope session.Envelope) err
 		}
 		return s.resynced(path)
 	}
-	if err := s.createCheckpoint(path, valid, nil); err != nil {
+	if err := s.createCheckpoint(path, valid); err != nil {
 		return err
 	}
 	defer s.owner(valid.Binding)()
@@ -134,12 +127,12 @@ func (s *Repo) DeleteCheckpoint(ctx context.Context, p repo.DeleteCheckpointPara
 
 // createCheckpoint writes a checkpoint, and accepts the same one written by
 // another.
-func (s *Repo) createCheckpoint(path string, envelope session.Envelope, check func() error) error {
+func (s *Repo) createCheckpoint(path string, envelope session.Envelope) error {
 	data, err := EncodeCheckpoint(envelope, s.limits.Content)
 	if err != nil {
 		return refused(err)
 	}
-	created, err := s.create(path, s.limits.CheckpointClass(), data, check)
+	created, err := s.create(path, s.limits.CheckpointClass(), data, nil)
 	if err != nil || created {
 		return err
 	}

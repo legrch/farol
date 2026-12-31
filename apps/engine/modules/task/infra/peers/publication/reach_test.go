@@ -80,7 +80,7 @@ func cancelOnly(t *testing.T, s *stopping, binding task.Binding) *capability.Han
 	}
 	selected := codexclient.SelectedProfile(got.Selection)
 	x := selected.Selection
-	if got.Capabilities != (task.Capabilities{Cancel: true}) || !x.StopOnly || x.FullShell || selected.Follows() || !selected.Interrupts() ||
+	if got.Capabilities != (task.Capabilities{Cancel: true}) || !x.StopOnly || x.FullShell || selected.Followup != (codexclient.FollowupQualification{}) || selected.Interrupt == (codexclient.InterruptQualification{}) ||
 		selected.Message != (codexclient.MessageQualification{}) || selected.Measured || x.Binding != binding || !got.See || !got.Control {
 		t.Fatal(got.Capabilities, selected)
 	}

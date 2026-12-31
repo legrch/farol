@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
@@ -27,7 +29,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"golang.org/x/sys/unix"
 )
 
 // Real disposable filesystem/state + published Computer contract. Task admission
@@ -416,7 +417,7 @@ func (n *leaseNative) Read(ctx context.Context, r client.ReadRequest) (*client.R
 
 func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 	f, ceiling, tasks := fixtureLeases(t)
-	child, err := f.store.Delegate(context.Background(), status(t, f.store).Revision, "main", authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Agent, MutationOwnership: authority.NoOwnership}})
+	child, err := seedChild(context.Background(), f.store, "main", authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Agent, MutationOwnership: authority.NoOwnership}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -866,13 +867,13 @@ func (l lapsing) Now() time.Time {
 	return l.Clock.Now()
 }
 
-// Room is made by lineage, a delegation is bound like an admission, and a write
-// that is refused after it made room removes nothing.
+// Room is made by lineage, and a write that is refused after it made room
+// removes nothing.
 func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 	ctx := context.Background()
-	delegate := func(t *testing.T, f stateFixture, parent, id string) error {
+	child := func(t *testing.T, f stateFixture, parent, id string) error {
 		t.Helper()
-		_, err := f.store.Delegate(ctx, status(t, f.store).Revision, parent, authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: id, Role: authority.Agent, MutationOwnership: authority.NoOwnership}})
+		_, err := seedChild(ctx, f.store, parent, authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: id, Role: authority.Agent, MutationOwnership: authority.NoOwnership}})
 		return err
 	}
 	admit := func(t *testing.T, f stateFixture, id string) error {
@@ -906,16 +907,8 @@ func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 		return found
 	}
 	for name, run := range map[string]func(*testing.T, stateFixture){
-		"a delegation at a full live bound": func(t *testing.T, f stateFixture) {
-			full(t, f)
-			before := f.store.current.Revision
-			failCode(t, delegate(t, f, "filler-0", "child"), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
-			if f.store.current.Revision != before || len(f.store.current.Participants) != maxParticipants {
-				t.Fatal("a refused delegation changed the state")
-			}
-		},
-		"a removed child is not delegated again, a live sibling stays": func(t *testing.T, f stateFixture) {
-			for _, write := range []error{admit(t, f, "parent"), delegate(t, f, "parent", "gone"), delegate(t, f, "gone", "grandchild"), delegate(t, f, "parent", "sibling")} {
+		"a removed child is not admitted again, a live sibling stays": func(t *testing.T, f stateFixture) {
+			for _, write := range []error{admit(t, f, "parent"), child(t, f, "parent", "gone"), child(t, f, "gone", "grandchild"), child(t, f, "parent", "sibling")} {
 				if write != nil {
 					t.Fatal(write)
 				}
@@ -928,11 +921,7 @@ func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 			if got := saved(f, "parent", "gone", "grandchild", "sibling", "next"); !slices.Equal(got, []string{"parent", "sibling", "next"}) {
 				t.Fatal("removed by lineage", got)
 			}
-			failCode(t, delegate(t, f, "parent", "gone"), "AUTHORITY_TASK_MISMATCH")
-			failCode(t, delegate(t, f, "gone", "other"), "COMPUTER_PARTICIPANT_NOT_FOUND")
-			if err := delegate(t, f, "parent", "sibling"); err != nil {
-				t.Fatal("the live sibling is not answered", err)
-			}
+			failCode(t, admit(t, f, "gone"), "AUTHORITY_TASK_MISMATCH")
 		},
 		"a write refused after it made room": func(t *testing.T, f stateFixture) {
 			full(t, f)
@@ -1018,4 +1007,58 @@ func TestNativeConnectorConnectsForMoreSessionsThanTheStoreHolds(t *testing.T) {
 			reopen(t, &f)
 		})
 	}
+}
+
+// Making room keeps what this holder works with: what it admitted, and the
+// earlier participant that a child of it descends from or that it answered for again.
+func TestNativeStoreMakingRoomKeepsWhatTheHolderWorksWith(t *testing.T) {
+	f := fixtureState(t)
+	approve(t, f)
+	fill(t, f)
+	reopen(t, &f)
+	ctx, store := context.Background(), f.store
+	admission, member := f.admission, f.participant
+	admission.AuthorityID, member.ParticipantID = "authority-7", "participant-7"
+	if _, err := store.Admit(ctx, repo.ParticipantParams{Revision: status(t, store).Revision, Admission: admission, Participant: member}); err != nil {
+		t.Fatal("an identical admission is observed", err)
+	}
+	// This one passes the bound: the earlier holder's participants go.
+	child := authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Agent, MutationOwnership: authority.NoOwnership}}
+	if _, err := seedChild(ctx, store, "participant-3", child); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"participant-3", "participant-7", "child"} {
+		if snapshot(t, store, id).Participant == nil {
+			t.Fatal("removed a participant in use:", id)
+		}
+	}
+	if len(store.current.Participants) != 3 {
+		t.Fatal("participants left", len(store.current.Participants))
+	}
+	reopen(t, &f)
+	if snapshot(t, f.store, "child").Participant == nil {
+		t.Fatal("the saved lineage does not open")
+	}
+}
+
+// seedChild saves a participant that descends from parent, as a store holds one
+// that an earlier version delegated.
+func seedChild(ctx context.Context, s *Repo, parent string, input authority.Delegation) (*authority.Participant, error) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	n, err := s.next(ctx, s.current.Revision)
+	if err != nil {
+		return nil, err
+	}
+	p, err := authority.Delegate(n.Participants[parent].Value, input)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.insert(&n, *p); err != nil {
+		return nil, err
+	}
+	if err = s.commit(ctx, n); err != nil {
+		return nil, err
+	}
+	return p, nil
 }

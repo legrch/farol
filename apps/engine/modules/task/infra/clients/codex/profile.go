@@ -40,15 +40,6 @@ type ProfileSelection struct {
 
 func (s ProfileSelection) Binding() task.Binding { return s.Selection.Binding }
 
-func (s ProfileSelection) Follows() bool {
-	return s.Followup != (FollowupQualification{})
-}
-
-// Interrupts reports whether stop was independently qualified.
-func (s ProfileSelection) Interrupts() bool {
-	return s.Interrupt != (InterruptQualification{})
-}
-
 // SelectedProfile returns the concrete selection behind a retained one.
 func SelectedProfile(selection client.ProfileSelection) ProfileSelection {
 	original, _ := selection.(ProfileSelection)

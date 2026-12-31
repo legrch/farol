@@ -39,6 +39,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/tests/support/changes"
 )
 
 const (
@@ -237,7 +238,7 @@ func (r records) record(event, detail string, change func() connector.Recorded) 
 // refusal a stop leaves behind, as the change shows it over the document.
 func (r records) named(ctx context.Context, change request.Change) (string, string) {
 	after := func() *document.Object {
-		next, err := change.Applied(r.Current(ctx))
+		next, err := changes.Over(change, r.Current(ctx))
 		if err != nil {
 			r.d.t.Error(change.Kind, "cannot be applied:", err)
 			return document.New()

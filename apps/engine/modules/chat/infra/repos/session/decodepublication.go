@@ -83,32 +83,6 @@ func (p publication) check(maximumContent int) (Publication, error) {
 	return Publication{envelope, p.expected}, nil
 }
 
-// CheckPublication accepts a request a caller built.
-func CheckPublication(value any, maximumContent int) (Publication, error) {
-	p, ok := readPublication(value)
-	if !ok {
-		return Publication{}, publicationInvalid
-	}
-	return p.check(maximumContent)
-}
-
-// EncodePublication returns the record and the digest of its request.
-func EncodePublication(request Publication, maximumContent int) ([]byte, string, error) {
-	checked, err := CheckPublication(request.Value(), maximumContent)
-	if err != nil {
-		return nil, "", err
-	}
-	value := checked.Value()
-	sum := Digest(value)
-	data, err := line(publicationCode, publicationKind,
-		codec.Member{Name: "request", Value: value},
-		codec.Member{Name: "requestSHA256", Value: sum})
-	if err != nil {
-		return nil, "", err
-	}
-	return data, sum, nil
-}
-
 func DecodePublication(value any, binding session.Binding, maximumContent int) (Publication, string, error) {
 	f, ok := wrapped(value, publicationKind, "request", "requestSHA256")
 	var p publication

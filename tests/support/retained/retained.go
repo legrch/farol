@@ -46,7 +46,7 @@ func phase(p session.Phase) codec.Member {
 
 // Begun is s with the compaction of request just opened.
 func Begun(s session.Session, request session.Request) session.Session {
-	return Stored(s, phase(session.Quiescing), compaction(session.Operation{Request: request, SourceEpoch: s.Epoch(), SummaryDispatch: session.NotObserved}))
+	return Stored(s, phase(session.Quiescing), compaction(session.Operation{Request: request, SourceEpoch: s.SourceEpoch(), SummaryDispatch: session.NotObserved}))
 }
 
 // Offered is s with its stored checkpoint offered to the host.

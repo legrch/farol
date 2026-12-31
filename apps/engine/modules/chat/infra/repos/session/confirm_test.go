@@ -88,10 +88,11 @@ func TestConfirmsOnlyProvenOperations(t *testing.T) {
 	// A stored checkpoint alone cannot stand in for the accepted request.
 	active, found, err := s.Load(ctx, binding)
 	check(t, err)
-	if !found || active.LastCompletedRequest() == nil {
+	done, completed := active.Completed()
+	if !found || !completed {
 		t.Fatal("missing active session")
 	}
-	crossed := *active.LastCompletedRequest()
+	crossed := done.Request
 	crossed.SourceBoundary = "another"
 	for _, request := range []*session.Request{&crossed, nil} {
 		var value any

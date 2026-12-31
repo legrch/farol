@@ -1458,6 +1458,10 @@
     {
       "why": "A member of the in-memory value a repository hands to task.Restore. The stored record writes the run inline, and its bytes are pinned by a test.",
       "added": ["Run"]
+    },
+    {
+      "why": "Members of a page of events that the release built in memory for a reader that is gone. No file held them.",
+      "gone": ["Gap", "More", "Next"]
     }
   ],
   "quit-receipt": [

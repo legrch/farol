@@ -119,28 +119,3 @@ func (c Change) Superseded(write settings.Change) settings.Change {
 	}
 	return write
 }
-
-// Applied is the change over one document, judged as the writer judges it. What
-// needs the file, the turn or the marks is the writer's alone. settings.RuleCode
-// names a refusal.
-func (c Change) Applied(before *document.Object) (*document.Object, error) {
-	switch {
-	case !c.Formed():
-		return nil, domain.ErrSettingsInput
-	case !c.Current(before):
-		return nil, domain.ErrAuthorityMoved
-	case !c.Required(before):
-		return nil, domain.ErrSettingsInput
-	case before == nil:
-		return nil, domain.ErrSettingsUnheld
-	}
-	write := c.Edit
-	if c.Rule != nil {
-		next, err := c.Ruled(before)
-		if err != nil {
-			return nil, err
-		}
-		write = func(*document.Object) (*document.Object, error) { return next, nil }
-	}
-	return c.Superseded(write)(before)
-}

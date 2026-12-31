@@ -83,7 +83,7 @@ func (s *stopping) only(t *testing.T, binding task.Binding) *capability.HandoffG
 	}
 	selected := codex.SelectedProfile(got.Selection)
 	x := s.carried.Codex.Selection
-	if got.Capabilities != (task.Capabilities{Cancel: true}) || !selected.Selection.StopOnly || selected.Follows() || !selected.Interrupts() ||
+	if got.Capabilities != (task.Capabilities{Cancel: true}) || !selected.Selection.StopOnly || selected.Followup != (codex.FollowupQualification{}) || selected.Interrupt == (codex.InterruptQualification{}) ||
 		selected.Message != (codex.MessageQualification{}) || selected.Measured || got.Selection.Binding() != binding || !got.See || !got.Control ||
 		selected.Selection.ExecutablePath != x.ExecutablePath || selected.Selection.ExecutableSHA256 != x.ExecutableSHA256 ||
 		selected.Selection.SocketPath != x.SocketPath || selected.Selection.ScratchRoot != "/private/scratch" ||

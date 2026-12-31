@@ -153,7 +153,7 @@ func TestExpiryReissueNewTurnAndReconnectKeepOneCeiling(t *testing.T) {
 			}
 		}
 		l := lease(t, f, authority.Read)
-		if !l.Deadline().Equal(f.clock.Now().Add(15*time.Second)) || !authority.SameParticipantCeiling(l.Participant(), f.ceiling.Participant) {
+		if !l.Deadline().Equal(f.clock.Now().Add(15*time.Second)) || !authority.SameParticipantCeiling(l.fixed.Participant(), f.ceiling.Participant) {
 			t.Fatal("renewed/widened ceiling incorrectly")
 		}
 		if err := observe(l); err != nil {
@@ -356,7 +356,7 @@ func TestSnapshotsAndCeilingInputsCannotMutateLease(t *testing.T) {
 	l := lease(t, f, authority.Read)
 	f.ceiling.Participant.Grant.Workspaces[0].Root = "/other"
 	f.ceiling.Approval.Workspaces[0].Root = "/other"
-	p := l.Participant()
+	p := l.fixed.Participant()
 	p.Grant.Capabilities[0] = authority.Write
 	if err := l.WithSnapshot(context.Background(), "main", func(v authority.Snapshot) error {
 		v.Participant.Grant.Workspaces[0].Root = "/other"
@@ -368,7 +368,7 @@ func TestSnapshotsAndCeilingInputsCannotMutateLease(t *testing.T) {
 	if err := observe(l); err != nil {
 		t.Fatal(err)
 	}
-	if l.Participant().Grant.Workspaces[0].Root != "/work" || l.Participant().Grant.Capabilities[0] != authority.Read {
+	if l.fixed.Participant().Grant.Workspaces[0].Root != "/work" || l.fixed.Participant().Grant.Capabilities[0] != authority.Read {
 		t.Fatal("lease aliased")
 	}
 }

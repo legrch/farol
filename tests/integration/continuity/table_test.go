@@ -74,8 +74,8 @@ func lay(t *testing.T, root string, row left) {
 	s := kept(t, root)
 	compact(t, root, s, session.New(binding), 1, left{phase: session.Active})
 	current, _, err := s.Load(ctx, binding)
-	if err != nil || current.Phase() != session.Active || current.Epoch() != 2 {
-		t.Fatal("the first compaction", current.Phase(), current.Epoch(), err)
+	if err != nil || current.Phase() != session.Active || current.SourceEpoch() != 2 {
+		t.Fatal("the first compaction", current.Phase(), current.SourceEpoch(), err)
 	}
 	compact(t, root, s, current, 2, row)
 	if current, _, err = s.Load(ctx, binding); err != nil || current.Phase() != row.phase {
@@ -99,7 +99,7 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 		check(retained.Write(sessionrepo.Keyed(directory, request.OperationID), data))
 	}
 	lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Originals(current.Binding()), retained.Original(original(current.Binding(), request)))
-	admitted, err := s.Admit(ctx, session.Admission{Binding: current.Binding(), SourceEpoch: current.Epoch(), Request: request})
+	admitted, err := s.Admit(ctx, session.Admission{Binding: current.Binding(), SourceEpoch: current.SourceEpoch(), Request: request})
 	check(err)
 	if admitted.Grant == nil {
 		t.Fatal("not admitted", admitted.Conflict)

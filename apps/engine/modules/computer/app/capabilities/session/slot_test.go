@@ -19,21 +19,19 @@ func hostOf(runtime string) connector.Host { return connector.Host{RuntimeID: ru
 func TestSlotAccessorsReturnCopies(t *testing.T) {
 	h := newHarness(t)
 	slot := h.open("first")
-	opened := slot.Opened()
-	opened.AdmissionOperationID = "changed"
 	host := slot.Host()
 	host.RuntimeID = "changed"
 	publication := slot.Publication()
 	publication.Fence = "changed"
 	attachment := slot.Attachment()
 	attachment.name = "changed"
-	if slot.Opened().AdmissionOperationID == "changed" || slot.Host().RuntimeID != "runtime" || slot.Publication().Fence != "1" || slot.Attachment().name != "first" {
+	if slot.Host().RuntimeID != "runtime" || slot.Publication().Fence != "1" || slot.Attachment().name != "first" {
 		t.Fatal("an accessor exposed slot state")
 	}
-	if slot.Transport() != h.transport || slot.Closing() || slot.startupUncertain {
+	if slot.transport != h.transport || slot.Closing() || slot.startupUncertain {
 		t.Fatal("started slot", slot)
 	}
-	if slot.Opened().Endpoint != (connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}) {
+	if slot.opened.Endpoint != (connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}) {
 		t.Fatal("opened endpoint")
 	}
 }
@@ -47,7 +45,7 @@ func TestSlotNarrowReadsKeepTheirValueAcrossTheLaunchRecord(t *testing.T) {
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint, Execution: execution}
 	file, digest := "launch.json", "digest"
 	slot.opened.LaunchFile, slot.opened.LaunchSHA256 = &file, &digest
-	if slot.Binding() != h.binding || slot.Execution() != execution || *slot.Opened().LaunchFile != "launch.json" {
+	if slot.Binding() != h.binding || slot.Execution() != execution || *slot.opened.LaunchFile != "launch.json" {
 		t.Fatal("narrow reads", slot.Binding(), slot.Execution())
 	}
 }

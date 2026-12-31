@@ -25,9 +25,6 @@ type Ledger interface {
 	Acknowledge(ctx context.Context, id string) (operation.Record, error)
 	// Read reports found false, and no error, for a journal that holds nothing.
 	Read(ctx context.Context) (held operation.Record, found bool, err error)
-	// Dismiss gives up the delivery of an unsettled operation and names it; it
-	// names none where it wrote nothing.
-	Dismiss(ctx context.Context) (record operation.Record, dismissed string, err error)
 	// Recover opens the journal for changes, once, at the start of the app.
 	Recover(ctx context.Context, fresh bool, partition string) (*LedgerRecovery, error)
 }
@@ -35,6 +32,8 @@ type Ledger interface {
 // Shared is the ledger as the saved conversation asks about the shared journal.
 type Shared interface {
 	Read(ctx context.Context) (held operation.Record, found bool, err error)
+	// Dismiss gives up the delivery of an unsettled operation and names it; it
+	// names none where it wrote nothing.
 	Dismiss(ctx context.Context) (record operation.Record, dismissed string, err error)
 }
 

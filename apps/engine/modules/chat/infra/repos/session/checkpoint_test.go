@@ -22,7 +22,7 @@ func TestRejectsAConflictingOrOverBudgetCheckpoint(t *testing.T) {
 	large := loose(t, binding, "checkpoint-large", 2000)
 	large.Content.Goal = strings.Repeat("x", 4096)
 	refusal(t, s.PutCheckpoint(ctx, large), "CHECKPOINT_CONTENT_OVERSIZED")
-	_, _, err := s.Checkpoint(ctx, binding, "")
+	_, _, err := s.checkpoint(binding, "")
 	refusal(t, err, "CHECKPOINT_ID_INVALID")
 }
 
@@ -31,7 +31,7 @@ func TestARecordUnderAnotherIdIsNotTheCheckpoint(t *testing.T) {
 	check(t, s.PutCheckpoint(ctx, loose(t, binding, "checkpoint-1", 1)))
 	directory := s.layout.Checkpoints(binding)
 	put(t, Keyed(directory, "checkpoint-2"), files(t, directory)[CheckpointKey("checkpoint-1")+".json"], 0o600)
-	_, _, err := s.Checkpoint(ctx, binding, "checkpoint-2")
+	_, _, err := s.checkpoint(binding, "checkpoint-2")
 	refusal(t, err, "CHECKPOINT_ID_MISMATCH")
 }
 
@@ -77,7 +77,7 @@ func TestAFailedPruningLeavesTheWriteUnproven(t *testing.T) {
 	}
 	doubt(t, s.PutCheckpoint(ctx, loose(t, binding, "checkpoint-2", 2000)), "no sync")
 	s.disk.around = nil
-	if _, found, err := s.Checkpoint(ctx, binding, "checkpoint-2"); !found || err != nil {
+	if _, found, err := s.checkpoint(binding, "checkpoint-2"); !found || err != nil {
 		t.Error(found, err)
 	}
 	refusal(t, s.PutCheckpoint(ctx, session.Envelope{}), "CHECKPOINT_ENVELOPE_INVALID")
@@ -97,7 +97,7 @@ func TestARepeatedCheckpointIsMadeDurable(t *testing.T) {
 		return do()
 	}
 	doubt(t, s.PutCheckpoint(ctx, stored), "")
-	if _, found, err := s.Checkpoint(ctx, binding, "checkpoint-1"); err != nil || !found {
+	if _, found, err := s.checkpoint(binding, "checkpoint-1"); err != nil || !found {
 		t.Fatal("not named", found, err)
 	}
 	for _, broken = range []string{"sync", "directory"} {

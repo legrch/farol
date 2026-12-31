@@ -6,7 +6,7 @@ import (
 )
 
 func TestRecoverHandsTheValuesOn(t *testing.T) {
-	held := &journal{granted: true}
+	held := &journal{}
 	s := over(t, held)
 	got, err := s.Recover(background, RecoverCommand{Fresh: true, Partition: "partition"})
 	if err != nil || *got != (RecoverResult{ObservationUnknown: true, Record: stored, Outstanding: true}) || !slices.Equal(held.asked, []any{true, "partition"}) {

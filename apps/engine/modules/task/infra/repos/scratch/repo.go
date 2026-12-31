@@ -112,15 +112,3 @@ func (q *Repo) Open(ctx context.Context) (Root, error) {
 	s.retained.Qualified = true
 	return s.retained.Child, nil
 }
-
-// Retention reports the evidence held so far. It performs no IO and decides
-// nothing: an open resource stays open. A missing owner has no evidence.
-func (q *Repo) Retention() Retention {
-	if q == nil || q.owner == nil {
-		return Retention{}
-	}
-	s := q.owner
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.retained
-}

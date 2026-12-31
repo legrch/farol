@@ -58,22 +58,19 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 	if err != nil || created.State != task.Known {
 		t.Fatal(created, err)
 	}
-	page := func(cursor task.EventCursor, limit int) (task.EventPage, error) {
+	recorded := func() []task.ExecutionEvent {
 		op, err := j.Lookup(context.Background(), req.OperationID)
 		if err != nil {
-			return task.EventPage{}, err
+			t.Fatal(err)
 		}
-		return op.Events.Page(cursor, limit)
+		return op.Events.Events
 	}
-	out, err := page(task.EventCursor{}, 2)
-	if err != nil || len(out.Events) != 2 || !out.More || created.Lifecycle != task.Running {
-		t.Fatal(out, err)
+	events := recorded()
+	if len(events) != 6 || created.Lifecycle != task.Running {
+		t.Fatal(events)
 	}
-	next, err := page(out.Next, 32)
-	if err != nil || len(next.Events) != 4 || next.More {
-		t.Fatal(next, err)
-	}
-	if next.Events[0].Source != "provider_tool_receipt" || !next.Events[0].HasExitCode || next.Events[0].ExitCode != 0 || next.Events[1].Source != "advisory_model" || next.Events[2].CompletedSteps != 1 || next.Events[2].PlanSteps != 2 {
+	next := events[2:]
+	if next[0].Source != "provider_tool_receipt" || !next[0].HasExitCode || next[0].ExitCode != 0 || next[1].Source != "advisory_model" || next[2].CompletedSteps != 1 || next[2].PlanSteps != 2 {
 		t.Fatal(next)
 	}
 	op, _ := j.Lookup(context.Background(), req.OperationID)
@@ -81,7 +78,7 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 	if strings.Contains(string(encoded), "PRIVATE_") || op.Events.LastSequence != 6 || op.Events.LastSource != 7 {
 		t.Fatal("private payload or bad dedup", string(encoded))
 	}
-	if next.Events[3].ReportedLifecycle != "completed" || created.Lifecycle.Terminal() {
+	if next[3].ReportedLifecycle != "completed" || created.Lifecycle.Terminal() {
 		t.Fatal("terminal notification became retained", next)
 	}
 	if len(f.seen("thread/read")) != 0 || f.launches.Load() != 1 {
@@ -91,9 +88,9 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 	if err != nil || !result.Lifecycle().Terminal() || result.Result() != "source-only final" {
 		t.Fatal(result, err)
 	}
-	final, err := page(task.EventCursor{}, 32)
-	if err != nil || len(final.Events) != 7 || final.Events[5].ReportedLifecycle != "completed" {
-		t.Fatal(final, err)
+	final := recorded()
+	if len(final) != 7 || final[5].ReportedLifecycle != "completed" {
+		t.Fatal(final)
 	}
 	if len(f.seen("turn/start")) != 1 || f.launches.Load() != 1 {
 		t.Fatal("metadata replayed effect")

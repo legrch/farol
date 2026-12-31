@@ -26,6 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/tests/support/changes"
 )
 
 const (
@@ -408,7 +409,7 @@ func (d *desktop) Record(_ context.Context, change request.Change) connector.Rec
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	next, err := change.Applied(d.held)
+	next, err := changes.Over(change, d.held)
 	if err != nil {
 		d.t.Error(err)
 		return connector.Recorded{Status: connector.RecordRefused}
@@ -420,7 +421,7 @@ func (d *desktop) Record(_ context.Context, change request.Change) connector.Rec
 // withdrawn takes away the check of the folder whose check the change removes.
 func (d *desktop) withdrawn(change request.Change) connector.Recorded {
 	before := d.Current(context.Background())
-	next, err := change.Applied(before)
+	next, err := changes.Over(change, before)
 	if err != nil {
 		d.t.Error("not a withdrawal", err)
 		return connector.Recorded{Status: connector.RecordRefused}

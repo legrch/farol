@@ -192,7 +192,7 @@ func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 	cmd := started("operation")
 	out, err := r.Start(context.Background(), cmd)
 	var refused *domain.TurnRefusal
-	if out != nil || !errors.As(err, &refused) || refused.Code != "chat_start_port_unanswered" || !errors.Is(err, errUnanswered) || strings.Join(s.trace, " ") != "resolve open identify approve" || r.counts(t) != (retained{Claimed: 1}) {
+	if out != nil || !errors.As(err, &refused) || refused.Code != "chat_start_port_unanswered" || !errors.Is(err, errUnanswered) || strings.Join(s.trace, " ") != "resolve open identify approve" || r.retained(t) != 0 || !r.spent(t, "operation") {
 		t.Fatal(out, err, s.trace)
 	}
 	// The capture is asked under the approval just minted and the facts it was
@@ -212,7 +212,7 @@ func TestStartNeverAdmitsAConversationItGotNoGuardFor(t *testing.T) {
 		if want == nil {
 			want = errAuthorizationInvalid
 		}
-		if out, err := r.Start(context.Background(), started(operation)); out != nil || err != want || len(r.chats.calls) != 0 || r.counts(t).Retained != 0 {
+		if out, err := r.Start(context.Background(), started(operation)); out != nil || err != want || len(r.chats.calls) != 0 || r.retained(t) != 0 {
 			t.Fatal(out, err, r.chats.calls)
 		}
 	}

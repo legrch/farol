@@ -18,11 +18,11 @@ type foreignSelection struct{ client.ProfileSelection }
 func TestProfileSelectionKeepsTheExactSealedPair(t *testing.T) {
 	s := testSelection()
 	sealed := ProfileSelection{Selection: s}
-	if sealed.Binding() != s.Binding || sealed.Follows() || SelectedProfile(sealed) != sealed {
+	if sealed.Binding() != s.Binding || sealed.Followup != (FollowupQualification{}) || SelectedProfile(sealed) != sealed {
 		t.Fatal(sealed)
 	}
 	sealed.Followup = authorityFollowup(s)
-	if !sealed.Follows() || SelectedProfile(sealed) != sealed {
+	if sealed.Followup == (FollowupQualification{}) || SelectedProfile(sealed) != sealed {
 		t.Fatal(sealed)
 	}
 	if SelectedProfile(foreignSelection{sealed}) != (ProfileSelection{}) {
@@ -63,9 +63,6 @@ func TestNativeClientsCarryOnlyTheGrantedInterrupt(t *testing.T) {
 	allow := func(context.Context, task.Binding) error { return nil }
 	for name, q := range map[string]InterruptQualification{"granted": authorityInterrupt(s), "absent": {}} {
 		sealed := ProfileSelection{Selection: s, Interrupt: q}
-		if sealed.Interrupts() != (name == "granted") {
-			t.Fatal(name, "stop reported without its grant")
-		}
 		handle, err := NewNative().Clients.Open(sealed, allow, fixtureDispatchCheck)
 		if err != nil || handle.(*Client).interrupt != q {
 			t.Fatal(name, "native client lost or invented the grant", err)
@@ -96,7 +93,7 @@ func TestPublishedCompositionOffersNoStop(t *testing.T) {
 		t.Fatal("publication is not one a lifetime accepts", err)
 	}
 	selection, _ := ProfileCurrent(SelectionAuthorityOptions{Selected: snapshot})
-	if !SelectedProfile(selection).Follows() || SelectedProfile(selection).Interrupts() {
+	if SelectedProfile(selection).Followup == (FollowupQualification{}) || SelectedProfile(selection).Interrupt != (InterruptQualification{}) {
 		t.Fatal("published selection offers stop", selection)
 	}
 	handle, err := NewNative().Clients.Open(selection, func(context.Context, task.Binding) error { return nil }, fixtureDispatchCheck)

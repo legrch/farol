@@ -200,7 +200,6 @@ func (h *host) Open(_ client.ProfileSelection, _ func(context.Context, task.Bind
 type routed struct{ binding task.Binding }
 
 func (r routed) Binding() task.Binding { return r.binding }
-func (routed) Follows() bool           { return true }
 
 // answering is a Codex that never answers the start in the project "two".
 type answering struct {

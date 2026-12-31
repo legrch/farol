@@ -23,6 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/tests/support/changes"
 )
 
 const (
@@ -223,7 +224,7 @@ func (w *world) Record(_ context.Context, change request.Change) connector.Recor
 		w.note(named(change))
 		return connector.Recorded{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
 	}
-	return w.write(named(change), change.Applied)
+	return w.write(named(change), func(before *document.Object) (*document.Object, error) { return changes.Over(change, before) })
 }
 
 func (w *world) Read(context.Context, delivery.Pending) (*capability.FolderRecorded, error) {

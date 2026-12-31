@@ -46,7 +46,6 @@ type writeOwner interface {
 	Edits() *edit.Capability
 	EditWriter(mutationcap.RootID) write.Writer
 	CommandWriter() command.Writer
-	Joined(mutationcap.RootID) bool
 	Delivery(repo.DeliveryStore, capability.FolderPublication) (*delivery.Capability, error)
 	Retire() error
 }
@@ -932,7 +931,7 @@ func TestAnAbsentOwnerRefusesAllWriters(t *testing.T) {
 	if absent != nil || err == nil {
 		t.Fatal(absent, err)
 	}
-	if absent.EditWriter(mutationcap.RootID{}).Editing() || absent.CommandWriter().Records != nil || absent.Joined(mutationcap.RootID{}) {
+	if absent.EditWriter(mutationcap.RootID{}).Editing() || absent.CommandWriter().Records != nil || absent.EditWriter(mutationcap.RootID{}).Joined {
 		t.Fatal("absent owner admitted a mutation")
 	}
 	if err := absent.Retire(); err != nil {

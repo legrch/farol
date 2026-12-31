@@ -27,18 +27,18 @@ func TestLimitRows(t *testing.T) {
 			}
 			continue
 		}
-		if got := string(session.Encode(limits.Policy().value())); got != str(row["policy"]) {
+		if got := string(session.Encode(Policy{limits}.value())); got != str(row["policy"]) {
 			t.Errorf("%s: %s want %s", options, got, row["policy"])
 		}
-		read, ok := readPolicy(limits.Policy().value())
-		if !ok || read != limits.Policy() {
+		read, ok := readPolicy(Policy{limits}.value())
+		if !ok || read != (Policy{limits}) {
 			t.Errorf("%s: the policy does not read back: %v", options, read)
 		}
 	}
 }
 
 func TestPolicyRefusesAnotherShape(t *testing.T) {
-	base := Defaults().Policy().value()
+	base := Policy{Defaults()}.value()
 	for i := range base {
 		changed := append(codec.Object{}, base...)
 		changed[i].Value = 0.0

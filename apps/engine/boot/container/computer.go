@@ -301,7 +301,7 @@ func heldStore(held access.Root) access.Publication {
 // The claim set records every consumed operation ID for this backend lifetime.
 // Nothing is evicted and no count refuses a claim: an ID stays claimed until the
 // process exits, so a late or lost reply can never mint replacement work. Each
-// entry is a fixed-size digest plus one state byte. A durable operation-ID
+// entry is only a fixed-size digest. A durable operation-ID
 // record is deferred; a restart empties the set exactly as before. Connector
 // Close, read-intent withdrawal and authority Deactivate claim like any other
 // call: with no capacity to reach they need no reserve.

@@ -30,10 +30,6 @@ func (c BrowserCapture) Recheck(nowMillis uint64) error {
 	return RecheckBrowser(c, c.capture, c.source, nowMillis)
 }
 
-func (c BrowserCapture) Capture() selection.Capture { return c.capture }
-
-func (c BrowserCapture) Source() BrowserSource { return c.source }
-
 func (c BrowserCapture) Resolved() selection.Resolved { return c.resolved }
 
 // CaptureBrowser runs after the original account owner's Approve. The actual

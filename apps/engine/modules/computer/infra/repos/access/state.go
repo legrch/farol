@@ -17,7 +17,7 @@ import (
 // retained predecessor opens every snapshot this build writes from one within
 // them. A snapshot already above 256 participants (a later release's, after a
 // rollback) may still be rewritten without growing, so revocation and renewal
-// are never blocked; Admit and Delegate first remove the participants that are
+// are never blocked; Admit first removes the participants that are
 // gone (see insert), which brings it within the bounds. Reads accept a
 // later release's larger snapshot: no participant count limit, only a 16 MiB
 // corruption guard. A one-workspace participant encodes to about 700 bytes, so

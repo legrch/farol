@@ -26,8 +26,8 @@ func TestARetainedTurnIsReachedLikeAnAdmittedOne(t *testing.T) {
 		t.Fatal(handle, err)
 	}
 	r.create(t, "operation")
-	if r.counts(t) != (retained{Retained: 2, Claimed: 1}) {
-		t.Fatal(r.counts(t))
+	if r.retained(t) != 2 || !r.spent(t, "operation") || r.spent(t, "outside") {
+		t.Fatal(r.retained(t))
 	}
 }
 

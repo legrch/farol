@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
+	"github.com/legrch/farol/tests/support/changes"
 )
 
 const first, second = "fixture-runtime-key-first-000000", "fixture-runtime-key-second-00000"
@@ -134,7 +135,7 @@ type owner struct {
 }
 
 func (o *owner) Record(_ context.Context, change request.Change) connector.Recorded {
-	next, err := change.Applied(o.document)
+	next, err := changes.Over(change, o.document)
 	if err != nil {
 		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: o.document}
 	}
