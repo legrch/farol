@@ -19,9 +19,9 @@ import (
 	"golang.org/x/sys/unix"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -830,18 +830,18 @@ func (currentHost) WithConnectorCurrent(_ context.Context, _ connector.Host, ins
 }
 
 // publishedOwner is the real connector owner over this real journal, published.
-func publishedOwner(t *testing.T, f stateFixture) *connectorsvc.Service {
+func publishedOwner(t *testing.T, f stateFixture) *connectorcap.Capability {
 	t.Helper()
 	approve(t, f)
 	r, err := NewConnectorJournal(f.store)
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := connectorsvc.New(&sync.Mutex{}, r, currentHost{}, f.clock, connectorInput(f))
+	owner, err := connectorcap.New(&sync.Mutex{}, r, currentHost{}, f.clock, connectorInput(f))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = owner.Publish(context.Background(), connectorsvc.PublishCommand{}); err != nil {
+	if err = owner.Publish(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	return owner
@@ -872,7 +872,7 @@ func TestNativeConnectorJournalReadbackFailureAfterRevocationIsUnknown(t *testin
 	// The Store gate never reads ctx again once it holds the committed bytes, so
 	// the cancel lands exactly between the revocation and the readback.
 	f.store.disk.syncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
-	_, err := owner.Withdraw(ctx, connectorsvc.WithdrawCommand{})
+	err := owner.Withdraw(ctx)
 	requireUnknownAtTheDesktop(t, err)
 	var first *authority.Failure
 	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || first.Retry != "never" {
@@ -881,7 +881,7 @@ func TestNativeConnectorJournalReadbackFailureAfterRevocationIsUnknown(t *testin
 	if !hasFailureCode(err, "WORKSPACE_REQUEST_CANCELLED") {
 		t.Fatal("readback cause is no longer reachable", err)
 	}
-	if _, err = owner.Withdraw(context.Background(), connectorsvc.WithdrawCommand{}); err == nil || commits != 1 {
+	if err = owner.Withdraw(context.Background()); err == nil || commits != 1 {
 		t.Fatal("withdrawal was repeated", err, commits)
 	}
 	if status(t, f.store).Revision != before+1 || snapshot(t, f.store, f.participant.ParticipantID).Participant != nil {
@@ -923,7 +923,7 @@ func TestNativeConnectorJournalUnknownRevocationCommitStaysUnknown(t *testing.T)
 	f := fixtureState(t)
 	owner := publishedOwner(t, f)
 	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	_, err := owner.Withdraw(context.Background(), connectorsvc.WithdrawCommand{})
+	err := owner.Withdraw(context.Background())
 	requireUnknownAtTheDesktop(t, err)
 	if !OutcomeUnknown(err) || hasFailureCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
 		t.Fatal("the Store classification was replaced", err)

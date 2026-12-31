@@ -4,8 +4,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 )
 
 func TestConcurrentPublicationHasOneOriginalAttempt(t *testing.T) {
@@ -18,7 +16,7 @@ func TestConcurrentPublicationHasOneOriginalAttempt(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			if err := connector.Borrow(f.owner).Publish(ctx); err == nil {
+			if err := f.owner.Publish(ctx); err == nil {
 				known.Add(1)
 			}
 		}()
@@ -28,7 +26,7 @@ func TestConcurrentPublicationHasOneOriginalAttempt(t *testing.T) {
 	if known.Load() != 1 || f.journal.publishes.Load() != 1 {
 		t.Fatal("duplicate original", known.Load(), f.journal.publishes.Load())
 	}
-	if _, err := connector.Borrow(f.owner).Reconnect(ctx); err != nil {
+	if _, err := f.owner.Reconnect(ctx); err != nil {
 		t.Fatal(err)
 	}
 }

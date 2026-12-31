@@ -26,7 +26,6 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
@@ -728,7 +727,7 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 	if value := connectorListFixture(t, endpoint.methods, out); value.Status != "ok" || native.Calls != 1 {
 		t.Fatal("list did not reach selected owner", value)
 	}
-	if _, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Reconnect(context.Background()); err != nil || connectorSlotHandle(t, s).Attachment().Route != route {
+	if _, err := connectorSlotHandle(t, s).Attachment().Owner.Reconnect(context.Background()); err != nil || connectorSlotHandle(t, s).Attachment().Route != route {
 		t.Fatal("reconnect replaced route", err)
 	}
 	if _, err := s.Open(context.Background(), "duplicate", in); err == nil || j.publications != 1 {
@@ -835,7 +834,7 @@ func TestComputerConnectorCloseFailureRetainsFenceAndNeverRetries(t *testing.T) 
 	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err == nil {
 		t.Fatal("unknown close accepted")
 	}
-	if _, err := connectorsvc.Borrow(owner).Reconnect(context.Background()); err == nil {
+	if _, err := owner.Reconnect(context.Background()); err == nil {
 		t.Fatal("close retained positive authority")
 	}
 	if err := s.Shutdown(); err == nil || endpoint.closes != 1 || j.withdrawals != 1 {

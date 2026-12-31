@@ -12,7 +12,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -161,7 +160,7 @@ func TestHealthIsInheritedCurrentReadWithoutJournalOrLifetimeEffects(t *testing.
 	if again := healthRead(t, s, healthWireQuery(now, opened.Endpoint.Binding)); again.State != "recent_transport" {
 		t.Fatal("health query replaced the slot", again)
 	}
-	if _, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Reconnect(context.Background()); err != nil {
+	if _, err := connectorSlotHandle(t, s).Attachment().Owner.Reconnect(context.Background()); err != nil {
 		t.Fatal("health query changed original owner", err)
 	}
 }
@@ -225,7 +224,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 			case "withdrawn":
 				// The owner itself is withdrawn; revoking its journal record
 				// alone does not reach the owner's health.
-				if err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Withdraw(callCtx); err != nil {
+				if err := connectorSlotHandle(t, s).Attachment().Owner.Withdraw(callCtx); err != nil {
 					t.Fatal(err)
 				}
 			case "authority fence":
@@ -569,7 +568,7 @@ func TestHealthRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			*ctx = ended
 		}},
 		{"withdrawn owner", observeOwnerRefused, func(t *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
-			if err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).Withdraw(context.Background()); err != nil {
+			if err := connectorSlotHandle(t, s).Attachment().Owner.Withdraw(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 		}},

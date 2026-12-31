@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -20,7 +20,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 			f.guard.current = false
 		}
 	}
-	err := connector.Borrow(f.owner).Publish(ctx)
+	err := f.owner.Publish(ctx)
 	var failure *authority.Failure
 	if !errors.As(err, &failure) || failure.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || kernel.Of(err) != kernel.Unknown {
 		t.Fatal("late guard loss after an acknowledged publication was not unknown", err)
@@ -33,7 +33,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = connector.Borrow(owner).Resume(ctx)
+	err = owner.Resume(ctx)
 	if kernel.Of(err) != kernel.Refused || errors.As(err, &failure) && failure.Code == "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
 		t.Fatal("a read-only resume failure claimed a possible publication", err)
 	}
@@ -43,7 +43,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 	if owner, err = connector.New(&sync.Mutex{}, r, k.guard, k.clock, k.launch); err != nil {
 		t.Fatal(err)
 	}
-	if err = connector.Borrow(owner).Resume(ctx); err != error(own) {
+	if err = owner.Resume(ctx); err != error(own) {
 		t.Fatal("a marked unknown resume error was reclassified", err)
 	}
 
@@ -55,7 +55,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = connector.Borrow(owner).Resume(ctx); kernel.Of(err) != kernel.Refused {
+	if err = owner.Resume(ctx); kernel.Of(err) != kernel.Refused {
 		t.Fatal("resume readback mismatch stopped being a refusal", err)
 	}
 }

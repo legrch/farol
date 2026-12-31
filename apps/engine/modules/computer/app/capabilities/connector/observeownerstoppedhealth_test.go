@@ -5,16 +5,7 @@ import (
 	"errors"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 )
-
-// stoppedHealth is the retired owner's observation as ObserveHealth reports
-// one, nil when the owner answered none.
-func stoppedHealth(s *connector.Service, ctx context.Context, instance string) (*connector.ObserveHealthResult, error) {
-	out, err := s.ObserveOwnerStoppedHealth(ctx, connector.ObserveOwnerStoppedHealthQuery{ExpectedInstanceID: instance})
-	return (*connector.ObserveHealthResult)(out), err
-}
 
 // Injected policy fixtures only: no endpoint, native drain or live attachment.
 func TestOwnerStoppedHealthNeedsOriginalAcknowledgedActiveWithdrawal(t *testing.T) {
@@ -22,7 +13,7 @@ func TestOwnerStoppedHealthNeedsOriginalAcknowledgedActiveWithdrawal(t *testing.
 		t.Run(mode, func(t *testing.T) {
 			f := newFixture(t)
 			if mode != "pending" {
-				if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
+				if err := f.owner.Publish(ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -31,7 +22,7 @@ func TestOwnerStoppedHealthNeedsOriginalAcknowledgedActiveWithdrawal(t *testing.
 			}
 			if mode == "withdrawal-in-flight" {
 				f.journal.withdrawHook = func() {
-					if connector.Borrow(f.owner).ConfirmOwnerStop(ctx) == nil {
+					if f.owner.ConfirmOwnerStop(ctx) == nil {
 						t.Fatal("confirmed before original withdrawal ACK")
 					}
 				}
@@ -43,23 +34,23 @@ func TestOwnerStoppedHealthNeedsOriginalAcknowledgedActiveWithdrawal(t *testing.
 					callCtx, cancel = context.WithCancel(ctx)
 					f.journal.withdrawHook = cancel
 				}
-				err := connector.Borrow(f.owner).Withdraw(callCtx)
+				err := f.owner.Withdraw(callCtx)
 				if (err != nil) != (mode == "withdrawal-failed") {
 					t.Fatal("unexpected withdrawal", err)
 				}
 			}
 			if mode == "withdrawn-only" {
-				if got, err := stoppedHealth(f.owner, ctx, "runtime"); got != nil || err == nil {
+				if got, err := f.owner.ObserveOwnerStoppedHealth(ctx, "runtime"); got != nil || err == nil {
 					t.Fatal("generic withdrawal became owner stop", got, err)
 				}
 				return
 			}
-			err := connector.Borrow(f.owner).ConfirmOwnerStop(ctx)
+			err := f.owner.ConfirmOwnerStop(ctx)
 			want := mode == "confirmed" || mode == "withdrawal-in-flight"
 			if (err == nil) != want {
 				t.Fatal("incorrect confirmation", err)
 			}
-			got, err := stoppedHealth(f.owner, ctx, "runtime")
+			got, err := f.owner.ObserveOwnerStoppedHealth(ctx, "runtime")
 			if !want {
 				if got != nil || err == nil {
 					t.Fatal("unconfirmed owner disclosed stopped", got, err)
@@ -72,11 +63,11 @@ func TestOwnerStoppedHealthNeedsOriginalAcknowledgedActiveWithdrawal(t *testing.
 			before := *got.ObservedAtMillis
 			*got.ObservedAtMillis = 1
 			f.clock.advance(time.Second)
-			next, err := stoppedHealth(f.owner, ctx, "runtime")
+			next, err := f.owner.ObserveOwnerStoppedHealth(ctx, "runtime")
 			if err != nil || next.ObservedAtMillis == nil || *next.ObservedAtMillis != before+1000 || f.journal.publishes.Load() != 1 || f.journal.withdrawals.Load() != 1 {
 				t.Fatal("negative read mutated authority or borrowed result", next, err)
 			}
-			if _, err := connector.Borrow(f.owner).Reconnect(ctx); err == nil {
+			if _, err := f.owner.Reconnect(ctx); err == nil {
 				t.Fatal("negative read revived withdrawn owner")
 			}
 		})
@@ -85,13 +76,13 @@ func TestOwnerStoppedHealthNeedsOriginalAcknowledgedActiveWithdrawal(t *testing.
 
 func TestOwnerStoppedHealthRejectsCrossedCancelledAndInvalidClock(t *testing.T) {
 	f := newFixture(t)
-	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
+	if err := f.owner.Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := connector.Borrow(f.owner).Withdraw(ctx); err != nil {
+	if err := f.owner.Withdraw(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := connector.Borrow(f.owner).ConfirmOwnerStop(ctx); err != nil {
+	if err := f.owner.ConfirmOwnerStop(ctx); err != nil {
 		t.Fatal(err)
 	}
 	cancelled, cancel := context.WithCancel(ctx)
@@ -100,14 +91,22 @@ func TestOwnerStoppedHealthRejectsCrossedCancelledAndInvalidClock(t *testing.T) 
 		ctx      context.Context
 		instance string
 	}{{ctx, "foreign"}, {cancelled, "runtime"}, {nil, "runtime"}} {
-		if got, err := stoppedHealth(f.owner, query.ctx, query.instance); got != nil || err == nil {
+		if got, err := f.owner.ObserveOwnerStoppedHealth(query.ctx, query.instance); got != nil || err == nil {
 			t.Fatal("crossed negative observation", got, err)
 		}
 	}
 	for _, now := range []int64{0, -1, 1 << 53, (1<<53 - 1) - 44999} {
 		f.clock.ms.Store(now)
-		if got, err := stoppedHealth(f.owner, ctx, "runtime"); got != nil || err == nil {
+		if got, err := f.owner.ObserveOwnerStoppedHealth(ctx, "runtime"); got != nil || err == nil {
 			t.Fatal("invalid clock disclosed stopped", now, got, err)
+		}
+	}
+}
+
+func TestOwnerStoppedHealthNeedsAnOwner(t *testing.T) {
+	for _, parts := range []*slotOwner{nil, {}} {
+		if out, err := ownerSession().ObserveOwnerStoppedHealth(context.Background(), parts, "instance"); out != nil || err == nil {
+			t.Fatal(out, err)
 		}
 	}
 }

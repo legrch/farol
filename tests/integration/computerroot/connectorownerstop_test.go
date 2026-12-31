@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -14,7 +14,7 @@ import (
 // Real owner/boot composition with injected endpoint, clock and journals only.
 // These fixtures do not prove native endpoint closure or physical UI behavior.
 // The returned owner is the closed slot's, reached before the Close.
-func stopOwnerFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, wire.ComputerConnectorOpen, wire.ComputerConnectorHealthRequest, *connectorsvc.Service) {
+func stopOwnerFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, wire.ComputerConnectorOpen, wire.ComputerConnectorHealthRequest, *connectorcap.Capability) {
 	t.Helper()
 	s, j, _, _, in := connectorMutationFixture(t)
 	owner := connectorSlotHandle(t, s).Attachment().Owner
@@ -45,7 +45,7 @@ func TestOwnerStoppedHealthUsesOriginalRetiredOwnerWithoutEffects(t *testing.T) 
 	if next.State != "stopped" || *next.ObservedAtMillis == *got.ObservedAtMillis || j.revision != revision || j.withdrawals != withdrawals || !j.approval.ExpiresAt.Equal(expiry) || ledgerState(s.mutations()).Reserved {
 		t.Fatal("negative read altered lifecycle or authority")
 	}
-	if _, err := connectorsvc.Borrow(owner).Reconnect(context.Background()); err == nil {
+	if _, err := owner.Reconnect(context.Background()); err == nil {
 		t.Fatal("negative read reactivated old authority")
 	}
 }
@@ -166,7 +166,7 @@ func TestOwnerStopRenewalReadAfterGuardClosureKeepsKnownAcknowledgement(t *testi
 	if got.State != "stopped" || got.Reason != "owner_stopped" || got.LocalReady {
 		t.Fatal("original confirmed stop was not observable", got)
 	}
-	if _, err := connectorsvc.Borrow(slot.Attachment().Owner).Reconnect(context.Background()); err == nil {
+	if _, err := slot.Attachment().Owner.Reconnect(context.Background()); err == nil {
 		t.Fatal("negative stop revived old admission")
 	}
 }

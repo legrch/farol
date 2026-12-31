@@ -12,7 +12,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -154,7 +153,7 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 	start := store.clock.Now()
 	original := s.root.known().Approval.Clone()
 	receipt := s.root.receipt()
-	ceiling, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).ExecutionCeiling(context.Background())
+	ceiling, err := connectorSlotHandle(t, s).Attachment().Owner.ExecutionCeiling(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +168,7 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 			s.root.receipt() != receipt || !reflect.DeepEqual(s.root.known().Approval, original) {
 			t.Fatal("renewal replaced host, participant or original publication")
 		}
-		after, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).ExecutionCeiling(context.Background())
+		after, err := connectorSlotHandle(t, s).Attachment().Owner.ExecutionCeiling(context.Background())
 		if err != nil || !reflect.DeepEqual(ceiling, after) {
 			t.Fatal("original seal changed", err)
 		}

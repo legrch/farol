@@ -6,13 +6,13 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -47,7 +47,7 @@ type (
 		publication.Session[*ConnectorParts]
 	}
 	connectorOwners struct {
-		connectorsvc.Session[*ConnectorParts]
+		connectorcap.Session[*ConnectorParts]
 	}
 )
 
@@ -104,7 +104,7 @@ type Connector struct {
 // each field once, in that order.
 type ConnectorParts struct {
 	Guard   *publication.Guard
-	Owner   *connectorsvc.Service
+	Owner   *connectorcap.Capability
 	Route   *execution.Capability
 	Methods map[string]envelope.Method
 	publication.Renewals
@@ -147,7 +147,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		edits:  edits, commands: commands, shell: shell, shellRefusal: processdomain.RefusalAdmissionPolicy, codex: codex, handoff: handoff, typed: typed, auditSlots: make(chan struct{}, 2),
 		connectorPublications: connectorPublications{publication.Session[*ConnectorParts]{Publications: root, Authority: publication.CurrentAuthority(root, held.Native),
 			Slot: func(p *ConnectorParts) *publication.Renewals { return &p.Renewals }}},
-		connectorOwners: connectorOwners{connectorsvc.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorsvc.Service { return p.Owner }, Unavailable: workspacect.StoreUnavailable}}}
+		connectorOwners: connectorOwners{connectorcap.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorcap.Capability { return p.Owner }, Unavailable: workspacect.StoreUnavailable}}}
 	c.home = connectorHome(c)
 	c.Service, err = sessionsvc.New(sessionsvc.Dependencies[*ConnectorParts]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
 		Timers: systemclock.System{}, Root: c, OriginalStop: originalStop, Restriction: restriction, Unavailable: workspacect.StoreUnavailable,
@@ -257,26 +257,26 @@ func (c *Connector) Guard(host connectordomain.Host, bound connectorwire.Publica
 
 // Owner builds the slot's participant owner over its guard.
 func (c *Connector) Owner(parts *ConnectorParts, launch computerrepo.ConnectorLaunch) (computercapability.ConnectorParticipant, error) {
-	owner, err := connectorsvc.New(&sync.Mutex{}, c.Journal, parts.Guard, c.Clock, launch)
+	owner, err := connectorcap.New(&sync.Mutex{}, c.Journal, parts.Guard, c.Clock, launch)
 	if err != nil {
 		return nil, err
 	}
 	parts.Owner = owner
-	return connectorsvc.Borrow(owner), nil
+	return owner, nil
 }
 
 // Route builds the slot's execution route and socket methods. The handlers are
 // bound to the slot.
 func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*ConnectorParts], ceiling connectordomain.ExecutionCeiling) (*connectordomain.CodexRead, error) {
 	native := c.Native()
-	route, err := execution.NewRoute(c.Journal, connectorsvc.Borrow(parts.Owner), ceiling, native, c.Clock)
+	route, err := execution.NewRoute(c.Journal, parts.Owner, ceiling, native, c.Clock)
 	if err != nil {
 		return nil, connectorrpc.CompositionFailure(err)
 	}
 	parts.Route = route
 	id := c.identify()
 	served, authorize := workspacerpc.Slot(c.typed)(workspacerpc.RouteOf(route), rootinfra.Peer(id.ProfileID, id.BackendGeneration))
-	renewal := &publication.Renewal{Owner: connectorsvc.Borrow(parts.Owner), Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
+	renewal := &publication.Renewal{Owner: parts.Owner, Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
 	route.BeforeAdmission = publication.For(c.root, renewal).BeforeAdmission
 	var read *connectordomain.CodexRead
 	methods, err := connectorrpc.SocketMethods{

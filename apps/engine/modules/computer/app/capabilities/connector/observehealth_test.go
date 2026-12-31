@@ -6,14 +6,15 @@ import (
 	"testing"
 
 	"encoding/json"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 // These owner-policy fixtures use detached values and injected guards/journals.
 // They establish no HTTP, native-host, filesystem or attachment acceptance.
-func healthQuery(now uint64) connector.ObserveHealthQuery {
-	return connector.ObserveHealthQuery{ExpectedInstanceID: "instance-health", Snapshot: &connection.Sample{
+func healthQuery(now uint64) client.ConnectorHealthQuery {
+	return client.ConnectorHealthQuery{ExpectedInstanceID: "instance-health", Snapshot: &connection.Sample{
 		SnapshotAtMillis: now, RuntimeInstanceID: "instance-health", RuntimeStartedAtMillis: now - 200_000,
 		RuntimeLifecycle: "running", Live: true, Ready: true,
 		ControlPlane: &connection.ControlPlane{
@@ -35,10 +36,10 @@ func healthMillis(value uint64) *uint64 { return &value }
 
 func TestHealthUsesOriginalCurrentOwnerAndReturnsDetachedFacts(t *testing.T) {
 	f := newFixture(t)
-	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
+	if err := f.owner.Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
-	binding, err := connector.Borrow(f.owner).Reconnect(ctx)
+	binding, err := f.owner.Reconnect(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +49,7 @@ func TestHealthUsesOriginalCurrentOwnerAndReturnsDetachedFacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &connector.ObserveHealthResult{
+	want := &client.ConnectorHealth{
 		State: "recent_transport", Reason: "recent_poll_success", LocalReady: true,
 		ObservedAtMillis: healthMillis(now), ValidUntilMillis: healthMillis(now + 45_000),
 		LastPollSuccessMillis: healthMillis(now - 1000), LastResponseAcceptedMillis: healthMillis(now - 120_000),
@@ -74,7 +75,7 @@ func TestHealthUsesOriginalCurrentOwnerAndReturnsDetachedFacts(t *testing.T) {
 	if !reflect.DeepEqual(second, want) {
 		t.Fatal("input mutation changed a returned result")
 	}
-	afterBinding, err := connector.Borrow(f.owner).Reconnect(ctx)
+	afterBinding, err := f.owner.Reconnect(ctx)
 	if err != nil || *afterBinding != *binding || f.journal.publishes.Load() != 1 || f.journal.withdrawals.Load() != 0 {
 		t.Fatal("health read changed owner admission or journal", err)
 	}
@@ -82,14 +83,14 @@ func TestHealthUsesOriginalCurrentOwnerAndReturnsDetachedFacts(t *testing.T) {
 
 func TestHealthMissingAndHistoricalEvidenceCannotBecomeAttachment(t *testing.T) {
 	f := newFixture(t)
-	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
+	if err := f.owner.Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
 	now := uint64(f.clock.Now().UnixMilli())
 	query := healthQuery(now)
 	query.Snapshot = nil
 	got, err := f.owner.ObserveHealth(ctx, query)
-	want := &connector.ObserveHealthResult{State: "unobserved", Reason: "missing_snapshot"}
+	want := &client.ConnectorHealth{State: "unobserved", Reason: "missing_snapshot"}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("missing snapshot = %+v, %v", got, err)
 	}
@@ -120,7 +121,7 @@ func TestHealthCannotAdmitPendingPublishingOrReviveLostOwner(t *testing.T) {
 		}
 		publishingChecked = true
 	}
-	if err := connector.Borrow(f.owner).Publish(ctx); err != nil || !publishingChecked {
+	if err := f.owner.Publish(ctx); err != nil || !publishingChecked {
 		t.Fatal("original publication failed", err)
 	}
 	f.guard.change(func(g *guard) { g.current = false })
@@ -138,10 +139,10 @@ func TestHealthCannotAdmitPendingPublishingOrReviveLostOwner(t *testing.T) {
 
 func TestHealthWithdrawnOwnerRemainsWithdrawn(t *testing.T) {
 	f := newFixture(t)
-	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
+	if err := f.owner.Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := connector.Borrow(f.owner).Withdraw(ctx); err != nil {
+	if err := f.owner.Withdraw(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := f.owner.ObserveHealth(ctx, healthQuery(uint64(f.clock.Now().UnixMilli()))); got != nil || err == nil {
@@ -156,7 +157,7 @@ func TestHealthRejectsInvalidContextAndInjectedClock(t *testing.T) {
 	for _, mode := range []string{"nil context", "cancelled", "cancelled under guard", "zero clock", "negative clock", "unsafe clock"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newFixture(t)
-			if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
+			if err := f.owner.Publish(ctx); err != nil {
 				t.Fatal(err)
 			}
 			query := healthQuery(uint64(f.clock.Now().UnixMilli()))
@@ -188,11 +189,27 @@ func TestHealthRejectsInvalidContextAndInjectedClock(t *testing.T) {
 			}
 		})
 	}
-	var absent *connector.Service
-	if got, err := absent.ObserveHealth(ctx, connector.ObserveHealthQuery{}); got != nil || err == nil {
+	var absent *connector.Capability
+	if got, err := absent.ObserveHealth(ctx, client.ConnectorHealthQuery{}); got != nil || err == nil {
 		t.Fatal("absent owner admitted", got, err)
 	}
-	if got, err := new(connector.Service).ObserveHealth(ctx, connector.ObserveHealthQuery{}); got != nil || err == nil {
+	if got, err := new(connector.Capability).ObserveHealth(ctx, client.ConnectorHealthQuery{}); got != nil || err == nil {
 		t.Fatal("missing clock admitted", got, err)
+	}
+}
+
+func TestHealthOfCopiesTheOwnerObservation(t *testing.T) {
+	f := newFixture(t)
+	if err := f.owner.Publish(ctx); err != nil {
+		t.Fatal(err)
+	}
+	query := healthQuery(uint64(f.clock.Now().UnixMilli()))
+	want, err := f.owner.ObserveHealth(ctx, query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ownerSession().ObserveHealth(ctx, &slotOwner{f.owner}, query)
+	if err != nil || !reflect.DeepEqual(got, want) || got.ObservedAtMillis == want.ObservedAtMillis {
+		t.Fatalf("health = %+v, %v; want %+v", got, err, want)
 	}
 }
