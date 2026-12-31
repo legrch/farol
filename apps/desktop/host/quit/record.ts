@@ -20,7 +20,7 @@ export type RecordPorts = Readonly<{
   recordQuitReceipt: (receipt: QuitDrainReceipt) => Promise<void>;
   /** True once Force Quit claimed the end of this process. */
   forced: () => boolean;
-  /** The owner write: lets the launcher end an exit teardown that hangs. */
+  /** The owner write: the drain receipt says whether anything is left. */
   setQuitDrained: (drained: boolean) => void;
   /**
    * Set only when the whole record phase succeeded for a drained Quit: receipt

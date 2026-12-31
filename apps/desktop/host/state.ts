@@ -62,8 +62,9 @@ export function quitCells() {
     trace: createCell<QuitTrace | null>(null),
     tracePhase: createCell<QuitTracePhase>("startup"),
     /**
-     * Set once the drain receipt says nothing is left; lets the launcher end an
-     * exit teardown that hangs (Electron 44, 2026-11-23).
+     * Set once the drain receipt says nothing is left. With a completed record
+     * it selects the drained frame for the launcher, the only one after which a
+     * SIGKILL counts as a clean exit.
      */
     drained: createCell(false),
     /**

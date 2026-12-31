@@ -8,9 +8,10 @@ import type { QuitTraceEvent } from "./trace";
 // on a blocked main thread. So only then, and only when the desktop launcher
 // accepts the drained announcement, this hands the end to the single terminal
 // owner instead of entering that teardown. Every other case keeps the graceful
-// exit and announces nothing: an unconfirmed drain keeps its marker, a record
-// that did not finish in time is not trusted, and a launch without the
-// launcher (Dev, tests) keeps its clean exit status.
+// exit. A Quit that was not both drained and recorded tells the launcher that
+// the exit starts and that what was left is not confirmed, so the launcher can
+// end a teardown that hangs; a launch without the launcher (Dev, tests) has
+// nobody to tell and keeps its clean exit status.
 
 export type QuitExitPorts = Readonly<{
   trace: () => Readonly<{ record(event: QuitTraceEvent): void }> | null;
@@ -22,10 +23,11 @@ export type QuitExitPorts = Readonly<{
    */
   recorded: () => boolean;
   /**
-   * Tells the launcher the Quit was drained. True only when the frame was
-   * written, so a launcher that will treat the kill as a finished Quit exists.
+   * Tells the launcher how this Quit ends: drained, or not confirmed. True only
+   * when the frame was written, so a launcher that will end a hung process
+   * exists.
    */
-  announce: () => boolean;
+  announce: (drained: boolean) => boolean;
   /** Electron's own exit. May never return. */
   gracefulExit: () => void;
   terminal: Pick<QuitTerminal, "run" | "started">;
@@ -34,7 +36,7 @@ export type QuitExitPorts = Readonly<{
 export function createQuitExit(ports: QuitExitPorts): () => void {
   return () => {
     // A terminal run already started (Force Quit): this only adds its reason to
-    // the trace. The graceful exit and the announcement stand down.
+    // the trace. The graceful exit and both announcements stand down.
     if (ports.terminal.started()) {
       ports.terminal.run("exit-after-force");
       return;
@@ -44,7 +46,7 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
     let announced = false;
     if (recorded) {
       try {
-        announced = ports.announce();
+        announced = ports.announce(true);
       } catch {
         // A failed launcher write keeps the graceful exit.
       }
@@ -56,7 +58,14 @@ export function createQuitExit(ports: QuitExitPorts): () => void {
     } catch {
       // A diagnostic can never change Quit.
     }
-    if (!announced) return ports.gracefulExit();
-    ports.terminal.run("drained-exit");
+    if (announced) return ports.terminal.run("drained-exit");
+    if (!recorded) {
+      try {
+        ports.announce(false);
+      } catch {
+        // A failed launcher write changes nothing: the graceful exit follows.
+      }
+    }
+    ports.gracefulExit();
   };
 }

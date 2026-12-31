@@ -4,7 +4,7 @@ import {
   readCompiledDeclarations,
   readDesktopEnvironment,
 } from "../host/boot/environment";
-import { announceDrainedQuit } from "../host/quit/lifetime";
+import { announceQuit } from "../host/quit/lifetime";
 import { app, dialog } from "electron";
 import { guardDiagnosticPipes } from "../host/startup/pipes";
 
@@ -28,7 +28,7 @@ const host = composeDesktopHost({
   declarations,
   environment,
   parts: {
-    announceDrainedQuit: () => announceDrainedQuit(),
+    announceQuit: (drained) => announceQuit(drained),
   },
 });
 

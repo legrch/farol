@@ -33,7 +33,7 @@ describe("record gate", () => {
     }
   });
 
-  it("a marker removal that resolves after the deadline never announces and takes the graceful path", async () => {
+  it("a marker removal that resolves after the deadline says the Quit is unconfirmed and takes the graceful path", async () => {
     vi.useFakeTimers();
     try {
       const gate = createRecordGate();
@@ -74,7 +74,7 @@ describe("record gate", () => {
       await vi.advanceTimersByTimeAsync(2_000);
       await done;
       expect(drainedFlag).toBe(true);
-      expect(announce).not.toHaveBeenCalled();
+      expect(announce.mock.calls).toEqual([[false]]);
       expect(run).not.toHaveBeenCalled();
       expect(gracefulExit).toHaveBeenCalledTimes(1);
       // The late completion changes nothing afterwards.

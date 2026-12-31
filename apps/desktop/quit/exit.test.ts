@@ -7,6 +7,7 @@ function setup(options: {
   recorded?: boolean;
   announced?: boolean;
   terminalStarted?: boolean;
+  writeThrows?: boolean;
 }) {
   const order: string[] = [];
   const records: unknown[] = [];
@@ -21,8 +22,9 @@ function setup(options: {
     }),
     drained: () => options.drained,
     recorded: () => options.recorded ?? options.drained,
-    announce: () => {
-      order.push("announce");
+    announce: (drained) => {
+      order.push(drained ? "announce" : "announce-unconfirmed");
+      if (options.writeThrows) throw new Error("EPIPE");
       return options.announced ?? true;
     },
     gracefulExit,
@@ -48,14 +50,14 @@ describe("Quit exit", () => {
     ]);
   });
 
-  it("keeps the graceful exit, announcing nothing, when the drain was not confirmed", () => {
+  it("says the Quit is unconfirmed, then exits gracefully, when the drain was not confirmed", () => {
     const { exit, order, records, run, gracefulExit } = setup({
       drained: false,
     });
     exit();
     expect(gracefulExit).toHaveBeenCalledTimes(1);
     expect(run).not.toHaveBeenCalled();
-    expect(order).toEqual(["record", "graceful"]);
+    expect(order).toEqual(["record", "announce-unconfirmed", "graceful"]);
     expect(records).toEqual([
       {
         stage: "exit-begin",
@@ -66,24 +68,34 @@ describe("Quit exit", () => {
     ]);
   });
 
-  it("does not announce and keeps the graceful exit when the record did not fully succeed", () => {
+  it("says the Quit is unconfirmed when the record did not fully succeed", () => {
     const { exit, order, run, gracefulExit } = setup({
       drained: true,
       recorded: false,
     });
     exit();
-    expect(order).toEqual(["record", "graceful"]);
-    expect(order).not.toContain("announce");
+    expect(order).toEqual(["record", "announce-unconfirmed", "graceful"]);
     expect(run).not.toHaveBeenCalled();
     expect(gracefulExit).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the graceful exit without a launcher to reap a killed child", () => {
-    const { exit, run, gracefulExit } = setup({
+  it("exits gracefully when writing the unconfirmed frame throws", () => {
+    const { exit, order, gracefulExit } = setup({
+      drained: false,
+      writeThrows: true,
+    });
+    exit();
+    expect(order).toEqual(["record", "announce-unconfirmed", "graceful"]);
+    expect(gracefulExit).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the graceful exit, with no second frame, when the drained announcement failed", () => {
+    const { exit, order, run, gracefulExit } = setup({
       drained: true,
       announced: false,
     });
     exit();
+    expect(order).toEqual(["announce", "record", "graceful"]);
     expect(gracefulExit).toHaveBeenCalledTimes(1);
     expect(run).not.toHaveBeenCalled();
   });

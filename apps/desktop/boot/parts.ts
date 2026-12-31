@@ -1,3 +1,3 @@
 export type DesktopParts = Readonly<{
-  announceDrainedQuit: () => boolean;
+  announceQuit: (drained: boolean) => boolean;
 }>;

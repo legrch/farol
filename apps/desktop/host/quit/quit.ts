@@ -79,7 +79,7 @@ export type QuitPorts = Readonly<
       trace: () => QuitTrace | null;
       /** Written by the record step, read by the terminal and the exit. */
       drained: Cell<boolean>;
-      /** Tells the launcher the Quit was drained; see createQuitExit. */
+      /** Tells the launcher how the Quit ends; see createQuitExit. */
       announce: QuitExitPorts["announce"];
       /** The E2E window observer, when installed. */
       drainedExit: () => void;
@@ -148,12 +148,13 @@ export function assembleQuit(ports: QuitPorts): void {
   // Set when the drain hands over to the final exit; further quits are prevented.
   let quitExiting = false;
   // A fully recorded drained Quit ends at once when the launcher was told,
-  // instead of entering Electron's exit teardown, which can hang.
+  // instead of entering Electron's exit teardown, which can hang. An
+  // unconfirmed one still enters it, after telling the launcher so.
   const quitExit = createQuitExit({
     trace,
     drained: drained.get,
     recorded: () => quitRecordGate.complete(),
-    announce: () => ports.announce(),
+    announce: (drained) => ports.announce(drained),
     gracefulExit: () => app.exit(0),
     terminal: quitTerminal,
   });

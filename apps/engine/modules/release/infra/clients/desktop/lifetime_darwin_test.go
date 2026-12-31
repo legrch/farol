@@ -62,7 +62,7 @@ func TestLifetimeActor(t *testing.T) {
 		os.Exit(0)
 	}
 	if strings.HasPrefix(role, "quit-desktop-") {
-		// A desktop that announces (or not) a drained Quit, then either hangs
+		// A desktop that announces (or not) a Quit, then either hangs
 		// ignoring SIGTERM like a stuck exit teardown, or exits on its own.
 		signal.Ignore(syscall.SIGTERM)
 		metadata := os.NewFile(7, "metadata")
@@ -78,6 +78,15 @@ func TestLifetimeActor(t *testing.T) {
 			_, _ = metadata.Write(append(append([]byte("not-a-binding\n"), quitFrame...), '\n'))
 		case "quit-desktop-crlf":
 			_, _ = metadata.Write(append(append([]byte(nil), quitFrame...), '\r', '\n'))
+		case "quit-desktop-unconfirmed-hang", "quit-desktop-unconfirmed-exit":
+			if _, err := metadata.Write(append(unconfirmedQuitFrame, '\n')); err != nil {
+				os.Exit(85)
+			}
+		case "quit-desktop-upgraded-hang":
+			both := append(append([]byte(nil), unconfirmedQuitFrame...), '\n')
+			if _, err := metadata.Write(append(append(both, quitFrame...), '\n')); err != nil {
+				os.Exit(85)
+			}
 		default:
 			if _, err := metadata.Write(append(quitFrame, '\n')); err != nil {
 				os.Exit(85)
@@ -85,7 +94,7 @@ func TestLifetimeActor(t *testing.T) {
 		}
 		// Witness for the test clock: written after the frame (or its absence).
 		_ = os.WriteFile(filepath.Join(root, "announced"), nil, 0600)
-		if role == "quit-desktop-hang" {
+		if strings.HasSuffix(role, "-hang") {
 			// Proof of survival through most of the 1 s grace, written by the
 			// desktop itself rather than inferred from guardian timing.
 			time.Sleep(900 * time.Millisecond)
@@ -102,7 +111,7 @@ func TestLifetimeActor(t *testing.T) {
 		}
 		// Announced: exit well inside the grace. Silent: outlive the grace, which
 		// alone never authorizes a kill.
-		if role == "quit-desktop-exit" {
+		if strings.HasSuffix(role, "-exit") {
 			time.Sleep(50 * time.Millisecond)
 			os.Exit(0)
 		}
@@ -112,7 +121,7 @@ func TestLifetimeActor(t *testing.T) {
 	}
 	if strings.HasPrefix(role, "quit-guardian-") {
 		quitExitGrace = time.Second
-		if role == "quit-guardian-exit" {
+		if strings.HasSuffix(role, "-exit") {
 			// Ample margin: a race-instrumented child exits slowly.
 			quitExitGrace = 3 * time.Second
 		}
@@ -246,6 +255,28 @@ func TestLifetimeNativeQuitExitWatchdog(t *testing.T) {
 	if err != nil || strings.Contains(out, "quit_watchdog") {
 		t.Fatalf("a desktop that exited on its own was killed: %v\n%s", err, out)
 	}
+	// The unconfirmed frame arms the same watchdog, but its kill is not clean.
+	for _, c := range []struct {
+		role, code string
+		watchdog   bool
+	}{
+		{"quit-guardian-unconfirmed-hang", "79", true},
+		{"quit-guardian-unconfirmed-exit", "0", false},
+		{"quit-guardian-upgraded-hang", "0", true},
+	} {
+		out, err, _ = run(c.role, 10*time.Second)
+		exit := regexp.MustCompile(`desktop_launcher_desktop_exit pid=[0-9]+ code=` + c.code + `\n`)
+		// The guardian ends with the status it reports.
+		if (err == nil) != (c.code == "0") || (err != nil && err.Error() == "timeout") ||
+			strings.Contains(out, "quit_watchdog") != c.watchdog || strings.Contains(out, "frame_refused") || !exit.MatchString(out) {
+			t.Fatalf("%s: %v\n%s", c.role, err, out)
+		}
+		if c.watchdog {
+			if _, err := os.Stat(filepath.Join(lastRoot, "alive")); err != nil {
+				t.Fatalf("%s: killed before most of the grace had passed: %v\n%s", c.role, err, out)
+			}
+		}
+	}
 	for _, role := range []string{"quit-guardian-silent", "quit-guardian-truncated", "quit-guardian-crlf"} {
 		out, err, _ = run(role, 0)
 		if err == nil || err.Error() != "timeout" || strings.Contains(out, "quit_watchdog") {
@@ -273,6 +304,8 @@ func TestReadExitFramesRefusesAtTheFirstInvalidLine(t *testing.T) {
 		{"invalid line, then the quit frame", []string{"not-a-binding", frame}, false, true},
 		{"quit frame, then an invalid line", []string{frame, "not-a-binding"}, true, true},
 		{"carriage-return frame is not the frame", []string{frame + "\r"}, false, true},
+		{"unconfirmed frame alone", []string{string(unconfirmedQuitFrame)}, false, false},
+		{"unconfirmed frame, then the quit frame", []string{string(unconfirmedQuitFrame), frame}, true, false},
 		{"nothing", nil, false, false},
 	}
 	for _, c := range cases {

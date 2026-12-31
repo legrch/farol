@@ -272,7 +272,7 @@ export async function launch(mac: Machine) {
       compiledGoShell: null,
     },
     parts: {
-      announceDrainedQuit: no,
+      announceQuit: no,
     },
     configurationFailure: failure,
     embeddedBrowserEnabled: () => started,
