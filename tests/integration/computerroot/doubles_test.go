@@ -20,7 +20,6 @@ import (
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	mutation "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -81,10 +80,6 @@ func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(ac
 
 func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
 	return errors.New("unexpected renewal")
-}
-
-func (*chatComputerStore) TransitionEffectSnapshot(context.Context, string, journal.Phase, journal.Receipt) (accessrepo.Status, error) {
-	return accessrepo.Status{}, errors.New("unexpected transition")
 }
 
 func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in authority.Admission, who authority.ParticipantAdmission) (*authority.Participant, error) {

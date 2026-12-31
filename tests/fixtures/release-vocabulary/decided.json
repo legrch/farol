@@ -276,6 +276,19 @@
     {
       "why": "The type of the one-time check of the connection, removed with it. No record of this store held one.",
       "gone": ["VerificationChallenge"]
+    },
+    {
+      "why": "Words of the writer of a workspace transition: a digest of the root bindings and a receipt held in memory only, and refusals answered to the caller. No codec wrote them; every member of a stored transition is still read.",
+      "gone": [
+        "Bindings",
+        "CallerDelivery",
+        "LogicalOutcome",
+        "OperationID",
+        "StoreRevision",
+        "WORKSPACE_CURRENT_NATIVE_CUSTODY_UNKNOWN",
+        "WORKSPACE_TRANSITION_PENDING",
+        "WORKSPACE_TRANSITION_REFUSED"
+      ]
     }
   ],
   "config": [

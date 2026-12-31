@@ -2,7 +2,9 @@ package journal
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -16,104 +18,66 @@ const boot2 = "44444444-4444-4444-8444-444444444444"
 var good = Request{OperationID: id1, RequestDigest: a, ConsentDigest: b, ProfileID: "profile", OwnerID: "owner", ComputerID: "computer", WorkspaceID: "workspace", Root: "/Users/example", ExpectedRevision: "4", ExpectedGeneration: "2", BootUUID: boot1, HostLifetimeID: "runtime"}
 var receipt = Receipt{EffectID: "effect-a", Digest: a}
 
-func TestAdmissionFirstDurableIntentAndNoDuplicateDispatch(t *testing.T) {
-	j := Journal{Entries: []Entry{}}
-	if !j.Valid() {
-		t.Fatal("empty journal invalid")
-	}
-	n, err := j.Begin(good)
-	if err != nil || n.Entries[0].Phase != Intent {
-		t.Fatal(n, err)
-	}
-	if again, e := n.Begin(good); e != nil || len(again.Entries) != 1 {
-		t.Fatal("same request was duplicated")
-	}
-	changed := good
-	changed.ConsentDigest = a
-	if _, e := n.Begin(changed); e != ErrRefused {
-		t.Fatalf("changed UUID payload: %v", e)
-	}
-	another := good
-	another.OperationID = id2
-	if _, e := n.Begin(another); e != ErrPending {
-		t.Fatalf("unsettled owner lost: %v", e)
-	}
-	if _, e := n.Advance(id1, WithdrawIntent, receipt); e != ErrRefused {
-		t.Fatalf("effect before prepare: %v", e)
-	}
-}
-func TestEffectIntentsRequireExactAckAndCannotSkipOrRetry(t *testing.T) {
-	j, _ := (Journal{Entries: []Entry{}}).Begin(good)
-	steps := []Phase{Prepared, WithdrawIntent, WithdrawAcknowledged, SettingsIntent, SettingsAcknowledged, PublishIntent, PublishAcknowledged, CloseIntent, CloseAcknowledged}
-	for _, p := range steps {
-		if _, e := j.Advance(id1, Committed, receipt); e != ErrRefused {
-			t.Fatalf("early commit %s: %v", p, e)
+var stored = []Phase{Intent, Prepared, WithdrawIntent, WithdrawAcknowledged, SettingsIntent, SettingsAcknowledged, PublishIntent, PublishAcknowledged, CloseIntent, CloseAcknowledged, Committed}
+
+// entry is the record an earlier version stored for request at phase.
+func entry(request Request, phase Phase) Entry {
+	e := Entry{Request: request, Phase: phase}
+	receipts := []*Receipt{&e.Native, &e.Withdraw, &e.WithdrawAck, &e.Settings, &e.SettingsAck, &e.Publication, &e.PublicationAck, &e.Cleanup, &e.CleanupAck}
+	for i := range slices.Index(stored, phase) {
+		if i < len(receipts) {
+			*receipts[i] = receipt
 		}
-		n, e := j.Advance(id1, p, receipt)
-		if e != nil {
-			t.Fatalf("step %s: %v", p, e)
-		}
-		j = n
 	}
-	if j.Unresolved() != true {
-		t.Fatal("close ACK prematurely became approval")
+	if phase == Refused {
+		e.CleanupAck = receipt
 	}
-	if _, e := j.Advance(id1, CloseAcknowledged, receipt); e != ErrRefused {
-		t.Fatal("repeated cleanup ACK")
+	if phase == Committed || phase == Refused {
+		e.Certificate = &Certificate{Kind: phase, RequestDigest: request.RequestDigest, ConsentDigest: request.ConsentDigest, Settings: e.SettingsAck, Publication: e.PublicationAck, Cleanup: e.CleanupAck}
 	}
-	j, e := j.Certify(id1, Committed, receipt)
-	if e != nil || j.Unresolved() {
-		t.Fatal("certificate", e)
-	}
-	if _, e = j.Certify(id1, Committed, receipt); e != ErrRefused {
-		t.Fatal("double terminal")
-	}
+	return e
 }
+
+func holding(entries ...Entry) Journal { return Journal{Entries: entries} }
+
 func TestKnownCancellationBeforeWithdrawalRequiresCleanupCertificate(t *testing.T) {
-	j, _ := (Journal{Entries: []Entry{}}).Begin(good)
-	if _, e := j.Certify(id1, Refused, Receipt{}); e != ErrRefused {
+	refused := holding(entry(good, Refused))
+	if !refused.Valid() || refused.Unresolved() {
+		t.Fatal("known refusal")
+	}
+	missing := refused.Clone()
+	missing.Entries[0].CleanupAck = Receipt{}
+	if missing.Valid() {
 		t.Fatal("missing cleanup")
 	}
-	next, e := j.Certify(id1, Refused, receipt)
-	if e != nil || next.Unresolved() {
-		t.Fatal("known refusal", e)
-	}
-	j, _ = j.Advance(id1, Prepared, receipt)
-	j, _ = j.Advance(id1, WithdrawIntent, receipt)
-	if _, e = j.Certify(id1, Refused, receipt); e != ErrRefused {
+	late := refused.Clone()
+	late.Entries[0].Native, late.Entries[0].Withdraw = receipt, receipt
+	if late.Valid() {
 		t.Fatal("post-intent refused")
 	}
 }
 func TestDifferentBootRecoveryRetainsOriginalUnknown(t *testing.T) {
-	j, _ := (Journal{Entries: []Entry{}}).Begin(good)
 	next := good
 	next.OperationID = id2
 	next.RequestDigest = b
 	next.BootUUID = boot2
 	next.RecoveryParent = id1
-	if _, e := j.Begin(next); e != nil {
-		t.Fatal(e)
+	if !holding(entry(good, Intent), entry(next, Intent)).Valid() {
+		t.Fatal("pending recovery refused")
 	}
 	sameBoot := next
 	sameBoot.BootUUID = boot1
-	if _, e := j.Begin(sameBoot); e != ErrRefused {
-		t.Fatal("same boot recovery", e)
+	if holding(entry(good, Intent), entry(sameBoot, Intent)).Valid() {
+		t.Fatal("same boot recovery")
 	}
-	j, _ = j.Begin(next)
-	for _, p := range []Phase{Prepared, WithdrawIntent, WithdrawAcknowledged, SettingsIntent, SettingsAcknowledged, PublishIntent, PublishAcknowledged, CloseIntent, CloseAcknowledged} {
-		var e error
-		j, e = j.Advance(id2, p, receipt)
-		if e != nil {
-			t.Fatal(p, e)
-		}
+	discharged := entry(good, Intent)
+	discharged.DischargedBy = id2
+	j := holding(discharged, entry(next, Committed))
+	if !j.Valid() || j.Unresolved() {
+		t.Fatal("discharge")
 	}
-	j, e := j.Certify(id2, Committed, receipt)
-	if e != nil || j.Unresolved() {
-		t.Fatal("discharge", e)
-	}
-	parent, _ := j.Find(id1)
-	if parent.Phase != Intent || parent.DischargedBy != id2 {
-		t.Fatal("historical outcome overwritten")
+	if holding(entry(good, Intent), entry(next, Committed)).Valid() {
+		t.Fatal("committed recovery without discharge accepted")
 	}
 	broken := j.Clone()
 	broken.Entries[0].DischargedBy = "invalid"
@@ -122,15 +86,25 @@ func TestDifferentBootRecoveryRetainsOriginalUnknown(t *testing.T) {
 	}
 }
 func TestCapacityAndMalformedJournal(t *testing.T) {
-	j := Journal{Entries: []Entry{}}
-	if _, e := j.Begin(Request{}); e != ErrRefused {
+	if !(Journal{Entries: []Entry{}}).Valid() || (Journal{}).Valid() {
+		t.Fatal("empty journal")
+	}
+	full := Journal{Entries: []Entry{}}
+	for i := range maxEntries + 1 {
+		request := good
+		request.OperationID = fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+		full.Entries = append(full.Entries, entry(request, Refused))
+		if full.Valid() != (i < maxEntries) {
+			t.Fatal("capacity at", i)
+		}
+	}
+	if holding(entry(Request{}, Intent)).Valid() {
 		t.Fatal("invalid intent")
 	}
-	j, _ = j.Begin(good)
-	for _, p := range []Phase{Prepared, WithdrawIntent, WithdrawAcknowledged, SettingsIntent, SettingsAcknowledged, PublishIntent, PublishAcknowledged, CloseIntent, CloseAcknowledged} {
-		j, _ = j.Advance(id1, p, receipt)
+	j := holding(entry(good, Committed))
+	if !j.Valid() {
+		t.Fatal("committed refused")
 	}
-	j, _ = j.Certify(id1, Committed, receipt)
 	wrong := j.Clone()
 	wrong.Entries[0].Certificate.Publication = Receipt{}
 	if wrong.Valid() {
@@ -144,22 +118,19 @@ func TestCapacityAndMalformedJournal(t *testing.T) {
 }
 
 func TestEffectAckMustNameOriginalIntentAndMayDifferInDigest(t *testing.T) {
-	j, _ := (Journal{Entries: []Entry{}}).Begin(good)
-	j, _ = j.Advance(id1, Prepared, receipt)
-	j, _ = j.Advance(id1, WithdrawIntent, receipt)
-	bad := Receipt{EffectID: "different", Digest: b}
-	if _, e := j.Advance(id1, WithdrawAcknowledged, bad); e != ErrRefused {
-		t.Fatalf("accepted foreign ACK: %v", e)
+	j := holding(entry(good, WithdrawAcknowledged))
+	j.Entries[0].WithdrawAck.Digest = b
+	if !j.Valid() {
+		t.Fatal("lost intent/ACK separation")
 	}
-	ack := Receipt{EffectID: receipt.EffectID, Digest: b}
-	next, e := j.Advance(id1, WithdrawAcknowledged, ack)
-	if e != nil || next.Entries[0].WithdrawAck.Digest != b || next.Entries[0].Withdraw.Digest != a {
-		t.Fatalf("lost intent/ACK separation: %v", e)
+	j.Entries[0].WithdrawAck.EffectID = "different"
+	if j.Valid() {
+		t.Fatal("accepted foreign ACK")
 	}
 }
 
 func TestStrictReaderRejectsFutureReceiptsAndParallelUnknown(t *testing.T) {
-	base, _ := (Journal{Entries: []Entry{}}).Begin(good)
+	base := holding(entry(good, Intent))
 	future := base.Clone()
 	future.Entries[0].PublicationAck = receipt
 	if future.Valid() {
@@ -184,38 +155,33 @@ func TestTransitionRootMustBeCanonicalAndNoControlCharacters(t *testing.T) {
 	for _, root := range []string{"/Users//test", "/Users/../test", "/Users/./test", "/Users/test/", "/Users/\\test", "/Users/test\nsecret"} {
 		req := good
 		req.Root = root
-		if ValidRequest(req) {
+		if validRequest(req) {
 			t.Fatalf("accepted ambiguous root %q", root)
 		}
 	}
 }
 
 func TestStrictReaderRejectsMismatchedAckIdentities(t *testing.T) {
-	j, _ := (Journal{Entries: []Entry{}}).Begin(good)
-	for _, phase := range []Phase{Prepared, WithdrawIntent, WithdrawAcknowledged, SettingsIntent, SettingsAcknowledged, PublishIntent, PublishAcknowledged, CloseIntent, CloseAcknowledged} {
-		var err error
-		j, err = j.Advance(id1, phase, receipt)
-		if err != nil {
-			t.Fatal(err)
+	for _, phase := range []Phase{WithdrawAcknowledged, SettingsAcknowledged, PublishAcknowledged, CloseAcknowledged} {
+		bad := holding(entry(good, phase))
+		if !bad.Valid() {
+			t.Fatal("stored phase refused", phase)
 		}
-		if phase == WithdrawAcknowledged || phase == SettingsAcknowledged || phase == PublishAcknowledged || phase == CloseAcknowledged {
-			bad := j.Clone()
-			switch phase {
-			case WithdrawAcknowledged:
-				bad.Entries[0].WithdrawAck.EffectID = "foreign"
-			case SettingsAcknowledged:
-				bad.Entries[0].SettingsAck.EffectID = "foreign"
-			case PublishAcknowledged:
-				bad.Entries[0].PublicationAck.EffectID = "foreign"
-			case CloseAcknowledged:
-				bad.Entries[0].CleanupAck.EffectID = "foreign"
-			}
-			if bad.Valid() {
-				t.Errorf("accepted mismatched %s", phase)
-			}
+		switch phase {
+		case WithdrawAcknowledged:
+			bad.Entries[0].WithdrawAck.EffectID = "foreign"
+		case SettingsAcknowledged:
+			bad.Entries[0].SettingsAck.EffectID = "foreign"
+		case PublishAcknowledged:
+			bad.Entries[0].PublicationAck.EffectID = "foreign"
+		case CloseAcknowledged:
+			bad.Entries[0].CleanupAck.EffectID = "foreign"
+		}
+		if bad.Valid() {
+			t.Errorf("accepted mismatched %s", phase)
 		}
 	}
-	j, _ = j.Certify(id1, Committed, receipt)
+	j := holding(entry(good, Committed))
 	j.Entries[0].WithdrawAck.EffectID = "foreign"
 	if j.Valid() {
 		t.Error("accepted mismatched committed withdrawal ACK")

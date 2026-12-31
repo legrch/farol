@@ -9,12 +9,11 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // The effects gate's membership. Every root entry that may publish, admit,
-// renew, withdraw for continuity, retire or hold connector publication IO
+// renew, retire or hold connector publication IO
 // takes the gate first, so each waits while another holder has it and makes
 // no claim. Deactivate, the Settings and Task reads, route selection, the
 // renewal and connector currentness checks and a claim never take it.
@@ -33,10 +32,6 @@ func TestRootEffectsGateMembership(t *testing.T) {
 		"admit": func() error { _, err := root.Admit(ctx, "gate-admit", readIntentAdmission{}); return err },
 		"refresh": func() error {
 			_, err := root.root.Refresh(ctx, publication.RefreshCommand{Attached: true})
-			return err
-		},
-		"continuity": func() error {
-			_, err := root.withdrawForContinuity(ctx, "gate-original", journal.Receipt{EffectID: "e", Digest: "d"})
 			return err
 		},
 		"hold": func() error {

@@ -539,11 +539,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Service.WithdrawForContinuity"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/resume",
       "detail": "No other production package uses Service.Idle"
     },

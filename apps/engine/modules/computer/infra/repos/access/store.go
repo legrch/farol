@@ -18,24 +18,22 @@ import (
 // activation. Independent TS settings writers are not serialized by this lock.
 // One native lock is held for the backend lifetime; Close belongs to its owner.
 type Store struct {
-	mutex             sync.Mutex
-	binding           Binding
-	disk              *disk
-	clock             port.Clock
-	current           state
-	digest            [32]byte
-	journal           transition.Journal
-	journalPresent    bool
-	journalDigest     [32]byte
-	stops             transition.StopLedger
-	stopPresent       bool
-	stopLedgerDigest  [32]byte
-	activeStopID      string // only a fresh confirmed first BeginStop can set it; never restored
-	stopWithdrawn     bool   // one original connector withdrawal attempt; never restored
-	inheritedStopID   string // the entry that was unfinished when this store opened
-	currentContinuity *activeContinuity
-	currentActivating bool
-	poisoned, closed  bool
+	mutex            sync.Mutex
+	binding          Binding
+	disk             *disk
+	clock            port.Clock
+	current          state
+	digest           [32]byte
+	journal          transition.Journal
+	journalPresent   bool
+	journalDigest    [32]byte
+	stops            transition.StopLedger
+	stopPresent      bool
+	stopLedgerDigest [32]byte
+	activeStopID     string // only a fresh confirmed first BeginStop can set it; never restored
+	stopWithdrawn    bool   // one original connector withdrawal attempt; never restored
+	inheritedStopID  string // the entry that was unfinished when this store opened
+	poisoned, closed bool
 
 	// earlier names the participants that were already saved when this store
 	// opened: an earlier holder of its lock admitted them, and that holder ended.

@@ -70,11 +70,6 @@ func TestStopFullKnownPhaseHistoryRestoresAndAllowsOrdinaryNextParent(t *testing
 		certificate.Cleanup != *entry.CleanupAck {
 		t.Fatal("original receipts were not retained", err)
 	}
-	// Even after every original ACK, old schema-1 C4 Begin cannot consume
-	// a C7 parent without the accepted schema-2 single-WAL certificate link.
-	if _, admitted, err := f.store.BeginTransition(ctx, transitionIntent); err == nil || admitted {
-		t.Fatal("known terminal Stop became unlinked C4 child permission")
-	}
 	next := stopStoreRequest(f, 2)
 	if _, first, err := f.store.BeginStop(ctx, next); err != nil || !first ||
 		f.store.activeStopID != next.OperationID {
@@ -85,9 +80,6 @@ func TestStopFullKnownPhaseHistoryRestoresAndAllowsOrdinaryNextParent(t *testing
 	if err != nil || reopened.activeStopID != "" || !s.Restricted || len(s.Ledger.Entries) != 2 ||
 		s.Ledger.Entries[0].Phase != stop.StopComplete || s.Ledger.Entries[1].Phase != stop.StopAdmissionIntent {
 		t.Fatal("reopen lost terminal history or pending next operation", err)
-	}
-	if _, admitted, err := reopened.BeginTransition(ctx, transitionIntent); err == nil || admitted {
-		t.Fatal("unlinked C4 child consumed an original certificate")
 	}
 }
 

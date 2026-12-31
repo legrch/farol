@@ -48,9 +48,9 @@ Every other write of the store makes its file under a private name too
 (`.computer-access-<hex>.tmp` and its siblings), and a killed one leaves it. The
 next opening, alone under the lock, removes the private files of exactly those
 names. Other files stay in place.
-The exception is the first write of the transition journal, which no product code
-asks for yet: it is made at the journal's own name, and one that was cut short
-refuses the store.
+The transition journal is different: only an earlier release wrote it, and
+nothing writes it now. A whole one is read and keeps restricting what it
+restricted; a damaged or cut short one refuses the store.
 
 The original Stop ledger has a permanent witness of its first presence, and a
 witness without its journal refuses the store. The connection-check files that

@@ -10,7 +10,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -64,9 +63,9 @@ func (s *renewalStoreFixture) updateApproval(ctx context.Context, revision uint6
 
 // The lock order at each root claim. The claim gate is the root state lock,
 // last in the order, and no claim runs inside the activation fence. Publish,
-// a read-intent admission and the continuity withdrawal claim inside the effects
-// gate; a renewal claims inside both the effects gate and the write-held
-// approval projection; Deactivate and a connector Open claim outside both.
+// and a read-intent admission claim inside the effects gate; a renewal claims
+// inside both the effects gate and the write-held approval projection;
+// Deactivate and a connector Open claim outside both.
 func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {
 	ctx := context.Background()
 	effects := rootClaimSite{effects: true}
@@ -82,21 +81,6 @@ func TestRootClaimSitesKeepTheLockOrder(t *testing.T) {
 		}
 		if got := probe.take(); !slices.Equal(got, []rootClaimSite{effects}) {
 			t.Fatal("Admit claim site", got)
-		}
-	})
-	t.Run("continuity", func(t *testing.T) {
-		original := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-		planned := journal.Receipt{EffectID: "withdraw-effect", Digest: strings.Repeat("a", 64)}
-		root := withClaims(&ComputerIngress{store: &continuityReadFixture{original: original, planned: planned}})
-		if _, err := root.rootState().Withdraw(); err != nil {
-			t.Fatal(err)
-		}
-		probe := probeRootClaims(t, root)
-		if _, err := root.withdrawForContinuity(ctx, original, planned); err != nil {
-			t.Fatal(err)
-		}
-		if got := probe.take(); !slices.Equal(got, []rootClaimSite{effects}) {
-			t.Fatal("continuity claim site", got)
 		}
 	})
 	t.Run("renewal", func(t *testing.T) {

@@ -12,7 +12,7 @@
 // Locks. The Service adds no lock of its own; it takes four injected gates,
 // each constructed once by the composition root:
 //   - E, the effects Gate, serializes publication, admission, renewal,
-//     retirement and continuity IO. Entry is not cancellable, except for the
+//     retirement IO. Entry is not cancellable, except for the
 //     proactive renewal poll, which stops trying E and P when it ends.
 //   - P, the approval projection RWGate, joins acknowledged time-only Store
 //     changes with Settings reads: a refresh holds it for writing from

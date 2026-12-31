@@ -84,9 +84,6 @@ func TestStopOriginalIntentBeforeEffectFencesCurrentAuthorityWithoutC4WAL(t *tes
 	if _, admitted, err = f.store.BeginStop(ctx, second); !errors.Is(err, stop.ErrStopPending) || admitted {
 		t.Fatal("second parent crossed pending first Stop", err)
 	}
-	if _, admitted, err = f.store.BeginTransition(ctx, transitionIntent); err == nil || admitted {
-		t.Fatal("unlinked C4 child crossed prerequisite admission")
-	}
 	lock, err := os.Stat(filepath.Join(f.root, lockName))
 	if err != nil || lock.Size() != 0 {
 		t.Fatal("C7 presence witness changed existing C4 one-byte lock format", err)
@@ -342,8 +339,7 @@ func TestStopFullLedgerKeepsTheNamedParentAndGivesUpTheNext(t *testing.T) {
 	ctx := context.Background()
 	child := linkedChildRequest(f)
 	parent := completeLinkedStopFixture(t, f, child)
-	linkTransition(t, f.store, child, parent.OperationID)
-	certifyTransition(t, f.store, child.OperationID, stop.Refused)
+	f.store, _ = linkTransition(t, f, child, parent.OperationID, stop.Refused)
 	for n := 2; n <= stop.MaxStopEntries; n++ {
 		if err := f.store.RefuseStopBeforeDispatch(ctx, admittedStop(t, f, n).OperationID); err != nil {
 			t.Fatal(n, err)
@@ -406,9 +402,6 @@ func TestStopCompletedWithOriginalACKsCannotBeRecastAsChildAdmission(t *testing.
 	next.Phase = stop.StopComplete
 	if err := f.store.AdvanceStop(ctx, r.OperationID, next); err == nil {
 		t.Fatal("terminal certificate without effect ACKs was accepted")
-	}
-	if _, admitted, err := f.store.BeginTransition(ctx, transitionIntent); err == nil || admitted {
-		t.Fatal("legacy C4 child bypassed original prerequisite")
 	}
 }
 
@@ -571,7 +564,8 @@ func TestLinkedTransitionIsReadBackWithItsParentAndStillRestricts(t *testing.T) 
 	child := linkedChildRequest(f)
 	parent := completeLinkedStopFixture(t, f, child)
 	before := f.store.stopLedgerDigest
-	link := linkTransition(t, f.store, child, parent.OperationID)
+	linked, link := linkTransition(t, f, child, parent.OperationID, stop.Intent)
+	f.store = linked
 	raw, err := f.store.disk.readJournal()
 	if err != nil || !bytes.Contains(raw, []byte(`"schema":2`)) {
 		t.Fatal("linked C4 is not of the strict schema 2", err)
@@ -593,12 +587,6 @@ func TestLinkedTransitionIsReadBackWithItsParentAndStillRestricts(t *testing.T) 
 	if _, first, err := reopened.BeginStop(ctx, stopStoreRequest(f, 2)); err == nil || first {
 		t.Fatal("new Stop admitted while original C4 child pending")
 	}
-	other := child
-	other.OperationID = "99999999-9999-4999-8999-999999999999"
-	other.RequestDigest = strings.Repeat("1", 64)
-	if _, admitted, err := reopened.BeginTransition(ctx, other); err == nil || admitted {
-		t.Fatal("legacy unlinked C4 path bypassed the consumed parent")
-	}
 }
 
 // The Stop a recorded transition names as its parent is never given up.
@@ -609,8 +597,7 @@ func TestStopNamedByATransitionIsKept(t *testing.T) {
 	if f.store.certifies(parent.OperationID) {
 		t.Fatal("kept before any transition names it")
 	}
-	linkTransition(t, f.store, child, parent.OperationID)
-	reopened := restored(t, f)
+	reopened, _ := linkTransition(t, f, child, parent.OperationID, stop.Intent)
 	if !reopened.certifies(parent.OperationID) || reopened.certifies(child.OperationID) {
 		t.Fatal("the parent of the recorded transition is not kept")
 	}

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -103,5 +105,43 @@ func TestRetirementPublicationNeverCleansUnknownOrCancelledOwner(t *testing.T) {
 				t.Fatal("failure reopened owner")
 			}
 		})
+	}
+}
+
+// P10b pin. After retirement every root entry that publishes, admits or renews
+// refuses before its claim and any Store effect. Deactivate still withdraws, a repeated freeze
+// withdraws again and succeeds, and connector publication IO still holds the
+// effects gate without consulting retirement.
+func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
+	ctx := context.Background()
+	p := newTaskPublicationFixture(t)
+	receipt := p.publish(t, nil)
+	if err := p.ingress.freezeForRetirement(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err := p.ingress.Deactivate(ctx, "withdraw-retired")
+	if err != nil {
+		t.Fatal("negative withdrawal after retirement", err)
+	}
+	claims, updates, admits := operationClaims(p.ingress), p.store.updates, p.store.admits
+	if _, err := p.ingress.Publish(ctx, "publish-retired", publishing{withdrawn: *d, SettingsRevision: "9", Approval: p.approval}); err == nil {
+		t.Fatal("retired Publish")
+	}
+	if _, err := p.ingress.Admit(ctx, "admit-retired", readIntentAdmission{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}}); err == nil {
+		t.Fatal("retired Admit")
+	}
+	if _, err := p.ingress.root.Refresh(ctx, publication.RefreshCommand{Attached: true}); err == nil {
+		t.Fatal("retired renewal")
+	}
+	if operationClaims(p.ingress) != claims || p.store.updates != updates || p.store.admits != admits || p.ingress.rootState().Active() {
+		t.Fatal("a retired entry claimed or reached the Store")
+	}
+	revision := p.ingress.rootState().Revision()
+	if err := p.ingress.freezeForRetirement(ctx); err != nil || p.ingress.rootState().Revision() != revision+1 || !p.ingress.rootState().Retiring() {
+		t.Fatal("repeated freeze", err, p.ingress.rootState().Revision())
+	}
+	held := false
+	if err := (publication.Session[*container.ConnectorParts]{Publications: p.ingress.root}).HoldPublication(func() error { held = true; return nil }); err != nil || !held {
+		t.Fatal("connector publication IO after retirement", err)
 	}
 }

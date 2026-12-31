@@ -19,11 +19,8 @@ import (
 
 func TestContinuityWALRemovalCorruptionCannotResumeLegacyApproval(t *testing.T) {
 	f := fixtureState(t)
-	ctx := context.Background()
-	if _, _, e := f.store.BeginTransition(ctx, transitionIntent); e != nil {
-		t.Fatal(e)
-	}
-	if e := f.store.Close(); e != nil {
+	s := openLaid(t, f, "intent")
+	if e := s.Close(); e != nil {
 		t.Fatal(e)
 	}
 	if e := os.Remove(filepath.Join(f.root, transitionName)); e != nil {

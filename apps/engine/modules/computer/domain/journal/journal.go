@@ -1,17 +1,17 @@
-// Package transition defines the closed, portable state machine for one
-// Computer workspace continuity transition. This is custody, never authority.
+// Package journal holds the records of a Computer workspace continuity
+// transition, which only an earlier version wrote and this one reads, and of an
+// original Stop. This is custody, never authority.
 // No process, filesystem, clock, or settings dependencies belong here.
 package journal
 
 import (
-	"errors"
 	"regexp"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/observation"
 )
 
-const MaxEntries = 32
+const maxEntries = 32
 
 type Phase string
 
@@ -29,10 +29,6 @@ const (
 	Committed            Phase = "committed"
 	Refused              Phase = "refused"
 )
-
-var ErrRefused = errors.New("WORKSPACE_TRANSITION_REFUSED")
-var ErrPending = errors.New("WORKSPACE_TRANSITION_PENDING")
-var ErrUnknown = errors.New("WORKSPACE_TRANSITION_OUTCOME_UNKNOWN")
 
 var identity = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$`)
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -74,7 +70,7 @@ type Certificate struct {
 	Cleanup       Receipt `json:"cleanup"`
 }
 
-// AdmissionLink is part of the ONE durable C4 child-admission publication.
+// AdmissionLink was part of the ONE durable C4 child-admission publication.
 // It is not a consumed flag on the separately owned prerequisite file.
 // Schema-1 entries have no link and can never inherit an original Stop ACK.
 type AdmissionLink struct {
@@ -88,7 +84,7 @@ type AdmissionLink struct {
 	SettingsDigest     string `json:"settingsDigest"`
 }
 
-func ValidAdmissionLink(r Request, link AdmissionLink) bool {
+func validAdmissionLink(r Request, link AdmissionLink) bool {
 	return uuid.MatchString(link.ParentOperationID) && link.ParentOperationID != r.OperationID &&
 		digest.Valid(link.CertificateDigest) &&
 		(link.Mode == "legacy-confirm" || link.Mode == "enrolled-rebind") &&
@@ -120,7 +116,7 @@ type Journal struct {
 	Entries []Entry `json:"entries"`
 }
 
-func ValidRequest(v Request) bool {
+func validRequest(v Request) bool {
 	return uuid.MatchString(v.OperationID) && digest.Valid(v.RequestDigest) && digest.Valid(v.ConsentDigest) &&
 		identity.MatchString(v.ProfileID) && identity.MatchString(v.OwnerID) && identity.MatchString(v.ComputerID) && identity.MatchString(v.WorkspaceID) &&
 		observation.CanonicalPath(v.Root) &&
@@ -160,18 +156,18 @@ func (j Journal) Unresolved() bool {
 	return false
 }
 func (j Journal) Valid() bool {
-	if j.Entries == nil || len(j.Entries) > MaxEntries {
+	if j.Entries == nil || len(j.Entries) > maxEntries {
 		return false
 	}
 	seen := map[string]bool{}
 	linkedParents := map[string]bool{}
 	for _, e := range j.Entries {
-		if !ValidRequest(e.Request) || seen[e.Request.OperationID] || !validEntry(e) {
+		if !validRequest(e.Request) || seen[e.Request.OperationID] || !validEntry(e) {
 			return false
 		}
 		seen[e.Request.OperationID] = true
 		if e.Parent != nil {
-			if !ValidAdmissionLink(e.Request, *e.Parent) || linkedParents[e.Parent.ParentOperationID] {
+			if !validAdmissionLink(e.Request, *e.Parent) || linkedParents[e.Parent.ParentOperationID] {
 				return false
 			}
 			linkedParents[e.Parent.ParentOperationID] = true
@@ -325,175 +321,6 @@ func validEntry(e Entry) bool {
 	return true
 }
 
-// Begin returns an existing copy for a replay of the exact request; it never
-// dispatches an effect or permits a new attempt while another is unresolved.
-func (j Journal) Begin(r Request) (Journal, error) {
-	return j.begin(r, nil)
-}
-
-// BeginLinked admits only one original intended child, with immutable
-// certificate reference in the same C4 append. Future children cannot claim
-// the same parent; no separate parent-consumed publication is needed.
-func (j Journal) BeginLinked(r Request, link AdmissionLink) (Journal, error) {
-	if !ValidAdmissionLink(r, link) {
-		return Journal{}, ErrRefused
-	}
-	return j.begin(r, &link)
-}
-
-func (j Journal) begin(r Request, link *AdmissionLink) (Journal, error) {
-	if !j.Valid() || !ValidRequest(r) {
-		return Journal{}, ErrRefused
-	}
-	if old, ok := j.Find(r.OperationID); ok {
-		if old.Request != r || (old.Parent == nil) != (link == nil) ||
-			(link != nil && *old.Parent != *link) {
-			return Journal{}, ErrRefused
-		}
-		return j, nil
-	}
-	if link != nil {
-		for _, old := range j.Entries {
-			if old.Parent != nil && old.Parent.ParentOperationID == link.ParentOperationID {
-				return Journal{}, ErrRefused
-			}
-		}
-	}
-	if len(j.Entries) >= MaxEntries {
-		return Journal{}, ErrRefused
-	}
-	if r.RecoveryParent == "" {
-		if j.Unresolved() {
-			return Journal{}, ErrPending
-		}
-	} else {
-		p, ok := j.Find(r.RecoveryParent)
-		if !ok || terminal(p.Phase) || p.DischargedBy != "" || p.Request.BootUUID == r.BootUUID ||
-			p.Request.Root != r.Root || p.Request.ComputerID != r.ComputerID || p.Request.WorkspaceID != r.WorkspaceID ||
-			p.Request.ProfileID != r.ProfileID {
-			return Journal{}, ErrRefused
-		}
-		for _, e := range j.Entries {
-			if !terminal(e.Phase) && e.Request.OperationID != r.RecoveryParent {
-				return Journal{}, ErrPending
-			}
-		}
-	}
-	next := j.Clone()
-	next.Entries = append(next.Entries, Entry{Request: r, Parent: link, Phase: Intent})
-	if !next.Valid() {
-		return Journal{}, ErrRefused
-	}
-	return next, nil
-}
-
-// Advance accepts only the next durable phase and its exact trusted receipt.
-// Every intent must be persisted BEFORE its corresponding covered effect; a
-// missing acknowledgement is a sticky nonterminal fence, not retry permission.
-func (j Journal) Advance(id string, want Phase, receipt Receipt) (Journal, error) {
-	if !j.Valid() || !validReceipt(receipt) {
-		return Journal{}, ErrRefused
-	}
-	next := j.Clone()
-	index := -1
-	for i, e := range next.Entries {
-		if e.Request.OperationID == id {
-			index = i
-			break
-		}
-	}
-	if index < 0 {
-		return Journal{}, ErrRefused
-	}
-	e := &next.Entries[index]
-	transitions := map[Phase]Phase{Intent: Prepared, Prepared: WithdrawIntent, WithdrawIntent: WithdrawAcknowledged, WithdrawAcknowledged: SettingsIntent, SettingsIntent: SettingsAcknowledged, SettingsAcknowledged: PublishIntent, PublishIntent: PublishAcknowledged, PublishAcknowledged: CloseIntent, CloseIntent: CloseAcknowledged}
-	if transitions[e.Phase] != want {
-		return Journal{}, ErrRefused
-	}
-	switch want {
-	case Prepared:
-		e.Native = receipt
-	case WithdrawIntent:
-		e.Withdraw = receipt
-	case SettingsIntent:
-		e.Settings = receipt
-	case PublishIntent:
-		e.Publication = receipt
-	case CloseIntent:
-		e.Cleanup = receipt
-	case WithdrawAcknowledged:
-		if receipt.EffectID != e.Withdraw.EffectID {
-			return Journal{}, ErrRefused
-		}
-		e.WithdrawAck = receipt
-	case SettingsAcknowledged:
-		if receipt.EffectID != e.Settings.EffectID {
-			return Journal{}, ErrRefused
-		}
-		e.SettingsAck = receipt
-	case PublishAcknowledged:
-		if receipt.EffectID != e.Publication.EffectID {
-			return Journal{}, ErrRefused
-		}
-		e.PublicationAck = receipt
-	case CloseAcknowledged:
-		if receipt.EffectID != e.Cleanup.EffectID {
-			return Journal{}, ErrRefused
-		}
-		e.CleanupAck = receipt
-	}
-	e.Phase = want
-	if !next.Valid() {
-		return Journal{}, ErrRefused
-	}
-	return next, nil
-}
-
-// Certify is purely logical. Its WAL publication must independently be synced
-// and read back by the native owner before any current activation.
-func (j Journal) Certify(id string, kind Phase, cleanup Receipt) (Journal, error) {
-	if !j.Valid() || !validReceipt(cleanup) {
-		return Journal{}, ErrRefused
-	}
-	next := j.Clone()
-	index := -1
-	for i, e := range next.Entries {
-		if e.Request.OperationID == id {
-			index = i
-			break
-		}
-	}
-	if index < 0 {
-		return Journal{}, ErrRefused
-	}
-	e := &next.Entries[index]
-	if kind == Committed {
-		if e.Phase != CloseAcknowledged || e.CleanupAck != cleanup {
-			return Journal{}, ErrRefused
-		}
-	} else if kind == Refused {
-		if e.Phase != Intent && e.Phase != Prepared {
-			return Journal{}, ErrRefused
-		}
-		e.CleanupAck = cleanup
-	} else {
-		return Journal{}, ErrRefused
-	}
-	e.Phase = kind
-	e.Certificate = &Certificate{Kind: kind, RequestDigest: e.Request.RequestDigest, ConsentDigest: e.Request.ConsentDigest, Settings: e.SettingsAck, Publication: e.PublicationAck, Cleanup: e.CleanupAck}
-	if e.Request.RecoveryParent != "" && kind == Committed {
-		for i := range next.Entries {
-			if next.Entries[i].Request.OperationID == e.Request.RecoveryParent {
-				next.Entries[i].DischargedBy = id
-				break
-			}
-		}
-	}
-	if !next.Valid() {
-		return Journal{}, ErrRefused
-	}
-	return next, nil
-}
 func (j Journal) Clone() Journal {
 	out := Journal{Entries: make([]Entry, len(j.Entries))}
 	for i, e := range j.Entries {

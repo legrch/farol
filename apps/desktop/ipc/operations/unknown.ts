@@ -103,13 +103,10 @@ export const unknownCodes = [
   // permits replay or an inferred terminal success.
   "WORKSPACE_IDENTITY_UNAVAILABLE",
   "WORKSPACE_IDENTITY_CLOSED",
-  "WORKSPACE_TRANSITION_OUTCOME_UNKNOWN",
   "COMPUTER_STOP_PREREQUISITE_UNKNOWN",
   "WORKSPACE_BOOT_IDENTITY_UNAVAILABLE",
   "WORKSPACE_ANCHOR_CLOSE_UNCONFIRMED",
   "WORKSPACE_ANCHOR_UNAVAILABLE",
-  "WORKSPACE_CURRENT_NATIVE_CUSTODY_UNKNOWN",
-  "WORKSPACE_CURRENT_QUALIFICATION_UNAVAILABLE",
   "computer_continuity_status_unavailable",
   "computer_continuity_status_invalid",
   "computer_continuity_status_crossed",
