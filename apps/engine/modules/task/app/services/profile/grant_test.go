@@ -58,7 +58,7 @@ func TestTheAuthorityOfATurnOutlivesTheCallThatStartedIt(t *testing.T) {
 	if err := given.Recheck(context.Background(), fixtureBinding()); err != nil {
 		t.Fatal("an ended effect still asks its caller", err)
 	}
-	if err := given.RecheckParent(context.Background(), task.Parent{}); err != task.ErrUnavailable {
+	if err := given.(authority).caller(context.Background()); err != task.ErrUnavailable {
 		t.Fatal("the write boundary takes an ended effect", err)
 	}
 	f.authority.recheck = task.ErrIdentity

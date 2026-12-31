@@ -262,13 +262,13 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent, selec
 	}
 	// Complete Task-owner waiting before the final read of the caller.
 	// No journal/host work or lifetime gate acquisition follows that read.
-	if err = selected.authority.RecheckParent(ctx, intent.Parent); err != nil {
+	if err = selected.authority.caller(ctx); err != nil {
 		return err
 	}
 	if err = s.available(ctx); err != nil {
 		return err
 	}
-	// The parent read may have waited, so the route is asked again, from memory,
+	// The caller read may have waited, so the route is asked again, from memory,
 	// with nothing left to wait for before the write. The pending intention is
 	// already durable: a refusal here leaves the outcome unknown.
 	if err = selected.route.Sendable(intent.Action); err != nil {

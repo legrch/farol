@@ -43,37 +43,17 @@ func TestDisclosureRechecksAfterEffect(t *testing.T) {
 // Nothing happened on a provider refusal, so a caller that lost authority
 // afterwards is still refused rather than told the outcome is unknown.
 func TestProviderRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
-	for _, withdrawn := range []string{"parent", "binding"} {
+	for _, withdrawn := range []string{"binding"} {
 		t.Run(withdrawn, func(t *testing.T) {
-			f := parentWindowSetup(t, task.Codex, task.Create)
+			f := windowSetup(t, task.Codex, task.Create)
 			f.provider.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
 			f.journal.afterFinish = func() {
-				if withdrawn == "parent" {
-					f.authority.withdrawn = true
-				} else {
-					f.authority.denied = true
-				}
+				f.authority.denied = true
 			}
 			if out, err := f.mutate(); !errors.Is(err, task.ErrState) || out != nil {
 				t.Fatal("refusal became another outcome", out, err)
 			}
 			requireAbsent(t, f.route, true)
 		})
-	}
-}
-
-func TestUntrustedParentCannotReceiveTaskResult(t *testing.T) {
-	s, _, a, f := setup(task.Codex)
-	req := request(task.Codex)
-	req.Parent.ThreadID = "unrelated-root"
-	_, err := s.Create(ctx, req)
-	if err == nil || f.calls != 0 {
-		t.Fatal(err, f.calls)
-	}
-	create(t, s, task.Codex)
-	complete(t, s)
-	a.parentDenied = true
-	if _, err = s.Create(ctx, request(task.Codex)); err == nil || f.calls != 1 {
-		t.Fatal(err, f.calls)
 	}
 }

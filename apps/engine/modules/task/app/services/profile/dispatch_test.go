@@ -325,9 +325,8 @@ func TestHandoffOldClientCannotDispatchForNewRun(t *testing.T) {
 	}
 }
 
-// The caller of a task without a Chat turn is asked where the parent of a Chat
-// task is, last before the route answers from memory. A stop has already
-// revoked the admission that WithCurrent would ask for.
+// The caller of a task is asked last before the route answers from memory. A
+// stop has already revoked the admission that WithCurrent would ask for.
 func TestRecheckDispatchAsksTheCallerOfAParentlessTaskLast(t *testing.T) {
 	for action, want := range map[task.Action]string{
 		task.Create:   "lookup recheck caller current caller sendable",

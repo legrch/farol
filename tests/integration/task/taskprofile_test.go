@@ -106,16 +106,15 @@ func (j *taskProfileBlockedAdmission) Admit(ctx context.Context, i task.Intent, 
 }
 
 // The lifetime's critical order is observed at the ports the dispatch recheck
-// crosses: the journal of the retained route, then the selected authority and,
-// last, the initiating parent. None of them is called under the profile lock.
+// crosses: the journal of the retained route, then the selected authority. None of them is called under the profile lock.
 type taskProfileOrder struct {
 	repo.AdmissionJournal
 	peerport.Authority
-	t                 *testing.T
-	free              func() bool
-	armed             bool
-	calls             []string
-	onRecheck, onRead func()
+	t         *testing.T
+	free      func() bool
+	armed     bool
+	calls     []string
+	onRecheck func()
 }
 
 func (o *taskProfileOrder) log(call string) {
@@ -144,14 +143,6 @@ func (o *taskProfileOrder) Recheck(ctx context.Context, b task.Binding) error {
 		o.onRecheck()
 	}
 	return o.Authority.Recheck(ctx, b)
-}
-
-func (o *taskProfileOrder) RecheckParent(ctx context.Context, parent task.Parent) error {
-	o.log("parent")
-	if o.armed && o.onRead != nil {
-		o.onRead()
-	}
-	return o.Authority.RecheckParent(ctx, parent)
 }
 
 type taskProfileUnclosedBoundary struct{ codexclient.Boundary }

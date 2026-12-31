@@ -83,8 +83,8 @@ func ProfileClient(client clientport.ProfileClient) *Client {
 
 // ProfileAuthority defers the construction of an immutable selection authority
 // until the lifetime has accepted the selection.
-func ProfileAuthority(o SelectionAuthorityOptions) func() (clientport.ProfileAuthority, error) {
-	return func() (clientport.ProfileAuthority, error) {
+func ProfileAuthority(o SelectionAuthorityOptions) func() (peer.Authority, error) {
+	return func() (peer.Authority, error) {
 		selected, err := NewSelectionAuthority(o)
 		if err != nil {
 			return nil, err
@@ -95,7 +95,7 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (clientport.ProfileAut
 
 // ProfileCurrent pairs the sealed selection of an authority with the
 // construction of that authority, so the two cannot name different grants.
-func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (clientport.ProfileAuthority, error)) {
+func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (peer.Authority, error)) {
 	return o.Selected.Profile(), ProfileAuthority(o)
 }
 
@@ -113,12 +113,10 @@ type PublishedTurn struct {
 	Now                 func() time.Time
 }
 
-var _ clientport.ProfilePublication = PublishedTurn{}
-
 // Follow reads the publication once for the selection and hands the same read to
 // the authority. Actual native qualification and exclusive journal handoff are
 // still required.
-func (p PublishedTurn) Follow(ctx context.Context, available func(context.Context) error) (clientport.ProfileSelection, func() (clientport.ProfileAuthority, error), error) {
+func (p PublishedTurn) Follow(ctx context.Context, available func(context.Context) error) (clientport.ProfileSelection, func() (peer.Authority, error), error) {
 	read := func(ctx context.Context) (AuthoritySnapshot, error) {
 		if err := available(ctx); err != nil {
 			return AuthoritySnapshot{}, err

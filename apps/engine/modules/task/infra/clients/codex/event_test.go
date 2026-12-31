@@ -132,12 +132,6 @@ func (a *eventAuthority) Recheck(_ context.Context, b task.Binding) error {
 	}
 	return nil
 }
-func (a *eventAuthority) RecheckParent(context.Context, task.Parent) error {
-	if a.denied {
-		return task.ErrIdentity
-	}
-	return nil
-}
 func eventService(t *testing.T, c *Client) (*tasksvc.Service, *eventJournal, *eventAuthority, tasksvc.CreateCommand) {
 	t.Helper()
 	j := &eventJournal{}
@@ -148,7 +142,7 @@ func eventService(t *testing.T, c *Client) (*tasksvc.Service, *eventJournal, *ev
 		t.Fatal(err)
 	}
 	b := a.binding
-	req := tasksvc.CreateCommand{OperationID: "event-dispatch", TaskID: "task-exact", Message: "bounded fixture", Selection: task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}, Parent: task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}}
+	req := tasksvc.CreateCommand{OperationID: "event-dispatch", TaskID: "task-exact", Message: "bounded fixture", Selection: task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
 	return s, j, a, req
 }
 func sendEvent(conn net.Conn, method string, params map[string]any) error {

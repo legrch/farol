@@ -78,8 +78,7 @@ type SelectionAuthorityOptions struct {
 	Now         func() time.Time
 }
 
-// SelectionAuthority supplies only Resolve/Recheck. It deliberately does not
-// implement peer.Authority: Root must compose the actual existing Parent peer.
+// SelectionAuthority supplies only Resolve/Recheck, which is peer.Authority.
 // It owns no admission, provider client, journal, lifecycle or retry policy.
 type SelectionAuthority struct {
 	selected AuthoritySnapshot

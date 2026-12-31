@@ -36,7 +36,6 @@ func (a *queuedModelAuthority) Recheck(_ context.Context, b task.Binding) error 
 	}
 	return nil
 }
-func (a *queuedModelAuthority) RecheckParent(context.Context, task.Parent) error { return nil }
 
 type scriptedClaudeProvider struct {
 	selected task.Binding

@@ -468,8 +468,7 @@ type filesystemAuthority struct{ binding task.Binding }
 func (a filesystemAuthority) Resolve(context.Context, task.Selection) (task.Binding, error) {
 	return a.binding, nil
 }
-func (filesystemAuthority) Recheck(context.Context, task.Binding) error      { return nil }
-func (filesystemAuthority) RecheckParent(context.Context, task.Parent) error { return nil }
+func (filesystemAuthority) Recheck(context.Context, task.Binding) error { return nil }
 
 type filesystemProvider struct{ ref task.Reference }
 

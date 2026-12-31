@@ -171,10 +171,3 @@ func (a *TaskRuntimeTestAuthority) Recheck(_ context.Context, b task.Binding) er
 	}
 	return nil
 }
-
-func (*TaskRuntimeTestAuthority) RecheckParent(_ context.Context, p task.Parent) error {
-	if p != (task.Parent{ThreadID: "parent", TurnID: "parent-turn"}) {
-		return task.ErrIdentity
-	}
-	return nil
-}

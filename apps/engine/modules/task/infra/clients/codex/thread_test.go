@@ -429,10 +429,10 @@ func TestSelectedProviderHistoryAndTaskRetainedResultRemainDistinct(t *testing.T
 	_, j, a, req := eventService(t, c)
 	// Seed an already ACKed Farol-owned task in the controlled journal. T0 must
 	// neither create provider work nor adopt the external selection into it.
-	i := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Create, Binding: a.binding, Parent: req.Parent}
+	i := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Create, Binding: a.binding}
 	ref := completeRef()
 	j.op = &repo.Operation{Intent: i, Lineage: ref, Settled: true, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}}
-	j.snapshot = &repo.Snapshot{Task: task.Task{ID: req.TaskID, Binding: a.binding, Parent: req.Parent, Run: task.Run{Reference: ref, Lifecycle: task.Running, DispatchID: req.OperationID}}, Revision: 1}
+	j.snapshot = &repo.Snapshot{Task: task.Task{ID: req.TaskID, Binding: a.binding, Run: task.Run{Reference: ref, Lifecycle: task.Running, DispatchID: req.OperationID}}, Revision: 1}
 	r, err := NewSelectedThreadReader(c, selectedReadSelection(c), func(context.Context, thread.Selection) error { return nil })
 	if err != nil {
 		t.Fatal(err)

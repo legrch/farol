@@ -144,7 +144,6 @@ func (j *fakeJournal) Observe(_ context.Context, before repo.Snapshot, next task
 }
 
 type fakeAuthority struct {
-	parentDenied   bool
 	mu             sync.Mutex
 	binding        task.Binding
 	denied         bool
@@ -219,7 +218,7 @@ func reference(p task.Provider, turn string) task.Reference {
 	return task.Reference{SessionID: "session", InvocationID: invocation}
 }
 func request(p task.Provider) CreateCommand {
-	return CreateCommand{OperationID: "create-1", TaskID: "task-1", Message: "bounded task", Selection: task.Selection{Provider: p, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}, Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
+	return CreateCommand{OperationID: "create-1", TaskID: "task-1", Message: "bounded task", Selection: task.Selection{Provider: p, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}}
 }
 func create(t *testing.T, s *Service, p task.Provider) {
 	t.Helper()
@@ -294,13 +293,6 @@ func TestTerminalEvidenceSurvivesLaterFollowUp(t *testing.T) {
 	if op.Receipt.Result != "final" || op.Receipt.Reference != reference(task.Codex, "turn-1") {
 		t.Fatal(op)
 	}
-}
-
-func (a *fakeAuthority) RecheckParent(_ context.Context, p task.Parent) error {
-	if a.parentDenied || p != (task.Parent{ThreadID: "parent", TurnID: "parent-turn"}) {
-		return task.ErrState
-	}
-	return nil
 }
 
 func TestReconnectQueriesOperationWithoutSubmittingMutation(t *testing.T) {
@@ -391,28 +383,13 @@ func (j *fakeJournal) Invalidate(_ context.Context, before repo.Snapshot) error 
 	return nil
 }
 
-type parentWindowAuthority struct {
-	*fakeAuthority
-	parent       task.Parent
-	withdrawn    bool
-	parentChecks int
-}
-
-func (a *parentWindowAuthority) RecheckParent(_ context.Context, parent task.Parent) error {
-	a.parentChecks++
-	if a.withdrawn || parent != a.parent {
-		return task.ErrState
-	}
-	return nil
-}
-
-type parentWindowProvider struct {
+type windowProvider struct {
 	*fakeProvider
 	afterSupports func()
 	supports      int
 }
 
-func (p *parentWindowProvider) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
+func (p *windowProvider) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
 	p.supports++
 	caps, err := p.fakeProvider.Supports(ctx, b)
 	if p.afterSupports != nil {
@@ -421,13 +398,13 @@ func (p *parentWindowProvider) Supports(ctx context.Context, b task.Binding) (ta
 	return caps, err
 }
 
-type parentWindowJournal struct {
+type windowJournal struct {
 	*fakeJournal
 	afterAdmit, afterFinish func()
 	admits                  int
 }
 
-func (j *parentWindowJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+func (j *windowJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
 	j.admits++
 	out, err := j.fakeJournal.Admit(ctx, i, revision, prepared)
 	if j.afterAdmit != nil {
@@ -435,7 +412,7 @@ func (j *parentWindowJournal) Admit(ctx context.Context, i task.Intent, revision
 	}
 	return out, err
 }
-func (j *parentWindowJournal) Finish(ctx context.Context, id string, r task.Receipt, next task.Task) error {
+func (j *windowJournal) Finish(ctx context.Context, id string, r task.Receipt, next task.Task) error {
 	err := j.fakeJournal.Finish(ctx, id, r, next)
 	if j.afterFinish != nil {
 		j.afterFinish()
@@ -443,22 +420,22 @@ func (j *parentWindowJournal) Finish(ctx context.Context, id string, r task.Rece
 	return err
 }
 
-type parentWindowFixture struct {
+type windowFixture struct {
 	service   *Service
-	journal   *parentWindowJournal
-	authority *parentWindowAuthority
-	provider  *parentWindowProvider
+	journal   *windowJournal
+	authority *fakeAuthority
+	provider  *windowProvider
 	route     *taskrepo.Route
 	kind      task.Provider
 	action    task.Action
 }
 
-func parentWindowSetup(t *testing.T, kind task.Provider, action task.Action) *parentWindowFixture {
+func windowSetup(t *testing.T, kind task.Provider, action task.Action) *windowFixture {
 	t.Helper()
 	_, _, baseAuthority, baseProvider := setup(kind)
-	f := &parentWindowFixture{journal: &parentWindowJournal{fakeJournal: journal()},
-		authority: &parentWindowAuthority{fakeAuthority: baseAuthority, parent: request(kind).Parent},
-		provider:  &parentWindowProvider{fakeProvider: baseProvider}, kind: kind, action: action}
+	f := &windowFixture{journal: &windowJournal{fakeJournal: journal()},
+		authority: baseAuthority,
+		provider:  &windowProvider{fakeProvider: baseProvider}, kind: kind, action: action}
 	owner, route := ownerRoute(t, f.journal)
 	f.route = route
 	selectService := func() {
@@ -482,13 +459,13 @@ func parentWindowSetup(t *testing.T, kind task.Provider, action task.Action) *pa
 	}
 	return f
 }
-func (f *parentWindowFixture) operationID() string {
+func (f *windowFixture) operationID() string {
 	if f.action == task.Create {
 		return "create-1"
 	}
 	return "follow-up"
 }
-func (f *parentWindowFixture) mutate() (*mutationResult, error) {
+func (f *windowFixture) mutate() (*mutationResult, error) {
 	if f.action == task.Create {
 		out, err := f.service.Create(ctx, request(f.kind))
 		if out == nil {
@@ -509,7 +486,7 @@ func (f *parentWindowFixture) mutate() (*mutationResult, error) {
 	}
 	return &mutationResult{out.OperationID, out.TaskID, out.Receipt}, err
 }
-func parentWindowCases() []struct {
+func windowCases() []struct {
 	name   string
 	kind   task.Provider
 	action task.Action
@@ -523,68 +500,15 @@ func parentWindowCases() []struct {
 		{"codex continue", task.Codex, task.Continue}, {"claude resume", task.Claude, task.Resume},
 	}
 }
-func TestParentWithdrawalBeforeDispatch(t *testing.T) {
-	for _, c := range parentWindowCases() {
-		t.Run(c.name, func(t *testing.T) {
-			for _, window := range []string{"before-supports", "supports", "admit", "before-send"} {
-				t.Run(window, func(t *testing.T) {
-					f := parentWindowSetup(t, c.kind, c.action)
-					sends, admits, supports := f.provider.calls, f.journal.admits, f.provider.supports
-					withdraw := func() { f.authority.withdrawn = true }
-					switch window {
-					case "before-supports":
-						withdraw()
-					case "supports":
-						f.provider.afterSupports = withdraw
-					case "admit":
-						f.journal.afterAdmit = withdraw
-					case "before-send":
-						f.service.progress = func(record func(context.Context, task.Reference) error) client.Progress {
-							withdraw()
-							return providerclient.NewProgress(record)
-						}
-					}
-					out, err := f.mutate()
-					if f.provider.calls != sends {
-						t.Fatalf("parent withdrawn during %s reached Dispatch: sends=%d before=%d", window, f.provider.calls, sends)
-					}
-					if window == "before-supports" || window == "supports" {
-						if !errors.Is(err, task.ErrState) || out != nil || f.journal.admits != admits {
-							t.Fatalf("pre-admission withdrawal: out=%+v err=%v admits=%d", out, err, f.journal.admits)
-						}
-						if window == "before-supports" && f.provider.supports != supports {
-							t.Fatal("withdrawn parent reached Supports")
-						}
-					} else {
-						if err != nil || out == nil || out.Receipt.State != task.Uncertain || f.journal.admits != admits+1 {
-							t.Fatalf("post-admission withdrawal: out=%+v err=%v admits=%d", out, err, f.journal.admits)
-						}
-						op, _ := f.journal.Lookup(ctx, f.operationID())
-						if op == nil || op.Settled || op.Intent.Parent != f.authority.parent {
-							t.Fatal("withdrawal settled or changed the original intent")
-						}
-						requireAbsent(t, f.route, true)
-						beforeSends, beforeAdmits := f.provider.calls, f.journal.admits
-						_, _ = f.mutate()
-						opRead, err := f.journal.Lookup(ctx, f.operationID())
-						if err != nil || opRead.Receipt.State != task.Uncertain || f.provider.calls != beforeSends || f.journal.admits != beforeAdmits {
-							t.Fatal("retained unknown became another admission/send", err)
-						}
-					}
-				})
-			}
-		})
-	}
-}
-func TestParentWithdrawalAfterEffectWithholdsTheReceiptAsUnknown(t *testing.T) {
-	for _, c := range parentWindowCases() {
+func TestAuthorityWithdrawalAfterEffectWithholdsTheReceiptAsUnknown(t *testing.T) {
+	for _, c := range windowCases() {
 		t.Run(c.name, func(t *testing.T) {
 			for _, window := range []string{"dispatch", "finish"} {
 				t.Run(window, func(t *testing.T) {
-					f := parentWindowSetup(t, c.kind, c.action)
+					f := windowSetup(t, c.kind, c.action)
 					sends := f.provider.calls
 					f.provider.receipt.Lifecycle, f.provider.receipt.Result = task.Completed, "known child result"
-					withdraw := func() { f.authority.withdrawn = true }
+					withdraw := func() { f.authority.denied = true }
 					if window == "dispatch" {
 						f.provider.dispatch = func(func(task.Reference) error) { withdraw() }
 					} else {
@@ -606,16 +530,6 @@ func TestParentWithdrawalAfterEffectWithholdsTheReceiptAsUnknown(t *testing.T) {
 				})
 			}
 		})
-	}
-}
-func TestParentlessTaskDispatchDoesNotInventParentAuthority(t *testing.T) {
-	f := parentWindowSetup(t, task.Codex, task.Create)
-	req := request(task.Codex)
-	req.Parent = task.Parent{}
-	f.authority.withdrawn = true
-	out, err := f.service.Create(ctx, req)
-	if err != nil || out.Receipt.State != task.Known || f.authority.parentChecks != 0 || f.provider.calls != 1 {
-		t.Fatal(out, err, f.authority.parentChecks, f.provider.calls)
 	}
 }
 
@@ -955,8 +869,12 @@ func TestRevokeDuringUnsettledAdmissionPreventsProviderCall(t *testing.T) {
 	await(t, store.entered)
 	r.Fence()
 	close(store.release)
-	if err := awaitError(t, done); !errors.Is(err, task.ErrUnknown) {
+	// The intent is stored and the route says that nothing is sent over it.
+	if err := awaitError(t, done); err != nil {
 		t.Fatalf("unsettled launch: %v", err)
+	}
+	if op, _ := j.Lookup(ctx, "create-1"); op == nil || !op.Settled || op.Receipt != (task.Receipt{State: task.Rejected, Code: task.NotSent}) {
+		t.Fatal("fenced launch was not settled as not sent", op)
 	}
 	if f.calls != 0 {
 		t.Fatal("fenced launch called provider")
@@ -1034,7 +952,7 @@ func TestPrelaunchRevokeAndUnownedConstructorCannotIssueAdmission(t *testing.T) 
 }
 
 func TestLegacyIntentFingerprintRemainsCompatible(t *testing.T) {
-	i := task.Intent{OperationID: "create-1", TaskID: "task-1", Action: task.Create, Binding: binding(task.Codex), Parent: request(task.Codex).Parent}
+	i := task.Intent{OperationID: "create-1", TaskID: "task-1", Action: task.Create, Binding: binding(task.Codex)}
 	// This is the previously published persistent intention schema. Admission
 	// must be absent for old preparation entries, including field order.
 	legacy := struct {
@@ -1072,9 +990,7 @@ func ExampleNewOwned() {
 		_ = contract.WithCurrent(ctx, func(b *admissioncontract.Binding) error { fmt.Println(b != nil); return nil })
 	}
 	show()
-	req := request(task.Codex)
-	req.Parent = task.Parent{}
-	_, _ = s.Create(ctx, req)
+	_, _ = s.Create(ctx, request(task.Codex))
 	show()
 	_, _ = observed(s)
 	show()

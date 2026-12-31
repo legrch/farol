@@ -11,7 +11,4 @@ import (
 type Authority interface {
 	Resolve(context.Context, task.Selection) (task.Binding, error)
 	Recheck(context.Context, task.Binding) error
-	// RecheckParent verifies trusted initiating-chat authority; caller IDs alone
-	// never authorize delivery to another root task.
-	RecheckParent(context.Context, task.Parent) error
 }

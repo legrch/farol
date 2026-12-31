@@ -6,8 +6,6 @@ import (
 	"errors"
 	"testing"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -368,7 +366,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tasks, err := tasksvc.New(route, chatless{grant.Authority}, nil, intent.Fingerprint, providerclient.NewProgress)
+		tasks, err := tasksvc.New(route, grant.Authority, nil, intent.Fingerprint, providerclient.NewProgress)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -402,13 +400,6 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		}
 	}
 }
-
-// chatless is the authority of a grant for a task without a Chat.
-type chatless struct{ clientport.ProfileAuthority }
-
-func (chatless) RecheckParent(context.Context, task.Parent) error { return nil }
-
-var _ peer.Authority = chatless{}
 
 // leaving is a journal whose caller goes as the rejection of a create begins.
 type leaving struct {

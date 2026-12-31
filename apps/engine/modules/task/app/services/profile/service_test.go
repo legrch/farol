@@ -140,12 +140,10 @@ type fixture struct {
 	journalErr error
 	onJournal  func()
 	onRead     func()
-	parentErr  error
 	unreadable bool
 	found      *repo.Operation
 	lookupErr  error
 	asked      task.Action
-	onParent   func()
 
 	authority *fixtureAuthority
 }
@@ -221,7 +219,6 @@ type fixtureAuthority struct {
 	f             *fixture
 	resolve       error
 	recheck       error
-	parent        error
 	after         func()
 	resolvedValue task.Binding
 }
@@ -238,26 +235,10 @@ func (a *fixtureAuthority) Recheck(context.Context, task.Binding) error {
 	return a.recheck
 }
 
-func (a *fixtureAuthority) RecheckParent(context.Context, task.Parent) error {
-	a.f.log("delegated-parent")
-	a.run()
-	return a.parent
-}
-
 func (a *fixtureAuthority) run() {
 	if a.after != nil {
 		a.after()
 	}
-}
-
-type fixtureParent struct{ f *fixture }
-
-func (p *fixtureParent) RecheckParent(context.Context, task.Parent) error {
-	p.f.log("parent")
-	if p.f.onParent != nil {
-		p.f.onParent()
-	}
-	return p.f.parentErr
 }
 
 func fixtureBinding() task.Binding {

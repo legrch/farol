@@ -14,7 +14,7 @@ func (s *Service) controlTarget(ctx context.Context, req mutationCommand, expect
 	if !validRequest(req) || (req.Action != task.Continue && req.Action != task.Resume && req.Action != task.Message && req.Action != task.Cancel) {
 		return nil, task.ErrInvalid
 	}
-	if replay, found, err := s.replayWithTarget(ctx, req, nil, nil, expectedDispatchID, expectedReference); found {
+	if replay, found, err := s.replay(ctx, req, expectedDispatchID, expectedReference); found {
 		return replay, err
 	}
 	before, err := s.journal.Read(ctx, req.TaskID)
@@ -33,7 +33,7 @@ func (s *Service) controlTarget(ctx context.Context, req mutationCommand, expect
 	if before.Pending != replaces {
 		return nil, task.ErrUnknown
 	}
-	if err := s.admissible(ctx, req.Action, before.Task.Binding, before.Task.Parent); err != nil {
+	if err := s.permitted(ctx, req.Action, before.Task.Binding); err != nil {
 		return nil, err
 	}
 	provider := s.providers[before.Task.Binding.Provider]

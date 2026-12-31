@@ -302,7 +302,7 @@ type taskHandoffBoundary struct{}
 // of them is called under the profile lock.
 type taskHandoffOrder struct {
 	repo.AdmissionJournal
-	clientport.ProfileAuthority
+	peerport.Authority
 	t      *testing.T
 	f      *taskHandoffFixture
 	calls  []string
@@ -311,7 +311,7 @@ type taskHandoffOrder struct {
 }
 
 func taskHandoffObserve(t *testing.T, f *taskHandoffFixture) *taskHandoffOrder {
-	o := &taskHandoffOrder{AdmissionJournal: f.task.Store, ProfileAuthority: f.task.Authority, t: t, f: f}
+	o := &taskHandoffOrder{AdmissionJournal: f.task.Store, Authority: f.task.Authority, t: t, f: f}
 	f.profile.journal.Journal, f.grant.Authority = o, o
 	caller := f.caller
 	f.caller = func(ctx context.Context) error {
@@ -351,7 +351,7 @@ func (o *taskHandoffOrder) Read(ctx context.Context, id string) (*repo.Snapshot,
 
 func (o *taskHandoffOrder) Recheck(ctx context.Context, b task.Binding) error {
 	o.log(ctx, "recheck")
-	return o.ProfileAuthority.Recheck(ctx, b)
+	return o.Authority.Recheck(ctx, b)
 }
 
 // The participant is asked last, before the route answers from memory. Before the

@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -130,9 +129,6 @@ func TestSelectionAuthorityConstructorIsInertAndParentIsAbsent(t *testing.T) {
 		Now:         func() time.Time { panic("constructor clock") }})
 	if err != nil || a == nil {
 		t.Fatalf("constructor: %v", err)
-	}
-	if _, ok := any(a).(peer.Authority); ok {
-		t.Fatal("selection adapter must not supply Parent authority")
 	}
 }
 

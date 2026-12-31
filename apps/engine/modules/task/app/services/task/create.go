@@ -10,7 +10,6 @@ import (
 type CreateCommand struct {
 	OperationID, TaskID, Message string
 	Selection                    task.Selection
-	Parent                       task.Parent
 }
 
 type CreateResult struct {
@@ -20,13 +19,8 @@ type CreateResult struct {
 
 func (s *Service) Create(ctx context.Context, req CreateCommand) (*CreateResult, error) {
 	mutation := mutationCommand{req.OperationID, req.TaskID, req.Message, task.Create}
-	if !validRequest(mutation) || !req.Parent.Valid() {
+	if !validRequest(mutation) {
 		return nil, task.ErrInvalid
-	}
-	if req.Parent.ThreadID != "" {
-		if err := s.authority.RecheckParent(ctx, req.Parent); err != nil {
-			return nil, err
-		}
 	}
 	// Replay uses the retained selection, never newly interpreted settings.
 	if op, err := s.journal.Lookup(ctx, req.OperationID); err != nil {
@@ -35,7 +29,7 @@ func (s *Service) Create(ctx context.Context, req CreateCommand) (*CreateResult,
 		if !op.Intent.Binding.Matches(req.Selection) {
 			return nil, task.ErrConflict
 		}
-		replay, _, err := s.replay(ctx, mutation, nil, &req.Parent)
+		replay, _, err := s.replay(ctx, mutation, "", nil)
 		if err != nil {
 			return nil, err
 		}
@@ -48,12 +42,12 @@ func (s *Service) Create(ctx context.Context, req CreateCommand) (*CreateResult,
 	if !resolved.Capabilities.Create {
 		return nil, task.ErrUnsupported
 	}
-	initial, err := task.New(req.TaskID, resolved.Binding, req.Parent)
+	initial, err := task.New(req.TaskID, resolved.Binding, task.Parent{})
 	if err != nil {
 		return nil, err
 	}
 	before := repo.Snapshot{Task: initial}
-	intent := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Create, Binding: resolved.Binding, Parent: req.Parent}
+	intent := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Create, Binding: resolved.Binding}
 	result, err := s.execute(ctx, mutation, intent, before)
 	if err != nil {
 		return nil, err

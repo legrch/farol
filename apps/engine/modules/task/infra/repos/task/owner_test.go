@@ -158,17 +158,19 @@ func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
 	}
 }
 
-// blockingParent parks the last parent recheck of a Create, the one between the
-// durable intention and the provider call, until the test releases it.
-type blockingParent struct {
+// blockingGrant parks the check of the binding after the intent was stored, the
+// last wait between the durable intention and the provider call, until the test
+// releases it.
+type blockingGrant struct {
 	filesystemAuthority
-	checks           int
+	stored           func() bool
+	parked           bool
 	entered, release chan struct{}
 }
 
-func (a *blockingParent) RecheckParent(context.Context, task.Parent) error {
-	a.checks++
-	if a.checks == 3 {
+func (a *blockingGrant) Recheck(context.Context, task.Binding) error {
+	if !a.parked && a.stored() {
+		a.parked = true
 		close(a.entered)
 		<-a.release
 	}
@@ -185,7 +187,7 @@ func (p countingProvider) DispatchObserved(ctx context.Context, d client.Dispatc
 	return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
 }
 
-func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
+func TestNoSendWhenTheRouteBreaksDuringTheLastRecheck(t *testing.T) {
 	breaks := map[string]func(*testing.T, *Filesystem, *filesystemMemory, *Route){
 		// Another reader of the shared journal meets the damage; this route never does.
 		"unreadable": func(_ *testing.T, j *Filesystem, m *filesystemMemory, _ *Route) {
@@ -208,7 +210,7 @@ func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
 			j, m := filesystemFixture(t)
 			o, _ := New(j, "task")
 			r, _ := o.Select(ownerSelection())
-			authority := &blockingParent{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}, entered: make(chan struct{}), release: make(chan struct{})}
+			authority := &blockingGrant{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}, stored: func() bool { return m.writes > 0 }, entered: make(chan struct{}), release: make(chan struct{})}
 			sent := 0
 			providers := map[task.Provider]client.Provider{task.Codex: countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
 			service, err := tasksvc.NewOwned(r, authority, providers, intent.Fingerprint, providerclient.NewProgress)
@@ -222,14 +224,13 @@ func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
 			done := make(chan answer, 1)
 			go func() {
 				out, err := service.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "send once",
-					Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"},
-					Parent:    task.Parent{ThreadID: "parent", TurnID: "turn"}})
+					Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
 				done <- answer{out, err}
 			}()
 			select {
 			case <-authority.entered:
 			case got := <-done:
-				t.Fatal("parent recheck not reached", got.out, got.err)
+				t.Fatal("last recheck not reached", got.out, got.err)
 			}
 			cut(t, j, m, r)
 			close(authority.release)
@@ -237,22 +238,28 @@ func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
 			if sent != 0 {
 				t.Fatal("provider reached over a broken route", sent)
 			}
-			// The intention is durable, so this is never reported as refused.
-			if got.err != nil || got.out == nil || got.out.Receipt != (task.Receipt{State: task.Uncertain}) {
+			// What the journal can still record is settled as not sent; over a
+			// journal that cannot, the durable intention stays unknown.
+			settled := name == "fenced" || name == "revoked"
+			want := task.Receipt{State: task.Uncertain}
+			if settled {
+				want = task.Receipt{State: task.Rejected, Code: task.NotSent}
+			}
+			if got.err != nil || got.out == nil || got.out.Receipt != want {
 				t.Fatal("outcome", got.out, got.err)
 			}
 			// Nor may native authority stay positive over such a route.
 			reservationCurrent(t, r, false)
 			m.unreadable = false
-			if op, err := j.Lookup(filesystemCtx, "create"); err != nil || op == nil || op.Settled {
-				t.Fatal("pending intention settled", op, err)
+			if op, err := j.Lookup(filesystemCtx, "create"); err != nil || op == nil || op.Settled != settled {
+				t.Fatal("intention", op, err)
 			}
 		})
 	}
 }
 
 // endingGrant runs its hook at the check of the binding after the intent was
-// stored, the last one that a task without a parent waits for.
+// stored, the last one that an effect waits for.
 type endingGrant struct {
 	filesystemAuthority
 	stored func() bool
@@ -273,15 +280,12 @@ func (a *endingGrant) Recheck(context.Context, task.Binding) error {
 func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 	refused := task.Receipt{State: task.Rejected, Code: task.NotSent}
 	for name, tc := range map[string]struct {
-		cut     func(*Filesystem, *filesystemMemory, *Route, context.CancelFunc)
+		cut     func(*Filesystem, *filesystemMemory, *Route)
 		settled bool
 	}{
-		"fenced": {func(_ *Filesystem, _ *filesystemMemory, r *Route, _ context.CancelFunc) { r.Fence() }, true},
-		"caller gone": {func(_ *Filesystem, _ *filesystemMemory, _ *Route, gone context.CancelFunc) {
-			gone()
-		}, true},
+		"fenced": {func(_ *Filesystem, _ *filesystemMemory, r *Route) { r.Fence() }, true},
 		// A journal that cannot tell keeps the intention.
-		"journal uncertain": {func(j *Filesystem, m *filesystemMemory, _ *Route, _ context.CancelFunc) {
+		"journal uncertain": {func(j *Filesystem, m *filesystemMemory, _ *Route) {
 			m.uncertain = true
 			_, _ = j.Read(filesystemCtx, "task")
 		}, false},
@@ -290,17 +294,15 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 			j, m := filesystemFixture(t)
 			o, _ := New(j, "task")
 			r, _ := o.Select(ownerSelection())
-			ctx, gone := context.WithCancel(filesystemCtx)
-			defer gone()
 			authority := &endingGrant{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}, stored: func() bool { return m.writes > 0 }}
-			authority.hook = func() { tc.cut(j, m, r, gone) }
+			authority.hook = func() { tc.cut(j, m, r) }
 			sent := 0
 			providers := map[task.Provider]client.Provider{task.Codex: countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
 			service, err := tasksvc.NewOwned(r, authority, providers, intent.Fingerprint, providerclient.NewProgress)
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := service.Create(ctx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "send once",
+			out, err := service.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "send once",
 				Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
 			if err != nil || sent != 0 || (out.Receipt == refused) != tc.settled || !tc.settled && out.Receipt.State != task.Uncertain {
 				t.Fatal(out, err, sent)
@@ -519,7 +521,7 @@ func (p cancellingProvider) DispatchObserved(ctx context.Context, d client.Dispa
 	return task.Receipt{State: task.Known, Reference: d.Intent.Expected, Lifecycle: task.Running, CancelRequested: true}, nil
 }
 
-// cancelWait runs one hook at the parent recheck that follows the durable
+// cancelWait runs one hook at the check of the binding that follows the durable
 // cancellation, the third of a control call.
 type cancelWait struct {
 	filesystemAuthority
@@ -527,7 +529,7 @@ type cancelWait struct {
 	hook   func()
 }
 
-func (a *cancelWait) RecheckParent(context.Context, task.Parent) error {
+func (a *cancelWait) Recheck(context.Context, task.Binding) error {
 	if a.checks++; a.checks == 3 && a.hook != nil {
 		a.hook()
 	}
@@ -623,8 +625,7 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err := service.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "keep running",
-				Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"},
-				Parent:    task.Parent{ThreadID: "parent", TurnID: "turn"}}); err != nil {
+				Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}}); err != nil {
 				t.Fatal(err)
 			}
 			x := rig{j, m, r, service, authority}

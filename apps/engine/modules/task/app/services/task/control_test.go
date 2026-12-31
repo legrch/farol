@@ -170,7 +170,7 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 					if disclosure, err := guardedMutation(ownedService(t, fresh, a, p), ctx, "guarded", "create-1", ref); !errors.Is(err, task.ErrUnknown) || disclosure != nil {
 						t.Fatal("fresh epoch disclosed old mutation", disclosure, err)
 					}
-					a.parentDenied = true
+					a.denied = true
 					if disclosure, err := guardedMutation(s, ctx, "guarded", "create-1", ref); !errors.Is(err, task.ErrState) || disclosure != nil {
 						t.Fatal("revoked parent received mutation receipt", disclosure, err)
 					}
@@ -268,10 +268,10 @@ func TestExactGuardRetainsOriginalReplayAfterKnownSuccessor(t *testing.T) {
 func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 	for _, action := range []task.Action{task.Cancel} {
 		for _, state := range []task.ReceiptState{task.Known, task.Rejected, task.Uncertain} {
-			for _, withdrawal := range []string{"unchanged", "parent", "binding", "caller"} {
+			for _, withdrawal := range []string{"unchanged", "binding", "caller"} {
 				t.Run(string(action)+"/"+string(state)+"/"+withdrawal, func(t *testing.T) {
 					_, j, base, p := setup(task.Codex)
-					a := &parentWindowAuthority{fakeAuthority: base, parent: request(task.Codex).Parent}
+					a := base
 					_, route := ownerRoute(t, j)
 					winner, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, intent.Fingerprint, providerclient.NewProgress)
 					if err != nil {
@@ -307,8 +307,6 @@ func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 					original, _ := j.Lookup(ctx, "delivery")
 					want := task.ErrState
 					switch withdrawal {
-					case "parent":
-						a.withdrawn = true
 					case "binding":
 						a.denied = true
 					case "caller":
@@ -339,13 +337,13 @@ func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 	}
 }
 
-func TestExactGuardParentWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T) {
+func TestExactGuardLateWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T) {
 	for _, action := range []task.Action{task.Cancel} {
 		for _, cut := range []string{"admit", "finish"} {
 			t.Run(string(action)+"/"+cut, func(t *testing.T) {
 				_, base, authority, p := setup(task.Codex)
-				a := &parentWindowAuthority{fakeAuthority: authority, parent: request(task.Codex).Parent}
-				j := &parentWindowJournal{fakeJournal: base}
+				a := authority
+				j := &windowJournal{fakeJournal: base}
 				_, route := ownerRoute(t, j)
 				s, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, intent.Fingerprint, providerclient.NewProgress)
 				if err != nil {
@@ -353,15 +351,16 @@ func TestExactGuardParentWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T
 				}
 				create(t, s, task.Codex)
 				p.receipt.CancelRequested = true
-				withdraw := func() { a.withdrawn = true }
+				withdraw := func() { a.denied = true }
 				if cut == "admit" {
 					j.afterAdmit = withdraw
 				} else {
 					j.afterFinish = withdraw
 				}
 				out, err := guardedMutation(s, ctx, "guarded", "create-1", reference(task.Codex, "turn-1"))
+				refused := task.Receipt{State: task.Rejected, Code: "TASK_AUTHORITY_REFUSED"}
 				if cut == "admit" {
-					if err != nil || out == nil || out.Receipt.State != task.Uncertain {
+					if err != nil || out == nil || out.Receipt != refused {
 						t.Fatal("published intent misclassified", out, err)
 					}
 				} else if err != nil || out == nil || out.Receipt != (task.Receipt{State: task.Uncertain}) {
@@ -369,7 +368,7 @@ func TestExactGuardParentWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T
 				}
 				op, _ := j.Lookup(ctx, "guarded")
 				snapshot, _ := j.Read(ctx, "task-1")
-				if op.Intent.ExactDispatchID != "create-1" || op.Intent.Expected != reference(task.Codex, "turn-1") || op.Intent.Parent != request(task.Codex).Parent || op.Settled != (cut == "finish") || (snapshot.Pending == "guarded") != (cut == "admit") {
+				if op.Intent.ExactDispatchID != "create-1" || op.Intent.Expected != reference(task.Codex, "turn-1") || !op.Settled || snapshot.Pending != "" {
 					t.Fatal("published evidence changed", op, snapshot)
 				}
 				if cut == "admit" {
@@ -379,10 +378,10 @@ func TestExactGuardParentWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T
 				} else if p.calls != 2 {
 					t.Fatal("wrong effect count")
 				}
-				a.withdrawn = false
+				a.denied = false
 				j.afterAdmit = nil
 				j.afterFinish = nil
-				want := task.Uncertain
+				want := task.Rejected
 				if cut == "finish" {
 					want = task.Known
 				}
@@ -402,8 +401,8 @@ func TestExactGuardRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
 	for _, action := range []task.Action{task.Cancel} {
 		t.Run(string(action), func(t *testing.T) {
 			_, base, authority, p := setup(task.Codex)
-			a := &parentWindowAuthority{fakeAuthority: authority, parent: request(task.Codex).Parent}
-			j := &parentWindowJournal{fakeJournal: base}
+			a := authority
+			j := &windowJournal{fakeJournal: base}
 			_, route := ownerRoute(t, j)
 			s, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, intent.Fingerprint, providerclient.NewProgress)
 			if err != nil {
@@ -411,7 +410,7 @@ func TestExactGuardRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
 			}
 			create(t, s, task.Codex)
 			p.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
-			j.afterFinish = func() { a.withdrawn = true }
+			j.afterFinish = func() { a.denied = true }
 			if out, err := guardedMutation(s, ctx, "guarded", "create-1", reference(task.Codex, "turn-1")); !errors.Is(err, task.ErrState) || out != nil {
 				t.Fatal("refusal became another outcome", out, err)
 			}

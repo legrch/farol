@@ -10,9 +10,9 @@ import (
 )
 
 func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, intent task.Intent, before repo.Snapshot, expectedDispatchID string) (*mutationResult, error) {
-	// Resolve/Supports may await external work. Recheck the authority and the
-	// original parent again before publishing any new launch/control intention.
-	if err := s.admissible(ctx, intent.Action, intent.Binding, intent.Parent); err != nil {
+	// Resolve/Supports may await external work. Recheck the authority again before
+	// publishing any new launch/control intention.
+	if err := s.permitted(ctx, intent.Action, intent.Binding); err != nil {
 		return nil, err
 	}
 	turn, err := before.Task.Prepare(intent, s.selected)
@@ -33,18 +33,14 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 		if !admitted.Operation.Settled {
 			receipt = task.Receipt{State: task.Uncertain}
 		}
-		err := s.permitted(ctx, intent.Action, intent.Binding, intent.Parent)
-		if err == nil {
-			err = s.recheckParent(ctx, intent.Parent)
-		}
-		if err != nil {
+		if err := s.permitted(ctx, intent.Action, intent.Binding); err != nil {
 			return withheld(response(intent, task.Receipt{State: task.Uncertain}), receipt, err)
 		}
 		return response(intent, receipt), nil
 	}
 	unknown := response(intent, task.Receipt{State: task.Uncertain})
 	// Recheck after durable admission and directly before the one effect call.
-	if err := s.permitted(ctx, intent.Action, intent.Binding, intent.Parent); err != nil {
+	if err := s.permitted(ctx, intent.Action, intent.Binding); err != nil {
 		receipt := task.Receipt{State: task.Rejected, Code: "TASK_AUTHORITY_REFUSED"}
 		next, err := turn.Apply(receipt)
 		if err != nil {
@@ -74,19 +70,12 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 		return unknown, nil
 	}
 	recordLineage := func(ref task.Reference) error { return progress.Record(ctx, ref) }
-	// Durable admission and progress construction do not preserve parent
-	// authority. Check immediately before the dispatch.
-	// A withdrawal after publication retains the pending intent as unknown;
-	// never settle it as rejection, issue another admission or call the provider.
-	// A task without a parent has no such caller, and is told that nothing was sent.
-	// That read may also have waited while the journal broke or admission was
-	// withdrawn, so the owned route is asked last.
-	if s.recheckParent(ctx, intent.Parent) != nil || s.sendable(intent.Action) != nil {
+	// Durable admission and progress construction may have waited while the
+	// journal broke or admission was withdrawn, so the owned route is asked right
+	// before the dispatch. Nothing was sent then, and the caller is told so.
+	if s.sendable(intent.Action) != nil {
 		_ = progress.Close(func() error { return nil })
-		if intent.Parent == (task.Parent{}) {
-			return s.unsent(ctx, intent, turn), nil
-		}
-		return unknown, nil
+		return s.unsent(ctx, intent, turn), nil
 	}
 	receipt, dispatchErr := provider.DispatchObserved(ctx, client.Dispatch{Intent: intent, Message: req.Message}, recordLineage, s.recordExecution)
 	// Join in-flight callbacks and seal the operation before reading lineage.
@@ -107,14 +96,10 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	if s.journal.Finish(ctx, intent.OperationID, receipt, next) != nil {
 		return unknown, nil
 	}
-	// Retain the actual durable provider receipt even when the original parent
-	// withdrew during dispatch/Finish. Withhold this mutation disclosure; retained
-	// query APIs remain separate and do not dispatch or deliver to that parent.
-	err = s.permitted(ctx, intent.Action, intent.Binding, intent.Parent)
-	if err == nil {
-		err = s.recheckParent(ctx, intent.Parent)
-	}
-	if err != nil {
+	// Retain the actual durable provider receipt even when authority was
+	// withdrawn during dispatch/Finish. Withhold this mutation disclosure;
+	// retained query APIs remain separate and do not dispatch.
+	if err := s.permitted(ctx, intent.Action, intent.Binding); err != nil {
 		return withheld(unknown, receipt, err)
 	}
 	return response(intent, receipt), nil

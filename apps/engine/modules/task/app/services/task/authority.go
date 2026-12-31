@@ -23,45 +23,14 @@ func (s *Service) authorized(ctx context.Context, binding task.Binding) error {
 }
 
 // permitted asks the authority of the binding for a mutation, before it is stored
-// and after. A refusal fences the route, except for a control of a task without a
-// parent: its caller is another one each time, and one that is gone must not cost
-// the running turn its control.
-func (s *Service) permitted(ctx context.Context, action task.Action, binding task.Binding, parent task.Parent) error {
-	if parent == (task.Parent{}) && (action == task.Message || action == task.Cancel) {
+// and after. A refusal fences the route, except for a control: its caller is
+// another one each time, and one that is gone must not cost the running turn its
+// control.
+func (s *Service) permitted(ctx context.Context, action task.Action, binding task.Binding) error {
+	if action == task.Message || action == task.Cancel {
 		return s.authorized(ctx, binding)
 	}
 	return s.recheck(ctx, binding)
-}
-
-// admissible asks both authorities before an intent is stored. The write boundary
-// asks again.
-func (s *Service) admissible(ctx context.Context, action task.Action, binding task.Binding, parent task.Parent) error {
-	if err := s.permitted(ctx, action, binding, parent); err != nil {
-		return err
-	}
-	return s.recheckParent(ctx, parent)
-}
-
-// recheckParent is a negative fence for new effects and mutation acknowledgements,
-// not a prerequisite for ordinary historical reads. Parentless Tasks keep their
-// existing behavior. Binding and parent checks remain independent authorities.
-func (s *Service) recheckParent(ctx context.Context, parent task.Parent) error {
-	if err := ctx.Err(); err != nil {
-		s.fence()
-		return err
-	}
-	if !parent.Valid() {
-		s.fence()
-		return task.ErrIdentity
-	}
-	if parent == (task.Parent{}) {
-		return nil
-	}
-	err := s.authority.RecheckParent(ctx, parent)
-	if err != nil {
-		s.fence()
-	}
-	return err
 }
 
 func (s *Service) fence() {

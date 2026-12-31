@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -19,22 +20,24 @@ func TestAuthorityIsWithdrawnAroundEveryDelegatedCall(t *testing.T) {
 			return err
 		},
 		"recheck": func(a authority) error { return a.Recheck(ctx, fixtureBinding()) },
-		"parent":  func(a authority) error { return a.RecheckParent(ctx, task.Parent{}) },
+		"caller":  func(a authority) error { return a.caller(ctx) },
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
 			f.authority.resolvedValue = fixtureBinding()
-			guarded := authority{profile: f.service, delegate: f.authority, parent: &fixtureParent{f}}
+			var refused error
+			f.service.callers["op"] = func(context.Context) error { f.log("caller"); f.authority.run(); return refused }
+			guarded := f.service.asking(&capability.HandoffGrant{Selection: fixtureSelection{binding: fixtureBinding()}, Authority: f.authority}, "task", "op")
 			if err := call(guarded); err != nil {
 				t.Fatal(err)
 			}
 			broken := errors.New("broken")
-			f.authority.resolve, f.authority.recheck, f.authority.parent = broken, broken, broken
+			f.authority.resolve, f.authority.recheck, refused = broken, broken, broken
 			if err := call(guarded); err != broken {
 				t.Fatal("delegate refusal replaced", err)
 			}
-			f.authority.resolve, f.authority.recheck, f.authority.parent = nil, nil, nil
+			f.authority.resolve, f.authority.recheck, refused = nil, nil, nil
 			f.authority.after = func() { f.closed.Store(true) }
 			if err := call(guarded); err != task.ErrUnavailable {
 				t.Fatal("late close ignored", err)

@@ -127,8 +127,6 @@ func (a taskBudgetAuthorityTest) Resolve(context.Context, task.Selection) (task.
 
 func (taskBudgetAuthorityTest) Recheck(context.Context, task.Binding) error { return nil }
 
-func (taskBudgetAuthorityTest) RecheckParent(context.Context, task.Parent) error { return nil }
-
 func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T) {
 	binding := task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "selected-host", ProjectID: "saved-project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected-alias", Model: "selected-runtime-model", Effort: "high", ConfigDigest: "config-A"}
 	deadline := time.Now().Add(2100 * time.Millisecond).Truncate(time.Millisecond)
@@ -155,7 +153,7 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 		t.Fatal(err)
 	}
 	defer cancel()
-	request := tasksvc.CreateCommand{OperationID: "create-1", TaskID: "task", Message: "initial", Selection: task.Selection{Provider: task.Codex, ProjectID: binding.ProjectID, WorkspaceID: binding.WorkspaceID, ModelAlias: binding.ModelAlias, Effort: binding.Effort}, Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
+	request := tasksvc.CreateCommand{OperationID: "create-1", TaskID: "task", Message: "initial", Selection: task.Selection{Provider: task.Codex, ProjectID: binding.ProjectID, WorkspaceID: binding.WorkspaceID, ModelAlias: binding.ModelAlias, Effort: binding.Effort}}
 	out, err := service.Create(ctx, request)
 	if err != nil || out == nil || out.OperationID != "create-1" || out.Receipt.State != task.Rejected || out.Receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" || !journal.finish || calls != 0 {
 		t.Fatal("admission wait allowed effect or lost original settlement", out, err, calls)

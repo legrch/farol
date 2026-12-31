@@ -377,10 +377,7 @@ func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, option
 	pipe := &TaskIngressTestPipe{Selection: selected, DropTurn: drop}
 	a := &TaskRuntimeTestAuthority{Binding: b}
 	client, err := codexclient.New(codexclient.Options{Selection: selected, Boundary: pipe, Now: func() time.Time { return now.Add(time.Minute) }, Recheck: a.Recheck, RecheckDispatch: func(ctx context.Context, intent task.Intent) error {
-		if err := a.Recheck(ctx, intent.Binding); err != nil {
-			return err
-		}
-		return a.RecheckParent(ctx, intent.Parent)
+		return a.Recheck(ctx, intent.Binding)
 	}, Followup: codexclient.FollowupQualification{Selection: selected, Witness: codexclient.FollowupSchemaWitness{Kind: codexclient.FollowupSchemaKind, Protocol: selected.Protocol, BaseSchemaSHA256: selected.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)}}})
 	if err != nil {
 		t.Fatal(err)

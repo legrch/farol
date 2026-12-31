@@ -16,7 +16,7 @@ func TestCreateRetainsExactBindingAndReplaysWithoutProvider(t *testing.T) {
 			a.binding.Model = "different-current-model"
 			create(t, s, p)
 			snapshot, _ := j.Read(ctx, "task-1")
-			if f.calls != 1 || snapshot.Task.Binding.Model != "installed-model" || snapshot.Task.Parent.ThreadID != "parent" {
+			if f.calls != 1 || snapshot.Task.Binding.Model != "installed-model" {
 				t.Fatal("binding/replay changed")
 			}
 			req := request(p)

@@ -45,19 +45,6 @@ type ProfileFlag interface {
 	Store(bool)
 }
 
-// ProfileAuthority is the parent-independent part of Authority, which stays
-// fixed across the follow-up turns of one selection.
-type ProfileAuthority interface {
-	Resolve(context.Context, task.Selection) (task.Binding, error)
-	Recheck(context.Context, task.Binding) error
-}
-
-// ProfilePublication is a live publication a current selection follows. Every
-// read of it asks available first.
-type ProfilePublication interface {
-	Follow(ctx context.Context, available func(context.Context) error) (ProfileSelection, func() (ProfileAuthority, error), error)
-}
-
 // ProfileSeal is one observation of the publication a selected read is claimed
 // from. Source, Snapshot and Selected are comparable and together seal the slot.
 type ProfileSeal struct {
