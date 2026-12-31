@@ -22,7 +22,6 @@ type OwnerResult struct {
 	OperationID, WorkspaceID string
 	ComputerGeneration       uint64
 	Phase, Publication       string
-	Scratch                  state.ScratchBinding
 	Receipt                  *Receipt
 	Failure                  *Failure
 }
@@ -39,7 +38,7 @@ func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResul
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.engine.executeBound(ctx, binding, edit.Operation(), nil)
+	out, err := s.engine.executeBound(ctx, binding, edit.Operation())
 	if err != nil {
 		return nil, err
 	}
@@ -57,13 +56,6 @@ type OwnerSelection struct {
 type OwnerService struct {
 	selected OwnerSelection
 	engine   *Service
-	// scratches is the engine's journal with the cleanups of a scratch folder.
-	scratches        repo.ScratchRepository
-	cleanupStarted   bool
-	cleanupWorkspace string
-	cleanupInventory *state.ScratchFileInventory
-	cleanupResult    *ScratchCleanupResult
-	cleanupError     error
 }
 
 func (s OwnerSelection) identity() state.Identity {
@@ -78,7 +70,7 @@ func (s OwnerSelection) valid() bool {
 
 // NewForOwnerExecution captures one current owner approval and a fixed ordinary
 // lease. No Task/participant, durable admission or native effect is synthesized.
-func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current capability.CurrentOwnerApproval, repository repo.ScratchRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*OwnerService, error) {
+func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current capability.CurrentOwnerApproval, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*OwnerService, error) {
 	if !selected.valid() || current == nil || repository == nil || native == nil || digester == nil || gate == nil || clock == nil {
 		return nil, invalid()
 	}
@@ -107,7 +99,7 @@ func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current 
 	if err := owner.live(ctx); err != nil {
 		return nil, err
 	}
-	return &OwnerService{selected: selected, scratches: repository, engine: &Service{owner: owner, operationID: selected.OperationID,
+	return &OwnerService{selected: selected, engine: &Service{owner: owner, operationID: selected.OperationID,
 		repository: repository, native: native, digester: digester, gate: gate, clock: clock, deadline: owner.deadline}}, nil
 }
 
@@ -189,7 +181,5 @@ func observeOwnerRecord(selected OwnerSelection, r OwnerObservation, record *sta
 	if binding.Identity != selected.identity() || binding.ComputerGeneration != selected.ComputerGeneration || binding.WorkspaceID != r.WorkspaceID || binding.RelativePath != r.RelativePath {
 		return nil, authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
 	}
-	out := ownerResponse(selected, r.WorkspaceID, resultOf(record, publication))
-	out.Scratch = binding.Scratch
-	return out, nil
+	return ownerResponse(selected, r.WorkspaceID, resultOf(record, publication)), nil
 }

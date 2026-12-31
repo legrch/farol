@@ -24,11 +24,6 @@ func (e Edit) Path() string                  { return e.operation.Path() }
 func (e Edit) Kind() mutation.Kind           { return e.operation.Kind() }
 func (e Edit) Operation() mutation.Operation { return e.operation.Clone() }
 
-// ScratchFile confines a self-test edit to the run's own check file.
-func (e Edit) ScratchFile(workspace, run string) bool {
-	return e.workspace == workspace && e.Path() == mutation.ScratchPath(run)+"/check.txt"
-}
-
 // Binding records the original owner or connector selection. Changing the
 // workspace, path, generation or request does not create another operation ID.
 func (e Edit) Binding(id mutation.Identity, generation uint64, origin mutation.ConnectorOrigin, digest string) mutation.Binding {

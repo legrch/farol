@@ -33,9 +33,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -270,7 +268,6 @@ var startSteps = map[string]string{
 	"chat lifecycle":   "apps/engine/modules/chat/app/services/lifecycle.New",
 	"mutation store":   "apps/engine/modules/computer/infra/repos/mutation.New",
 	"mutation history": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).FreshHistory",
-	"staging baseline": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).StagingBaseline",
 	// Only a retirement replaces a journal; no start reaches it.
 	"journal replacement": "apps/engine/modules/chat/infra/repos/lifecycle.(*disk).replace",
 }
@@ -440,7 +437,7 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 		recorded        recorded
 	}{
 		// The edit delivery is composed with the folder commands, after this check.
-		"settings-recheck":            {settings: true, at: "staging baseline", damage: damageRoots, want: "PROFILE_ROOT_REFUSED"},
+		"settings-recheck":            {settings: true, at: "mutation store", damage: damageRoots, want: "PROFILE_ROOT_REFUSED"},
 		"history-before-codex-read":   {at: "chat lifecycle", damage: damageRoots, want: "PROFILE_ROOT_REFUSED"},
 		"codex-read-before-the-claim": {fresh: true, at: "chat lifecycle", damage: loseClaim, want: "FRESH_SESSION_CLAIM_UNCONFIRMED", recorded: recorded{history: true, read: true}},
 	} {
@@ -605,13 +602,12 @@ func ownDescriptor(t *testing.T, path string) int {
 // Every owner of a composed runtime whose release can fail is made to fail, by
 // losing its own descriptor beneath it. Each later owner is still released and
 // Close reports every failure in the order of the steps, which is therefore
-// the release order: stage, self-test custody, ingress withdrawal, results,
+// the release order: ingress withdrawal, results,
 // journal, access store, handoff store or fresh claim, mutation store, profile.
 func TestNativeRuntimeCloseReleasesEveryOwnerInOrder(t *testing.T) {
 	seed := startTraceSeed(t)
-	// The stage owner and the profile report the same lost close.
-	const profileClose, custodyClose = "PROFILE_CLEANUP_UNKNOWN", "custody close unconfirmed"
-	stores := []string{profileClose, custodyClose, "CHAT_RESULT_STORAGE_UNKNOWN", "CHAT_JOURNAL_UNAVAILABLE",
+	const profileClose = "PROFILE_CLEANUP_UNKNOWN"
+	stores := []string{"CHAT_RESULT_STORAGE_UNKNOWN", "CHAT_JOURNAL_UNAVAILABLE",
 		"COMPUTER_AUTHORITY_STORE_UNAVAILABLE (authority-store)"}
 	const mutationClose = "COMPUTER_MUTATION_STORE_UNAVAILABLE"
 	for name, want := range map[string][]string{
@@ -634,18 +630,6 @@ func TestNativeRuntimeCloseReleasesEveryOwnerInOrder(t *testing.T) {
 			if composed.fresh != nil {
 				chat, custody = composed.fresh.Root().Path, filepath.Join(chat, "fresh-session.claim")
 			}
-			// The stage owner keeps the close failure of a descriptor it lent.
-			if err := composed.computer().stageOwner.Run(context.Background(), func(_ context.Context, fd int, _ port.Root) error {
-				return unix.Close(fd)
-			}); err == nil {
-				t.Fatal("lost stage descriptor accepted")
-			}
-			ledger := viewMutations(composed.computer().mutations)
-			underLedgerGate(ledger, func() {
-				held := selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() {})
-				editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeFailingCustody{} })
-				ledger.staging().SetRun(held)
-			})
 			var owned []int
 			for _, path := range []string{
 				filepath.Join(chat, "chat-results", "chat-results.claim"),
@@ -787,11 +771,11 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			})
 		}},
 		"mutations": {failed: 6, fault: func(t *testing.T, o *owners) {
-			parent := viewMutations(o.runtime.computer().mutations).selftest
-			if !beginParent(parent, "unknown-parent", func() {}) {
-				t.Fatal("parent refused")
-			}
-			finishParent(parent, true)
+			ledger := viewMutations(o.runtime.computer().mutations)
+			// A record that never ended keeps the retirement unknown.
+			underLedgerGate(ledger, func() {
+				ledger.fixture().Put("unsettled", &settingsMutationOperation{Pending: true})
+			})
 		}},
 		"chat-admissions": {failed: 7, fault: func(t *testing.T, o *owners) {
 			reader := newNativeCodexReadFixture(t)
@@ -810,7 +794,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := retired(unsettled, context.Background()); err == nil {
+			if _, err := chatlifecycle.Retire(context.Background(), unsettled); err == nil {
 				t.Fatal("retirement settled")
 			}
 			if _, err := unsettled.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{}); err == nil {
@@ -884,14 +868,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			_, admitted := runtime.chat().historyAuthority.AdmitHistoryRead(context.Background())
 			ran[3] = admitted != nil
 			ran[4] = o.store.reads > 0
-			editLedgerState(ledger, func(v *ledgerdomain.State) { ran[5] = v.Draining })
-			// A drained or frozen ledger refuses a parent by itself; without
-			// those marks only the retired parent does.
-			editLedgerState(ledger, func(state *ledgerdomain.State) {
-				state.Draining, state.Frozen, state.Retired = false, false, nil
-			})
-			ran[6] = !beginParent(ledger.selftest, "probe", func() {})
-			finishParent(ledger.selftest, false)
+			editLedgerState(ledger, func(v *ledgerdomain.State) { ran[5], ran[6] = v.Draining, v.Frozen })
 			ran[8] = !bytes.Equal(journal, chatJournalBytes(t, launch))
 			ran[9] = runtime.chat().browser.State().Quiesced
 			// The last step, the end of the document's waits, has no way to fail.

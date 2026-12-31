@@ -458,3 +458,10 @@ func TestOwnerInspectionRejectsChangedRequestDigest(t *testing.T) {
 		t.Fatal("inspection had effects")
 	}
 }
+
+func TestAnOwnerExecutionNeedsItsJournal(t *testing.T) {
+	f := newOwnerFixture(t)
+	if out, err := NewForOwnerExecution(context.Background(), f.selected, f.source, nil, f.native, ownerDigest{}, &sync.Mutex{}, f.clock); out != nil || err == nil {
+		t.Fatal("constructed without a journal", err)
+	}
+}

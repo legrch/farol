@@ -9,23 +9,23 @@ import (
 )
 
 // AdmitEdit inserts the pending record of one Settings edit and claims it.
-func (r *Capability[M, P, S]) AdmitEdit(ctx context.Context, operation string, edit ledger.Edit) (ledger.Refusal, repo.SettingsAdmission, error) {
-	pending := &row[M, P, S]{Workspace: edit.Workspace, Path: edit.Path, Generation: edit.Generation, Pending: true}
+func (r *Capability[M, P]) AdmitEdit(ctx context.Context, operation string, edit ledger.Edit) (ledger.Refusal, repo.SettingsAdmission, error) {
+	pending := &row[M, P]{Workspace: edit.Workspace, Path: edit.Path, Generation: edit.Generation, Pending: true}
 	refusal, admission, err := r.ledger.admitSettingsEdit(ctx, operation, pending)
 	if err != nil || refusal != ledger.Admitted {
 		return refusal, nil, err
 	}
-	return refusal, admitted[M, P, S]{admission: admission}, nil
+	return refusal, admitted[M, P]{admission: admission}, nil
 }
 
 // admitted finishes one admitted edit on its own record.
-type admitted[M mutating, P supervised, S targeted] struct {
-	admission *pendingAdmission[*row[M, P, S]]
+type admitted[M mutating, P supervised] struct {
+	admission *pendingAdmission[*row[M, P]]
 }
 
 // Finish implements repo.SettingsAdmission. A second Finish changes nothing.
-func (a admitted[M, P, S]) Finish(_ context.Context, outcome ledger.Outcome, observer repo.SettingsObserver) {
-	_ = a.admission.finish(outcome, func(r *row[M, P, S]) { r.Observer = observer })
+func (a admitted[M, P]) Finish(_ context.Context, outcome ledger.Outcome, observer repo.SettingsObserver) {
+	_ = a.admission.finish(outcome, func(r *row[M, P]) { r.Observer = observer })
 }
 
 // admitSettingsEdit rechecks recovery and scratch admission and inserts the

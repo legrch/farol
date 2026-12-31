@@ -38,9 +38,6 @@ func TestEditKeepsItsFolderAndScratchOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !edit.ScratchFile("work", run) || edit.ScratchFile("other", run) || edit.ScratchFile("work", run+"0") {
-		t.Fatal("scratch target changed")
-	}
 	id := mutation.Identity{OperationID: "op"}
 	origin := mutation.ConnectorOrigin{Operation: mutation.WriteKind}
 	digest := strings.Repeat("a", 64)

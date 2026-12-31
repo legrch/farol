@@ -7,8 +7,8 @@ import (
 )
 
 // SettleEdit settles the finished record of exactly edit.
-func (r *Capability[M, P, S]) SettleEdit(_ context.Context, operation string, edit ledger.Edit) error {
-	_, err := r.ledger.settleSettingsEdit(operation, edit, func(found *row[M, P, S]) { found.Settled = true })
+func (r *Capability[M, P]) SettleEdit(_ context.Context, operation string, edit ledger.Edit) error {
+	_, err := r.ledger.settleSettingsEdit(operation, edit, func(found *row[M, P]) { found.Settled = true })
 	return err
 }
 

@@ -197,9 +197,6 @@ func TestNativeFreshShellChild(t *testing.T) {
 	if r.computer().ingress.processes == nil || r.computer().mutations == nil {
 		t.Fatal("full fresh native Shell/mutation composition absent")
 	}
-	if viewMutations(r.computer().mutations).staging().Baseline() != (f.Generation == 1) {
-		t.Fatal("staging baseline lost previous unverified descendants", f.Generation, viewMutations(r.computer().mutations).staging().Baseline())
-	}
 	// Explicit disposable workspace consent, through the root's publication.
 	var ws unix.Stat_t
 	if err := unix.Lstat(f.Workspace, &ws); err != nil {
@@ -224,7 +221,6 @@ func TestNativeFreshShellChild(t *testing.T) {
 	}
 	prepareNativeLaunch(t, r, strconv.Itoa(generation))
 	peer := openNativeMutationPeer(t, r, *publication, strconv.Itoa(generation)).join(t)
-	checkNativeSelfTestShell(t, r, f.Generation)
 	op := fmt.Sprintf("00000000-0000-4000-8000-%012d", f.Generation+100)
 	outside := filepath.Join(f.Launch.Home, "outside-shell-workspace.txt")
 	if err := os.WriteFile(outside, []byte("must remain"), 0600); err != nil {

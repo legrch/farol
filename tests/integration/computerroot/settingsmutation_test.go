@@ -23,14 +23,12 @@ import (
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -40,7 +38,7 @@ import (
 
 // settingsMutationOperation is the data of one ledger record, which only the
 // test seam reaches.
-type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
+type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *processsvc.Attempt]
 
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
@@ -48,27 +46,22 @@ type taskSelection = publicationpeer.Selection
 // writeOwner is the mutation owner a runtime composes, as its neighbours ask it.
 type writeOwner interface {
 	Edits() *delivery.Edits
-	Scratch() selftestsvc.Scratch
 	EditWriter(mutationsvc.RootID) mutationsvc.Writer
 	CommandWriter() processsvc.Writer
 	Joined(mutationsvc.RootID) bool
 	Delivery(delivery.Store) (*delivery.Capability, error)
 	Retire() error
-	StopSelfTest() error
-	JoinSelfTest() error
-	JoinCollectors() error
 }
 
 // SettingsMutationIngress is these composition tests' view of one mutation
-// owner beside its root. Records, held, dependencies and selftest are the
+// owner beside its root. Records, held and dependencies are the
 // owner's own.
 type SettingsMutationIngress struct {
 	writeOwner
-	*ledgercap.Capability[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
+	*ledgercap.Capability[*mutationsvc.Attempt, *processsvc.Attempt]
 	computer     *ComputerIngress
 	held         *mutationsvc.Root
 	dependencies *computercapability.MutationOwners
-	selftest     *selftestsvc.Service
 }
 
 // owned is the owner under the view, the nil one for no view.
@@ -101,10 +94,6 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReadin
 }
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
-
-func (s *SettingsMutationIngress) selfTestOwner() selftestsvc.Connector {
-	return selftestsvc.Connector{Boundary: container.SelfTestBoundary(), Scratch: s.owned().Scratch}
-}
 
 func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Capability, error) {
 	return mutations.owned().Delivery(store)
@@ -179,41 +168,33 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 
 // The initial exclusion check is only a fast refusal. Model a competing
 // reservation after that check, during the approval read and before insertion.
-// The fixture injects ledger state, not a recovery Open or a native self-test.
+// The fixture injects ledger state, not a recovery Open.
 func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
-	for _, gate := range []string{"recovery", "scratch"} {
-		t.Run(gate, func(t *testing.T) {
-			s, store, journal, native, in := settingsEditFixture(t)
-			claims := s.computer.claims().Len()
-			reserved := false
-			store.after = func() {
-				store.after = nil
-				if !tryLedger(s) {
-					t.Fatal("approval read held the ledger lock")
-				}
-				records := len(s.fixture().Records())
-				s.fixture().Gate().Unlock()
-				if records != 0 || s.computer.claims().Len() != claims {
-					t.Fatal("operation already admitted before approval refresh")
-				}
-				if gate == "recovery" {
-					editLedgerState(s, func(v *ledgerdomain.State) { v.Reserved = true })
-				} else {
-					s.staging().SetStagePending(true)
-				}
-				reserved = true
-			}
-			out, err := s.edit(context.Background(), "raced-edit", in)
-			if !reserved || out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
-				t.Fatal("late exclusion did not refuse the edit", reserved, out, err)
-			}
-			if len(s.fixture().Records()) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
-				t.Fatal("refused edit recorded a claim or dispatched an effect")
-			}
-			if gate == "recovery" && !ledgerState(s).Reserved || gate == "scratch" && !s.staging().StagePending() {
-				t.Fatal("refused edit released another owner's reservation")
-			}
-		})
+	s, store, journal, native, in := settingsEditFixture(t)
+	claims := s.computer.claims().Len()
+	reserved := false
+	store.after = func() {
+		store.after = nil
+		if !tryLedger(s) {
+			t.Fatal("approval read held the ledger lock")
+		}
+		records := len(s.fixture().Records())
+		s.fixture().Gate().Unlock()
+		if records != 0 || s.computer.claims().Len() != claims {
+			t.Fatal("operation already admitted before approval refresh")
+		}
+		editLedgerState(s, func(v *ledgerdomain.State) { v.Reserved = true })
+		reserved = true
+	}
+	out, err := s.edit(context.Background(), "raced-edit", in)
+	if !reserved || out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
+		t.Fatal("late exclusion did not refuse the edit", reserved, out, err)
+	}
+	if len(s.fixture().Records()) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
+		t.Fatal("refused edit recorded a claim or dispatched an effect")
+	}
+	if !ledgerState(s).Reserved {
+		t.Fatal("refused edit released another owner's reservation")
 	}
 }
 
@@ -428,7 +409,7 @@ func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 // these helpers, not the pins.
 // fixture reads the operation ledger without its lock, as tests read its
 // fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt] {
+func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *processsvc.Attempt] {
 	return ledgercap.FixtureOf(s.Capability)
 }
 
@@ -526,11 +507,6 @@ func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State
 // ledgerState is a copy of the ledger's admission state.
 func ledgerState(s *SettingsMutationIngress) (out ledgerdomain.State) {
 	editLedgerState(s, func(v *ledgerdomain.State) { out = *v })
-	return out
-}
-
-func scratchPending(s *SettingsMutationIngress) (out bool) {
-	heldLedger(s, func(held repo.LedgerHeld[*processsvc.Attempt]) { out = held.ScratchPending() })
 	return out
 }
 
@@ -677,36 +653,6 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 	}
 }
 
-// withStaging configures s's stage owner as its runtime does: the staging
-// baseline, the owner when there is one, and the stage lifetime.
-func withStaging(s *SettingsMutationIngress, baseline bool, owner *stageinfra.Owner, lifetime context.Context) *SettingsMutationIngress {
-	var o selftestsvc.StageOwner
-	if owner != nil {
-		o = owner
-	}
-	selftestsvc.Bind(s.selftest, baseline, o, lifetime)
-	return s
-}
-
-// withStagingLedger is a literal ledger owner holding records whose stage
-// owner is configured.
-func withStagingLedger(baseline bool, owner *stageinfra.Owner, lifetime context.Context, records map[string]*settingsMutationOperation) *SettingsMutationIngress {
-	return withStaging(withLedger(&SettingsMutationIngress{}, records), baseline, owner, lifetime)
-}
-
-// staging reads and sets the self-test state without the ledger lock.
-func (s *SettingsMutationIngress) staging() selftestsvc.StateFixture {
-	return selftestsvc.FixtureOf(s.selftest)
-}
-
-// runState reads a run's guarded state without the ledger lock; editRun
-// changes it.
-func runState(run *selfTestRunLease) selftestsvc.RunFixture { return selftestsvc.RunFixtureOf(run) }
-
-func editRun(run *selfTestRunLease, edit func(*selftestsvc.RunFixture)) {
-	selftestsvc.EditRun(run, edit)
-}
-
 // The early exclusion check refuses before the approval renewal: a refused
 // edit reads no approval, records nothing and claims nothing.
 func TestSettingsMutationEarlyRefusalPrecedesRenewal(t *testing.T) {
@@ -825,7 +771,6 @@ func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
 		"computer":   func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).computerID = "" },
 		"repository": func(_ **ComputerIngress, d *computerMutationDependencies) { d.Repository = nil },
 		"native":     func(_ **ComputerIngress, d *computerMutationDependencies) { d.Native = nil },
-		"scratch":    func(_ **ComputerIngress, d *computerMutationDependencies) { d.Scratch = nil },
 		"digester":   func(_ **ComputerIngress, d *computerMutationDependencies) { d.Digester = nil },
 	} {
 		root, deps := identified(), complete

@@ -13,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -631,9 +630,6 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 		{name: "start-reserved", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
 			change(s, func(v *ledgerdomain.State, _ *settingsMutationOperation) { v.Reserved = true })
 		}, request: start, want: unknown},
-		{name: "start-scratch-pending", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
-			insert(s, "scratch", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
-		}, request: start, want: refused("PROCESS_UNAVAILABLE")},
 		{name: "start-no-reservation", prepare: func(s *computerConnector, j *connectorProcessJournalDouble, _ *processWireNative) {
 			s.mutations().dependencies.Repository = j.chatMutationJournal
 		}, request: start, want: refused("PROCESS_UNAVAILABLE"), claimed: true},

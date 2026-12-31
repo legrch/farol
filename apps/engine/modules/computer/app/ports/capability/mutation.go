@@ -13,9 +13,7 @@ import (
 type MutationOwners struct {
 	Repository repo.MutationJournal
 	Native     store.MutableWorkspace
-	// Scratch is the self-test's, over the same files as Native.
-	Scratch  store.ScratchWorkspace
-	Digester client.MutationDigester
+	Digester   client.MutationDigester
 }
 
 // CurrentMutationObservation authorizes metadata disclosure under the current

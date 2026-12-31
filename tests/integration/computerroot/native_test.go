@@ -12,12 +12,10 @@ import (
 	"testing"
 	"time"
 
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
@@ -86,14 +84,9 @@ func openNativeComputer(t *testing.T, binding profile.Binding, mode, generation 
 	files, err := filesystem.NewPolicies(binding.Root, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode))
 	check(err)
 	c.ingress = withClaims(&ComputerIngress{store: store, native: files, peer: wire.Context{ProfileId: binding.ProfileID, BackendGeneration: generation}, ownerID: nativeOwner, computerID: nativeComputerID})
-	c.mutations, err = settingsMutations(c.ingress, computerMutationDependencies{Repository: journal, Native: files, Scratch: files, Digester: filesystem.Digester{}})
+	c.mutations, err = settingsMutations(c.ingress, computerMutationDependencies{Repository: journal, Native: files, Digester: filesystem.Digester{}})
 	check(err)
 	c.ingress.mutations = c.mutations
-	stage, err := stageinfra.New(qualified)
-	check(err)
-	baseline := journal.StagingBaseline(ctx, mutationrepo.SettledSelection{OwnerID: nativeOwner, ProfileID: binding.ProfileID, ComputerID: nativeComputerID})
-	selftestsvc.Bind(c.mutations.selftest, baseline, stage, ctx)
-	closers = append(closers, c.mutations.JoinSelfTest, stage.Close, c.mutations.StopSelfTest)
 	return c
 }
 

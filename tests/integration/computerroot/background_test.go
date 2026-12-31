@@ -77,7 +77,7 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	original := processsvc.For(s.Runs(), slot, nil)
-	out, err := original.ForStart(fullSelection(t, s, access, t.TempDir()), nil).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
+	out, err := original.ForStart(fullSelection(t, s, access, t.TempDir())).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 	defer cancel()
 	first := s.SlotPort(connectorSlotHandle(t, s))
 	original := processsvc.For(s.Runs(), first, nil)
-	out, err := original.ForStart(fullSelection(t, s, access, t.TempDir()), nil).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
+	out, err := original.ForStart(fullSelection(t, s, access, t.TempDir())).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
 	if err != nil {
 		t.Fatal("start", err)
 	}
@@ -197,7 +197,7 @@ func TestDrainInterruptsWatchdogAfterStart(t *testing.T) {
 	selected := fullSelection(t, s, access, home)
 	result := make(chan error, 1)
 	go func() {
-		_, err := on.ForStart(selected, nil).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
+		_, err := on.ForStart(selected).Start(ctx, processsvc.StartCommand{OperationID: "job", CallID: "start", KeepStdinOpen: true})
 		result <- err
 	}()
 	await := func(marker string) {

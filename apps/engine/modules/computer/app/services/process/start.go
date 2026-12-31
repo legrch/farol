@@ -47,11 +47,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	if err != nil || callGeneration > 9007199254740991 {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	// Self-test scratch runs always require the restricted path.
 	full := on.slot.Commands() == authority.FullCommands
-	if s.run != nil && full {
-		return nil, refuse("PROCESS_UNAVAILABLE")
-	}
 	operation := cmd.OperationID
 	// Quit can interrupt preparation. Once launched, the native child
 	// belongs to the backend lifetime and has a separate Stop.
@@ -60,19 +56,10 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	attempt := newAttempt(on.slot, generation, execution.ParticipantID, cmd.Audit)
 	attempt.full = full
 	attempt.endStart = endStart
-	var owner *ledger.RunToken
-	if s.run != nil {
-		owner = s.run.Owner
-	}
-	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt, Owner: owner,
+	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
 		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
-			owns := s.run != nil && s.run.Owns()
-			// Scratch reserves its admission before its durable prepare. Do not
-			// let a Shell start enter between that reservation and the native
-			// staging lease.
-			staging := s.run != nil && !owns || held.ScratchPending() && !owns
 			_, exists := held.Attempt(operation)
-			return ledger.AdmitConnectorProcess(*held.State(), staging, held.Entries(), exists, held.Len(), attempt.participant, attempt.full)
+			return ledger.AdmitConnectorProcess(*held.State(), held.ScratchPending(), held.Entries(), exists, held.Len(), attempt.participant, attempt.full)
 		}})
 	switch {
 	case decision == ledger.Staging || decision == ledger.AtCapacity:
@@ -193,11 +180,10 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 type starter struct {
 	on     Slotted
 	choose Selection
-	run    *Run
 }
 
-func (on Slotted) ForStart(choose Selection, run *Run) starter {
-	return starter{on: on, choose: choose, run: run}
+func (on Slotted) ForStart(choose Selection) starter {
+	return starter{on: on, choose: choose}
 }
 
 // Dispatched is the start's acknowledgement; an absent result has none.

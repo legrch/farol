@@ -31,7 +31,6 @@ type Service struct {
 	selected    authority.Binding
 	deadline    time.Time
 	attempt     folder.Attempt
-	cleaning    bool
 	// refusedAsHeld: the journal held the operation under another binding.
 	refusedAsHeld bool
 }

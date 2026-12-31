@@ -3,7 +3,7 @@ package ledger
 import "context"
 
 // ReleaseRecovery ends the recovery reservation an Open took on this ledger.
-func (r *Capability[M, P, S]) ReleaseRecovery() {
+func (r *Capability[M, P]) ReleaseRecovery() {
 	_, _ = r.ledger.releaseRecovery(context.Background(), releaseRecoveryCommand{})
 }
 

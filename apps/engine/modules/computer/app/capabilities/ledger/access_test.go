@@ -44,7 +44,7 @@ func newViewHarness(t *testing.T) *viewHarness {
 	t.Helper()
 	h := &viewHarness{harness: newHarness(t)}
 	var err error
-	h.ledger, err = newBook[*carrier](Dependencies{Gate: h.gate, Claims: h.claims, Staging: h.staging.ports()})
+	h.ledger, err = newBook[*carrier](Dependencies{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()})
 	if err != nil {
 		t.Fatal(err)
 	}

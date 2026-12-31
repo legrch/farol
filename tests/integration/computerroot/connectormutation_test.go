@@ -367,7 +367,7 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 }
 
 // mutate and observeMutation drive one connector mutation through the
-// mutation service, as the desktop methods and the self-test steps do.
+// mutation service, as the desktop methods do.
 func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
 	var command mutationsvc.ConnectorCommand
 	mutationct.FillConnectorCommand(&command, request)

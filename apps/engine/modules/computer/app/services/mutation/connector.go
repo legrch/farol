@@ -129,7 +129,7 @@ func (s *ConnectorService) execute(ctx context.Context, edit folder.Edit) (*Conn
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.engine.executeBound(ctx, binding, edit.Operation(), nil)
+	out, err := s.engine.executeBound(ctx, binding, edit.Operation())
 	if err != nil {
 		return nil, err
 	}

@@ -83,12 +83,6 @@
     "task.models.describe": "read",
     "computer.connector.polling": "read",
     "computer.connector.health": "read",
-    "computer.selftest.marker.begin": "effect",
-    "computer.selftest.marker.history": "read",
-    "computer.selftest.reserve": "effect",
-    "computer.selftest.start": "effect",
-    "computer.selftest.observe": "read",
-    "computer.selftest.history": "read",
     "computer.tunnel.observe": "read",
     "computer.tunnel.probe": "read",
     "task.context.recover": "effect",
@@ -6041,120 +6035,6 @@
           "type": "decimal",
           "optional": true
         }
-      }
-    },
-    "ComputerSelfTestStart": {
-      "type": "object",
-      "fields": {
-        "publication": { "type": "ComputerAuthorityPublication" },
-        "workspaceId": { "type": "id" }
-      }
-    },
-    "ComputerSelfTestObserve": {
-      "type": "object",
-      "fields": {
-        "operationId": { "type": "id" },
-        "workspaceId": { "type": "id" },
-        "computerGeneration": { "type": "decimal" },
-        "planVersion": {
-          "type": "text",
-          "values": ["1", "2", "3", "4"],
-          "optional": true
-        }
-      }
-    },
-    "ComputerSelfTestHistoryRequest": {
-      "type": "object",
-      "fields": {
-        "workspaceId": { "type": "id" }
-      }
-    },
-    "ComputerSelfTestHistoryEntry": {
-      "type": "object",
-      "fields": {
-        "selection": { "type": "ComputerSelfTestObserve" },
-        "phase": {
-          "type": "text",
-          "values": ["prepared", "completed", "failed", "outcome_unknown"]
-        }
-      }
-    },
-    "ComputerSelfTestMarkerEntry": {
-      "type": "object",
-      "fields": {
-        "selection": { "type": "ComputerSelfTestObserve" },
-        "phase": {
-          "type": "text",
-          "values": ["selected", "settling", "settled"]
-        }
-      }
-    },
-    "ComputerSelfTestMarkerHistory": {
-      "type": "object",
-      "fields": {
-        "workspaceId": { "type": "id" },
-        "entries": { "type": "ComputerSelfTestMarkerEntry[]", "maxItems": 256 }
-      }
-    },
-    "ComputerSelfTestHistory": {
-      "type": "object",
-      "fields": {
-        "workspaceId": { "type": "id" },
-        "entries": { "type": "ComputerSelfTestHistoryEntry[]", "maxItems": 256 }
-      }
-    },
-    "ComputerSelfTestStep": {
-      "type": "object",
-      "fields": {
-        "name": {
-          "type": "text",
-          "values": [
-            "scratch",
-            "write",
-            "edit",
-            "mutation read",
-            "catalogue",
-            "bootstrap",
-            "list",
-            "read",
-            "search",
-            "cleanup",
-            "shell",
-            "shell cancel",
-            "workspace reads",
-            "directory search",
-            "git availability",
-            "git and hooks"
-          ]
-        },
-        "status": {
-          "type": "text",
-          "values": ["pass", "fail", "unknown", "not_tested"]
-        },
-        "code": { "type": "id", "optional": true },
-        "operationId": { "type": "id", "optional": true },
-        "handle": { "type": "id", "optional": true },
-        "cancelOperationId": { "type": "id", "optional": true },
-        "descendantCleanup": {
-          "type": "text",
-          "values": ["pending", "confirmed", "unverified"],
-          "optional": true
-        }
-      }
-    },
-    "ComputerSelfTestReport": {
-      "type": "object",
-      "fields": {
-        "operationId": { "type": "id" },
-        "workspaceId": { "type": "id" },
-        "computerGeneration": { "type": "decimal" },
-        "planVersion": {
-          "type": "text",
-          "values": ["1", "2", "3", "4"],
-          "optional": true
-        },
-        "status": { "type": "text", "values": ["partial", "fail", "unknown"] },
-        "steps": { "type": "ComputerSelfTestStep[]", "maxItems": 16 }
       }
     },
     "CoreFreshStatus": {

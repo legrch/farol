@@ -57,7 +57,7 @@ func (r *Root) Complete(valid func(string) bool) error {
 // Ready reports every write owner. The ledger reads this with its lock held, so
 // it takes no lock of the root.
 func (r *Root) Ready() bool {
-	return r.Writes.Repository != nil && r.Writes.Native != nil && r.Writes.Scratch != nil && r.Writes.Digester != nil
+	return r.Writes.Repository != nil && r.Writes.Native != nil && r.Writes.Digester != nil
 }
 
 // Serves reports that this is exactly the root id names.
@@ -78,16 +78,4 @@ func (r *Root) Settings() settings {
 	return settings{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Authority: r.Authority,
 		Repository: r.Writes.Repository, Native: r.Writes.Native, Digester: r.Writes.Digester,
 		Gate: r.Gate, Clock: r.Clock(), Fallback: r.Fallback}
-}
-
-// Engines are the identity the root holds now and the owner engines of the
-// self-test under that same identity: it is asked once for both. An owner that
-// lost its root has neither, so the self-test refuses.
-func (r *Root) Engines() (authority.PublicationIdentity, capability.SelfTestScratches) {
-	if r.ID == (RootID{}) {
-		return authority.PublicationIdentity{}, nil
-	}
-	id := r.Identity()
-	return id, SelfTest{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Renew: r.Renew, Authority: r.Authority,
-		Repository: r.Writes.Repository, Digester: r.Writes.Digester, Gate: r.Gate, Clock: r.Clock(), Fallback: r.Fallback}
 }

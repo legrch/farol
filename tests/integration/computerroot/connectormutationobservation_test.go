@@ -6,148 +6,123 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
+var connectorReadOrigin = state.ConnectorOrigin{BuildID: "original-build", BackendGeneration: "original-backend", RuntimeID: "original-runtime", ConnectorGeneration: 9007199254740993,
+	SessionID: "original-session", TaskID: "original-task", TaskEpoch: 1, ParticipantID: "original-participant", TurnID: "original-turn", CallID: "original-call", Generation: 1, Operation: state.WriteKind}
+
 // Real connector/execution/read policy with injected journal, clock and endpoint.
-// No filesystem, socket, process, application, provider or write effect is run.
-func connectorMutationReaderFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, capability.CurrentMutationObservation, state.Identity) {
+// The journal holds one completed write that this root has no record of, so
+// Observe reads it under a fresh READ lease. No filesystem, socket, process,
+// application, provider or write effect is run.
+func connectorMutationReaderFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal) {
 	t.Helper()
-	s, journal, _, _, in := newConnectorFixture(t)
-	journal.approval.Capabilities = append(journal.approval.Capabilities, authority.Read)
-	s.root.known().Approval = journal.approval.Clone()
-	journal.PutApproval(journal.approval)
-	connectorOpen(t, s, "open", in)
-	reader, err := s.mutationObservation(context.Background(), connectorSlotHandle(t, s))
+	s, access, journal, _, _ := connectorMutationFixture(t)
+	id := state.Identity{Scope: state.ScopeConnector, OperationID: "original", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
+	prepared, err := state.NewPrepared(state.Binding{Identity: id, WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 1,
+		Connector: connectorReadOrigin, RequestDigest: strings.Repeat("a", 64)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := state.Identity{Scope: state.ScopeConnector, OperationID: "original", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
-	return s, journal, reader, id
+	completed, err := prepared.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("b", 64)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal.records[id] = *completed
+	return s, access, journal
+}
+
+func connectorObserve(t *testing.T, ctx context.Context, s *computerConnector, workspace, path string) (*mutationsvc.ObserveResult, error) {
+	t.Helper()
+	return mutationsvc.For(s.Edits().Connector(), s.SlotPort(connectorSlotHandle(t, s))).Observe(ctx, mutationsvc.ObserveQuery{OperationID: "original",
+		Request: mutationsvc.ConnectorObservation{WorkspaceID: workspace, RelativePath: path}})
 }
 
 func TestConnectorMutationReadGuardUsesCurrentReadLease(t *testing.T) {
-	s, journal, reader, id := connectorMutationReaderFixture(t)
-	called := 0
-	inspect := func() error { called++; return nil }
-	if err := reader.WithMutationObservation(context.Background(), id, "work", "note.md", inspect); err != nil || called != 1 {
-		t.Fatal("current read unavailable", err, called)
+	s, access, journal := connectorMutationReaderFixture(t)
+	publications := access.publications
+	if out, err := connectorObserve(t, context.Background(), s, "work", "note.md"); err != nil || out.Response == nil || journal.loads != 1 {
+		t.Fatal("current read unavailable", err, journal.loads)
 	}
-	journal.clock.now = journal.clock.now.Add(16 * time.Second)
-	if err := reader.WithMutationObservation(context.Background(), id, "work", "note.md", inspect); err == nil || called != 1 {
-		t.Fatal("expired original read lease renewed", err, called)
+	journal.afterLoad = func() { access.clock.now = access.clock.now.Add(16 * time.Second) }
+	if out, err := connectorObserve(t, context.Background(), s, "work", "note.md"); err == nil || out != nil {
+		t.Fatal("expired original read lease renewed", out, err)
 	}
-	fresh, err := s.mutationObservation(context.Background(), connectorSlotHandle(t, s))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := fresh.WithMutationObservation(context.Background(), id, "work", "note.md", inspect); err != nil || called != 2 || journal.publications != 1 {
-		t.Fatal("fresh metadata read changed admission", err, called, journal.publications)
+	journal.afterLoad = nil
+	if out, err := connectorObserve(t, context.Background(), s, "work", "note.md"); err != nil || out.Response == nil || access.publications != publications {
+		t.Fatal("fresh metadata read changed admission", err, access.publications)
 	}
 }
 
+// Each change lands while the journal is read, after the lease was admitted.
 func TestConnectorMutationReadGuardRefusesChangedScope(t *testing.T) {
-	for _, stage := range []string{"owner", "profile", "computer", "settings-scope", "workspace", "traversal", "withdrawn", "revoked", "excluded", "cancelled"} {
+	for _, stage := range []string{"workspace", "traversal", "withdrawn", "revoked", "excluded", "cancelled"} {
 		t.Run(stage, func(t *testing.T) {
-			s, journal, reader, id := connectorMutationReaderFixture(t)
+			s, access, journal := connectorMutationReaderFixture(t)
 			workspace, path := "work", "note.md"
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			switch stage {
-			case "owner":
-				id.OwnerID = "other"
-			case "profile":
-				id.ProfileID = "other"
-			case "computer":
-				id.ComputerID = "other"
-			case "settings-scope":
-				id.Scope = state.ScopeOwnerSettings
 			case "workspace":
 				workspace = "other"
 			case "traversal":
 				path = "../note.md"
 			case "withdrawn":
-				connectorSlotHandle(t, s).Attachment().Guard.Close()
+				journal.afterLoad = connectorSlotHandle(t, s).Attachment().Guard.Close
 			case "revoked":
-				journal.RevokeParticipant(connectorEndpointOf(t, s).opened(t).Execution.ParticipantID)
+				participant := connectorEndpointOf(t, s).opened(t).Execution.ParticipantID
+				journal.afterLoad = func() { access.RevokeParticipant(participant) }
 			case "excluded":
-				journal.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/disposable/note.md"}}
-				journal.PutApproval(journal.approval)
+				journal.afterLoad = func() {
+					access.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/disposable/note.md"}}
+					access.PutApproval(access.approval)
+				}
 			case "cancelled":
-				cancel()
+				journal.afterLoad = cancel
 			}
-			called := false
-			err := reader.WithMutationObservation(ctx, id, workspace, path, func() error { called = true; return nil })
-			if err == nil || called {
-				t.Fatal("unauthorized metadata disclosed", err, called)
+			out, err := connectorObserve(t, ctx, s, workspace, path)
+			if err == nil || out != nil {
+				t.Fatal("unauthorized metadata disclosed", out, err)
 			}
 		})
 	}
 	s, _, _, _, in := newConnectorFixture(t) // list-only ceiling
+	deps, journal, _ := chatMutationDependencies()
+	var err error
+	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
+		t.Fatal(err)
+	}
 	connectorOpen(t, s, "open", in)
-	if reader, err := s.mutationObservation(context.Background(), connectorSlotHandle(t, s)); err == nil || reader != nil {
+	if out, err := connectorObserve(t, context.Background(), s, "work", "note.md"); err == nil || out != nil || journal.loads != 0 {
 		t.Fatal("list-only connector obtained metadata read", err)
 	}
 }
 
-type connectorObservationRecordFixture struct {
-	record *state.State
-	loads  int
-	loaded state.Identity
-	after  func()
-}
-
-func (s *connectorObservationRecordFixture) Load(_ context.Context, id state.Identity) (*state.State, error) {
-	s.loads++
-	s.loaded = id
-	if s.after != nil {
-		s.after()
-	}
-	copy := s.record.Clone()
-	return &copy, nil
-}
-
 func TestConnectorMutationReadOriginalReceiptAndFinalWithdrawal(t *testing.T) {
 	for _, withdraw := range []bool{false, true} {
-		s, _, guard, id := connectorMutationReaderFixture(t)
-		origin := state.ConnectorOrigin{BuildID: "original-build", BackendGeneration: "original-backend", RuntimeID: "original-runtime", ConnectorGeneration: 9007199254740993,
-			SessionID: "original-session", TaskID: "original-task", TaskEpoch: 1, ParticipantID: "original-participant", TurnID: "original-turn", CallID: "original-call", Generation: 1, Operation: state.WriteKind}
-		prepared, err := state.NewPrepared(state.Binding{Identity: id, WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 1,
-			Connector: origin, RequestDigest: strings.Repeat("a", 64)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		completed, err := prepared.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("b", 64)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		records := &connectorObservationRecordFixture{record: completed}
+		s, _, journal := connectorMutationReaderFixture(t)
 		if withdraw {
-			records.after = connectorSlotHandle(t, s).Attachment().Guard.Close
+			journal.afterLoad = connectorSlotHandle(t, s).Attachment().Guard.Close
 		}
-		reader, err := mutationsvc.NewConnectorObserver(mutationsvc.ConnectorOwner{OperationID: id.OperationID, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}, records, guard)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out, err := reader.Observe(context.Background(), mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
-		if records.loads != 1 || records.loaded != id {
-			t.Fatal("loaded another profile operation", records)
+		out, err := connectorObserve(t, context.Background(), s, "work", "note.md")
+		if journal.loads != 1 {
+			t.Fatal("loaded another profile operation", journal.loads)
 		}
 		if withdraw {
 			if err == nil || out != nil {
 				t.Fatal("late withdrawal disclosed receipt", out, err)
 			}
-		} else if err != nil || out == nil || out.Origin != origin || out.ComputerGeneration != 1 || out.Phase != "completed" || out.Publication != "durable" {
-			t.Fatal("original result changed to current correlation", out, err)
+			continue
+		}
+		if err != nil || out == nil {
+			t.Fatal(out, err)
+		}
+		got := out.Response
+		if got == nil || got.Origin != connectorReadOrigin || got.ComputerGeneration != 1 || got.Phase != "completed" || got.Publication != "durable" {
+			t.Fatal("original result changed to current correlation", got)
 		}
 	}
-}
-
-// mutationObservation admits one READ lease on the live slot, as the
-// self-test observations wire it.
-func (s *computerConnector) mutationObservation(ctx context.Context, slot *connectorSlot) (capability.CurrentMutationObservation, error) {
-	return (mutationsvc.SelfTestSlot{Connector: s.Edits().Connector, Slot: s.SlotPort(slot)}).Disclosure(ctx)
 }

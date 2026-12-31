@@ -12,12 +12,10 @@ import (
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -26,17 +24,16 @@ import (
 
 // settingsMutationOperation is the data of one ledger record, which only the
 // test seam reaches.
-type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
+type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *processsvc.Attempt]
 
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
 
 // SettingsMutationIngress is these composition tests' view of one mutation
-// owner beside its root. dependencies and selftest are the owner's own.
+// owner beside its root. dependencies are the owner's own.
 type SettingsMutationIngress struct {
 	*writeOwner
 	dependencies *computercapability.MutationOwners
-	selftest     *selftestsvc.Service
 }
 
 // viewMutations is the view of owner, nil for none.
@@ -44,7 +41,7 @@ func viewMutations(owner *writeOwner) *SettingsMutationIngress {
 	if owner == nil {
 		return nil
 	}
-	return &SettingsMutationIngress{writeOwner: owner, dependencies: &owner.Writes, selftest: owner.SelfTest}
+	return &SettingsMutationIngress{writeOwner: owner, dependencies: &owner.Writes}
 }
 
 // owned is the owner under the view, nil for no view.
@@ -76,7 +73,7 @@ func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Stor
 // these helpers, not the pins.
 // fixture reads the operation ledger without its lock, as tests read its
 // fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt] {
+func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *processsvc.Attempt] {
 	return ledgercap.FixtureOf(s.Capability)
 }
 
@@ -167,28 +164,9 @@ func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State
 	view.With(func(held repo.LedgerHeld[*processsvc.Attempt]) { change(held.State()) })
 }
 
-// withStaging configures s's stage owner as its runtime does: the staging
-// baseline, the owner when there is one, and the stage lifetime.
-func withStaging(s *SettingsMutationIngress, baseline bool, owner *stageinfra.Owner, lifetime context.Context) *SettingsMutationIngress {
-	var o selftestsvc.StageOwner
-	if owner != nil {
-		o = owner
-	}
-	selftestsvc.Bind(s.selftest, baseline, o, lifetime)
-	return s
-}
-
-// withStagingLedger is a literal ledger owner holding records whose stage
-// owner is configured.
-func withStagingLedger(baseline bool, owner *stageinfra.Owner, lifetime context.Context, records map[string]*settingsMutationOperation) *SettingsMutationIngress {
-	return withStaging(withLedger(&SettingsMutationIngress{}, records), baseline, owner, lifetime)
-}
-
-// staging reads and sets the self-test state without the ledger lock.
-func (s *SettingsMutationIngress) staging() selftestsvc.StateFixture {
-	return selftestsvc.FixtureOf(s.selftest)
-}
-
-func editRun(run *selfTestRunLease, edit func(*selftestsvc.RunFixture)) {
-	selftestsvc.EditRun(run, edit)
+// underLedgerGate runs change with the ledger's own lock held.
+func underLedgerGate(s *SettingsMutationIngress, change func()) {
+	s.fixture().Gate().Lock()
+	defer s.fixture().Gate().Unlock()
+	change()
 }

@@ -13,11 +13,11 @@ import (
 )
 
 var (
-	_ repo.ConnectorLedger = (*Capability[*fileAttempt, *processAttempt, *fileAttempt])(nil)
-	_ repo.SettingsLedger  = (*Capability[*fileAttempt, *processAttempt, *fileAttempt])(nil)
+	_ repo.ConnectorLedger = (*Capability[*fileAttempt, *processAttempt])(nil)
+	_ repo.SettingsLedger  = (*Capability[*fileAttempt, *processAttempt])(nil)
 )
 
-// fileAttempt stands in for a mutation or scratch attempt.
+// fileAttempt stands in for a mutation attempt.
 type fileAttempt struct {
 	workspace, path string
 	generation      uint64
@@ -47,7 +47,7 @@ func (*retainedObserver) Observe(context.Context, repo.SettingsObservation) (*mu
 	return &mutation.Outcome{}, nil
 }
 
-type testRecords = Capability[*fileAttempt, *processAttempt, *fileAttempt]
+type testRecords = Capability[*fileAttempt, *processAttempt]
 
 // newRecords is one Records over the harness's gates and claim set; viewed
 // lists the operation IDs its views claimed.
@@ -55,7 +55,7 @@ func newRecords(t *testing.T) (*harness, *testRecords, *[]string) {
 	t.Helper()
 	h := newHarness(t)
 	viewed := &[]string{}
-	out, err := New[*fileAttempt, *processAttempt, *fileAttempt](Dependencies{Gate: h.gate, Claims: h.claims, Staging: h.staging.ports()},
+	out, err := New[*fileAttempt, *processAttempt](Dependencies{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()},
 		func(id string) error {
 			if h.gate.held.Load() {
 				t.Error("view claimed under the ledger gate")
@@ -88,10 +88,6 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stages, err := records.Stages()
-	if err != nil {
-		t.Fatal(err)
-	}
 	run := new(ledger.RunToken)
 	decide := func(h repo.LedgerHeld[*fileAttempt]) ledger.Refusal { return admitting(*h.State()) }
 	mutation := &fileAttempt{workspace: "work", path: "a", generation: 3}
@@ -103,16 +99,12 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 		Decide: func(repo.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted }}); refusal != ledger.Admitted || err != nil {
 		t.Fatal(refusal, err)
 	}
-	stage := &fileAttempt{workspace: "work", path: "scratch", generation: 5}
-	if refusal, err := stages.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: "stage", Attempt: stage, Decide: decide}); refusal != ledger.Admitted || err != nil {
-		t.Fatal(refusal, err)
-	}
 	// One map: every view sees every ID, and none replaces another's record.
 	if refusal, err := processes.Admit(context.Background(), repo.LedgerAdmission[*processAttempt]{OperationID: "mutation", Attempt: process,
 		Decide: func(repo.LedgerHeld[*processAttempt]) ledger.Refusal { return ledger.Admitted }}); refusal != ledger.Exists || err != nil {
 		t.Fatal("a second view replaced a record", refusal, err)
 	}
-	if len(*viewed) != 3 {
+	if len(*viewed) != 2 {
 		t.Fatal("views did not claim through the given claim", *viewed)
 	}
 	got := FixtureOf(records).Records()
@@ -121,9 +113,6 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 	}
 	if p := got["process"]; p == nil || !p.Pending || !p.ConnectorScope || p.Process != process || p.Generation != 4 || p.Entry().Process == nil {
 		t.Fatalf("process record %#v", p)
-	}
-	if s := got["stage"]; s == nil || !s.Pending || s.ConnectorScope || s.Stage != stage || s.Path != "scratch" || !s.Entry().Scratch {
-		t.Fatalf("stage record %#v", s)
 	}
 }
 
@@ -200,8 +189,13 @@ func TestRecordsRecoveryAndFreeze(t *testing.T) {
 		t.Fatal("reserved ledger admitted an edit", refusal, err)
 	}
 	records.ReleaseRecovery()
+	view, err := records.Mutations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutate(t, view, "open", &fileAttempt{}, nil, ledger.Outcome{})
 	unknown := errors.New("unknown")
-	if out, err := records.Freeze(ctx, FreezeCommand{Unconfirmed: true, Unknown: unknown}); err != nil || out.Retired != unknown {
+	if out, err := records.Freeze(ctx, FreezeCommand{Unknown: unknown}); err != nil || out.Retired != unknown {
 		t.Fatal(out, err)
 	}
 	if refusal, admission, err := records.AdmitEdit(ctx, "late", settingsEdit); refusal == ledger.Admitted || admission != nil || err != nil {
@@ -348,7 +342,7 @@ func TestALedgerOfUnknownOutcomesStaysFull(t *testing.T) {
 // What stays of a rested record holds no target and no attempt, so that a long
 // lifetime keeps the mark and the one failure alone.
 func TestARestedRecordKeepsNoTarget(t *testing.T) {
-	record := &row[*fileAttempt, *processAttempt, *fileAttempt]{Workspace: "work", Path: "a/long/path", Generation: 3,
+	record := &row[*fileAttempt, *processAttempt]{Workspace: "work", Path: "a/long/path", Generation: 3,
 		Settled: true, ConnectorScope: true, Mutation: &fileAttempt{}}
 	kept, ok := record.Rest()
 	if !ok || !kept.Rested || kept.Workspace != "" || kept.Path != "" || kept.Generation != 0 || kept.Mutation != nil {
@@ -363,7 +357,7 @@ func TestARestedRecordKeepsOnlyTheRefusalOfAMutationThatNeverRan(t *testing.T) {
 	collected := make(chan struct{})
 	close(collected)
 	unstarted := ledger.Process{Collection: collected}
-	type fields = Fields[*fileAttempt, *processAttempt, *fileAttempt]
+	type fields = Fields[*fileAttempt, *processAttempt]
 	for name, test := range map[string]struct {
 		record        fields
 		earlier, kept bool
@@ -381,7 +375,7 @@ func TestARestedRecordKeepsOnlyTheRefusalOfAMutationThatNeverRan(t *testing.T) {
 			if got := record.Entry().Earlier; got != test.earlier {
 				t.Fatal("earlier", got)
 			}
-			kept, ok := (*row[*fileAttempt, *processAttempt, *fileAttempt])(&record).Rest()
+			kept, ok := (*row[*fileAttempt, *processAttempt])(&record).Rest()
 			if !ok || !kept.Rested || (kept.Failure == refused) != test.kept || kept.Failure != nil && !test.kept {
 				t.Fatal(kept, ok)
 			}

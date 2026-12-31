@@ -21,16 +21,12 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 		return nil, nil, nil
 	})
 	confirm := func(context.Context) error { confirmed++; return nil }
-	shell := on.ForShell(confirm, nil)
+	shell := on.ForShell(confirm)
 	if _, err := shell.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
 		t.Fatal("escaping cwd")
 	}
 	cmd.Input.RelativeCwd = "."
-	shell = on.ForShell(confirm, &Run{Workspace: "other"})
-	if _, err := shell.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
-		t.Fatal("run outside its workspace")
-	}
-	shell = on.ForShell(func(context.Context) error { return errors.New("crossed") }, nil)
+	shell = on.ForShell(func(context.Context) error { return errors.New("crossed") })
 	if _, err := shell.Shell(context.Background(), cmd); err == nil || err.Error() != "crossed" {
 		t.Fatal("slot confirmation error was not kept", err)
 	}
@@ -42,7 +38,7 @@ func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"}}
 	on := For(NewConnector(h.d), h.slot, func(context.Context, Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
-	}).ForShell(func(context.Context) error { return nil }, nil)
+	}).ForShell(func(context.Context) error { return nil })
 	if _, err := on.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
 		t.Fatal("a seal outside the requested cwd was accepted", err)
 	}
@@ -51,7 +47,7 @@ func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 func TestShellWithoutASelectionReachesNothing(t *testing.T) {
 	h := newConnectorHarness(t)
 	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}
-	if _, err := For(h.c, h.slot, nil).ForShell(func(context.Context) error { t.Fatal("the slot was asked"); return nil }, nil).Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || len(h.l.claims) != 0 {
+	if _, err := For(h.c, h.slot, nil).ForShell(func(context.Context) error { t.Fatal("the slot was asked"); return nil }).Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || len(h.l.claims) != 0 {
 		t.Fatal("a shell ran without a selection", err)
 	}
 }
@@ -92,7 +88,7 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 					t.Fatal("wrong write classification or lease")
 				}
 				return f.launch, nil, nil
-			}).ForShell(func(context.Context) error { return nil }, nil)
+			}).ForShell(func(context.Context) error { return nil })
 			cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{Command: "private", RelativeCwd: "/outside"}}
 			if _, err := on.Shell(t.Context(), cmd); failureOf(t, err).Code != "PROCESS_ACCESS_MISMATCH" || selected != 0 || len(h.l.claims) != 0 {
 				t.Fatal("stale request reached admission")
@@ -168,7 +164,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 			return nil, nil, ctx.Err()
 		}
 		return f.launch, workspaceFixture(f.s, f.lease.execution), nil
-	}).ForShell(func(context.Context) error { return nil }, nil)
+	}).ForShell(func(context.Context) error { return nil })
 	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}
 	done := make(chan error, 1)
 	go func() {

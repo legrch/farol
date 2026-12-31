@@ -200,8 +200,7 @@ refused before it started, or a repeat that owned nothing. What stays is the
 operation ID, a mark that it left and, for a mutation refused before its engine,
 that refusal. The ID is still claimed and the ledger still knows it, so it is refused
 as before and nothing runs twice. Retirement and recovery owe such a record
-nothing. A writable command without confirmed descendant cleanup still withholds
-the optional self-test.
+nothing.
 
 A later observation or output read asks the journal, as for an operation of an
 earlier session: it answers the durable record, and it stays behind a fenced
@@ -209,8 +208,7 @@ writer. What only memory held is gone with the record: a command's audit details
 are no longer offered, and a Cancel of it answers as for a command the session
 does not own.
 
-Never leaving: Settings edits, self-test records, running work and unknown
-outcomes. A ledger full of those refuses the next operation.
+Never leaving: Settings edits, running work and unknown outcomes. A ledger full of those refuses the next operation.
 
 Memory still grows linearly with the operations of a backend lifetime: about 250
 bytes for each one that left, its claimed ID included. The store on disk is not
@@ -784,9 +782,8 @@ outcome leaves it `true` while `running` is already `false`.
 The desktop holds no binding of its own for a session Go opened. It reads the
 one in the newest observation each time: of an `open` session only while
 `running` is also true, never once the core is gone, and only of this core and
-build (`bridge/computer/connection.ts`, `bridge/computer/connector.ts`). The health view,
-`check-health`'s polling evidence and
-the self test use it, and refuse without it. The owner-stopped view is drawn from
+build (`bridge/computer/connection.ts`, `bridge/computer/connector.ts`). The health view and
+`check-health`'s polling evidence use it, and refuse without it. The owner-stopped view is drawn from
 a closed session whose `ended` is `owner`, over Go's stopped health answer for
 that binding, which Go gives only while the session's recovery is settled.
 

@@ -152,13 +152,13 @@ func (emptyProcessJournal) LoadProcessOutput(context.Context, mutation.Identity,
 }
 
 type chatMutationJournal struct {
-	// The self-test's records are no part of this double.
 	unservedJournal
 	emptyProcessJournal
 	records               map[mutation.Identity]mutation.State
 	admits, saves, loads  int
 	admitFault, saveFault string
 	beforeAdmit           func()
+	afterLoad             func()
 }
 
 func (j *chatMutationJournal) Admit(_ context.Context, input *mutation.State) (computerrepo.MutationAdmission, error) {
@@ -209,6 +209,9 @@ func (j *chatMutationJournal) Save(_ context.Context, input *mutation.State) err
 
 func (j *chatMutationJournal) Load(_ context.Context, key mutation.Identity) (*mutation.State, error) {
 	j.loads++
+	if j.afterLoad != nil {
+		defer j.afterLoad()
+	}
 	old, ok := j.records[key]
 	if !ok {
 		return nil, nil
@@ -268,7 +271,7 @@ func (n *chatMutationNative) Mutate(ctx context.Context, input computerstore.Mut
 func chatMutationDependencies() (computerMutationDependencies, *chatMutationJournal, *chatMutationNative) {
 	journal := &chatMutationJournal{records: map[mutation.Identity]mutation.State{}}
 	native := &chatMutationNative{}
-	return computerMutationDependencies{Repository: journal, Native: native, Scratch: native, Digester: filesystem.Digester{}}, journal, native
+	return computerMutationDependencies{Repository: journal, Native: native, Digester: filesystem.Digester{}}, journal, native
 }
 
 // BuildID is the build these tests compose under; a test that changes it

@@ -322,6 +322,12 @@ export const historicalCodesByOutcome = {
     "stage_capacity",
     "trust",
     "update",
+    "COMPUTER_SELFTEST_UNAVAILABLE",
+    "PROCESS_SELF_TEST_ALREADY_ATTEMPTED",
+    "SELF_TEST_CANCEL_NOT_CONFIRMED",
+    "SELF_TEST_OUTPUT_MISMATCH",
+    "SELF_TEST_PROCESS_NOT_RUNNING",
+    "SELF_TEST_RESULT_MISMATCH",
   ],
   failed: [
     "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
@@ -460,6 +466,9 @@ export const historicalCodesByOutcome = {
     "promotion_lease_unconfirmed",
     "retired",
     "stage_cleanup",
+    "COMPUTER_SELFTEST_MARKER_UNKNOWN",
+    "COMPUTER_SELFTEST_RESERVATION_UNKNOWN",
+    "SELF_TEST_SCAN_LIMITED",
   ],
   pending: [
     "STARTUP_INSTALLED_REPLACEMENT_PENDING",

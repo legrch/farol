@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -45,10 +44,10 @@ func TestSlotPortKeepsItsRootAndSlot(t *testing.T) {
 		t.Fatal("slot identity changed without a composition")
 	}
 	empty := session.PortOf[*container.ConnectorParts](nil, nil)
-	if empty.Present() || empty.Guarded() || empty.Attached() || empty.Routed() || empty.Ready() {
+	if empty.Routed() || empty.Ready() {
 		t.Fatal("no slot reported facts")
 	}
-	if !bare.Present() || bare.Guarded() || bare.Attached() || bare.Routed() || bare.Ready() {
+	if bare.Routed() || bare.Ready() {
 		t.Fatal("a slot without a root is ready")
 	}
 }
@@ -60,7 +59,7 @@ func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 	in.edits = func() mutationsvc.Writer { return edits }
 	s, slot := in.open(t)
 	port, parts := s.SlotPort(slot), slot.Attachment()
-	if !port.Present() || !port.Guarded() || !port.Attached() || !port.Routed() || port.Ready() {
+	if !port.Routed() || port.Ready() {
 		t.Fatal("a composed root without a mutation owner")
 	}
 	// The writer is read when asked, never at construction.
@@ -78,19 +77,19 @@ func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 
 	foreign, _ := connectorComposition(t).composed(t).Guard(connectordomain.Host{}, connectorwire.Publication{}, 1)
 	parts.Guard = foreign.Guard
-	if !port.Guarded() || port.Ready() {
+	if port.Ready() {
 		t.Fatal("guard of another root")
 	}
 	parts.Guard = nil
-	if port.Guarded() || port.Ready() {
+	if port.Ready() {
 		t.Fatal("parts without a guard")
 	}
 	parts.Guard, parts.Route = original.Guard, nil
-	if port.Attached() || port.Routed() || port.Ready() {
+	if port.Routed() || port.Ready() {
 		t.Fatal("parts without a route")
 	}
 	parts.Route = &execution.Route{Sealed: authority.Approval{OwnerID: "owner"}}
-	if !port.Attached() || port.Routed() || port.Ready() || port.Sealed().OwnerID != "owner" {
+	if port.Routed() || port.Ready() || port.Sealed().OwnerID != "owner" {
 		t.Fatal("route without an issuer")
 	}
 	// A refused admission answers no lease, not a typed nil.
@@ -127,24 +126,6 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 	parts.Methods = map[string]envelope.Method{"one": {}}
 	if _, err := c.Start(context.Background(), parts, connectorwire.Binding{RuntimeID: "runtime", ConnectorGeneration: "1"}); err != dialled || bound.RuntimeId != "runtime" {
 		t.Fatal("start", err, bound)
-	}
-}
-
-// The checks of a slot take its workspace when they are asked for, and each
-// call reads the route the slot has then.
-func TestSlotChecksReadTheSlotsRouteOfTheMoment(t *testing.T) {
-	s, slot := connectorComposition(t).open(t)
-	parts := slot.Attachment()
-	checks, ok := s.root.selfTestOver(s.Connector)(slot).Checks().(workspacesvc.SelfTest)
-	if !ok || checks.Native == nil || checks.Native != parts.Route.Workspace || checks.Scratch != parts.Scratch {
-		t.Fatal("another workspace", checks)
-	}
-	original := parts.Route
-	defer func() { parts.Route = original }()
-	asked := 0
-	parts.Route = &execution.Route{Issuer: &execution.Service{}, BeforeAdmission: func(context.Context) error { asked++; return errors.New("this route was asked") }}
-	if out, err := checks.Call(t.Context(), computercapability.SelfTestCall{Workspace: checks.Native}); out != nil || err == nil || asked != 1 {
-		t.Fatal("a stale route", out, err, asked)
 	}
 }
 

@@ -20,7 +20,6 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
@@ -44,13 +43,8 @@ func (r *container) release() error {
 		desktoplifetime.Owned(computers.connection, closeConnection),
 		desktoplifetime.Owned(computers.folderAdmissions.Guide, closeGuide),
 		desktoplifetime.Owned(computers.settings, settingssvc.RetireSettings),
-		// Close admission under the ledger lock before joining native and terminal work.
-		desktoplifetime.Owned(computers.mutations, (*writeOwner).StopSelfTest),
-		desktoplifetime.Owned(computers.stageOwner, (*stageinfra.Owner).Close),
-		desktoplifetime.Owned(computers.mutations, (*writeOwner).JoinSelfTest),
 		r.withdrawAndCloseRead,
 		desktoplifetime.Owned(computers.connector, (*Connector).Shutdown),
-		desktoplifetime.Owned(computers.mutations, (*writeOwner).JoinCollectors),
 		desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Service) error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
 			return err

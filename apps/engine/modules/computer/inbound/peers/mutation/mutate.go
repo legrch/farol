@@ -41,7 +41,7 @@ func ConnectorFailure(err error) error {
 	if errors.As(err, &marked) && marked != nil {
 		return boundary(marked.Err)
 	}
-	// A self-test can report failures from both contracts in one error.
+	// One error can carry failures from both contracts.
 	var refusal *Failure
 	var space *workspace.Failure
 	switch mutated, worked := errors.As(err, &refusal) && refusal != nil, errors.As(err, &space) && space != nil; {

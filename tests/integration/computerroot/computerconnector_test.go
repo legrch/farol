@@ -29,7 +29,6 @@ import (
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -122,9 +121,7 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 	if s == nil {
 		return nil
 	}
-	typed, err := invocation.Open(bind.Connector(s.Service), bind.SelfTest(true, container.SelfTestSelection(func() func(context.Context) (*selftestsvc.Slot, error) {
-		return s.root.selfTest(s.Connector)
-	})))
+	typed, err := invocation.Open(bind.Connector(s.Service))
 	if err != nil {
 		panic(err)
 	}
@@ -690,18 +687,21 @@ func connectorShutdownKeepsUncertainty(s *computerConnector) bool {
 // connectorSlot is one connector incarnation of a composed root.
 type connectorSlot = session.Slot[*container.ConnectorParts]
 
-// connectorSlotHandle is the usable current slot, read through the admission
-// as a self-test request reads it. The boot self-test wiring still takes
-// *connectorSlot; never read slot state through it. Use it only to pass a
-// slot into that wiring or to reach the boot parts it needs (owner, guard,
-// route).
+// connectorSlotHandle is the usable current slot, read under the session's
+// admission. Never read slot state through it. Use it only to pass a slot into
+// boot wiring or to reach the boot parts it needs (owner, guard, route).
 func connectorSlotHandle(t *testing.T, s *computerConnector) *connectorSlot {
 	t.Helper()
-	out, err := s.Service.SelfTestSlot(context.Background(), session.SelfTestSlotQuery{})
+	release, err := session.FixtureOf(s.Service).Hold(context.Background())
 	if err != nil {
 		t.Fatal("no usable current slot", err)
 	}
-	return out.Slot.(*connectorSlot)
+	defer release()
+	current := reflect.ValueOf(s.Service).Elem().FieldByName("current")
+	if current.IsNil() || current.Elem().FieldByName("closing").Bool() || current.Elem().FieldByName("startupUncertain").Bool() {
+		t.Fatal("no usable current slot")
+	}
+	return (*connectorSlot)(current.UnsafePointer())
 }
 
 func (s *computerConnector) sessionFixture() session.Fixture[*container.ConnectorParts] {
@@ -1586,12 +1586,6 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 		"computer.connector.health concurrent=false",
 		"computer.connector.polling concurrent=false",
 		"computer.connector.verification concurrent=false",
-		"computer.selftest.history concurrent=true",
-		"computer.selftest.marker.begin concurrent=true",
-		"computer.selftest.marker.history concurrent=true",
-		"computer.selftest.observe concurrent=true",
-		"computer.selftest.reserve concurrent=true",
-		"computer.selftest.start concurrent=true",
 	}
 	if got := connectorRegistry(s.Methods()); !slices.Equal(got, host) {
 		t.Fatalf("host registry changed:\n%s", strings.Join(got, "\n"))
@@ -2030,12 +2024,6 @@ const connectorRouteRefusals = `
 host computer.connector.health false | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.connector.polling false | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.connector.verification false | refused invalid_ingress_request | refused invalid_ingress_request
-host computer.selftest.history true | refused invalid_ingress_request | refused invalid_ingress_request
-host computer.selftest.marker.begin true | refused invalid_ingress_request | refused invalid_ingress_request
-host computer.selftest.marker.history true | refused invalid_ingress_request | refused invalid_ingress_request
-host computer.selftest.observe true | refused invalid_ingress_request | refused invalid_ingress_request
-host computer.selftest.reserve true | refused invalid_ingress_request | refused invalid_ingress_request
-host computer.selftest.start true | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.settings.list true | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.workspace.bootstrap false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.catalogue false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE

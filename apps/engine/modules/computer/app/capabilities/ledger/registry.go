@@ -5,13 +5,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
-// The one operation record lives here: Settings edits, connector mutations,
-// processes and self-test scratch creations share it, one ledger, one lock
-// and one claim set. The attempt types stay with their own services; the
+// The one operation record lives here: Settings edits, connector mutations
+// and processes share it, one ledger, one lock and one claim set. The attempt types stay with their own services; the
 // record only keeps them and reads what the ledger's rules need.
 
-// targeted is an attempt with a file target, a mutation or a scratch
-// creation. The zero value is no attempt.
+// targeted is an attempt with a file target. The zero value is no attempt.
 type targeted interface {
 	comparable
 	Workspace() string
@@ -40,7 +38,7 @@ type supervised interface {
 
 // Fields is the data of one record, guarded by the ledger Gate. Production
 // code never holds a Fields: only the test seam of Capability exposes it.
-type Fields[M mutating, P supervised, S targeted] struct {
+type Fields[M mutating, P supervised] struct {
 	Workspace, Path  string
 	Generation       uint64
 	Pending, Settled bool
@@ -49,7 +47,6 @@ type Fields[M mutating, P supervised, S targeted] struct {
 	Observer repo.SettingsObserver
 	Mutation M
 	Process  P
-	Stage    S // the self-test scratch creation, set only by its admission
 	// Run is the self-test run the record keeps.
 	Run     *ledger.RunToken
 	Failure error
@@ -59,14 +56,13 @@ type Fields[M mutating, P supervised, S targeted] struct {
 
 // Entry reads the record for the ledger's rules, which run with the Gate
 // held.
-func (f *Fields[M, P, S]) Entry() ledger.Entry {
+func (f *Fields[M, P]) Entry() ledger.Entry {
 	if f == nil {
 		return ledger.Entry{Missing: true}
 	}
-	var stage S
 	var process P
 	var mutation M
-	entry := ledger.Entry{Phase: ledger.PhaseOf(f.Pending, f.Settled), Scratch: f.Stage != stage, Failed: f.Failure != nil,
+	entry := ledger.Entry{Phase: ledger.PhaseOf(f.Pending, f.Settled), Failed: f.Failure != nil,
 		Edit: ledger.SettingsEdit(f.ConnectorScope, f.Workspace, f.Path, f.Generation)}
 	if f.Process != process {
 		facts := f.Process.Process()
@@ -80,12 +76,12 @@ func (f *Fields[M, P, S]) Entry() ledger.Entry {
 // Rest implements recorded. What stays once the journal can answer for the record
 // is the mark that it left and, for a mutation that never ran, its refusal. A
 // self-test run's record stays whole.
-func (r *row[M, P, S]) Rest() (*row[M, P, S], bool) {
+func (r *row[M, P]) Rest() (*row[M, P], bool) {
 	was := r.Entry()
 	if !ledger.Rests(was) || r.Run != nil {
 		return nil, false
 	}
-	kept := &row[M, P, S]{Settled: true, ConnectorScope: true, Rested: true}
+	kept := &row[M, P]{Settled: true, ConnectorScope: true, Rested: true}
 	var mutation M
 	if r.Mutation != mutation && !was.Earlier && r.Mutation.Unran() {
 		kept.Failure = r.Failure
@@ -94,25 +90,25 @@ func (r *row[M, P, S]) Rest() (*row[M, P, S], bool) {
 }
 
 // row is one ledger record.
-type row[M mutating, P supervised, S targeted] Fields[M, P, S]
+type row[M mutating, P supervised] Fields[M, P]
 
 // Entry implements recorded.
-func (r *row[M, P, S]) Entry() ledger.Entry { return (*Fields[M, P, S])(r).Entry() }
+func (r *row[M, P]) Entry() ledger.Entry { return (*Fields[M, P])(r).Entry() }
 
 // Finish implements recorded.
-func (r *row[M, P, S]) Finish(o ledger.Outcome) {
+func (r *row[M, P]) Finish(o ledger.Outcome) {
 	phase := o.Phase()
 	r.Failure, r.Pending, r.Settled = o.Failure, phase == ledger.Pending, phase == ledger.Settled
 }
 
 // access is the record accessors every attempt kind shares, around the kind's
 // own attempt and pending record.
-func accessorsOf[M mutating, P supervised, S targeted, A comparable](claim func(string) error, attempt func(*row[M, P, S]) A, pending func(A, *ledger.RunToken) *row[M, P, S]) accessors[*row[M, P, S], A] {
-	return accessors[*row[M, P, S], A]{
+func accessorsOf[M mutating, P supervised, A comparable](claim func(string) error, attempt func(*row[M, P]) A, pending func(A, *ledger.RunToken) *row[M, P]) accessors[*row[M, P], A] {
+	return accessors[*row[M, P], A]{
 		Attempt: attempt, New: pending, Claim: claim,
-		Owner:   func(r *row[M, P, S]) *ledger.RunToken { return r.Run },
-		Failure: func(r *row[M, P, S]) error { return r.Failure },
-		Fail:    func(r *row[M, P, S], err error) { r.Failure = err },
-		Settle:  func(r *row[M, P, S], settled bool) { r.Settled = settled },
+		Owner:   func(r *row[M, P]) *ledger.RunToken { return r.Run },
+		Failure: func(r *row[M, P]) error { return r.Failure },
+		Fail:    func(r *row[M, P], err error) { r.Failure = err },
+		Settle:  func(r *row[M, P], settled bool) { r.Settled = settled },
 	}
 }

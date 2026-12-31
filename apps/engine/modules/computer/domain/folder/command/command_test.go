@@ -10,12 +10,12 @@ func TestCommandBindsWorkspaceModeAndDirectory(t *testing.T) {
 	in := process.ShellInput{WorkspaceID: "work", RelativeCwd: "."}
 	cmd, ok := New(in, false)
 	seal := process.Seal{WorkspaceID: "work", Root: "/root", Cwd: "/root"}
-	if !ok || !cmd.Scratch("work") || cmd.Scratch("other") || !cmd.Matches(seal) {
-		t.Fatal("wrong scratch binding")
+	if !ok || !cmd.Matches(seal) {
+		t.Fatal("wrong workspace binding")
 	}
 	in.RelativeCwd = "sub"
 	cmd, ok = New(in, false)
-	if !ok || cmd.Scratch("work") || cmd.Matches(seal) {
+	if !ok || cmd.Matches(seal) {
 		t.Fatal("ignored subdirectory")
 	}
 	seal.Cwd += "/sub"

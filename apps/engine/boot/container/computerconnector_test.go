@@ -19,7 +19,6 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -102,9 +101,7 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 	if s == nil {
 		return nil
 	}
-	typed, err := invocation.Open(bind.Connector(s.Service), bind.SelfTest(true, SelfTestSelection(func() func(context.Context) (*selftestsvc.Slot, error) {
-		return s.root.selfTest(s.Connector)
-	})))
+	typed, err := invocation.Open(bind.Connector(s.Service))
 	if err != nil {
 		panic(err)
 	}
@@ -388,18 +385,21 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 	return s, j, native, e, wire.ComputerConnectorOpen{Publication: request.Publication, RuntimeId: "runtime", ConnectorGeneration: "9007199254740993", LaunchDigest: strings.Repeat("b", 64)}
 }
 
-// connectorSlotHandle is the usable current slot, read through the admission
-// as a self-test request reads it. The boot self-test wiring still takes
-// *session.Slot[*ConnectorParts]; never read slot state through it. Use it only to pass a
-// slot into that wiring or to reach the boot parts it needs (owner, guard,
-// route).
+// connectorSlotHandle is the usable current slot, read under the session's
+// admission. Never read slot state through it. Use it only to pass a slot into
+// boot wiring or to reach the boot parts it needs (owner, guard, route).
 func connectorSlotHandle(t *testing.T, s *computerConnector) *session.Slot[*ConnectorParts] {
 	t.Helper()
-	out, err := s.Service.SelfTestSlot(context.Background(), session.SelfTestSlotQuery{})
+	release, err := session.FixtureOf(s.Service).Hold(context.Background())
 	if err != nil {
 		t.Fatal("no usable current slot", err)
 	}
-	return out.Slot.(*session.Slot[*ConnectorParts])
+	defer release()
+	current := reflect.ValueOf(s.Service).Elem().FieldByName("current")
+	if current.IsNil() || current.Elem().FieldByName("closing").Bool() || current.Elem().FieldByName("startupUncertain").Bool() {
+		t.Fatal("no usable current slot")
+	}
+	return (*session.Slot[*ConnectorParts])(current.UnsafePointer())
 }
 
 func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {

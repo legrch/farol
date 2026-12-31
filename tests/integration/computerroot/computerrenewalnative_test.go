@@ -153,7 +153,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		}
 		repositoryClosed = true
 	})
-	s.root.mutations, err = settingsMutations(root, computerMutationDependencies{Repository: repo, Native: fileOwners, Scratch: fileOwners, Digester: filesystem.Digester{}})
+	s.root.mutations, err = settingsMutations(root, computerMutationDependencies{Repository: repo, Native: fileOwners, Digester: filesystem.Digester{}})
 	if err != nil {
 		t.Fatal(err)
 	}

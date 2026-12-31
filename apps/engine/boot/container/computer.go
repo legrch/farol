@@ -43,7 +43,6 @@ import (
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
@@ -68,7 +67,6 @@ type computerOwners struct {
 	folderAdmissions         folderrpc.Admissions
 	tunnel                   *tunnelsvc.Service
 	mutationStore            *mutationrepo.Repository
-	stageOwner               *stageinfra.Owner
 	historicalProcessUnknown bool
 	support                  func() *evidencerpc.Server // the support report over the connector's log
 	connectionOwners

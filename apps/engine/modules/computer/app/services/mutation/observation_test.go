@@ -30,9 +30,16 @@ func TestObservationRefusesAForeignIdentity(t *testing.T) {
 	id := state.Identity{Scope: state.ScopeConnector, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
 	called := false
 	inspect := func() error { called = true; return nil }
-	foreign := id
-	foreign.OwnerID = "other"
-	requireCode(t, out.WithMutationObservation(context.Background(), foreign, "work", "note.md", inspect), "COMPUTER_INVALID_REQUEST")
+	for _, change := range []func(*state.Identity){
+		func(v *state.Identity) { v.OwnerID = "other" },
+		func(v *state.Identity) { v.ProfileID = "other" },
+		func(v *state.Identity) { v.ComputerID = "other" },
+		func(v *state.Identity) { v.Scope = state.ScopeOwnerSettings },
+	} {
+		foreign := id
+		change(&foreign)
+		requireCode(t, out.WithMutationObservation(context.Background(), foreign, "work", "note.md", inspect), "COMPUTER_INVALID_REQUEST")
+	}
 	requireCode(t, out.WithMutationObservation(context.Background(), id, "work", "../x", inspect), "COMPUTER_INVALID_REQUEST")
 	if called {
 		t.Fatal("refused observation inspected")

@@ -36,7 +36,7 @@ func (s *Service) Execute(ctx context.Context, cmd ExecuteCommand) (*ExecuteResu
 		return nil, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
 	}
 	binding := state.Binding{Identity: identity(r), WorkspaceID: r.WorkspaceID, RequestDigest: digest}
-	out, err := s.executeBound(ctx, binding, op, nil)
+	out, err := s.executeBound(ctx, binding, op)
 	if err != nil {
 		return nil, err
 	}
@@ -61,13 +61,8 @@ type Failure struct {
 
 // executeBound is the single admission/native/publication engine. Task and
 // owner Settings select different authority owners, never different retries.
-// stage is where a Scratch is created; the other operations have none.
-func (s *Service) executeBound(ctx context.Context, binding state.Binding, op state.Operation, stage store.StagedMutableWorkspace) (*attemptResult, error) {
+func (s *Service) executeBound(ctx context.Context, binding state.Binding, op state.Operation) (*attemptResult, error) {
 	s.gate.Lock()
-	if s.cleaning {
-		s.gate.Unlock()
-		return nil, authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
-	}
 	prior, published, err := s.attempt.Begin(binding)
 	s.gate.Unlock()
 	if err != nil {
@@ -131,33 +126,10 @@ func (s *Service) executeBound(ctx context.Context, binding state.Binding, op st
 			return err
 		}}
 	if err = errGuard(ctx); err == nil {
-		if _, scratch := op.(state.Scratch); scratch {
-			terminal, publication, finalErr := s.stagedNative(ctx, op, record, request, stage)
-			return finish(terminal, publication, finalErr)
-		}
 		native, err = s.native.Mutate(ctx, request)
 	}
 	terminal, publication, err := s.terminalNative(ctx, op, record, native, err)
 	return finish(terminal, publication, err)
-}
-
-// stagedNative owns the gate across native execution and the single terminal
-// save. No producer callback can outlive the gate or write a late result.
-func (s *Service) stagedNative(ctx context.Context, op state.Operation, record state.State, request store.MutationRequest, stage store.StagedMutableWorkspace) (*state.State, string, error) {
-	if stage == nil {
-		return nil, "", unknown("native-workspace")
-	}
-	attempt, err := stage.BeginStage(ctx, request)
-	if err != nil || attempt == nil {
-		if attempt != nil {
-			attempt.Release()
-		}
-		// No late write: retain the original durable Prepared evidence.
-		return nil, "", unknown("native-workspace")
-	}
-	defer attempt.Release()
-	receipt, nativeErr := attempt.Execute(ctx)
-	return s.terminalNative(ctx, op, record, receipt, nativeErr)
 }
 
 // terminalNative translates native evidence and makes one terminal save.

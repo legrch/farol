@@ -17,7 +17,6 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
@@ -38,7 +37,6 @@ import (
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	modelconfig "github.com/legrch/farol/apps/engine/modules/task/domain/config"
 	probect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
@@ -55,12 +53,6 @@ import (
 
 func (a *storageArea) mutationRoot() mutationrepo.Root {
 	return mutationrepo.Root{Path: a.computer.Path, Device: a.computer.Device, Inode: a.computer.Inode, OwnerUID: a.computer.OwnerUID}
-}
-
-// stage is the stage owner over the qualified profile; it holds no descriptor
-// until a stage runs.
-func (a *storageArea) stage() (*stageinfra.Owner, error) {
-	return a.stageOwners.Get(func() (*stageinfra.Owner, error) { return stageinfra.New(a.owned.profile) })
 }
 
 // operationsLog is the log of this launch's state directory, with the reading
@@ -100,21 +92,11 @@ func (a *settingsArea) readHistory(ctx context.Context) (bool, error) {
 	return a.owned.computer().mutationStore.FreshHistory(ctx, a.owned.fresh != nil, a.selection())
 }
 
-// readBaseline reads whether the journal admits staging.
-func (a *settingsArea) readBaseline(ctx context.Context) bool {
-	return a.owned.computer().mutationStore.StagingBaseline(ctx, a.selection())
-}
-
 // mutations is the mutation owner over the journal and the native writer.
 func (a *settingsArea) mutations() (*writeOwner, error) {
 	return a.owners.Get(func() (*writeOwner, error) {
-		return SettingsMutations(a.owned.computer().ingress.held, a.owned.computer().ingress.root, a.owned.computer().ingress.operations, computercapability.MutationOwners{Repository: a.owned.computer().mutationStore, Native: a.computers.files, Scratch: a.computers.files, Digester: filesystem.Digester{}})
+		return SettingsMutations(a.owned.computer().ingress.held, a.owned.computer().ingress.root, a.owned.computer().ingress.operations, computercapability.MutationOwners{Repository: a.owned.computer().mutationStore, Native: a.computers.files, Digester: filesystem.Digester{}})
 	})
-}
-
-// configureSelfTest gives the self-test its baseline, stage owner and lifetime.
-func (a *settingsArea) configureSelfTest(baseline bool) {
-	selftestsvc.Bind(a.owned.computer().mutations.SelfTest, baseline, a.owned.computer().stageOwner, a.lifetime)
 }
 
 // startDocument composes the one writer of the settings document in this state
@@ -204,7 +186,7 @@ func SettingsReads(held rootinfra.Root, root *publication.Service) *browsesvc.Se
 }
 
 // startSettings is the Settings step of the start: the mutation journal, the
-// stage owner, the mutation owner and the Shell selection. External MCP and
+// mutation owner and the Shell selection. External MCP and
 // Settings share that journal, native owner, retained attempt map and retirement
 // fence; no second executor opens.
 func (r *container) startSettings(ctx context.Context, settings *settingsArea) (err error) {
@@ -216,23 +198,16 @@ func (r *container) startSettings(ctx context.Context, settings *settingsArea) (
 	if err != nil {
 		return err
 	}
-	// verify: what the journal retains, for a fresh session and for staging.
+	// verify: what the journal retains, for a fresh session.
 	r.computer().historicalProcessUnknown, err = settings.readHistory(ctx)
 	if err != nil {
 		return err
 	}
-	baseline := settings.readBaseline(ctx)
-	// wire: the stage owner and the mutation owner.
-	r.computer().stageOwner, err = settings.stores.stage()
-	if err != nil {
-		return err
-	}
+	// wire: the mutation owner.
 	r.computer().mutations, err = settings.mutations()
 	if err != nil {
 		return err
 	}
-	// start: the custody of the self-test.
-	settings.configureSelfTest(baseline)
 	// verify: the profile roots, again.
 	if err := r.checkRoots(); err != nil {
 		return err

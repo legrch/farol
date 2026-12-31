@@ -2,6 +2,7 @@ package task_test
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -151,9 +152,14 @@ func openClaimSlot(t *testing.T, s *computerConnector, operation string, in wire
 	if out, err := s.Open(context.Background(), operation, in); err != nil || out == nil {
 		t.Fatal("no Open result", err)
 	}
-	out, err := s.Service.SelfTestSlot(context.Background(), session.SelfTestSlotQuery{})
+	release, err := session.FixtureOf(s.Service).Hold(context.Background())
 	if err != nil {
 		t.Fatal("no usable current slot", err)
 	}
-	return out.Slot.(*session.Slot[*container.ConnectorParts]).Attachment()
+	defer release()
+	current := reflect.ValueOf(s.Service).Elem().FieldByName("current")
+	if current.IsNil() || current.Elem().FieldByName("closing").Bool() || current.Elem().FieldByName("startupUncertain").Bool() {
+		t.Fatal("no usable current slot")
+	}
+	return (*session.Slot[*container.ConnectorParts])(current.UnsafePointer()).Attachment()
 }

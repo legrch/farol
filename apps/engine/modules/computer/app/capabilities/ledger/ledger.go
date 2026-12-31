@@ -31,7 +31,7 @@ type recorded[P any] interface {
 type book[P recorded[P]] struct {
 	gate     Gate
 	claims   *claim.Capability
-	staging  Staging
+	ready    func() bool
 	records  map[string]P
 	order    []string
 	rested   map[string]P
@@ -47,10 +47,10 @@ type withheld struct {
 
 // newBook returns an empty ledger over its ports.
 func newBook[P recorded[P]](d Dependencies) (*book[P], error) {
-	if d.Gate == nil || d.Claims == nil || d.Staging.Ready == nil || d.Staging.Pending == nil || d.Staging.Parent == nil || d.Staging.Retire == nil {
+	if d.Gate == nil || d.Claims == nil || d.Ready == nil {
 		return nil, errDependencies
 	}
-	return &book[P]{gate: d.Gate, claims: d.Claims, staging: d.Staging, records: make(map[string]P), rested: make(map[string]P)}, nil
+	return &book[P]{gate: d.Gate, claims: d.Claims, ready: d.Ready, records: make(map[string]P), rested: make(map[string]P)}, nil
 }
 
 // entries yields the entry of every record that can still matter to a rule.
@@ -121,5 +121,5 @@ func entry[P recorded[P]](record P) ledger.Entry {
 // scratchPending reports a self-test scratch admission in progress. The
 // caller holds the Gate.
 func (l *book[P]) scratchPending() bool {
-	return ledger.ScratchPending(l.staging.Pending(), l.entries)
+	return ledger.ScratchPending(false, l.entries)
 }

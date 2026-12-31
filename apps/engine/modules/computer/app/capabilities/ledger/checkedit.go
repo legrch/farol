@@ -7,7 +7,7 @@ import (
 )
 
 // CheckEdit, AdmitEdit, ReadEdit and SettleEdit are repo.SettingsLedger.
-func (r *Capability[M, P, S]) CheckEdit(ctx context.Context) (ledger.Refusal, error) {
+func (r *Capability[M, P]) CheckEdit(ctx context.Context) (ledger.Refusal, error) {
 	// A failed check or admission never reads as Admitted, the zero Refusal.
 	out, err := r.ledger.checkSettingsEdit(ctx, checkSettingsEditQuery{})
 	if err != nil {

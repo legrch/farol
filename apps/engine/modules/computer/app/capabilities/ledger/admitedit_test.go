@@ -27,7 +27,6 @@ func TestAdmitSettingsEditRefusesWithoutRecordOrClaim(t *testing.T) {
 	}{
 		"frozen":   {func(h *harness) { LedgerFixtureOf(h.ledger).State().Frozen = true }, ledger.Frozen},
 		"reserved": {func(h *harness) { LedgerFixtureOf(h.ledger).State().Reserved = true }, ledger.Reserved},
-		"staging":  {func(h *harness) { h.staging.pending = true }, ledger.Staging},
 		"exists":   {func(h *harness) { LedgerFixtureOf(h.ledger).Records()["op"] = &record{settled: true} }, ledger.Exists},
 		"exhausted": {func(h *harness) {
 			for i := range ledger.Capacity {
@@ -59,7 +58,7 @@ func TestAdmitSettingsEditRequiresRecord(t *testing.T) {
 // record stays settled with the claim's refusal and is never retried.
 func TestAdmitSettingsEditSharesTheRootClaimSet(t *testing.T) {
 	h := newHarness(t)
-	other, err := newBook[*record](Dependencies{Gate: &probeGate{}, Claims: h.claims, Staging: (&staging{ready: true, parent: "settled"}).ports()})
+	other, err := newBook[*record](Dependencies{Gate: &probeGate{}, Claims: h.claims, Ready: (&probe{ready: true}).port()})
 	if err != nil {
 		t.Fatal(err)
 	}

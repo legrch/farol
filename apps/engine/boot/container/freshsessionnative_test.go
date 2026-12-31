@@ -19,12 +19,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -247,11 +247,6 @@ func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	active := make(chan struct{})
-	release := sync.OnceFunc(func() { close(active) })
-	defer release()
-	owner := stageinfra.Fixture{Active: active}.Owner()
-	r.computer().stageOwner = owner
 	methods, err := r.Methods()
 	if err != nil {
 		t.Fatal(err)
@@ -267,17 +262,25 @@ func TestFreshSessionRoutesRefuseFromTheStartOfClose(t *testing.T) {
 	if out := status(); out.Status != "ok" {
 		t.Fatal("open session refused its status", out)
 	}
+	// The connector's session admission holds Close at the connector's shutdown,
+	// which comes before the claim is released.
+	release, err := session.FixtureOf(r.computer().connector.Service).Hold(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	release = sync.OnceFunc(release)
+	defer release()
 	closed := make(chan error, 1)
 	go func() { closed <- r.Close() }()
 	deadline := time.Now().Add(5 * time.Second)
-	for !stageinfra.FixtureClosing(owner) {
+	for status().Status == "ok" {
 		if time.Now().After(deadline) {
-			t.Fatal("close did not reach the stage owner")
+			t.Fatal("close did not start")
 		}
 		time.Sleep(time.Millisecond)
 	}
 	if err := r.fresh.Verify(); err != nil {
-		t.Fatal("claim released before the stage owner", err)
+		t.Fatal("claim released before the connector shut down", err)
 	}
 	if out := status(); out.Status != "unknown" || out.Code != "FRESH_SESSION_CLAIM_UNCONFIRMED" {
 		t.Fatal("closing session still served", out)

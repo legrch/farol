@@ -172,10 +172,6 @@ func TestMutateRefusalsBeforeTheEngine(t *testing.T) {
 	bad := h.command("bad id")
 	_, err := For(h.c, h.slot).Mutate(ctx, bad)
 	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
-	on := For(h.c, h.slot)
-	on.run = &capability.SelfTestRun{Workspace: "work", OperationID: "run"}
-	_, err = on.Mutate(ctx, h.command("run"))
-	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
 	h.l.scratch = true
 	_, err = For(h.c, h.slot).Mutate(ctx, h.command("staged"))
 	boundaryCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")

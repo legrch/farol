@@ -1,5 +1,5 @@
 // Package ledger owns the Computer operation ledger of one Settings mutation
-// owner: the original mutation, process and scratch attempts and their
+// owner: the original mutation and process attempts and their
 // admission state. It is their only owner; boot and the services that keep
 // attempts on its records reach them only through its operations and through a
 // per-kind view. Its records claim operation IDs through the claim set of its
@@ -31,67 +31,45 @@ type Gate interface {
 // errDependencies reports an owner constructed without a required port.
 var errDependencies = errors.New("operation: missing dependency")
 
-// Staging is the self-test state the ledger's rules read, guarded by the
-// ledger Gate: each function is called only with that Gate held and must not
-// call the ledger. Ready reports the ledger's repository, workspace and
-// digester; Pending a held stage, run or preflight; Parent the self-test
-// parent's disposition. Retire runs once, when the ledger freezes: it
-// abandons a run that admitted nothing, reading records through entry, and
-// reports whether self-test work is still held.
-type Staging struct {
-	Ready   func() bool
-	Pending func() bool
-	Parent  func() string
-	Retire  func(entry func(id string) ledger.Entry) bool
-}
-
 // Dependencies are the ledger's ports: its one Gate, the claim set of
-// its root and the self-test state.
+// its root and whether it has its repository, workspace and digester. Ready is
+// called only with the Gate held and must not call the ledger.
 type Dependencies struct {
-	Gate    Gate
-	Claims  *claim.Capability
-	Staging Staging
+	Gate   Gate
+	Claims *claim.Capability
+	Ready  func() bool
 }
 
 // Capability is the operation ledger of one Settings mutation owner over its own
 // record. It hands out one view per attempt kind, all over the same ledger,
 // and the recovery and Settings operations on it.
-type Capability[M mutating, P supervised, S targeted] struct {
-	ledger    *book[*row[M, P, S]]
-	mutations *view[*row[M, P, S], M]
-	processes *view[*row[M, P, S], P]
-	stages    *view[*row[M, P, S], S]
+type Capability[M mutating, P supervised] struct {
+	ledger    *book[*row[M, P]]
+	mutations *view[*row[M, P], M]
+	processes *view[*row[M, P], P]
 }
 
-// New returns an empty ledger over its ports and its three views.
+// New returns an empty ledger over its ports and its two views.
 // claim is how a view claims an operation ID in the root's one claim set; a
 // Settings edit claims in the ledger's own Claims.
-func New[M mutating, P supervised, S targeted](d Dependencies, claim func(string) error) (*Capability[M, P, S], error) {
-	l, err := newBook[*row[M, P, S]](d)
+func New[M mutating, P supervised](d Dependencies, claim func(string) error) (*Capability[M, P], error) {
+	l, err := newBook[*row[M, P]](d)
 	if err != nil {
 		return nil, err
 	}
-	out := &Capability[M, P, S]{ledger: l}
+	out := &Capability[M, P]{ledger: l}
 	out.mutations, err = newView(l, accessorsOf(claim,
-		func(r *row[M, P, S]) M { return r.Mutation },
-		func(a M, run *ledger.RunToken) *row[M, P, S] {
-			return &row[M, P, S]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Pending: true, ConnectorScope: true, Run: run, Mutation: a}
+		func(r *row[M, P]) M { return r.Mutation },
+		func(a M, run *ledger.RunToken) *row[M, P] {
+			return &row[M, P]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Pending: true, ConnectorScope: true, Run: run, Mutation: a}
 		}))
 	if err != nil {
 		return nil, err
 	}
 	out.processes, err = newView(l, accessorsOf(claim,
-		func(r *row[M, P, S]) P { return r.Process },
-		func(a P, run *ledger.RunToken) *row[M, P, S] {
-			return &row[M, P, S]{Generation: a.Generation(), Pending: true, ConnectorScope: true, Run: run, Process: a}
-		}))
-	if err != nil {
-		return nil, err
-	}
-	out.stages, err = newView(l, accessorsOf(claim,
-		func(r *row[M, P, S]) S { return r.Stage },
-		func(a S, run *ledger.RunToken) *row[M, P, S] {
-			return &row[M, P, S]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Pending: true, Stage: a, Run: run}
+		func(r *row[M, P]) P { return r.Process },
+		func(a P, run *ledger.RunToken) *row[M, P] {
+			return &row[M, P]{Generation: a.Generation(), Pending: true, ConnectorScope: true, Run: run, Process: a}
 		}))
 	if err != nil {
 		return nil, err
