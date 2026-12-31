@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
@@ -87,7 +88,7 @@ type Connector struct {
 	// edits and commands are the root's mutation owner as it is now, and shell
 	// the selected shell producer, nil when none was composed.
 	edits        func() mutationsvc.Writer
-	commands     func() processsvc.Writer
+	commands     func() commandcap.Writer
 	shell        func() computercapability.ShellSelection
 	shellRefusal processdomain.NativeRefusalReason
 	codex        func() *selection.HostRead
@@ -121,7 +122,7 @@ func (p *ConnectorParts) LendRead(ctx context.Context) (time.Time, func(context.
 func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*Connector, error) {
 	return ComputerConnector(ctx, s.held, s.root, s.typed,
 		func() mutationsvc.Writer { return s.mutations.EditWriter(mutationsvc.RootOf(s.root)) },
-		func() processsvc.Writer { return s.mutations.CommandWriter() },
+		func() commandcap.Writer { return s.mutations.CommandWriter() },
 		func() computercapability.ShellSelection { return s.processes },
 		func() *selection.HostRead { return s.codexRead }, func() *handoffsvc.Run { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
 }
@@ -132,7 +133,7 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 // called. A nil originalStop or restriction refuses the Close that needs it.
 func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Capability, typed workspacerpc.Typed,
 
-	edits func() mutationsvc.Writer, commands func() processsvc.Writer, shell func() computercapability.ShellSelection,
+	edits func() mutationsvc.Writer, commands func() commandcap.Writer, shell func() computercapability.ShellSelection,
 	codex func() *selection.HostRead, handoff func() *handoffsvc.Run,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*Connector, error) {
@@ -215,21 +216,26 @@ func (c *Connector) Edits() mutationsvc.Session {
 		}, Clock: func() computerport.Clock { return c.Clock }}
 }
 
-// Commands is the owner of the commands over this root. Without a writer it has
-// none.
-func (c *Connector) Commands() processsvc.Root {
-	return processsvc.Root{Writer: c.commands, Timers: systemclock.System{},
-		Engine: processcap.New(processcap.Dependencies{Gate: func() processcap.Gate { return &sync.Mutex{} },
-			Clock: func() computerport.Clock { return c.Clock }}), Valid: envelope.ValidID, Retirement: mutationrpc.ProcessRetirement,
-		Identity: c.identify, Claim: c.claims, Observe: c.Observe, Clock: func() computerport.Clock { return c.Clock },
-		Lifetime: c.Lifetime, Filter: c.AuditFilter, Codec: connectorinfra.AuditCodec{}, Slots: c.auditSlots}
+// Commands are the attempts of the commands over this root. Without a writer it
+// has none.
+func (c *Connector) Commands() *commandcap.Capability {
+	return commandcap.New(commandcap.Dependencies{Writer: c.commands, Identity: c.identify,
+		Clock: func() computerport.Clock { return c.Clock }, Timers: systemclock.System{}, Lifetime: c.Lifetime,
+		Filter: c.AuditFilter, Codec: connectorinfra.AuditCodec{}, Slots: c.auditSlots, Valid: envelope.ValidID,
+		Retirement: mutationrpc.ProcessRetirement})
 }
 
 // Writes and Runs are the operations of the edits and of the commands over the
 // root as it is when they are asked for.
 func (c *Connector) Writes() *mutationsvc.Service { return c.Edits().Connector() }
 
-func (c *Connector) Runs() *processsvc.Service { return c.Commands().Connector() }
+func (c *Connector) Runs() *processsvc.Service {
+	return processsvc.New(processsvc.Dependencies{Commands: c.Commands(),
+		Engine: processcap.New(processcap.Dependencies{Gate: func() processcap.Gate { return &sync.Mutex{} },
+			Clock: func() computerport.Clock { return c.Clock }}),
+		Identity: c.identify, Claim: c.claims, Observe: c.Observe, Filter: c.AuditFilter,
+		Timers: systemclock.System{}, Slots: c.auditSlots, Valid: envelope.ValidID})
+}
 
 // Shutdown settles the slot within five seconds and ends the lifetime.
 func (c *Connector) Shutdown() error {

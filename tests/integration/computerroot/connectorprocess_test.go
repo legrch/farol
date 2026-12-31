@@ -22,6 +22,7 @@ import (
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -74,7 +75,7 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 			return selectLaunch(ctx, lease)
 		}
 	}
-	start := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), selected).ForStart(func(context.Context) error { return nil })
+	start := processsvc.For(s.Runs(), s.SlotPort(slot), selected).ForStart(func(context.Context) error { return nil })
 	out, err := start.Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call,
 		Input: process.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: command}})
 	if err != nil {
@@ -83,14 +84,23 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 	return &startedProcess{OperationID: operation, Handle: out.Handle}, nil
 }
 
-func (s *computerConnector) processTerminalAudit(operation, build, runtime string) (process.TerminalAudit, bool) {
-	out, _ := s.Commands().Connector().Audit(context.Background(), processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
-	return out.Audit, out.Observed
+// processEnd is how one process ended, as the operations log asks for it.
+func (s *computerConnector) processEnd(ctx context.Context, operation, build, runtime string) (audit.Fact, bool) {
+	return s.Commands().ProcessEnd(ctx, audit.Reference{OperationID: operation, BuildID: build, RuntimeID: runtime})
 }
 
-func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, operation, build, runtime string) (process.AuditDetails, bool) {
-	out, _ := s.Commands().Connector().Details(ctx, processsvc.DetailsQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
-	return out.Details, out.Available
+// detailsUnavailable reports an end whose details say that no excerpt could be
+// filtered.
+func detailsUnavailable(end audit.Fact) bool {
+	if end.Damaged || end.Details == nil {
+		return false
+	}
+	for _, value := range []audit.Excerpt{end.Details.Command, end.Details.Stdout, end.Details.Stderr} {
+		if value.State != "unavailable" || value.Reason == nil || *value.Reason != "filter_unavailable" || value.Text != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *computerConnector) processObservation(ctx context.Context, slot *connectorSlot) (*connectorProcessObservation, error) {
@@ -106,7 +116,7 @@ func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *
 	selectWorkspace func(process.Seal) (client.ObservationWorkspace, error)) (*process.Reading, error) {
 	observing := *s.Connector
 	observing.Observe = selectWorkspace
-	on := processsvc.For(observing.Commands().Connector(), selected, nil)
+	on := processsvc.For(observing.Runs(), selected, nil)
 	out, err := on.Read(ctx, request.query(operation))
 	if err != nil {
 		return nil, err
@@ -798,7 +808,7 @@ func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
 // observeProcess and cancelProcess read and cancel one connector process
 // operation through the process service.
 func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processWindow) (*process.Reading, error) {
-	out, err := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Read(ctx, request.query(operation))
+	out, err := processsvc.For(s.Runs(), s.SlotPort(slot), nil).Read(ctx, request.query(operation))
 	if err != nil {
 		return nil, err
 	}
@@ -806,7 +816,7 @@ func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorS
 }
 
 func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processsvc.CancelResult, error) {
-	out, err := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Cancel(ctx, processsvc.CancelCommand{CancelOperationID: cancelOperation, OperationID: operation, Handle: handle})
+	out, err := processsvc.For(s.Runs(), s.SlotPort(slot), nil).Cancel(ctx, processsvc.CancelCommand{CancelOperationID: cancelOperation, OperationID: operation, Handle: handle})
 	if err != nil {
 		return nil, err
 	}

@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
@@ -16,7 +17,6 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -47,7 +47,7 @@ type writeOwner struct {
 	mutationsvc.Root
 	// The one ledger owns the records, their admission state and the one
 	// ledger lock.
-	*ledgercap.Capability[*mutationsvc.Attempt, *processsvc.Attempt]
+	*ledgercap.Capability[*mutationsvc.Attempt, *commandcap.Attempt]
 }
 
 // WriteOwner joins the root to one ledger after checking the required engines.
@@ -66,7 +66,7 @@ func WriteOwner(root mutationsvc.Root, claim func(string) error, claims *claimca
 // compose builds the owner's one ledger over its own lock and its root's claim
 // set.
 func (o *writeOwner) compose(claim func(string) error, claims *claimcap.Capability) (err error) {
-	o.Capability, err = ledgercap.New[*mutationsvc.Attempt, *processsvc.Attempt](ledgercap.Dependencies{Gate: new(sync.Mutex), Claims: claims,
+	o.Capability, err = ledgercap.New[*mutationsvc.Attempt, *commandcap.Attempt](ledgercap.Dependencies{Gate: new(sync.Mutex), Claims: claims,
 		Ready: o.Ready}, claim)
 	return err
 }
@@ -100,9 +100,9 @@ func (o *writeOwner) engine() *mutationcap.Capability {
 
 // CommandWriter is this owner as the commands of a connector write through it
 // now. A nil owner has none.
-func (o *writeOwner) CommandWriter() processsvc.Writer {
+func (o *writeOwner) CommandWriter() commandcap.Writer {
 	o = o.own()
-	return processsvc.WriterOf(o.Capability, o.Writes.Repository)
+	return commandcap.WriterOf(o.Capability, o.Writes.Repository)
 }
 
 // Joined reports that this owner serves exactly root.

@@ -1,4 +1,4 @@
-package process
+package command
 
 import (
 	"errors"
@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // staged is the state of an attempt as the tests of this package set and read
@@ -15,12 +15,12 @@ import (
 type staged struct {
 	Owner                                       capability.Slot
 	Generation                                  uint64
-	Origin                                      processdomain.ConnectorScope
+	Origin                                      process.ConnectorScope
 	Service                                     capability.Process
 	Workspace                                   client.ObservationWorkspace
 	Capturing, PublishAttempted                 bool
 	Cancelling, CancelUnknown                   bool
-	Result                                      *processdomain.Completion
+	Result                                      *process.Completion
 	Publication                                 string
 	PublicationDone, CancelDone, CollectionDone chan struct{}
 	CollectionErr                               error
@@ -86,7 +86,7 @@ func (f staged) write(p *Attempt) {
 
 func TestFixtureRoundTripsAttemptState(t *testing.T) {
 	done := make(chan struct{})
-	result := &processdomain.Completion{}
+	result := &process.Completion{}
 	p := Fixture{Publication: "digest", Result: result, CollectionDone: done, CollectionErr: errors.New("x"), Cancelling: true}.Attempt()
 	if p.Publication() != "digest" || p.Result() != result || p.CollectionDone() != done || !p.cancelling || p.CollectionErr() == nil {
 		t.Fatal("fixture state lost", inspectAttempt(p))

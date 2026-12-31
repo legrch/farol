@@ -5,82 +5,78 @@ import (
 	"errors"
 	"testing"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
-func cancelFixture(t *testing.T) (*connectorHarness, *Attempt, CancelCommand) {
+// cancelFixture is a settled command of the harness's slot whose collector has
+// ended.
+func cancelFixture(t *testing.T) (*connectorHarness, *commandcap.Attempt, CancelCommand) {
 	t.Helper()
 	h := newConnectorHarness(t)
-	f := newOwnedFixture(t, nil, nil, true)
-	done := make(chan struct{})
-	p := staged{Owner: h.slot, Origin: connectorScopeDouble(), Service: f.s, CollectionDone: done}.Attempt()
-	h.stage("operation", p, true)
+	f := commandfixture.NewOwned(t, nil, nil, true)
+	child := holding(t, f.S)
+	p, err := h.run(t, "operation", false, child, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.l.With(func(held repo.LedgerHeld[*commandcap.Attempt]) { held.Settle("operation", true) })
+	child.verdict <- errors.New("collected")
+	<-p.CollectionDone()
 	return h, p, CancelCommand{CancelOperationID: "cancel", OperationID: "operation", Handle: "owned-child"}
 }
 
 func TestCancelControlsOnlyTheOriginalSlot(t *testing.T) {
 	h, p, cmd := cancelFixture(t)
 	other := *h.slot
-	other.id = 2
+	other.Id = 2
 	// The host reopened as it was: only the slot itself tells them apart.
 	if other.Host() != h.slot.Host() {
 		t.Fatal("the replacement is not of the same host")
 	}
-	if _, err := For(h.c, &other, nil).Cancel(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_CONTROL_LIFETIME_MISMATCH" || len(h.l.claims) != 0 {
+	if _, err := For(h.c, &other, nil).Cancel(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_CONTROL_LIFETIME_MISMATCH" || len(h.l.Claims) != 0 {
 		t.Fatal("a replacement slot adopted the control handle")
 	}
 	out, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd)
-	if err != nil || out.Status != processdomain.CancelStatusRequested || len(h.l.claims) != 1 || p.cancelling || p.cancelUnknown || !h.l.records["operation"].settled {
+	if err != nil || out.Status != processdomain.CancelStatusRequested || len(h.l.Claims) != 1 || p.Process().Busy || h.inspect(p).CancelUnknown || !h.l.Records["operation"].Settled {
 		t.Fatal("current cancel", out, err)
 	}
 }
 
 func TestCancelRefusalsConsumeNoControl(t *testing.T) {
 	h, p, cmd := cancelFixture(t)
-	h.l.claim = errors.New("claimed")
-	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); err == nil || p.cancelling || p.cancelUnknown || !h.l.records["operation"].settled {
+	h.l.Claim = errors.New("claimed")
+	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); err == nil || p.Process().Busy || h.inspect(p).CancelUnknown || !h.l.Records["operation"].Settled {
 		t.Fatal("refused claim consumed control", err)
 	}
 	stale := true
-	h.slot.stale = &stale
-	editAttempt(p, func(f *staged) { f.Owner = h.slot })
-	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || p.cancelling {
+	h.slot.Stale = &stale
+	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || p.Process().Busy {
 		t.Fatal("withdrawn slot reached the child")
 	}
 	cmd.CancelOperationID = cmd.OperationID
-	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cancel reused the original ID")
-	}
-}
-
-func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
-	h, p, cmd := cancelFixture(t)
-	result := processdomain.Completion{Scope: connectorScopeDouble(), Intent: processdomain.Intent{OperationID: "operation"}}
-	editAttempt(p, func(f *staged) { f.Result, f.Publication = &result, "digest" })
-	if f := failureOf(t, func() error { _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.claims) != 0 {
-		t.Fatal("an invalid retained result was controlled", f)
-	}
-	editAttempt(p, func(f *staged) { f.Publication, f.PublishAttempted = "", true })
-	if f := failureOf(t, func() error { _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
-		t.Fatal("lost publication was controlled", f)
-	}
-	// An unknown cancel is answered before the published exit: without the
-	// flag this released result would say that the child already exited.
-	result.Observation.Handle, p.released = cmd.Handle, &released{}
-	editAttempt(p, func(f *staged) { f.Publication, f.CancelUnknown = "digest", true })
-	if f := failureOf(t, func() error { _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.claims) != 0 || !p.cancelUnknown {
-		t.Fatal("an unknown cancel was settled by a published exit", f)
 	}
 }
 
 func TestFullCancelLosesSlotBeforeStop(t *testing.T) {
 	h, p, pipe := liveFull(t)
 	stale := false
-	h.slot.stale = &stale
+	h.slot.Stale = &stale
 	h.d.Claim = func(string) error { stale = true; return nil }
 	on := For(New(h.d), h.slot, nil)
-	_, err := on.Cancel(t.Context(), CancelCommand{OperationID: "operation", CancelOperationID: "stop", Handle: p.handle})
-	if err == nil || pipe.cancels != 0 || p.cancelling || p.cancelUnknown {
-		t.Fatal("withdrawn slot reached stop", err, pipe.cancels)
+	_, err := on.Cancel(t.Context(), CancelCommand{OperationID: "operation", CancelOperationID: "stop", Handle: pipe.Handle()})
+	claim := h.inspect(p)
+	released := false
+	select {
+	case <-claim.CancelDone:
+		released = true
+	default:
+	}
+	if err == nil || pipe.Cancels != 0 || !released || claim.CancelUnknown {
+		t.Fatal("withdrawn slot reached stop", err, pipe.Cancels)
 	}
 }

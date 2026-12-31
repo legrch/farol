@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
@@ -22,7 +23,6 @@ import (
 	repo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -39,7 +39,7 @@ import (
 
 // settingsMutationOperation is the data of one ledger record, which only the
 // test seam reaches.
-type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *processsvc.Attempt]
+type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *commandcap.Attempt]
 
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
@@ -48,7 +48,7 @@ type taskSelection = publicationpeer.Selection
 type writeOwner interface {
 	Edits() *delivery.Edits
 	EditWriter(mutationsvc.RootID) mutationsvc.Writer
-	CommandWriter() processsvc.Writer
+	CommandWriter() commandcap.Writer
 	Joined(mutationsvc.RootID) bool
 	Delivery(delivery.Store) (*delivery.Capability, error)
 	Retire() error
@@ -59,7 +59,7 @@ type writeOwner interface {
 // owner's own.
 type SettingsMutationIngress struct {
 	writeOwner
-	*ledgercap.Capability[*mutationsvc.Attempt, *processsvc.Attempt]
+	*ledgercap.Capability[*mutationsvc.Attempt, *commandcap.Attempt]
 	computer     *ComputerIngress
 	held         *mutationsvc.Root
 	dependencies *computercapability.MutationOwners
@@ -410,7 +410,7 @@ func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 // these helpers, not the pins.
 // fixture reads the operation ledger without its lock, as tests read its
 // fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *processsvc.Attempt] {
+func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *commandcap.Attempt] {
 	return ledgercap.FixtureOf(s.Capability)
 }
 
@@ -493,7 +493,7 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 
 // heldLedger runs fn once with the ledger Gate held, through a view of the
 // ledger's own.
-func heldLedger(s *SettingsMutationIngress, fn func(repo.LedgerHeld[*processsvc.Attempt])) {
+func heldLedger(s *SettingsMutationIngress, fn func(repo.LedgerHeld[*commandcap.Attempt])) {
 	view, err := s.Capability.Processes()
 	if err != nil {
 		panic(err)
@@ -502,7 +502,7 @@ func heldLedger(s *SettingsMutationIngress, fn func(repo.LedgerHeld[*processsvc.
 }
 
 func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State)) {
-	heldLedger(s, func(held repo.LedgerHeld[*processsvc.Attempt]) { change(held.State()) })
+	heldLedger(s, func(held repo.LedgerHeld[*commandcap.Attempt]) { change(held.State()) })
 }
 
 // ledgerState is a copy of the ledger's admission state.

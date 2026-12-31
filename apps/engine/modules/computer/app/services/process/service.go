@@ -1,60 +1,45 @@
 // Package process holds the connector process operations of one root (Start,
-// Read, List, Input, Cancel, Audit, Details and Drain): Service admits each
-// attempt on the root's shared operation ledger and gives it its own command
-// of the process engine, which it reaches through a port.
+// Read, List, Input and Cancel): each asks the commands' capability for the
+// attempt on the root's operation ledger and runs it on its own command of the
+// process engine, both reached through ports.
 package process
 
 import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// Dependencies are the ports of the connector process operations.
-// Without the Ledger, the Journal, Claim, Clock, Timers, Engine or Valid every
-// operation refuses. A drain needs the Ledger alone.
+// Dependencies are the ports of the connector process operations. Without the
+// Commands, or while they are not ready, every operation refuses.
 type Dependencies struct {
-	// Ledger is the root's operation ledger for process attempts.
-	Ledger repo.Ledger[*Attempt]
-	// Claim claims an operation ID in the root's one claim set. It is never
-	// called with the ledger Gate held.
+	// Commands are the attempts on the root's operation ledger.
+	Commands capability.Commands
+	// Engine is the engine of each command.
+	Engine capability.ProcessEngine
+	// Identity is the root's.
+	Identity func() client.ConnectorIdentity
+	// Claim claims an operation ID in the root's one claim set.
 	Claim func(string) error
-	// OwnerID, ComputerID and ProfileID are the root's identity.
-	OwnerID, ComputerID, ProfileID string
-	// Journal reserves each process, keeps its published result and reads
-	// released output back.
-	Journal repo.ProcessJournal
 	// Observe selects the fixed physical workspace observer of an original
 	// seal, for a cold read.
 	Observe func(processdomain.Seal) (client.ObservationWorkspace, error)
-	Clock   port.Clock
-	Timers  client.Timers
-	// Engine is the engine of each command.
-	Engine capability.ProcessEngine
-	// Lifetime is the backend lifetime: collection and publication of an
-	// original child outlive every request.
-	Lifetime context.Context
 	// Filter projects audit text; nil makes audit text unavailable.
 	Filter output.Filter
-	// Codec measures audit details; nil withholds every text.
-	Codec client.AuditCodec
+	Timers client.Timers
 	// Slots bounds the audit workers shared by command and terminal
 	// projection.
 	Slots chan struct{}
 	// Valid accepts an operation or handle identifier.
 	Valid func(string) bool
-	// Retirement is the refusal a failed drain leaves on the ledger.
-	Retirement func() error
 }
 
-// Service is the connector process operations over one root's ledger.
+// Service is the connector process operations over one root's commands.
 type Service struct{ d Dependencies }
 
 // New returns the operations over d.
@@ -75,14 +60,9 @@ func For(c *Service, slot capability.Slot, selected capability.ShellSelection) S
 	return Slotted{c: c, slot: slot, selected: selected}
 }
 
-// ready reports the operations' own ports.
-func (c *Service) ready() bool {
-	return c != nil && c.d.Ledger != nil && c.d.Journal != nil && c.d.Claim != nil && c.d.Clock != nil && c.d.Timers != nil && c.d.Engine != nil && c.d.Valid != nil
-}
-
 // slot reports a ready slot of this root.
 func (c *Service) slot(slot capability.Slot) bool {
-	return c.ready() && slot != nil && slot.Ready() && identifier(slot.ConnectionID()) && slot.Host().ProfileID == c.d.ProfileID
+	return c != nil && c.d.Commands != nil && c.d.Commands.Ready() && slot != nil && slot.Ready() && identifier(slot.ConnectionID()) && slot.Host().ProfileID == c.d.Identity().ProfileID
 }
 
 func (c *Service) valid(id string) bool { return c != nil && c.d.Valid != nil && c.d.Valid(id) }
@@ -114,8 +94,9 @@ func (on Slotted) lease(ctx context.Context) (*readLease, error) {
 	if lease == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
+	identity := c.d.Identity()
 	return &readLease{Execution: lease, scope: processdomain.ReadScope{
-		ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID, ComputerGeneration: generation}}, nil
+		ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, ComputerGeneration: generation}}, nil
 }
 
 // readLease is one admitted READ lease on a live slot with its immutable

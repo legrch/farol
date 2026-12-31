@@ -1,0 +1,65 @@
+package command
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
+
+// auditQuery names one original operation by its build and runtime.
+type auditQuery struct{ OperationID, BuildID, RuntimeID string }
+
+// ProcessEnd is how one process of this lifetime ended, for the operations log.
+// It answers false for an end this owner has not observed.
+func (r *Capability) ProcessEnd(ctx context.Context, reference audit.Reference) (audit.Fact, bool) {
+	if r.d.Lifetime.Err() != nil {
+		return audit.Fact{}, false
+	}
+	c, _ := r.read()
+	query := auditQuery{OperationID: reference.OperationID, BuildID: reference.BuildID, RuntimeID: reference.RuntimeID}
+	end, observed := c.audit(query)
+	if !observed {
+		return audit.Fact{}, false
+	}
+	details, available := c.details(ctx, query)
+	return audit.TerminalFact(end, details, available), true
+}
+
+// audit reads only an original, acknowledged publication owned by this
+// backend lifetime. It neither resumes work nor restores READ authority.
+// Foreign or incomplete references disclose no result.
+func (c *call) audit(query auditQuery) (process.TerminalAudit, bool) {
+	result, _, kept := c.published(query)
+	if kept != nil {
+		return kept.audit, kept.observed
+	}
+	if result == nil {
+		return process.TerminalAudit{}, false
+	}
+	return process.ProjectTerminalAudit(*result)
+}
+
+// published is the operation's acknowledged original result and attempt, and
+// what stands for its output once that was released.
+func (c *call) published(query auditQuery) (*process.Completion, *Attempt, *released) {
+	if c.d.Ledger == nil || !c.valid(query.OperationID) || !c.valid(query.BuildID) || !c.valid(query.RuntimeID) {
+		return nil, nil, nil
+	}
+	var result *process.Completion
+	var p *Attempt
+	var kept *released
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		attempt, _ := held.Attempt(query.OperationID)
+		if attempt == nil || attempt.execution.Publication == "" || !attempt.execution.Original(query.OperationID) {
+			return
+		}
+		r := attempt.execution.Result
+		if r.Scope.Host.BuildID != query.BuildID || r.Scope.Host.RuntimeID != query.RuntimeID {
+			return
+		}
+		result, p, kept = r, attempt, attempt.released
+	})
+	return result, p, kept
+}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -18,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -113,7 +113,7 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	if absent != nil || err == nil {
 		t.Fatal("expected a nil owner", err)
 	}
-	if edits, commands := absent.EditWriter(mutationsvc.RootID{}), absent.CommandWriter(); edits != (mutationsvc.Writer{}) || commands != (processsvc.Writer{}) || absent.Joined(mutationsvc.RootID{}) {
+	if edits, commands := absent.EditWriter(mutationsvc.RootID{}), absent.CommandWriter(); edits != (mutationsvc.Writer{}) || commands != (commandcap.Writer{}) || absent.Joined(mutationsvc.RootID{}) {
 		t.Fatal("an absent owner writes", edits, commands)
 	}
 	if err := absent.Retire(); err != nil {

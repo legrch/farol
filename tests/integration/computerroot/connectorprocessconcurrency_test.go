@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -59,7 +59,7 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 				t.Fatal("busy refusal disturbed the original owner", err)
 			}
 			s.mutations().fixture().Gate().Lock()
-			unknown := processsvc.Inspect(p).CancelUnknown
+			unknown := commandcap.Inspect(p).CancelUnknown
 			s.mutations().fixture().Gate().Unlock()
 			if unknown {
 				t.Fatal("busy refusal poisoned the original operation")
@@ -130,7 +130,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
 			record := s.mutations().fixture().Records()[start.OperationId]
-			if !processsvc.Inspect(record.Process).CancelUnknown || record.Settled || record.Process.CollectionErr() == nil || child.reads != 0 ||
+			if !commandcap.Inspect(record.Process).CancelUnknown || record.Settled || record.Process.CollectionErr() == nil || child.reads != 0 ||
 				child.spawns != 1 || journal.reserves != 1 || s.Commands().DrainProcesses(context.Background()) == nil {
 				t.Fatal("later root completion erased uncertainty or repeated execution")
 			}

@@ -20,6 +20,7 @@ import (
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
@@ -28,7 +29,6 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -421,7 +421,7 @@ func withDeliveryStore(t *testing.T, runtime *container, store delivery.Store) {
 
 // settingsMutationOperation is the data of one ledger record, which only the
 // test seam reaches.
-type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *processsvc.Attempt]
+type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *commandcap.Attempt]
 
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
@@ -470,7 +470,7 @@ func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Stor
 // these helpers, not the pins.
 // fixture reads the operation ledger without its lock, as tests read its
 // fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *processsvc.Attempt] {
+func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *commandcap.Attempt] {
 	return ledgercap.FixtureOf(s.Capability)
 }
 
@@ -519,7 +519,7 @@ func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State
 	if err != nil {
 		panic(err)
 	}
-	view.With(func(held repo.LedgerHeld[*processsvc.Attempt]) { change(held.State()) })
+	view.With(func(held repo.LedgerHeld[*commandcap.Attempt]) { change(held.State()) })
 }
 
 // underLedgerGate runs change with the ledger's own lock held.

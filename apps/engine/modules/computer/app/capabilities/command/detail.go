@@ -1,32 +1,24 @@
-package process
+package command
 
 import (
 	"context"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// DetailsQuery names one original operation by its build and runtime.
-type DetailsQuery struct{ OperationID, BuildID, RuntimeID string }
-
-// DetailsResult is the operation's filtered audit details, when available.
-type DetailsResult struct {
-	Details   processdomain.AuditDetails
-	Available bool
-}
-
-// Details are projected once from the immutable original retained result.
+// details are projected once from the immutable original retained result.
 // The potentially expensive filter runs without an owner lock and is never
 // an execution or publication prerequisite.
-func (c *Service) Details(ctx context.Context, query DetailsQuery) (*DetailsResult, error) {
+func (c *call) details(ctx context.Context, query auditQuery) (process.AuditDetails, bool) {
+	var none process.AuditDetails
 	if ctx == nil || ctx.Err() != nil {
-		return &DetailsResult{}, nil
+		return none, false
 	}
-	result, p, _ := c.published(AuditQuery(query))
+	result, p, _ := c.published(query)
 	if result == nil || p.auditOnce == nil || p.auditLock == nil {
-		return &DetailsResult{}, nil
+		return none, false
 	}
 	p.auditOnce <- struct{}{}
 	if !p.auditStarted {
@@ -36,26 +28,26 @@ func (c *Service) Details(ctx context.Context, query DetailsQuery) (*DetailsResu
 	<-p.auditOnce
 	details, available, final := p.audit(func(*Attempt) {})
 	if final {
-		return &DetailsResult{Details: details, Available: available}, nil
+		return details, available
 	}
 	timer, stop := c.d.Timers.Timer(100 * time.Millisecond)
 	defer stop()
 	select {
 	case <-p.auditDone:
 		details, available, _ = p.audit(func(*Attempt) {})
-		return &DetailsResult{Details: details, Available: available}, nil
+		return details, available
 	case <-ctx.Done():
 		p.audit(func(p *Attempt) { p.auditFinal = true })
-		return &DetailsResult{}, nil
+		return none, false
 	case <-timer:
 		details, available, _ = p.audit(func(p *Attempt) { p.auditFinal = true })
-		return &DetailsResult{Details: details, Available: available}, nil
+		return details, available
 	}
 }
 
 // project starts the one projection of p's details, or finalizes them as
 // unavailable when no audit worker is free.
-func (c *Service) project(p *Attempt, result processdomain.Completion) {
+func (c *call) project(p *Attempt, result process.Completion) {
 	select {
 	case c.d.Slots <- struct{}{}:
 		c.projectInSlot(p, result)
@@ -66,7 +58,7 @@ func (c *Service) project(p *Attempt, result processdomain.Completion) {
 }
 
 // projectInSlot runs the projection on the audit worker the caller took.
-func (c *Service) projectInSlot(p *Attempt, result processdomain.Completion) {
+func (c *call) projectInSlot(p *Attempt, result process.Completion) {
 	filter := c.d.Filter
 	var size output.Size
 	if c.d.Codec != nil {
@@ -85,7 +77,7 @@ func (c *Service) projectInSlot(p *Attempt, result processdomain.Completion) {
 
 // audit runs change and reads the details under p's audit lock; the details
 // read are those before change.
-func (p *Attempt) audit(change func(*Attempt)) (processdomain.AuditDetails, bool, bool) {
+func (p *Attempt) audit(change func(*Attempt)) (process.AuditDetails, bool, bool) {
 	p.auditLock <- struct{}{}
 	defer func() { <-p.auditLock }()
 	details, available, final := p.auditDetails, p.auditAvailable, p.auditFinal

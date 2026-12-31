@@ -7,12 +7,14 @@ import (
 	"testing"
 	"time"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
 // A Start that failed after it was entered leaves a finished record whose
@@ -22,30 +24,26 @@ import (
 func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 	// suspected defect D1: refused before settlement, unknown after; not fixed (R8)
 	h := newConnectorHarness(t)
-	p := staged{Owner: h.slot, Origin: connectorScopeDouble(), Service: h.owned.s,
-		Workspace: workspaceFixture(h.owned.launch.seal, h.owned.lease.execution), CollectionDone: make(chan struct{})}.Attempt()
-	h.l.records["operation"] = &recordDouble{attempt: p, pending: true}
+	workspace := commandfixture.WorkspaceOf(h.owned.Launch.Seal(), h.owned.Lease.Execution)
+	child := holding(t, h.owned.S)
 	// The engine's Dispatch is entered and its reservation ACK is lost.
-	h.owned.r.err = errors.New("lost reservation ACK")
-	_, started := h.owned.s.Dispatch(context.Background())
-	if f := failureOf(t, started); f.Code != "PROCESS_RESERVATION_UNKNOWN" || !f.Unknown || h.owned.r.calls != 1 {
+	h.owned.R.Err = errors.New("lost reservation ACK")
+	p, started := h.run(t, "operation", false, child, workspace)
+	if f := commandfixture.FailureOf(t, started); f.Code != "PROCESS_RESERVATION_UNKNOWN" || !f.Unknown || h.owned.R.Calls != 1 {
 		t.Fatal("start did not end uncertain", f)
 	}
-	// Finish the record as Start does: the mapped failure, never settled.
-	h.l.With(func(held repo.LedgerHeld[*Attempt]) {
-		held.Finish("operation", ledger.Outcome{Failure: processdomain.Refused(started), Settled: false})
-	})
-	if r := h.l.records["operation"]; r.pending || r.settled || failureOf(t, r.failure).Code != "PROCESS_RESERVATION_UNKNOWN" {
+	if r := h.l.Records["operation"]; r.Pending || r.Settled || commandfixture.FailureOf(t, r.Failure).Code != "PROCESS_RESERVATION_UNKNOWN" {
 		t.Fatal("record was not finished with the uncertain start", r)
 	}
 	query := ReadQuery{OperationID: "operation", Handle: "owned-child"}
 	_, err := For(h.c, h.slot, nil).Read(context.Background(), query)
-	if f := failureOf(t, err); f.Code != "PROCESS_HANDLE_MISMATCH" || f.Unknown {
+	if f := commandfixture.FailureOf(t, err); f.Code != "PROCESS_HANDLE_MISMATCH" || f.Unknown {
 		t.Fatal("read before settlement changed", f)
 	}
-	h.l.With(func(repo.LedgerHeld[*Attempt]) { editAttempt(p, func(f *staged) { f.CollectionErr = uncertain() }) })
+	child.verdict <- errors.New("collector lost")
+	<-p.CollectionDone()
 	_, err = For(h.c, h.slot, nil).Read(context.Background(), query)
-	if f := failureOf(t, err); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
+	if f := commandfixture.FailureOf(t, err); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
 		t.Fatal("read after settlement changed", f)
 	}
 }
@@ -58,26 +56,28 @@ func TestReadRefusesBeforeReachingTheEngine(t *testing.T) {
 	}{
 		"other-kind": {func(h *connectorHarness) { h.stage("operation", nil, true) }, "PROCESS_HANDLE_MISMATCH", false},
 		"pending": {func(h *connectorHarness) {
-			h.stage("operation", staged{}.Attempt(), false)
-			h.l.records["operation"].pending = true
+			h.stage("operation", commandcap.Fixture{}.Attempt(), false)
+			h.l.Records["operation"].Pending = true
 		}, "PROCESS_OUTCOME_UNKNOWN", true},
 		"no-engine": {func(h *connectorHarness) {
-			h.stage("operation", staged{CollectionDone: make(chan struct{})}.Attempt(), true)
+			h.stage("operation", commandcap.Fixture{CollectionDone: make(chan struct{})}.Attempt(), true)
 		}, "PROCESS_UNAVAILABLE", false},
-		"cancel-lost": {func(h *connectorHarness) { h.stage("operation", staged{CancelUnknown: true}.Attempt(), true) }, "PROCESS_OUTCOME_UNKNOWN", true},
+		"cancel-lost": {func(h *connectorHarness) {
+			h.stage("operation", commandcap.Fixture{CancelUnknown: true}.Attempt(), true)
+		}, "PROCESS_OUTCOME_UNKNOWN", true},
 	} {
 		h := newConnectorHarness(t)
 		tc.stage(h)
 		_, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Handle: "h"})
-		if f := failureOf(t, err); f.Code != tc.code || f.Unknown != tc.unknown {
+		if f := commandfixture.FailureOf(t, err); f.Code != tc.code || f.Unknown != tc.unknown {
 			t.Fatal(name, f)
 		}
 	}
 	h := newConnectorHarness(t)
-	if _, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "bad id"}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+	if _, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "bad id"}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("invalid operation read")
 	}
-	h.slot.admitFn = func() error { return errors.New("withdrawn") }
+	h.slot.AdmitFn = func() error { return errors.New("withdrawn") }
 	if _, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation"}); err == nil || err.Error() != "withdrawn" {
 		t.Fatal("admission error was not kept", err)
 	}
@@ -85,27 +85,37 @@ func TestReadRefusesBeforeReachingTheEngine(t *testing.T) {
 
 func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	h := newConnectorHarness(t)
-	stored := &storedDouble{}
-	h.d.Journal = stored
+	stored := &commandfixture.Stored{}
+	h.journal = stored
 	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
-	h.l.records["operation"] = &recordDouble{settled: true, rested: true}
+	h.l.Records["operation"] = &commandfixture.Record[*commandcap.Attempt]{Settled: true, Rested: true}
 	c := New(h.d)
 	_, err := For(c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Handle: "h"})
-	if f := failureOf(t, err); f.Code != "PROCESS_RESULT_UNAVAILABLE" || len(stored.loads) != 1 {
-		t.Fatal("the journal was not asked", f, stored.loads)
+	if f := commandfixture.FailureOf(t, err); f.Code != "PROCESS_RESULT_UNAVAILABLE" || len(stored.Loads) != 1 {
+		t.Fatal("the journal was not asked", f, stored.Loads)
 	}
 	// A read that held the original while its record left memory stays good;
 	// another owner in its place does not.
-	read := &guard{c: c, operation: "operation", original: staged{}.Attempt()}
-	current := func() (err error) {
-		h.l.With(func(held repo.LedgerHeld[*Attempt]) { _, err = read.current(held) })
-		return err
+	live := newConnectorHarness(t)
+	if _, err := live.run(t, "operation", false, holding(t, live.owned.S), commandfixture.WorkspaceOf(live.owned.Launch.Seal(), live.owned.Lease.Execution)); err != nil {
+		t.Fatal(err)
 	}
-	if err := current(); err != nil {
+	lease, err := For(live.c, live.slot, nil).lease(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := live.commands.Find("operation", lease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) {
+		live.l.Records["operation"] = &commandfixture.Record[*commandcap.Attempt]{Settled: true, Rested: true}
+	})
+	if err := read.Reader.Check(context.Background()); err != nil {
 		t.Fatal("resting broke a read", err)
 	}
-	h.stage("operation", staged{}.Attempt(), true)
-	if f := failureOf(t, current()); f.Code != "PROCESS_OUTCOME_UNKNOWN" {
+	live.stage("operation", commandcap.Fixture{}.Attempt(), true)
+	if f := commandfixture.FailureOf(t, read.Reader.Check(context.Background())); f.Code != "PROCESS_OUTCOME_UNKNOWN" {
 		t.Fatal("another owner passed", f)
 	}
 }
@@ -117,25 +127,35 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	query := ReadQuery{OperationID: "operation", Handle: "h"}
-	if _, err := h.c.cold(context.Background(), lease, query); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+	// missing is the look at the ledger while this root holds no record.
+	missing := func() *capability.FoundCommand {
+		t.Helper()
+		found, err := h.commands.Find("operation", lease)
+		if err != nil || !found.Missing {
+			t.Fatal(found, err)
+		}
+		return found
+	}
+	if _, err := h.c.cold(context.Background(), lease, query, missing()); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cold read without an observer")
 	}
 	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("replaced") }
-	stored := &storedDouble{}
-	h.d.Journal = stored
-	if _, err := New(h.d).cold(context.Background(), lease, query); failureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
+	stored := &commandfixture.Stored{}
+	h.journal = stored
+	found := missing()
+	if _, err := New(h.d).cold(context.Background(), lease, query, found); commandfixture.FailureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
 		t.Fatal("absent stored result")
 	}
-	stored.err = errors.New("disk")
-	if f := failureOf(t, func() error { _, err := New(h.d).cold(context.Background(), lease, query); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
+	stored.Err = errors.New("disk")
+	if f := commandfixture.FailureOf(t, func() error { _, err := New(h.d).cold(context.Background(), lease, query, found); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
 		t.Fatal("unreadable stored result")
 	}
-	if len(stored.loads) != 2 || stored.loads[0] != (mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "operation", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}) {
-		t.Fatal("stored lookup crossed its identity", stored.loads)
+	if len(stored.Loads) != 2 || stored.Loads[0] != (mutation.Identity{Scope: mutation.ScopeConnector, OperationID: "operation", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}) {
+		t.Fatal("stored lookup crossed its identity", stored.Loads)
 	}
 	// Any original owner beats cold disk bytes.
-	h.stage("operation", staged{}.Attempt(), true)
-	if f := failureOf(t, func() error { _, err := New(h.d).cold(context.Background(), lease, query); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(stored.loads) != 2 {
+	h.stage("operation", commandcap.Fixture{}.Attempt(), true)
+	if f := commandfixture.FailureOf(t, func() error { _, err := New(h.d).cold(context.Background(), lease, query, found); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(stored.Loads) != 2 {
 		t.Fatal("cold read passed a retained owner")
 	}
 }
@@ -143,14 +163,14 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 func TestColdLegacyResultIsPrivateToChatGPT(t *testing.T) {
 	h := newConnectorHarness(t)
 	result := storedResult()
-	h.d.Journal = &storedDouble{result: &result}
+	h.journal = &commandfixture.Stored{Result: &result}
 	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) {
 		t.Fatal("opened a foreign workspace")
 		return nil, nil
 	}
-	h.slot.connection = "other"
+	h.slot.Connection = "other"
 	_, err := For(New(h.d), h.slot, nil).Read(t.Context(), ReadQuery{OperationID: result.Intent.OperationID, Handle: result.Observation.Handle})
-	if failureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
+	if commandfixture.FailureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
 		t.Fatal(err)
 	}
 }
@@ -160,7 +180,7 @@ func storedResult() processdomain.Completion {
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	root := authority.RootIdentity{Device: "1", Inode: "2"}
 	code := 4
-	return processdomain.Completion{Scope: connectorScopeDouble(),
+	return processdomain.Completion{Scope: commandfixture.Scope(),
 		Intent: processdomain.Intent{OperationID: "original-operation", Binding: binding, Deadline: time.UnixMilli(1900000000000), Seal: processdomain.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code/subdir", RootIdentity: root}},
 		Observation: processdomain.Observation{Handle: "retained-handle", Root: processdomain.RootExited, Waited: true, ExitCode: &code, GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
 			OutputLimitReached: true, CancelRequested: true, TimedOut: true, AuthorityLost: true}}
@@ -182,11 +202,95 @@ func TestObservedRefusesFactsThatContradictTheState(t *testing.T) {
 		"unknown over a contradiction": {State: processdomain.Unknown, Observation: waited},
 	} {
 		result, err := observed(&out, nil)
-		if f := failureOf(t, err); result != nil || f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
+		if f := commandfixture.FailureOf(t, err); result != nil || f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
 			t.Error(name, result, f)
 		}
 	}
 	if _, err := observed(&processdomain.Reading{State: processdomain.Exited, Observation: ended}, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestObservedMapsAnEmptyReadAsUnknown(t *testing.T) {
+	if _, err := observed(nil, nil); commandfixture.FailureOf(t, err).Code != "PROCESS_OBSERVATION_UNKNOWN" {
+		t.Fatal("empty read")
+	}
+	out, err := observed(&processdomain.Reading{State: processdomain.Running, Observation: processdomain.Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}}, nil)
+	if err != nil || out.Reading.State != processdomain.Running {
+		t.Fatal("read result lost")
+	}
+}
+
+type observedFake struct {
+	client.ObservationWorkspace
+	original client.ObservedWorkspace
+}
+
+func TestObserverOpensOverTheSealsWorkspace(t *testing.T) {
+	refusal := errors.New("unobservable")
+	observe := ObserveOver(func(original client.ObservedWorkspace) (*observedFake, error) {
+		return &observedFake{original: original}, refusal
+	})
+	out, err := observe(processdomain.Seal{WorkspaceID: "work", Root: "/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}})
+	got := out.(*observedFake).original
+	if err != refusal || got.WorkspaceID != "work" || got.Root != "/work" || got.RootIdentity != (authority.RootIdentity{Device: "1", Inode: "2"}) {
+		t.Fatal(got, err)
+	}
+}
+
+// storedOutputDouble answers every chunk read with the same stored bytes.
+type storedOutputDouble struct {
+	commandfixture.Journal
+	stored []byte
+	loads  int
+}
+
+func (s *storedOutputDouble) PublishProcessTerminal(context.Context, processdomain.Completion) (string, error) {
+	return strings.Repeat("c", 64), nil
+}
+
+func (s *storedOutputDouble) LoadProcessOutput(context.Context, mutation.Identity, string, []processdomain.OutputChunk) ([][]byte, error) {
+	s.loads++
+	return [][]byte{s.stored}, nil
+}
+
+// A released command is answered only with the published bytes: other stored
+// bytes are an unknown outcome, and the store is not asked again.
+func TestStoredReadRefusesAlteredJournalBytes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		stored  string
+		altered bool
+	}{"published": {"out", false}, "altered": {"Out", true}} {
+		h := newConnectorHarness(t)
+		f := commandfixture.NewOwned(t, []byte("out"), nil, true)
+		workspace := commandfixture.WorkspaceOf(f.Launch.Seal(), h.slot.Lease.(*commandfixture.Execution))
+		journal := &storedOutputDouble{Journal: commandfixture.Journal{Reservation: f.R}, stored: []byte(tc.stored)}
+		h.journal = journal
+		p, err := h.run(t, "operation", false, f.S, workspace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-p.CollectionDone()
+		// The release of the output follows the publication on its own.
+		for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
+			released := false
+			h.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) { released = p.Process().Released })
+			if released {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal(name, "output was not released")
+			}
+		}
+		out, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Handle: "owned-child"})
+		if !tc.altered {
+			if err != nil || string(out.Reading.Observation.Stdout) != "out" || journal.loads != 1 {
+				t.Fatal(name, out, err, journal.loads)
+			}
+			continue
+		}
+		if failure := commandfixture.FailureOf(t, err); failure.Code != "PROCESS_OUTCOME_UNKNOWN" || !failure.Unknown || out != nil || journal.loads != 1 {
+			t.Fatal(name, failure, out, journal.loads)
+		}
 	}
 }

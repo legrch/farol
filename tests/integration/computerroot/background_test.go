@@ -226,7 +226,7 @@ func TestDrainInterruptsWatchdogAfterStart(t *testing.T) {
 		}
 	}
 	await("started")
-	if _, err := s.Runs().Drain(ctx, processsvc.DrainCommand{}); err == nil || ctx.Err() != nil {
+	if err := s.Commands().DrainProcesses(ctx); err == nil || ctx.Err() != nil {
 		t.Fatal("drain failed to fence promptly", err)
 	}
 	if err := <-result; err == nil || err.Error() != "PROCESS_OUTCOME_UNKNOWN" || j.reserves != 1 {

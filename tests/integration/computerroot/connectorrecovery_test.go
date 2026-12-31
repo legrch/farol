@@ -12,10 +12,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -156,7 +156,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	go func() { out, err := s.Open(context.Background(), "automatic", in); done <- openResult{out, err} }()
 	<-entered
 	if out, err := s.cancelProcess(context.Background(), originalSlot, "reserved-cancel", started.OperationId, started.Handle); out != nil || err == nil ||
-		processsvc.Inspect(original).CancelDone != nil || original.Process().Busy || s.root.claims().State("reserved-cancel") != fence.Absent {
+		commandcap.Inspect(original).CancelDone != nil || original.Process().Busy || s.root.claims().State("reserved-cancel") != fence.Absent {
 		t.Error("control entered during recovery reservation", out, err)
 	}
 	close(release)
@@ -186,22 +186,22 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			case "unknown":
 				record.Settled, want = false, "operation_unknown"
 			case "running":
-				record.Process = processsvc.Fixture{CollectionDone: make(chan struct{})}.Attempt()
+				record.Process = commandcap.Fixture{CollectionDone: make(chan struct{})}.Attempt()
 			case "cancelling":
-				record.Process = processsvc.Fixture{CollectionDone: done, Cancelling: true}.Attempt()
+				record.Process = commandcap.Fixture{CollectionDone: done, Cancelling: true}.Attempt()
 			case "cancel-unknown":
-				record.Process = processsvc.Fixture{CollectionDone: done, CancelUnknown: true}.Attempt()
+				record.Process = commandcap.Fixture{CollectionDone: done, CancelUnknown: true}.Attempt()
 				want = "operation_unknown"
 			case "collection-error":
-				record.Process = processsvc.Fixture{CollectionDone: done, CollectionErr: errors.New("lost collection")}.Attempt()
+				record.Process = commandcap.Fixture{CollectionDone: done, CollectionErr: errors.New("lost collection")}.Attempt()
 				want = "operation_unknown"
 			case "capturing":
-				record.Process = processsvc.Fixture{CollectionDone: done, Capturing: true}.Attempt()
+				record.Process = commandcap.Fixture{CollectionDone: done, Capturing: true}.Attempt()
 			case "publication-unknown":
-				record.Process = processsvc.Fixture{CollectionDone: done, PublishAttempted: true}.Attempt()
+				record.Process = commandcap.Fixture{CollectionDone: done, PublishAttempted: true}.Attempt()
 				want = "operation_unknown"
 			case "collector-missing":
-				record.Process = processsvc.Fixture{}.Attempt()
+				record.Process = commandcap.Fixture{}.Attempt()
 				want = "operation_unknown"
 			case "frozen":
 				editLedgerState(s.mutations(), func(v *ledgerdomain.State) { v.Frozen = true })

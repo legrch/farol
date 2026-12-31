@@ -7,19 +7,22 @@ import (
 	"testing"
 	"time"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
 type pipeDouble struct {
-	*ownedCompletionDouble
+	*commandfixture.CompletionChild
 	writes int
 	delay  func()
 	err    error
 }
 
 func (p *pipeDouble) Input(context.Context, string, bool) error {
-	p.outsideGate()
+	p.OutsideGate()
 	p.writes++
 	if p.delay != nil {
 		p.delay()
@@ -27,29 +30,55 @@ func (p *pipeDouble) Input(context.Context, string, bool) error {
 	return p.err
 }
 
-func liveFull(t *testing.T) (*connectorHarness, *Attempt, *pipeDouble) {
+// liveFull is a running full command of the harness's slot with an open input.
+// Its collector waits for the test.
+func liveFull(t *testing.T) (*connectorHarness, *commandcap.Attempt, *pipeDouble) {
+	t.Helper()
+	h, p, pipe, _ := liveHeld(t, func(*connectorHarness) {})
+	return h, p, pipe
+}
+
+// liveHeld is liveFull with the verdict its collector waits for. arrange edits
+// the harness before the command is admitted, which keeps the journal it finds.
+func liveHeld(t *testing.T, arrange func(*connectorHarness)) (*connectorHarness, *commandcap.Attempt, *pipeDouble, chan error) {
 	t.Helper()
 	h := newConnectorHarness(t)
-	fullGrant(h.owned.lease.execution)
-	h.owned.launch.seal = processdomain.Seal{Digest: h.owned.launch.seal.Digest, Full: true, Write: true, Cwd: "/outside"}
-	h.owned.open(t)
+	arrange(h)
+	commandfixture.FullGrant(h.owned.Lease.Execution)
+	h.owned.Launch.Sealed = processdomain.Seal{Digest: h.owned.Launch.Sealed.Digest, Full: true, Write: true, Cwd: "/outside"}
+	h.owned.Open(t)
 	f := h.owned
-	pipe := &pipeDouble{ownedCompletionDouble: f.child}
-	f.launch.child = pipe
-	start(t, f.s)
-	h.slot.commands = authority.FullCommands
-	h.slot.lease = f.lease
-	p := staged{Owner: h.slot, Origin: connectorScopeDouble(), Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
-	p.full, p.inputOpen, p.handle = true, true, pipe.Handle()
-	h.stage("operation", p, false)
-	return h, p, pipe
+	pipe := &pipeDouble{CompletionChild: f.Child}
+	f.Launch.Child = pipe
+	commandfixture.Start(t, f.S)
+	h.slot.Level = authority.FullCommands
+	h.slot.Lease = f.Lease
+	child := holding(t, f.S)
+	p, err := h.run(t, "operation", true, child, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h, p, pipe, child.verdict
+}
+
+// free reports that no write holds the input of the command: a claim succeeds,
+// and is given back unused.
+func (h *connectorHarness) free(sequence uint32) bool {
+	write, err := h.commands.Write(capability.CommandWrite{OperationID: "operation", Handle: "owned-child", ConnectionID: h.slot.ConnectionID(), Sequence: sequence})
+	if err != nil {
+		return false
+	}
+	write.End(false, false, false)
+	return true
 }
 
 func TestInputIsSequentialAndNeverReplaysUnknown(t *testing.T) {
 	for _, lost := range []bool{false, true} {
-		h, p, pipe := liveFull(t)
-		on := For(h.c, h.slot, nil)
-		cmd := InputCommand{OperationID: "operation", InputOperationID: "input", Handle: p.handle, Text: "one"}
+		h, _, pipe := liveFull(t)
+		commands := &spied{Commands: h.commands, pipe: ended{open: true}}
+		h.d.Commands = commands
+		on := For(New(h.d), h.slot, nil)
+		cmd := InputCommand{OperationID: "operation", InputOperationID: "input", Handle: pipe.Handle(), Text: "one"}
 		if lost {
 			pipe.err = errors.New("lost")
 		}
@@ -63,7 +92,7 @@ func TestInputIsSequentialAndNeverReplaysUnknown(t *testing.T) {
 		}
 		cmd.Sequence, cmd.Close, cmd.Text = 1, true, ""
 		_, err = on.Input(t.Context(), cmd)
-		if lost != (err != nil) || p.inputOpen || pipe.writes != int(p.sequence) {
+		if lost != (err != nil) || commands.pipe.open || pipe.writes != commands.pipe.sent {
 			t.Fatal("incorrect EOF or fence", err)
 		}
 	}
@@ -71,24 +100,28 @@ func TestInputIsSequentialAndNeverReplaysUnknown(t *testing.T) {
 
 func TestDrainWaitsForFinalInputDispositionAndKeepsOutput(t *testing.T) {
 	for _, lost := range []bool{false, true} {
-		h, p, pipe := liveFull(t)
-		publisher := &publisherDouble{digest: strings.Repeat("c", 64), l: h.l}
-		h.d.Journal = publisher
+		h, p, pipe, verdict := liveHeld(t, func(h *connectorHarness) {
+			h.journal = &commandfixture.Publisher{Journal: commandfixture.Journal{Reservation: h.owned.R}, Digest: strings.Repeat("c", 64), L: &h.l.Held}
+			// No audit worker: the published output stays on the attempt.
+			h.owner.Slots = make(chan struct{})
+			h.compose()
+		})
+		commands := &spied{Commands: h.commands}
+		h.d.Commands = commands
 		h.c = New(h.d)
 		entered, ack, stopped := make(chan struct{}), make(chan struct{}), make(chan struct{})
-		pipe.mutate = func(_ int, o *processdomain.Observation) { o.Supervisor = processdomain.SupervisorExited }
-		pipe.stdout = []byte("kept")
-		p.auditOnce = nil
+		pipe.Mutate = func(_ int, o *processdomain.Observation) { o.Supervisor = processdomain.SupervisorExited }
+		pipe.Stdout = []byte("kept")
 		pipe.delay = func() { close(entered); <-ack }
 		if lost {
 			pipe.err = errors.New("lost")
 		}
-		pipe.beforeCancel = func() { close(stopped) }
+		pipe.BeforeCancel = func() { close(stopped) }
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 		written, drained := make(chan error, 1), make(chan error, 1)
 		go func() {
-			_, err := For(h.c, h.slot, nil).Input(ctx, InputCommand{OperationID: "operation", InputOperationID: "input", Handle: p.handle, Text: "last", Close: true})
+			_, err := For(h.c, h.slot, nil).Input(ctx, InputCommand{OperationID: "operation", InputOperationID: "input", Handle: pipe.Handle(), Text: "last", Close: true})
 			written <- err
 		}()
 		select {
@@ -96,16 +129,16 @@ func TestDrainWaitsForFinalInputDispositionAndKeepsOutput(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatal("no write")
 		}
-		go func() { _, err := h.c.Drain(ctx, DrainCommand{}); drained <- err }()
+		go func() { drained <- h.commands.DrainProcesses(ctx) }()
 		select {
 		case <-stopped:
 		case <-ctx.Done():
 			close(ack)
 			t.Fatal("stop blocked by write")
 		}
-		go h.c.collect(p, h.owned.s, "operation")
+		verdict <- nil
 		select {
-		case <-p.collectionDone:
+		case <-p.CollectionDone():
 			close(ack)
 			<-written
 			<-drained
@@ -120,19 +153,19 @@ func TestDrainWaitsForFinalInputDispositionAndKeepsOutput(t *testing.T) {
 			t.Fatal("retirement", err, lost)
 		}
 		facts := p.Process()
-		if !facts.Result || string(p.execution.Result.Observation.Stdout) != "kept" || !facts.Published || p.inputUnknown != lost || facts.Unknown != lost || pipe.cancels != 1 || pipe.writes != 1 {
-			t.Fatal(facts, pipe.cancels, pipe.writes)
+		if !facts.Result || string(p.Result().Observation.Stdout) != "kept" || !facts.Published || commands.pipe.unknown != lost || facts.Unknown != lost || pipe.Cancels != 1 || pipe.writes != 1 {
+			t.Fatal(facts, pipe.Cancels, pipe.writes)
 		}
 	}
 }
 
 func TestInputLosesSlotBeforeWrite(t *testing.T) {
-	h, p, pipe := liveFull(t)
+	h, _, pipe := liveFull(t)
 	stale := false
-	h.slot.stale = &stale
+	h.slot.Stale = &stale
 	h.d.Claim = func(string) error { stale = true; return nil }
 	on := For(New(h.d), h.slot, nil)
-	if _, err := on.Input(t.Context(), InputCommand{OperationID: "operation", InputOperationID: "write", Handle: p.handle, Text: "one"}); err == nil || pipe.writes != 0 || p.inputDone != nil {
+	if _, err := on.Input(t.Context(), InputCommand{OperationID: "operation", InputOperationID: "write", Handle: pipe.Handle(), Text: "one"}); err == nil || pipe.writes != 0 || !h.free(0) {
 		t.Fatal("withdrawn slot sent input", err)
 	}
 }

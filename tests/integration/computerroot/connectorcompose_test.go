@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -18,7 +19,6 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -38,7 +38,7 @@ type connectorInputs struct {
 	ctx      context.Context
 	root     *publication.Capability
 	edits    func() mutationsvc.Writer
-	commands func() processsvc.Writer
+	commands func() commandcap.Writer
 	shell    func() computercapability.ShellSelection
 	codex    func() *selection.HostRead
 	handoff  func() *handoffsvc.Run
@@ -124,7 +124,7 @@ type connectorRecords struct{ computerrepo.ConnectorLedger }
 func (connectorRecords) Mutations() (computerrepo.Ledger[*mutationsvc.Attempt], error) {
 	return nil, errors.New("no view")
 }
-func (connectorRecords) Processes() (computerrepo.Ledger[*processsvc.Attempt], error) {
+func (connectorRecords) Processes() (computerrepo.Ledger[*commandcap.Attempt], error) {
 	return nil, errors.New("no view")
 }
 
@@ -134,9 +134,9 @@ func connectorShell(context.Context, computercapability.Execution, processdomain
 
 func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	in := connectorComposition(t)
-	edits, commands, shell := mutationsvc.Writer{}, processsvc.Writer{}, computercapability.ShellSelection(nil)
+	edits, commands, shell := mutationsvc.Writer{}, commandcap.Writer{}, computercapability.ShellSelection(nil)
 	in.edits = func() mutationsvc.Writer { return edits }
-	in.commands = func() processsvc.Writer { return commands }
+	in.commands = func() commandcap.Writer { return commands }
 	in.shell = func() computercapability.ShellSelection { return shell }
 	c := in.composed(t)
 	// Edits takes the shell selection function, which reads the root when asked.
@@ -145,7 +145,7 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 		t.Fatal("no owner claimed a ledger", c.Edits().Composition())
 	}
 	records := connectorRecords{}
-	edits, commands = mutationsvc.Writer{Records: records}, processsvc.Writer{Records: records}
+	edits, commands = mutationsvc.Writer{Records: records}, commandcap.Writer{Records: records}
 	if c.Edits().Ledger() != nil || c.Edits().Composition() != (computerclient.ConnectorComposition{Write: true, Shell: true, Foreign: true}) {
 		t.Fatal("another root's ledger", c.Edits().Ledger(), c.Edits().Composition())
 	}
@@ -233,8 +233,8 @@ func TestAZeroConnectorHasNoCommands(t *testing.T) {
 
 func TestConnectorDrainRefusesAnUnreadableLedger(t *testing.T) {
 	in := connectorComposition(t)
-	commands := processsvc.Writer{}
-	in.commands = func() processsvc.Writer { return commands }
+	commands := commandcap.Writer{}
+	in.commands = func() commandcap.Writer { return commands }
 	c := in.composed(t)
 	if err := c.Commands().DrainProcesses(context.Background()); err != nil {
 		t.Fatal("nothing to drain", err)

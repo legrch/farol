@@ -1,4 +1,4 @@
-package process
+package command
 
 import (
 	"context"
@@ -10,21 +10,21 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
-var _ capability.ProcessReader = (*guard)(nil)
+var _ capability.FencedReader = (*guard)(nil)
 
 // guard reconciles the append-only operation ledger INSIDE the READ lease's
 // snapshots, without nesting another host gate. Any original owner beats
 // cold disk bytes; a live read also observes publication uncertainty raised
 // during its IO.
 type guard struct {
-	*readLease
-	c         *Service
+	capability.ProcessReader
+	c         *call
 	operation string
 	original  *Attempt
 }
 
-func (c *Service) guard(lease *readLease, operation string, original *Attempt) *guard {
-	return &guard{readLease: lease, c: c, operation: operation, original: original}
+func (c *call) guard(reader capability.ProcessReader, operation string, original *Attempt) *guard {
+	return &guard{ProcessReader: reader, c: c, operation: operation, original: original}
 }
 
 // current runs with the ledger Gate held. Only the original, still-running
@@ -51,7 +51,7 @@ func (g *guard) WithSnapshot(ctx context.Context, participant string, inspect fu
 	for {
 		var fence error
 		var pending <-chan struct{}
-		err := g.readLease.WithSnapshot(ctx, participant, func(snapshot port.AccessSnapshot) error {
+		err := g.ProcessReader.WithSnapshot(ctx, participant, func(snapshot port.AccessSnapshot) error {
 			var err error
 			g.c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 				pending, fence = g.current(held)
@@ -101,7 +101,8 @@ func (g *guard) wait(ctx context.Context, done <-chan struct{}) error {
 	}
 }
 
-func (g *guard) check(ctx context.Context) error {
+// Check reconciles the ledger once more under the reader.
+func (g *guard) Check(ctx context.Context) error {
 	called := 0
 	err := g.WithSnapshot(ctx, g.Binding().ParticipantID, func(port.AccessSnapshot) error { called++; return nil })
 	if err != nil {

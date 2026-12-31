@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -744,7 +744,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.mutation.read", "", read(s, "other-path", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-process-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "process", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Process: processsvc.Fixture{}.Attempt()})
+			insert(s, "process", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Process: commandcap.Fixture{}.Attempt()})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "process", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},

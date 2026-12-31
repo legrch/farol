@@ -8,10 +8,10 @@ import (
 	"sync"
 	"testing"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
@@ -336,7 +336,7 @@ func TestConnectorProcessWireLateCancelWithdrawalCannotDiscloseAck(t *testing.T)
 	}
 	s.mutations().fixture().Gate().Lock()
 	p := s.mutations().fixture().Records()["wire-process"]
-	settled, unknown := p.Settled, processsvc.Inspect(p.Process).CancelUnknown
+	settled, unknown := p.Settled, commandcap.Inspect(p.Process).CancelUnknown
 	s.mutations().fixture().Gate().Unlock()
 	if settled || !unknown {
 		t.Fatal("lost current cancellation settled")
@@ -493,10 +493,10 @@ func TestConnectorCancelAfterPublishedExitDoesNotSignalOrInventUnknown(t *testin
 					t.Fatalf("unexpected control: %+v signals=%d", out, n.cancels)
 				}
 			}
-			if mode == "known" && (processsvc.Inspect(p).CancelUnknown || p.Publication() != before || !s.mutations().fixture().Records()[started.OperationId].Settled) {
+			if mode == "known" && (commandcap.Inspect(p).CancelUnknown || p.Publication() != before || !s.mutations().fixture().Records()[started.OperationId].Settled) {
 				t.Fatal("known exit changed original settlement")
 			}
-			if mode == "unknown-cancel" && !processsvc.Inspect(p).CancelUnknown {
+			if mode == "unknown-cancel" && !commandcap.Inspect(p).CancelUnknown {
 				t.Fatal("old unknown cleared")
 			}
 		})
@@ -518,7 +518,7 @@ func TestConnectorNoOpCancelBeforeExitPublicationDrainsWithoutRewritingResult(t 
 	}
 	s.mutations().fixture().Gate().Lock()
 	record := s.mutations().fixture().Records()["wire-process"]
-	premature := record.Settled || publisher.publishes != 0 || processsvc.Inspect(record.Process).CancelUnknown
+	premature := record.Settled || publisher.publishes != 0 || commandcap.Inspect(record.Process).CancelUnknown
 	s.mutations().fixture().Gate().Unlock()
 	if premature {
 		t.Fatal("Cancel ACK published or settled an unobserved exit")
@@ -651,10 +651,10 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 			insert(s, "wire-process", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md"})
 		}, request: read, want: refused("PROCESS_HANDLE_MISMATCH")},
 		{name: "read-pending", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
-			insert(s, "wire-process", &settingsMutationOperation{ConnectorScope: true, Pending: true, Process: processsvc.Fixture{}.Attempt()})
+			insert(s, "wire-process", &settingsMutationOperation{ConnectorScope: true, Pending: true, Process: commandcap.Fixture{}.Attempt()})
 		}, request: read, want: unknown},
 		{name: "read-ownerless", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
-			insert(s, "wire-process", &settingsMutationOperation{ConnectorScope: true, Settled: true, Process: processsvc.Fixture{}.Attempt()})
+			insert(s, "wire-process", &settingsMutationOperation{ConnectorScope: true, Settled: true, Process: commandcap.Fixture{}.Attempt()})
 		}, request: read, want: refused("PROCESS_UNAVAILABLE")},
 		{name: "read-cancel-unknown", started: true, prepare: loseCancel, request: read, want: unknown, reserves: 1, cancels: 1},
 		{name: "cancel-same-operation", started: true, request: func(s *computerConnector) (string, string, any) {
@@ -741,7 +741,7 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 				// cleared and a fresh cancel ID still reaches the child once.
 				s.mutations().fixture().Gate().Lock()
 				p := s.mutations().fixture().Records()["wire-process"].Process
-				unknown := processsvc.Inspect(p).CancelUnknown
+				unknown := commandcap.Inspect(p).CancelUnknown
 				s.mutations().fixture().Gate().Unlock()
 				if unknown {
 					t.Fatal("refused cancel claim consumed control", unknown)
@@ -863,7 +863,7 @@ func TestConnectorProcessWireConstructorFailureBytes(t *testing.T) {
 		// guard's second check.
 		store.after = func() {
 			s.mutations().fixture().Gate().Lock()
-			s.mutations().fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: processsvc.Fixture{PublishAttempted: true}.Attempt()})
+			s.mutations().fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: commandcap.Fixture{PublishAttempted: true}.Attempt()})
 			s.mutations().fixture().Gate().Unlock()
 		}
 		in := wire.ComputerConnectorProcessRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "read-call", OperationId: "process-operation", Handle: request.Handle, StdoutOffset: "0", StderrOffset: "0"}

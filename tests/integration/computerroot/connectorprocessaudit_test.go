@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -20,19 +21,19 @@ func TestProcessTerminalAuditReadsOnlyOriginalPublishedFacts(t *testing.T) {
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	build, runtime := journal.scope.Host.BuildID, journal.scope.Host.RuntimeID
-	if _, ok := s.processTerminalAudit(start.OperationID, build, runtime); ok {
+	if _, ok := s.processEnd(context.Background(), start.OperationID, build, runtime); ok {
 		t.Fatal("running result was projected")
 	}
 	child.terminal = true
 	done := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	audit, ok := s.processTerminalAudit(start.OperationID, build, runtime)
-	if !ok || audit.OperationID != start.OperationID || audit.BuildID != build || audit.RuntimeID != runtime || !audit.RootWaited || !audit.OutputDrained {
+	audit, ok := s.processEnd(context.Background(), start.OperationID, build, runtime)
+	if !ok || audit.OperationID != start.OperationID || audit.BuildID != build || audit.RuntimeID != runtime || !audit.Facts.RootWaited || !audit.Facts.OutputDrained {
 		t.Fatal("original terminal facts unavailable")
 	}
 	for _, candidate := range [][3]string{{"other", build, runtime}, {start.OperationID, "other", runtime}, {start.OperationID, build, "other"}} {
-		if _, ok := s.processTerminalAudit(candidate[0], candidate[1], candidate[2]); ok {
+		if _, ok := s.processEnd(context.Background(), candidate[0], candidate[1], candidate[2]); ok {
 			t.Fatal("foreign reference disclosed facts")
 		}
 	}
@@ -73,7 +74,7 @@ func TestProcessTerminalAuditDoesNotPromoteLostPublication(t *testing.T) {
 	done := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	if _, ok := s.processTerminalAudit(start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID); ok {
+	if _, ok := s.processEnd(context.Background(), start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID); ok {
 		t.Fatal("lost publication acknowledgement was promoted")
 	}
 }
@@ -93,16 +94,22 @@ func TestProcessAuditProjectsOriginalDetailsOnce(t *testing.T) {
 	done := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	first, ok := s.processTerminalAuditDetails(context.Background(), start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID)
-	if !ok || first.Command.Text != "git status" || first.Stdout.Text != "saved" || first.Stderr.Text != "err" {
+	first, ok := s.processEnd(context.Background(), start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID)
+	text := func(value audit.Excerpt) string {
+		if value.Text == nil {
+			return ""
+		}
+		return *value.Text
+	}
+	if !ok || first.Details == nil || text(first.Details.Command) != "git status" || text(first.Details.Stdout) != "saved" || text(first.Details.Stderr) != "err" {
 		t.Fatal("missing filtered process details")
 	}
 	after := calls
-	second, ok := s.processTerminalAuditDetails(context.Background(), start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID)
-	if !ok || second != first || calls != after || child.spawns != 1 {
+	second, ok := s.processEnd(context.Background(), start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID)
+	if !ok || !reflect.DeepEqual(second.Details, first.Details) || calls != after || child.spawns != 1 {
 		t.Fatal("observation was repeated")
 	}
-	if _, ok := s.processTerminalAuditDetails(context.Background(), start.OperationID, journal.scope.Host.BuildID, "foreign"); ok {
+	if _, ok := s.processEnd(context.Background(), start.OperationID, journal.scope.Host.BuildID, "foreign"); ok {
 		t.Fatal("foreign runtime disclosed details")
 	}
 }
@@ -132,24 +139,24 @@ func TestSlowAuditFilterDoesNotHoldExecutionOrTerminalObservation(t *testing.T) 
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
 	startAt = time.Now()
-	_, ok := s.processTerminalAuditDetails(context.Background(), start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID)
-	if ok || time.Since(startAt) > time.Second {
+	end, ok := s.processEnd(context.Background(), start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID)
+	if !ok || !detailsUnavailable(end) || time.Since(startAt) > time.Second {
 		t.Fatal("slow filter held terminal observation")
 	}
-	if _, ok := s.processTerminalAudit(start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID); !ok {
+	if _, ok := s.processEnd(context.Background(), start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID); !ok {
 		t.Fatal("slow filter hid terminal metadata")
 	}
 	close(gate)
 	closed = true
 	s.mutations().fixture().Gate().Lock()
-	auditDone := processsvc.Inspect(s.mutations().fixture().Records()[start.OperationID].Process).AuditDone
+	auditDone := commandcap.Inspect(s.mutations().fixture().Records()[start.OperationID].Process).AuditDone
 	s.mutations().fixture().Gate().Unlock()
 	select {
 	case <-auditDone:
 	case <-time.After(time.Second):
 		t.Fatal("late filter did not settle")
 	}
-	if _, ok := s.processTerminalAuditDetails(context.Background(), start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID); ok {
+	if end, ok := s.processEnd(context.Background(), start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID); !ok || !detailsUnavailable(end) {
 		t.Fatal("late filter replaced finalized unavailable details")
 	}
 }

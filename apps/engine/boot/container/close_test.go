@@ -40,8 +40,8 @@ import (
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -428,7 +428,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			ledger := viewMutations(o.runtime.computer().mutations)
 			// An attempt without a collector cannot be joined.
 			underLedgerGate(ledger, func() {
-				ledger.fixture().Put("unjoined", &settingsMutationOperation{Process: processsvc.Fixture{}.Attempt()})
+				ledger.fixture().Put("unjoined", &settingsMutationOperation{Process: commandcap.Fixture{}.Attempt()})
 			})
 		}},
 		"mutations": {failed: 6, fault: func(t *testing.T, o *owners) {

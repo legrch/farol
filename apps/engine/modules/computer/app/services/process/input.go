@@ -5,8 +5,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -27,43 +25,19 @@ func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, er
 		cmd.Sequence == ^uint32(0) || len(cmd.Text) > processdomain.WindowBytes || !utf8.ValidString(cmd.Text) || cmd.Text == "" && !cmd.Close {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	var attempt *Attempt
-	var service capability.Process
-	var err error
-	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-		p, _ := original(held, cmd.OperationID)
-		switch {
-		case ledger.StartBlocked(*held.State()) || p == nil || !p.full || p.handle != cmd.Handle || !p.execution.Origin.BelongsTo(on.slot.ConnectionID()) || p.service == nil || held.Entry(cmd.OperationID).Phase != ledger.Unsettled:
-			err = refuse("PROCESS_UNAVAILABLE")
-		case p.inputDone != nil || p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || cmd.Sequence < p.sequence:
-			err = uncertain()
-		case !p.inputOpen || p.sequence != cmd.Sequence || p.cancelling || p.capturing || p.execution.Attempted:
-			err = refuse("PROCESS_UNAVAILABLE")
-		default:
-			attempt, service = p, p.service
-			p.inputDone = make(chan struct{})
-		}
-	})
+	write, err := c.d.Commands.Write(capability.CommandWrite{OperationID: cmd.OperationID, Handle: cmd.Handle, ConnectionID: on.slot.ConnectionID(), Sequence: cmd.Sequence})
 	if err != nil {
 		return nil, err
 	}
 	sent, known := false, false
-	defer c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
-		if sent {
-			attempt.sequence++
-			attempt.inputUnknown = !known
-			attempt.inputOpen = known && !cmd.Close
-		}
-		close(attempt.inputDone)
-		attempt.inputDone = nil
-	})
+	defer func() { write.End(sent, known, cmd.Close) }()
 	if err := on.fullAccess(ctx, nil); err != nil {
 		return nil, err
 	}
 	if err := c.d.Claim(cmd.InputOperationID); err != nil {
 		return nil, uncertain()
 	}
-	child, err := service.Input(ctx, cmd.Handle)
+	child, err := write.Input(ctx, cmd.Handle)
 	if err != nil {
 		return nil, err
 	}

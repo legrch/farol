@@ -1,4 +1,4 @@
-package process
+package command
 
 import (
 	"context"
@@ -6,13 +6,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // retain captures and publishes the original attempt's terminal result once.
 // Publication has no current-connector dependency and grants no disclosure.
 // Reconnect still needs a fresh admitted READ and physical checks.
-func (original *Attempt) retain(ctx context.Context, c *Service, operation string) error {
+func (original *Attempt) retain(ctx context.Context, c *call, operation string) error {
 	if !c.ready() {
 		return refuse("PROCESS_UNAVAILABLE")
 	}
@@ -87,7 +87,7 @@ func (original *Attempt) retain(ctx context.Context, c *Service, operation strin
 			}
 			return
 		}
-		held.Settle(operation, !original.inputUnknown && result.Observation.GroupCleanup == processdomain.CleanupConfirmed)
+		held.Settle(operation, !original.inputUnknown && result.Observation.GroupCleanup == process.CleanupConfirmed)
 	})
 	if err != nil {
 		return err
@@ -101,7 +101,7 @@ func (original *Attempt) retain(ctx context.Context, c *Service, operation strin
 // another Wait. The backend lifetime survives a request timeout and connector
 // replacement. No external READ, authority renewal, polling or automatic
 // cancellation occurs.
-func (c *Service) collect(p *Attempt, service capability.Process, operation string) {
+func (c *call) collect(p *Attempt, service capability.Process, operation string) {
 	var err error
 	defer c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		current, _ := held.Attempt(operation)

@@ -1,4 +1,4 @@
-package process
+package command
 
 import (
 	"context"
@@ -6,24 +6,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// DrainCommand drains the connector processes for retirement.
-type DrainCommand struct{}
-
-// DrainResult is a drained ledger.
-type DrainResult struct{}
-
-// Drain closes admission and requests Stop on each original child before
-// waiting for collection. A Stop acknowledgement alone cannot settle the
+// DrainProcesses drains the connector process operations for a native
+// retirement. It closes admission and requests Stop on each original child
+// before waiting for collection. A Stop acknowledgement alone cannot settle the
 // operation. A running or unknown execution owner or lost ACK remains a
 // failed retirement, even if later disk bytes look complete. Known supervisor
 // exit preserves its result but cannot settle unverified group cleanup.
-// Without a ledger there is nothing to drain.
-func (c *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, error) {
-	if c == nil || c.d.Ledger == nil {
-		return &DrainResult{}, nil
+// Without a ledger there is nothing to drain; an owner whose ledger cannot be
+// read may still hold attempts, so it is unknown.
+func (r *Capability) DrainProcesses(ctx context.Context) error {
+	c, err := r.read()
+	if err != nil {
+		return c.retirement()
+	}
+	if c.d.Ledger == nil {
+		return nil
 	}
 	fence := func() error {
 		var err error
@@ -68,9 +68,9 @@ func (c *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, erro
 	}
 	switch {
 	case retired != nil:
-		return nil, retired
+		return retired
 	case ctx == nil || ctx.Err() != nil:
-		return nil, fence()
+		return fence()
 	}
 	// A blocked acknowledgement must not prevent stopping the other jobs.
 	for _, p := range live {
@@ -82,13 +82,13 @@ func (c *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, erro
 		}()
 	}
 	if fenced {
-		return nil, fence()
+		return fence()
 	}
 	for _, done := range pending {
 		select {
 		case <-done:
 		case <-ctx.Done():
-			return nil, fence()
+			return fence()
 		}
 	}
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
@@ -100,13 +100,13 @@ func (c *Service) Drain(ctx context.Context, _ DrainCommand) (*DrainResult, erro
 		}
 	})
 	if fenced {
-		return nil, fence()
+		return fence()
 	}
-	return &DrainResult{}, nil
+	return nil
 }
 
 // retirement is the refusal a failed drain leaves on the ledger.
-func (c *Service) retirement() error {
+func (c *call) retirement() error {
 	if c.d.Retirement == nil {
 		return uncertain()
 	}
@@ -116,7 +116,7 @@ func (c *Service) retirement() error {
 // stopForDrain serializes with connector cancellation and collection. A
 // concurrent cancellation may have been refused before reaching the child.
 // Stop itself remembers any attempt, including a lost acknowledgement.
-func (c *Service) stopForDrain(ctx context.Context, p *Attempt) {
+func (c *call) stopForDrain(ctx context.Context, p *Attempt) {
 	for {
 		var wait <-chan struct{}
 		var service capability.Process
@@ -143,7 +143,7 @@ func (c *Service) stopForDrain(ctx context.Context, p *Attempt) {
 		}
 		out, err := service.Stop(ctx, service.Handle())
 		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
-			p.cancelUnknown = err != nil || out == processdomain.CancelStatusUnknown
+			p.cancelUnknown = err != nil || out == process.CancelStatusUnknown
 			p.cancelling = false
 			close(p.cancelDone)
 		})

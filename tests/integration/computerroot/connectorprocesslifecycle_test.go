@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
@@ -265,7 +266,7 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 	originalDone := make(chan struct{})
 	s := &computerConnector{root: &ComputerIngress{mutations: withLedger(&SettingsMutationIngress{},
 		map[string]*settingsMutationOperation{
-			"process-operation": {Process: processsvc.Fixture{CollectionDone: originalDone}.Attempt()},
+			"process-operation": {Process: commandcap.Fixture{CollectionDone: originalDone}.Attempt()},
 		},
 	)}}
 	collectionDone := processCollectionDone(s, "process-operation")
@@ -407,7 +408,7 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 			}
 			connectorExactOutcome(t, mode, connectorMutationInvoke(t, s, "computer.process.cancel", "late-cancel", processWireCancel(t, s)), want)
 			record, _ := processSnapshot(s, "wire-process")
-			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.Process.Process().Busy || processsvc.Inspect(record.Process).CancelUnknown || !record.Settled || publisher.publishes != 1 {
+			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.Process.Process().Busy || commandcap.Inspect(record.Process).CancelUnknown || !record.Settled || publisher.publishes != 1 {
 				t.Fatal("late cancel claimed, signalled or changed settlement")
 			}
 		})

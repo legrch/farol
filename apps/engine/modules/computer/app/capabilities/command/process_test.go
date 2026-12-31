@@ -1,10 +1,10 @@
-package process
+package command
 
 import (
 	"errors"
 	"testing"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestAttemptProcessIsQualifiedRetainedState(t *testing.T) {
@@ -33,7 +33,7 @@ func TestAttemptProcessIsQualifiedRetainedState(t *testing.T) {
 // The facts an attempt reports are its retained state, read as is.
 func TestAttemptProcessRetainedFacts(t *testing.T) {
 	done := make(chan struct{})
-	result := &processdomain.Completion{Intent: processdomain.Intent{Seal: processdomain.Seal{Write: true}}, Observation: processdomain.Observation{GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified}}
+	result := &process.Completion{Intent: process.Intent{Seal: process.Seal{Write: true}}, Observation: process.Observation{GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupUnverified}}
 	got := staged{Result: result, Publication: "durable", CollectionDone: done, CancelUnknown: true, CollectionErr: errors.New("lost")}.Attempt().Process()
 	if !got.Result || got.Service || !got.Published || !got.Unknown {
 		t.Fatal("facts misread", got)

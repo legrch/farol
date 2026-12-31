@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -105,7 +106,7 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			s, store, physical, current, request := storedProcessFixture(t)
 			retainUnknown := func() {
 				s.mutations().fixture().Gate().Lock()
-				s.mutations().fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: processsvc.Fixture{PublishAttempted: true}.Attempt(), Failure: connectorProcessUnknown()})
+				s.mutations().fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: commandcap.Fixture{PublishAttempted: true}.Attempt(), Failure: connectorProcessUnknown()})
 				s.mutations().fixture().Gate().Unlock()
 			}
 			switch fault {
@@ -249,7 +250,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			}
 			read := make(chan result, 1)
 			go func() {
-				on := processsvc.For(s.Commands().Connector(), selected, nil)
+				on := processsvc.For(s.Runs(), selected, nil)
 				out, err := on.Read(waiting, processsvc.ReadQuery{
 					OperationID: start.OperationID, Handle: start.Handle,
 				})

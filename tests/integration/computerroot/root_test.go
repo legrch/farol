@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -28,7 +29,6 @@ import (
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
@@ -119,7 +119,7 @@ func (s *ComputerIngress) lateEdits() mutationsvc.Writer {
 	return s.mutations.owned().EditWriter(mutationsvc.RootOf(s.root))
 }
 
-func (s *ComputerIngress) lateCommands() processsvc.Writer {
+func (s *ComputerIngress) lateCommands() commandcap.Writer {
 	return s.mutations.owned().CommandWriter()
 }
 

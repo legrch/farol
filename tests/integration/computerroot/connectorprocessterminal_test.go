@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -264,7 +264,7 @@ func awaitProcessReleased(t *testing.T, s *computerConnector, operation string) 
 	s.mutations().fixture().Gate().Lock()
 	var projected chan struct{}
 	if p := s.mutations().fixture().Records()[operation].Process; !p.Process().Released {
-		projected = processsvc.Inspect(p).AuditDone
+		projected = commandcap.Inspect(p).AuditDone
 	}
 	s.mutations().fixture().Gate().Unlock()
 	if projected != nil {
