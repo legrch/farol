@@ -3,6 +3,7 @@
 package chat_test
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -48,6 +49,8 @@ type reader struct {
 	prompt string
 	// The poll for a command that the last drive left out.
 	poll string
+	// The test leaves a journal that the runtime cannot settle at its close.
+	unsettled bool
 }
 
 // newReader starts a runtime over a saved document that approves reading one
@@ -67,10 +70,20 @@ func newReader(t *testing.T) *reader {
 		t.Fatal(err)
 	}
 	saveReadable(t, launch, folder, strconv.FormatUint(uint64(stat.Dev), 10), strconv.FormatUint(stat.Ino, 10))
-	runtime := role.Start(t, launch, role.Generation)
+	runtime, err := role.Open(context.Background(), launch, role.Generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r *reader
+	t.Cleanup(func() {
+		// A journal that could not be written stays unsettled.
+		if err := runtime.Close(); err != nil && (r == nil || !r.unsettled) {
+			t.Error(err)
+		}
+	})
 	peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: role.Generation}
 	pipe := taskfixture.TaskWireTestConnectMethods(t, runtime.Methods(), peer)
-	r := &reader{t: t, pipe: pipe, runtime: runtime, launch: launch,
+	r = &reader{t: t, pipe: pipe, runtime: runtime, launch: launch,
 		replies: make(chan wire.Response, 16), early: map[string]wire.Response{}, asked: map[string]int{}}
 	r.publish("publish")
 	go func() {
@@ -497,5 +510,48 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	// An unconfirmed promotion would have closed the publication.
 	if r.written("prepared") != 2 || r.written("promote-conversation") != 1 || r.written("dispatch") != 2 {
 		t.Fatal("poisoned or unqueued", r.written("prepared"), r.written("promote-conversation"))
+	}
+}
+
+// A Quit still writes the settings after the root closed: the document spends its
+// operation IDs in a set of its own. Here an admission whose Chat journal cannot
+// be written closes the root.
+func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
+	r := newReader(t)
+	journal := filepath.Join(r.launch.Profile.Root, "chat")
+	if err := os.Chmod(journal, 0500); err != nil {
+		t.Fatal(err)
+	}
+	preparation := wire.ChatReadonlyPrepare{OperationId: readOnlyTask, SessionId: "session", TurnId: "turn", WorkspaceId: readOnlyFolder,
+		WorkspaceLabel: "Work", RelativePath: "note.md", Publication: r.at, Facts: facts()}
+	r.unsettled = true
+	lost := r.answered(r.send("chat.readonly.prepare", "lost-admission", preparation))
+	if err := os.Chmod(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if lost.Status == "ok" {
+		t.Fatal("admitted without a journal")
+	}
+	preparation.TurnId = "another-turn"
+	if again := r.answered(r.send("chat.readonly.prepare", "after-closing", preparation)); again.Status == "ok" {
+		t.Fatal("the root stayed open")
+	}
+	for method, body := range map[string]any{
+		"change":  wire.SettingsDocumentChange{Kind: "visitStep", Input: `{"step":"chatgpt"}`},
+		"publish": wire.Empty{},
+	} {
+		name := "computer.settings.document." + method
+		answer := role.Data[wire.SettingsDocumentAnswer](t, r.runtime.Call(t, name, "quit-"+method, body))
+		if answer.State.Document == nil || method == "change" && answer.Status != "done" {
+			t.Fatal(method, answer.Status, answer.Code)
+		}
+		if again := r.runtime.Call(t, name, "quit-"+method, body); again.Code != "settings_document_repeated" {
+			t.Fatal("repeated", method, again.Status, again.Code)
+		}
+	}
+	shown := role.Data[wire.SettingsDocumentState](t, r.runtime.Call(t, "computer.settings.document.next", "",
+		wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}))
+	if shown.Document == nil {
+		t.Fatalf("%+v", shown)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -70,6 +71,29 @@ func TestDocumentsPublishTheSavedApproval(t *testing.T) {
 	longer := kept(t, bound).With("computer.workspaces", []any{first.With("excludedPaths", excluded)})
 	if got := serve(longer, nil); got.Kind != settings.ServedNone || len(d.facts) != 2 || len(d.updates) != 2 {
 		t.Fatalf("more excluded paths: %+v %d", got, len(d.facts))
+	}
+}
+
+// A withdrawal lets the admission under way finish: while the effects gate is
+// held, the fence stays where that admission started.
+func TestAWithdrawalWaitsForTheAdmissionUnderWay(t *testing.T) {
+	d := newDocumented(t)
+	d.effects.Lock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := d.Withdraw(t.Context())
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Error("withdrawn while the gate was held", err)
+		done <- err
+	case <-time.After(100 * time.Millisecond):
+	}
+	crossed := !d.owner.Inactive(0) && d.owner.Inactive(1)
+	d.effects.Unlock()
+	if err := <-done; err != nil || crossed || !d.owner.Inactive(1) {
+		t.Fatal("withdrawn across the admission", err, crossed)
 	}
 }
 
