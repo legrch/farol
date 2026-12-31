@@ -4,6 +4,7 @@ package session
 
 import (
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -45,20 +46,22 @@ func TestListsEveryAttemptAndRefusesPastAnUnreadableOne(t *testing.T) {
 // about to publish, and returns both answers.
 func raced(t *testing.T, dir string, first, second func(*Repo) error) (error, error) {
 	t.Helper()
-	a, b := opened(t, dir), opened(t, dir)
+	store := opened(t, dir)
 	paused, resume, waiting := make(chan struct{}), make(chan struct{}), make(chan struct{})
-	var once, told sync.Once
-	a.disk.around = func(step string, do func() error) error {
-		if step == "create" {
-			once.Do(func() { close(paused); <-resume })
+	var stood atomic.Bool
+	var told sync.Once
+	store.disk.around = func(step string, do func() error) error {
+		if step == "create" && stood.CompareAndSwap(false, true) {
+			close(paused)
+			<-resume
 		}
 		return do()
 	}
-	b.contended = func() { told.Do(func() { close(waiting) }) }
+	store.contended = func() { told.Do(func() { close(waiting) }) }
 	one, two := make(chan error, 1), make(chan error, 1)
-	go func() { one <- first(a) }()
+	go func() { one <- first(store) }()
 	<-paused
-	go func() { two <- second(b) }()
+	go func() { two <- second(store) }()
 	// Either second waits for first, or it has run beside it.
 	select {
 	case <-waiting:
@@ -70,7 +73,7 @@ func raced(t *testing.T, dir string, first, second func(*Repo) error) (error, er
 }
 
 // A task that is deleted beside an admission keeps what was admitted.
-func TestASecondWriterCannotRollEvidenceBack(t *testing.T) {
+func TestASecondCallerCannotRollEvidenceBack(t *testing.T) {
 	t.Run("deleted task", func(t *testing.T) {
 		dir := root(t)
 		var admitted session.Admitted

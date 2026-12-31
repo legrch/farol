@@ -176,7 +176,7 @@ func (s *Repo) Release(ctx context.Context, grant session.Grant) error {
 	if err != nil {
 		return refused(err)
 	}
-	defer locked(filepath.Join(filepath.Dir(path), ".context-owner"), s.contended)()
+	defer s.locked(filepath.Join(filepath.Dir(path), ".context-owner"))()
 	return s.release(ctx, grant)
 }
 
@@ -192,14 +192,14 @@ func (s *Repo) release(ctx context.Context, grant session.Grant) error {
 	case err != nil:
 		return refused(err)
 	case unlock == nil:
-		unsettled.Store(path, grant.Token)
+		s.unsettled.Store(path, grant.Token)
 		return refused(contention)
 	}
 	defer unlock()
 	lease, _, found, err := s.readLease(path)
 	switch {
 	case err != nil:
-		unsettled.Store(path, grant.Token)
+		s.unsettled.Store(path, grant.Token)
 		return err
 	case !found:
 		return refused(leaseMissing)
@@ -207,7 +207,7 @@ func (s *Repo) release(ctx context.Context, grant session.Grant) error {
 		return refused(leaseMismatch)
 	}
 	if err := os.Remove(path); err != nil {
-		unsettled.Store(path, grant.Token)
+		s.unsettled.Store(path, grant.Token)
 		return refused(err)
 	}
 	return s.settled(path)

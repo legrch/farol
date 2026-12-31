@@ -29,24 +29,8 @@ const (
 // instance names this process in the leases it holds, as long as it runs.
 var instance = sync.OnceValues(func() (string, error) { return descriptor.Name("", identifierBytes, "") })
 
-// owners serializes, inside this process, the operations of one session that
-// read records and then write or remove them. Across processes the admission
-// lease does it. The helpers under these operations take no lock.
-var owners sync.Map
-
-func locked(key string, contended func()) func() {
-	lock, _ := owners.LoadOrStore(key, &sync.Mutex{})
-	mutex := lock.(*sync.Mutex)
-	if !mutex.TryLock() {
-		if contended != nil {
-			contended()
-		}
-		mutex.Lock()
-	}
-	return mutex.Unlock
-}
-
-// Repo is the private context store under one root.
+// Repo is the private context store under one root. A process opens one: what
+// excludes two callers of a session stands in it.
 type Repo struct {
 	layout    Layout
 	limits    Limits
@@ -64,6 +48,14 @@ type Repo struct {
 	contended func()
 	// patience bounds the wait for the lock of the state root.
 	patience time.Duration
+	// owners serializes, inside this process, the operations of one session that
+	// read records and then write or remove them. Across processes the admission
+	// lease does it. The helpers under these operations take no lock.
+	owners sync.Map
+	// unsettled holds, by lease path, the token of a lease this store may still
+	// hold although no caller has it: its creation answered unproven, or its
+	// release failed. The next call takes it back.
+	unsettled sync.Map
 	// durable holds the directories whose name this store has synced.
 	durable sync.Map
 }
@@ -84,6 +76,18 @@ func New(root string, limits Limits) (*Repo, error) {
 		layout: Layout{filepath.Clean(root)}, limits: limits,
 		processID: int64(os.Getpid()), instance: id, alive: alive, patience: patience,
 	}, nil
+}
+
+func (s *Repo) locked(key string) func() {
+	lock, _ := s.owners.LoadOrStore(key, &sync.Mutex{})
+	mutex := lock.(*sync.Mutex)
+	if !mutex.TryLock() {
+		if s.contended != nil {
+			s.contended()
+		}
+		mutex.Lock()
+	}
+	return mutex.Unlock
 }
 
 // refused classifies a failure that changed nothing. One already classified
@@ -120,7 +124,7 @@ func begin(ctx context.Context) error {
 }
 
 func (s *Repo) owner(binding session.Binding) func() {
-	return locked(filepath.Join(s.layout.Task(binding), ".context-owner"), s.contended)
+	return s.locked(filepath.Join(s.layout.Task(binding), ".context-owner"))
 }
 
 func (s *Repo) read(path string, class Class) (Stored, bool, error) {
