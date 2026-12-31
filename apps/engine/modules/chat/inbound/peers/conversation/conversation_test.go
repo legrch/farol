@@ -97,7 +97,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	h, service, b, j, m, bound := runningHandle(t)
 	ctx := context.Background()
 	events := func() ([]stream.Frame, error) {
-		out, err := service.Events(ctx, turn.EventsQuery{Handle: "handle"})
+		out, err := service.ReadEvents(ctx, turn.ReadEventsQuery{Handle: "handle"})
 		if err != nil {
 			return nil, err
 		}

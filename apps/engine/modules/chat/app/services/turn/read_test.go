@@ -21,7 +21,7 @@ func TestReadsAnswerForTheirTurn(t *testing.T) {
 	if err != nil || state.Binding != first.Binding || state.State.ProviderConversationID != "first" {
 		t.Fatal(state, err)
 	}
-	events, err := r.Events(ctx, EventsQuery{Handle: first.Handle, After: 7})
+	events, err := r.ReadEvents(ctx, ReadEventsQuery{Handle: first.Handle, After: 7})
 	if err != nil || len(events.Frames) != 1 || events.Frames[0].Sequence != 8 {
 		t.Fatal(events, err)
 	}
@@ -40,7 +40,7 @@ func TestAFailedReadReturnsItsErrorAsItIs(t *testing.T) {
 		if out, err := r.State(ctx, StateQuery{Handle: handle}); out != nil || err != want {
 			t.Fatal(out, err)
 		}
-		if out, err := r.Events(ctx, EventsQuery{Handle: handle}); out != nil || err != want {
+		if out, err := r.ReadEvents(ctx, ReadEventsQuery{Handle: handle}); out != nil || err != want {
 			t.Fatal(out, err)
 		}
 	}

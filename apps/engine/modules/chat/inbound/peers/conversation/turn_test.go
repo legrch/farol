@@ -111,7 +111,7 @@ func TestCrossedConversationCannotPublishOrReplaceATurn(t *testing.T) {
 	if _, err := service.Send(ctx, turn.SendCommand{Handle: "crossed"}); err == nil || browser.sends != 0 {
 		t.Error("send reached a conversation", err, browser.sends)
 	}
-	if frames, err := service.Events(ctx, turn.EventsQuery{Handle: "crossed"}); err != turn.ErrHandleRefused || frames != nil {
+	if frames, err := service.ReadEvents(ctx, turn.ReadEventsQuery{Handle: "crossed"}); err != turn.ErrHandleRefused || frames != nil {
 		t.Error("read reached a conversation", frames, err)
 	}
 	if _, err := service.AcknowledgeFrame(ctx, turn.AcknowledgeFrameCommand{Handle: "crossed", Sequence: 1}); err != turn.ErrHandleRefused {

@@ -196,7 +196,7 @@ func TestAnUnknownHandleReachesNothing(t *testing.T) {
 		"send":    func() error { return r.sendPage(ctx, "none", 0) },
 		"observe": func() error { return r.look(ctx, "none", 0) },
 		"result":  func() error { _, err := r.Read(ctx, ReadQuery{Handle: "none"}); return err },
-		"events":  func() error { _, err := r.Events(ctx, EventsQuery{Handle: "none"}); return err },
+		"events":  func() error { _, err := r.ReadEvents(ctx, ReadEventsQuery{Handle: "none"}); return err },
 		"state":   func() error { _, err := r.State(ctx, StateQuery{Handle: "none"}); return err },
 		"ack":     func() error { _, err := r.Acknowledge(ctx, AcknowledgeCommand{Handle: "none"}); return err },
 		"frame":   func() error { _, err := r.AcknowledgeFrame(ctx, AcknowledgeFrameCommand{Handle: "none"}); return err },
@@ -223,7 +223,7 @@ func TestNoUseOfARetainedTurnHoldsTheRegistry(t *testing.T) {
 	send := r.sendPage(ctx, "live", 0)
 	observe := r.look(ctx, "live", 0)
 	_, read := r.Read(ctx, ReadQuery{Handle: "live"})
-	_, events := r.Events(ctx, EventsQuery{Handle: "live"})
+	_, events := r.ReadEvents(ctx, ReadEventsQuery{Handle: "live"})
 	_, state := r.State(ctx, StateQuery{Handle: "live"})
 	_, ack := r.Acknowledge(ctx, AcknowledgeCommand{Handle: "live"})
 	_, frame := r.AcknowledgeFrame(ctx, AcknowledgeFrameCommand{Handle: "live"})

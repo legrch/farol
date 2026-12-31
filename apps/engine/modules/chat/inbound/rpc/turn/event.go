@@ -23,7 +23,7 @@ var listing = invocation.Call[wire.ChatEventsRequest, *chatv1.TurnFrames]{
 func (s *Server) Events(ctx context.Context, in *chatv1.TurnEventsRequest) (*chatv1.TurnFrames, error) {
 	// An empty batch would read as "no frames yet" beside a finished turn, so a
 	// busy read is refused and the caller asks again at the same cursor.
-	out, err := s.turns.Events(ctx, turnsvc.EventsQuery{Handle: in.GetHandleId(), After: in.GetAfterSequence()})
+	out, err := s.turns.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: in.GetHandleId(), After: in.GetAfterSequence()})
 	if err != nil {
 		return nil, err
 	}

@@ -245,7 +245,7 @@ func (h held) Observe(ctx context.Context, deadline uint64) error {
 }
 
 func (h held) Events(ctx context.Context, after uint64) ([]stream.Frame, error) {
-	out, err := h.turns.Events(ctx, turnsvc.EventsQuery{Handle: h.ID, After: after})
+	out, err := h.turns.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: h.ID, After: after})
 	if err != nil {
 		return nil, err
 	}

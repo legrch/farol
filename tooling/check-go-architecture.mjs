@@ -216,7 +216,7 @@ const words = new Set(
   settled withdraw authorization capacity continuity discover freeze guest
   ingress inventory outcome prepared ready repository run status acknowledge
   acknowledged acquire advertisement archived assess attribute begin bind bound
-  canonical cold confirm consume consumer decoder delta digester directory event events
+  canonical cold confirm consume consumer decoder delta digester directory event
   file filter follow grant graph helper infer latest launcher log original pack
   packet pipe promote refresh registry renew retain revision selector serve
   staging surface swap tick borrow bridge child claim command composer deactivate
