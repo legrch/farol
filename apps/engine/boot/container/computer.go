@@ -37,12 +37,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/boot"
-	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -250,7 +249,7 @@ func newComputerIngress(store *access.Store, chat *lifecycle.Capability, native 
 	}
 	s := &ComputerIngress{typed: typed, store: store, continuity: store, native: native, approvals: systemclock.System{}, peer: counterpart, ownerID: ownerID, computerID: computerID}
 	if err := s.compose(); err != nil {
-		return nil, connector.CompositionFailure(err)
+		return nil, err
 	}
 	s.taskCurrentSource = TaskCurrentSource()
 	err = intent.Attach(s.intents, IntentChat(conversation.New(chat), nil))
@@ -286,7 +285,7 @@ func ComputerPublication(held access.Root) (root *publicationcap.Capability, cla
 			claimSet, err = claim.New(claim.Deps{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 			return held.Claim, err
 		},
-		Store: heldStore(held), Codec: connectorclient.Digest{}, Identity: held.Identity,
+		Store: heldStore(held), Codec: connector.Digest{}, Identity: held.Identity,
 		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspace.Unavailable,
 		PublicationUnknown: publication.Unknown, Native: func() bool { return held.Native() != nil }})
 	return root, claimSet, err
@@ -318,9 +317,6 @@ func (s *ComputerIngress) publicationIdentity() authority.PublicationIdentity {
 // its existing effects gate. Closure is permanent even if withdrawal or later
 // capture fails.
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
-	if err := connector.Owned(s != nil); err != nil {
-		return err
-	}
 	return s.root.Freeze(ctx)
 }
 

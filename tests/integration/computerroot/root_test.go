@@ -32,7 +32,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -116,9 +115,6 @@ func (s *ComputerIngress) refreshCurrentApproval(ctx context.Context) error {
 // its existing effects gate. Closure is permanent even if withdrawal or later
 // capture fails.
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
-	if err := connector.Owned(s != nil); err != nil {
-		return err
-	}
 	return s.root.Freeze(ctx)
 }
 
@@ -218,4 +214,10 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 	}
 	receipt := mapping.PublicationToWire(out)
 	return &receipt, nil
+}
+
+// ownChatHost is the Chat host of this root's own profile, backend and owner.
+func (s *ComputerIngress) ownChatHost() intent.ChatHost {
+	id := s.publicationIdentity()
+	return intent.ChatHost{ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, Owner: id.OwnerID}
 }

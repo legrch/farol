@@ -83,7 +83,7 @@ func unguardedReadIntentFixture(t *testing.T) (*chatComputerFixture, *ComputerIn
 	f, computer, a := admitReadIntent(t, func(chat *container.ChatIngress, computer *ComputerIngress) error {
 		return intentsvc.Share(computer.intents, container.IntentChat(chat.Facade, func(ctx context.Context, id string, binding conversation.Binding, live *conversation.Handle, _ func(context.Context) error) error {
 			return chat.Retain(ctx, id, binding, live, nil)
-		}))
+		}), computer.ownChatHost(), computer.publicationIdentity())
 	})
 	approveReadAccountFixture(t, computer, a)
 	resolveReadSelectionFixture(t, computer, a)
@@ -330,7 +330,7 @@ func TestReadIntentHandleCollisionLeavesThePromotionStaged(t *testing.T) {
 		shared := container.IntentChat(chat.Facade, func(ctx context.Context, _ string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) error {
 			return chat.Retain(ctx, occupied, binding, live, beforeSend)
 		})
-		return intentsvc.Share(computer.intents, shared)
+		return intentsvc.Share(computer.intents, shared, computer.ownChatHost(), computer.publicationIdentity())
 	})
 	approveReadAccountFixture(t, computer, a)
 	resolveReadSelectionFixture(t, computer, a)
@@ -844,7 +844,7 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 	if asked != nil {
 		installed = askedChat{shared, asked}
 	}
-	if err := intentsvc.Share(computer.intents, installed); err != nil {
+	if err := intentsvc.Share(computer.intents, installed, computer.ownChatHost(), computer.publicationIdentity()); err != nil {
 		t.Fatal(err)
 	}
 	a, err := computer.Admit(ctx, "admission", readIntentAdmission{Publication: computer.receipt(), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{"work"}})

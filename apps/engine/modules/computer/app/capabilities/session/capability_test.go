@@ -273,6 +273,12 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 			t.Fatal(name, "accepted", err)
 		}
 	}
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	complete.Lifetime = ended
+	if s, err := New(complete); err != errUnavailable || s != nil {
+		t.Fatal("ended lifetime accepted", err)
+	}
 }
 
 type guardDouble struct{ calls *calls }

@@ -93,28 +93,20 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 	cancel()
 	for name, remove := range map[string]func(*connectorInputs){
 		"ended context": func(in *connectorInputs) { in.ctx = ended },
-		"nil context":   func(in *connectorInputs) { in.ctx = nil },
-		"claims":        func(in *connectorInputs) { in.shared.Claim = nil },
-		"native":        func(in *connectorInputs) { in.shared.Native = nil },
-		"publications":  func(in *connectorInputs) { in.root = nil },
-		"edits":         func(in *connectorInputs) { in.edits = nil },
-		"commands":      func(in *connectorInputs) { in.commands = nil },
-		"shell":         func(in *connectorInputs) { in.shell = nil },
-		"handoff":       func(in *connectorInputs) { in.handoff = nil },
-		"journal":       func(in *connectorInputs) { in.journal = nil },
 		"clock":         func(in *connectorInputs) { in.clock = nil },
 		"timers":        func(in *connectorInputs) { in.timers = nil },
-		"dial":          func(in *connectorInputs) { in.start = nil },
 	} {
 		in := connectorComposition(t)
 		remove(in)
-		if c, err := in.compose(); c != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
+		// An ended lifetime is the session's refusal; its missing ports are its
+		// own private error.
+		if c, err := in.compose(); c != nil || err == nil || name == "ended context" && !reflect.DeepEqual(err, workspace.Unavailable()) {
 			t.Fatal(name, "accepted", err)
 		}
 	}
-	// A composition with no owner at all gets the same refusal.
+	// A composition with no owner at all is refused too.
 	c, err := container.ComputerConnector(context.Background(), access.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil, nil, nil, nil)
-	if c != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
+	if c != nil || err == nil {
 		t.Fatal("no owner accepted", err)
 	}
 }

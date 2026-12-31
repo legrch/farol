@@ -387,6 +387,18 @@ func connectorStoreUnavailable(err error) bool {
 	return errors.As(err, &store) && store.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 }
 
+// routeStoreUnavailable is the refusal of the route's own constructor.
+func routeStoreUnavailable(err error) bool {
+	var failures interface{ Unwrap() []error }
+	if !errors.As(err, &failures) {
+		return false
+	}
+	return slices.ContainsFunc(failures.Unwrap(), func(cause error) bool {
+		var store *authority.Failure
+		return errors.As(cause, &store) && store.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
+	})
+}
+
 // Every step of Open after the first possible participant publication fails
 // as unknown, keeps its cause, closes the slot's guard and leaves the slot
 // installed with its startup uncertain. Nothing is republished: a second Open
@@ -412,7 +424,7 @@ func TestComputerConnectorEveryFailureAfterPublicationIsUnknownAndNeverRepublish
 		}, log: with(approvals, "publish"), cause: func(err error) bool { return strings.Contains(err.Error(), "lost publication response") }},
 		{name: "route", inject: func(s *computerConnector, j *connectorJournalFixture, _ *connectorOpenProbe, _ context.CancelFunc) {
 			j.afterAdmit = func() { s.root.native = nil }
-		}, log: with(approvals, "publish"), cause: connectorStoreUnavailable},
+		}, log: with(approvals, "publish"), cause: routeStoreUnavailable},
 		{name: "endpoint start error", inject: func(_ *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ context.CancelFunc) {
 			p.wrapStart = func(connectorEndpoint, error) (connectorEndpoint, error) { return nil, sentinel }
 		}, log: with(approvals, "publish", "start"), cause: isSentinel},
