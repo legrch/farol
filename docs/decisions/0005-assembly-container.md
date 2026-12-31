@@ -172,6 +172,8 @@ repeated.
 
 `ComputerIngress` and `TaskProfile` are not moved whole: each holds types of
 the other module, which ADR-0002 forbids in a module. They are divided first.
+(`TaskProfile` is since gone: the lifetime of a profile is the Task capability
+`app/capabilities/lifetime`.)
 
 - **Computer** owns the publication, its renewal, its gates and the live check
   of read authority, behind a published contract.

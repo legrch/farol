@@ -207,7 +207,7 @@ qualification gates; the result-format change alone did not register a
 normal-startup producer.
 
 Controlled regressions in `process/confinement_test.go`,
-`mutation/processsupervision_test.go` and
+`mutation/process_test.go` and
 `tests/integration/computerroot/connectorprocesssupervision_test.go` cover independent cleanup facts,
 version compatibility, original collection, current-authority cold reads and
 unknown-result refusal. They do not establish native process-tree cleanup.

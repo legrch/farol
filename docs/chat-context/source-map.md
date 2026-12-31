@@ -1,5 +1,11 @@
 # Context source map
 
+> Historical: the paths below are those of the base named here, not of today. The
+> Go code has since moved under `apps/engine`. `app/services/lifecycle` is gone:
+> capability `app/capabilities/lifecycle` holds the live turns. The external
+> caller round, its relay and the SSE encoder were deleted, `app/port` became
+> `app/ports` and `infra/results` became `infra/result`.
+
 Inspected base: `99aca15ffe16b435e59b19c20ff48e06bd56960d`, tree
 `92047a064fede82658c37cf0f0a76004f6ce291c`. Paths below describe that base,
 not proposed shipping capabilities. This inventory adds no provider or storage effects.

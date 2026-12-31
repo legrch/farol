@@ -9,7 +9,7 @@
 // admission, and the last revision exhausts it permanently. Uncertainty is
 // permanent: an unknown root refuses every later claim.
 //
-// Locks. The Service adds no lock of its own; it takes four injected gates,
+// Locks. The Capability adds no lock of its own; it takes four injected gates,
 // each constructed once by the composition root:
 //   - E, the effects Gate, serializes publication, admission, renewal,
 //     retirement IO. Entry is not cancellable, except for the

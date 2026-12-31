@@ -1,5 +1,8 @@
 # Plan inference integration handoff
 
+> Historical. The slice handed off here was removed on 2026-12-28 and remains in
+> Git history; see [the README](README.md).
+
 This is a source-only integration candidate on `feature/chatgpt-plan-inference`.
 All implementation and co-located tests are confined to the accepted inference
 app, `planresponses` adapter and inference documentation roots. No Browser queue,

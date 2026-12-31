@@ -1,5 +1,8 @@
 # Workflow source verification
 
+> Historical. The workflow packages were deleted on 2026-12-31; see
+> [the README](README.md). `CancelExact`/`DeliverExact` are not Task methods.
+
 Implementation commit: `9743acee307396febb7594fb28b379db69317e29`.
 Implementation tree: `755b639d4a5355d971de51429a1b3362b8d4a675`.
 Base commit: `99aca15ffe16b435e59b19c20ff48e06bd56960d`.

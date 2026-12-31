@@ -1,5 +1,8 @@
 # MODELS source acceptance and integration handoff
 
+> Historical. The catalogue adapter was removed on 2026-12-28 and remains in Git
+> history; see [the README](README.md). Its paths and requests are of that time.
+
 The feature branch is `feature/model-capability-routing`. B0 is
 `99aca15ffe16b435e59b19c20ff48e06bd56960d`, tree
 `92047a064fede82658c37cf0f0a76004f6ce291c`. This handoff describes public source

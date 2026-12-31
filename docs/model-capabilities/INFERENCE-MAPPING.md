@@ -1,5 +1,8 @@
 # Pinned INFERENCE selection and estimate conversion
 
+> Historical. The catalogue adapter was removed on 2026-12-28 and remains in Git
+> history; see [the README](README.md). Its paths and requests are of that time.
+
 Read-only dependency: `e2824968b72fb891774a4cdda7f0beaa2c893842`, tree
 `ea403e2c9439024cfa1d34706874d44e0a7b9694`. Compared public files were verified
 against their Git blob identities:

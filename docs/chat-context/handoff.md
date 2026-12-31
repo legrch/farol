@@ -1,5 +1,9 @@
 # CONTEXT source handoff
 
+> Historical. The Go context budget and checkpoint packages described here were
+> deleted on 2026-12-23 and remain in Git history; Go keeps the chat context
+> through `domain/session`. The text below describes them as they were.
+
 Branch: `feature/chat-context-checkpoints`. Base B0:
 `99aca15ffe16b435e59b19c20ff48e06bd56960d`, tree
 `92047a064fede82658c37cf0f0a76004f6ce291c`.

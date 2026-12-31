@@ -1,5 +1,8 @@
 # Bounded restart traces
 
+> Historical. The workflow packages were deleted on 2026-12-31; see
+> [the README](README.md). `CancelExact`/`DeliverExact` are not Task methods.
+
 Starting source: `e0effcf372a7cab1357add513a24cd5b4c474a6a`; B0 and
 `feature/agent-workflows` are unchanged. This delta adds evidence, not a runtime
 scheduler, durable plan store, Task control adapter or production admission owner.
