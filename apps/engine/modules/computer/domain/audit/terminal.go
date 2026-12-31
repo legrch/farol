@@ -1,5 +1,7 @@
 package audit
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+
 // entryBytes caps a terminal record, its excerpts included.
 const entryBytes = 12 * 1024
 
@@ -13,6 +15,42 @@ type Fact struct {
 	// that the log cannot read.
 	Details *Details
 	Damaged bool
+}
+
+// TerminalFact is one end as the log takes it. Excerpts the log cannot read are
+// marked damaged, which refuses the whole fact.
+func TerminalFact(end process.TerminalAudit, found process.AuditDetails, available bool) Fact {
+	fact := Fact{OperationID: end.OperationID, BuildID: end.BuildID, RuntimeID: end.RuntimeID, ExitSignal: uint32(end.ExitSignal),
+		Facts: Facts{Mode: end.Mode, RootWaited: end.RootWaited, OutputDrained: end.OutputDrained, GroupCleanup: string(end.GroupCleanup),
+			DescendantCleanup: string(end.DescendantCleanup), TimedOut: end.TimedOut, AuthorityLost: end.AuthorityLost}}
+	if end.ExitCode != nil {
+		code := uint32(*end.ExitCode)
+		fact.ExitCode = &code
+	}
+	details := found
+	if !available {
+		unavailable := process.AuditExcerpt{State: "unavailable", Reason: "filter_unavailable"}
+		details = process.AuditDetails{Command: unavailable, Stdout: unavailable, Stderr: unavailable}
+	}
+	read, ok := ParseDetails(Marshal(Details{Command: excerptOf(details.Command), Stdout: excerptOf(details.Stdout), Stderr: excerptOf(details.Stderr)}))
+	if !ok {
+		fact.Damaged = true
+		return fact
+	}
+	fact.Details = &read
+	return fact
+}
+
+// excerptOf omits what an excerpt does not say.
+func excerptOf(value process.AuditExcerpt) Excerpt {
+	result := Excerpt{State: value.State}
+	if value.Reason != "" {
+		result.Reason = &value.Reason
+	}
+	if value.Text != "" {
+		result.Text = &value.Text
+	}
+	return result
 }
 
 // Admissible reports that a fact is complete, bound to the reference and fully

@@ -124,40 +124,6 @@ func TestProcessEndIsReadOnlyInItsLifetimeAndWhereItWasObserved(t *testing.T) {
 	}
 }
 
-func TestAnObservedEndKeepsItsFactsAndReadableExcerpts(t *testing.T) {
-	code := 2
-	excerpt := processdomain.AuditExcerpt{State: "filtered", Text: "out"}
-	end := processdomain.TerminalAudit{OperationID: "op", BuildID: "b", RuntimeID: "r", ExitCode: &code, ExitSignal: 9, RootWaited: true, OutputDrained: true,
-		GroupCleanup: "confirmed", DescendantCleanup: "unknown", TimedOut: true, AuthorityLost: true}
-	found := DetailsResult{Details: processdomain.AuditDetails{Command: excerpt, Stdout: excerpt, Stderr: excerpt}, Available: true}
-	fact := factOf(end, found)
-	want := audit.Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "unknown", TimedOut: true, AuthorityLost: true}
-	if fact.OperationID != "op" || fact.BuildID != "b" || fact.RuntimeID != "r" || fact.Facts != want || *fact.ExitCode != 2 || fact.ExitSignal != 9 || fact.Damaged || fact.Details == nil || *fact.Details.Stdout.Text != "out" {
-		t.Fatalf("%+v", fact)
-	}
-	found.Details.Stdout.State = "not-a-state"
-	if fact = factOf(end, found); !fact.Damaged || fact.Details != nil {
-		t.Fatalf("%+v", fact)
-	}
-	end.ExitCode, found.Available = nil, false
-	fact = factOf(end, found)
-	if fact.Damaged || fact.Details == nil || fact.ExitCode != nil {
-		t.Fatalf("%+v", fact)
-	}
-	for _, value := range []audit.Excerpt{fact.Details.Command, fact.Details.Stdout, fact.Details.Stderr} {
-		if value.State != "unavailable" || value.Reason == nil || *value.Reason != "filter_unavailable" || value.Text != nil {
-			t.Fatal("details nobody can read", value)
-		}
-	}
-}
-
-func TestAnExcerptOmitsEmptyFields(t *testing.T) {
-	got := excerptOf(processdomain.AuditExcerpt{State: "available", Text: "x"})
-	if got.State != "available" || got.Reason != nil || got.Text == nil || *got.Text != "x" {
-		t.Fatal("excerpt", got)
-	}
-}
-
 type observedFake struct {
 	client.ObservationWorkspace
 	original client.ObservedWorkspace

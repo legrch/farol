@@ -1,9 +1,7 @@
 package process
 
 import (
-	"cmp"
 	"context"
-	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -13,14 +11,14 @@ import (
 type ListQuery struct{}
 
 type ListResult struct {
-	Jobs []Job
+	Jobs []processdomain.Job
 	More bool
 }
 
 // List includes live handles and recent results of this engine lifetime.
 // Historical reads by ID still use the journal. Never derive control from it.
 func (on Slotted) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
-	var jobs []Job
+	var jobs []processdomain.Job
 	err := on.fullAccess(ctx, func() error {
 		on.c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 			for id, p := range held.Attempts() {
@@ -34,7 +32,7 @@ func (on Slotted) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 				case p.execution.Result != nil:
 					state = p.execution.Result.Observation.Completed()
 				}
-				jobs = append(jobs, Job{OperationID: id, Handle: p.handle, State: state, StartedAt: p.startedAt})
+				jobs = append(jobs, processdomain.Job{OperationID: id, Handle: p.handle, State: state, StartedAt: p.startedAt})
 			}
 		})
 		return nil
@@ -42,24 +40,6 @@ func (on Slotted) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	slices.SortFunc(jobs, func(a, b Job) int {
-		if (a.State == processdomain.Running) != (b.State == processdomain.Running) {
-			if a.State == processdomain.Running {
-				return -1
-			}
-			return 1
-		}
-		if a.StartedAt != b.StartedAt {
-			return cmp.Compare(b.StartedAt, a.StartedAt)
-		}
-		return cmp.Compare(a.OperationID, b.OperationID)
-	})
-	const limit = 50
-	return &ListResult{Jobs: jobs[:min(limit, len(jobs))], More: len(jobs) > limit}, nil
-}
-
-type Job struct {
-	OperationID, Handle string
-	State               processdomain.State
-	StartedAt           int64
+	jobs, more := processdomain.RecentJobs(jobs)
+	return &ListResult{Jobs: jobs, More: more}, nil
 }

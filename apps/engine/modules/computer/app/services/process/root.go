@@ -141,43 +141,7 @@ func (r Root) ProcessEnd(ctx context.Context, reference audit.Reference) (audit.
 		return audit.Fact{}, false
 	}
 	found, _ := connector.Details(ctx, DetailsQuery(query))
-	return factOf(observed.Audit, *found), true
-}
-
-// factOf is one end as the log takes it. Excerpts the log cannot read are marked
-// damaged, which refuses the whole fact.
-func factOf(end processdomain.TerminalAudit, found DetailsResult) audit.Fact {
-	fact := audit.Fact{OperationID: end.OperationID, BuildID: end.BuildID, RuntimeID: end.RuntimeID, ExitSignal: uint32(end.ExitSignal),
-		Facts: audit.Facts{Mode: end.Mode, RootWaited: end.RootWaited, OutputDrained: end.OutputDrained, GroupCleanup: string(end.GroupCleanup),
-			DescendantCleanup: string(end.DescendantCleanup), TimedOut: end.TimedOut, AuthorityLost: end.AuthorityLost}}
-	if end.ExitCode != nil {
-		code := uint32(*end.ExitCode)
-		fact.ExitCode = &code
-	}
-	details := found.Details
-	if !found.Available {
-		unavailable := processdomain.AuditExcerpt{State: "unavailable", Reason: "filter_unavailable"}
-		details = processdomain.AuditDetails{Command: unavailable, Stdout: unavailable, Stderr: unavailable}
-	}
-	read, ok := audit.ParseDetails(audit.Marshal(audit.Details{Command: excerptOf(details.Command), Stdout: excerptOf(details.Stdout), Stderr: excerptOf(details.Stderr)}))
-	if !ok {
-		fact.Damaged = true
-		return fact
-	}
-	fact.Details = &read
-	return fact
-}
-
-// excerptOf omits what an excerpt does not say.
-func excerptOf(value processdomain.AuditExcerpt) audit.Excerpt {
-	result := audit.Excerpt{State: value.State}
-	if value.Reason != "" {
-		result.Reason = &value.Reason
-	}
-	if value.Text != "" {
-		result.Text = &value.Text
-	}
-	return result
+	return audit.TerminalFact(observed.Audit, found.Details, found.Available), true
 }
 
 // ObserveOver observes the physical workspace of one original seal through the
