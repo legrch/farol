@@ -101,7 +101,7 @@ func TestRowsCoverEveryCheckpointCode(t *testing.T) {
 			}
 		}
 	}
-	want := declared(t, "Code", "checkpoint.go")
+	want := declaredCodes(t, "The refusals of checkpoint validation and reconciliation.")
 	if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, want) {
 		t.Errorf("rows %v declared %v", got, want)
 	}

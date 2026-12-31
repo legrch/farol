@@ -374,7 +374,7 @@ func TestRulesReplayDesktopRows(t *testing.T) {
 
 // A refusal declared here without a desktop row would be a rule nothing pins.
 func TestEveryRefusalHasARow(t *testing.T) {
-	file, err := parser.ParseFile(token.NewFileSet(), "refusal.go", nil, 0)
+	file, err := parser.ParseFile(token.NewFileSet(), "../errors.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +394,7 @@ func TestEveryRefusalHasARow(t *testing.T) {
 			return true
 		}
 		// The fallback code and the list of what a rule may answer are no rule.
-		if kind, typed := spec.Type.(*ast.Ident); !typed || kind.Name != "Refusal" {
+		if kind, typed := spec.Type.(*ast.Ident); !typed || kind.Name != "SettingsRefusal" {
 			return true
 		}
 		for _, value := range spec.Values {

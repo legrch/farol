@@ -183,6 +183,16 @@ func (c SessionCode) Error() string {
 	return string(c)
 }
 
+// The refusals of a change of a session.
+const (
+	ErrCheckpointBindingMismatch   SessionCode = "CHECKPOINT_BINDING_MISMATCH"
+	ErrCheckpointOperationMismatch SessionCode = "CHECKPOINT_OPERATION_MISMATCH"
+	ErrCheckpointSourceMismatch    SessionCode = "CHECKPOINT_SOURCE_MISMATCH"
+	ErrCheckpointStaleEpoch        SessionCode = "CHECKPOINT_STALE_EPOCH"
+	ErrContextTransition           SessionCode = "CONTEXT_INVALID_TRANSITION"
+)
+
+// The refusals of checkpoint validation and reconciliation.
 const (
 	ErrCheckpointContentInvalid     SessionCode = "CHECKPOINT_CONTENT_INVALID"
 	ErrCheckpointContentOversized   SessionCode = "CHECKPOINT_CONTENT_OVERSIZED"
@@ -191,11 +201,6 @@ const (
 	ErrCheckpointSummarizerMismatch SessionCode = "CHECKPOINT_SUMMARIZER_BINDING_MISMATCH"
 	ErrCheckpointQuestionsOverflow  SessionCode = "CHECKPOINT_QUESTIONS_OVERFLOW"
 	ErrCheckpointSessionIdle        SessionCode = "CHECKPOINT_SESSION_NOT_REQUESTED"
-	ErrCheckpointBindingMismatch    SessionCode = "CHECKPOINT_BINDING_MISMATCH"
-	ErrCheckpointOperationMismatch  SessionCode = "CHECKPOINT_OPERATION_MISMATCH"
-	ErrCheckpointSourceMismatch     SessionCode = "CHECKPOINT_SOURCE_MISMATCH"
-	ErrCheckpointStaleEpoch         SessionCode = "CHECKPOINT_STALE_EPOCH"
-	ErrContextTransition            SessionCode = "CONTEXT_INVALID_TRANSITION"
 )
 
 // StreamCode is a refusal of the delivery of a turn; its text is the code itself.

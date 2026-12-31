@@ -94,6 +94,35 @@ func declared(t *testing.T, kind string, files ...string) []string {
 	return out
 }
 
+// declaredCodes returns the codes that one block of the errors of the domain
+// declares: that of the session, or that of the checkpoint.
+func declaredCodes(t *testing.T, block string) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), "../errors.go", nil, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, decl := range file.Decls {
+		group, ok := decl.(*ast.GenDecl)
+		if !ok || group.Tok != token.CONST || group.Doc == nil || strings.TrimSpace(group.Doc.Text()) != block {
+			continue
+		}
+		for _, spec := range group.Specs {
+			text, err := strconv.Unquote(spec.(*ast.ValueSpec).Values[0].(*ast.BasicLit).Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, text)
+		}
+	}
+	if len(out) == 0 {
+		t.Fatal("no code is declared under:", block)
+	}
+	slices.Sort(out)
+	return out
+}
+
 var macro = regexp.MustCompile(`~([RL])«([^«»]*)»(\d+)~`)
 
 func expand(text string) string {
