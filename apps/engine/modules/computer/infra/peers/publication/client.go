@@ -1,4 +1,5 @@
-package policy
+// Package publication asks Task what a publication of Computer carries for it.
+package publication
 
 import (
 	"context"
@@ -10,23 +11,28 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
 
-// Selector is Task's own derivation of what a publication carries for it.
-type Selector interface {
+// selector is Task's own derivation of what a publication carries for it.
+type selector interface {
 	Carry(ctx context.Context, facts *source.Facts, approval approval.Response) (any, error)
 }
 
-// Carrier asks Task what a publication carries for it.
-type Carrier struct{ Task Selector }
+// Client asks Task what a publication carries for it.
+type Client struct{ task selector }
 
-var _ peer.DocumentCarrier = Carrier{}
+var _ peer.DocumentCarrier = Client{}
+
+// New makes a client of owner.
+func New(owner selector) Client {
+	return Client{task: owner}
+}
 
 // Carry gives Task the facts and Computer's projection of the approval.
-func (c Carrier) Carry(ctx context.Context, facts *peer.DocumentFacts, decision authority.Approval) (any, error) {
+func (c Client) Carry(ctx context.Context, facts *peer.DocumentFacts, decision authority.Approval) (any, error) {
 	var said *source.Facts
 	if facts != nil {
 		said = &source.Facts{Settings: facts.Snapshot, NowMillis: facts.NowMillis, Controls: controls(facts.Controls)}
 	}
-	return c.Task.Carry(ctx, said, approval.Project(decision))
+	return c.task.Carry(ctx, said, approval.Project(decision))
 }
 
 // Measured gives Task the last measurement as last holds it, nil without one.

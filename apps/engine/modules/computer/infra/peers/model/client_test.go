@@ -1,4 +1,4 @@
-package policy
+package model
 
 import (
 	"context"
@@ -27,17 +27,17 @@ func (r *resolving) Resolve(_ context.Context, request policyapi.Request) (*poli
 
 func TestModelsAskForACodexTask(t *testing.T) {
 	modelPolicy := &resolving{answer: &policyapi.Response{Status: "ready"}}
-	if !(Models{Policy: modelPolicy}).Ready(t.Context(), 1, nil) || string(modelPolicy.asked.Config) != "null" || string(modelPolicy.asked.Selection) != `{"harness":"codex"}` {
+	if !(Client{owner: modelPolicy}).Ready(t.Context(), 1, nil) || string(modelPolicy.asked.Config) != "null" || string(modelPolicy.asked.Selection) != `{"harness":"codex"}` {
 		t.Fatalf("%s %s", modelPolicy.asked.Config, modelPolicy.asked.Selection)
 	}
 	modelPolicy.fails = errors.New("unavailable")
-	if (Models{Policy: modelPolicy}).Ready(t.Context(), 1, nil) {
+	if (Client{owner: modelPolicy}).Ready(t.Context(), 1, nil) {
 		t.Fatal("ready without an answer")
 	}
 }
 
 func TestReadyAnswersInProcess(t *testing.T) {
-	models := Models{Policy: policyapi.New(policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"}))}
+	models := Client{owner: policyapi.New(policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"}))}
 	saved, err := document.Decode([]byte(modelPolicyFixture))
 	if err != nil {
 		t.Fatal(err)

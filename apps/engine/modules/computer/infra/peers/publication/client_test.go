@@ -1,4 +1,4 @@
-package policy
+package publication
 
 import (
 	"context"
@@ -30,16 +30,16 @@ func TestCarrierGivesTaskTheFactsAndTheProjectedApproval(t *testing.T) {
 	task := &selecting{answer: "selection", fails: errors.New("refused")}
 	decision := authority.Approval{Generation: 9, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess}}}
 	measured := &settings.Controls{ExecutableSHA256: "x", MessageLacking: true, Interrupt: &settings.Control{Kind: "k", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}
-	out, err := Carrier{Task: task}.Carry(t.Context(), &peer.DocumentFacts{Snapshot: []byte("facts"), NowMillis: 7, Controls: measured}, decision)
+	out, err := Client{task: task}.Carry(t.Context(), &peer.DocumentFacts{Snapshot: []byte("facts"), NowMillis: 7, Controls: measured}, decision)
 	want := &source.Facts{Settings: []byte("facts"), NowMillis: 7, Controls: &source.Controls{ExecutableSHA256: "x", MessageLacking: true,
 		Interrupt: &source.Control{Kind: "k", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}}
 	if out != "selection" || err != task.fails || !reflect.DeepEqual(task.facts, want) || !reflect.DeepEqual(task.approval, approval.Project(decision)) {
 		t.Fatalf("%v %v %+v %+v", out, err, task.facts, task.approval)
 	}
-	if _, _ = (Carrier{Task: task}).Carry(t.Context(), &peer.DocumentFacts{}, decision); task.facts.Controls != nil {
+	if _, _ = (Client{task: task}).Carry(t.Context(), &peer.DocumentFacts{}, decision); task.facts.Controls != nil {
 		t.Fatal("a measurement was invented")
 	}
-	if _, _ = (Carrier{Task: task}).Carry(t.Context(), nil, decision); task.facts != nil {
+	if _, _ = (Client{task: task}).Carry(t.Context(), nil, decision); task.facts != nil {
 		t.Fatal("facts were invented")
 	}
 }

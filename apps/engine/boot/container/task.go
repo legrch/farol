@@ -9,7 +9,9 @@ import (
 	"connectrpc.com/connect/v2"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	policypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
+	modelpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/model"
+	computerpublicationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/publication"
+	settingspeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
@@ -45,7 +47,7 @@ import (
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/signature"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
-	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
+	taskpublicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/scratch"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
@@ -93,10 +95,10 @@ func codexDiscovery(pick client.CodexPick) *discover.Capability {
 }
 
 // taskReaders answers in process what the settings writer asks of Task.
-func taskReaders() (policypeer.Tasks, policypeer.Models) {
+func taskReaders() (settingspeer.Client, modelpeer.Client) {
 	rule := modelPolicy()
 	current := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, policy.Identities{Policy: rule}, settingsclient.JSONComparator{}))
-	return policypeer.Tasks{Settings: current}, policypeer.Models{Policy: policyapi.New(rule)}
+	return settingspeer.New(current), modelpeer.New(policyapi.New(rule))
 }
 
 // taskCodex is the one Codex of a run: the check behind its grants, the clients
@@ -130,7 +132,7 @@ type taskArea struct {
 // compose wires the handoff of a launch over its one lifetime.
 func (a *taskArea) compose(r *container, read launch.Read) {
 	a.read = read
-	r.task().handoff, r.computer().ingress.handoff, r.task().owner = a.handoff(policypeer.Measured(r.computer().settings.Measured))
+	r.task().handoff, r.computer().ingress.handoff, r.task().owner = a.handoff(computerpublicationpeer.Measured(r.computer().settings.Measured))
 	// Only a launch that may start tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
 	r.computer().settings.Measure(a.rights.Starts(), child.Owed(a.owned.profile, taskrepo.Unfinished))
@@ -162,9 +164,9 @@ func TaskCurrentSource() *sourceapi.Server {
 
 // TaskCarrier derives what a publication of one profile carries for Task: the
 // saved facts source answers for, joined with the approval published with them.
-func TaskCarrier(profileID string, origin publicationpeer.Resolver) policypeer.Carrier {
-	joined := publication.New(publicationpeer.Sources{Owner: origin}, profileID)
-	return policypeer.Carrier{Task: publicationpeer.Carrier{Join: joined}}
+func TaskCarrier(profileID string, origin taskpublicationpeer.Resolver) computerpublicationpeer.Client {
+	joined := publication.New(taskpublicationpeer.Sources{Owner: origin}, profileID)
+	return computerpublicationpeer.New(taskpublicationpeer.Carrier{Join: joined})
 }
 
 // handoff composes the task methods of the connector where the launch turned
@@ -175,7 +177,7 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 	shared, current, chats := a.sharedLifetime(), a.owned.computer().ingress, a.owned.chat().conversations
 	grants := taskPublication(current.published).Handoff(a.read.HostID, a.rights, shared.Scratch, a.codexOf().verifier, a.codexOf().now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
-	published := publicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsclient.JSONDecoder{}, Now: time.Now}
+	published := taskpublicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsclient.JSONDecoder{}, Now: time.Now}
 	work, codexHome := codexclient.WorkFolder(a.directory), codexclient.Home(a.home)
 	daemon := codexclient.NewDaemon(a.home, work, signature.New())
 	discovery := codexDiscovery(probe.New(work))
@@ -187,7 +189,7 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 			Models:    policy.AgentModels{Policy: modelPolicy()},
 			ProfileID: parent.Origin(chats).ProfileID, HostID: a.read.HostID, Home: codexHome, WithTimeout: context.WithTimeout})
 	})
-	granting := &publicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch,
+	granting := &taskpublicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch,
 		Verifier: a.codexOf().verifier, Now: a.codexOf().now, Retained: grants.Retained}
 	run := handoffcap.New(handoffcap.Deps{Rights: a.rights, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		WithTimeout: context.WithTimeout,

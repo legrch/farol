@@ -6,7 +6,7 @@ activate Task lifecycle or register Task tools.
 
 The call graph is the settings writer's publication of the saved document
 (the capability in `computer/app/capabilities/document`), with no wire method of its
-own → `computer/infra/peers/policy`, which gives Task the facts
+own → `computer/infra/peers/publication`, which gives Task the facts
 (`inbound/peers/source`) and Computer's projection of the approval
 (`computer/inbound/peers/approval`) → `infra/peers/publication` → the Task publication
 capability → current-settings decoder and existing configured-model policy owner.
