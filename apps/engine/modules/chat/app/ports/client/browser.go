@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // ErrPageGone ends a wait for the page: the pipe to the desktop ended, so no
@@ -22,7 +23,7 @@ var ErrNotHandedOut = errors.New("the command was not handed to a desktop")
 
 type PrepareRequest struct {
 	Target         conversation.Target
-	Lease          browser.Lease
+	Lease          turn.Reservation
 	DeadlineMillis uint64
 }
 
@@ -38,7 +39,7 @@ const (
 type PrepareResponse struct {
 	Saved     bool
 	Readiness Readiness
-	Binding   browser.Binding
+	Binding   turn.Binding
 	Code      string
 }
 
@@ -46,7 +47,7 @@ type PrepareResponse struct {
 // Desktop checks the exact binding and inserted bytes before its one Send.
 type SendRequest struct {
 	Verification   browser.SendVerification
-	Binding        browser.Binding
+	Binding        turn.Binding
 	IntentDigest   string
 	Prompt         string
 	DeadlineMillis uint64
@@ -62,13 +63,13 @@ const (
 
 type SendResponse struct {
 	VerificationID string
-	Binding        browser.Binding
+	Binding        turn.Binding
 	Status         SendStatus
 	Code           string
 }
 
 type CancelRequest struct {
-	Binding        browser.Binding
+	Binding        turn.Binding
 	DeadlineMillis uint64
 }
 
@@ -82,19 +83,19 @@ const (
 )
 
 type CancelResponse struct {
-	Binding browser.Binding
+	Binding turn.Binding
 	Status  CancelStatus
 	Code    string
 }
 
 // Prepared cleanup is tied to the lease even when no document was bound.
 type DisposeRequest struct {
-	Lease          browser.Lease
+	Lease          turn.Reservation
 	DeadlineMillis uint64
 }
 
 type DisposeResponse struct {
-	Lease     browser.Lease
+	Lease     turn.Reservation
 	Confirmed bool
 	Code      string
 }

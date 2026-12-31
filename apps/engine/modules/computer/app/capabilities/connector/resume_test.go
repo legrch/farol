@@ -8,7 +8,7 @@ import (
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testing.T) {
@@ -21,7 +21,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 		}
 	}
 	err := f.owner.Publish(ctx)
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if !errors.As(err, &failure) || failure.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || kernel.Of(err) != kernel.Unknown {
 		t.Fatal("late guard loss after an acknowledged publication was not unknown", err)
 	}

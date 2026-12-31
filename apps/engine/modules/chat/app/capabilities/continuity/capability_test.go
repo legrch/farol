@@ -188,50 +188,50 @@ func (m *memory) Load(_ context.Context, b session.Binding) (session.Session, bo
 	return session.Session{}, false, nil
 }
 
-func (m *memory) Save(_ context.Context, next session.Session, grant *session.Grant) error {
+func (m *memory) Save(_ context.Context, p repo.ContextSaveParams) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("save"); err != nil {
 		return err
 	}
-	if m.leased[next.Binding.TaskID] && grant == nil {
+	if m.leased[p.Next.Binding.TaskID] && p.Grant == nil {
 		return failed
 	}
-	m.sessions[next.Binding] = next
-	m.saved = append(m.saved, next.Phase)
+	m.sessions[p.Next.Binding] = p.Next
+	m.saved = append(m.saved, p.Next.Phase)
 	return nil
 }
 
-func (m *memory) DeleteCheckpoint(_ context.Context, b session.Binding, id string) error {
+func (m *memory) DeleteCheckpoint(_ context.Context, p repo.DeleteCheckpointParams) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("deleteCheckpoint"); err != nil {
 		return err
 	}
-	delete(m.checkpoints, b.TaskID+"/"+id)
+	delete(m.checkpoints, p.Binding.TaskID+"/"+p.ID)
 	return nil
 }
 
-func (m *memory) Admit(_ context.Context, b session.Binding, epoch int64, r session.Request) (session.Admitted, error) {
+func (m *memory) Admit(_ context.Context, p repo.AdmitParams) (session.Admitted, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("admit"); err != nil {
 		return session.Admitted{}, err
 	}
-	if m.leased[b.TaskID] {
+	if m.leased[p.Binding.TaskID] {
 		return session.Admitted{}, nil
 	}
-	asked := session.Admission{Binding: b, SourceEpoch: epoch, Request: r}
-	for _, key := range []string{b.TaskID + "/" + strconv.FormatInt(epoch, 10), b.TaskID + "/" + r.SourceBoundary} {
+	asked := session.Admission{Binding: p.Binding, SourceEpoch: p.SourceEpoch, Request: p.Request}
+	for _, key := range []string{p.Binding.TaskID + "/" + strconv.FormatInt(p.SourceEpoch, 10), p.Binding.TaskID + "/" + p.Request.SourceBoundary} {
 		if admitted, ok := m.admissions[key]; ok {
-			if conflict := admitted.Conflict(asked); conflict != "" && !m.sessions[b].Abandoned(admitted) {
+			if conflict := admitted.Conflict(asked); conflict != "" && !m.sessions[p.Binding].Abandoned(admitted) {
 				return session.Admitted{Conflict: conflict}, nil
 			}
 		}
 		m.admissions[key] = asked
 	}
-	m.leased[b.TaskID] = true
-	return session.Admitted{Grant: &session.Grant{SessionKey: b.TaskID, Token: "token"}, Admission: asked}, nil
+	m.leased[p.Binding.TaskID] = true
+	return session.Admitted{Grant: &session.Grant{SessionKey: p.Binding.TaskID, Token: "token"}, Admission: asked}, nil
 }
 
 func (m *memory) Release(_ context.Context, grant session.Grant) error {
@@ -257,13 +257,13 @@ func (m *memory) PutCheckpoint(_ context.Context, c session.Envelope) error {
 	return nil
 }
 
-func (m *memory) Source(_ context.Context, b session.Binding, operation string) (session.Original, bool, error) {
+func (m *memory) Source(_ context.Context, p repo.TraceParams) (session.Original, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("source"); err != nil {
 		return session.Original{}, false, err
 	}
-	o, ok := m.originals[b.TaskID+"/"+operation]
+	o, ok := m.originals[p.Binding.TaskID+"/"+p.OperationID]
 	return o, ok, nil
 }
 
@@ -289,30 +289,30 @@ func (t *traces) err(call string) error {
 	return nil
 }
 
-func (t *traces) Attempt(_ context.Context, _ session.Binding, op string) (session.Attempt, bool, error) {
-	a, ok := t.attempts[op]
+func (t *traces) Attempt(_ context.Context, p repo.TraceParams) (session.Attempt, bool, error) {
+	a, ok := t.attempts[p.OperationID]
 	return a, ok, t.err("attempt")
 }
 
-func (t *traces) DeleteAttempt(_ context.Context, _ session.Binding, op string) error {
+func (t *traces) DeleteAttempt(_ context.Context, p repo.TraceParams) error {
 	if err := t.err("deleteAttempt"); err != nil {
 		return err
 	}
-	delete(t.attempts, op)
+	delete(t.attempts, p.OperationID)
 	return nil
 }
 
-func (t *traces) Summary(_ context.Context, _ session.Binding, op string) (session.Summary, bool, error) {
-	s, ok := t.summaries[op]
+func (t *traces) Summary(_ context.Context, p repo.TraceParams) (session.Summary, bool, error) {
+	s, ok := t.summaries[p.OperationID]
 	return s, ok, t.err("summary")
 }
 
-func (t *traces) DeleteSummary(_ context.Context, _ session.Binding, op string) error {
+func (t *traces) DeleteSummary(_ context.Context, p repo.TraceParams) error {
 	t.effects = append(t.effects, "conclude")
 	if err := t.err("deleteSummary"); err != nil {
 		return err
 	}
-	delete(t.summaries, op)
+	delete(t.summaries, p.OperationID)
 	return nil
 }
 

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -43,7 +44,7 @@ type file struct {
 type source func(name string) (file, error)
 
 func refuse(code string) error {
-	return &codex.Failure{Code: code}
+	return &domain.CodexFailure{Code: code}
 }
 
 func (read source) all(names []string) ([]file, schemas, error) {
@@ -219,7 +220,7 @@ func witness(found codex.Witness, err error) codex.Witness {
 	if err == nil {
 		return found
 	}
-	var failed *codex.Failure
+	var failed *domain.CodexFailure
 	if errors.As(err, &failed) && slices.Contains([]string{codex.SchemaUnsafe, codex.SchemaInvalid, codex.HandoffLacking,
 		codex.FollowupLacking, codex.MessageLacking, codex.InterruptLacking, codex.TaskSourceChanged}, failed.Code) {
 		return codex.Witness{Code: strings.Clone(failed.Code)}

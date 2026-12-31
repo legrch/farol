@@ -4,6 +4,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 )
@@ -17,7 +18,7 @@ const MaxObserveTextBytes = 64 * 1024
 const MaxObservePageBytes = 256 * 1024
 
 type ObserveRequest struct {
-	Binding       Binding
+	Binding       turn.Binding
 	AfterSequence uint64
 	// Limit zero selects MaxObserveEvents; a page can never exceed that cap.
 	Limit          int
@@ -41,7 +42,7 @@ const (
 type Observation struct {
 	ProviderConversationID         string
 	UserTurnID, ReplyID, SegmentID string
-	Binding                        Binding
+	Binding                        turn.Binding
 	Sequence                       uint64
 	ObservedAtMillis               uint64
 	Kind                           ObservationKind
@@ -88,10 +89,10 @@ func ValidateObserveResponse(request ObserveRequest, response *ObserveResponse) 
 			return domain.ErrObserveInvalid
 		}
 		if event.Kind == Accepted {
-			if request.Binding.ProviderState == ProviderHome && (!opaque.Valid(event.ProviderConversationID) || !opaque.Valid(event.UserTurnID)) {
+			if request.Binding.Document.ProviderState == turn.ProviderHome && (!opaque.Valid(event.ProviderConversationID) || !opaque.Valid(event.UserTurnID)) {
 				return domain.ErrObserveCorrelation
 			}
-			if request.Binding.ProviderState == ProviderBound && event.ProviderConversationID != "" && event.ProviderConversationID != request.Binding.ConversationID {
+			if request.Binding.Document.ProviderState == turn.ProviderBound && event.ProviderConversationID != "" && event.ProviderConversationID != request.Binding.Document.ConversationID {
 				return domain.ErrObserveCorrelation
 			}
 		}

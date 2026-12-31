@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
@@ -22,19 +22,19 @@ func TestAFailureIsRefusedOnlyWhereTheRootIsKnown(t *testing.T) {
 		"read without code": {&browse.Unread{Cause: errors.New("private /path")}, "WORKSPACE_HELPER_FAILED"},
 		"read, private":     {&browse.Unread{Cause: authority.Fail("PRIVATE_/path", "native-workspace")}, "WORKSPACE_HELPER_FAILED"},
 		// A failure of the reading is none of the root's, whatever it wraps.
-		"read, uncertain cause": {&browse.Unread{Cause: &publication.Uncertain{Cause: unavailable}}, "WORKSPACE_HELPER_FAILED"},
-		"unclaimed":             {&publication.Refusal{Cause: unavailable}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		"unclaimed, no code":    {&publication.Refusal{Cause: errors.New("cause")}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		"unclaimed, coded":      {&publication.Refusal{Cause: expired}, "AUTHORITY_EXPIRED"},
+		"read, uncertain cause": {&browse.Unread{Cause: &domain.PublicationUncertain{Cause: unavailable}}, "WORKSPACE_HELPER_FAILED"},
+		"unclaimed":             {&domain.PublicationRefusal{Cause: unavailable}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"unclaimed, no code":    {&domain.PublicationRefusal{Cause: errors.New("cause")}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"unclaimed, coded":      {&domain.PublicationRefusal{Cause: expired}, "AUTHORITY_EXPIRED"},
 		// A classified failure is refused either way.
 		"classified":             {expired, "AUTHORITY_EXPIRED"},
 		"unclassified":           {unavailable, ""},
 		"lost":                   {errors.New("lost"), ""},
-		"uncertain":              {&publication.Uncertain{Cause: unavailable}, ""},
-		"uncertain, classified":  {&publication.Uncertain{Cause: authority.Fail("WORKSPACE_REQUEST_CANCELLED", "authority-store")}, ""},
-		"uncertain, of a read":   {&publication.Uncertain{Cause: &browse.Unread{Cause: expired}}, ""},
-		"uncertain, a refusal":   {&publication.Uncertain{Cause: &publication.Refusal{Cause: expired}}, ""},
-		"refusal of uncertainty": {&publication.Refusal{Cause: &publication.Uncertain{Cause: expired}}, ""},
+		"uncertain":              {&domain.PublicationUncertain{Cause: unavailable}, ""},
+		"uncertain, classified":  {&domain.PublicationUncertain{Cause: authority.Fail("WORKSPACE_REQUEST_CANCELLED", "authority-store")}, ""},
+		"uncertain, of a read":   {&domain.PublicationUncertain{Cause: &browse.Unread{Cause: expired}}, ""},
+		"uncertain, a refusal":   {&domain.PublicationUncertain{Cause: &domain.PublicationRefusal{Cause: expired}}, ""},
+		"refusal of uncertainty": {&domain.PublicationRefusal{Cause: &domain.PublicationUncertain{Cause: expired}}, ""},
 	} {
 		out, err := call(t.Context(), served(t, &folders{fails: row.err}), "", asked)
 		if row.code == "" {

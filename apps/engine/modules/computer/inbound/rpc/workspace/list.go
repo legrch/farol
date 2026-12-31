@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 
@@ -17,7 +18,7 @@ import (
 
 var listing = operation[wire.ComputerListRequest, *computerv1.ListResponse]{
 	name: "List", invalid: "invalid_list_request", departed: "native-workspace", envelope: unnumbered,
-	refusal: func(request *wire.ComputerListRequest, decided *workspace.Failure) any {
+	refusal: func(request *wire.ComputerListRequest, decided *domain.WorkspaceFailure) any {
 		return wire.ComputerListRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
 	result: listResult,

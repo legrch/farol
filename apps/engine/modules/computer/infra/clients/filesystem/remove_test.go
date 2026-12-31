@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -280,7 +281,7 @@ func fakeMutable() (*Mutable, *fakeMutationFS) {
 }
 func nativeCode(t *testing.T, err error, want string) {
 	t.Helper()
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if !errors.As(err, &f) || f.Code != want {
 		t.Fatalf("got %v; want %s", err, want)
 	}

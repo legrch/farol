@@ -122,12 +122,12 @@ func (u *unreadable) Room() error {
 	return u.Repo.Room()
 }
 
-func (u *unreadable) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+func (u *unreadable) Save(p repo.SaveParams) (bool, error) {
 	u.at("save")
 	if u.isFull() {
 		return false, errSynthetic
 	}
-	attempted, err := u.Repo.Save(next, fence)
+	attempted, err := u.Repo.Save(p)
 	if attempted && err == nil {
 		u.set(func() { u.failing, u.armed = u.armed, 0 })
 	}

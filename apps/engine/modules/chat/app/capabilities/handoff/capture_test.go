@@ -393,16 +393,16 @@ func TestCompletedHandoffUsesActualOneBasedWorkerOrdinals(t *testing.T) {
 type completedBrowser struct{ sends int }
 
 func (*completedBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
-	b := browser.Binding{ProviderState: browser.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}
+	b := turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "view", ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation}}
 	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
-		b.ProviderState, b.ConversationID = browser.ProviderBound, r.Target.ConversationID
+		b.Document.ProviderState, b.Document.ConversationID = turn.ProviderBound, r.Target.ConversationID
 	}
 	return &client.PrepareResponse{Binding: b, Readiness: client.Ready, Saved: saved}, nil
 }
 
 func (*completedBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
-	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "verify-" + r.Binding.Lease.Identity.OperationID, Observed: selection.Facts{Model: selection.ControlFact{Value: r.Requested.ModelID, Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}}, nil
+	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "verify-" + r.Binding.Reservation.Identity.OperationID, Observed: selection.Facts{Model: selection.ControlFact{Value: r.Requested.ModelID, Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}}, nil
 }
 
 func (b *completedBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
@@ -411,19 +411,19 @@ func (b *completedBrowser) Send(r client.SendRequest) (*client.SendResponse, err
 }
 
 func (*completedBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
-	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Lease.Identity.OperationID}
+	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.OperationID}
 	switch r.AfterSequence {
 	case 0:
 		e.Kind = browser.Accepted
-		if r.Binding.ProviderState == browser.ProviderHome {
+		if r.Binding.Document.ProviderState == turn.ProviderHome {
 			e.ProviderConversationID = "provider-conversation"
 		}
 	case 1:
-		e.Kind, e.ReplyID, e.SegmentID, e.Text = browser.AnswerDelta, "reply-"+r.Binding.Lease.Identity.OperationID, "segment", "retained answer"
+		e.Kind, e.ReplyID, e.SegmentID, e.Text = browser.AnswerDelta, "reply-"+r.Binding.Reservation.Identity.OperationID, "segment", "retained answer"
 	case 2:
-		e.Kind, e.ReplyID = browser.Completed, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = browser.Completed, "reply-"+r.Binding.Reservation.Identity.OperationID
 	case 3:
-		e.Kind, e.ReplyID = browser.Quiescent, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = browser.Quiescent, "reply-"+r.Binding.Reservation.Identity.OperationID
 	default:
 		return &browser.ObserveResponse{}, nil
 	}
@@ -589,7 +589,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 					}
 					// An exact repeat of the admission answers the turn's handle.
 					target := conversation.Target{Mode: conversation.NewSaved, Required: i.Required, Selection: i.Selection, Resolution: i.Resolution}
-					intended, err := lifecyclerepo.Codec{}.TurnIntent(fixed, target, i.Prompt)
+					intended, err := lifecyclerepo.Codec{}.TurnIntent(repo.TurnIntentParams{Binding: fixed, Target: target, Prompt: i.Prompt})
 					if err != nil || c == nil {
 						t.Fatal(err)
 					}

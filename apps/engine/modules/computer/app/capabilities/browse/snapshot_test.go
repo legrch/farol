@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
 )
@@ -75,7 +76,7 @@ func snapshotOutput(text string, bom bool) *client.ReadResponse {
 }
 func snapshotFailure(t *testing.T, out *content, err error, code string) {
 	t.Helper()
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if out != nil || !errors.As(err, &f) || f == nil || f.Code != code || f.Retry != "never" {
 		t.Fatalf("result=%+v error=%v, want %s", out, err, code)
 	}
@@ -416,7 +417,7 @@ func TestSnapshotCallbackProtocol(t *testing.T) {
 	})
 }
 func TestSnapshotNativeErrorsSanitized(t *testing.T) {
-	var typedNil *authority.Failure
+	var typedNil *domain.AuthorityFailure
 	cases := []struct {
 		err          error
 		code, source string
@@ -439,7 +440,7 @@ func TestSnapshotNativeErrorsSanitized(t *testing.T) {
 			}
 			out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 			snapshotFailure(t, out, err, tc.code)
-			var classified *authority.Failure
+			var classified *domain.AuthorityFailure
 			_ = errors.As(err, &classified)
 			if classified.Source != tc.source || strings.Contains(err.Error(), "private") || f.reader.calls != 1 || f.currentCalls != 1 {
 				t.Fatal("diagnostics, retry or disclosure")

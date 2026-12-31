@@ -12,6 +12,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"golang.org/x/sys/unix"
 )
 
@@ -42,7 +43,7 @@ func TestNativeHandoffUnrelatedNamesNeverFence(t *testing.T) {
 			// The claim and three pairs are the remaining names.
 			fillUnrelated(t, roots.Chat.Path, total-7)
 			recorder := openRepo(t, roots)
-			step, err := recorder.Prepare(ctx, acknowledged.Digest, terminated)
+			step, err := recorder.Prepare(ctx, repo.HandoffParams{PriorDigest: acknowledged.Digest, Record: terminated})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -121,14 +122,14 @@ func TestNativeHandoffScanReadsEveryBatch(t *testing.T) {
 	for _, name := range []string{stepName(9, "attempt"), stepName(9, "commit"), "chat-handoff-unrecognized.tmp", "chat-handoff-1.attempt", stepName(maxSteps+1, "attempt")} {
 		t.Run(name, func(t *testing.T) {
 			roots := nativeRoots(t)
-			repo := openRepo(t, roots)
+			repository := openRepo(t, roots)
 			fillUnrelated(t, roots.Chat.Path, 3*scanBatch)
-			repo.owner.disk.(*disk).batch = lastBatch(name)
-			if _, err := repo.Load(context.Background()); err != nil {
+			repository.owner.disk.(*disk).batch = lastBatch(name)
+			if _, err := repository.Load(context.Background()); err != nil {
 				t.Fatal("a healthy root was refused", err)
 			}
 			writeNamed(t, roots.Chat.Path, name, "x", 0600)
-			if _, err := repo.Load(context.Background()); !errors.Is(err, Unknown) {
+			if _, err := repository.Load(context.Background()); !errors.Is(err, Unknown) {
 				t.Fatal("a name of a later batch was missed", err)
 			}
 		})
@@ -167,10 +168,10 @@ func TestNativeHandoffScanFailureIsUnknown(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			roots := nativeRoots(t)
-			repo := openRepo(t, roots)
+			repository := openRepo(t, roots)
 			fillUnrelated(t, roots.Chat.Path, 3*scanBatch)
-			repo.owner.disk.(*disk).batch = scan()
-			if _, err := repo.Load(context.Background()); !errors.Is(err, Unknown) {
+			repository.owner.disk.(*disk).batch = scan()
+			if _, err := repository.Load(context.Background()); !errors.Is(err, Unknown) {
 				t.Fatal("a partial scan was trusted", err)
 			}
 			if _, err := os.Lstat(filepath.Join(roots.Chat.Path, unknownName)); err != nil {

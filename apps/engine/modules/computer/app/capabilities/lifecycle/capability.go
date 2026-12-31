@@ -174,7 +174,7 @@ func (s *Capability) proven(ctx context.Context, wait time.Duration, current fun
 	if wait <= 0 {
 		wait = patience
 	}
-	lock, err := s.files.Lock(ctx, true, wait)
+	lock, err := s.files.Lock(ctx, repo.LockParams{Exclusive: true, Wait: wait})
 	if err != nil {
 		return lifecycle.Refused(err)
 	}

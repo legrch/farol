@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -60,20 +61,20 @@ func encode(command browser.Command) (string, []byte, error) {
 
 // bounds is the lease a command acts under and its deadline. It is false for a
 // command that is none.
-func bounds(command browser.Command) (lease browser.Lease, deadlineMillis uint64, ok bool) {
+func bounds(command browser.Command) (lease turn.Reservation, deadlineMillis uint64, ok bool) {
 	switch c := command.(type) {
 	case browser.PrepareCommand:
 		return c.Lease, c.DeadlineMillis, true
 	case browser.VerifySendCommand:
-		return c.Binding.Lease, c.DeadlineMillis, true
+		return c.Binding.Reservation, c.DeadlineMillis, true
 	case browser.SendCommand:
-		return c.Binding.Lease, c.DeadlineMillis, true
+		return c.Binding.Reservation, c.DeadlineMillis, true
 	case browser.ObserveCommand:
-		return c.Binding.Lease, c.DeadlineMillis, true
+		return c.Binding.Reservation, c.DeadlineMillis, true
 	case browser.CancelCommand:
-		return c.Binding.Lease, c.DeadlineMillis, true
+		return c.Binding.Reservation, c.DeadlineMillis, true
 	case browser.DisposeCommand:
 		return c.Lease, c.DeadlineMillis, true
 	}
-	return browser.Lease{}, 0, false
+	return turn.Reservation{}, 0, false
 }

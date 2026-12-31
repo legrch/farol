@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestRelativeCwd(t *testing.T) {
@@ -51,7 +53,7 @@ func TestConfinementKeepsRestrictionsRelativeAndRefusesInOrder(t *testing.T) {
 	}
 	refused := func(scope Scope, a Approval, code, source string) {
 		t.Helper()
-		var failure *Failure
+		var failure *domain.AuthorityFailure
 		if _, _, err := Confinement(scope, participant, a); !errors.As(err, &failure) || failure.Code != code || failure.Source != source {
 			t.Fatal(err, code, source)
 		}

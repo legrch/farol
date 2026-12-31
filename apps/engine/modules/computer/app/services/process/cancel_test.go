@@ -22,7 +22,9 @@ func cancelFixture(t *testing.T) (*connectorHarness, *command.Attempt, CancelCom
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.l.With(func(held repo.LedgerHeld[*command.Attempt]) { held.Settle("operation", true) })
+	h.l.With(func(held repo.LedgerHeld[*command.Attempt]) {
+		held.Settle(repo.SettleParams{ID: "operation", Settled: true})
+	})
 	child.verdict <- errors.New("collected")
 	<-p.CollectionDone()
 	return h, p, CancelCommand{CancelOperationID: "cancel", OperationID: "operation", Handle: "owned-child"}

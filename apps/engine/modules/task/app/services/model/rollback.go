@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
 )
@@ -41,7 +42,7 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 		return refusal(rollbackFailed), nil
 	}
 	if edit.Selection || edit.Block {
-		if err = s.file.Save(current, edit.Text); err != nil {
+		if err = s.file.Save(repo.SaveParams{Before: current, Text: edit.Text}); err != nil {
 			if errors.Is(err, domain.ErrConfigLink) {
 				return refusal(domain.ErrConfigLink.Error()), nil
 			}

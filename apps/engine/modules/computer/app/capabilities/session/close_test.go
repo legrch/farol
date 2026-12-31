@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -277,11 +278,11 @@ func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing
 	if !errors.Is(err, errUnavailable) || h.service.current != nil || h.service.closed == nil || h.service.closedDigest != "" {
 		t.Fatal("failed acknowledgement", err)
 	}
-	q := originalClose{ParentID: "parent", OperationID: "close", ReceiptDigest: "digest-close", BackendGeneration: "backend", RuntimeID: "runtime"}
+	q := capability.OriginalClose{ParentID: "parent", OperationID: "close", ReceiptDigest: "digest-close", BackendGeneration: "backend", RuntimeID: "runtime"}
 	if err := h.verifyClose(q); !errors.Is(err, errUnavailable) {
 		t.Fatal("verified an unacknowledged Close", err)
 	}
-	earlier := originalClose{ParentID: "parent-earlier", OperationID: "close-earlier", ReceiptDigest: "digest-earlier", BackendGeneration: "backend", RuntimeID: "runtime"}
+	earlier := capability.OriginalClose{ParentID: "parent-earlier", OperationID: "close-earlier", ReceiptDigest: "digest-earlier", BackendGeneration: "backend", RuntimeID: "runtime"}
 	if err := h.verifyClose(earlier); !errors.Is(err, errUnavailable) {
 		t.Fatal("the receipt of an earlier Close answers for this one", err)
 	}

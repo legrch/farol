@@ -131,7 +131,7 @@ func TestRecordsSettingsEditKeepsItsObserverAndSettlesOnlyItsIdentity(t *testing
 	if refusal, err := records.CheckEdit(ctx); refusal != ledger.Admitted || err != nil {
 		t.Fatal(refusal, err)
 	}
-	refusal, admission, err := records.AdmitEdit(ctx, "edit", settingsEdit)
+	refusal, admission, err := records.AdmitEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit})
 	if refusal != ledger.Admitted || err != nil || admission == nil {
 		t.Fatal(refusal, admission, err)
 	}
@@ -139,13 +139,13 @@ func TestRecordsSettingsEditKeepsItsObserverAndSettlesOnlyItsIdentity(t *testing
 	if _, err := h.claims.Claim(ctx, claim.ClaimCommand{OperationID: "edit"}); err == nil || len(*viewed) != 0 {
 		t.Fatal("edit did not claim in the claim set", *viewed)
 	}
-	if record, err := records.ReadEdit(ctx, "edit", settingsEdit); err != nil || !record.Found || record.Read != ledger.SettingsPending {
+	if record, err := records.ReadEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit}); err != nil || !record.Found || record.Read != ledger.SettingsPending {
 		t.Fatal("pending edit", record, err)
 	}
 	observer, failure := &retainedObserver{}, errors.New("kept")
-	admission.Finish(ctx, ledger.Outcome{Failure: failure}, observer)
-	admission.Finish(ctx, ledger.Outcome{Settled: true}, nil)
-	record, err := records.ReadEdit(ctx, "edit", settingsEdit)
+	admission.Finish(ctx, repo.SettingsFinishParams{Outcome: ledger.Outcome{Failure: failure}, Observer: observer})
+	admission.Finish(ctx, repo.SettingsFinishParams{Outcome: ledger.Outcome{Settled: true}, Observer: nil})
+	record, err := records.ReadEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit})
 	if err != nil || record.Read != ledger.SettingsReadable || record.Observer != observer || record.Failure != failure {
 		t.Fatal("finished edit", record, err)
 	}
@@ -154,16 +154,16 @@ func TestRecordsSettingsEditKeepsItsObserverAndSettlesOnlyItsIdentity(t *testing
 	}
 	other := settingsEdit
 	other.Path = "other"
-	if record, err := records.ReadEdit(ctx, "edit", other); err != nil || record.Read != ledger.SettingsCrossed || record.Observer != nil || record.Failure != nil {
+	if record, err := records.ReadEdit(ctx, repo.EditParams{Operation: "edit", Edit: other}); err != nil || record.Read != ledger.SettingsCrossed || record.Observer != nil || record.Failure != nil {
 		t.Fatal("crossed identity disclosed the record", record, err)
 	}
-	if err := records.SettleEdit(ctx, "edit", other); err != nil || recordOf(records, "edit").Settled {
+	if err := records.SettleEdit(ctx, repo.EditParams{Operation: "edit", Edit: other}); err != nil || recordOf(records, "edit").Settled {
 		t.Fatal("another identity settled the edit", err)
 	}
-	if err := records.SettleEdit(ctx, "edit", settingsEdit); err != nil || !recordOf(records, "edit").Settled {
+	if err := records.SettleEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit}); err != nil || !recordOf(records, "edit").Settled {
 		t.Fatal("exact identity did not settle", err)
 	}
-	if refusal, admission, err := records.AdmitEdit(ctx, "edit", settingsEdit); refusal == ledger.Admitted || admission != nil || err != nil {
+	if refusal, admission, err := records.AdmitEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit}); refusal == ledger.Admitted || admission != nil || err != nil {
 		t.Fatal("consumed ID admitted again", refusal, err)
 	}
 }
@@ -174,7 +174,7 @@ func TestRecordsRefusedEditClaimStaysSettled(t *testing.T) {
 	if _, err := h.claims.Claim(ctx, claim.ClaimCommand{OperationID: "edit"}); err != nil {
 		t.Fatal(err)
 	}
-	refusal, admission, err := records.AdmitEdit(ctx, "edit", settingsEdit)
+	refusal, admission, err := records.AdmitEdit(ctx, repo.EditParams{Operation: "edit", Edit: settingsEdit})
 	if err == nil || admission != nil || refusal == ledger.Admitted {
 		t.Fatal("refused claim admitted", refusal, admission, err)
 	}
@@ -206,7 +206,7 @@ func TestRecordsRecoveryAndFreeze(t *testing.T) {
 	if out, err := records.Freeze(ctx, FreezeCommand{Unknown: unknown}); err != nil || out.Retired != unknown {
 		t.Fatal(out, err)
 	}
-	if refusal, admission, err := records.AdmitEdit(ctx, "late", settingsEdit); refusal == ledger.Admitted || admission != nil || err != nil {
+	if refusal, admission, err := records.AdmitEdit(ctx, repo.EditParams{Operation: "late", Edit: settingsEdit}); refusal == ledger.Admitted || admission != nil || err != nil {
 		t.Fatal("frozen ledger admitted", refusal, err)
 	}
 }
@@ -223,7 +223,7 @@ func mutate(t *testing.T, view repo.Ledger[*fileAttempt], id string, attempt *fi
 		t.Fatal(id, err)
 	}
 	if refusal == ledger.Admitted {
-		view.With(func(h repo.LedgerHeld[*fileAttempt]) { h.Finish(id, outcome) })
+		view.With(func(h repo.LedgerHeld[*fileAttempt]) { h.Finish(repo.LedgerFinishParams{ID: id, Outcome: outcome}) })
 	}
 	return refusal
 }
@@ -271,11 +271,11 @@ func TestASettledRecordLeavesAFullLedger(t *testing.T) {
 		}
 	}
 	// A rested record is no Settings edit, and owes retirement nothing.
-	read, err := records.ReadEdit(context.Background(), "ran", settingsEdit)
+	read, err := records.ReadEdit(context.Background(), repo.EditParams{Operation: "ran", Edit: settingsEdit})
 	if err != nil || !read.Found || read.Read != ledger.SettingsCrossed {
 		t.Fatal("rested record read as", read, err)
 	}
-	view.With(func(h repo.LedgerHeld[*fileAttempt]) { h.Finish("unknown", done) })
+	view.With(func(h repo.LedgerHeld[*fileAttempt]) { h.Finish(repo.LedgerFinishParams{ID: "unknown", Outcome: done}) })
 	if out, err := records.Freeze(context.Background(), FreezeCommand{Unknown: errors.New("unknown")}); err != nil || out.Retired != nil {
 		t.Fatal("retirement", out, err)
 	}

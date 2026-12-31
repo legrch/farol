@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func ownerFixture() Approval {
@@ -64,7 +66,7 @@ func TestAuthorizeOwnerList(t *testing.T) {
 				}
 				return
 			}
-			var f *Failure
+			var f *domain.AuthorityFailure
 			if !errors.As(err, &f) || f.Code != tc.code || f.Source != "computer-approval" {
 				t.Fatalf("%v, want %s", err, tc.code)
 			}
@@ -128,7 +130,7 @@ func TestAuthorizeOwnerRead(t *testing.T) {
 			listErr := AuthorizeOwnerList(a, "work", tc.path, tc.now)
 			a.Capabilities = []Capability{Read}
 			readErr := AuthorizeOwnerRead(a, "work", tc.path, tc.now)
-			var listFailure, readFailure *Failure
+			var listFailure, readFailure *domain.AuthorityFailure
 			if !errors.As(listErr, &listFailure) || !errors.As(readErr, &readFailure) || *listFailure != *readFailure {
 				t.Fatalf("list=%v read=%v", listErr, readErr)
 			}
@@ -267,7 +269,7 @@ func TestAuthorizeOwnerSearch(t *testing.T) {
 				}
 				return
 			}
-			var f *Failure
+			var f *domain.AuthorityFailure
 			if !errors.As(err, &f) || f.Code != tc.code || f.Source != "computer-approval" {
 				t.Fatalf("%v, want %s", err, tc.code)
 			}

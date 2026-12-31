@@ -3,7 +3,7 @@ package filesystem
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"golang.org/x/sys/unix"
 )
 
@@ -29,7 +29,7 @@ func notKept() error {
 }
 
 func isNotKept(err error) bool {
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	return errors.As(err, &failure) && failure.Code == codeMetadataNotKept
 }
 

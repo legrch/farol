@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -25,9 +26,9 @@ func TestTheNewReaderReadsTheOldBytesAsTheOldOneDid(t *testing.T) {
 			}
 		}
 		r := New(directory, audit.Kept, clockAt(g.Now))
-		read := r.Read(r.Labels())
+		read := r.Read(repo.ReadParams{Labels: r.Labels()})
 		// The second read answers from memory and must not differ.
-		if again := r.Read(r.Labels()); !reflect.DeepEqual(read, again) {
+		if again := r.Read(repo.ReadParams{Labels: r.Labels()}); !reflect.DeepEqual(read, again) {
 			t.Fatal(name, "differs on the second read")
 		}
 		var want struct {

@@ -21,11 +21,11 @@ type disk struct {
 	answers settings.DocumentPublication
 }
 
-func (d *disk) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
+func (d *disk) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
 	if d.answers != 0 {
 		return repo.DocumentWrite{Publication: d.answers}
 	}
-	return d.Documents.SaveConditional(expected, next, fence)
+	return d.Documents.SaveConditional(p)
 }
 
 const (

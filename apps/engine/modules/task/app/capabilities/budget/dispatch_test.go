@@ -79,7 +79,7 @@ func (j *taskBudgetJournalTest) Read(context.Context, string) (*repo.Snapshot, e
 	return &out, nil
 }
 
-func (j *taskBudgetJournalTest) Admit(ctx context.Context, i task.Intent, _ uint64, prepared task.Task) (*repo.Admission, error) {
+func (j *taskBudgetJournalTest) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
 	// Qualification succeeded, then admission consumed the execution remainder.
 	timer := time.NewTimer(time.Until(j.execution) + 10*time.Millisecond)
 	defer timer.Stop()
@@ -88,16 +88,16 @@ func (j *taskBudgetJournalTest) Admit(ctx context.Context, i task.Intent, _ uint
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	j.snapshot = &repo.Snapshot{Task: prepared, Pending: i.OperationID, Revision: 1}
-	j.operation = &repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+	j.snapshot = &repo.Snapshot{Task: p.Prepared, Pending: p.Intent.OperationID, Revision: 1}
+	j.operation = &repo.Operation{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
 	return &repo.Admission{Operation: *j.operation, Snapshot: *j.snapshot, Claimed: true}, nil
 }
 
-func (*taskBudgetJournalTest) Progress(context.Context, string, task.Reference) error {
+func (*taskBudgetJournalTest) Progress(context.Context, repo.ProgressParams) error {
 	return domain.ErrState
 }
 
-func (j *taskBudgetJournalTest) Finish(ctx context.Context, _ string, receipt task.Receipt, next task.Task) error {
+func (j *taskBudgetJournalTest) Finish(ctx context.Context, p repo.FinishParams) error {
 	deadline, ok := ctx.Deadline()
 	if !ok || !deadline.Equal(j.settlement) {
 		j.t.Fatal("journal lost original settlement budget", deadline, j.settlement)
@@ -106,12 +106,12 @@ func (j *taskBudgetJournalTest) Finish(ctx context.Context, _ string, receipt ta
 		j.t.Fatal("provider context cancellation cancelled settlement")
 	}
 	j.finish = true
-	j.operation.Receipt, j.operation.Settled = receipt, true
-	j.snapshot.Task, j.snapshot.Pending = next, ""
+	j.operation.Receipt, j.operation.Settled = p.Receipt, true
+	j.snapshot.Task, j.snapshot.Pending = p.Task, ""
 	return nil
 }
 
-func (*taskBudgetJournalTest) Observe(context.Context, repo.Snapshot, task.Task) error {
+func (*taskBudgetJournalTest) Observe(context.Context, repo.ObserveParams) error {
 	return domain.ErrState
 }
 

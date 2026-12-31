@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -137,7 +138,7 @@ func TestAttachNamesWhyTheProxyFailed(t *testing.T) {
 				tc.given(r)
 			}
 			started := time.Now()
-			if _, err := r.connections.Attach(context.Background(), r.host); refusal(err) != (codex.Failure{Code: tc.want}) {
+			if _, err := r.connections.Attach(context.Background(), r.host); refusal(err) != (domain.CodexFailure{Code: tc.want}) {
 				t.Errorf("answered %v", err)
 			}
 			if took := time.Since(started); took > 8*time.Second {

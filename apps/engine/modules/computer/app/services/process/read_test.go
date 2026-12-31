@@ -257,7 +257,7 @@ func (s *storedOutputDouble) PublishProcessTerminal(context.Context, process.Com
 	return strings.Repeat("c", 64), nil
 }
 
-func (s *storedOutputDouble) LoadProcessOutput(context.Context, mutation.Identity, string, []process.OutputChunk) ([][]byte, error) {
+func (s *storedOutputDouble) LoadProcessOutput(context.Context, repo.LoadProcessOutputParams) ([][]byte, error) {
 	s.loads++
 	return [][]byte{s.stored}, nil
 }

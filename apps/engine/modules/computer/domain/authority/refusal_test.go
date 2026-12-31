@@ -4,6 +4,8 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestRouteRefusalNamesWhatAnOperationMayHear(t *testing.T) {
@@ -47,7 +49,7 @@ func TestCapabilityRefusalComesBeforeTheLease(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := CapabilityRefusal(tc.kind, observation, tc.grant, tc.approval, tc.empty)
-			var failure *Failure
+			var failure *domain.AuthorityFailure
 			if tc.code == "" && err != nil || tc.code != "" && (!errors.As(err, &failure) || failure.Code != tc.code || failure.Source != "task-grant") {
 				t.Fatal(err)
 			}

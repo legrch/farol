@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
@@ -110,7 +111,7 @@ func (s *state) Exchange(ctx context.Context, c browser.Command) (browser.Reply,
 		if r.Target.Mode == "owned-saved" {
 			mode, cid = "bound", r.Target.ConversationID
 		}
-		return browser.PreparedReply{Readiness: "ready", Saved: mode == "bound", Binding: browser.Binding{ProviderState: browser.ProviderState(mode), Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+		return browser.PreparedReply{Readiness: "ready", Saved: mode == "bound", Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderState(mode), ViewID: fmt.Sprintf("view-%d", r.Lease.Ordinal), ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
 	case browser.VerifySendCommand:
 		fact := func(v string) selection.ControlFact {
 			return selection.ControlFact{Value: v, Literal: v, Source: "public-control"}
@@ -119,7 +120,7 @@ func (s *state) Exchange(ctx context.Context, c browser.Command) (browser.Reply,
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browser.VerifiedReply{Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: clock{}.NowMillis()}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+		return browser.VerifiedReply{Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: clock{}.NowMillis()}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Reservation.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
 	case browser.SendCommand:
 		s.mu.Lock()
 		s.receipt.PhysicalSendAttempts++
@@ -134,12 +135,12 @@ func (s *state) Exchange(ctx context.Context, c browser.Command) (browser.Reply,
 		s.mu.Lock()
 		s.receipt.Observations++
 		s.mu.Unlock()
-		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: clock{}.NowMillis(), UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
+		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: clock{}.NowMillis(), UserTurnID: "user-" + r.Binding.Reservation.Identity.TurnID, ReplyID: "reply-" + r.Binding.Reservation.Identity.TurnID}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
-			if r.Binding.ProviderState == "home" {
-				e.ProviderConversationID = "conversation-" + r.Binding.Lease.Identity.TaskID
+			if r.Binding.Document.ProviderState == "home" {
+				e.ProviderConversationID = "conversation-" + r.Binding.Reservation.Identity.TaskID
 			}
 		case 1:
 			e.Kind, e.SegmentID, e.Text = "answer-delta", "prefix", "First segment. "

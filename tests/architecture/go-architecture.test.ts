@@ -3900,6 +3900,37 @@ func (m *taskModule) open(ok bool) error {
       ]);
   });
 
+  it("GO_REPO_VALUE gives a method of a repository one value", () => {
+    const at = "apps/engine/modules/task/app/ports";
+    const port = (name: string) => `package ${name}
+import "context"
+type Tasks[T any] interface {
+\tRename(ctx context.Context, from, to string) error
+\tRead(context.Context, string) (string, error)
+\tEach(ctx context.Context, id string, visit func(a, b int) error) error
+\tSave(
+\t\tcontext.Context, map[string]int, []byte,
+\t) error
+\tClose() error
+}
+type Before struct{ Rename func(a, b string) }
+`;
+    const found = check({
+      [`${at}/repo/task.go`]: port("repo"),
+      [`${at}/client/task.go`]: port("client"),
+    }).report.violations.filter(({ code }) => code === "GO_REPO_VALUE");
+    expect(found.map(({ file, detail }) => [file, detail])).toEqual([
+      [
+        `${at}/repo/task.go`,
+        "Tasks.Rename takes 2 values: give it one struct RenameParams",
+      ],
+      [
+        `${at}/repo/task.go`,
+        "Tasks.Save takes 2 values: give it one struct SaveParams",
+      ],
+    ]);
+  });
+
   it("GO_DOMAIN_ERROR keeps the errors of a domain in its one file", () => {
     const at = "apps/engine/modules/chat/domain";
     const files = {
@@ -3940,7 +3971,14 @@ var ErrAlone = errors.New("ALONE")
 var (
 	// errGrouped is private and still an error of the domain.
 	errGrouped = failure.New(failure.Refused, "GROUPED")
+	ErrTyped error = errors.New("TYPED")
 )
+type Code string
+func (c Code) Error() string { return string(c) }
+type Named string
+func (n Named) String() string { return string(n) }
+type Failure struct{ Code string }
+func (f *Failure) Error() string { return f.Code }
 `,
       }),
     ).toEqual([
@@ -3948,11 +3986,38 @@ var (
       [`${at}/policy.go`, "Only errors.go lies directly in a domain"],
       [
         `${at}/turn/turn.go`,
+        "Code is an error of the domain: it stands in domain/errors.go",
+      ],
+      [
+        `${at}/turn/turn.go`,
+        "Failure is an error of the domain: it stands in domain/errors.go",
+      ],
+      [
+        `${at}/turn/turn.go`,
         "ErrAlone is an error of the domain: it stands in domain/errors.go",
       ],
       [
         `${at}/turn/turn.go`,
         "errGrouped is an error of the domain: it stands in domain/errors.go",
+      ],
+      [
+        `${at}/turn/turn.go`,
+        "ErrTyped is an error of the domain: it stands in domain/errors.go",
+      ],
+    ]);
+    // The Shell package pins the names of this one folder.
+    const failure =
+      'type Failure struct{}\nfunc (*Failure) Error() string { return "" }\n';
+    const domain = "apps/engine/modules/computer/domain";
+    expect(
+      found({
+        [`${domain}/process/refusal.go`]: `package process\n${failure}`,
+        [`${domain}/folder/refusal.go`]: `package folder\n${failure}`,
+      }),
+    ).toEqual([
+      [
+        `${domain}/folder/refusal.go`,
+        "Failure is an error of the domain: it stands in domain/errors.go",
       ],
     ]);
   });

@@ -43,7 +43,7 @@ type FolderReads interface {
 }
 
 // FolderPublication is the root's publication as the folder commands use it. A
-// refusal, which alone proves that nothing happened, is a *publication.Refusal,
+// refusal, which alone proves that nothing happened, is a *domain.PublicationRefusal,
 // which folder.Unpublished answers in the folder commands' form; any other
 // failure leaves the read or the edit open.
 type FolderPublication interface {
@@ -63,7 +63,7 @@ type FolderConnector interface {
 }
 
 // FolderBrowser reads an approved folder under the exact approval published at
-// the asked generation. A refusal of a lower owner is a *folder.Failure.
+// the asked generation. A refusal of a lower owner is a *domain.FolderFailure.
 type FolderBrowser interface {
 	Inspect(context.Context, FolderScope) (*FolderInspection, error)
 	List(context.Context, FolderScope) (*FolderListing, error)

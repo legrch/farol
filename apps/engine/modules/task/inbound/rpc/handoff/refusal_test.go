@@ -77,7 +77,7 @@ func TestCodexFailuresKeepTheirCertainty(t *testing.T) {
 		"CODEX_HOST_SCHEMA_INVALID", "CODEX_HOST_HANDOFF_UNAVAILABLE", "CODEX_HOST_FOLLOWUP_UNAVAILABLE",
 		"CODEX_HOST_MESSAGE_UNAVAILABLE", "CODEX_HOST_INTERRUPT_UNAVAILABLE",
 	} {
-		failure := &codex.Failure{Code: code, Detail: "/private/detail", Version: "9.9.9"}
+		failure := &domain.CodexFailure{Code: code, Detail: "/private/detail", Version: "9.9.9"}
 		answers(failure, "unavailable", code)
 		answers(fmt.Errorf("prepare /private/path: %w", failure), "unavailable", code)
 		answers(errors.Join(domain.ErrUnavailable, failure), "unavailable", code)
@@ -89,9 +89,9 @@ func TestCodexFailuresKeepTheirCertainty(t *testing.T) {
 		codex.ProxyProtocolError, codex.ProxyRPCError, codex.ProxyTimeout, codex.RouteUnavailable,
 		codex.RouteRefused, codex.ObservationRefused, codex.SettingsUnavailable, "",
 	} {
-		answers(&codex.Failure{Code: code, Detail: "/private/detail"}, "unknown", "TASK_OUTCOME_UNKNOWN")
+		answers(&domain.CodexFailure{Code: code, Detail: "/private/detail"}, "unknown", "TASK_OUTCOME_UNKNOWN")
 	}
-	answers((*codex.Failure)(nil), "unknown", "TASK_OUTCOME_UNKNOWN")
+	answers((*domain.CodexFailure)(nil), "unknown", "TASK_OUTCOME_UNKNOWN")
 	// The look for a project says itself that nothing was sent.
-	answers(fmt.Errorf("%w: %w", domain.ErrUnavailable, &codex.Failure{Code: codex.ProxyExited}), "unavailable", "TASK_UNAVAILABLE")
+	answers(fmt.Errorf("%w: %w", domain.ErrUnavailable, &domain.CodexFailure{Code: codex.ProxyExited}), "unavailable", "TASK_UNAVAILABLE")
 }

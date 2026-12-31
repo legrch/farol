@@ -31,7 +31,7 @@ func TestPrepareProvesTheAskingCodexAndThenTheManagedOne(t *testing.T) {
 }
 
 func TestPrepareRefusesAManagedProgramThatIsNotProven(t *testing.T) {
-	notDelegable := &codex.Failure{Code: codex.InterruptLacking}
+	notDelegable := &domain.CodexFailure{Code: codex.InterruptLacking}
 	for name, c := range map[string]struct {
 		managed codex.Probed
 		err     error
@@ -49,7 +49,7 @@ func TestPrepareRefusesAManagedProgramThatIsNotProven(t *testing.T) {
 			return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
 		}
 		_, err := w.capability(t).Projects(context.Background())
-		var failure *codex.Failure
+		var failure *domain.CodexFailure
 		if !errors.As(err, &failure) || failure.Code != c.code || w.count("attach") != 0 {
 			t.Error(name, err)
 		}

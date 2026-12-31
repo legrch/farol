@@ -59,14 +59,14 @@ func TestStopsMapTheOriginalConnectorEvidence(t *testing.T) {
 	}
 	h.service.current, h.service.closed = nil, &Closed[parts]{Binding: slotBinding}
 	h.service.closedParentID, h.service.closedOperationID, h.service.closedDigest = "parent", "operation", "digest"
-	if err := stops.VerifyOriginalClose(context.Background(), "parent", "operation", "digest", "backend", "runtime"); err != nil {
+	if err := stops.VerifyOriginalClose(context.Background(), capability.OriginalClose{ParentID: "parent", OperationID: "operation", ReceiptDigest: "digest", BackendGeneration: "backend", RuntimeID: "runtime"}); err != nil {
 		t.Fatal(err)
 	}
 	h.service.closed = nil
 	if got, err := stops.CurrentStopBinding(context.Background()); !errors.Is(err, errUnavailable) || got != (capability.StopConnectorBinding{}) {
 		t.Fatal(got, err)
 	}
-	if err := stops.VerifyOriginalClose(context.Background(), "parent", "operation", "digest", "backend", "runtime"); !errors.Is(err, errUnavailable) {
+	if err := stops.VerifyOriginalClose(context.Background(), capability.OriginalClose{ParentID: "parent", OperationID: "operation", ReceiptDigest: "digest", BackendGeneration: "backend", RuntimeID: "runtime"}); !errors.Is(err, errUnavailable) {
 		t.Fatal(err)
 	}
 }

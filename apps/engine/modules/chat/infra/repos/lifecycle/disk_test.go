@@ -602,7 +602,7 @@ type slotBrowser struct{ providerCodecBrowser }
 func (b *slotBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	response, err := b.providerCodecBrowser.Prepare(r)
 	if response != nil {
-		response.Binding.ViewID += "-" + r.Lease.Identity.OperationID
+		response.Binding.Document.ViewID += "-" + r.Lease.Identity.OperationID
 	}
 	return response, err
 }
@@ -632,7 +632,7 @@ func TestNativeStagedPromotionJournalReopens(t *testing.T) {
 			n.admitOther(t)
 			for _, operation := range c.prepared {
 				prepared, err := prepareOn(n.service, ctx, 100)
-				if err != nil || prepared.Lease.Identity.OperationID != operation {
+				if err != nil || prepared.Reservation.Identity.OperationID != operation {
 					t.Fatal("preparation", operation, prepared, err)
 				}
 			}

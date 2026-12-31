@@ -27,6 +27,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -184,12 +185,12 @@ type documents struct {
 	d *desktop
 }
 
-func (s documents) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+func (s documents) Save(p repo.SaveParams) (bool, error) {
 	if s.d.save {
 		s.d.save = false
 		return false, errSynthetic
 	}
-	attempted, err := s.Repo.Save(next, fence)
+	attempted, err := s.Repo.Save(p)
 	if s.d.readback && attempted && err == nil {
 		s.d.readback, s.d.unreadable = false, true
 	}
@@ -295,9 +296,9 @@ func (d *desktop) answer(event, name string, into any) error {
 	must(d.t, json.Unmarshal(raw, &failed))
 	switch {
 	case failed.Refused != "":
-		return &folder.Failure{Code: failed.Refused}
+		return &domain.FolderFailure{Code: failed.Refused}
 	case failed.Unknown != "":
-		return &folder.Failure{Code: failed.Unknown, Unknown: true}
+		return &domain.FolderFailure{Code: failed.Unknown, Unknown: true}
 	}
 	must(d.t, json.Unmarshal(raw, into))
 	return nil

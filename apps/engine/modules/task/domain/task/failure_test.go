@@ -9,7 +9,7 @@ import (
 
 func wantFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	var classified *failure
+	var classified *domain.TaskFailure
 	if !errors.As(err, &classified) || classified.Code != code || err.Error() != code {
 		t.Fatalf("failure %v, want %s", err, code)
 	}

@@ -109,7 +109,7 @@ func TestConversationCanonicalFollowupAndIncrementalResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if nextBinding.ConversationID != vector.Conversation || binding.ConversationID != "" || binding.ProviderState != browser.ProviderHome || nextBinding.ProviderState != browser.ProviderBound || nextBinding.Lease.SlotOrdinal != binding.Lease.SlotOrdinal || nextBinding.Lease.SlotGeneration != binding.Lease.SlotGeneration+1 {
+	if nextBinding.Document.ConversationID != vector.Conversation || binding.Document.ConversationID != "" || binding.Document.ProviderState != turn.ProviderHome || nextBinding.Document.ProviderState != turn.ProviderBound || nextBinding.Reservation.Ordinal != binding.Reservation.Ordinal || nextBinding.Reservation.Generation != binding.Reservation.Generation+1 {
 		t.Fatalf("follow binding=%+v", nextBinding)
 	}
 	b.events = observations(vector.Turns[1].User, vector.Turns[1].Reply, vector.Turns[1].Segments[0].Text)
@@ -588,7 +588,7 @@ func TestFollowTakesThePlaceOfASuccessorThatWasNeverQueued(t *testing.T) {
 				t.Fatal("the replaced turn was sent", err)
 			}
 			binding, err := prepareOn(s, ctx, 100)
-			if err != nil || binding.Lease.Identity.OperationID != secondFollowInput().Binding.OperationID {
+			if err != nil || binding.Reservation.Identity.OperationID != secondFollowInput().Binding.OperationID {
 				t.Fatal("another turn took the view", binding, err)
 			}
 			if err := next.Send(ctx, 100); err != nil || len(b.sent) != sends+1 {

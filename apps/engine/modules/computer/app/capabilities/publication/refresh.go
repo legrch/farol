@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
@@ -66,7 +67,8 @@ func (s *Capability) attached() *Renewal {
 // publication and the sole Store; no request body can select it or supply
 // renewable or current proof, and the original Settings receipt and the
 // connector participant and launch stay immutable. Every error returned before
-// the claim is a Refusal, and every error of an unknown root is Uncertain.
+// the claim is a PublicationRefusal, and every error of an unknown root is
+// PublicationUncertain.
 // A poll that ends after it started and before its claim, on a known root, is no
 // failure: it marks out and returns no error, because an error ends the slot's
 // renewal. A real refusal that coincides with that end is met again by the next
@@ -76,7 +78,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 	// Deferred first, so it runs after E and P are released.
 	defer func() {
 		err = s.disclosed(claimed, err)
-		if _, refused := err.(*publication.Refusal); refused && poll && started && ctx.Err() != nil {
+		if _, refused := err.(*domain.PublicationRefusal); refused && poll && started && ctx.Err() != nil {
 			out.NotAttempted, err = true, nil
 		}
 	}()
@@ -174,7 +176,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		return err
 	}
 	claimed = true
-	if err = s.store.UpdateApprovalWithPublication(ctx, revision, plan.Approval, func(publish func() error) error {
+	if err = s.store.UpdateApprovalWithPublication(ctx, repo.ApprovalParams{Revision: revision, Approval: plan.Approval}, func(publish func() error) error {
 		return s.withRenewalCurrent(ctx, scope, func() error {
 			if s.known != record || !record.Renewable {
 				return s.unavailable()
@@ -188,7 +190,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		// The Store's classified pre-write or CAS refusal is known. Disk
 		// uncertainty or an unclassified result permanently fences the root,
 		// without retry.
-		var known *authority.Failure
+		var known *domain.AuthorityFailure
 		if s.store.OutcomeUnknown(err) || !errors.As(err, &known) {
 			s.poison()
 		}

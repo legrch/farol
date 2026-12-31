@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -20,7 +21,7 @@ func (c *Capability) Select(ctx context.Context, saved codex.Expected) (codex.Pr
 }
 
 // demand refuses a proof that lacks what its caller needs.
-type demand func(codex.Probed) *codex.Failure
+type demand func(codex.Probed) *domain.CodexFailure
 
 // choose is the search of Select under the demand of its caller.
 func (c *Capability) choose(ctx context.Context, saved codex.Expected, needs demand) (codex.Probed, error) {
@@ -59,7 +60,7 @@ func (c *Capability) choose(ctx context.Context, saved codex.Expected, needs dem
 		return codex.Probed{}, ctx.Err()
 	}
 	if first == nil {
-		return codex.Probed{}, &codex.Failure{Code: codex.HostNotConfigured}
+		return codex.Probed{}, &domain.CodexFailure{Code: codex.HostNotConfigured}
 	}
 	return codex.Probed{}, first
 }

@@ -27,9 +27,9 @@ func (j *journalOpenings) Create(context.Context) error {
 	return j.fail
 }
 
-func (j *journalOpenings) Succeed(_ context.Context, scope journal.Scope, proof repo.CleanRetirement) error {
+func (j *journalOpenings) Succeed(_ context.Context, p repo.SucceedParams) error {
 	j.succeeds++
-	j.scope, j.proof = scope, proof
+	j.scope, j.proof = p.Next, p.Origin
 	return j.fail
 }
 

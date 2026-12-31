@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -64,7 +65,7 @@ func (f *participantConnectorFixture) approve(t *testing.T, a authority.Approval
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = f.store.UpdateApproval(context.Background(), status.Revision, a); err != nil {
+	if err = f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status.Revision, Approval: a}); err != nil {
 		t.Fatal(err)
 	}
 	f.approval = a.Clone()
@@ -74,7 +75,7 @@ func (f *participantConnectorFixture) approve(t *testing.T, a authority.Approval
 // writes.
 type unrenewableStore struct{ access.Held }
 
-func (unrenewableStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
+func (unrenewableStore) UpdateApprovalWithPublication(context.Context, repo.ApprovalParams, func(func() error) error) error {
 	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 }
 

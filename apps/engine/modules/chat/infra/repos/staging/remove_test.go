@@ -8,12 +8,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestAChangedOrMissingCopyIsRefused(t *testing.T) {
 	r, _, pick := scene(t)
-	files, err := r.Stage(ctx, operationID, []string{pick("a.txt", "first")})
+	files, err := r.Stage(ctx, repo.StageParams{ID: operationID, Paths: []string{pick("a.txt", "first")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +45,7 @@ func TestACopyThatCannotBeRemovedStaysAndKeepsItsOperation(t *testing.T) {
 	}
 	r, root, pick := scene(t)
 	source := pick("receipt.txt", "receipt")
-	files, err := r.Stage(ctx, operationID, []string{source})
+	files, err := r.Stage(ctx, repo.StageParams{ID: operationID, Paths: []string{source}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,10 +61,10 @@ func TestACopyThatCannotBeRemovedStaysAndKeepsItsOperation(t *testing.T) {
 	if err := r.Verify(ctx, files); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Stage(ctx, operationID, []string{source}); err != domain.ErrAttachmentStaging {
+	if _, err := r.Stage(ctx, repo.StageParams{ID: operationID, Paths: []string{source}}); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
-	if _, err := r.Stage(ctx, otherID, []string{source}); err != nil {
+	if _, err := r.Stage(ctx, repo.StageParams{ID: otherID, Paths: []string{source}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Verify(ctx, files); err != nil {

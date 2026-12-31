@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
 // Real ingress owner with controlled persistence and Chat/Task fixtures. No
@@ -37,10 +37,10 @@ type retirementPublicationStore struct {
 	release chan struct{}
 }
 
-func (s *retirementPublicationStore) UpdateApproval(ctx context.Context, revision uint64, approval authority.Approval) error {
+func (s *retirementPublicationStore) UpdateApproval(ctx context.Context, p repo.ApprovalParams) error {
 	close(s.entered)
 	<-s.release
-	return s.taskPublicationStore.UpdateApproval(ctx, revision, approval)
+	return s.taskPublicationStore.UpdateApproval(ctx, p)
 }
 
 func TestRetirementPublicationJoinsOriginalInflightBeforeFreezing(t *testing.T) {

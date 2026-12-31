@@ -86,7 +86,7 @@ func (o *ownership) Load(context.Context) (conversation.Stored, bool, error) {
 	return o.read()
 }
 
-func (o *ownership) Save(_ context.Context, state conversation.Stored, _ time.Time, hold repo.Hold) error {
+func (o *ownership) Save(_ context.Context, p repo.RegistrySaveParams) error {
 	d := o.d
 	d.mu.Lock()
 	d.saves++
@@ -99,22 +99,22 @@ func (o *ownership) Save(_ context.Context, state conversation.Stored, _ time.Ti
 	if during != nil {
 		during()
 	}
-	if hold != nil {
-		if err := hold.Verify(); err != nil {
+	if p.Hold != nil {
+		if err := p.Hold.Verify(); err != nil {
 			return errors.Join(repo.ErrRegistryUnsaved, err)
 		}
 	}
 	if next != nil {
-		return next(clone(state))
+		return next(clone(p.State))
 	}
-	d.put(state)
+	d.put(p.State)
 	if unsynced {
 		return repo.ErrRegistryUnknown
 	}
 	return nil
 }
 
-func (o *ownership) Confirm(ctx context.Context, next conversation.Stored, previous *conversation.Stored) error {
+func (o *ownership) Confirm(ctx context.Context, p repo.ConfirmParams) error {
 	o.d.mu.Lock()
 	defer o.d.mu.Unlock()
 	o.d.confirms++
@@ -125,12 +125,12 @@ func (o *ownership) Confirm(ctx context.Context, next conversation.Stored, previ
 	switch {
 	case err != nil:
 		return errors.Join(repo.ErrRegistryUnknown, err)
-	case found && same(got, next):
+	case found && same(got, p.Next):
 		if o.d.unsynced {
 			return repo.ErrRegistryUnknown
 		}
 		return nil
-	case !found && previous == nil, found && previous != nil && same(got, *previous):
+	case !found && p.Previous == nil, found && p.Previous != nil && same(got, *p.Previous):
 		return repo.ErrRegistryUnsaved
 	}
 	return repo.ErrRegistryUnknown

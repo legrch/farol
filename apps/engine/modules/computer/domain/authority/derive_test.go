@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // These are pure policy fixtures, not native filesystem/provider evidence.
@@ -28,7 +30,7 @@ func action(p Participant, kind Capability, path string) Action {
 }
 func failure(t *testing.T, err error, code, source string) {
 	t.Helper()
-	var f *Failure
+	var f *domain.AuthorityFailure
 	if !errors.As(err, &f) || f.Code != code || f.Source != source || f.Retry != "never" {
 		t.Fatalf("got %v, want %s from %s with retry never", err, code, source)
 	}

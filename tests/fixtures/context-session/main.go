@@ -26,6 +26,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
@@ -116,7 +117,7 @@ func lay(directory, left string) error {
 		ProviderProfileID: "profile-isolated-farol", ModelID: "chatgpt", Mode: "chatgpt",
 	}
 	ctx := context.Background()
-	if err := kept.Save(ctx, session.New(binding), nil); err != nil || left == "settled" {
+	if err := kept.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}); err != nil || left == "settled" {
 		return err
 	}
 	layout := sessionrepo.Layout{Root: filepath.Join(directory, "context-continuity")}

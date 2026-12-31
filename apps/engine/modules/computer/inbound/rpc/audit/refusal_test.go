@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -219,10 +220,10 @@ type reading struct {
 	release chan struct{}
 }
 
-func (r reading) Read(labels []audit.Label, exclude ...string) audit.Read {
+func (r reading) Read(p repo.ReadParams) audit.Read {
 	r.entered <- struct{}{}
 	<-r.release
-	return r.memory.Read(labels, exclude...)
+	return r.memory.Read(p)
 }
 
 func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {

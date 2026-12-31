@@ -9,9 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestWriterOfKeepsEveryOwner(t *testing.T) {
@@ -122,12 +121,12 @@ func (h editHeld) Entry(id string) ledger.Entry {
 
 func (h editHeld) Failure(id string) error { return h.ledger.records[id].failure }
 
-func (h editHeld) Finish(id string, o ledger.Outcome) {
-	r := h.ledger.records[id]
-	r.failure, r.pending, r.settled = o.Failure, false, o.Settled
+func (h editHeld) Finish(p repo.LedgerFinishParams) {
+	r := h.ledger.records[p.ID]
+	r.failure, r.pending, r.settled = p.Outcome.Failure, false, p.Outcome.Settled
 }
 
-func (h editHeld) Settle(id string, settled bool) { h.ledger.records[id].settled = settled }
+func (h editHeld) Settle(p repo.SettleParams) { h.ledger.records[p.ID].settled = p.Settled }
 
 func (h editHeld) State() *ledger.State { return &h.ledger.state }
 
@@ -135,8 +134,8 @@ func (h editHeld) Len() int { return len(h.ledger.records) }
 
 func requireCode(t *testing.T, err error, code string) {
 	t.Helper()
-	var marked *mutation.Boundary
-	var failure *authority.Failure
+	var marked *domain.MutationBoundary
+	var failure *domain.AuthorityFailure
 	if !errors.As(err, &marked) || !errors.As(marked.Err, &failure) || failure.Code != code {
 		t.Fatalf("got %v; want %s", err, code)
 	}

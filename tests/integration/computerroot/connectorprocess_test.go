@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -597,7 +598,7 @@ func TestConnectorRefusedIDHidesNoStoredResult(t *testing.T) {
 		}
 		loads := journal.loads
 		_, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "process-operation", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
-		var classified *authority.Failure
+		var classified *domain.AuthorityFailure
 		if journal.loads != loads+1 || errors.As(err, &classified) && classified.Code == "COMPUTER_MUTATION_OPERATION_CONFLICT" {
 			t.Fatal("the stored edit was not looked up", err, journal.loads-loads)
 		}

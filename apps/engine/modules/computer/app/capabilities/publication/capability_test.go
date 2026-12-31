@@ -138,8 +138,8 @@ func (h *harness) Status(context.Context) (repo.ApprovalStatus, error) {
 	return h.status, h.statusErr
 }
 
-func (h *harness) UpdateApproval(_ context.Context, _ uint64, a authority.Approval) error {
-	h.updates = append(h.updates, a)
+func (h *harness) UpdateApproval(_ context.Context, p repo.ApprovalParams) error {
+	h.updates = append(h.updates, p.Approval)
 	return h.updateErr
 }
 
@@ -166,8 +166,8 @@ func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(repo.Appro
 	return inspect(status, approval)
 }
 
-func (h *harness) UpdateApprovalWithPublication(_ context.Context, _ uint64, a authority.Approval, publish func(func() error) error) error {
-	h.renewed = append(h.renewed, a)
+func (h *harness) UpdateApprovalWithPublication(_ context.Context, p repo.ApprovalParams, publish func(func() error) error) error {
+	h.renewed = append(h.renewed, p.Approval)
 	if err := publish(func() error { h.published++; return nil }); err != nil {
 		if h.preRefusal != nil {
 			return h.preRefusal

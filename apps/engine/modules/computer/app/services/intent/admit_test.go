@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -113,7 +113,7 @@ func TestAdmitKeepsTheGrantFailureAsTheRefusalsCause(t *testing.T) {
 	// The published approval expires while the Store is asked for its state.
 	w.hooks["status"] = func() { w.now = w.now.Add(2 * time.Hour) }
 	out, err := w.service.Admit(context.Background(), admitCommand("admit"))
-	var grant *authority.Failure
+	var grant *domain.AuthorityFailure
 	if out != nil || !errors.As(err, &grant) || grant.Code != "AUTHORITY_EXPIRED" || !refusedAdmission(err, grant) || w.logged("claim") != 0 {
 		t.Fatal(err, w.log)
 	}

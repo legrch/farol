@@ -74,7 +74,7 @@ func TestCatalogueSaysWhyItIsEmpty(t *testing.T) {
 
 // A Codex that is still being prepared is not a Codex with no project.
 func TestCatalogueFailsUnderTheCodeOfWhatFailed(t *testing.T) {
-	preparing := &codex.Failure{Code: codex.AgentPreparing}
+	preparing := &domain.CodexFailure{Code: codex.AgentPreparing}
 	for name, change := range map[string]func(*engine){
 		"preparing": func(e *engine) { e.ListFail = preparing },
 		"a folder that cannot be asked": func(e *engine) {

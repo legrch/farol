@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func conversationSelection() selection.Selection {
@@ -14,7 +15,7 @@ func conversationSelection() selection.Selection {
 func TestSendVerificationMustEchoTheExactRequest(t *testing.T) {
 	chosen := conversationSelection()
 	required := selection.RequiredControls{Model: true}
-	request := VerifySendRequest{Requested: chosen, Required: required, Binding: Binding{ViewID: "view"}, PreviousUserTurnID: "user", PreviousReplyID: "reply", IntentDigest: "digest"}
+	request := VerifySendRequest{Requested: chosen, Required: required, Binding: turn.Binding{Document: turn.Document{ViewID: "view"}}, PreviousUserTurnID: "user", PreviousReplyID: "reply", IntentDigest: "digest"}
 	exact := func() *SendVerification {
 		return &SendVerification{Binding: request.Binding, Pinned: chosen, Required: required, Observed: selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}, PreviousUserTurnID: "user", PreviousReplyID: "reply", IntentDigest: "digest", EvidenceID: "evidence"}
 	}
@@ -22,7 +23,7 @@ func TestSendVerificationMustEchoTheExactRequest(t *testing.T) {
 		t.Fatal("exact witness refused or absent witness admitted")
 	}
 	for name, change := range map[string]func(*SendVerification){
-		"binding":  func(p *SendVerification) { p.Binding.ViewID = "other" },
+		"binding":  func(p *SendVerification) { p.Binding.Document.ViewID = "other" },
 		"pinned":   func(p *SendVerification) { p.Pinned.AccountID = "other" },
 		"required": func(p *SendVerification) { p.Required.Effort = true },
 		"observed": func(p *SendVerification) { p.Observed.Model.Value = "other" },

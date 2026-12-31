@@ -50,5 +50,11 @@ type ProcessJournal interface {
 	// the given digest, one slice each, for a process whose facts and chunk
 	// digests are still held. Those prove the bytes, so a journal whose writer
 	// is fenced still answers.
-	LoadProcessOutput(context.Context, mutation.Identity, string, []process.OutputChunk) ([][]byte, error)
+	LoadProcessOutput(context.Context, LoadProcessOutputParams) ([][]byte, error)
+}
+
+type LoadProcessOutputParams struct {
+	Identity mutation.Identity
+	Digest   string
+	Chunks   []process.OutputChunk
 }

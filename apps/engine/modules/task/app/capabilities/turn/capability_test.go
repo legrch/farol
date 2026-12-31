@@ -62,89 +62,89 @@ func (j *fakeJournal) Read(_ context.Context, id string) (*repo.Snapshot, error)
 	return &s, nil
 }
 
-func (j *fakeJournal) Admit(_ context.Context, i task.Intent, revision uint64, initial task.Task) (*repo.Admission, error) {
+func (j *fakeJournal) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if op, ok := j.ops[i.OperationID]; ok {
-		return &repo.Admission{Operation: op, Snapshot: j.tasks[i.TaskID]}, nil
+	if op, ok := j.ops[p.Intent.OperationID]; ok {
+		return &repo.Admission{Operation: op, Snapshot: j.tasks[p.Intent.TaskID]}, nil
 	}
-	snapshot, exists := j.tasks[i.TaskID]
-	if (i.Action == task.Create && exists) || (i.Action != task.Create && !exists) || snapshot.Revision != revision {
+	snapshot, exists := j.tasks[p.Intent.TaskID]
+	if (p.Intent.Action == task.Create && exists) || (p.Intent.Action != task.Create && !exists) || snapshot.Revision != p.Revision {
 		return nil, domain.ErrConflict
 	}
 	if snapshot.Pending != "" {
 		return nil, domain.ErrUnknown
 	}
 	if !exists {
-		snapshot.Task = initial
+		snapshot.Task = p.Prepared
 	}
-	snapshot.Task.Admission = initial.Admission
-	snapshot.Pending = i.OperationID
+	snapshot.Task.Admission = p.Prepared.Admission
+	snapshot.Pending = p.Intent.OperationID
 	snapshot.Revision++
-	op := repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
-	j.ops[i.OperationID] = op
-	j.tasks[i.TaskID] = snapshot
+	op := repo.Operation{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
+	j.ops[p.Intent.OperationID] = op
+	j.tasks[p.Intent.TaskID] = snapshot
 	if j.failAdmit {
 		return nil, errors.New("lost admit acknowledgement")
 	}
 	return &repo.Admission{Operation: op, Snapshot: snapshot, Claimed: true}, nil
 }
 
-func (j *fakeJournal) Progress(_ context.Context, id string, ref task.Reference) error {
+func (j *fakeJournal) Progress(_ context.Context, p repo.ProgressParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	op := j.ops[id]
+	op := j.ops[p.OperationID]
 	s := j.tasks[op.Intent.TaskID]
-	if s.Pending != id || !j.lineage[id].Extend(ref, op.Intent.Binding.Provider) {
+	if s.Pending != p.OperationID || !j.lineage[p.OperationID].Extend(p.Lineage, op.Intent.Binding.Provider) {
 		return domain.ErrIdentity
 	}
-	j.lineage[id] = ref
-	op.Lineage = ref
-	j.ops[id] = op
+	j.lineage[p.OperationID] = p.Lineage
+	op.Lineage = p.Lineage
+	j.ops[p.OperationID] = op
 	if j.failProgress {
 		return errors.New("lost progress acknowledgement")
 	}
 	return nil
 }
 
-func (j *fakeJournal) Finish(_ context.Context, id string, r task.Receipt, next task.Task) error {
+func (j *fakeJournal) Finish(_ context.Context, p repo.FinishParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	op := j.ops[id]
+	op := j.ops[p.OperationID]
 	s := j.tasks[op.Intent.TaskID]
-	if s.Pending != id || op.Settled {
+	if s.Pending != p.OperationID || op.Settled {
 		return domain.ErrConflict
 	}
-	if r.State == task.Known && op.Intent.Action != task.Deliver && !j.lineage[id].Extend(r.Reference, op.Intent.Binding.Provider) {
+	if p.Receipt.State == task.Known && op.Intent.Action != task.Deliver && !j.lineage[p.OperationID].Extend(p.Receipt.Reference, op.Intent.Binding.Provider) {
 		return domain.ErrIdentity
 	}
-	op.Receipt = r
+	op.Receipt = p.Receipt
 	op.Settled = true
-	s.Task = next
+	s.Task = p.Task
 	s.Pending = ""
 	s.Revision++
-	j.ops[id] = op
-	j.tasks[next.ID] = s
+	j.ops[p.OperationID] = op
+	j.tasks[p.Task.ID] = s
 	if j.failFinish {
 		return errors.New("lost finish acknowledgement")
 	}
 	return nil
 }
 
-func (j *fakeJournal) Observe(_ context.Context, before repo.Snapshot, next task.Task) error {
+func (j *fakeJournal) Observe(_ context.Context, p repo.ObserveParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	s := j.tasks[next.ID]
-	if j.failObserve || s.Revision != before.Revision || s.Pending != "" || s.Task.Reference != next.Reference {
+	s := j.tasks[p.Task.ID]
+	if j.failObserve || s.Revision != p.Snapshot.Revision || s.Pending != "" || s.Task.Reference != p.Task.Reference {
 		return domain.ErrConflict
 	}
-	s.Task = next
+	s.Task = p.Task
 	s.Revision++
-	j.tasks[next.ID] = s
-	if next.Lifecycle.Terminal() {
-		op := j.ops[next.DispatchID]
-		op.Receipt.Lifecycle, op.Receipt.Result = next.Lifecycle, next.Result
-		j.ops[next.DispatchID] = op
+	j.tasks[p.Task.ID] = s
+	if p.Task.Lifecycle.Terminal() {
+		op := j.ops[p.Task.DispatchID]
+		op.Receipt.Lifecycle, op.Receipt.Result = p.Task.Lifecycle, p.Task.Result
+		j.ops[p.Task.DispatchID] = op
 	}
 	return nil
 }
@@ -256,7 +256,7 @@ func observed(s driven) (task.Task, error) {
 	if err != nil {
 		return task.Task{}, err
 	}
-	return next, s.route.Observe(ctx, *before, next)
+	return next, s.route.Observe(ctx, repo.ObserveParams{Snapshot: *before, Task: next})
 }
 
 // complete ends the task's turn with its final text.
@@ -277,7 +277,7 @@ func TestConcurrentClaimHasOneWinner(t *testing.T) {
 	var wg sync.WaitGroup
 	for n := 0; n < 24; n++ {
 		wg.Go(func() {
-			a, err := j.Admit(ctx, intent, 0, initial)
+			a, err := j.Admit(ctx, repo.AdmitParams{Intent: intent, Revision: 0, Prepared: initial})
 			if err != nil {
 				t.Error(err)
 			}
@@ -514,17 +514,17 @@ type windowJournal struct {
 	admits                  int
 }
 
-func (j *windowJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+func (j *windowJournal) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
 	j.admits++
-	out, err := j.fakeJournal.Admit(ctx, i, revision, prepared)
+	out, err := j.fakeJournal.Admit(ctx, p)
 	if j.afterAdmit != nil {
 		j.afterAdmit()
 	}
 	return out, err
 }
 
-func (j *windowJournal) Finish(ctx context.Context, id string, r task.Receipt, next task.Task) error {
-	err := j.fakeJournal.Finish(ctx, id, r, next)
+func (j *windowJournal) Finish(ctx context.Context, p repo.FinishParams) error {
+	err := j.fakeJournal.Finish(ctx, p)
 	if j.afterFinish != nil {
 		j.afterFinish()
 	}
@@ -701,20 +701,20 @@ type blockedJournal struct {
 	revokeEntered, revokeRelease chan struct{}
 }
 
-func (j *blockedJournal) Admit(c context.Context, i task.Intent, v uint64, next task.Task) (*repo.Admission, error) {
+func (j *blockedJournal) Admit(c context.Context, p repo.AdmitParams) (*repo.Admission, error) {
 	if j.admit {
 		close(j.entered)
 		<-j.release
 	}
-	return j.fakeJournal.Admit(c, i, v, next)
+	return j.fakeJournal.Admit(c, p)
 }
 
-func (j *blockedJournal) Finish(c context.Context, id string, receipt task.Receipt, next task.Task) error {
+func (j *blockedJournal) Finish(c context.Context, p repo.FinishParams) error {
 	if j.finish {
 		close(j.entered)
 		<-j.release
 	}
-	return j.fakeJournal.Finish(c, id, receipt, next)
+	return j.fakeJournal.Finish(c, p)
 }
 
 func (j *blockedJournal) Invalidate(c context.Context, before repo.Snapshot) error {

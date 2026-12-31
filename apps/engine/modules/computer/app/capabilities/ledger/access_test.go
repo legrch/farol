@@ -240,16 +240,16 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 			if got, ok := held.Attempt(id); got != nil || ok || !held.Entry(id).Missing || held.Failure(id) != nil {
 				t.Error("an absent record was found", id)
 			}
-			held.Finish(id, ledger.Outcome{Settled: true})
-			held.Fail(id, failure)
-			held.Settle(id, true)
+			held.Finish(repo.LedgerFinishParams{ID: id, Outcome: ledger.Outcome{Settled: true}})
+			held.Fail(repo.FailParams{ID: id, Err: failure})
+			held.Settle(repo.SettleParams{ID: id, Settled: true})
 		}
 		if held.Entry("a").Phase != ledger.Pending || held.Len() != 4 {
 			t.Error("entry or length")
 		}
-		held.Finish("a", ledger.Outcome{Failure: failure})
-		held.Settle("b", false)
-		held.Fail("b", failure)
+		held.Finish(repo.LedgerFinishParams{ID: "a", Outcome: ledger.Outcome{Failure: failure}})
+		held.Settle(repo.SettleParams{ID: "b", Settled: false})
+		held.Fail(repo.FailParams{ID: "b", Err: failure})
 		if held.Entry("a").Phase != ledger.Unsettled || held.Failure("a") != failure || held.Entry("b").Phase != ledger.Unsettled || held.Failure("b") != failure {
 			t.Error("finish, settle or fail")
 		}

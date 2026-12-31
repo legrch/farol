@@ -70,10 +70,10 @@ func (c *originalStopConnector) CurrentStopBinding(context.Context) (capability.
 		RuntimeID: "runtime", ConnectorGeneration: "5",
 	}, nil
 }
-func (c *originalStopConnector) VerifyOriginalClose(_ context.Context, parent, op, digest, backend, runtime string) error {
+func (c *originalStopConnector) VerifyOriginalClose(_ context.Context, p capability.OriginalClose) error {
 	c.verifyCalls++
-	if !c.verified || parent != stopTestParent || op != "44444444-4444-4444-8444-444444444444" ||
-		digest != strings.Repeat("f", 64) || backend != "backend" || runtime != "runtime" {
+	if !c.verified || p.ParentID != stopTestParent || p.OperationID != "44444444-4444-4444-8444-444444444444" ||
+		p.ReceiptDigest != strings.Repeat("f", 64) || p.BackendGeneration != "backend" || p.RuntimeID != "runtime" {
 		return domain.ErrStopRefused
 	}
 	return nil

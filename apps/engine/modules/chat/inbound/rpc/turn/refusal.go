@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -14,7 +14,7 @@ import (
 // time for it, makes the request invalid.
 // Every other error stays unknown.
 func refusal(err error) (*envelope.Outcome, error) {
-	var refused *turn.Refusal
+	var refused *domain.TurnRefusal
 	switch {
 	case errors.As(err, &refused):
 		return &envelope.Outcome{Status: "refused", Code: refused.Code}, nil

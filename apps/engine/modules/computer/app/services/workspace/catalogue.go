@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -103,7 +104,7 @@ type CatalogueEntry struct {
 // the start supply the root, and the entry is dropped to the original error when
 // they do not form a well-formed context.
 func refusedEntry(seal discoverySeal, id string, err error) (CatalogueEntry, bool) {
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if !errors.As(err, &failure) || failure == nil || failure.Source != "native-workspace" {
 		return CatalogueEntry{}, false
 	}

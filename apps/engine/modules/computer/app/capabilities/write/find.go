@@ -69,7 +69,7 @@ func (f *found) Settle() {
 	}
 	f.ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		if current, _ := held.Attempt(f.operation); current == f.original {
-			held.Settle(f.operation, true)
+			held.Settle(repo.SettleParams{ID: f.operation, Settled: true})
 		}
 	})
 }

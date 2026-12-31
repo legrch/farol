@@ -13,12 +13,12 @@ import (
 type Held interface {
 	repo.AccessRepository
 	Status(context.Context) (Status, error)
-	UpdateApproval(context.Context, uint64, authority.Approval) error
-	Admit(context.Context, uint64, authority.Admission, authority.ParticipantAdmission) (*authority.Participant, error)
-	RevokeParticipant(context.Context, uint64, string) error
-	WithdrawOriginalStopParticipant(context.Context, string, string) error
+	UpdateApproval(context.Context, repo.ApprovalParams) error
+	Admit(context.Context, repo.ParticipantParams) (*authority.Participant, error)
+	RevokeParticipant(context.Context, repo.RevokeParticipantParams) error
+	WithdrawOriginalStopParticipant(context.Context, repo.WithdrawOriginalStopParticipantParams) error
 	WithOwnerApproval(context.Context, func(Status, *authority.Approval) error) error
-	UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error
+	UpdateApprovalWithPublication(context.Context, repo.ApprovalParams, func(func() error) error) error
 }
 
 var (
@@ -48,18 +48,18 @@ func (p Publication) WithSnapshot(ctx context.Context, participantID string, ins
 }
 
 // Admit records one participant admission at revision.
-func (p Publication) Admit(ctx context.Context, revision uint64, admission authority.Admission, participant authority.ParticipantAdmission) (*authority.Participant, error) {
-	return p.held().Admit(ctx, revision, admission, participant)
+func (p Publication) Admit(ctx context.Context, params repo.ParticipantParams) (*authority.Participant, error) {
+	return p.held().Admit(ctx, params)
 }
 
 // RevokeParticipant revokes one participant at revision.
-func (p Publication) RevokeParticipant(ctx context.Context, revision uint64, participantID string) error {
-	return p.held().RevokeParticipant(ctx, revision, participantID)
+func (p Publication) RevokeParticipant(ctx context.Context, params repo.RevokeParticipantParams) error {
+	return p.held().RevokeParticipant(ctx, params)
 }
 
 // WithdrawOriginalStopParticipant withdraws the participant of one original Stop.
-func (p Publication) WithdrawOriginalStopParticipant(ctx context.Context, parentID, participantID string) error {
-	return p.held().WithdrawOriginalStopParticipant(ctx, parentID, participantID)
+func (p Publication) WithdrawOriginalStopParticipant(ctx context.Context, params repo.WithdrawOriginalStopParticipantParams) error {
+	return p.held().WithdrawOriginalStopParticipant(ctx, params)
 }
 
 // Status is the protected approval state.
@@ -69,8 +69,8 @@ func (p Publication) Status(ctx context.Context) (repo.ApprovalStatus, error) {
 }
 
 // UpdateApproval publishes an approval at revision.
-func (p Publication) UpdateApproval(ctx context.Context, revision uint64, a authority.Approval) error {
-	return p.held().UpdateApproval(ctx, revision, a)
+func (p Publication) UpdateApproval(ctx context.Context, params repo.ApprovalParams) error {
+	return p.held().UpdateApproval(ctx, params)
 }
 
 // WithOwnerApproval inspects the owner approval under the Store gate.
@@ -80,8 +80,8 @@ func (p Publication) WithOwnerApproval(ctx context.Context, inspect func(repo.Ap
 
 // UpdateApprovalWithPublication publishes a renewal, running publish under the
 // Store gate.
-func (p Publication) UpdateApprovalWithPublication(ctx context.Context, revision uint64, a authority.Approval, publish func(func() error) error) error {
-	return p.held().UpdateApprovalWithPublication(ctx, revision, a, publish)
+func (p Publication) UpdateApprovalWithPublication(ctx context.Context, params repo.ApprovalParams, publish func(func() error) error) error {
+	return p.held().UpdateApprovalWithPublication(ctx, params, publish)
 }
 
 // OutcomeUnknown reports a Store error whose effect may have happened.

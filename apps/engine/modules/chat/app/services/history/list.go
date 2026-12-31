@@ -39,7 +39,7 @@ func (r *Service) List(ctx context.Context, query ListQuery) (*ListResult, error
 	}
 	var page *repo.HistoryPage
 	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repo.HandoffHistoryStore) (err error) {
-		page, err = history.HistoryPage(ctx, r.deps.Origin.Anchor(), scope.OwnerID, offset)
+		page, err = history.HistoryPage(ctx, repo.HistoryPageParams{Anchor: r.deps.Origin.Anchor(), OwnerID: scope.OwnerID, Offset: offset})
 		return err
 	})
 	if err != nil {

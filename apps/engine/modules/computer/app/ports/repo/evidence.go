@@ -10,5 +10,10 @@ type Evidence interface {
 	// and nothing staged is left. A failure classified refused changed nothing
 	// at target; after any other the file may or may not be there, and it is
 	// not written again.
-	Replace(ctx context.Context, target string, content []byte, publish func() bool) (string, error)
+	Replace(ctx context.Context, p ReplaceParams, publish func() bool) (string, error)
+}
+
+type ReplaceParams struct {
+	Target  string
+	Content []byte
 }

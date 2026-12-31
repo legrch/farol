@@ -3,6 +3,8 @@ package authority
 import (
 	"slices"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func AuthorizeIdentity(p Participant, identity Identity) error {
@@ -62,7 +64,7 @@ func AuthorizeTask(p Participant, action Action, now time.Time) error {
 		}
 	}
 	err := authorizePolicy(p.Grant.Policy, action, now, "task-grant")
-	if failure, ok := err.(*Failure); ok && failure.Code == "AUTHORITY_PATH_DENIED" && op.Kind != NetworkUse {
+	if failure, ok := err.(*domain.AuthorityFailure); ok && failure.Code == "AUTHORITY_PATH_DENIED" && op.Kind != NetworkUse {
 		if scope, found := FindScope(p.Grant, op.WorkspaceID); found {
 			return Fail(failure.Code, DenialSource(scope.RestrictionSource))
 		}

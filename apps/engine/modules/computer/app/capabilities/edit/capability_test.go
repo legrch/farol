@@ -61,24 +61,24 @@ func (p *editProbe) CheckEdit(context.Context) (ledger.Refusal, error) {
 	p.call("check")
 	return p.early, nil
 }
-func (p *editProbe) AdmitEdit(_ context.Context, operation string, edit ledger.Edit) (ledger.Refusal, repo.SettingsAdmission, error) {
-	p.call("admit " + operation + " " + edit.Workspace + " " + edit.Path)
+func (p *editProbe) AdmitEdit(_ context.Context, params repo.EditParams) (ledger.Refusal, repo.SettingsAdmission, error) {
+	p.call("admit " + params.Operation + " " + params.Edit.Workspace + " " + params.Edit.Path)
 	if p.admit != nil || p.refusal != ledger.Admitted {
 		return p.refusal, nil, p.admit
 	}
 	return ledger.Admitted, p, nil
 }
-func (p *editProbe) Finish(_ context.Context, outcome ledger.Outcome, observer repo.SettingsObserver) {
+func (p *editProbe) Finish(_ context.Context, params repo.SettingsFinishParams) {
 	p.call("finish")
-	p.outcomes, p.retained = append(p.outcomes, outcome), append(p.retained, observer)
+	p.outcomes, p.retained = append(p.outcomes, params.Outcome), append(p.retained, params.Observer)
 }
-func (p *editProbe) ReadEdit(context.Context, string, ledger.Edit) (repo.SettingsRecord, error) {
+func (p *editProbe) ReadEdit(context.Context, repo.EditParams) (repo.SettingsRecord, error) {
 	p.call("read")
 	return p.record, p.read
 }
-func (p *editProbe) SettleEdit(_ context.Context, _ string, edit ledger.Edit) error {
+func (p *editProbe) SettleEdit(_ context.Context, params repo.EditParams) error {
 	p.call("settle")
-	p.settled = append(p.settled, edit)
+	p.settled = append(p.settled, params.Edit)
 	return nil
 }
 func (p *editProbe) Open(_ context.Context, operation string, generation uint64, publication identity.Publication) (capability.SettingsExecution, error) {

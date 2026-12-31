@@ -11,10 +11,11 @@ import (
 	"time"
 
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -32,12 +33,12 @@ type renewalStoreFixture struct {
 	afterUpdate   func()
 }
 
-func (s *renewalStoreFixture) UpdateApproval(ctx context.Context, revision uint64, a authority.Approval) error {
-	return s.updateApproval(ctx, revision, a, func(publish func() error) error { return publish() })
+func (s *renewalStoreFixture) UpdateApproval(ctx context.Context, p repo.ApprovalParams) error {
+	return s.updateApproval(ctx, p.Revision, p.Approval, func(publish func() error) error { return publish() })
 }
 
-func (s *renewalStoreFixture) UpdateApprovalWithPublication(ctx context.Context, revision uint64, a authority.Approval, withPublication func(func() error) error) error {
-	return s.updateApproval(ctx, revision, a, withPublication)
+func (s *renewalStoreFixture) UpdateApprovalWithPublication(ctx context.Context, p repo.ApprovalParams, withPublication func(func() error) error) error {
+	return s.updateApproval(ctx, p.Revision, p.Approval, withPublication)
 }
 
 func (s *renewalStoreFixture) updateApproval(ctx context.Context, revision uint64, a authority.Approval, withPublication func(func() error) error) error {
@@ -651,9 +652,9 @@ func (s *renewalDeadlineStore) WithOwnerApproval(ctx context.Context, inspect fu
 	return s.renewalStoreFixture.WithOwnerApproval(ctx, inspect)
 }
 
-func (s *renewalDeadlineStore) UpdateApprovalWithPublication(ctx context.Context, revision uint64, a authority.Approval, publish func(func() error) error) error {
+func (s *renewalDeadlineStore) UpdateApprovalWithPublication(ctx context.Context, p repo.ApprovalParams, publish func(func() error) error) error {
 	s.writes = append(s.writes, s.remaining(ctx))
-	return s.renewalStoreFixture.UpdateApprovalWithPublication(ctx, revision, a, publish)
+	return s.renewalStoreFixture.UpdateApprovalWithPublication(ctx, p, publish)
 }
 
 // P10b pin. The proactive poll bounds its whole renewal to five seconds, a
@@ -687,7 +688,7 @@ func TestComputerRenewalKeepsBothFiveSecondBounds(t *testing.T) {
 }
 
 func renewalRefused(err error) bool {
-	var failure *workspace.Failure
+	var failure *domain.WorkspaceFailure
 	return errors.As(err, &failure) && failure.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 }
 

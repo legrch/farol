@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
@@ -99,7 +100,7 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 		check(retained.Write(sessionrepo.Keyed(directory, request.OperationID), data))
 	}
 	lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Originals(current.Binding), retained.Original(original(current.Binding, request)))
-	admitted, err := s.Admit(ctx, current.Binding, current.Epoch, request)
+	admitted, err := s.Admit(ctx, repo.AdmitParams{Binding: current.Binding, SourceEpoch: current.Epoch, Request: request})
 	check(err)
 	if admitted.Grant == nil {
 		t.Fatal("not admitted", admitted.Conflict)
@@ -107,7 +108,7 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 	save := func(next session.Session, err error) {
 		t.Helper()
 		check(err)
-		check(s.Save(ctx, next, admitted.Grant))
+		check(s.Save(ctx, repo.ContextSaveParams{Next: next, Grant: admitted.Grant}))
 		current = next
 	}
 	stop := func() {
@@ -298,7 +299,7 @@ func TestACompactionWhoseSessionWasNeverStoredBlocksNothing(t *testing.T) {
 	if err := retained.Write(path, retained.Original(original(binding, request))); err != nil {
 		t.Fatal(err)
 	}
-	admitted, err := s.Admit(ctx, binding, 1, request)
+	admitted, err := s.Admit(ctx, repo.AdmitParams{Binding: binding, SourceEpoch: 1, Request: request})
 	if err != nil || admitted.Grant == nil || s.Release(ctx, *admitted.Grant) != nil {
 		t.Fatal(admitted, err)
 	}

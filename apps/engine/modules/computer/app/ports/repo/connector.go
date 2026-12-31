@@ -12,8 +12,24 @@ import (
 type MemberStore interface {
 	AccessRepository
 	Status(context.Context) (ApprovalStatus, error)
-	Admit(context.Context, uint64, authority.Admission, authority.ParticipantAdmission) (*authority.Participant, error)
+	Admit(context.Context, ParticipantParams) (*authority.Participant, error)
 	WithOwnerApproval(context.Context, func(ApprovalStatus, *authority.Approval) error) error
-	RevokeParticipant(ctx context.Context, revision uint64, participantID string) error
-	WithdrawOriginalStopParticipant(ctx context.Context, parentID, participantID string) error
+	RevokeParticipant(context.Context, RevokeParticipantParams) error
+	WithdrawOriginalStopParticipant(context.Context, WithdrawOriginalStopParticipantParams) error
+}
+
+type ParticipantParams struct {
+	Revision    uint64
+	Admission   authority.Admission
+	Participant authority.ParticipantAdmission
+}
+
+type RevokeParticipantParams struct {
+	Revision      uint64
+	ParticipantID string
+}
+
+type WithdrawOriginalStopParticipantParams struct {
+	ParentID      string
+	ParticipantID string
 }

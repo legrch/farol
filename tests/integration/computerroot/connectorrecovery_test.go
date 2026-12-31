@@ -623,7 +623,9 @@ func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) 
 				t.Fatal("recovery refusal consumed, claimed or published the wrong things", access.publications, answered)
 			}
 			// The raced edit ends as known, so that the ledger blocks nothing.
-			heldLedger(s.mutations(), func(held repo.LedgerHeld[*command.Attempt]) { held.Finish("raced-pending", settled) })
+			heldLedger(s.mutations(), func(held repo.LedgerHeld[*command.Attempt]) {
+				held.Finish(repo.LedgerFinishParams{ID: "raced-pending", Outcome: settled})
+			})
 			out, err = s.Open(context.Background(), "recovery-retry", retry)
 			if test.consumed != (err != nil) || access.publications != map[bool]int{false: 2, true: 1}[test.consumed] {
 				t.Fatal("the origin's one recovery attempt was not kept exactly", out, err)

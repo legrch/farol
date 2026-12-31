@@ -1,6 +1,10 @@
 package grant
 
-import "context"
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+)
 
 // The one-shot original Stop withdrawal is bound by Store to its durable
 // parent intent; no ordinary Status/approval path is opened during pending C7.
@@ -8,5 +12,5 @@ func (r *Capability) WithdrawConnectorForStop(ctx context.Context, parentID, id 
 	if r == nil || r.store == nil {
 		return unavailable()
 	}
-	return r.store.WithdrawOriginalStopParticipant(ctx, parentID, id)
+	return r.store.WithdrawOriginalStopParticipant(ctx, repo.WithdrawOriginalStopParticipantParams{ParentID: parentID, ParticipantID: id})
 }

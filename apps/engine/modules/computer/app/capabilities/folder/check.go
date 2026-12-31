@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -91,7 +92,7 @@ func (s *Capability) inspect(ctx, bound context.Context, generation uint64, w sn
 	case errors.Is(err, errNotRead):
 		return seen, "", false, err
 	case err != nil:
-		var failure *folder.Failure
+		var failure *domain.FolderFailure
 		return seen, folder.Cause(err), !errors.As(err, &failure) || failure.Unknown, nil
 	}
 	current, shown := s.state(ctx)

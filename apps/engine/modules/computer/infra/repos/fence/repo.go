@@ -125,9 +125,9 @@ func (r *Repo) Exists(name string) (bool, error) {
 	return err == nil, err
 }
 
-func (r *Repo) Rename(from, to string) error {
+func (r *Repo) Rename(p repo.RenameParams) error {
 	return r.change(func(dir int) (bool, error) {
-		err := unix.Renameat(dir, from, dir, to)
+		err := unix.Renameat(dir, p.From, dir, p.To)
 		return err == nil, fence.Doubtful(err)
 	})
 }

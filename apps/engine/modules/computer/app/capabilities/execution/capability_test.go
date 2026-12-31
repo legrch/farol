@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/tests/support/files"
@@ -95,7 +96,7 @@ func newFixtureWith(t *testing.T, change func(*authority.Approval)) fixture {
 
 func refused(t *testing.T, err error, code string) {
 	t.Helper()
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if !errors.As(err, &f) || f.Code != code || f.Retry != "never" {
 		t.Fatalf("want %s/never, got %v", code, err)
 	}

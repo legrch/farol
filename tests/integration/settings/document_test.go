@@ -200,11 +200,11 @@ type faults struct {
 	d *desktop
 }
 
-func (f faults) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+func (f faults) Save(p repo.SaveParams) (bool, error) {
 	if f.d.step.Fault == "save" {
 		return false, errSynthetic
 	}
-	attempted, err := f.Repo.Save(next, fence)
+	attempted, err := f.Repo.Save(p)
 	if f.d.step.Fault == "readback" && attempted && err == nil {
 		f.d.armed = true
 	}
@@ -220,11 +220,11 @@ func (f faults) Load() (*document.Object, error) {
 	return f.Repo.Load()
 }
 
-func (f faults) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
+func (f faults) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
 	if f.d.step.Fault == "save" {
 		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 	}
-	written := f.Repo.SaveConditional(expected, next, fence)
+	written := f.Repo.SaveConditional(p)
 	if f.d.step.Fault == "readback" && written.Publication == settings.DocumentCommitted {
 		f.d.told("readback-failed", "readback-failed")
 		f.Repo.Fence()

@@ -35,7 +35,7 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 	opened, err := deps.Session.Open(a.kept, request)
 	// A session without its launch contract may be published.
 	if err == nil && (opened.LaunchFile == "" || opened.LaunchSHA256 == "") {
-		err = &connector.OpenError{Unknown: true}
+		err = &domain.OpenError{Unknown: true}
 	}
 	if err != nil {
 		return a.unopened(err, request)
@@ -56,11 +56,11 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 // unopened classifies the end of an open. An unknown one keeps its identities as
 // the sticky runtime generation, and is never opened again.
 func (a *attempt) unopened(err error, request capability.OpenRequest) capability.ConnectionAnswer {
-	var failed *connector.OpenError
+	var failed *domain.OpenError
 	if !errors.As(err, &failed) {
-		failed = &connector.OpenError{Unknown: true}
+		failed = &domain.OpenError{Unknown: true}
 	}
-	outcome := connector.ClassifyStart(failed.Fault())
+	outcome := connector.ClassifyStart(connector.FaultOf(failed))
 	if outcome.Runtime == connector.RuntimeUnknown {
 		a.record(outcome.Runtime, connector.LostOpenGeneration(request.RequestID, request.OperationID),
 			request.ComputerGeneration)

@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // Start resolves the captured model configuration, mints the private approval,
@@ -26,7 +25,7 @@ func (c *Capability) Start(ctx context.Context, asked capability.TurnStart) (*ca
 	}
 	capture, err := c.parts.Resolver.Resolve(asked.Policy, asked.Request, asked.Profiles, asked.Observation.PrincipalKey)
 	if err != nil {
-		return nil, &turn.Refusal{Code: err.Error(), Err: err}
+		return nil, &domain.TurnRefusal{Code: err.Error(), Err: err}
 	}
 	if capture == nil {
 		return nil, unanswered()
@@ -79,7 +78,7 @@ func (c *Capability) approve(ctx context.Context, asked capability.TurnStart, ca
 	if err != nil {
 		var code domain.ApprovalCode
 		if errors.As(err, &code) {
-			return nil, &turn.Refusal{Code: string(code), Err: err}
+			return nil, &domain.TurnRefusal{Code: string(code), Err: err}
 		}
 		return nil, err
 	}
@@ -89,7 +88,7 @@ func (c *Capability) approve(ctx context.Context, asked capability.TurnStart, ca
 	out := &approved{account: client.ApprovedAccount{Grant: grant, ApprovalID: approvalID}}
 	out.model, err = c.parts.Consent.Capture(ctx, capability.CaptureModelCommand{Account: &out.account, Capture: capture, Scope: scope, Observation: asked.Observation, Clock: c.parts.Clock})
 	if err != nil {
-		return nil, &turn.Refusal{Code: "chat_start_model_capture_invalid", Err: err}
+		return nil, &domain.TurnRefusal{Code: "chat_start_model_capture_invalid", Err: err}
 	}
 	// An admission without a captured model would skip the model recheck.
 	if out.model == nil {
@@ -99,5 +98,5 @@ func (c *Capability) approve(ctx context.Context, asked capability.TurnStart, ca
 }
 
 func unanswered() error {
-	return &turn.Refusal{Code: errUnanswered.Error(), Err: errUnanswered}
+	return &domain.TurnRefusal{Code: errUnanswered.Error(), Err: errUnanswered}
 }

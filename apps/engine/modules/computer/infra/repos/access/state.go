@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -184,10 +185,10 @@ func decodeState(b Binding, raw []byte) (state, error) {
 	return s, nil
 }
 
-func unavailable() *authority.Failure {
+func unavailable() *domain.AuthorityFailure {
 	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 }
-func invalid() *authority.Failure {
+func invalid() *domain.AuthorityFailure {
 	return authority.Fail("AUTHORITY_INFLATION_DENIED", "task-admission")
 }
 

@@ -103,7 +103,7 @@ func (s *Capability) publish(ctx context.Context, h *handoff.Head, r handoff.Rec
 	if err != nil {
 		return nil, err
 	}
-	got, err := s.store.Publish(ctx, h.Digest, handoff.CopyRecord(r))
+	got, err := s.store.Publish(ctx, repo.HandoffParams{PriorDigest: h.Digest, Record: handoff.CopyRecord(r)})
 	return s.confirm(ctx, h, r, want, got, err)
 }
 

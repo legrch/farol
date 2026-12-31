@@ -5,9 +5,9 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspaceapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -17,12 +17,12 @@ import (
 // workspaces is what this package asks of the workspace service under the lease of
 // one call.
 type workspaces interface {
-	AuthorizeReadDiagnostic(context.Context, workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error)
-	Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error)
-	Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
-	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
-	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
-	Search(context.Context, workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error)
+	AuthorizeReadDiagnostic(context.Context, workspace.AuthorizeReadDiagnosticQuery) (*workspace.AuthorizeReadDiagnosticResult, error)
+	Bootstrap(context.Context, workspace.BootstrapQuery) (*workspace.BootstrapResult, error)
+	Catalogue(context.Context, workspace.CatalogueQuery) (*workspace.CatalogueResult, error)
+	List(context.Context, workspace.ListQuery) (*workspace.ListResult, error)
+	Read(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error)
+	Search(context.Context, workspace.SearchQuery) (*workspace.SearchResult, error)
 }
 
 // taking takes the lease of one operation and gives the use cases under it. The
@@ -42,21 +42,21 @@ type Route struct{ take taking }
 // error stays itself.
 func RouteFailure(err error) error {
 	err = authority.RouteRefusal(err)
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if !errors.As(err, &failure) || failure == nil {
 		return err
 	}
-	return &workspace.Failure{Code: failure.Code, Source: failure.Source, Retry: "never"}
+	return &domain.WorkspaceFailure{Code: failure.Code, Source: failure.Source, Retry: "never"}
 }
 
 // RouteOf serves the workspace over route.
 func RouteOf(route *execution.Capability) Route {
-	var parts workspacesvc.Deps
+	var parts workspace.Deps
 	// A route that was not built selects nothing, so its parts are never read.
 	if route != nil {
-		parts = workspacesvc.Deps{Workspace: route.Workspace, Clock: route.Clock}
+		parts = workspace.Deps{Workspace: route.Workspace, Clock: route.Clock}
 	}
-	service := workspacesvc.New(parts)
+	service := workspace.New(parts)
 	return Route{take: func(ctx context.Context, expected authority.Binding, kind authority.Capability) (workspaces, error) {
 		var lease *execution.Lease
 		var err error
@@ -68,7 +68,7 @@ func RouteOf(route *execution.Capability) Route {
 		if err != nil {
 			return nil, RouteFailure(err)
 		}
-		leased, err := workspacesvc.For(service, lease)
+		leased, err := workspace.For(service, lease)
 		if err != nil {
 			return nil, RouteFailure(err)
 		}
@@ -100,7 +100,7 @@ func ReadOver(selected func() (*execution.Capability, error)) func(context.Conte
 // published is a refusal as the module publishes it to a neighbor. Any other
 // error stays itself.
 func published(err error) error {
-	var decided *workspace.Failure
+	var decided *domain.WorkspaceFailure
 	if !errors.As(err, &decided) || decided == nil {
 		return err
 	}
@@ -180,7 +180,7 @@ func Selected(peer wire.Context, typed Typed, selected func() (*execution.Capabi
 			route, err := selected()
 			if err != nil {
 				err = RouteFailure(err)
-				var failure *workspace.Failure
+				var failure *domain.WorkspaceFailure
 				if errors.As(err, &failure) {
 					return &envelope.Outcome{Status: "unavailable", Code: failure.Code}, nil
 				}

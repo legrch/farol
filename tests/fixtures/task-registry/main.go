@@ -28,7 +28,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
@@ -77,11 +76,11 @@ type waiting struct {
 	folder string
 }
 
-func (w waiting) Save(ctx context.Context, state conversation.Stored, at time.Time, hold repo.Hold) error {
+func (w waiting) Save(ctx context.Context, p repo.RegistrySaveParams) error {
 	for has(w.folder, "hold") {
 		time.Sleep(10 * time.Millisecond)
 	}
-	return w.Owned.Save(ctx, state, at, hold)
+	return w.Owned.Save(ctx, p)
 }
 
 // alone is every owner around the settings document in a process that has none.

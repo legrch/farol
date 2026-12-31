@@ -3,12 +3,13 @@ package ledger
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 // SettleEdit settles the finished record of exactly edit.
-func (r *Capability[M, P]) SettleEdit(_ context.Context, operation string, edit ledger.Edit) error {
-	_, err := r.ledger.settleSettingsEdit(operation, edit, func(found *row[M, P]) { found.Settled = true })
+func (r *Capability[M, P]) SettleEdit(_ context.Context, p repo.EditParams) error {
+	_, err := r.ledger.settleSettingsEdit(p.Operation, p.Edit, func(found *row[M, P]) { found.Settled = true })
 	return err
 }
 

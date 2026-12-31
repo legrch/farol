@@ -452,7 +452,7 @@ func TestConcurrentSavesLeaveOneWholeState(t *testing.T) {
 	var saves sync.WaitGroup
 	for i := range 8 {
 		saves.Go(func() {
-			if err := held.Save(background, state(uint64(i)), stored, nil); err != nil {
+			if err := held.Save(background, repo.RegistrySaveParams{State: state(uint64(i)), At: stored, Hold: nil}); err != nil {
 				t.Error(err)
 			}
 		})
@@ -561,10 +561,10 @@ func TestAKilledSaveLeavesOneWholeFile(t *testing.T) {
 func TestADirectoryMovedDuringASaveRefusesIt(t *testing.T) {
 	r, target := profile(t)
 	held := own(t, r)
-	must(t, held.Save(background, state(1), stored, nil))
+	must(t, held.Save(background, repo.RegistrySaveParams{State: state(1), At: stored, Hold: nil}))
 	directory := filepath.Dir(target)
 	var log []string
-	err := held.Save(background, state(2), stored, holder{&log, func() error { return os.Rename(directory, directory+".moved") }})
+	err := held.Save(background, repo.RegistrySaveParams{State: state(2), At: stored, Hold: holder{&log, func() error { return os.Rename(directory, directory+".moved") }}})
 	check(t, err, notSaved)
 	if !errors.Is(err, repo.ErrRegistryUnreadable) {
 		t.Fatal(err)
@@ -584,11 +584,11 @@ func TestClosingWaitsForTheRunningSave(t *testing.T) {
 	var log []string
 	done := make(chan error, 1)
 	go func() {
-		done <- held.Save(background, state(1), stored, holder{&log, func() error {
+		done <- held.Save(background, repo.RegistrySaveParams{State: state(1), At: stored, Hold: holder{&log, func() error {
 			close(saving)
 			<-finish
 			return nil
-		}})
+		}}})
 	}()
 	<-saving
 	closed := make(chan error, 1)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -18,7 +19,7 @@ type CheckQuery struct {
 // that was made.
 type CheckResult struct {
 	Probed  codex.Probed
-	Refused *codex.Failure
+	Refused *domain.CodexFailure
 }
 
 // Check runs the executable once for each of its two questions. A caller that
@@ -31,7 +32,7 @@ func (s *Service) Check(ctx context.Context, query CheckQuery) (*CheckResult, er
 	if err == nil {
 		return &CheckResult{Probed: probed}, nil
 	}
-	var failed *codex.Failure
+	var failed *domain.CodexFailure
 	if errors.As(err, &failed) && slices.Contains([]string{codex.SelectionInvalid, codex.ExecutableUnsafe,
 		codex.CandidateStale, codex.ProbeFailed, codex.Incompatible}, failed.Code) {
 		return &CheckResult{Refused: failed}, nil

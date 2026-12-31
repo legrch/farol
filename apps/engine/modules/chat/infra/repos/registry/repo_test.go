@@ -38,7 +38,7 @@ func save(r *Repo, ctx context.Context, state conversation.Stored, at time.Time,
 		return unsaved(err)
 	}
 	defer held.Close()
-	return held.Save(ctx, state, at, hold)
+	return held.Save(ctx, repo.RegistrySaveParams{State: state, At: at, Hold: hold})
 }
 
 func load(r *Repo, ctx context.Context) (conversation.Stored, bool, error) {
@@ -311,7 +311,7 @@ func TestTheDirectoryHasOneOwnerAtATime(t *testing.T) {
 	if other, busy, err := second.Own(background); other != nil || !busy || err != nil {
 		t.Fatal(other, busy, err)
 	}
-	must(t, held.Save(background, state(1), stored, nil))
+	must(t, held.Save(background, repo.RegistrySaveParams{State: state(1), At: stored, Hold: nil}))
 	must(t, held.Close())
 	must(t, held.Close())
 	next := own(t, second)
@@ -323,8 +323,8 @@ func TestTheDirectoryHasOneOwnerAtATime(t *testing.T) {
 	if _, _, err := held.Load(background); !errors.Is(err, errClosed) || !errors.Is(err, repo.ErrRegistryUnreadable) {
 		t.Fatal(err)
 	}
-	check(t, held.Save(background, state(2), stored, nil), notSaved)
-	check(t, held.Confirm(background, state(1), nil), unsure)
+	check(t, held.Save(background, repo.RegistrySaveParams{State: state(2), At: stored, Hold: nil}), notSaved)
+	check(t, held.Confirm(background, repo.ConfirmParams{Next: state(1), Previous: nil}), unsure)
 	if !bytes.Equal(content(t, target), written(t, 1)) {
 		t.Fatal("changed after close")
 	}
@@ -361,14 +361,14 @@ func TestAnOwnerWhoseDirectoryIsNoLongerNamedSavesNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r, target := profile(t)
 			held := own(t, r)
-			must(t, held.Save(background, state(1), stored, nil))
+			must(t, held.Save(background, repo.RegistrySaveParams{State: state(1), At: stored, Hold: nil}))
 			directory := filepath.Dir(target)
 			must(t, os.Rename(directory, directory+".moved"))
 			if replaced {
 				must(t, os.Mkdir(directory, 0o700))
 			}
-			check(t, held.Save(background, state(2), stored, nil), notSaved)
-			check(t, held.Confirm(background, state(1), nil), unsure)
+			check(t, held.Save(background, repo.RegistrySaveParams{State: state(2), At: stored, Hold: nil}), notSaved)
+			check(t, held.Confirm(background, repo.ConfirmParams{Next: state(1), Previous: nil}), unsure)
 			if _, _, err := held.Load(background); err == nil {
 				t.Fatal("read from a directory nobody names")
 			}

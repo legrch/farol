@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -38,7 +39,7 @@ func (j readConnectorJournal) WithOwnerApproval(_ context.Context, inspect func(
 }
 
 func (j readConnectorJournal) PublishConnector(ctx context.Context, in computercapabilityport.ConnectorLaunch) (computercapabilityport.ConnectorPublication, error) {
-	p, err := j.Admit(ctx, j.revision, in.Admission, in.Participant)
+	p, err := j.Admit(ctx, repo.ParticipantParams{Revision: j.revision, Admission: in.Admission, Participant: in.Participant})
 	if err != nil {
 		return computercapabilityport.ConnectorPublication{}, err
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
@@ -19,7 +20,7 @@ func TestWithCurrentIsNilBeforeAdmissionAndFenceClosesIt(t *testing.T) {
 	r, _ := o.Select(ownerSelection())
 	reservationCurrent(t, r, false)
 	i, next := filesystemCreate(task.Codex)
-	if out, err := r.Admit(filesystemCtx, i, 0, next); err != nil || !out.Claimed {
+	if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); err != nil || !out.Claimed {
 		t.Fatal(out, err)
 	}
 	reservationCurrent(t, r, true)
@@ -104,7 +105,7 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 		o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 		r, _ := o.Select(ownerSelection())
 		i, next := filesystemCreate(task.Codex)
-		if out, err := r.Admit(filesystemCtx, i, 0, next); err != nil || !out.Claimed {
+		if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); err != nil || !out.Claimed {
 			t.Fatal(out, err)
 		}
 		return j, m, o, r

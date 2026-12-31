@@ -28,7 +28,7 @@ func (*Repo) Append([]audit.Entry) error {
 }
 
 func (*Repo) Prune() error { return errUnsupported }
-func (*Repo) Read([]audit.Label, ...string) audit.Read {
+func (*Repo) Read(repo.ReadParams) audit.Read {
 	return audit.Read{Incomplete: true}
 }
 
@@ -42,7 +42,7 @@ func (*Repo) SaveLabels([]audit.Label) error {
 	return errUnsupported
 }
 
-func (*Repo) SaveCounters(string, audit.Counters) error {
+func (*Repo) SaveCounters(repo.SaveCountersParams) error {
 	return errUnsupported
 }
 

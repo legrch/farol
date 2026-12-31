@@ -215,7 +215,7 @@ func (f *taskHandoffFixture) observe(t *testing.T, at task.Reference) {
 		if err != nil {
 			return err
 		}
-		return route.Observe(ctx, *before, next)
+		return route.Observe(ctx, repo.ObserveParams{Snapshot: *before, Task: next})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -631,12 +631,12 @@ type taskHandoffSettlement struct {
 	finished bool
 }
 
-func (j *taskHandoffSettlement) Finish(ctx context.Context, id string, receipt task.Receipt, next task.Task) error {
+func (j *taskHandoffSettlement) Finish(ctx context.Context, p repo.FinishParams) error {
 	if ctx.Err() != nil {
 		j.t.Error("the end of the execution cancelled settlement", ctx.Err())
 	}
 	j.finished = true
-	return j.AdmissionJournal.Finish(ctx, id, receipt, next)
+	return j.AdmissionJournal.Finish(ctx, p)
 }
 
 func TestTaskHandoffDeadlineSettlementAndLostACKRetainOriginalOperation(t *testing.T) {

@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -160,7 +161,7 @@ func (p *starting) Withdraw(ctx context.Context) error { return ctx.Err() }
 
 func (p *starting) WithdrawOriginalStop(context.Context, string) error { return nil }
 
-func (p *starting) ValidateOriginalStopConnector(context.Context, string, string, string, string, string) error {
+func (p *starting) ValidateOriginalStopConnector(context.Context, repo.ValidateOriginalStopConnectorParams) error {
 	return nil
 }
 
@@ -306,9 +307,9 @@ func startRequest(operation, runtime string) capability.OpenRequest {
 }
 
 // openFailure is the open's end as the start reads it.
-func openFailure(t *testing.T, err error) connector.OpenError {
+func openFailure(t *testing.T, err error) domain.OpenError {
 	t.Helper()
-	var failed *connector.OpenError
+	var failed *domain.OpenError
 	if !errors.As(err, &failed) {
 		t.Fatal("not an open's end", err)
 	}

@@ -82,7 +82,7 @@ func TestDrainStopsOriginalChildrenBeforeWaitingForSettlement(t *testing.T) {
 	for id, r := range h.l.Records {
 		<-r.Attempt.cancelDone
 		h.l.With(func(held repo.LedgerHeld[*Attempt]) {
-			held.Settle(id, true)
+			held.Settle(repo.SettleParams{ID: id, Settled: true})
 			close(r.Attempt.collectionDone)
 		})
 	}

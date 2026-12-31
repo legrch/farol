@@ -14,7 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // steps records the sequence and fails or cancels at one named step.
@@ -143,14 +142,14 @@ func TestStartStopsAtTheFailedStepAndRefusesOnlyWhatIsKnown(t *testing.T) {
 	for step, code := range map[string]string{"resolve": errStep.Error(), "open": "", "identify": "", "approve": "", "capture": "chat_start_model_capture_invalid", "admit": ""} {
 		s := &steps{fail: step}
 		out, err := run(t, s)
-		var refused *turn.Refusal
+		var refused *domain.TurnRefusal
 		if out != nil || !errors.Is(err, errStep) || s.trace[len(s.trace)-1] != step || errors.As(err, &refused) != (code != "") || refused != nil && refused.Code != code || refused == nil && err != errStep {
 			t.Fatal(step, out, err, s.trace)
 		}
 	}
 	s := &steps{fail: "approve", with: domain.ApprovalCode("chat_account_refused")}
 	out, err := run(t, s)
-	var refused *turn.Refusal
+	var refused *domain.TurnRefusal
 	if out != nil || !errors.As(err, &refused) || refused.Code != "chat_account_refused" || !errors.Is(err, s.with) {
 		t.Fatal(out, err)
 	}
@@ -192,7 +191,7 @@ func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 	r := build(t, s, func(d *Deps) { d.Consent = consents })
 	cmd := started("operation")
 	out, err := r.Start(context.Background(), cmd)
-	var refused *turn.Refusal
+	var refused *domain.TurnRefusal
 	if out != nil || !errors.As(err, &refused) || refused.Code != "chat_start_port_unanswered" || !errors.Is(err, errUnanswered) || strings.Join(s.trace, " ") != "resolve open identify approve" || r.counts(t) != (retained{Claimed: 1}) {
 		t.Fatal(out, err, s.trace)
 	}

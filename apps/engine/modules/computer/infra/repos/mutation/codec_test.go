@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -407,7 +407,7 @@ func TestConnectorV3SameKeyChangedOriginPublishesNothing(t *testing.T) {
 				t.Fatal("changed origin admitted or replaced existing record", err)
 			}
 			recovery, err := a.Record.Recover(b)
-			var conflict *authority.Failure
+			var conflict *domain.AuthorityFailure
 			if recovery != nil || !errors.As(err, &conflict) || conflict.Code != "COMPUTER_MUTATION_OPERATION_CONFLICT" || conflict.Source != "operation-store" || conflict.Retry != "never" {
 				t.Fatal("changed origin accepted in recovery", err)
 			}
@@ -970,7 +970,7 @@ func TestOwnerRepositoryChangedBindingIsExistingConflictWithoutPublication(t *te
 						t.Fatalf("changed binding minted permit/lost existing fact: %#v %v", a, err)
 					}
 					out, err := a.Record.Recover(b)
-					var classified *authority.Failure
+					var classified *domain.AuthorityFailure
 					if out != nil || !errors.As(err, &classified) || classified.Code != "COMPUTER_MUTATION_OPERATION_CONFLICT" || classified.Source != "operation-store" {
 						t.Fatalf("changed binding did not conflict: %v %v", out, err)
 					}

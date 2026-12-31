@@ -128,7 +128,7 @@ func (c *Capability) prepare(ctx context.Context, starts bool) (*Prepared, error
 			select {
 			case <-shared.done:
 			default:
-				return nil, &codex.Failure{Code: codex.AgentPreparing}
+				return nil, &domain.CodexFailure{Code: codex.AgentPreparing}
 			}
 		}
 	}

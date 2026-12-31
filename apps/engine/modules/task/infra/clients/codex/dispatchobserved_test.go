@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -200,7 +201,7 @@ func TestObservedFollowupRetainsEarlyNewTurnAfterExactLineage(t *testing.T) {
 			t.Fatal("private body entered pending queue")
 		}
 		published++
-		return fresh.Progress(ctx, d.Intent.OperationID, ref)
+		return fresh.Progress(ctx, repo.ProgressParams{OperationID: d.Intent.OperationID, Lineage: ref})
 	}, fresh.RecordEvent)
 	if err != nil || receipt.State != task.Known || receipt.Reference != followupRef() || published != 1 {
 		t.Fatal("early progress lost follow-up", receipt, err, published)
@@ -246,7 +247,9 @@ func TestObservedFollowupRetiresOldRouteBeforeQualification(t *testing.T) {
 		}
 		return nil
 	}
-	r, err := c.DispatchObserved(context.Background(), d, func(ref task.Reference) error { return fresh.Progress(context.Background(), d.Intent.OperationID, ref) }, fresh.RecordEvent)
+	r, err := c.DispatchObserved(context.Background(), d, func(ref task.Reference) error {
+		return fresh.Progress(context.Background(), repo.ProgressParams{OperationID: d.Intent.OperationID, Lineage: ref})
+	}, fresh.RecordEvent)
 	if err != nil || r.State != task.Known || r.Reference != followupRef() {
 		t.Fatal("late old route blocked selected follow-up", r, err)
 	}
@@ -306,7 +309,7 @@ func TestObservedFollowupPublicationFailuresStayUnknownWithoutReplay(t *testing.
 				if mode == "lineage" {
 					return domain.ErrUnknown
 				}
-				if err := fresh.Progress(context.Background(), d.Intent.OperationID, ref); err != nil {
+				if err := fresh.Progress(context.Background(), repo.ProgressParams{OperationID: d.Intent.OperationID, Lineage: ref}); err != nil {
 					return err
 				}
 				if mode == "lineage-after-persist" {
@@ -405,7 +408,7 @@ func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, 
 	}
 	d := followupDispatch(c.selection, "observed-followup")
 	fresh := &eventJournal{}
-	if _, err := fresh.Admit(context.Background(), d.Intent, 0, task.Task{}); err != nil {
+	if _, err := fresh.Admit(context.Background(), repo.AdmitParams{Intent: d.Intent, Revision: 0, Prepared: task.Task{}}); err != nil {
 		t.Fatal(err)
 	}
 	return c, f, old, d, fresh

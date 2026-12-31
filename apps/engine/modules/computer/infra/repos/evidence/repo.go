@@ -63,11 +63,11 @@ func (f Repo) at(name string) error {
 }
 
 // Replace puts content at target with mode 0600 and answers its name.
-func (f Repo) Replace(ctx context.Context, target string, content []byte, publish func() bool) (string, error) {
+func (f Repo) Replace(ctx context.Context, p repo.ReplaceParams, publish func() bool) (string, error) {
 	// The folder is taken as written, not cleaned: ".." after a link means the
 	// link's parent.
-	folder, name := filepath.Split(target)
-	if !filepath.IsAbs(target) || strings.ContainsRune(target, 0) || name == "" || name == "." || name == ".." {
+	folder, name := filepath.Split(p.Target)
+	if !filepath.IsAbs(p.Target) || strings.ContainsRune(p.Target, 0) || name == "" || name == "." || name == ".." {
 		return "", unsafe()
 	}
 	resolved, err := filepath.EvalSymlinks(folder)
@@ -90,7 +90,7 @@ func (f Repo) Replace(ctx context.Context, target string, content []byte, publis
 	if err := replaceable(fd, name); err != nil {
 		return "", err
 	}
-	staged, err := f.stage(ctx, fd, content)
+	staged, err := f.stage(ctx, fd, p.Content)
 	if err != nil {
 		return "", err
 	}

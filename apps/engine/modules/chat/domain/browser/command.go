@@ -1,8 +1,13 @@
+// Package browser holds what Chat says to and hears from its browser over one
+// binding of a turn: the commands and replies, the observation page and the Send
+// witness, with the rules that judge them.
+// They are not independently authored Desktop wire schemas.
 package browser
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // Unexported markers close the operation set of the Chat browser bridge. The
@@ -15,39 +20,39 @@ type Command interface{ browserCommand() }
 
 type PrepareCommand struct {
 	Target         conversation.Target
-	Lease          Lease
+	Lease          turn.Reservation
 	DeadlineMillis uint64
 }
 
 type VerifySendCommand struct {
 	Required                                          selection.RequiredControls
-	Binding                                           Binding
+	Binding                                           turn.Binding
 	Requested                                         selection.Selection
 	PreviousUserTurnID, PreviousReplyID, IntentDigest string
 	DeadlineMillis                                    uint64
 }
 
 type SendCommand struct {
-	Binding              Binding
+	Binding              turn.Binding
 	Verification         SendVerification
 	IntentDigest, Prompt string
 	DeadlineMillis       uint64
 }
 
 type ObserveCommand struct {
-	Binding        Binding
+	Binding        turn.Binding
 	AfterSequence  uint64
 	Limit          int
 	DeadlineMillis uint64
 }
 
 type CancelCommand struct {
-	Binding        Binding
+	Binding        turn.Binding
 	DeadlineMillis uint64
 }
 
 type DisposeCommand struct {
-	Lease          Lease
+	Lease          turn.Reservation
 	DeadlineMillis uint64
 }
 

@@ -24,8 +24,13 @@ type ApprovalStatus struct {
 type PublicationStore interface {
 	AccessRepository
 	Status(context.Context) (ApprovalStatus, error)
-	UpdateApproval(context.Context, uint64, authority.Approval) error
+	UpdateApproval(context.Context, ApprovalParams) error
 	WithOwnerApproval(context.Context, func(ApprovalStatus, *authority.Approval) error) error
-	UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error
+	UpdateApprovalWithPublication(context.Context, ApprovalParams, func(func() error) error) error
 	OutcomeUnknown(error) bool
+}
+
+type ApprovalParams struct {
+	Revision uint64
+	Approval authority.Approval
 }

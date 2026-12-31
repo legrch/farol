@@ -13,14 +13,25 @@ type Documents interface {
 	Load() (*document.Object, error)
 	// Save replaces the document. attempted says the replacement was submitted,
 	// so that a failure may have left either document.
-	Save(*document.Object, DocumentFence) (attempted bool, err error)
+	Save(SaveParams) (attempted bool, err error)
 	// SaveConditional replaces exactly expected with next, one revision later.
-	SaveConditional(expected, next *document.Object, fence DocumentFence) DocumentWrite
+	SaveConditional(SaveConditionalParams) DocumentWrite
 	// Fence refuses every later write.
 	Fence()
 	// Room fails while the volume takes no write as large as a publication.
 	// It changes neither the document nor anything published.
 	Room() error
+}
+
+type SaveParams struct {
+	Document *document.Object
+	Fence    DocumentFence
+}
+
+type SaveConditionalParams struct {
+	Expected *document.Object
+	Next     *document.Object
+	Fence    DocumentFence
 }
 
 // DocumentHistory is the durable sign, outside the document, that this profile

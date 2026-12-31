@@ -37,7 +37,7 @@ func (c *Capability) Refresh(ctx context.Context, grant *capability.HandoffGrant
 		// Read can reconnect on a provider failure. Never repeat a journal
 		// write whose outcome is unknown, or publish an unchanged poll.
 		if next != before.Task {
-			storeErr = route.Observe(context.WithoutCancel(ctx), *before, next)
+			storeErr = route.Observe(context.WithoutCancel(ctx), repo.ObserveParams{Snapshot: *before, Task: next})
 		}
 		return nil
 	})

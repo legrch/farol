@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // The Settings authority needs a native workspace before it judges the
@@ -13,7 +13,7 @@ import (
 func TestSourceNeedsItsNativeBeforeThePublication(t *testing.T) {
 	h := newLeasing(t)
 	h.unmounted = true
-	var refusal *publication.Refusal
+	var refusal *domain.PublicationRefusal
 	if lease, err := h.svc.Approval(t.Context(), leasePublication); lease != nil || err != errUnavailable {
 		t.Fatal("native", lease, err)
 	}

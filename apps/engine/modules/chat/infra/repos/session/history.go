@@ -7,6 +7,7 @@ import (
 	"context"
 	"path/filepath"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -17,15 +18,15 @@ const (
 
 // Attempt reads the summary request of an operation, or false when there is
 // none.
-func (s *Repo) Attempt(ctx context.Context, binding session.Binding, operationID string) (Attempt, bool, error) {
+func (s *Repo) Attempt(ctx context.Context, p repo.TraceParams) (Attempt, bool, error) {
 	if err := begin(ctx); err != nil {
 		return Attempt{}, false, err
 	}
-	if !session.Named(operationID) {
+	if !session.Named(p.OperationID) {
 		return Attempt{}, false, refused(attemptIDInvalid)
 	}
-	attempt, found, err := s.attempt(Keyed(s.layout.Attempts(binding), operationID), binding)
-	if err == nil && found && attempt.OperationID != operationID {
+	attempt, found, err := s.attempt(Keyed(s.layout.Attempts(p.Binding), p.OperationID), p.Binding)
+	if err == nil && found && attempt.OperationID != p.OperationID {
 		return Attempt{}, false, refused(attemptIDMismatch)
 	}
 	return attempt, found, err
@@ -69,15 +70,15 @@ func (s *Repo) attempts(binding session.Binding) ([]Attempt, error) {
 }
 
 // DeleteAttempt removes the trace of a summary request.
-func (s *Repo) DeleteAttempt(ctx context.Context, binding session.Binding, operationID string) error {
+func (s *Repo) DeleteAttempt(ctx context.Context, p repo.TraceParams) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
-	if !session.Named(operationID) {
+	if !session.Named(p.OperationID) {
 		return refused(attemptIDInvalid)
 	}
-	defer s.owner(binding)()
-	return s.remove(Keyed(s.layout.Attempts(binding), operationID))
+	defer s.owner(p.Binding)()
+	return s.remove(Keyed(s.layout.Attempts(p.Binding), p.OperationID))
 }
 
 // retirement reads the retirement of a context, or false when there is none.

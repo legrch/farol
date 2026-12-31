@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func digest(c string) string { return strings.Repeat(c, 64) }
 func hash(c string) *string  { v := digest(c); return &v }
 func expectCode(t *testing.T, err error, code, source string) {
 	t.Helper()
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if !errors.As(err, &f) || f.Code != code || f.Source != source || f.Retry != "never" {
 		t.Fatalf("got %v, want %s/%s/never", err, code, source)
 	}

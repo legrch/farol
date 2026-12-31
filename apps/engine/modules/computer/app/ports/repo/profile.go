@@ -12,11 +12,16 @@ type Profiles interface {
 	AdmitHome(home string) error
 	// Open opens the profile for the Computer and makes what a profile no
 	// engine has served still lacks.
-	Open(directory, computerID string) (OpenedProfile, error)
+	Open(OpenParams) (OpenedProfile, error)
 	// NewID is the identifier of a new Computer.
 	NewID() string
 	// ValidNewID says whether an identifier may name a new Computer.
 	ValidNewID(string) bool
+}
+
+type OpenParams struct {
+	Directory  string
+	ComputerID string
 }
 
 // OpenedProfile is the profile of one state directory.

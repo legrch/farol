@@ -5,10 +5,8 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/id"
 )
@@ -18,8 +16,8 @@ import (
 // temporary file that a killed process left stays: no reader looks at it. A
 // directory that its path no longer names is refused, at the start and again
 // directly before the rename.
-func (o *owned) Save(ctx context.Context, state conversation.Stored, at time.Time, hold repo.Hold) error {
-	data, err := encode(state, at)
+func (o *owned) Save(ctx context.Context, p repo.RegistrySaveParams) error {
+	data, err := encode(p.State, p.At)
 	if err != nil {
 		return unsaved(err)
 	}
@@ -52,8 +50,8 @@ func (o *owned) Save(ctx context.Context, state conversation.Stored, at time.Tim
 	if err != nil {
 		return unsaved(err)
 	}
-	if hold != nil {
-		if err := hold.Verify(); err != nil {
+	if p.Hold != nil {
+		if err := p.Hold.Verify(); err != nil {
 			return unsaved(err)
 		}
 	}

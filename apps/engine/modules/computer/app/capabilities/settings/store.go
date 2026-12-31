@@ -108,7 +108,7 @@ func (one *saving) run() error {
 		return err
 	}
 	one.called = true
-	one.sent, err = s.deps.Documents.Save(one.candidate, one.fence())
+	one.sent, err = s.deps.Documents.Save(repo.SaveParams{Document: one.candidate, Fence: one.fence()})
 	one.attempted = one.attempted || one.sent
 	if err != nil {
 		return err

@@ -19,7 +19,7 @@ func (e *Capability) Observe(ctx context.Context, selected capability.EditSelect
 		return nil, invalid()
 	}
 	edit := ledger.Edit{Workspace: in.WorkspaceID, Path: in.RelativePath, Generation: generation}
-	record, err := e.d.Ledger.ReadEdit(ctx, operation, edit)
+	record, err := e.d.Ledger.ReadEdit(ctx, repo.EditParams{Operation: operation, Edit: edit})
 	if err != nil || record.Read == ledger.SettingsCrossed {
 		return nil, invalid()
 	}
@@ -45,7 +45,7 @@ func (e *Capability) Observe(ctx context.Context, selected capability.EditSelect
 		return nil, err
 	}
 	if record.Found && out.Settled() {
-		_ = e.d.Ledger.SettleEdit(ctx, operation, edit)
+		_ = e.d.Ledger.SettleEdit(ctx, repo.EditParams{Operation: operation, Edit: edit})
 	}
 	return out, nil
 }

@@ -13,9 +13,10 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -441,7 +442,7 @@ const (
 
 func requireObserveShape(t *testing.T, out *envelope.Outcome, err error, want observeShape) {
 	t.Helper()
-	var failure *workspace.Failure
+	var failure *domain.WorkspaceFailure
 	switch want {
 	case observeInvalid:
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
@@ -793,7 +794,7 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 					}
 					admission := pendEdit(s.mutations(), "late")
 					if mode != "operation pending after the observation" {
-						admission.Finish(context.Background(), ledger.Outcome{}, nil)
+						admission.Finish(context.Background(), repo.SettingsFinishParams{Outcome: ledger.Outcome{}, Observer: nil})
 					}
 				}
 			case "expected instance of another runtime":

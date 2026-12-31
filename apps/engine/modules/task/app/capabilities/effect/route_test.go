@@ -124,10 +124,10 @@ func TestATaskThatIsNotTheOwnersIsAbsent(t *testing.T) {
 
 func TestAStopWithoutARunningServerStartsNoneAndStoresNothing(t *testing.T) {
 	e, w, id := ready(t, task.Cancel)
-	w.Missing = func(task.Binding) error { return &codex.Failure{Code: codex.DaemonUnavailable} }
+	w.Missing = func(task.Binding) error { return &domain.CodexFailure{Code: codex.DaemonUnavailable} }
 	stored := e.Bytes()
 	_, err := e.change(task.Cancel, id, "op", "stop")
-	var failure *codex.Failure
+	var failure *domain.CodexFailure
 	if !errors.As(err, &failure) || failure.Code != codex.DaemonUnavailable {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestAStoredStopWhoseCodexIsGoneIsUnknown(t *testing.T) {
 	if _, err := e.change(task.Cancel, id, "op", "stop"); err != nil {
 		t.Fatal(err)
 	}
-	w.Missing = func(task.Binding) error { return &codex.Failure{Code: codex.DaemonUnavailable} }
+	w.Missing = func(task.Binding) error { return &domain.CodexFailure{Code: codex.DaemonUnavailable} }
 	if _, err := e.change(task.Cancel, id, "op", "stop"); !errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 2 || w.Begins[len(w.Begins)-1] {
 		t.Fatal(err, w.Begins)
 	}

@@ -118,9 +118,9 @@ func (w *world) Approved(context.Context) (bool, error) { return w.approved, w.h
 
 func (w *world) StopRestricted(context.Context) (bool, error) { return w.restricted, nil }
 
-func (w *world) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+func (w *world) Save(p repo.SaveParams) (bool, error) {
 	defer w.reached("saved")
-	for _, ask := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
+	for _, ask := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if ask != nil {
 			if err := ask(); err != nil {
 				return false, err
@@ -132,19 +132,19 @@ func (w *world) Save(next *document.Object, fence repo.DocumentFence) (bool, err
 	}
 	w.asked = append(w.asked, "save")
 	if !w.stays {
-		w.file = next
+		w.file = p.Document
 	}
 	return true, w.submit
 }
 
-func (w *world) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
-	if !document.Same(expected, w.file) {
+func (w *world) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
+	if !document.Same(p.Expected, w.file) {
 		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 	}
-	attempted, err := w.Save(next, fence)
+	attempted, err := w.Save(repo.SaveParams{Document: p.Next, Fence: p.Fence})
 	switch {
 	case err == nil:
-		return repo.DocumentWrite{Publication: settings.DocumentCommitted, Document: next}
+		return repo.DocumentWrite{Publication: settings.DocumentCommitted, Document: p.Next}
 	case !attempted:
 		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 	}

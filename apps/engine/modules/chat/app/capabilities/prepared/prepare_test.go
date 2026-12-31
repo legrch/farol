@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -220,10 +221,10 @@ type slow struct {
 	ring                      func()
 }
 
-func (s *slow) Stage(ctx context.Context, id string, paths []string) ([]task.File, error) {
+func (s *slow) Stage(ctx context.Context, p repo.StageParams) ([]task.File, error) {
 	s.reading <- struct{}{}
 	<-s.release
-	return s.effects.Stage(ctx, id, paths)
+	return s.effects.Stage(ctx, p)
 }
 
 func (s *slow) Remove(ctx context.Context, id string) error {

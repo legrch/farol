@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -53,7 +54,7 @@ type CodexChecked struct {
 	Refused string
 	// Found is what was proven. Without it Failed says why nothing was.
 	Found  *settings.Checked
-	Failed settings.CodexCode
+	Failed domain.CodexCode
 	// Report tells the log which schema proof refused, where one did.
 	Report func(context.Context)
 	// Apply and Announce are those of an admitted change. They are nil where there is

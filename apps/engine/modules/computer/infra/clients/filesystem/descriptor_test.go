@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"golang.org/x/sys/unix"
 )
 
@@ -51,7 +51,7 @@ func TestReadPathRefusalReportsSafeReason(t *testing.T) {
 				d = foreignOwnedRoot(t)
 			}
 			out, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: name})
-			var failure *authority.Failure
+			var failure *domain.AuthorityFailure
 			if out != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_PATH_REFUSED" || failure.Retry != "never" || failure.Stage != scenario.stage || failure.Reason != scenario.reason {
 				t.Fatalf("wrong refusal: %+v, %v", out, err)
 			}
@@ -61,7 +61,7 @@ func TestReadPathRefusalReportsSafeReason(t *testing.T) {
 
 func TestOpenPermissionErrorsAreClassifiedWithoutRawDetails(t *testing.T) {
 	for _, cause := range []error{unix.EACCES, unix.EPERM} {
-		var failure *authority.Failure
+		var failure *domain.AuthorityFailure
 		if !errors.As(openAtError(cause, "target"), &failure) || failure.Code != "WORKSPACE_PATH_REFUSED" || failure.Stage != "target" || failure.Reason != "os_permission_denied" || failure.Retry != "never" {
 			t.Fatalf("wrong permission classification: %+v", failure)
 		}

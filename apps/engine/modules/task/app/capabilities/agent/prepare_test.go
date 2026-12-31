@@ -8,7 +8,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 )
 
@@ -113,7 +112,7 @@ func TestACallerThatLeavesDoesNotEndThePreparation(t *testing.T) {
 	first := ask(t, ctx, agents)
 	await(t, entered)
 	leave()
-	var failure *codex.Failure
+	var failure *domain.CodexFailure
 	if got := await(t, first); !errors.As(got.err, &failure) || failure.Code != "CODEX_AGENT_PREPARING" {
 		t.Fatal(got.err)
 	}

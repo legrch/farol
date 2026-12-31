@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
@@ -62,7 +63,7 @@ func (s *Capability) Publish(ctx context.Context, operation string, prepare func
 		return identity.Publication{}, err
 	}
 	approval := in.Approval
-	if err := s.store.UpdateApproval(ctx, revision, approval); err != nil {
+	if err := s.store.UpdateApproval(ctx, repo.ApprovalParams{Revision: revision, Approval: approval}); err != nil {
 		if s.store.OutcomeUnknown(err) {
 			s.poison()
 		}

@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -35,7 +36,7 @@ func exchangeFixture(t *testing.T) (*Client, context.CancelFunc, browser.SendCom
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding := browser.Binding{ProviderState: "bound", Lease: browser.Lease{Identity: browser.RequestIdentity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}, BackendGeneration: "backend", SlotOrdinal: 4, SlotGeneration: 9007199254740995}, ViewID: "view", ViewGeneration: 2, DocumentGeneration: 3, ConversationID: "conversation"}
+	binding := turn.Binding{Reservation: turn.Reservation{Identity: turn.Identity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", Generation: 9007199254740993}, BackendGeneration: "backend", Ordinal: 4, Generation: 9007199254740995}, Document: turn.Document{ProviderState: "bound", ViewID: "view", ViewGeneration: 2, DocumentGeneration: 3, ConversationID: "conversation"}}
 	command := browser.SendCommand{Binding: binding, Verification: browser.SendVerification{Binding: binding, Pinned: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high", Mode: "instant", ConnectorID: "connector", ConnectorGrantID: "grant"}, Required: selection.RequiredControls{Model: true}, Observed: selection.Facts{Model: selection.ControlFact{Source: "public-control", Value: "model", Literal: "model"}, Effort: selection.ControlFact{Source: "unknown"}, Mode: selection.ControlFact{Source: "unknown"}, Connector: selection.ControlFact{Source: "unknown"}, ObservedAtMillis: 1}, IntentDigest: strings.Repeat("a", 64), EvidenceID: "evidence"}, IntentDigest: strings.Repeat("a", 64), Prompt: "Useful text 🪔", DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
 	return b, cancel, command
 }
@@ -116,7 +117,7 @@ func exerciseBrowserExchangeLifetimeBudget(t *testing.T) {
 	heldCall := nextBrowserCall(t, b)
 	var first wire.BrowserReply
 	for i := 0; i < 4100; i++ {
-		dispose := browser.DisposeCommand{Lease: held.Binding.Lease, DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
+		dispose := browser.DisposeCommand{Lease: held.Binding.Reservation, DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
 		done := beginBrowserCall(b, context.Background(), dispose)
 		call := nextBrowserCall(t, b)
 		var body wire.BrowserDispose

@@ -102,7 +102,7 @@ func TestAProxyThatDoesNotEndLeavesNoTaskUnknown(t *testing.T) {
 }
 
 func TestProjectsAnswerNothingWhenTheGroundMoved(t *testing.T) {
-	refused := &codex.Failure{Code: codex.SocketInvalid}
+	refused := &domain.CodexFailure{Code: codex.SocketInvalid}
 	for name, c := range map[string]struct {
 		change func(*world)
 		want   error

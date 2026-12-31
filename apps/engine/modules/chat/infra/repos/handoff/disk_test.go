@@ -317,7 +317,7 @@ func nativeAcknowledged(t *testing.T, roots Roots) (*handoff.Head, handoff.Recor
 		t.Fatal(err)
 	}
 	for step := 0; step < 2; step++ {
-		if head, err = store.Publish(ctx, head.Digest, r); err != nil {
+		if head, err = store.Publish(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: r}); err != nil {
 			t.Fatal(err)
 		}
 		r = nextRecord(t, r)
@@ -333,7 +333,7 @@ func nativePrepared(t *testing.T, roots Roots) (*Repo, repo.HandoffPreparation, 
 	t.Helper()
 	acknowledged, terminated := nativeAcknowledged(t, roots)
 	recorder := openRepo(t, roots)
-	step, err := recorder.Prepare(context.Background(), acknowledged.Digest, terminated)
+	step, err := recorder.Prepare(context.Background(), repo.HandoffParams{PriorDigest: acknowledged.Digest, Record: terminated})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -580,21 +580,21 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 		before := historyNativeFiles(t, roots)
 		want := repo.HistoryMatch{Anchor: a, Origin: r.Publication,
 			PreviousRevision: r.Receipt.Write.PreviousRevision, Turn: r.Receipt.Write.Turns[0]}
-		page, err := store.HistoryPage(ctx, a, "owner", 0)
+		page, err := store.HistoryPage(ctx, repo.HistoryPageParams{Anchor: a, OwnerID: "owner", Offset: 0})
 		if err != nil || page == nil || page.Total != 1 || !reflect.DeepEqual(page.Entries, []repo.HistoryMatch{want}) {
 			t.Fatal("native page lost exact ancestor", err)
 		}
-		match, err := store.HistoryFind(ctx, a, "owner", key)
+		match, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: a, OwnerID: "owner", Key: key})
 		if err != nil || match == nil || *match != want {
 			t.Fatal("native find lost exact ancestor", err)
 		}
-		if got, err := store.HistoryFind(ctx, a, "other-owner", key); got != nil || err != nil {
+		if got, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: a, OwnerID: "other-owner", Key: key}); got != nil || err != nil {
 			t.Fatal("native wrong-owner leak", err)
 		}
-		if got, err := store.HistoryFind(ctx, a, "owner", handoff.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: "missing"}); got != nil || err != nil {
+		if got, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: a, OwnerID: "owner", Key: handoff.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: "missing"}}); got != nil || err != nil {
 			t.Fatal("native missing lookup", err)
 		}
-		if got, err := store.HistoryPage(ctx, a, "owner", 1); got == nil || err != nil || got.Entries == nil || len(got.Entries) != 0 {
+		if got, err := store.HistoryPage(ctx, repo.HistoryPageParams{Anchor: a, OwnerID: "owner", Offset: 1}); got == nil || err != nil || got.Entries == nil || len(got.Entries) != 0 {
 			t.Fatal("native end page", err)
 		}
 		if after := historyNativeFiles(t, roots); !reflect.DeepEqual(before, after) {
@@ -613,7 +613,7 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 	if err != nil || head.Record.Receipt.Write.Turns == nil || len(head.Record.Receipt.Write.Turns) != 0 {
 		t.Fatal("native empty receipt acquired historical registry", err)
 	}
-	if got, err := store.HistoryFind(ctx, anchorB, "owner", key); got != nil || !errors.Is(err, Refused) {
+	if got, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: anchorB, OwnerID: "owner", Key: key}); got != nil || !errors.Is(err, Refused) {
 		t.Fatal("native stale anchor accepted", err)
 	}
 }
@@ -679,10 +679,10 @@ func TestNativeHistoryPhysicalAndSuffixFencesAfterMatch(t *testing.T) {
 					must(os.Mkdir(roots.Chat.Path, 0700))
 				}
 				if lookup == "page" {
-					if got, err := store.HistoryPage(ctx, a, "owner", 0); got != nil || !errors.Is(err, Unknown) {
+					if got, err := store.HistoryPage(ctx, repo.HistoryPageParams{Anchor: a, OwnerID: "owner", Offset: 0}); got != nil || !errors.Is(err, Unknown) {
 						t.Fatal("native fault exposed page", got, err)
 					}
-				} else if got, err := store.HistoryFind(ctx, a, "owner", historyKey(r.Receipt.Write.Turns[0])); got != nil || !errors.Is(err, Unknown) {
+				} else if got, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: a, OwnerID: "owner", Key: historyKey(r.Receipt.Write.Turns[0])}); got != nil || !errors.Is(err, Unknown) {
 					t.Fatal("native fault exposed earlier match", got, err)
 				}
 				if !store.owner.poisoned {
@@ -706,7 +706,7 @@ func TestNativeHistoryClaimExclusiveAndUnknownReopen(t *testing.T) {
 	if err := store.Fence(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := store.HistoryFind(ctx, a, "owner", historyKey(r.Receipt.Write.Turns[0])); got != nil || !errors.Is(err, Unknown) {
+	if got, err := store.HistoryFind(ctx, repo.HistoryFindParams{Anchor: a, OwnerID: "owner", Key: historyKey(r.Receipt.Write.Turns[0])}); got != nil || !errors.Is(err, Unknown) {
 		t.Fatal("unknown repository exposed retained match", err)
 	}
 	if err := store.Close(); err != nil {
@@ -750,7 +750,7 @@ func TestNativeHistoryPageIgnoresReversedFileWallTimes(t *testing.T) {
 	if before[stepName(4, "attempt")].modified.Sec <= before[stepName(8, "attempt")].modified.Sec {
 		t.Fatal("fixture did not reverse consumed publication wall times")
 	}
-	page, err := store.HistoryPage(ctx, a, "owner", 0)
+	page, err := store.HistoryPage(ctx, repo.HistoryPageParams{Anchor: a, OwnerID: "owner", Offset: 0})
 	if err != nil || page == nil || len(page.Entries) != 2 || page.Entries[0].Turn != first.Receipt.Write.Turns[0] || page.Entries[1].Turn != second.Receipt.Write.Turns[0] {
 		t.Fatal("wall times/lexical IDs overrode consumed ancestry", page, err)
 	}

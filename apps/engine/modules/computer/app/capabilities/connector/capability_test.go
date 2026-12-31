@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/tests/support/files"
@@ -194,7 +195,7 @@ func TestAConnectorNeedsItsJournal(t *testing.T) {
 
 func refused(t *testing.T, err error) {
 	t.Helper()
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if !errors.As(err, &f) || f.Retry != "never" {
 		t.Fatalf("want classified no-retry failure, got %v", err)
 	}
@@ -345,7 +346,7 @@ func TestPublicationFailureAfterDispatchIsUnknownUnlessCleanlyClassified(t *test
 			f := newFixture(t)
 			test.change(f.journal)
 			err := f.owner.Publish(ctx)
-			var failure *authority.Failure
+			var failure *domain.AuthorityFailure
 			if test.code != "" && (!errors.As(err, &failure) || failure.Retry != "never" || failure.Code != test.code) {
 				t.Fatalf("want first failure %s, got %v", test.code, err)
 			}
@@ -748,7 +749,7 @@ func TestFencedPublicationWithAcknowledgedWriteIsUnknownDespiteRefusal(t *testin
 	refused(t, f.owner.Withdraw(ctx))
 	close(release)
 	err := <-done
-	var first *authority.Failure
+	var first *domain.AuthorityFailure
 	if kernel.Of(err) != kernel.Unknown || !errors.Is(err, refusal) || !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" {
 		t.Fatal("fenced acknowledged write became a refusal", err)
 	}
@@ -764,7 +765,7 @@ func TestCancellationWhileTheGuardWaitsRevokesNothing(t *testing.T) {
 	f.guard.check = cancel
 	inspected := false
 	err := f.owner.WithCurrent(c, func(*authority.Binding) error { inspected = true; return nil })
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if !errors.As(err, &failure) || failure.Code != "WORKSPACE_REQUEST_CANCELLED" || failure.Source != "native-workspace" || inspected {
 		t.Fatal("cancelled request", inspected, err)
 	}

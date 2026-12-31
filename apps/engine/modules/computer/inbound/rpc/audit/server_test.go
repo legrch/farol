@@ -43,7 +43,7 @@ func (m *memory) Append(entries []audit.Entry) error {
 	return nil
 }
 func (m *memory) Prune() error { return nil }
-func (m *memory) Read([]audit.Label, ...string) audit.Read {
+func (m *memory) Read(repo.ReadParams) audit.Read {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return audit.Read{Entries: append([]audit.Entry(nil), m.entries...)}
@@ -51,10 +51,10 @@ func (m *memory) Read([]audit.Label, ...string) audit.Read {
 func (m *memory) Mark(...string) (string, bool)         { return "", false }
 func (m *memory) Labels() []audit.Label                 { return m.labels }
 func (m *memory) SaveLabels(labels []audit.Label) error { m.labels = labels; return nil }
-func (m *memory) SaveCounters(_ string, counters audit.Counters) error {
+func (m *memory) SaveCounters(p repo.SaveCountersParams) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.counted = counters
+	m.counted = p.Counters
 	return nil
 }
 func (m *memory) Writer() string { return "owner" }

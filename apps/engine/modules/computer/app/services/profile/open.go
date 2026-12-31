@@ -3,6 +3,7 @@ package profile
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 )
@@ -50,7 +51,7 @@ func (s *Service) Open(_ context.Context, cmd OpenCommand) (*OpenResult, error) 
 	} else if !s.Profiles.ValidNewID(result.ComputerID) {
 		return nil, domain.ErrProfileBinding
 	}
-	opened, err := s.Profiles.Open(cmd.StateDirectory, result.ComputerID)
+	opened, err := s.Profiles.Open(repo.OpenParams{Directory: cmd.StateDirectory, ComputerID: result.ComputerID})
 	if err != nil {
 		return nil, err
 	}

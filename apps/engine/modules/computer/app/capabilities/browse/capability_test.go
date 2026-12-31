@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -83,7 +84,7 @@ func request() directoryQuery { return directoryQuery{WorkspaceID: "work", Relat
 
 func assertFailure(t *testing.T, result *capability.DirectoryRead, err error, code string) {
 	t.Helper()
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if result != nil || !errors.As(err, &failure) || failure == nil || failure.Code != code {
 		t.Fatalf("result=%+v error=%v, want %s", result, err, code)
 	}
@@ -735,7 +736,7 @@ func reads(b *Capability, scope capability.FolderScope) []error {
 func failures(t *testing.T, b *Capability, scope capability.FolderScope, code string, unknown bool) {
 	t.Helper()
 	for i, err := range reads(b, scope) {
-		var failure *folder.Failure
+		var failure *domain.FolderFailure
 		if !errors.As(err, &failure) || failure.Code != code || failure.Unknown != unknown {
 			t.Error(i, err)
 		}
@@ -765,7 +766,7 @@ func TestARefusalKeepsItsCodeAndTheRestIsUnknown(t *testing.T) {
 		t.Fatal("a crossed reply would pass")
 	}
 	failures(t, composed(published{err: errors.New("lost")}, disk{}), scope, folder.CodeReadFailed, true)
-	failures(t, composed(published{err: &folder.Failure{Code: "AUTHORITY_EXPIRED"}}, disk{}), scope, "AUTHORITY_EXPIRED", false)
+	failures(t, composed(published{err: &domain.FolderFailure{Code: "AUTHORITY_EXPIRED"}}, disk{}), scope, "AUTHORITY_EXPIRED", false)
 	failures(t, New(Deps{}), scope, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", false)
 }
 

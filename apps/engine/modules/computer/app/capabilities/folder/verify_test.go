@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -174,8 +175,8 @@ func TestAnUnknownInspectionRecordsAndWithdrawsNothing(t *testing.T) {
 		failed error
 		code   string
 	}{
-		"lost":                       {&folder.Failure{Code: folder.CodeReadFailed, Unknown: true}, folder.CodeReadFailed},
-		"a code that would withdraw": {&folder.Failure{Code: folder.CodeRootChanged, Unknown: true}, folder.CodeRootChanged},
+		"lost":                       {&domain.FolderFailure{Code: folder.CodeReadFailed, Unknown: true}, folder.CodeReadFailed},
+		"a code that would withdraw": {&domain.FolderFailure{Code: folder.CodeRootChanged, Unknown: true}, folder.CodeRootChanged},
 		"unclassified":               {errors.New("SYNTHETIC_LOST"), folder.CodeReadFailed},
 	} {
 		w, s := opened(t, "ready")

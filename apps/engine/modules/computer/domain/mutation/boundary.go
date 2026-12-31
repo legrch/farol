@@ -3,6 +3,7 @@ package mutation
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -10,7 +11,7 @@ import (
 // codes and sources cross. Any other error, and none at all, is an unknown
 // outcome.
 func Disclosed(err error) (code, source string) {
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if errors.As(err, &f) && f != nil && (approvalFailure(f) || allowedCode(f.Code) && allowedSource(f.Source)) {
 		return f.Code, f.Source
 	}
@@ -19,7 +20,7 @@ func Disclosed(err error) (code, source string) {
 
 // approvalFailure reports a failure of the approval itself, whose codes cross
 // from no other source.
-func approvalFailure(f *authority.Failure) bool {
+func approvalFailure(f *domain.AuthorityFailure) bool {
 	if f.Source != "computer-approval" {
 		return false
 	}
@@ -50,22 +51,9 @@ func allowedSource(source string) bool {
 	return false
 }
 
-// Boundary marks an error the mutation contract maps at its boundary, as it
-// maps the engine's own errors. Every other error passes it unchanged.
-type Boundary struct{ Err error }
-
-func (e *Boundary) Error() string {
-	if e.Err == nil {
-		return "connector_mutation_boundary"
-	}
-	return e.Err.Error()
-}
-
-func (e *Boundary) Unwrap() error { return e.Err }
-
 // Bounded is a refusal of the mutation contract, marked for its boundary.
 func Bounded(code, source string) error {
-	return &Boundary{Err: authority.Fail(code, source)}
+	return &domain.MutationBoundary{Err: authority.Fail(code, source)}
 }
 
 // InvalidRequest refuses a request the mutation contract does not admit.

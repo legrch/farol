@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -54,7 +55,7 @@ func TestPinsTheLastGoodAndTheNewlyWrittenAcrossClockRollback(t *testing.T) {
 	current := session.New(binding)
 	current.Epoch, current.LastCheckpointID, current.LastCompletedRequest = 2, &head, &request
 	current.LastCompletedOperationID = &request.OperationID
-	check(t, s.Save(ctx, current, nil))
+	check(t, s.Save(ctx, repo.ContextSaveParams{Next: current, Grant: nil}))
 	for i, id := range []string{"checkpoint-1", "checkpoint-2", "checkpoint-3"} {
 		check(t, s.PutCheckpoint(ctx, loose(t, binding, id, float64(3000-i*1000))))
 	}

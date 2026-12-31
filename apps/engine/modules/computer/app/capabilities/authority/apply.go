@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -30,7 +31,7 @@ type ApplyResult struct {
 	// Found is what a check of a Codex proved, once that is saved, and Failed why it
 	// proved nothing, whatever became of the record of that.
 	Found  *settings.Checked
-	Failed settings.CodexCode
+	Failed domain.CodexCode
 }
 
 // Apply reads one command of the owner and makes its change under Change.

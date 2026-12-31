@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -37,7 +38,7 @@ func (s leased) Read(ctx context.Context, request ReadQuery) (*ReadResult, error
 	result, err := s.workspace.Read(ctx, native)
 	if err != nil {
 		failure := nativeReadFailure(err)
-		var classified *authority.Failure
+		var classified *domain.AuthorityFailure
 		if errors.As(failure, &classified) && classified.Stage != "" {
 			// A diagnostic is information about the target. Recheck the same
 			// authority used for successful disclosure before returning it.

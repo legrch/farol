@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
@@ -354,7 +355,7 @@ func TestSearchContractClassifiesFailuresWithoutRetry(t *testing.T) {
 		c, n, _, r := searchContractFixture(t)
 		n.err = test.native
 		out, err := c.Search(context.Background(), r)
-		var failure *workspace.Failure
+		var failure *domain.WorkspaceFailure
 		if out != nil || n.calls != 1 || !errors.As(workspace.DisclosedSearch(err), &failure) || failure.Code != test.code || failure.Source != test.source || failure.Retry != "never" {
 			t.Fatalf("unsafe refusal: %+v %v", out, err)
 		}
@@ -362,7 +363,7 @@ func TestSearchContractClassifiesFailuresWithoutRetry(t *testing.T) {
 	c, n, a, r := searchContractFixture(t)
 	n.hook = func() { a.a.Generation++ }
 	out, err := c.Search(context.Background(), r)
-	var failure *workspace.Failure
+	var failure *domain.WorkspaceFailure
 	if out != nil || !errors.As(workspace.DisclosedSearch(err), &failure) || failure.Code != "AUTHORITY_COMPUTER_MISMATCH" || n.calls != 1 {
 		t.Fatalf("stale disclosure: %+v %v", out, err)
 	}

@@ -35,8 +35,13 @@ type Operations interface {
 	// Save replaces the record of the journal. Success means that it is stored
 	// and durable. A nil hold is no hold. A save that was not made for a lost
 	// hold also matches the hold's own error.
-	Save(ctx context.Context, next operation.Record, hold OperationHold) error
+	Save(context.Context, OperationSaveParams) error
 	// Persist makes durable what the journal already holds, so that a record
 	// that only could be read is not taken for one that survives a crash.
 	Persist(ctx context.Context) error
+}
+
+type OperationSaveParams struct {
+	Next operation.Record
+	Hold OperationHold
 }

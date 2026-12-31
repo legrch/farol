@@ -162,7 +162,7 @@ func (c *Capability) step(ctx context.Context, ch change) (next operation.Record
 	if !write {
 		return next, false, nil
 	}
-	if err := c.parts.Records.Save(ctx, next, hold); err != nil {
+	if err := c.parts.Records.Save(ctx, repo.OperationSaveParams{Next: next, Hold: hold}); err != nil {
 		if errors.Is(err, repo.ErrOperationUnsaved) && !errors.Is(err, repo.ErrOperationUnknown) {
 			return none, false, unsaved(err)
 		}

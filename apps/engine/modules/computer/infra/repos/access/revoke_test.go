@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -21,7 +22,7 @@ func TestNativeEmptyCatalogueFinalGateCannotBeSkipped(t *testing.T) {
 		{"none", "", func(_ *testing.T, _ stateFixture, _ *leaseTasks) {}},
 		{"deadline", "AUTHORITY_EXPIRED", func(_ *testing.T, f stateFixture, _ *leaseTasks) { f.clock.ms.Add(15000) }},
 		{"revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(t *testing.T, f stateFixture, _ *leaseTasks) {
-			if err := f.store.RevokeParticipant(context.Background(), status(t, f.store).Revision, "main"); err != nil {
+			if err := f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: status(t, f.store).Revision, ParticipantID: "main"}); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -77,16 +78,16 @@ func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = store.Admit(ctx, status(t, store).Revision, f.admission, f.participant)
+	_, err = store.Admit(ctx, repo.ParticipantParams{Revision: status(t, store).Revision, Admission: f.admission, Participant: f.participant})
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	if after, err := os.ReadFile(filepath.Join(f.root, stateName)); err != nil || !bytes.Equal(after, written) {
 		t.Fatal("257th participant written", err)
 	}
 
-	if err = store.RevokeParticipant(ctx, status(t, store).Revision, "participant-1"); err != nil {
+	if err = store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: status(t, store).Revision, ParticipantID: "participant-1"}); err != nil {
 		t.Fatal("write at the bound", err)
 	}
-	if _, err = store.Admit(ctx, status(t, store).Revision, f.admission, f.participant); err != nil {
+	if _, err = store.Admit(ctx, repo.ParticipantParams{Revision: status(t, store).Revision, Admission: f.admission, Participant: f.participant}); err != nil {
 		t.Fatal("refused while a revoked member holds the place", err)
 	}
 	if _, saved := store.current.Participants["participant-1"]; saved || len(store.current.Participants) != maxParticipants {
@@ -97,10 +98,10 @@ func TestNativeStoreRefusesThe257thParticipant(t *testing.T) {
 	}
 	admission, member := f.admission, f.participant
 	admission.AuthorityID, member.ParticipantID = "authority-1", "participant-1"
-	_, err = store.Admit(ctx, status(t, store).Revision, admission, member)
+	_, err = store.Admit(ctx, repo.ParticipantParams{Revision: status(t, store).Revision, Admission: admission, Participant: member})
 	failCode(t, err, "AUTHORITY_TASK_MISMATCH")
 	before := status(t, store).Revision
-	if err = store.RevokeParticipant(ctx, before, "participant-1"); err != nil || status(t, store).Revision != before+1 {
+	if err = store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: before, ParticipantID: "participant-1"}); err != nil || status(t, store).Revision != before+1 {
 		t.Fatal("a removed member is not revoked as it was", err)
 	}
 	if err = predecessorAcceptsState(f.root, testBinding); err != nil {

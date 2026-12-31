@@ -6,6 +6,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -83,7 +84,7 @@ func TestConfirmsOnlyProvenOperations(t *testing.T) {
 	for _, request := range []*session.Request{&crossed, nil} {
 		changed := active
 		changed.LastCompletedRequest = request
-		check(t, s.Save(ctx, changed, nil))
+		check(t, s.Save(ctx, repo.ContextSaveParams{Next: changed, Grant: nil}))
 		want("operation-2", false)
 	}
 }

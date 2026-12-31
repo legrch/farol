@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -47,7 +48,7 @@ func ownerSearchRequest() ownerSearch {
 }
 func ownerSearchFailure(t *testing.T, out *hits, err error, code string) {
 	t.Helper()
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if out != nil || !errors.As(err, &f) || f.Code != code {
 		t.Fatalf("out=%+v err=%v, want %s", out, err, code)
 	}

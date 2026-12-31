@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
@@ -370,7 +371,7 @@ func TestContextPreservesNativeRefusalAndCancellation(t *testing.T) {
 		t.Run(code, func(t *testing.T) {
 			s, _, _, n, _ := inspected(t)
 			n.list = func(client.ListRequest) (*client.ListResponse, error) {
-				return nil, &authority.Failure{Code: code, Source: "private-native-setting", Retry: "never", Stage: "root", Reason: "unsafe_root"}
+				return nil, &domain.AuthorityFailure{Code: code, Source: "private-native-setting", Retry: "never", Stage: "root", Reason: "unsafe_root"}
 			}
 			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
 			if out != nil {
@@ -378,7 +379,7 @@ func TestContextPreservesNativeRefusalAndCancellation(t *testing.T) {
 			}
 			expectFailure(t, err, code, "native-workspace")
 			// Only the catalogue keeps the diagnostic pair of a refused folder.
-			var failure *authority.Failure
+			var failure *domain.AuthorityFailure
 			if !errors.As(err, &failure) || failure.Stage != "" || failure.Reason != "" {
 				t.Fatalf("diagnostic kept: %v", err)
 			}
@@ -502,7 +503,7 @@ func TestBootstrapMapsEveryInstructionVariantAndCompleteness(t *testing.T) {
 		}
 	}
 	request.RelativeDirectory = "../outside"
-	var failure *workspace.Failure
+	var failure *domain.WorkspaceFailure
 	if out, err := c.Bootstrap(context.Background(), request); out != nil || !errors.As(workspace.Disclosed(err), &failure) || failure.Code != "COMPUTER_PATH_INVALID" {
 		t.Fatal(out, err)
 	}

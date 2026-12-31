@@ -36,7 +36,7 @@ func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
 				case "reply":
 					v.PreviousReplyID = "other"
 				case "document":
-					v.Binding.DocumentGeneration++
+					v.Binding.Document.DocumentGeneration++
 				case "evidence":
 					v.EvidenceID = ""
 				}
@@ -53,15 +53,15 @@ func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
 			e.hook = func(_ context.Context, cmd browser.Command) (browser.Reply, error) {
 				r := cmd.(browser.PrepareCommand)
 				b := bindingFixture()
-				b.Lease = r.Lease
+				b.Reservation = r.Lease
 				reply := browser.PreparedReply{Saved: true, Readiness: "ready", Binding: b}
 				switch fault {
 				case "saved":
 					reply.Saved = false
 				case "cid":
-					reply.Binding.ConversationID = "other"
+					reply.Binding.Document.ConversationID = "other"
 				case "lease":
-					reply.Binding.Lease.SlotGeneration++
+					reply.Binding.Reservation.Generation++
 				case "readiness":
 					reply.Readiness = "guessed"
 				case "code":

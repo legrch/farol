@@ -689,6 +689,46 @@ function inPorts(file) {
   );
 }
 
+// ADR-0004: a method of a repository takes the context and at most one value;
+// more of them stand by name in a struct {Method}Params. A function it calls back
+// does not count.
+function repositoryValueReports(file, tokens, report) {
+  if (!/\/app\/ports\/repo\/[^/]+$/u.test(file)) return;
+  for (const { name, at } of typeSpecs(tokens)) {
+    const open = afterTypeParameters(tokens, at + 1);
+    if (tokens[open]?.value !== "interface") continue;
+    const end = closing(tokens, open + 1);
+    for (let k = open + 2; k < end; k++) {
+      const starts = k === open + 2 || boundary(tokens, k);
+      if (tokens[k + 1]?.value !== "(" || !starts) continue;
+      const close = closing(tokens, k + 1);
+      const values = parameterParts(tokens, k + 2, close).filter(
+        (part) =>
+          !part.includes("func") && !part.join("").endsWith("context.Context"),
+      );
+      if (values.length > 1)
+        report(
+          `${name}.${tokens[k].value} takes ${values.length} values: give it one struct ${tokens[k].value}Params`,
+        );
+      k = close;
+    }
+  }
+}
+
+// The parameters between two brackets, each as its token values.
+function parameterParts(tokens, from, to) {
+  const parts = [[]];
+  let depth = 0;
+  for (let k = from; k < to; k++) {
+    const { value } = tokens[k];
+    if (openers.has(value)) depth++;
+    else if (closers.has(value)) depth--;
+    if (value === "," && !depth) parts.push([]);
+    else parts.at(-1).push(value);
+  }
+  return parts.filter((part) => part.length);
+}
+
 // A row is identified by code, file and detail, so a repeated detail takes an
 // ordinal: each occurrence keeps its own row and no line number is stored.
 function numbered(code, file, report) {
@@ -1787,6 +1827,24 @@ function domainErrorReports(row, file, tokens, dependencies) {
         row(`errors.go imports no package of a module: ${specifier}`);
     return;
   }
+  // A type that is an error: any type with the method `Error() string`. The
+  // types of computer/domain/process stay there: the Shell package pins their
+  // names.
+  const named = /\/modules\/computer\/domain\/process\/[^/]+$/u.test(file)
+    ? 0
+    : tokens.length;
+  for (let k = 0; k + 4 < named; k++) {
+    if (tokens[k].value !== "func" || tokens[k + 1].value !== "(") continue;
+    // The bracket that closes the receiver: a pointer receiver has one token
+    // more than a value receiver.
+    let end = k + 2;
+    while (end < tokens.length && tokens[end].value !== ")") end++;
+    const method = [1, 2, 3, 4].map((step) => tokens[end + step]?.value);
+    if (method.join(" ") === "Error ( ) string")
+      row(
+        `${tokens[end - 1].value} is an error of the domain: it stands in domain/errors.go`,
+      );
+  }
   const makers = new Set(["errors.New", "fmt.Errorf", "failure.New"]);
   let depth = 0;
   let declared = false;
@@ -1803,8 +1861,11 @@ function domainErrorReports(row, file, tokens, dependencies) {
       makers.has(
         [2, 3, 4].map((step) => tokens[k + step]?.value ?? "").join(""),
       )
-    )
-      row(`${value} is an error of the domain: it stands in domain/errors.go`);
+    ) {
+      // `ErrX error = …` names the variable before its type.
+      const name = value === "error" ? tokens[k - 1].value : value;
+      row(`${name} is an error of the domain: it stands in domain/errors.go`);
+    }
   }
 }
 
@@ -3892,6 +3953,9 @@ export function checkGoArchitecture(root, options = {}) {
       file,
       parsed.tokens,
       dependencies,
+    );
+    repositoryValueReports(file, parsed.tokens, (detail) =>
+      add("GO_REPO_VALUE", file, detail),
     );
     edges.push({
       directory,

@@ -70,7 +70,7 @@ type handoffStore struct {
 func (s handoffStore) Fence(context.Context) error { return s.h.record("fence") }
 func (s handoffStore) Close() error                { return s.h.record("store close") }
 
-func (h *harness) Handoffs(context.Context, recovery.RecoveryProfile, recovery.RecoveryRoot) (repo.RecoveryHandoffStore, error) {
+func (h *harness) Handoffs(context.Context, repo.HandoffsParams) (repo.RecoveryHandoffStore, error) {
 	if err := h.record("store"); err != nil {
 		return nil, err
 	}

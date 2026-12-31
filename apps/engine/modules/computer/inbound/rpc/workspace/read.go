@@ -4,6 +4,7 @@ import (
 	"context"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -79,7 +80,7 @@ func readResult(out *computerv1.ReadResponse) wire.ComputerReadResponse {
 
 // readRefusal shows the stage and the reason of a refused path only as the safe
 // pair the module published.
-func readRefusal(request *wire.ComputerReadRequest, decided *workspace.Failure) any {
+func readRefusal(request *wire.ComputerReadRequest, decided *domain.WorkspaceFailure) any {
 	shown := wire.ComputerReadRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	if decided.Code == "WORKSPACE_PATH_REFUSED" && decided.Source == "native-workspace" && authority.SafeWorkspaceReadDiagnostic(decided.Stage, decided.Reason) {
 		shown.Stage, shown.Reason = &decided.Stage, &decided.Reason

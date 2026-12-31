@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"golang.org/x/sys/unix"
 )
@@ -37,7 +38,7 @@ func TestOpeningKeepsOnlyTheWriterItOpened(t *testing.T) {
 	limits := Limits{Bytes: 1048576, Records: 4096}
 
 	refused := &Opening{Root: root, Limits: limits}
-	if err := refused.Succeed(ctx, journal.Scope{ProfileID: "profile", BackendGeneration: "two"}, nil); !errors.Is(err, Invalid) || refused.Journal != nil {
+	if err := refused.Succeed(ctx, repo.SucceedParams{Next: journal.Scope{ProfileID: "profile", BackendGeneration: "two"}, Origin: nil}); !errors.Is(err, Invalid) || refused.Journal != nil {
 		t.Fatal("succeeded without proof", err)
 	}
 
@@ -59,7 +60,7 @@ func TestOpeningKeepsOnlyTheWriterItOpened(t *testing.T) {
 		t.Fatal("created over a claimed journal", err)
 	}
 	next := journal.Scope{ProfileID: "profile", BackendGeneration: "two"}
-	if err := second.Succeed(ctx, next, knownRetirement{*receipt}); err != nil || second.Journal == nil {
+	if err := second.Succeed(ctx, repo.SucceedParams{Next: next, Origin: knownRetirement{*receipt}}); err != nil || second.Journal == nil {
 		t.Fatal("succeed", err)
 	}
 	head, err := second.Journal.OpenFresh(ctx, next)

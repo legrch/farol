@@ -14,9 +14,9 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -37,29 +37,29 @@ func open(t *testing.T, interceptors ...connect.ServerInterceptor) func(Route, w
 type readUse struct {
 	unused
 	calls  int
-	asked  workspacesvc.ReadQuery
-	answer func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
+	asked  workspace.ReadQuery
+	answer func(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error)
 }
 
-func (u *readUse) Read(ctx context.Context, query workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+func (u *readUse) Read(ctx context.Context, query workspace.ReadQuery) (*workspace.ReadResult, error) {
 	u.calls++
 	u.asked = query
 	return u.answer(ctx, query)
 }
 
-type readAnswer = func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
+type readAnswer = func(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error)
 
 // gives answers with what fill adds to a plain answer.
-func gives(fill func(*workspacesvc.ReadResult)) readAnswer {
-	return func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
-		out := &workspacesvc.ReadResult{Text: "text", Bytes: 4}
+func gives(fill func(*workspace.ReadResult)) readAnswer {
+	return func(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error) {
+		out := &workspace.ReadResult{Text: "text", Bytes: 4}
 		fill(out)
 		return out, nil
 	}
 }
 
 func fails(err error) readAnswer {
-	return func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) { return nil, err }
+	return func(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error) { return nil, err }
 }
 
 const wholeBody = `{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"9007199254740993","participantId":"participant","turnId":"turn",` +
@@ -83,30 +83,30 @@ type readCase struct {
 
 func readCases() map[string]readCase {
 	digestA, digestB := strings.Repeat("a", 64), strings.Repeat("b", 64)
-	plain := gives(func(*workspacesvc.ReadResult) {})
+	plain := gives(func(*workspace.ReadResult) {})
 	pages := func(offset, size uint64, next *uint64) readAnswer {
-		return gives(func(out *workspacesvc.ReadResult) {
-			out.Page = &workspacesvc.Page{Offset: offset, Size: size, NextOffset: next}
+		return gives(func(out *workspace.ReadResult) {
+			out.Page = &workspace.Page{Offset: offset, Size: size, NextOffset: next}
 		})
 	}
 	four, most := uint64(4), uint64(math.MaxUint64)
 	path := func(reason string) readAnswer {
-		return fails(&authority.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "policy", Reason: reason, DiagnosticBinding: strings.Repeat("c", 64)})
+		return fails(&domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "policy", Reason: reason, DiagnosticBinding: strings.Repeat("c", 64)})
 	}
 	cases := map[string]readCase{
-		"whole file": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) {
+		"whole file": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) {
 			out.Text, out.Bytes, out.SHA256 = "🌊 <a href=\"x\"> & \u2028\t\n", 25, digestA
 		})},
-		"whole file with its digest": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) { out.SHA256, out.FileSHA256 = digestA, digestB })},
+		"whole file with its digest": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) { out.SHA256, out.FileSHA256 = digestA, digestB })},
 		"first part":                 {body: partBody(`"0"`, "4"), admissions: 1, calls: 1, answer: pages(0, 9, &four)},
-		"last part": {body: partBody(`"4"`, "4"), admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) {
-			out.FileSHA256, out.Page = digestB, &workspacesvc.Page{Offset: 4, Size: 8}
+		"last part": {body: partBody(`"4"`, "4"), admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) {
+			out.FileSHA256, out.Page = digestB, &workspace.Page{Offset: 4, Size: 8}
 		})},
-		"empty file from its start": {body: partBody(`"0"`, "4"), admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) {
-			out.Text, out.Bytes, out.Page = "", 0, &workspacesvc.Page{}
+		"empty file from its start": {body: partBody(`"0"`, "4"), admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) {
+			out.Text, out.Bytes, out.Page = "", 0, &workspace.Page{}
 		})},
-		"largest numbers": {body: partBody(`"18446744073709551615"`, "262144"), admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) {
-			out.Bytes, out.Page = most, &workspacesvc.Page{Offset: most, Size: most, NextOffset: &most}
+		"largest numbers": {body: partBody(`"18446744073709551615"`, "262144"), admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) {
+			out.Bytes, out.Page = most, &workspace.Page{Offset: most, Size: most, NextOffset: &most}
 		})},
 		"length spelled as a real number": {body: partBody(`"0"`, "40e-1"), admissions: 1, calls: 1, answer: pages(0, 9, &four)},
 
@@ -120,10 +120,10 @@ func readCases() map[string]readCase {
 		"path refused with its reason":       {body: wholeBody, admissions: 1, calls: 1, answer: path("policy_denied")},
 		"path refused with a private reason": {body: wholeBody, admissions: 1, calls: 1, answer: path("/private/path")},
 		"use case fails without a class":     {body: wholeBody, admissions: 1, calls: 1, answer: fails(errors.New("private detail"))},
-		"answer over the frame": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) {
+		"answer over the frame": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) {
 			out.Text, out.Bytes = strings.Repeat("<", 262144), 262144
 		})},
-		"answer outside the wire": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) { out.SHA256 = "no digest" })},
+		"answer outside the wire": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) { out.SHA256 = "no digest" })},
 
 		"no factory": {body: wholeBody, answer: plain, factory: func(taking) taking { return nil }},
 		"no owner": {body: wholeBody, admissions: 1, answer: plain, factory: func(count taking) taking {
@@ -135,7 +135,7 @@ func readCases() map[string]readCase {
 		"admission unknown":                     {body: wholeBody, admissions: 1, answer: plain, admit: func() error { return errors.New("no answer") }},
 		"admission fails in another vocabulary": {body: wholeBody, admissions: 1, answer: plain, admit: func() error { return failure.New(failure.Refused, "elsewhere") }},
 		"admission that may be repeated": {body: wholeBody, admissions: 1, answer: plain, admit: func() error {
-			return &workspace.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"}
+			return &domain.WorkspaceFailure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"}
 		}},
 		"admission outside the wire": {body: wholeBody, admissions: 1, answer: plain, admit: refuses("AUTHORITY_TASK_MISMATCH", "a private source")},
 	}
@@ -158,7 +158,7 @@ func (c readCase) run(t *testing.T, serve func(Route, wire.Context) envelope.Met
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	use := &readUse{answer: func(ctx context.Context, query workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+	use := &readUse{answer: func(ctx context.Context, query workspace.ReadQuery) (*workspace.ReadResult, error) {
 		if c.interrupted {
 			cancel()
 		}
@@ -194,7 +194,7 @@ func TestReadGivesTheRecordedAnswers(t *testing.T) {
 
 // The use case is asked for exactly what the body named.
 func TestReadAsksTheUseCaseForTheWholeRequest(t *testing.T) {
-	use := &readUse{answer: gives(func(*workspacesvc.ReadResult) {})}
+	use := &readUse{answer: gives(func(*workspace.ReadResult) {})}
 	resolve := func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
 		return use, nil
 	}
@@ -202,11 +202,11 @@ func TestReadAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	if err != nil || out.Status != "ok" {
 		t.Fatal(out, err)
 	}
-	if use.asked.Range == nil || *use.asked.Range != (workspacesvc.Range{Offset: 7, Length: 262144}) {
+	if use.asked.Range == nil || *use.asked.Range != (workspace.Range{Offset: 7, Length: 262144}) {
 		t.Fatalf("range %+v", use.asked.Range)
 	}
 	use.asked.Range = nil
-	if want := (workspacesvc.ReadQuery{WorkspaceID: "workspace", RelativePath: "note.md"}); use.asked != want {
+	if want := (workspace.ReadQuery{WorkspaceID: "workspace", RelativePath: "note.md"}); use.asked != want {
 		t.Fatalf("asked %+v", use.asked)
 	}
 }
@@ -314,7 +314,7 @@ func TestReadRefusalPreservesOwnerSourceAndRetry(t *testing.T) {
 func TestReadNativeDiagnosticCrossesServiceContractAndWire(t *testing.T) {
 	contract, native, _, body := readContractFixture(t)
 	method := open(t)(Route{take: only(contract)}, wire.Context{ProfileId: "test", BackendGeneration: "generation"})
-	native.err = &authority.Failure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "policy", Reason: "policy_denied"}
+	native.err = &domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "policy", Reason: "policy_denied"}
 	out := invokeRead(t, method, body)
 	var result wire.ComputerReadRefusal
 	if err := json.Unmarshal(out.Data, &result); err != nil || wire.Validate("ComputerReadRefusal", out.Data) != nil {
@@ -490,7 +490,7 @@ func TestOperationReadUnavailableAndResolverRefusalDoNotDispatch(t *testing.T) {
 				resolve = func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
 					calls++
 					if mode == "refused" {
-						return nil, &workspace.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "never"}
+						return nil, &domain.WorkspaceFailure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "never"}
 					}
 					if mode == "unknown" {
 						return nil, original

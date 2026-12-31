@@ -16,7 +16,7 @@ func TestCancelPreservesUnknownAndRefusesACrossedReply(t *testing.T) {
 				r := cmd.(browser.CancelCommand)
 				reply := browser.CancelledReply{Binding: r.Binding, Status: "unknown"}
 				if fault == "binding" {
-					reply.Binding.DocumentGeneration++
+					reply.Binding.Document.DocumentGeneration++
 				}
 				if fault == "code" {
 					reply.Code = "raw error"

@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -138,7 +139,7 @@ func (g observationGuard) withAuthority(ctx context.Context, seal process.Seal, 
 		return reject(nil)
 	})
 	if err != nil {
-		var known *authority.Failure
+		var known *domain.AuthorityFailure
 		var local *process.Failure
 		if errors.As(err, &known) || errors.As(err, &local) {
 			return err

@@ -68,7 +68,7 @@ type successor struct {
 // Succeed hands the journal the original proof and its paired scope.
 // The journal consumes the proof under the handoff guard after publication.
 func (s *successor) Succeed(ctx context.Context, opening repo.JournalOpening) error {
-	return opening.Succeed(ctx, s.scope, s.retainedOrigin)
+	return opening.Succeed(ctx, repo.SucceedParams{Next: s.scope, Origin: s.retainedOrigin})
 }
 
 // consume durably claims the terminated publication for one successor.

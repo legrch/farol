@@ -12,5 +12,5 @@ type StopConnectorBinding struct {
 // These reads never dispatch or retry a connector operation.
 type StopConnectorEvidence interface {
 	CurrentStopBinding(context.Context) (StopConnectorBinding, error)
-	VerifyOriginalClose(context.Context, string, string, string, string, string) error
+	VerifyOriginalClose(context.Context, OriginalClose) error
 }

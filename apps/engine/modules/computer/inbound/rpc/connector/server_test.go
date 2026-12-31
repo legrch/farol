@@ -13,9 +13,9 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -157,7 +157,7 @@ func TestACallThatEndedDoesNotReachTheSession(t *testing.T) {
 	} {
 		out, err := methods[name].Handle(ctx, envelope.Request{Body: body})
 		if name == "computer.connector.health" || name == "computer.connector.polling" {
-			var failure *workspace.Failure
+			var failure *domain.WorkspaceFailure
 			if out != nil || !errors.As(err, &failure) {
 				t.Error(name, out, err)
 			}

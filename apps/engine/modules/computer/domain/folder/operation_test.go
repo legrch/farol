@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -55,13 +56,13 @@ func TestAttemptSnapshotsClassifiedFailure(t *testing.T) {
 	_, _, returned := a.Finish(nil, "", supplied)
 	supplied.Code = "WORKSPACE_MUTATION_CONFLICT"
 	_, _, observed := a.Inspect(nil)
-	if got := observed.(*authority.Failure); *got != want {
+	if got := observed.(*domain.AuthorityFailure); *got != want {
 		t.Errorf("supplied error changed retained failure: %+v", *got)
 	}
-	returned.(*authority.Failure).Source = "caller"
-	observed.(*authority.Failure).Retry = "changed"
+	returned.(*domain.AuthorityFailure).Source = "caller"
+	observed.(*domain.AuthorityFailure).Retry = "changed"
 	_, _, again := a.Begin(b)
-	if got := again.(*authority.Failure); *got != want {
+	if got := again.(*domain.AuthorityFailure); *got != want {
 		t.Fatalf("returned error changed retained failure: %+v", *got)
 	}
 }

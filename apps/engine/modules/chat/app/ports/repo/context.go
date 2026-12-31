@@ -15,20 +15,41 @@ type ContextStore interface {
 	Load(ctx context.Context, binding session.Binding) (session.Session, bool, error)
 	// Save replaces the durable session. It needs the grant while a lease of
 	// the session stands.
-	Save(ctx context.Context, next session.Session, grant *session.Grant) error
+	Save(context.Context, ContextSaveParams) error
 	// Admit takes the task's lease and records the request of one epoch and
 	// source boundary. An answer with neither a grant nor a conflict means
 	// that the lease is busy: this process holds it already, or another stayed
 	// at work on a lease too long.
-	Admit(ctx context.Context, binding session.Binding, sourceEpoch int64, request session.Request) (session.Admitted, error)
+	Admit(context.Context, AdmitParams) (session.Admitted, error)
 	Release(ctx context.Context, grant session.Grant) error
 	// PutCheckpoint succeeds only once the checkpoint is durable. A repeat of
 	// one already there proves that again.
 	PutCheckpoint(ctx context.Context, checkpoint session.Envelope) error
 	// DeleteCheckpoint removes the checkpoint of a compaction that is given up.
 	// There being none is done.
-	DeleteCheckpoint(ctx context.Context, binding session.Binding, id string) error
-	Source(ctx context.Context, binding session.Binding, operationID string) (session.Original, bool, error)
+	DeleteCheckpoint(context.Context, DeleteCheckpointParams) error
+	Source(context.Context, TraceParams) (session.Original, bool, error)
+}
+
+type ContextSaveParams struct {
+	Next  session.Session
+	Grant *session.Grant
+}
+
+type AdmitParams struct {
+	Binding     session.Binding
+	SourceEpoch int64
+	Request     session.Request
+}
+
+type DeleteCheckpointParams struct {
+	Binding session.Binding
+	ID      string
+}
+
+type TraceParams struct {
+	Binding     session.Binding
+	OperationID string
 }
 
 // Recovery is what one start's reconciliation concluded about the execution
@@ -50,10 +71,10 @@ type ContextRecoveries interface {
 // ContextTraces is what the summary requests of one task leave beside its
 // session. Errors carry their kind as those of ContextStore do.
 type ContextTraces interface {
-	Attempt(ctx context.Context, binding session.Binding, operationID string) (session.Attempt, bool, error)
-	DeleteAttempt(ctx context.Context, binding session.Binding, operationID string) error
-	Summary(ctx context.Context, binding session.Binding, operationID string) (session.Summary, bool, error)
-	DeleteSummary(ctx context.Context, binding session.Binding, operationID string) error
+	Attempt(context.Context, TraceParams) (session.Attempt, bool, error)
+	DeleteAttempt(context.Context, TraceParams) error
+	Summary(context.Context, TraceParams) (session.Summary, bool, error)
+	DeleteSummary(context.Context, TraceParams) error
 }
 
 // ContextTasks is what a start and a close of tasks do with every stored

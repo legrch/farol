@@ -130,6 +130,22 @@ it("reads only the declarations a codec reaches", () => {
   expect(changed["computer-journal"]).toEqual(current["computer-journal"]);
 });
 
+// A field of params is no stored word; the same field in a record is one.
+it("leaves out the fields of a repository method's params", () => {
+  const port = "apps/engine/modules/task/app/ports/repo/task.go";
+  const grown = (type) =>
+    currentVocabulary((file, text) =>
+      file === port
+        ? text.replace(
+            `type ${type} struct {`,
+            `type ${type} struct {\n\tANewMember string`,
+          )
+        : text,
+    )["task-journal"];
+  expect(grown("ProgressParams")).not.toContain("ANewMember");
+  expect(grown("Operation")).toContain("ANewMember");
+});
+
 it("reads the exported fields no JSON tag names", () => {
   const go = [
     "type a struct {",

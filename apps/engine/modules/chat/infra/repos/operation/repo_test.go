@@ -86,7 +86,7 @@ func TestTheJournalLiesWhereTypeScriptKeepsIt(t *testing.T) {
 		t.Fatal(directory, err)
 	}
 	record := in(operation.Intended)
-	must(t, r.Save(background, record, nil))
+	must(t, r.Save(background, repo.OperationSaveParams{Next: record, Hold: nil}))
 	if info, err := os.Lstat(path(state)); err != nil || info.Mode() != 0o600 {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestTheFilesOfEarlierAttemptsAreLeftAsTheyAre(t *testing.T) {
 	if _, found, err := r.Load(background); found || err != nil {
 		t.Fatal(found, err)
 	}
-	must(t, r.Save(background, in(operation.Intended), nil))
+	must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Intended), Hold: nil}))
 	must(t, r.Persist(background))
 	if data, err := os.ReadFile(old); err != nil || string(data) != "not a journal" {
 		t.Fatal(string(data), err)
@@ -128,7 +128,7 @@ func TestPersistIsUnknownWhenAStepFails(t *testing.T) {
 	full := errors.New("full")
 	for _, step := range []string{"named", "flush", "sync"} {
 		r, _ := ledger(t)
-		must(t, r.Save(background, in(operation.Intended), nil))
+		must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Intended), Hold: nil}))
 		fault(r, step, func() error { return full })
 		if err := r.Persist(background); !errors.Is(err, repo.ErrOperationUnknown) || !errors.Is(err, full) {
 			t.Error(step, err)
@@ -143,7 +143,7 @@ func TestACallerThatGaveUpTouchesNothing(t *testing.T) {
 	if _, _, err := r.Load(gone); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if err := r.Save(gone, in(operation.Prepared), nil); !errors.Is(err, repo.ErrOperationUnsaved) {
+	if err := r.Save(gone, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil}); !errors.Is(err, repo.ErrOperationUnsaved) {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(state); !errors.Is(err, os.ErrNotExist) {

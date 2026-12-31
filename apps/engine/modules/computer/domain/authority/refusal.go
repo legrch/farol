@@ -3,6 +3,8 @@ package authority
 import (
 	"errors"
 	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // CapabilityRefusal is what refuses an admission of kind before a lease is
@@ -26,7 +28,7 @@ func CapabilityRefusal(kind, fullObservation Capability, g Grant, a Approval, em
 // RouteRefusal is a route's refusal in the words of an operation on it. No
 // unclassified error establishes an absent owner or replay.
 func RouteRefusal(err error) error {
-	var failure *Failure
+	var failure *domain.AuthorityFailure
 	if !errors.As(err, &failure) || failure == nil {
 		return err
 	}

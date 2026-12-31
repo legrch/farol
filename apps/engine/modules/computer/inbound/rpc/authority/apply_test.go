@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -30,7 +31,7 @@ func TestAChangeAnswersWhatItsOwnerSaid(t *testing.T) {
 			Version: "1.2.3", Protocol: "p", SchemaSHA256: "s", Capabilities: settings.Capabilities{DynamicTools: true, Compaction: true}}},
 			`{"status":"done","stopped":false,"recorded":false,` + shownState + `,"codex":{"evidence":{"version":"1.2.3","protocol":"p","executableSha256":"x",` +
 				`"schemaSha256":"s","capabilities":{"dynamicTools":true,"correlatedToolCalls":false,"descendantObservation":false,"collabObservation":false,"compaction":true}}}}`},
-		"failed": {authority.ApplyResult{Status: authority.Done, Failed: settings.CodexUnsafe},
+		"failed": {authority.ApplyResult{Status: authority.Done, Failed: domain.CodexUnsafe},
 			`{"status":"done","stopped":false,"recorded":false,` + shownState + `,"codex":{"code":"CODEX_HOST_EXECUTABLE_UNSAFE"}}`},
 	} {
 		r.change = row.result

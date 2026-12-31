@@ -9,8 +9,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -322,9 +323,9 @@ func (s *leaseStoreFixture) WithOwnerApproval(_ context.Context, inspect func(ac
 
 // UpdateApprovalWithPublication commits a renewal over the scripted status and
 // approval.
-func (s *leaseStoreFixture) UpdateApprovalWithPublication(_ context.Context, _ uint64, a authority.Approval, publish func(func() error) error) error {
+func (s *leaseStoreFixture) UpdateApprovalWithPublication(_ context.Context, p repo.ApprovalParams, publish func(func() error) error) error {
 	return publish(func() error {
-		renewed := a.Clone()
+		renewed := p.Approval.Clone()
 		s.approval = &renewed
 		s.status.Revision++
 		return nil
@@ -352,8 +353,8 @@ func leaseFixture(t *testing.T) (*ComputerIngress, *leaseStoreFixture, wire.Comp
 }
 
 func settingsUnavailable(err error) bool {
-	var failure *workspace.Failure
-	return errors.As(err, &failure) && *failure == workspace.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
+	var failure *domain.WorkspaceFailure
+	return errors.As(err, &failure) && *failure == domain.WorkspaceFailure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
 }
 
 // P10d pin. The owner approval Store read is entered holding the approval

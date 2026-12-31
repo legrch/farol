@@ -106,7 +106,7 @@ func (c *Capability) current() []audit.Label {
 // read is the retained log under labels: the settled entries and what nobody
 // could record, the named writers' own counters excepted.
 func (c *Capability) read(labels []audit.Label, exclude ...string) audit.Read {
-	read := c.Repository.Read(labels, append(exclude, c.Repository.Writer())...)
+	read := c.Repository.Read(repo.ReadParams{Labels: labels, Exclude: append(exclude, c.Repository.Writer())})
 	read.Entries = audit.Settle(read.Entries, c.Limits.Entries)
 	read.Counters.Add(c.own)
 	return read
@@ -116,7 +116,7 @@ func (c *Capability) read(labels []audit.Label, exclude ...string) audit.Read {
 // none are. Every later turn of the log's work asks again, so that a loss the
 // disk would not take for a moment is still there after a restart.
 func (c *Capability) publish() bool {
-	if c.unsaved && c.Repository.SaveCounters(c.Repository.Writer(), c.own) == nil {
+	if c.unsaved && c.Repository.SaveCounters(repo.SaveCountersParams{Writer: c.Repository.Writer(), Counters: c.own}) == nil {
 		c.unsaved = false
 	}
 	return !c.unsaved
@@ -162,7 +162,7 @@ func (c *Capability) keep(writer string, counters []byte) bool {
 	}
 	c.forget()
 	value, ok := audit.ParseCounters(counters)
-	return ok && audit.Writer(writer) && c.Repository.SaveCounters(writer, value) == nil
+	return ok && audit.Writer(writer) && c.Repository.SaveCounters(repo.SaveCountersParams{Writer: writer, Counters: value}) == nil
 }
 
 // owe adds to the log's own counters, which the next publish stores.

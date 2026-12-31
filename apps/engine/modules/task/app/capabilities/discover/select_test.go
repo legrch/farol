@@ -7,17 +7,18 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 func TestResolveSkipsAnIncompatibleInstallation(t *testing.T) {
 	old := proven("old")
-	old.refusal = &codex.Failure{Code: codex.Incompatible, Detail: codex.CompactionLacking}
+	old.refusal = &domain.CodexFailure{Code: codex.Incompatible, Detail: codex.CompactionLacking}
 	m := &machine{files: map[string]*program{bundled: old, npm: proven("new")}}
 	if got := resolved(t, agents(m, bundled, npm), codex.Expected{}); got != npm || !slices.Equal(m.ran, []string{bundled, npm}) {
 		t.Fatal(got, m.ran)
 	}
-	m.files[npm].refusal = &codex.Failure{Code: codex.ProbeFailed}
+	m.files[npm].refusal = &domain.CodexFailure{Code: codex.ProbeFailed}
 	m.ran = nil
 	if got := resolved(t, agents(m, bundled, npm), codex.Expected{}); got != codex.Incompatible {
 		t.Fatal("not the refusal of the first: ", got)
@@ -94,7 +95,7 @@ func TestResolveRunsAnUnchangedFileOnceAndKeepsNoFailure(t *testing.T) {
 		want   string
 		runs   int
 	}{
-		{"a failure", func() { file.refusal = &codex.Failure{Code: codex.ProbeFailed} }, codex.ProbeFailed, 1},
+		{"a failure", func() { file.refusal = &domain.CodexFailure{Code: codex.ProbeFailed} }, codex.ProbeFailed, 1},
 		{"the failure again", func() {}, codex.ProbeFailed, 2},
 		{"it works", func() { file.refusal = nil }, npm, 3},
 		{"the same file", func() {}, npm, 3},
@@ -121,7 +122,7 @@ func TestResolvePrefersTheSavedExecutableWhileItsBytesAreThose(t *testing.T) {
 		t.Fatal("a changed saved file was taken: ", got, m.ran)
 	}
 	// A saved one that does not qualify is run once, and its refusal is the first.
-	m.files[bundled].refusal = &codex.Failure{Code: codex.ProbeFailed}
+	m.files[bundled].refusal = &domain.CodexFailure{Code: codex.ProbeFailed}
 	m.files[bundled].identity.Inode = 2
 	m.ran = nil
 	if got := resolved(t, agents(m, bundled), codex.Expected{Path: bundled, SHA256: "a"}); got != codex.ProbeFailed || len(m.ran) != 1 {
@@ -144,7 +145,7 @@ func TestSelectorAnswersWhatResolveAnswers(t *testing.T) {
 	if err != nil || probed.Path != npm || probed.SHA256 != "a" {
 		t.Fatal(probed, err)
 	}
-	var failed *codex.Failure
+	var failed *domain.CodexFailure
 	probed, err = agents(&machine{}).Select(context.Background(), codex.Expected{})
 	if !errors.As(err, &failed) || failed.Code != codex.HostNotConfigured || probed.Path != "" {
 		t.Fatal(probed, err)

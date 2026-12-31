@@ -151,7 +151,7 @@ func TestSaveWritesInItsOrder(t *testing.T) {
 	r, _ := ledger(t)
 	seen := fault(r, "", nil)
 	verified := hold{func() error { *seen = append(*seen, "verify"); return nil }}
-	must(t, r.Save(background, in(operation.Prepared), verified))
+	must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: verified}))
 	want := []string{
 		"stat", "create", "write", "sync temporary", "close", "stat temporary",
 		"verify", "named", "rename", "renamed", "sync", "named",
@@ -184,9 +184,9 @@ func TestEveryStepOfASave(t *testing.T) {
 	} {
 		for _, cause := range []error{full, errDead} {
 			r, state := ledger(t)
-			must(t, r.Save(background, old, nil))
+			must(t, r.Save(background, repo.OperationSaveParams{Next: old, Hold: nil}))
 			fault(r, c.step, func() error { return cause })
-			err := r.Save(background, next, nil)
+			err := r.Save(background, repo.OperationSaveParams{Next: next, Hold: nil})
 			// A dead process gives no answer; only what it left is judged.
 			if cause == full {
 				other := repo.ErrOperationUnknown
@@ -220,7 +220,7 @@ func TestEveryStepOfASave(t *testing.T) {
 func TestAHoldThatDoesNotVerifyWritesNothing(t *testing.T) {
 	r, state := ledger(t)
 	lost := errors.New("lost")
-	err := r.Save(background, in(operation.Prepared), hold{func() error { return lost }})
+	err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: hold{func() error { return lost }}})
 	if !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, lost) || stored(t, state) != "" {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestACallerThatGivesUpBeforeTheRenameWritesNothing(t *testing.T) {
 	r, state := ledger(t)
 	ctx, cancel := context.WithCancel(background)
 	gone := hold{func() error { cancel(); return nil }}
-	if err := r.Save(ctx, in(operation.Prepared), gone); !errors.Is(err, repo.ErrOperationUnsaved) || stored(t, state) != "" {
+	if err := r.Save(ctx, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: gone}); !errors.Is(err, repo.ErrOperationUnsaved) || stored(t, state) != "" {
 		t.Fatal(err)
 	}
 }
@@ -244,7 +244,7 @@ func TestARenameThatLostTheTemporaryFileIsUnknown(t *testing.T) {
 		must(t, os.Remove(strays[0]))
 		return errors.New("gone")
 	})
-	if err := r.Save(background, in(operation.Prepared), nil); !errors.Is(err, repo.ErrOperationUnknown) {
+	if err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil}); !errors.Is(err, repo.ErrOperationUnknown) {
 		t.Fatal(err)
 	}
 }
@@ -259,10 +259,10 @@ func TestSaveReplacesOnlyAPrivateFile(t *testing.T) {
 		},
 	} {
 		r, state := ledger(t)
-		must(t, r.Save(background, in(operation.Prepared), nil))
+		must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil}))
 		spoil(t, path(state))
 		before := stored(t, state)
-		err := r.Save(background, in(operation.Intended), nil)
+		err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Intended), Hold: nil})
 		if !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, repo.ErrOperationUnsafe) || stored(t, state) != before {
 			t.Error(name, err)
 		}
@@ -272,7 +272,7 @@ func TestSaveReplacesOnlyAPrivateFile(t *testing.T) {
 func TestSaveRefusesWhatNoJournalHolds(t *testing.T) {
 	r, state := ledger(t)
 	record := in("sent")
-	if err := r.Save(background, record, nil); !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, errRecord) {
+	if err := r.Save(background, repo.OperationSaveParams{Next: record, Hold: nil}); !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, errRecord) {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(state); !errors.Is(err, os.ErrNotExist) {
@@ -299,7 +299,9 @@ func TestTheDirectoriesThatLeadToAJournalAreSynced(t *testing.T) {
 			call string
 			run  func() error
 		}{
-			{"save", func() error { return r.Save(background, in(operation.Prepared), nil) }},
+			{"save", func() error {
+				return r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil})
+			}},
 			{"persist", func() error { return r.Persist(background) }},
 		} {
 			call := step.call
@@ -321,7 +323,7 @@ func TestTheDirectoriesThatLeadToAJournalAreSynced(t *testing.T) {
 				}
 				return settle(directory)
 			}
-			err := r.Save(background, in(operation.Intended), nil)
+			err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Intended), Hold: nil})
 			if !errors.Is(err, repo.ErrOperationUnsaved) || errors.Is(err, repo.ErrOperationUnknown) || !errors.Is(err, full) {
 				t.Error("save", err)
 			}

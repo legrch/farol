@@ -200,3 +200,161 @@ const (
 	// is still there.
 	ErrHostIncompatible SettingsRefusal = "CODEX_HOST_INCOMPATIBLE"
 )
+
+// AuthorityFailure is classified and never authorizes automatic retry. Adapters preserve
+// only allowlisted error codes, never raw native diagnostics or private paths.
+type AuthorityFailure struct {
+	Code, Source, Retry, Stage, Reason, DiagnosticBinding string
+	// Excluded says that an exclusion refuses the path, and not that no approved
+	// folder holds it. Both carry AUTHORITY_PATH_DENIED.
+	Excluded bool
+}
+
+func (f *AuthorityFailure) Error() string {
+	return f.Code + " (" + f.Source + ")"
+}
+
+// Kind classifies the failure as a clean refusal, except for the closed set of
+// codes whose meaning is an unknown or unconfirmed effect; a nil receiver is
+// Unknown. It never authorizes retry: Retry stays "never".
+func (f *AuthorityFailure) Kind() failure.Kind {
+	if f == nil || unknownEffectCode(f.Code) {
+		return failure.Unknown
+	}
+	return failure.Refused
+}
+
+// FailureCode is the stable machine code the desktop boundary reports; a nil
+// receiver has none.
+func (f *AuthorityFailure) FailureCode() string {
+	if f == nil {
+		return ""
+	}
+	return f.Code
+}
+
+// unknownEffectCode is closed: each code says the effect may have happened or
+// could not be confirmed, so it is never a refusal (AGENTS.md, ADR-0002 section 9).
+func unknownEffectCode(code string) bool {
+	switch code {
+	case "WORKSPACE_MUTATION_OUTCOME_UNKNOWN",
+		// A connector publication may have taken effect but could not be confirmed.
+		"COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN":
+		return true
+	}
+	return false
+}
+
+// WorkspaceFailure is safe to cross the module boundary. No raw native error is exposed.
+type WorkspaceFailure struct {
+	Code, Source, Retry, Stage, Reason, DiagnosticBinding string
+	// Excluded says that an exclusion refuses the path.
+	Excluded bool
+}
+
+func (f *WorkspaceFailure) Error() string {
+	return f.Code + " (" + f.Source + ")"
+}
+
+// FolderFailure is a lower owner's refusal of a read, with its own code. Unknown says
+// the call may not have reached its end.
+type FolderFailure struct {
+	Code    string
+	Unknown bool
+}
+
+func (f *FolderFailure) Error() string { return f.Code }
+
+// MutationBoundary marks an error the mutation contract maps at its boundary, as it
+// maps the engine's own errors. Every other error passes it unchanged.
+type MutationBoundary struct{ Err error }
+
+func (e *MutationBoundary) Error() string {
+	if e.Err == nil {
+		return "connector_mutation_boundary"
+	}
+	return e.Err.Error()
+}
+
+func (e *MutationBoundary) Unwrap() error { return e.Err }
+
+// MutationStateError is internal repository policy. A future app maps storage errors to
+// COMPUTER_MUTATION_STORE_UNAVAILABLE; raw diagnostics never cross contracts.
+type MutationStateError struct{ Code string }
+
+func (e *MutationStateError) Error() string { return e.Code }
+
+// PublicationRefusal is a refusal made before the call claimed or wrote anything, so its
+// caller knows the request had no effect. It keeps the cause's text, identity
+// and classification.
+type PublicationRefusal struct{ Cause error }
+
+func (r *PublicationRefusal) Error() string {
+	return r.Cause.Error()
+}
+
+// Unwrap exposes the cause.
+func (r *PublicationRefusal) Unwrap() error { return r.Cause }
+
+// PublicationUncertain is a failure of an unknown root: whatever its cause says, an earlier
+// or this call's own write has no confirmed outcome. Claimed reports that this
+// call had claimed its own write: without it the call itself changed nothing.
+type PublicationUncertain struct {
+	Cause   error
+	Claimed bool
+}
+
+func (u *PublicationUncertain) Error() string {
+	return u.Cause.Error()
+}
+
+// Unwrap exposes the cause.
+func (u *PublicationUncertain) Unwrap() error { return u.Cause }
+
+// UnpublishedError is the failure of an Open which published nothing: every one
+// before the first possible participant publication, and no other. It says
+// nothing of an earlier Open, whose slot may be what refused this one.
+type UnpublishedError struct{ Cause error }
+
+func (e *UnpublishedError) Error() string {
+	return e.Cause.Error()
+}
+
+func (e *UnpublishedError) Unwrap() error { return e.Cause }
+
+// OpenError says how an open ended without a session.
+type OpenError struct {
+	// Code is the failure's own code, empty when it has none.
+	Code string
+	// Classified: the backend answered that it published nothing.
+	Classified bool
+	// Unknown: the session may have been published.
+	Unknown bool
+}
+
+func (e *OpenError) Error() string {
+	return "connector open: " + e.Code
+}
+
+// CodexFailure is a check that found nothing out. Version is that of an incompatible
+// Codex, where one was read.
+type CodexFailure struct {
+	Code    CodexCode
+	Version string
+}
+
+func (f *CodexFailure) Error() string {
+	return string(f.Code)
+}
+
+// CodexCode is why a Codex was not found to be one, as the desktop has always
+// spelled it.
+type CodexCode string
+
+const (
+	CodexSelection    CodexCode = "CODEX_HOST_SELECTION_INVALID"
+	CodexUnsafe       CodexCode = "CODEX_HOST_EXECUTABLE_UNSAFE"
+	CodexStale        CodexCode = "CODEX_HOST_DISCOVERY_CANDIDATE_STALE"
+	CodexFailed       CodexCode = "CODEX_HOST_PROBE_FAILED"
+	CodexIncompatible CodexCode = "CODEX_HOST_INCOMPATIBLE"
+)

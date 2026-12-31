@@ -36,8 +36,8 @@ func (f *fake) AdmitHome(string) error {
 	return f.home
 }
 
-func (f *fake) Open(_, computerID string) (repo.OpenedProfile, error) {
-	f.asked("open " + computerID)
+func (f *fake) Open(p repo.OpenParams) (repo.OpenedProfile, error) {
+	f.asked("open " + p.ComputerID)
 	return f.opened, f.unopenable
 }
 

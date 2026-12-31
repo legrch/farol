@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -67,12 +68,12 @@ func TestRepositoryRetirementBudgetReservesEveryLaterStage(t *testing.T) {
 	}
 	repositoryRoundtrip(t, r, true)
 	d := &memoryDisk{}
-	repo := repoFixture(d)
-	repo.owner.roots = Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
-	if _, err := repo.Digest(oversized); !errors.Is(err, Invalid) {
+	repository := repoFixture(d)
+	repository.owner.roots = Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
+	if _, err := repository.Digest(oversized); !errors.Is(err, Invalid) {
 		t.Fatal("oversize digest admitted", err)
 	}
-	if h, err := repo.Publish(context.Background(), [32]byte{}, oversized); h != nil || !errors.Is(err, Invalid) || d.calls != 0 {
+	if h, err := repository.Publish(context.Background(), repo.HandoffParams{PriorDigest: [32]byte{}, Record: oversized}); h != nil || !errors.Is(err, Invalid) || d.calls != 0 {
 		t.Fatal("oversize retirement published", err, d.calls)
 	}
 }

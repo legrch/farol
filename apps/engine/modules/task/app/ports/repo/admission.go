@@ -25,5 +25,13 @@ type AdmissionJournal interface {
 	// in the same write that closes the pending admission.
 	RejectUnstarted(context.Context, Snapshot) error
 	// Release compares the owner's exact selection and records only its time.
-	Release(ctx context.Context, owner string, target task.Release, at uint64) (uint64, error)
+	Release(context.Context, ReleaseParams) (uint64, error)
+}
+
+type ReleaseParams struct {
+	// Owner is the ID of the owner whose selection Target is.
+	Owner  string
+	Target task.Release
+	// At is in Unix milliseconds.
+	At uint64
 }

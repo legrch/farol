@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -383,7 +382,7 @@ func admitOn(s *lifecycle.Capability, ctx context.Context, b turn.TurnBinding, d
 // pages keeps the route that each owner's browser was last asked to prepare.
 type pages struct {
 	client.Browser
-	last browser.Binding
+	last turn.Binding
 }
 
 func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
@@ -396,7 +395,7 @@ func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error
 
 var pagesOf = map[*lifecycle.Capability]*pages{}
 
-func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*turn.Binding, error) {
 	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}

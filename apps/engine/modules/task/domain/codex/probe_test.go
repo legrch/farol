@@ -1,6 +1,10 @@
 package codex
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
 
 func probed() Probed {
 	return Probed{Path: "/codex", SHA256: "a", Version: "1.0.0", Protocol: Protocol, SchemaSHA256: "b",
@@ -103,28 +107,22 @@ func TestRefusedNamesTheFirstProofThatRefused(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
-	if got := (&Failure{Code: Incompatible, Detail: CompactionLacking, Version: "1.0.0"}).Refused(); got == nil || *got != (SchemaRefusal{baseProof, CompactionLacking}) {
+	if got := RefusedOf(&domain.CodexFailure{Code: Incompatible, Detail: CompactionLacking, Version: "1.0.0"}); got == nil || *got != (SchemaRefusal{baseProof, CompactionLacking}) {
 		t.Error("the baseline", got)
 	}
-	if got := (&Failure{Code: Incompatible}).Refused(); got == nil || *got != (SchemaRefusal{baseProof, Incompatible}) {
+	if got := RefusedOf(&domain.CodexFailure{Code: Incompatible}); got == nil || *got != (SchemaRefusal{baseProof, Incompatible}) {
 		t.Error("a baseline without its check", got)
 	}
 	for _, code := range []string{CandidateStale, ProbeFailed, SelectionInvalid, ExecutableUnsafe} {
-		if (&Failure{Code: code}).Refused() != nil {
+		if RefusedOf(&domain.CodexFailure{Code: code}) != nil {
 			t.Error("a schema refused:", code)
 		}
 	}
-	if (*Failure)(nil).Refused() != nil {
+	if RefusedOf(nil) != nil {
 		t.Error("no failure refused")
 	}
-}
-
-func TestFailureTellsOnlyItsCode(t *testing.T) {
-	if got := (&Failure{Code: Incompatible, Detail: VersionInvalid, Version: "1.0.0"}).Error(); got != Incompatible {
-		t.Fatal(got)
-	}
-	if got := (*Failure)(nil).Error(); got != ProbeFailed {
-		t.Fatal(got)
+	if (*domain.CodexFailure)(nil).Error() != ProbeFailed {
+		t.Error("no failure has another code than a failed probe")
 	}
 }
 

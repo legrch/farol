@@ -171,13 +171,13 @@ func (p *chatPhysical) Exchange(_ context.Context, c browser.Command) (browser.R
 		p.prepares++
 		view := "view"
 		if p.distinctViews {
-			view = fmt.Sprintf("view-%d", r.Lease.SlotOrdinal)
+			view = fmt.Sprintf("view-%d", r.Lease.Ordinal)
 		}
 		state, cid := "home", ""
 		if r.Target.Mode == "owned-saved" {
 			state, cid = "bound", r.Target.ConversationID
 		}
-		return browser.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: browser.Binding{ProviderState: browser.ProviderState(state), Lease: r.Lease, ViewID: view, ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+		return browser.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderState(state), ViewID: view, ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
 	case browser.VerifySendCommand:
 		if p.verifyHook != nil {
 			p.verifyHook()
@@ -189,18 +189,18 @@ func (p *chatPhysical) Exchange(_ context.Context, c browser.Command) (browser.R
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browser.VerifiedReply{Verification: browser.SendVerification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+		return browser.VerifiedReply{Verification: browser.SendVerification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Reservation.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
 	case browser.SendCommand:
 		p.sends++
 		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
 	case browser.ObserveCommand:
 		p.observes++
-		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
+		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.TurnID, ReplyID: "reply-" + r.Binding.Reservation.Identity.TurnID}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
-			if r.Binding.ProviderState == "home" {
-				e.ProviderConversationID = "conversation-" + r.Binding.Lease.Identity.TaskID
+			if r.Binding.Document.ProviderState == "home" {
+				e.ProviderConversationID = "conversation-" + r.Binding.Reservation.Identity.TaskID
 			}
 		case 1:
 			e.Kind, e.SegmentID, e.Text = "answer-delta", "first", "Useful before tool. "

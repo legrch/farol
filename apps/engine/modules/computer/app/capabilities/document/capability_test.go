@@ -73,9 +73,9 @@ func (r *root) Status(context.Context) (repo.ApprovalStatus, error) {
 	return r.status, r.statusErr
 }
 
-func (r *root) UpdateApproval(_ context.Context, revision uint64, a authority.Approval) error {
-	r.status = repo.ApprovalStatus{Revision: revision + 1, Generation: a.Generation, ApprovalPresent: true}
-	r.updates = append(r.updates, a)
+func (r *root) UpdateApproval(_ context.Context, p repo.ApprovalParams) error {
+	r.status = repo.ApprovalStatus{Revision: p.Revision + 1, Generation: p.Approval.Generation, ApprovalPresent: true}
+	r.updates = append(r.updates, p.Approval)
 	return nil
 }
 

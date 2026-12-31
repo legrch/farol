@@ -253,7 +253,7 @@ func (s *Service) release(hold client.Hold) {
 // errUnconfirmed only after fencing the service. The gate is held, and hold is
 // nil for a change that takes no lease.
 func (s *Service) write(ctx context.Context, next conversation.Stored, hold client.Hold) error {
-	err := s.held.Save(ctx, next, s.parts.Now(), hold)
+	err := s.held.Save(ctx, repo.RegistrySaveParams{State: next, At: s.parts.Now(), Hold: hold})
 	switch {
 	case err == nil:
 	case errors.Is(err, repo.ErrRegistryUnsaved) && !errors.Is(err, repo.ErrRegistryUnknown):
@@ -275,7 +275,7 @@ func (s *Service) write(ctx context.Context, next conversation.Stored, hold clie
 // durable new state or the old one settles it: anything else, a new state that
 // is visible and not durable among it, fences the service.
 func (s *Service) confirm(ctx context.Context, next conversation.Stored) error {
-	err := s.held.Confirm(ctx, next, s.stored)
+	err := s.held.Confirm(ctx, repo.ConfirmParams{Next: next, Previous: s.stored})
 	switch {
 	case err == nil:
 		return nil

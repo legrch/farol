@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -19,17 +20,17 @@ import (
 
 // Stage copies the selected files into the operation's own new directory. On a
 // failure nothing of the operation stays, or the failure is domain.ErrAttachmentLeftover.
-func (r *Repo) Stage(ctx context.Context, id string, paths []string) (files []task.File, err error) {
-	if !operation.Identifier(id) {
+func (r *Repo) Stage(ctx context.Context, p repo.StageParams) (files []task.File, err error) {
+	if !operation.Identifier(p.ID) {
 		return nil, domain.ErrAttachmentStaging
 	}
-	if err := task.Selection(paths); err != nil {
+	if err := task.Selection(p.Paths); err != nil {
 		return nil, err
 	}
 	if err := private(r.root); err != nil {
 		return nil, err
 	}
-	own := filepath.Join(r.root, id)
+	own := filepath.Join(r.root, p.ID)
 	if os.Mkdir(own, 0o700) != nil {
 		return nil, domain.ErrAttachmentStaging
 	}
@@ -42,7 +43,7 @@ func (r *Repo) Stage(ctx context.Context, id string, paths []string) (files []ta
 		}
 	}()
 	names, total := map[string]bool{}, int64(0)
-	for _, source := range paths {
+	for _, source := range p.Paths {
 		if ctx.Err() != nil {
 			return nil, domain.ErrAttachmentStaging
 		}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -63,7 +64,7 @@ func drop(t *testing.T, value any, keys ...string) {
 }
 
 func code(err error) string {
-	var failed *codex.Failure
+	var failed *domain.CodexFailure
 	if err == nil || !errors.As(err, &failed) {
 		return ""
 	}

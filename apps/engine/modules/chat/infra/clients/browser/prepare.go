@@ -4,6 +4,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func (a *Client) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
@@ -19,7 +20,7 @@ func (a *Client) Prepare(r client.PrepareRequest) (*client.PrepareResponse, erro
 		return nil, Unsettled
 	}
 	b := reply.Binding
-	if !a.validBinding(b) || b.Lease != r.Lease || !validCode(reply.Code) {
+	if !a.validBinding(b) || b.Reservation != r.Lease || !validCode(reply.Code) {
 		return nil, Unsettled
 	}
 	switch client.Readiness(reply.Readiness) {
@@ -27,13 +28,13 @@ func (a *Client) Prepare(r client.PrepareRequest) (*client.PrepareResponse, erro
 	default:
 		return nil, Unsettled
 	}
-	if r.Target.Mode == conversation.NewSaved && (reply.Saved || b.ProviderState != browser.ProviderHome) {
+	if r.Target.Mode == conversation.NewSaved && (reply.Saved || b.Document.ProviderState != turn.ProviderHome) {
 		return nil, Unsettled
 	}
 	if (reply.Readiness == string(client.Ready) || reply.Readiness == string(client.OwnerRequired)) && r.Target.Mode == conversation.OwnedSaved && !reply.Saved {
 		return nil, Unsettled
 	}
-	if r.Target.Mode == conversation.OwnedSaved && (b.ProviderState != browser.ProviderBound || b.ConversationID != r.Target.ConversationID) {
+	if r.Target.Mode == conversation.OwnedSaved && (b.Document.ProviderState != turn.ProviderBound || b.Document.ConversationID != r.Target.ConversationID) {
 		return nil, Unsettled
 	}
 	return &client.PrepareResponse{Saved: reply.Saved, Readiness: client.Readiness(reply.Readiness), Binding: b, Code: reply.Code}, nil

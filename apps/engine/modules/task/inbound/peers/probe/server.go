@@ -95,7 +95,7 @@ func (c *Server) Check(ctx context.Context, in Request) (*Response, error) {
 	}
 	if failed := result.Refused; failed != nil {
 		said := &Failure{Code: failed.Code, Check: failed.Detail, Version: failed.Version}
-		refused := failed.Refused()
+		refused := codex.RefusedOf(failed)
 		if refused == nil {
 			return nil, said
 		}

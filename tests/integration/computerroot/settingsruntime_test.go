@@ -217,7 +217,7 @@ func saveWritable(t *testing.T, launch role.Launch, root, device, inode string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := files.Save(saved, repo.DocumentFence{}); err != nil {
+	if _, err := files.Save(repo.SaveParams{Document: saved, Fence: repo.DocumentFence{}}); err != nil {
 		t.Fatal(err)
 	}
 }

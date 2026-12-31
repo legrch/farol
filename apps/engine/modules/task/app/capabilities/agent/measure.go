@@ -81,7 +81,7 @@ func (c *Capability) measure(ctx context.Context, f *flight) (Prepared, error) {
 	}
 	// The selector searches where the expected file does not qualify.
 	if program.Path != managed.Path || program.SHA256 != managed.SHA256 {
-		return none, &codex.Failure{Code: codex.Incompatible}
+		return none, &domain.CodexFailure{Code: codex.Incompatible}
 	}
 	return Prepared{Program: program, Server: server}, nil
 }
@@ -95,7 +95,7 @@ func (c *Capability) server(ctx context.Context, f *flight, host client.CodexHos
 	server, found, err := c.d.Daemon.Find(ctx, host)
 	if err == nil && !found {
 		f.absent = true
-		return codex.Server{}, &codex.Failure{Code: codex.DaemonUnavailable}
+		return codex.Server{}, &domain.CodexFailure{Code: codex.DaemonUnavailable}
 	}
 	return server, err
 }

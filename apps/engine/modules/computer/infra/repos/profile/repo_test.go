@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 	nativeprofile "github.com/legrch/farol/pkg/profile"
 )
@@ -35,7 +36,7 @@ func TestRepoOpensTheProfileOfAStateDirectory(t *testing.T) {
 	if !r.ValidNewID(computer) || r.ValidNewID("computer") || r.Recorded(state) != "" || r.RefuseNewer(state) != nil || r.AdmitHome(state) != nil {
 		t.Fatal(computer)
 	}
-	opened, err := r.Open(state, computer)
+	opened, err := r.Open(repo.OpenParams{Directory: state, ComputerID: computer})
 	if err != nil || !opened.Create || !opened.Mutations || r.Recorded(state) != computer {
 		t.Fatal(opened, err)
 	}
@@ -44,7 +45,7 @@ func TestRepoOpensTheProfileOfAStateDirectory(t *testing.T) {
 		t.Fatal(opened.Binding, err)
 	}
 	var failure *nativeprofile.Failure
-	refused, err := r.Open(state, r.NewID())
+	refused, err := r.Open(repo.OpenParams{Directory: state, ComputerID: r.NewID()})
 	if !errors.As(err, &failure) || failure.Code != nativeprofile.Storage || refused.Binding != (profile.Binding{}) {
 		t.Fatal(refused, err)
 	}

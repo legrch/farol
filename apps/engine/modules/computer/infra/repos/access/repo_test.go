@@ -19,7 +19,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"golang.org/x/sys/unix"
@@ -88,13 +90,13 @@ func status(t *testing.T, s *Repo) Status {
 }
 func approve(t *testing.T, f stateFixture) {
 	t.Helper()
-	if err := f.store.UpdateApproval(context.Background(), status(t, f.store).Revision, f.approval); err != nil {
+	if err := f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: status(t, f.store).Revision, Approval: f.approval}); err != nil {
 		t.Fatal(err)
 	}
 }
 func admit(t *testing.T, f stateFixture) *authority.Participant {
 	t.Helper()
-	p, err := f.store.Admit(context.Background(), status(t, f.store).Revision, f.admission, f.participant)
+	p, err := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: status(t, f.store).Revision, Admission: f.admission, Participant: f.participant})
 	if err != nil || p == nil {
 		t.Fatalf("admit: %v", err)
 	}
@@ -102,7 +104,7 @@ func admit(t *testing.T, f stateFixture) *authority.Participant {
 }
 func failCode(t *testing.T, err error, code string) {
 	t.Helper()
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if !errors.As(err, &f) || f.Code != code || f.Retry != "never" {
 		t.Fatalf("want %s/never, got %v", code, err)
 	}
@@ -136,7 +138,7 @@ func TestPrivateStoreStartsEmptyAndRestoresExactBoundIdentity(t *testing.T) {
 	if v := snapshot(t, f.store, "main"); v.Participant != nil || v.Approval != nil {
 		t.Fatal("empty state fabricated authority")
 	}
-	_, err := f.store.Admit(context.Background(), 0, f.admission, f.participant)
+	_, err := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 0, Admission: f.admission, Participant: f.participant})
 	failCode(t, err, "COMPUTER_APPROVAL_NOT_FOUND")
 	approve(t, f)
 	p := admit(t, f)
@@ -201,7 +203,7 @@ func TestTrustedAdmissionCannotBroadenOwnerPolicyOrRebindParticipant(t *testing.
 		a.Workspaces = append([]authority.Scope(nil), f.admission.Workspaces...)
 		a.Capabilities = append([]authority.Capability(nil), f.admission.Capabilities...)
 		change(&a)
-		p, err := f.store.Admit(context.Background(), 1, a, f.participant)
+		p, err := f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 1, Admission: a, Participant: f.participant})
 		if p != nil {
 			t.Fatal("returned inflated participant")
 		}
@@ -217,13 +219,13 @@ func TestTrustedAdmissionCannotBroadenOwnerPolicyOrRebindParticipant(t *testing.
 	s := restored(t, f)
 	// Exact repeated admission observes the existing immutable participant. It
 	// performs no persistence and does not change revision or expiry.
-	p, err := s.Admit(context.Background(), 2, f.admission, f.participant)
+	p, err := s.Admit(context.Background(), repo.ParticipantParams{Revision: 2, Admission: f.admission, Participant: f.participant})
 	if err != nil || p == nil || status(t, s).Revision != 2 {
 		t.Fatalf("duplicate not observational: %v", err)
 	}
 	changed := f.participant
 	changed.Role = authority.Agent
-	_, err = s.Admit(context.Background(), 2, f.admission, changed)
+	_, err = s.Admit(context.Background(), repo.ParticipantParams{Revision: 2, Admission: f.admission, Participant: changed})
 	failCode(t, err, "AUTHORITY_TASK_MISMATCH")
 }
 
@@ -344,11 +346,11 @@ func TestRealFilesystemReadRechecksDurableOwnerBeforeDisclosureAndRestart(t *tes
 				case "approval-revoke":
 					err = f.store.RevokeApproval(context.Background(), 2)
 				case "participant-revoke":
-					err = f.store.RevokeParticipant(context.Background(), 2, "main")
+					err = f.store.RevokeParticipant(context.Background(), repo.RevokeParticipantParams{Revision: 2, ParticipantID: "main"})
 				case "generation":
 					a := approval(f.approval)
 					a.Generation++
-					err = f.store.UpdateApproval(context.Background(), 2, a)
+					err = f.store.UpdateApproval(context.Background(), repo.ApprovalParams{Revision: 2, Approval: a})
 				case "expired":
 					f.clock.ms.Add(int64(2 * time.Minute / time.Millisecond))
 				case "cancelled":
@@ -499,10 +501,10 @@ func TestInvalidClockAndCancelledAdmissionDoNotPublish(t *testing.T) {
 	approve(t, f)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := f.store.Admit(ctx, 1, f.admission, f.participant)
+	_, err := f.store.Admit(ctx, repo.ParticipantParams{Revision: 1, Admission: f.admission, Participant: f.participant})
 	failCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
 	f.clock.ms.Store(-1)
-	_, err = f.store.Admit(context.Background(), 1, f.admission, f.participant)
+	_, err = f.store.Admit(context.Background(), repo.ParticipantParams{Revision: 1, Admission: f.admission, Participant: f.participant})
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	if v := status(t, f.store); v.Revision != 1 || snapshot(t, f.store, "main").Participant != nil {
 		t.Fatal("invalid admission published effects")

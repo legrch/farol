@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
@@ -106,7 +107,7 @@ func sameAnswer(a *authority.GitMetadata, aErr error, b *authority.GitMetadata, 
 	if (a == nil) != (b == nil) || a != nil && *a != *b {
 		return false
 	}
-	var x, y *authority.Failure
+	var x, y *domain.AuthorityFailure
 	if errors.As(aErr, &x) != errors.As(bErr, &y) {
 		return false
 	}

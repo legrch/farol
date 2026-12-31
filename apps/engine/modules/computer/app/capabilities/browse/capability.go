@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -63,7 +64,7 @@ type directoryQuery struct{ WorkspaceID, RelativePath string }
 // generation.
 func (c *Capability) open(ctx context.Context, scope capability.FolderScope) (*reading, error) {
 	if c.d.Publication == nil || !c.Ready() || c.d.Clock == nil {
-		return nil, &folder.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}
+		return nil, &domain.FolderFailure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}
 	}
 	native := c.d.Native()
 	// The look comes first: no renewal is spent on a generation nobody
@@ -84,11 +85,11 @@ func (c *Capability) open(ctx context.Context, scope capability.FolderScope) (*r
 
 // lower keeps the code of a refusal; anything else leaves the read unknown.
 func lower(err error) error {
-	var refusal *folder.Failure
+	var refusal *domain.FolderFailure
 	if errors.As(err, &refusal) {
-		return &folder.Failure{Code: refusal.Code, Unknown: refusal.Unknown}
+		return &domain.FolderFailure{Code: refusal.Code, Unknown: refusal.Unknown}
 	}
-	return &folder.Failure{Code: folder.CodeReadFailed, Unknown: true}
+	return &domain.FolderFailure{Code: folder.CodeReadFailed, Unknown: true}
 }
 
 // unread is a failure of the reading: its code where it may be disclosed, and an
@@ -96,13 +97,13 @@ func lower(err error) error {
 func unread(err error) error {
 	code, _, excluded := browse.Disclosed(err)
 	if excluded {
-		return &folder.Failure{Code: folder.CodePathExcluded}
+		return &domain.FolderFailure{Code: folder.CodePathExcluded}
 	}
-	return &folder.Failure{Code: code}
+	return &domain.FolderFailure{Code: code}
 }
 
 // crossed is a reply that does not answer the asked read.
-var crossed = &folder.Failure{Code: folder.CodeReadFailed, Unknown: true}
+var crossed = &domain.FolderFailure{Code: folder.CodeReadFailed, Unknown: true}
 
 func measured(l *capability.DirectoryRead) capability.FolderRoot {
 	return capability.FolderRoot{Path: l.Root, Device: l.RootIdentity.Device, Inode: l.RootIdentity.Inode}
@@ -264,7 +265,7 @@ func (s *reading) stillAdmitted(ctx context.Context, initial authority.Approval,
 // names the inspected folder publishes nothing.
 func (s *reading) discover(ctx context.Context, root client.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	found, err := s.native.GitMetadata(ctx, root, historyApproved)
-	var refused *authority.Failure
+	var refused *domain.AuthorityFailure
 	if errors.As(err, &refused) && refused.Code != "WORKSPACE_ROOT_CHANGED" && ctx.Err() == nil {
 		return nil, nil
 	}

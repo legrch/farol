@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/exchange"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -35,7 +36,7 @@ func exchangeFixture(t *testing.T) (*exchange.Client, browser.SendCommand) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	binding := browser.Binding{ProviderState: "bound", Lease: browser.Lease{Identity: browser.RequestIdentity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}, BackendGeneration: "backend", SlotOrdinal: 4, SlotGeneration: 9007199254740995}, ViewID: "view", ViewGeneration: 2, DocumentGeneration: 3, ConversationID: "conversation"}
+	binding := turn.Binding{Reservation: turn.Reservation{Identity: turn.Identity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", Generation: 9007199254740993}, BackendGeneration: "backend", Ordinal: 4, Generation: 9007199254740995}, Document: turn.Document{ProviderState: "bound", ViewID: "view", ViewGeneration: 2, DocumentGeneration: 3, ConversationID: "conversation"}}
 	command := browser.SendCommand{Binding: binding, Verification: browser.SendVerification{Binding: binding, Pinned: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high", Mode: "instant", ConnectorID: "connector", ConnectorGrantID: "grant"}, Required: selection.RequiredControls{Model: true}, Observed: selection.Facts{Model: selection.ControlFact{Source: "public-control", Value: "model", Literal: "model"}, Effort: selection.ControlFact{Source: "unknown"}, Mode: selection.ControlFact{Source: "unknown"}, Connector: selection.ControlFact{Source: "unknown"}, ObservedAtMillis: 1}, IntentDigest: strings.Repeat("a", 64), EvidenceID: "evidence"}, IntentDigest: strings.Repeat("a", 64), Prompt: "Useful text 🪔", DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())}
 	return b, command
 }
@@ -113,7 +114,7 @@ func TestBrowserExchangeMethods(t *testing.T) {
 		call(next, live, "", `{"deadlineMillis":"1"}`, "unavailable", "browser_exchange_unavailable", "")
 		call(next, live, "", soon(), "ok", "", `{}`)
 
-		done := beginBrowserCall(b, live, browser.DisposeCommand{Lease: command.Binding.Lease, DeadlineMillis: command.DeadlineMillis})
+		done := beginBrowserCall(b, live, browser.DisposeCommand{Lease: command.Binding.Reservation, DeadlineMillis: command.DeadlineMillis})
 		out, err := next.Handle(live, envelope.Request{Body: json.RawMessage(`{"deadlineMillis":"` + envelope.Decimal(uint64(time.Now().Add(time.Second).UnixMilli())) + `"}`)})
 		if err != nil || out.Status != "ok" {
 			t.Fatal(out, err)

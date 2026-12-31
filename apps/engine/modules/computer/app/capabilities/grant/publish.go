@@ -46,7 +46,7 @@ func (r *Capability) PublishConnector(ctx context.Context, input capability.Conn
 	if before.Revision == ^uint64(0) {
 		return result, unavailable()
 	}
-	p, err := r.store.Admit(ctx, before.Revision, input.Admission, input.Participant)
+	p, err := r.store.Admit(ctx, repo.ParticipantParams{Revision: before.Revision, Admission: input.Admission, Participant: input.Participant})
 	if err != nil {
 		return result, publicationUnknown(err)
 	}

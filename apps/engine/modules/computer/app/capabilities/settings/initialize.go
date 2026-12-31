@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -39,7 +40,7 @@ func (s *Capability) load(ctx context.Context) (loaded *document.Object, submitt
 	if err != nil {
 		return nil, false, err
 	}
-	if submitted, err = s.deps.Documents.Save(first, noFence); err != nil {
+	if submitted, err = s.deps.Documents.Save(repo.SaveParams{Document: first, Fence: noFence}); err != nil {
 		return nil, submitted, err
 	}
 	loaded, err = s.deps.Documents.Load()

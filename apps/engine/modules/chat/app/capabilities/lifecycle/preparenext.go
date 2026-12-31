@@ -8,7 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -32,7 +31,7 @@ func (s *Capability) PrepareNext(ctx context.Context, deadline uint64) (*turn.Tu
 // because its preparation was never handed out. Otherwise Named is the turn that
 // was given the page of Binding.
 type preparation struct {
-	Binding          browser.Binding
+	Binding          turn.Binding
 	Named, Withdrawn turn.TurnBinding
 }
 
@@ -90,8 +89,7 @@ func (s *Capability) prepareNext(ctx context.Context, deadlineMillis uint64) (*p
 	if frozen {
 		return s.withdrawPrepare(ctx, m, queued)
 	}
-	lease := browser.LeaseOf(reservation)
-	reply, err := s.deps.Browser.Prepare(client.PrepareRequest{Target: h.target, Lease: lease, DeadlineMillis: deadlineMillis})
+	reply, err := s.deps.Browser.Prepare(client.PrepareRequest{Target: h.target, Lease: reservation, DeadlineMillis: deadlineMillis})
 	if errors.Is(err, client.ErrNotHandedOut) {
 		return s.withdrawPrepare(ctx, m, queued)
 	}
@@ -103,24 +101,24 @@ func (s *Capability) prepareNext(ctx context.Context, deadlineMillis uint64) (*p
 		// written is written.
 		return nil, domain.ErrLifecycleUnsettled
 	}
-	if err != nil || reply == nil || reply.Binding.Lease != lease {
+	if err != nil || reply == nil || reply.Binding.Reservation != reservation {
 		return nil, s.fail(m)
 	}
 	if reply.Readiness != client.Ready && reply.Readiness != client.OwnerRequired {
 		return nil, s.fail(m)
 	}
 	binding := reply.Binding
-	if (h.target.Mode == conversation.NewSaved && (reply.Saved || binding.ProviderState != browser.ProviderHome || binding.ConversationID != "")) || (h.target.Mode == conversation.OwnedSaved && (!reply.Saved || binding.ProviderState != browser.ProviderBound || binding.ConversationID != h.target.ConversationID)) {
+	if (h.target.Mode == conversation.NewSaved && (reply.Saved || binding.Document.ProviderState != turn.ProviderHome || binding.Document.ConversationID != "")) || (h.target.Mode == conversation.OwnedSaved && (!reply.Saved || binding.Document.ProviderState != turn.ProviderBound || binding.Document.ConversationID != h.target.ConversationID)) {
 		return nil, s.fail(m)
 	}
 	err = s.settle(ctx, m, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		if h.target.Mode == conversation.OwnedSaved {
-			owned, exists := s.providerOwners[binding.ConversationID]
+			owned, exists := s.providerOwners[binding.Document.ConversationID]
 			if !exists || !conversation.SameOwner(owned, h.fixed) {
 				return repo.JournalEntry{}, domain.ErrLifecycleMismatch
 			}
 		}
-		after, err := q.Bind(reservation, turn.Document{ProviderState: turn.ProviderState(binding.ProviderState), ViewID: binding.ViewID, ViewGeneration: binding.ViewGeneration, DocumentGeneration: binding.DocumentGeneration, ConversationID: binding.ConversationID})
+		after, err := q.Bind(reservation, binding.Document)
 		if err == nil && reply.Readiness == client.OwnerRequired {
 			after, err = q.AwaitOwner(after.Binding)
 		}

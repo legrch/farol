@@ -8,6 +8,7 @@ package continuity
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -148,7 +149,7 @@ func (c *Capability) locked(ctx context.Context, cmd compactCommand, step func(s
 
 // admit takes the lease of the session for one compaction.
 func (c *Capability) admit(ctx context.Context, cmd compactCommand, current session.Session) (session.Admitted, error) {
-	admitted, err := c.deps.Store.Admit(ctx, cmd.Binding, current.SourceEpoch(), cmd.Request)
+	admitted, err := c.deps.Store.Admit(ctx, repo.AdmitParams{Binding: cmd.Binding, SourceEpoch: current.SourceEpoch(), Request: cmd.Request})
 	switch {
 	case err != nil:
 		return admitted, repositoryFailed
@@ -174,7 +175,7 @@ func (c *Capability) giveUp(ctx context.Context, cmd compactCommand) error {
 			return repositoryFailed
 		}
 		if id := current.Operation.CheckpointID; id != nil &&
-			c.deps.Store.DeleteCheckpoint(context.WithoutCancel(ctx), cmd.Binding, *id) != nil {
+			c.deps.Store.DeleteCheckpoint(context.WithoutCancel(ctx), repo.DeleteCheckpointParams{Binding: cmd.Binding, ID: *id}) != nil {
 			return storeFailed
 		}
 		return c.persist(ctx, &current, grant)(current.GiveUpUnconfirmed())
@@ -198,7 +199,7 @@ func (c *Capability) persist(ctx context.Context, current *session.Session, gran
 		if refusal != nil {
 			return transitionFailed
 		}
-		if c.deps.Store.Save(context.WithoutCancel(ctx), next, &grant) != nil {
+		if c.deps.Store.Save(context.WithoutCancel(ctx), repo.ContextSaveParams{Next: next, Grant: &grant}) != nil {
 			return repositoryFailed
 		}
 		*current = next

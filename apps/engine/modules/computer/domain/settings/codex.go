@@ -14,42 +14,19 @@ type CodexPick struct {
 	Expected *Codex
 }
 
-// CodexCode is why a Codex was not found to be one, as the desktop has always
-// spelled it.
-type CodexCode string
-
-const (
-	CodexSelection    CodexCode = "CODEX_HOST_SELECTION_INVALID"
-	CodexUnsafe       CodexCode = "CODEX_HOST_EXECUTABLE_UNSAFE"
-	CodexStale        CodexCode = "CODEX_HOST_DISCOVERY_CANDIDATE_STALE"
-	CodexFailed       CodexCode = "CODEX_HOST_PROBE_FAILED"
-	CodexIncompatible CodexCode = "CODEX_HOST_INCOMPATIBLE"
-)
-
-// CodexFailure is a check that found nothing out. Version is that of an incompatible
-// Codex, where one was read.
-type CodexFailure struct {
-	Code    CodexCode
-	Version string
-}
-
-func (f *CodexFailure) Error() string {
-	return string(f.Code)
-}
-
 // FailureOf is the closed failure of a check that ended with err.
-func FailureOf(err error) CodexFailure {
-	var failed *CodexFailure
+func FailureOf(err error) domain.CodexFailure {
+	var failed *domain.CodexFailure
 	if errors.As(err, &failed) && failed != nil {
 		return *failed
 	}
-	return CodexFailure{Code: CodexFailed}
+	return domain.CodexFailure{Code: domain.CodexFailed}
 }
 
-// Recorded is the record of the failure: what the settings say of the saved Codex
-// after it.
-func (f CodexFailure) Recorded() Change {
-	if f.Code == CodexIncompatible {
+// RecordedOf is the record of the failure: what the settings say of the saved
+// Codex after it.
+func RecordedOf(f domain.CodexFailure) Change {
+	if f.Code == domain.CodexIncompatible {
 		return HostFailed("unsupported", f.Version)
 	}
 	return HostFailed("unreachable", "")

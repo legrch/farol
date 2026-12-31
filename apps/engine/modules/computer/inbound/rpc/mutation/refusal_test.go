@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -71,7 +72,7 @@ func TestConnectorFailureKeepsWhatTheDesktopReceives(t *testing.T) {
 		status, code, text string
 	}{
 		"unsettled with a policy cause": {&mutationsvc.Unsettled{Cause: denied}, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "connector_mutation_unsettled"},
-		"boundary":                      {&mutation.Boundary{Err: denied}, "refused", "AUTHORITY_PATH_DENIED", "AUTHORITY_PATH_DENIED (task-grant)"},
+		"boundary":                      {&domain.MutationBoundary{Err: denied}, "refused", "AUTHORITY_PATH_DENIED", "AUTHORITY_PATH_DENIED (task-grant)"},
 		"policy refusal of admission":   {authority.Fail("AUTHORITY_EXPIRED", "task-grant"), "refused", "AUTHORITY_EXPIRED", "AUTHORITY_EXPIRED (task-grant)"},
 		"workspace":                     {workspace.Unavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", workspace.Unavailable().Error()},
 		"both":                          {errors.Join(workspace.Unavailable(), known), "refused", "AUTHORITY_PATH_DENIED", known.Error() + "\n" + workspace.Unavailable().Error()},
@@ -130,24 +131,24 @@ func TestConnectorFailureMapsKnownRefusalsAndIsolatesUnknownCauses(t *testing.T)
 	for _, cause := range []error{raw, denied, fmt.Errorf("outer: %w", denied), failure.New(failure.Refused, "unknown"), fmt.Errorf("outer: %w", raw)} {
 		got := connectorFailure(cause)
 		var refusal *mutationFailure
-		var internal *authority.Failure
+		var internal *domain.AuthorityFailure
 		if got == nil || got.Error() != cause.Error() || errors.Is(got, cause) || errors.As(got, &internal) || errors.As(got, &refusal) || failure.Of(got) != failure.Unknown {
 			t.Fatal("unmarked cause crossed the boundary or gained a classification", got)
 		}
 	}
 	var admission *mutationFailure
-	var leakedPolicy *authority.Failure
+	var leakedPolicy *domain.AuthorityFailure
 	if _, got := connectorAnswered(nil, false, denied); !errors.As(got, &admission) || admission.Code != denied.Code || admission.Source != denied.Source || admission.Retry != denied.Retry || errors.As(got, &leakedPolicy) || errors.Is(got, denied) {
 		t.Fatal("admission refusal", got)
 	}
 	var mutationFail *mutationFailure
-	if !errors.As(connectorFailure(&mutation.Boundary{Err: denied}), &mutationFail) || *mutationFail != (mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}) {
+	if !errors.As(connectorFailure(&domain.MutationBoundary{Err: denied}), &mutationFail) || *mutationFail != (mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}) {
 		t.Fatal("marked authority refusal")
 	}
-	if !errors.As(connectorFailure(&mutation.Boundary{}), &mutationFail) || mutationFail.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || mutationFail.Source != "operation-store" {
+	if !errors.As(connectorFailure(&domain.MutationBoundary{}), &mutationFail) || mutationFail.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || mutationFail.Source != "operation-store" {
 		t.Fatal("empty boundary is not unknown")
 	}
-	got := connectorFailure(&mutationsvc.Unsettled{Cause: &mutation.Boundary{Err: denied}})
+	got := connectorFailure(&mutationsvc.Unsettled{Cause: &domain.MutationBoundary{Err: denied}})
 	var unsettled *unsettledError
 	var leaked *mutationsvc.Unsettled
 	if errors.As(got, &leaked) {
@@ -163,7 +164,7 @@ func TestConnectorResultsMapTheirResponses(t *testing.T) {
 	if err != nil || out.OperationID != "op" || out.Phase != "completed" {
 		t.Fatal("mutate")
 	}
-	if out, err := connectorAnswered(nil, false, &mutation.Boundary{}); out != nil || err == nil {
+	if out, err := connectorAnswered(nil, false, &domain.MutationBoundary{}); out != nil || err == nil {
 		t.Fatal("observe failure")
 	}
 }
@@ -222,7 +223,7 @@ func TestUnknownCauseKeepsTheAttemptUnknown(t *testing.T) {
 
 func TestLateDisclosureCannotBecomeAnAdmissionRefusal(t *testing.T) {
 	denied := authority.Fail("AUTHORITY_EXPIRED", "task-admission")
-	_, err := connectorAnswered(nil, false, &mutationsvc.Unsettled{Cause: &mutation.Boundary{Err: denied}})
+	_, err := connectorAnswered(nil, false, &mutationsvc.Unsettled{Cause: &domain.MutationBoundary{Err: denied}})
 	var fact *mutationFailure
 	if !unsettled(err) || !errors.As(err, &fact) || fact.Code != denied.Code || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)

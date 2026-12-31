@@ -3,6 +3,7 @@ package folder
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -63,7 +64,7 @@ func (a *Attempt) answer() (*mutation.State, string, error) {
 }
 
 func copyFailure(err error) error {
-	if failure, ok := err.(*authority.Failure); ok && failure != nil {
+	if failure, ok := err.(*domain.AuthorityFailure); ok && failure != nil {
 		copy := *failure
 		return &copy
 	}
@@ -104,7 +105,7 @@ func Terminal(record mutation.State, op mutation.Operation, receipt *mutation.Re
 		}
 	}
 	unknown := mutation.NativeFailure("")
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if errors.As(err, &failure) && failure != nil {
 		refusal := mutation.Failure{Code: failure.Code, Source: failure.Source}
 		if failure.Source == "native-workspace" {

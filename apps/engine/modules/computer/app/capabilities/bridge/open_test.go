@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -20,25 +20,25 @@ func TestEveryFailedOpenKeepsItsClass(t *testing.T) {
 	ctx := context.Background()
 	for name, test := range map[string]struct {
 		break_ func(*starting, *capability.OpenRequest)
-		want   connector.OpenError
+		want   domain.OpenError
 		// next is the code of the following open, empty where it is let through.
 		next string
 	}{
 		"no publication": {func(p *starting, _ *capability.OpenRequest) {
 			p.publicationErr = errors.New("SECURE_MCP_WORKSPACE_REQUIRED")
 		},
-			connector.OpenError{Code: "SECURE_MCP_WORKSPACE_REQUIRED"}, ""},
+			domain.OpenError{Code: "SECURE_MCP_WORKSPACE_REQUIRED"}, ""},
 		"a request of no shape": {func(_ *starting, r *capability.OpenRequest) { r.IntentDigest = "short" },
-			connector.OpenError{Code: codeInvalidOpen}, ""},
+			domain.OpenError{Code: codeInvalidOpen}, ""},
 		"refused before publication": {func(p *starting, _ *capability.OpenRequest) { p.ownerErr = errors.New("no owner") },
-			connector.OpenError{Code: codeRefused}, ""},
+			domain.OpenError{Code: codeRefused}, ""},
 		// A refusal of the publication itself leaves the slot behind: the desktop
 		// cannot tell it from a lost one.
 		"a refused publication": {func(p *starting, _ *capability.OpenRequest) {
-			p.publishErr = &authority.Failure{Code: "COMPUTER_AUTHORITY_REFUSED"}
-		}, connector.OpenError{Code: "connector_open_unconfirmed", Unknown: true}, codeBusy},
+			p.publishErr = &domain.AuthorityFailure{Code: "COMPUTER_AUTHORITY_REFUSED"}
+		}, domain.OpenError{Code: "connector_open_unconfirmed", Unknown: true}, codeBusy},
 		"a lost publication": {func(p *starting, _ *capability.OpenRequest) { p.publishErr = errors.New("lost") },
-			connector.OpenError{Code: "connector_open_unconfirmed", Unknown: true}, codeBusy},
+			domain.OpenError{Code: "connector_open_unconfirmed", Unknown: true}, codeBusy},
 	} {
 		s, p := started(t)
 		request := startRequest("open", "first")
@@ -55,7 +55,7 @@ func TestEveryFailedOpenKeepsItsClass(t *testing.T) {
 		switch {
 		case test.next == "" && err != nil:
 			t.Fatal(name, "nothing was sent and the next open is refused", err)
-		case test.next != "" && (openFailure(t, err) != (connector.OpenError{Code: test.next}) || p.count("publish") != published):
+		case test.next != "" && (openFailure(t, err) != (domain.OpenError{Code: test.next}) || p.count("publish") != published):
 			t.Fatal(name, "asked again", err)
 		}
 		closure, err := s.Close(ctx, capability.CloseOrder{})
@@ -90,7 +90,7 @@ func TestAnOpenThatPublishedNothingBlocksNothing(t *testing.T) {
 	} {
 		s, p := started(t)
 		test.break_(p)
-		if _, err := s.Open(ctx, startRequest("open", "first")); openFailure(t, err) != (connector.OpenError{Code: test.code}) {
+		if _, err := s.Open(ctx, startRequest("open", "first")); openFailure(t, err) != (domain.OpenError{Code: test.code}) {
 			t.Fatal(name, err)
 		}
 		if closure, err := s.Close(ctx, capability.CloseOrder{Ended: connector.EndedByOwner}); err != nil || closure.Closed {
@@ -116,7 +116,7 @@ func TestTheOpenBeyondTheLimitBlocksNothing(t *testing.T) {
 			t.Fatal(n, err)
 		}
 	}
-	if _, err := s.Open(ctx, startRequest("beyond", "beyond")); openFailure(t, err) != (connector.OpenError{Code: capability.CodeStartLimit}) {
+	if _, err := s.Open(ctx, startRequest("beyond", "beyond")); openFailure(t, err) != (domain.OpenError{Code: capability.CodeStartLimit}) {
 		t.Fatal(err)
 	}
 	if _, err := s.Close(ctx, capability.CloseOrder{Ended: connector.EndedByOwner}); err != nil {
@@ -174,7 +174,7 @@ func TestNothingIsSentBesideAnOpenUnderWay(t *testing.T) {
 	first := s.openAside(startRequest("open", "first"))
 	<-owner.asked
 	err := unasked(t, owner, s.openAside(startRequest("second", "second")))
-	if openFailure(t, err) != (connector.OpenError{Code: codeBusy}) {
+	if openFailure(t, err) != (domain.OpenError{Code: codeBusy}) {
 		t.Fatal(err)
 	}
 	closed := unasked(t, owner, s.closeAside())
@@ -215,7 +215,7 @@ func TestAnOpenHandsTheSessionEveryField(t *testing.T) {
 		t.Fatal(err)
 	}
 	request.RuntimeID = ""
-	if _, err := s.Open(ctx, request); openFailure(t, err) != (connector.OpenError{Code: codeInvalidOpen}) || len(sessions.got) != 2 {
+	if _, err := s.Open(ctx, request); openFailure(t, err) != (domain.OpenError{Code: codeInvalidOpen}) || len(sessions.got) != 2 {
 		t.Fatal("an invalid request reached the session", err, len(sessions.got))
 	}
 	request.RuntimeID, request.RecoveryFrom = "after", &from

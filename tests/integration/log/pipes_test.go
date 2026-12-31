@@ -31,12 +31,12 @@ func (j *journal) Append(entries []audit.Entry) error {
 	}
 	return nil
 }
-func (*journal) Prune() error                              { return nil }
-func (j *journal) Labels() []audit.Label                   { return j.labels }
-func (j *journal) SaveLabels(labels []audit.Label) error   { j.labels = labels; return nil }
-func (*journal) SaveCounters(string, audit.Counters) error { return nil }
-func (*journal) Writer() string                            { return "owner" }
-func (*journal) NewID() string                             { return "99999999-0000-4000-8000-000000000001" }
+func (*journal) Prune() error                               { return nil }
+func (j *journal) Labels() []audit.Label                    { return j.labels }
+func (j *journal) SaveLabels(labels []audit.Label) error    { j.labels = labels; return nil }
+func (*journal) SaveCounters(repo.SaveCountersParams) error { return nil }
+func (*journal) Writer() string                             { return "owner" }
+func (*journal) NewID() string                              { return "99999999-0000-4000-8000-000000000001" }
 
 // The log as the launch opens it: only the desktop tells the names of the
 // workspaces, and only its closing flush ends the log's work and begins the

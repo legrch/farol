@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -366,7 +367,7 @@ func TestStopOriginalIntentBeforeEffectFencesCurrentAuthorityWithoutC4WAL(t *tes
 		t.Fatal("pending Stop without C4 WAL disclosed approval, or did not name itself", err)
 	}
 	// A publication asked now is refused before any write, and says so.
-	if err := f.store.UpdateApproval(ctx, f.store.current.Revision, f.approval.Clone()); failure.Of(err) != failure.Refused || OutcomeUnknown(err) {
+	if err := f.store.UpdateApproval(ctx, repo.ApprovalParams{Revision: f.store.current.Revision, Approval: f.approval.Clone()}); failure.Of(err) != failure.Refused || OutcomeUnknown(err) {
 		t.Fatal("a refusal under a pending Stop reads as an unknown write", err)
 	}
 	c4, err := f.store.TransitionStatus(ctx)

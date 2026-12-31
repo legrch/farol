@@ -73,8 +73,8 @@ func snapshot(info unix.Stat_t, text string) repo.ConfigFile {
 	return repo.ConfigFile{Text: text, Version: version}
 }
 
-func (f *Repo) Save(before repo.ConfigFile, text string) error {
-	if f.dir == nil || before.Version == "" {
+func (f *Repo) Save(p repo.SaveParams) error {
+	if f.dir == nil || p.Before.Version == "" {
 		return domain.ErrConfigChanged
 	}
 	if err := f.verify(); err != nil {
@@ -85,19 +85,19 @@ func (f *Repo) Save(before repo.ConfigFile, text string) error {
 	if err != nil {
 		return err
 	}
-	if now != before {
+	if now != p.Before {
 		return domain.ErrConfigChanged
 	}
-	if text == "" {
+	if p.Text == "" {
 		marker, _, err := read(dir, name+created)
 		if err != nil {
 			return os.ErrInvalid
 		}
 		if marker.Version != "" {
-			return f.remove(name, before, marker)
+			return f.remove(name, p.Before, marker)
 		}
 	}
-	return f.replace(name, before, text, mode)
+	return f.replace(name, p.Before, p.Text, mode)
 }
 
 func (f *Repo) Backups(clean func(string) (string, error)) error {

@@ -128,7 +128,7 @@ func admit(t *testing.T, s *Repo, request session.Request) *flight {
 	if !found {
 		current = session.New(binding)
 	}
-	got, err := s.Admit(ctx, binding, current.Epoch, request)
+	got, err := s.Admit(ctx, repo.AdmitParams{Binding: binding, SourceEpoch: current.Epoch, Request: request})
 	check(t, err)
 	if got.Grant == nil {
 		t.Fatalf("not admitted: %+v", got)
@@ -142,7 +142,7 @@ func (f *flight) save(next session.Session, err error) {
 	f.t.Helper()
 	check(f.t, err)
 	f.current = next
-	check(f.t, f.s.Save(ctx, next, &f.grant))
+	check(f.t, f.s.Save(ctx, repo.ContextSaveParams{Next: next, Grant: &f.grant}))
 }
 
 // validated asks for the summary and records the checkpoint it gave.
@@ -226,10 +226,10 @@ func TestSurvivesANewStoreWithExactBindingAndPrivateModes(t *testing.T) {
 	dir := filepath.Join(root(t), "state")
 	first := opened(t, dir)
 	saved := requestedSession(t, session.New(binding), asked)
-	check(t, first.Save(ctx, saved, nil))
+	check(t, first.Save(ctx, repo.ContextSaveParams{Next: saved, Grant: nil}))
 	stored := loose(t, binding, "checkpoint-1", 1000)
 	check(t, first.PutCheckpoint(ctx, stored))
-	got, err := first.Admit(ctx, binding, 1, asked)
+	got, err := first.Admit(ctx, repo.AdmitParams{Binding: binding, SourceEpoch: 1, Request: asked})
 	check(t, err)
 	check(t, first.Release(ctx, *got.Grant))
 
@@ -288,13 +288,13 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 		steps = steps[:0]
 		return n
 	}
-	refusal(t, s.Save(ctx, session.New(binding), nil), "no sync")
+	refusal(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}), "no sync")
 	if got := files(t, base); len(got) != 0 {
 		t.Errorf("wrote %v", got)
 	}
 	count()
 	fail = ""
-	check(t, s.Save(ctx, session.New(binding), nil))
+	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
 	// state, context, tasks and the task, all before the record is created.
 	if at := slices.Index(steps, "create"); at != 4 {
 		t.Errorf("steps %v", steps)
@@ -302,20 +302,20 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 	if n := count(); n != 4 {
 		t.Errorf("%d parents synced", n)
 	}
-	check(t, s.Save(ctx, session.New(binding), nil))
+	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
 	if n := count(); n != 0 {
 		t.Errorf("%d parents synced again", n)
 	}
 	// Another store cannot know that they were synced.
 	again := opened(t, dir)
 	again.disk.around = s.disk.around
-	check(t, again.Save(ctx, session.New(binding), nil))
+	check(t, again.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
 	if n := count(); n != 4 {
 		t.Errorf("%d parents synced by a new store", n)
 	}
 	// A directory made anew is synced anew.
 	check(t, os.RemoveAll(s.layout.Task(binding)))
-	check(t, s.Save(ctx, session.New(binding), nil))
+	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
 	if n := count(); n != 1 {
 		t.Errorf("%d parents synced after removal", n)
 	}
@@ -325,7 +325,7 @@ func TestNewDirectoriesAreDurableBeforeDone(t *testing.T) {
 func TestTheStateDirectoryAboveTheRootKeepsItsMode(t *testing.T) {
 	base := root(t)
 	check(t, os.Chmod(base, 0o750))
-	check(t, opened(t, filepath.Join(base, "context")).Save(ctx, session.New(binding), nil))
+	check(t, opened(t, filepath.Join(base, "context")).Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
 	if info := must(os.Lstat(base))(t); info.Mode().Perm() != 0o750 {
 		t.Errorf("mode %v", info.Mode())
 	}
@@ -338,17 +338,29 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 	cancel()
 	calls := []func() error{
 		func() error { _, _, err := s.Load(canceled, binding); return err },
-		func() error { return s.Save(canceled, session.New(binding), nil) },
-		func() error { _, err := s.Admit(canceled, binding, 1, asked); return err },
+		func() error { return s.Save(canceled, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}) },
+		func() error {
+			_, err := s.Admit(canceled, repo.AdmitParams{Binding: binding, SourceEpoch: 1, Request: asked})
+			return err
+		},
 		func() error { return s.Release(canceled, session.Grant{}) },
 		func() error { _, _, err := s.Checkpoint(canceled, binding, "c"); return err },
 		func() error { return s.PutCheckpoint(canceled, session.Envelope{}) },
-		func() error { _, _, err := s.Source(canceled, binding, "o"); return err },
-		func() error { _, _, err := s.Summary(canceled, binding, "o"); return err },
-		func() error { return s.DeleteSummary(canceled, binding, "o") },
-		func() error { _, _, err := s.Attempt(canceled, binding, "o"); return err },
+		func() error {
+			_, _, err := s.Source(canceled, repo.TraceParams{Binding: binding, OperationID: "o"})
+			return err
+		},
+		func() error {
+			_, _, err := s.Summary(canceled, repo.TraceParams{Binding: binding, OperationID: "o"})
+			return err
+		},
+		func() error { return s.DeleteSummary(canceled, repo.TraceParams{Binding: binding, OperationID: "o"}) },
+		func() error {
+			_, _, err := s.Attempt(canceled, repo.TraceParams{Binding: binding, OperationID: "o"})
+			return err
+		},
 		func() error { _, err := s.Attempts(canceled, binding); return err },
-		func() error { return s.DeleteAttempt(canceled, binding, "o") },
+		func() error { return s.DeleteAttempt(canceled, repo.TraceParams{Binding: binding, OperationID: "o"}) },
 		func() error { _, err := s.Publish(canceled, Publication{}, session.Grant{}); return err },
 		func() error { _, err := s.Observe(canceled, binding, "o"); return err },
 		func() error { _, err := s.Tasks(canceled); return err },
@@ -375,7 +387,7 @@ func TestARootUnderALinkedFolderIsWritten(t *testing.T) {
 	check(t, os.Mkdir(filepath.Join(base, "real"), 0o700))
 	check(t, os.Symlink("real", filepath.Join(base, "linked")))
 	s := opened(t, filepath.Join(base, "linked", "context"))
-	check(t, s.Save(ctx, session.New(binding), nil))
+	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
 	if _, found, err := s.Load(ctx, binding); !found || err != nil {
 		t.Error(found, err)
 	}

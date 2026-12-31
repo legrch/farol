@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -58,7 +59,7 @@ func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (ca
 	if err != nil {
 		failed := settings.FailureOf(err)
 		out.Failed = failed.Code
-		if failed.Code == settings.CodexStale {
+		if failed.Code == domain.CodexStale {
 			return out, ctx.Err()
 		}
 		canonical := ""
@@ -67,7 +68,7 @@ func (s *Capability) Check(ctx context.Context, choice settings.CodexChoice) (ca
 			canonical = s.deps.CodexFiles.Canonical(look, pick.Path)
 			done()
 		}
-		rule := settings.OfSavedHost(pick.Path, canonical, failed.Recorded())
+		rule := settings.OfSavedHost(pick.Path, canonical, settings.RecordedOf(failed))
 		if choice.Path == "" {
 			rule = settings.StillOf(saved, rule)
 		} else {
@@ -109,7 +110,7 @@ func (s *Capability) announcing(change request.Change) func(context.Context) (un
 // check is given up, and its program with it.
 func (s *Capability) examine(ctx context.Context, pick settings.CodexPick) (settings.Checked, *settings.SchemaRefusal, error) {
 	if s.deps.Codex == nil {
-		return settings.Checked{}, nil, &settings.CodexFailure{Code: settings.CodexFailed}
+		return settings.Checked{}, nil, &domain.CodexFailure{Code: domain.CodexFailed}
 	}
 	bounded, done := s.deps.WithTimeout(ctx, choiceLimit)
 	defer done()
@@ -134,7 +135,7 @@ func (s *Capability) examine(ctx context.Context, pick settings.CodexPick) (sett
 	case <-over:
 	case <-ending.Done():
 	}
-	return settings.Checked{}, nil, &settings.CodexFailure{Code: settings.CodexFailed}
+	return settings.Checked{}, nil, &domain.CodexFailure{Code: domain.CodexFailed}
 }
 
 // missing is the path of the saved Codex where no file is at it any more.

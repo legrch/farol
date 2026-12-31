@@ -4,32 +4,22 @@ import (
 	"encoding/hex"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
-
-// Failure is safe to cross the module boundary. No raw native error is exposed.
-type Failure struct {
-	Code, Source, Retry, Stage, Reason, DiagnosticBinding string
-	// Excluded says that an exclusion refuses the path.
-	Excluded bool
-}
-
-func (f *Failure) Error() string {
-	return f.Code + " (" + f.Source + ")"
-}
 
 // Unavailable is the boundary failure for an authority store that cannot
 // answer. It names no native cause and never authorizes a retry.
 func Unavailable() error {
-	return &Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
+	return &domain.WorkspaceFailure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
 }
 
 // Disclosed is err as it may cross the module boundary. An error without an
 // allowlisted code and source is an opaque helper failure.
 func Disclosed(err error) error {
-	var classified *authority.Failure
+	var classified *domain.AuthorityFailure
 	if errors.As(err, &classified) && codes[classified.Code] && sources[classified.Source] {
-		out := &Failure{Code: classified.Code, Source: classified.Source, Retry: "never", Excluded: classified.Excluded}
+		out := &domain.WorkspaceFailure{Code: classified.Code, Source: classified.Source, Retry: "never", Excluded: classified.Excluded}
 		// Both fields and their association are allowlisted. Unknown and private
 		// native details stay absent, including on other error codes or sources.
 		if classified.Code == "WORKSPACE_PATH_REFUSED" && classified.Source == "native-workspace" && authority.SafeWorkspaceReadDiagnostic(classified.Stage, classified.Reason) {
@@ -42,7 +32,7 @@ func Disclosed(err error) error {
 		}
 		return out
 	}
-	return &Failure{Code: "WORKSPACE_HELPER_FAILED", Source: "native-workspace", Retry: "never"}
+	return &domain.WorkspaceFailure{Code: "WORKSPACE_HELPER_FAILED", Source: "native-workspace", Retry: "never"}
 }
 
 var codes = map[string]bool{
@@ -65,11 +55,11 @@ var sources = map[string]bool{
 // DisclosedRefusal re-allowlists the code, source and the stage/reason pair of a
 // refusal at the module boundary. An unknown code or source degrades to the
 // opaque helper failure; an unsafe pair is dropped, as for read failures.
-func DisclosedRefusal(code, source, stage, reason string) *Failure {
+func DisclosedRefusal(code, source, stage, reason string) *domain.WorkspaceFailure {
 	if !codes[code] || !sources[source] {
-		return &Failure{Code: "WORKSPACE_HELPER_FAILED", Source: "native-workspace", Retry: "never"}
+		return &domain.WorkspaceFailure{Code: "WORKSPACE_HELPER_FAILED", Source: "native-workspace", Retry: "never"}
 	}
-	out := &Failure{Code: code, Source: source, Retry: "never"}
+	out := &domain.WorkspaceFailure{Code: code, Source: source, Retry: "never"}
 	if code == "WORKSPACE_PATH_REFUSED" && source == "native-workspace" && authority.SafeWorkspaceReadDiagnostic(stage, reason) {
 		out.Stage, out.Reason = stage, reason
 	}
@@ -80,14 +70,14 @@ func DisclosedRefusal(code, source, stage, reason string) *Failure {
 func DisclosedSearch(err error) error {
 	// Search adds the active helper's timeout classification without
 	// widening the shared Read/List error allowlist.
-	var classified *authority.Failure
+	var classified *domain.AuthorityFailure
 	if errors.As(err, &classified) && classified.Code == "WORKSPACE_SEARCH_TIMEOUT" && classified.Source == "native-workspace" {
-		return &Failure{Code: classified.Code, Source: classified.Source, Retry: "never"}
+		return &domain.WorkspaceFailure{Code: classified.Code, Source: classified.Source, Retry: "never"}
 	}
 	return Disclosed(err)
 }
 
 // ContractInvalid refuses a found value that the module does not publish.
 func ContractInvalid() error {
-	return &Failure{Code: "COMPUTER_CONTRACT_INVALID", Source: "contract", Retry: "never"}
+	return &domain.WorkspaceFailure{Code: "COMPUTER_CONTRACT_INVALID", Source: "contract", Retry: "never"}
 }

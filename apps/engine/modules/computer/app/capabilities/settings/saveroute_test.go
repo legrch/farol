@@ -296,22 +296,22 @@ type memory struct {
 
 func (m *memory) Load() (*document.Object, error) { return m.saved, nil }
 
-func (m *memory) Save(next *document.Object, _ repo.DocumentFence) (bool, error) {
-	m.saved = next
+func (m *memory) Save(p repo.SaveParams) (bool, error) {
+	m.saved = p.Document
 	return true, nil
 }
 
-func (m *memory) SaveConditional(_, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
-	for _, ask := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
+func (m *memory) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
+	for _, ask := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if ask != nil && ask() != nil {
 			return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 		}
 	}
-	m.saved = next
+	m.saved = p.Next
 	if m.lose {
 		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
 	}
-	return repo.DocumentWrite{Publication: settings.DocumentCommitted, Document: next}
+	return repo.DocumentWrite{Publication: settings.DocumentCommitted, Document: p.Next}
 }
 
 func (m *memory) Fence()      {}

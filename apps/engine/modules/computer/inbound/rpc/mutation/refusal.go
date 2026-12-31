@@ -4,9 +4,8 @@ import (
 	"errors"
 
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -48,8 +47,8 @@ func mutationOutcome(err error) (*envelope.Outcome, error) {
 // except an unknown mutation outcome; any other error is returned unchanged.
 func classifiedOutcome(err error) (*envelope.Outcome, error) {
 	var refusedMutation *mutationFailure
-	var refusedWorkspace *workspace.Failure
-	var policy *authority.Failure
+	var refusedWorkspace *domain.WorkspaceFailure
+	var policy *domain.AuthorityFailure
 	code := ""
 	switch {
 	case errors.As(err, &refusedMutation):
@@ -118,13 +117,13 @@ func connectorFailure(err error) error {
 		}
 		return &unsettledError{Cause: connectorFailure(attempt.Cause)}
 	}
-	var marked *mutation.Boundary
+	var marked *domain.MutationBoundary
 	if errors.As(err, &marked) && marked != nil {
 		return boundary(marked.Err)
 	}
 	// One error can carry failures from both contracts.
 	var refusal *mutationFailure
-	var space *workspace.Failure
+	var space *domain.WorkspaceFailure
 	switch mutated, worked := errors.As(err, &refusal) && refusal != nil, errors.As(err, &space) && space != nil; {
 	case mutated && worked:
 		return errors.Join(refusal, space)
@@ -143,7 +142,7 @@ func connectorAnswered(out *mutation.ConnectorOutcome, present bool, err error) 
 		mapped := connectorFailure(err)
 		// Admission can refuse a call before it enters the mutation engine.
 		// Only a direct operation answer establishes that context.
-		var policy *authority.Failure
+		var policy *domain.AuthorityFailure
 		if _, unmarked := mapped.(unknownCause); unmarked && errors.As(err, &policy) && policy != nil {
 			return nil, &mutationFailure{Code: policy.Code, Source: policy.Source, Retry: policy.Retry}
 		}

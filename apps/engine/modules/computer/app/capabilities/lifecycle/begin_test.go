@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
@@ -70,12 +71,12 @@ func TestAFreshStartWhoseHistoryFailsAfterTheAdmissionIsUnknown(t *testing.T) {
 }
 
 func TestFreshHoldsTheLifetimeThroughTheAdmission(t *testing.T) {
-	s, repo, root := fixture(t)
+	s, files, root := fixture(t)
 	stop(t, s)
 	other, _, _ := at(t, root)
 	admit := func(inner error) error {
 		return other.Begin(ctx, true, false, func(ctx2 context.Context) error {
-			if _, err := repo.Repo.Lock(ctx2, false, 0); !errors.Is(err, domain.ErrLifecycleMember) {
+			if _, err := files.Repo.Lock(ctx2, repo.LockParams{Exclusive: false, Wait: 0}); !errors.Is(err, domain.ErrLifecycleMember) {
 				t.Fatal("a member could join during the admission", err)
 			}
 			return inner
@@ -124,8 +125,8 @@ func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 	}
 	marked := func(t *testing.T) bool {
 		t.Helper()
-		_, repo, _ := at(t, root)
-		fenced, err := repo.Fenced()
+		_, files, _ := at(t, root)
+		fenced, err := files.Fenced()
 		if err != nil {
 			t.Fatal(err)
 		}

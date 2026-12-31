@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -76,14 +77,14 @@ func (h mutationHeld) Entry(id string) ledger.Entry {
 
 func (h mutationHeld) Failure(id string) error { return h.l.records[id].failure }
 
-func (h mutationHeld) Finish(id string, o ledger.Outcome) {
-	r := h.l.records[id]
-	r.failure, r.pending, r.settled = o.Failure, false, o.Settled
+func (h mutationHeld) Finish(p repo.LedgerFinishParams) {
+	r := h.l.records[p.ID]
+	r.failure, r.pending, r.settled = p.Outcome.Failure, false, p.Outcome.Settled
 }
 
-func (h mutationHeld) Fail(id string, err error) { h.l.records[id].failure = err }
+func (h mutationHeld) Fail(p repo.FailParams) { h.l.records[p.ID].failure = p.Err }
 
-func (h mutationHeld) Settle(id string, settled bool) { h.l.records[id].settled = settled }
+func (h mutationHeld) Settle(p repo.SettleParams) { h.l.records[p.ID].settled = p.Settled }
 
 func (h mutationHeld) State() *ledger.State { return &h.l.state }
 
@@ -172,7 +173,7 @@ func (h *mutationHarness) command(id string) MutateCommand {
 
 func boundaryCode(t *testing.T, err error, code string) {
 	t.Helper()
-	var marked *mutation.Boundary
+	var marked *domain.MutationBoundary
 	if !errors.As(err, &marked) {
 		t.Fatalf("not a boundary error: %v", err)
 	}
@@ -181,7 +182,7 @@ func boundaryCode(t *testing.T, err error, code string) {
 
 func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
 	cause := errors.New("cause")
-	if !errors.Is(&Unsettled{Cause: &mutation.Boundary{Err: cause}}, cause) || (&mutation.Boundary{}).Error() == "" || (&Unsettled{}).Error() != "connector_mutation_unsettled" {
+	if !errors.Is(&Unsettled{Cause: &domain.MutationBoundary{Err: cause}}, cause) || (&domain.MutationBoundary{}).Error() == "" || (&Unsettled{}).Error() != "connector_mutation_unsettled" {
 		t.Fatal("markers")
 	}
 	if settled(&mutation.ConnectorOutcome{Outcome: mutation.Outcome{Publication: "durable", Phase: "completed"}}, nil) != true || settled(&mutation.ConnectorOutcome{Outcome: mutation.Outcome{Publication: "memory", Phase: "completed"}}, nil) {

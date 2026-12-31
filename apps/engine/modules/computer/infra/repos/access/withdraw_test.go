@@ -82,7 +82,7 @@ func TestNativeOriginalStopWithdrawalCancelledAfterCommitIsUnknown(t *testing.T)
 	f.store.disk.syncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
 	err := owner.WithdrawOriginalStop(ctx, original.OperationID)
 	requireUnknownAtTheDesktop(t, err)
-	var first *authority.Failure
+	var first *domain.AuthorityFailure
 	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || !errors.Is(err, domain.ErrStopUnknown) {
 		t.Fatal("missing publication code or Stop cause", err)
 	}
@@ -146,7 +146,7 @@ func TestNativeConnectorJournalReadbackFailureAfterRevocationIsUnknown(t *testin
 	f.store.disk.syncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
 	err := owner.Withdraw(ctx)
 	requireUnknownAtTheDesktop(t, err)
-	var first *authority.Failure
+	var first *domain.AuthorityFailure
 	if !errors.As(err, &first) || first.Code != "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN" || first.Retry != "never" {
 		t.Fatal("missing publication code", err)
 	}

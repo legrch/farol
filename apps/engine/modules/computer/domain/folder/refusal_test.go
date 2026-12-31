@@ -6,8 +6,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // The tables answer what the removed TypeScript answered, code for code, as
@@ -62,7 +62,7 @@ func TestOnlyAKnownCauseKeepsItsCode(t *testing.T) {
 	if got := Causes.Code("/Users/someone/secret"); got != CodeReadFailed {
 		t.Fatal(got)
 	}
-	if (&Failure{Code: CodeNotFound}).Error() != CodeNotFound {
+	if (&domain.FolderFailure{Code: CodeNotFound}).Error() != CodeNotFound {
 		t.Fatal("a failure does not name its code")
 	}
 }
@@ -119,26 +119,26 @@ func TestEveryStoredRefusalHasTheRecordedAnswer(t *testing.T) {
 }
 
 func TestOnlyARefusalNamesItsOwnCode(t *testing.T) {
-	refusal, lost := &Failure{Code: "WORKSPACE_NOT_TEXT"}, &Failure{Code: "WORKSPACE_NOT_TEXT", Unknown: true}
+	refusal, lost := &domain.FolderFailure{Code: "WORKSPACE_NOT_TEXT"}, &domain.FolderFailure{Code: "WORKSPACE_NOT_TEXT", Unknown: true}
 	if Disclosed(refusal) != "WORKSPACE_NOT_TEXT" || Disclosed(lost) != CodeReadFailed || Disclosed(errors.New("x")) != CodeReadFailed {
 		t.Fatal("disclosed")
 	}
 	// A list and an inspection keep only the known causes, refused or not.
-	if Cause(refusal) != CodeReadFailed || Cause(&Failure{Code: "AUTHORITY_EXPIRED", Unknown: true}) != "AUTHORITY_EXPIRED" {
+	if Cause(refusal) != CodeReadFailed || Cause(&domain.FolderFailure{Code: "AUTHORITY_EXPIRED", Unknown: true}) != "AUTHORITY_EXPIRED" {
 		t.Fatal("cause")
 	}
 }
 
-// Only a Refusal of the publication owner proves that nothing happened.
+// Only a PublicationRefusal of the publication owner proves that nothing happened.
 func TestUnpublishedIsARefusalOnlyOfTheOwnersRefusal(t *testing.T) {
 	coded, plain := authority.Fail("AUTHORITY_EXPIRED", "computer-approval"), errors.New("cause")
-	uncertain := &publication.Uncertain{Cause: coded}
+	uncertain := &domain.PublicationUncertain{Cause: coded}
 	for name, row := range map[string]struct {
 		err  error
 		code string
 	}{
-		"coded":        {&publication.Refusal{Cause: coded}, "AUTHORITY_EXPIRED"},
-		"without code": {&publication.Refusal{Cause: plain}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"coded":        {&domain.PublicationRefusal{Cause: coded}, "AUTHORITY_EXPIRED"},
+		"without code": {&domain.PublicationRefusal{Cause: plain}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		"uncertain":    {uncertain, ""},
 		"classified":   {coded, ""},
 		"plain":        {plain, ""},
@@ -151,8 +151,8 @@ func TestUnpublishedIsARefusalOnlyOfTheOwnersRefusal(t *testing.T) {
 			}
 			continue
 		}
-		var failure *Failure
-		if !errors.As(got, &failure) || *failure != (Failure{Code: row.code}) {
+		var failure *domain.FolderFailure
+		if !errors.As(got, &failure) || *failure != (domain.FolderFailure{Code: row.code}) {
 			t.Error(name, got)
 		}
 	}

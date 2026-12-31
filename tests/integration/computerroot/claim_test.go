@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -79,7 +79,7 @@ type sharedMutationResult struct {
 
 // claimed reports the refusal of an operation ID that is already claimed.
 func (r sharedMutationResult) claimed() bool {
-	var failure *workspace.Failure
+	var failure *domain.WorkspaceFailure
 	return r.phase == "" && errors.As(r.err, &failure) && failure.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && failure.Source == "authority-store" && failure.Retry == "never"
 }
 

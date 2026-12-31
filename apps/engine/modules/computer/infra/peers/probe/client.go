@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 )
@@ -51,15 +52,15 @@ func (c Client) Check(ctx context.Context, pick settings.CodexPick) (settings.Ch
 // failure keeps the closed codes and tells any other failure as a failed check.
 func failure(said *probe.Failure) error {
 	if said == nil {
-		return &settings.CodexFailure{Code: settings.CodexFailed}
+		return &domain.CodexFailure{Code: domain.CodexFailed}
 	}
-	switch code := settings.CodexCode(said.Code); code {
-	case settings.CodexSelection, settings.CodexUnsafe, settings.CodexStale:
-		return &settings.CodexFailure{Code: code}
-	case settings.CodexIncompatible:
-		return &settings.CodexFailure{Code: code, Version: said.Version}
+	switch code := domain.CodexCode(said.Code); code {
+	case domain.CodexSelection, domain.CodexUnsafe, domain.CodexStale:
+		return &domain.CodexFailure{Code: code}
+	case domain.CodexIncompatible:
+		return &domain.CodexFailure{Code: code, Version: said.Version}
 	}
-	return &settings.CodexFailure{Code: settings.CodexFailed}
+	return &domain.CodexFailure{Code: domain.CodexFailed}
 }
 
 func control(in *probe.Control) *settings.Control {

@@ -6,6 +6,7 @@ package browse
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -13,7 +14,7 @@ import (
 // refusals before a snapshot is available. Raw store diagnostics never leave
 // this adapter seam.
 func CurrentFailure(err error) error {
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if errors.As(err, &f) && f != nil {
 		switch f.Source {
 		case "computer-approval", "computer-policy", "authority-store":
@@ -32,7 +33,7 @@ func CurrentFailure(err error) error {
 // allowlisted codes and sources cross, anything else is a failed helper.
 // excluded says that an exclusion refuses the path.
 func Disclosed(err error) (code, source string, excluded bool) {
-	var classified *authority.Failure
+	var classified *domain.AuthorityFailure
 	if errors.As(err, &classified) && classified != nil && codes[classified.Code] && sources[classified.Source] {
 		return classified.Code, classified.Source, classified.Excluded
 	}

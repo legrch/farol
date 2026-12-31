@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Protocol is the one App Server protocol that Farol reads.
@@ -69,19 +71,6 @@ const (
 	TaskSourceUnconfirmed = "CODEX_HOST_TASK_SOURCE_UNCONFIRMED"
 )
 
-// Failure is one closed code. Detail narrows it by another closed word: the
-// check that refused a route, or the baseline check that found a Codex
-// incompatible. Version is the refused one, where it was read. No path, process
-// output or provider payload is in any of them.
-type Failure struct{ Code, Detail, Version string }
-
-func (f *Failure) Error() string {
-	if f == nil {
-		return ProbeFailed
-	}
-	return f.Code
-}
-
 // Witness is one schema proof: a digest over the files that were read, or the
 // code of why there is none. It grants nothing. The zero value says that nothing
 // was asked.
@@ -136,10 +125,10 @@ func (p Probed) over(control Witness) Witness {
 
 // Delegable is nil where every proof stands that a new task, which nobody
 // watches, needs. A follow-up is not one of them.
-func (p Probed) Delegable() *Failure {
+func (p Probed) Delegable() *domain.CodexFailure {
 	for _, needed := range []Witness{p.Handoff, p.Message, p.Interrupt, p.Unattended} {
 		if !needed.Supported() {
-			return &Failure{Code: cmp.Or(needed.Code, Incompatible), Version: p.Version}
+			return &domain.CodexFailure{Code: cmp.Or(needed.Code, Incompatible), Version: p.Version}
 		}
 	}
 	return nil
@@ -147,11 +136,11 @@ func (p Probed) Delegable() *Failure {
 
 // Stoppable is nil where the proofs stand that a stop of a running turn needs,
 // the handoff and the interrupt. It asks none that only a start needs.
-func (p Probed) Stoppable() *Failure {
+func (p Probed) Stoppable() *domain.CodexFailure {
 	joined := p.Joined()
 	for _, needed := range []Witness{joined.Handoff, joined.Interrupt} {
 		if !needed.Supported() {
-			return &Failure{Code: cmp.Or(needed.Code, Incompatible), Version: p.Version}
+			return &domain.CodexFailure{Code: cmp.Or(needed.Code, Incompatible), Version: p.Version}
 		}
 	}
 	return nil
@@ -183,9 +172,9 @@ func (p Probed) Refused() *SchemaRefusal {
 	return nil
 }
 
-// Refused is the baseline's refusal, under the check that refused. It is nil for
-// any other failure: a stale file or a failed run says nothing of a schema.
-func (f *Failure) Refused() *SchemaRefusal {
+// RefusedOf is the baseline's refusal, under the check that refused. It is nil
+// for any other failure: a stale file or a failed run says nothing of a schema.
+func RefusedOf(f *domain.CodexFailure) *SchemaRefusal {
 	if f == nil || f.Code != Incompatible {
 		return nil
 	}

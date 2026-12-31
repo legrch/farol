@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
@@ -43,10 +44,10 @@ func (o *owners) Shown(context.Context) (*document.Object, string, error) {
 	return o.document, o.code, o.shownErr
 }
 
-func (o *owners) Replace(_ context.Context, target string, content []byte, publish func() bool) (string, error) {
+func (o *owners) Replace(_ context.Context, p repo.ReplaceParams, publish func() bool) (string, error) {
 	publish()
 	o.writes++
-	o.target, o.written = target, content
+	o.target, o.written = p.Target, p.Content
 	return "support.json", o.writeErr
 }
 
@@ -162,7 +163,7 @@ func hangs(after bool) *folderThatHangs {
 	return &folderThatHangs{after: after, entered: make(chan struct{}, 8), release: make(chan struct{}), returned: make(chan bool, 8)}
 }
 
-func (f *folderThatHangs) Replace(_ context.Context, _ string, _ []byte, publish func() bool) (string, error) {
+func (f *folderThatHangs) Replace(_ context.Context, _ repo.ReplaceParams, publish func() bool) (string, error) {
 	var may bool
 	if f.after {
 		may = publish()

@@ -19,17 +19,19 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	chatport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -49,17 +51,17 @@ var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
 
 type chatComputerJournal struct {
 	revision uint64
-	entries  []repo.JournalEntry
+	entries  []chatport.JournalEntry
 	fail     string
 	// hook runs once, inside the next commit.
 	hook func()
 }
 
-func (j *chatComputerJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Scope: s, Root: chatRoot}, nil
+func (j *chatComputerJournal) OpenFresh(_ context.Context, s journal.Scope) (*chatport.JournalHead, error) {
+	return &chatport.JournalHead{Scope: s, Root: chatRoot}, nil
 }
 
-func (j *chatComputerJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
+func (j *chatComputerJournal) Commit(_ context.Context, w chatport.JournalWrite) (*chatport.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("controlled revision conflict")
 	}
@@ -72,7 +74,7 @@ func (j *chatComputerJournal) Commit(_ context.Context, w repo.JournalWrite) (*r
 	if string(w.Entry.Kind) == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
-	return &repo.JournalReceipt{Write: w}, nil
+	return &chatport.JournalReceipt{Write: w}, nil
 }
 
 // No case here retires through the scripted journal.
@@ -100,13 +102,13 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c browser.Command) (b
 		p.prepares++
 		view := "view"
 		if p.distinctViews {
-			view = fmt.Sprintf("view-%d", r.Lease.SlotOrdinal)
+			view = fmt.Sprintf("view-%d", r.Lease.Ordinal)
 		}
 		state, cid := "home", ""
 		if r.Target.Mode == "owned-saved" {
 			state, cid = "bound", r.Target.ConversationID
 		}
-		return browser.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: browser.Binding{ProviderState: browser.ProviderState(state), Lease: r.Lease, ViewID: view, ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+		return browser.PreparedReply{Readiness: "ready", Saved: state == "bound", Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderState(state), ViewID: view, ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
 	case browser.VerifySendCommand:
 		if p.verifyHook != nil {
 			p.verifyHook()
@@ -118,19 +120,19 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c browser.Command) (b
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return browser.VerifiedReply{Verification: browser.SendVerification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+		return browser.VerifiedReply{Verification: browser.SendVerification{Account: p.account, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: 1}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Reservation.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
 	case browser.SendCommand:
 		p.sends++
 		p.prompt = r.Prompt
 		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
 	case browser.ObserveCommand:
 		p.observes++
-		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
+		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.TurnID, ReplyID: "reply-" + r.Binding.Reservation.Identity.TurnID}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
-			if r.Binding.ProviderState == "home" {
-				e.ProviderConversationID = "conversation-" + r.Binding.Lease.Identity.TaskID
+			if r.Binding.Document.ProviderState == "home" {
+				e.ProviderConversationID = "conversation-" + r.Binding.Reservation.Identity.TaskID
 			}
 		case 1:
 			e.Kind, e.SegmentID, e.Text = "answer-delta", "first", "Useful before tool. "
@@ -194,7 +196,7 @@ func chatComputerInput(tools bool) wire.ChatCreate {
 // createTurn admits one turn of input, as chat.conversation.create does, and
 // answers its handle as the desktop sees it.
 func createTurn(ctx context.Context, chat *container.ChatIngress, operation string, input wire.ChatCreate) (*wire.ChatHandle, error) {
-	command := turn.CreateCommand{OperationID: operation, SessionID: input.SessionId, Previous: input.PreviousHandle, Prompt: input.Prompt}
+	command := turnsvc.CreateCommand{OperationID: operation, SessionID: input.SessionId, Previous: input.PreviousHandle, Prompt: input.Prompt}
 	// The members of the wire have the names of the fields of the command.
 	for from, to := range map[any]any{&input.Required: &command.Required, &input.Selection: &command.Selection, &input.Resolution: &command.Resolution} {
 		raw, err := json.Marshal(from)
@@ -225,12 +227,12 @@ func (h heldTurn) Send(ctx context.Context) error {
 }
 
 func (h heldTurn) Observe(ctx context.Context, deadline uint64) error {
-	_, err := h.turns.Service.Observe(ctx, turn.ObserveCommand{Handle: h.id, DeadlineMillis: deadline})
+	_, err := h.turns.Service.Observe(ctx, turnsvc.ObserveCommand{Handle: h.id, DeadlineMillis: deadline})
 	return err
 }
 
 func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
-	out, err := h.turns.Service.ReadEvents(ctx, turn.ReadEventsQuery{Handle: h.id})
+	out, err := h.turns.Service.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: h.id})
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +240,7 @@ func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
 }
 
 func (h heldTurn) Result(ctx context.Context) (*conversation.Result, error) {
-	out, err := h.turns.Service.Read(ctx, turn.ReadQuery{Handle: h.id})
+	out, err := h.turns.Service.Read(ctx, turnsvc.ReadQuery{Handle: h.id})
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +248,7 @@ func (h heldTurn) Result(ctx context.Context) (*conversation.Result, error) {
 }
 
 func (h heldTurn) State(ctx context.Context) (conversation.State, error) {
-	out, err := h.turns.Service.State(ctx, turn.StateQuery{Handle: h.id})
+	out, err := h.turns.Service.State(ctx, turnsvc.StateQuery{Handle: h.id})
 	if err != nil {
 		return conversation.State{}, err
 	}
@@ -254,7 +256,7 @@ func (h heldTurn) State(ctx context.Context) (conversation.State, error) {
 }
 
 func (h heldTurn) Acknowledge(ctx context.Context, resultID string) error {
-	_, err := h.turns.Service.Acknowledge(ctx, turn.AcknowledgeCommand{Handle: h.id, ResultID: resultID})
+	_, err := h.turns.Service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: h.id, ResultID: resultID})
 	return err
 }
 
@@ -366,12 +368,12 @@ type chatComputerStore struct {
 }
 
 // RevokeParticipant revokes in the grants, whatever the revision.
-func (s *chatComputerStore) RevokeParticipant(_ context.Context, _ uint64, id string) error {
-	s.Grants.RevokeParticipant(id)
+func (s *chatComputerStore) RevokeParticipant(_ context.Context, p computerport.RevokeParticipantParams) error {
+	s.Grants.RevokeParticipant(p.ParticipantID)
 	return nil
 }
 
-func (*chatComputerStore) WithdrawOriginalStopParticipant(context.Context, string, string) error {
+func (*chatComputerStore) WithdrawOriginalStopParticipant(context.Context, computerport.WithdrawOriginalStopParticipantParams) error {
 	return errors.New("unexpected original stop")
 }
 
@@ -397,7 +399,7 @@ func (s *chatComputerStore) Status(context.Context) (access.Status, error) {
 	return access.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: true}, nil
 }
 
-func (*chatComputerStore) UpdateApproval(context.Context, uint64, authority.Approval) error {
+func (*chatComputerStore) UpdateApproval(context.Context, computerport.ApprovalParams) error {
 	return errors.New("unexpected publication")
 }
 
@@ -406,27 +408,27 @@ func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(ac
 	return inspect(access.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
 }
 
-func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
+func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, computerport.ApprovalParams, func(func() error) error) error {
 	return errors.New("unexpected renewal")
 }
 
-func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in authority.Admission, who authority.ParticipantAdmission) (*authority.Participant, error) {
+func (s *chatComputerStore) Admit(ctx context.Context, p computerport.ParticipantParams) (*authority.Participant, error) {
 	s.admits++
-	if ctx.Err() != nil || revision != s.revision {
+	if ctx.Err() != nil || p.Revision != s.revision {
 		return nil, errors.New("controlled stale revision")
 	}
 	if s.fault == "refused" {
 		return nil, authority.Fail("AUTHORITY_CAPABILITY_DENIED", "task-grant")
 	}
-	grant, err := authority.Derive(s.approval, in, s.clock.Now())
+	grant, err := authority.Derive(s.approval, p.Admission, s.clock.Now())
 	if err != nil {
 		return nil, err
 	}
-	participant, err := authority.Create(*grant, who)
+	participant, err := authority.Create(*grant, p.Participant)
 	if err != nil {
 		return nil, err
 	}
-	s.entries = append(s.entries, in)
+	s.entries = append(s.entries, p.Admission)
 	s.PutParticipant(*participant)
 	s.revision++
 	if s.afterAdmit != nil {

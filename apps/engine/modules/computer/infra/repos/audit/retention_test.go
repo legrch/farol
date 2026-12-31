@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -24,7 +25,7 @@ func TestOldAndOverBudgetSegmentsGoWithTheirIndexes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := r.SaveCounters("1000000000000-00000000-0000-4000-8000-000000000000", audit.Counters{}); err != nil {
+	if err := r.SaveCounters(repo.SaveCountersParams{Writer: "1000000000000-00000000-0000-4000-8000-000000000000", Counters: audit.Counters{}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Prune(); err != nil {
@@ -53,7 +54,7 @@ func grown(t *testing.T, directory string, at int64) {
 }
 
 func kept(r *Repo) (ids []string, corrupt int64) {
-	read := r.Read(nil)
+	read := r.Read(repo.ReadParams{Labels: nil})
 	for _, entry := range read.Entries {
 		ids = append(ids, entry.ID[len(entry.ID)-1:])
 	}

@@ -269,7 +269,7 @@ about its effect.
   reports only an explicit `Unknown` (or an oversized graph); a module uses it
   where its own effect state decides certainty.
 
-All error values of a module's domain stand in one file, `domain/errors.go`, in the
+All error values and error types of a module's domain stand in one file, `domain/errors.go`, in the
 package `domain` itself, so a caller writes `domain.ErrNotFound`. Only that file and
 its test lie directly in `domain/`. It imports the kernel and no entity, so every
 entity may import it. Where two entities would share a name, the name starts with the
@@ -437,7 +437,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_ROLE_FILE`            | No `capability.go` with `Capability` and `New`; no `server.go` with `Server`, `New` and `Register`; two public methods of one role in one file (ADR-0004); a `Repo`, `Client` or `Server` of an outer layer in another file than `repo.go`, `client.go` or `server.go`. |
 | `GO_ONE_LINE`             | A function or method with a statement whose body stands on the line of its `func`, but a simple getter.                                                                                                                                                                 |
 | `GO_INFRA_SHAPE`          | A folder below a module's `infra` other than `clients/<name>`, `peers/<name>` or `repos/<name>`.                                                                                                                                                                        |
-| `GO_DOMAIN_ERROR`         | An error value of a domain outside `domain/errors.go`; another file directly in `domain/`; a package of a module imported by `errors.go`.                                                                                                                               |
+| `GO_DOMAIN_ERROR`         | An error value of a domain, or a type with the method `Error() string`, outside `domain/errors.go`, but in `computer/domain/process`, whose names the Shell package pins; another file directly in `domain/`; a package of a module imported by `errors.go`.            |
 | `GO_IMPORT_NAME`          | A package of a module imported under another name than the one below.                                                                                                                                                                                                   |
 | `GO_IMPORT_HIDDEN`        | A receiver, parameter, named result, `:=` or `var` with the name of a package that its file imports.                                                                                                                                                                    |
 

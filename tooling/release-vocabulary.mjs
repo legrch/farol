@@ -286,6 +286,8 @@ function taken(imports, text) {
   );
 }
 
+const params = /\/app\/ports\/repo\/\w+\.go \w+Params$/u;
+
 // The texts one store is read from: the listed files whole, and of every other
 // package the declarations they reach. A reached type brings its methods, the
 // constants and variables that mention it and the functions that build it, since
@@ -346,7 +348,10 @@ function sources(store, side, list, read) {
             : one.kind !== "type" && mention.test(one.body)));
       if (!takes || used.has(one)) continue;
       used.add(one);
-      texts.push([one.file, one.body]);
+      // The params of a repository method are taken apart by it, not stored: their
+      // own field names say nothing, the types they carry still do.
+      if (!(one.kind === "type" && params.test(`${one.file} ${name}`)))
+        texts.push([one.file, one.body]);
       queue.push(...taken(one.text, one.body));
       const own = new Set(all.flatMap((other) => other.names));
       for (const [word] of one.body.matchAll(/(?<![\w.])[A-Za-z_]\w*/gu))

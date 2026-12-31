@@ -76,8 +76,8 @@ type taskProfileBlockedAdmission struct {
 	release chan struct{}
 }
 
-func (j *taskProfileBlockedAdmission) Admit(ctx context.Context, i task.Intent, r uint64, next task.Task) (*repo.Admission, error) {
-	out, err := j.TaskRuntimeTestMemory.Admit(ctx, i, r, next)
+func (j *taskProfileBlockedAdmission) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+	out, err := j.TaskRuntimeTestMemory.Admit(ctx, p)
 	close(j.entered)
 	<-j.release
 	return out, err

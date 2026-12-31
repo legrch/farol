@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	computerlifecycle "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -234,7 +235,7 @@ func TestFreshSessionTakesTheLaunchRootBeforeItCreatesAnything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	member, err := markers.Lock(context.Background(), false, 0)
+	member, err := markers.Lock(context.Background(), repo.LockParams{Exclusive: false, Wait: 0})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -36,7 +37,7 @@ func (s *Capability) Open(ctx context.Context, in capability.OpenRequest) (capab
 
 	s.State.Lock()
 	defer s.State.Unlock()
-	var unpublished *connector.Unpublished
+	var unpublished *domain.UnpublishedError
 	switch {
 	case errors.As(err, &unpublished):
 		var classified interface{ Code() string }
@@ -46,10 +47,10 @@ func (s *Capability) Open(ctx context.Context, in capability.OpenRequest) (capab
 		return capability.Opened{}, unsent(codeRefused)
 	case err != nil:
 		s.blocked = true
-		return capability.Opened{}, &connector.OpenError{Code: "connector_open_unconfirmed", Unknown: true}
+		return capability.Opened{}, &domain.OpenError{Code: "connector_open_unconfirmed", Unknown: true}
 	case opened.LaunchFile == nil || opened.LaunchSHA256 == nil:
 		s.blocked = true
-		return capability.Opened{}, &connector.OpenError{Code: "connector_launch_unconfirmed", Unknown: true}
+		return capability.Opened{}, &domain.OpenError{Code: "connector_launch_unconfirmed", Unknown: true}
 	}
 	s.current = &opened.Endpoint.Binding
 	return capability.Opened{LaunchFile: *opened.LaunchFile, LaunchSHA256: *opened.LaunchSHA256}, nil

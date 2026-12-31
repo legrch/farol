@@ -88,12 +88,12 @@ func (b broken) Release() error {
 	return err
 }
 
-func (f *faults) Lock(ctx context.Context, exclusive bool, wait time.Duration) (repo.LifetimeLock, error) {
-	if hook := f.locking; hook != nil && exclusive {
+func (f *faults) Lock(ctx context.Context, p repo.LockParams) (repo.LifetimeLock, error) {
+	if hook := f.locking; hook != nil && p.Exclusive {
 		f.locking = nil
 		hook()
 	}
-	lock, err := f.Repo.Lock(ctx, exclusive, wait)
+	lock, err := f.Repo.Lock(ctx, p)
 	if err != nil {
 		return nil, err
 	}

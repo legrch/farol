@@ -238,13 +238,13 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if refusal, _, err := active.AdmitEdit(context.Background(), "edit", ledger.Edit{}); refusal != ledger.Admitted || err != nil {
+	if refusal, _, err := active.AdmitEdit(context.Background(), repo.EditParams{Operation: "edit", Edit: ledger.Edit{}}); refusal != ledger.Admitted || err != nil {
 		t.Fatal("an active owner admits no edit", refusal, err)
 	}
 	if err := retired.Retire(); err != nil {
 		t.Fatal(err)
 	}
-	if refusal, _, err := retired.AdmitEdit(context.Background(), "edit", ledger.Edit{}); refusal != ledger.Frozen || err != nil {
+	if refusal, _, err := retired.AdmitEdit(context.Background(), repo.EditParams{Operation: "edit", Edit: ledger.Edit{}}); refusal != ledger.Frozen || err != nil {
 		t.Fatal("retirement left the ledger open", refusal, err)
 	}
 	d = ownerDependencies(t)

@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -206,7 +207,7 @@ func contextStore(t *testing.T, root string) *sessionrepo.Repo {
 // settled stores the session of a task that owes nothing.
 func settled(t *testing.T, root, task string) {
 	t.Helper()
-	if err := contextStore(t, root).Save(ctx, session.New(stored(task)), nil); err != nil {
+	if err := contextStore(t, root).Save(ctx, repo.ContextSaveParams{Next: session.New(stored(task)), Grant: nil}); err != nil {
 		t.Fatal(err)
 	}
 }

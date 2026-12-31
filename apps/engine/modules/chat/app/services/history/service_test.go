@@ -31,11 +31,11 @@ type memoryStore struct {
 }
 
 // Only historyStore answers history.
-func (*memoryStore) HistoryPage(context.Context, repo.HistoryAnchor, string, uint32) (*repo.HistoryPage, error) {
+func (*memoryStore) HistoryPage(context.Context, repo.HistoryPageParams) (*repo.HistoryPage, error) {
 	return nil, domain.ErrHandoffRefused
 }
 
-func (*memoryStore) HistoryFind(context.Context, repo.HistoryAnchor, string, handoff.HistoryKey) (*repo.HistoryMatch, error) {
+func (*memoryStore) HistoryFind(context.Context, repo.HistoryFindParams) (*repo.HistoryMatch, error) {
 	return nil, domain.ErrHandoffRefused
 }
 
@@ -61,17 +61,17 @@ func (m *memoryStore) Load(context.Context) (*handoff.Head, error) {
 	return &handoff.Head{Record: &r, Digest: m.head.Digest, EmptyRetirementChain: m.head.EmptyRetirementChain}, nil
 }
 
-func (m *memoryStore) Publish(ctx context.Context, _ [32]byte, r handoff.Record) (*handoff.Head, error) {
+func (m *memoryStore) Publish(ctx context.Context, p repo.HandoffParams) (*handoff.Head, error) {
 	m.calls++
-	digest, _ := m.Digest(r)
-	r = handoff.CopyRecord(r)
-	emptyChain := (m.head.Record == nil || m.head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0
-	m.head = handoff.Head{Record: &r, Digest: digest, EmptyRetirementChain: emptyChain}
+	digest, _ := m.Digest(p.Record)
+	p.Record = handoff.CopyRecord(p.Record)
+	emptyChain := (m.head.Record == nil || m.head.EmptyRetirementChain) && len(p.Record.Receipt.Write.Turns) == 0
+	m.head = handoff.Head{Record: &p.Record, Digest: digest, EmptyRetirementChain: emptyChain}
 	return m.Load(ctx)
 }
 
-func (m *memoryStore) Prepare(_ context.Context, expected [32]byte, r handoff.Record) (repo.HandoffPreparation, error) {
-	return &memoryStep{store: m, expected: expected, record: handoff.CopyRecord(r)}, nil
+func (m *memoryStore) Prepare(_ context.Context, p repo.HandoffParams) (repo.HandoffPreparation, error) {
+	return &memoryStep{store: m, expected: p.PriorDigest, record: handoff.CopyRecord(p.Record)}, nil
 }
 
 type memoryStep struct {
@@ -81,7 +81,7 @@ type memoryStep struct {
 }
 
 func (p *memoryStep) Finalize(ctx context.Context) (*handoff.Head, error) {
-	return p.store.Publish(ctx, p.expected, p.record)
+	return p.store.Publish(ctx, repo.HandoffParams{PriorDigest: p.expected, Record: p.record})
 }
 
 func (*memoryStep) Abandon(context.Context) error { panic("unexpected abandon") }
@@ -99,8 +99,8 @@ type journalOpening struct{ proof repo.CleanRetirement }
 
 func (*journalOpening) Create(context.Context) error { panic("a successor creates no journal") }
 
-func (j *journalOpening) Succeed(_ context.Context, _ journal.Scope, proof repo.CleanRetirement) error {
-	j.proof = proof
+func (j *journalOpening) Succeed(_ context.Context, p repo.SucceedParams) error {
+	j.proof = p.Origin
 	return nil
 }
 
@@ -188,16 +188,16 @@ type historyStore struct {
 	pageFault    string
 }
 
-func (s *historyStore) HistoryPage(_ context.Context, a repo.HistoryAnchor, holder string, offset uint32) (*repo.HistoryPage, error) {
+func (s *historyStore) HistoryPage(_ context.Context, in repo.HistoryPageParams) (*repo.HistoryPage, error) {
 	s.pages++
 	if s.hook != nil {
 		s.hook()
 	}
-	if a.HeadDigest != s.head.Digest || holder != "owner" {
+	if in.Anchor.HeadDigest != s.head.Digest || in.OwnerID != "owner" {
 		return nil, domain.ErrHandoffRefused
 	}
-	p := &repo.HistoryPage{Anchor: a, Offset: offset, Total: 1, Entries: []repo.HistoryMatch{}}
-	if offset == 0 {
+	p := &repo.HistoryPage{Anchor: in.Anchor, Offset: in.Offset, Total: 1, Entries: []repo.HistoryMatch{}}
+	if in.Offset == 0 {
 		p.Entries = append(p.Entries, s.match)
 	}
 	switch s.pageFault {
@@ -218,15 +218,15 @@ func (s *historyStore) HistoryPage(_ context.Context, a repo.HistoryAnchor, hold
 	return p, nil
 }
 
-func (s *historyStore) HistoryFind(_ context.Context, a repo.HistoryAnchor, holder string, key handoff.HistoryKey) (*repo.HistoryMatch, error) {
+func (s *historyStore) HistoryFind(_ context.Context, p repo.HistoryFindParams) (*repo.HistoryMatch, error) {
 	s.finds++
 	if s.hook != nil {
 		s.hook()
 	}
-	if a.HeadDigest != s.head.Digest {
+	if p.Anchor.HeadDigest != s.head.Digest {
 		return nil, domain.ErrHandoffRefused
 	}
-	if holder != "owner" || key.OperationID == "missing" {
+	if p.OwnerID != "owner" || p.Key.OperationID == "missing" {
 		return nil, nil
 	}
 	v := s.match

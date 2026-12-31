@@ -170,22 +170,22 @@ func (m *memory) Load() (*document.Object, error) {
 	return m.saved, nil
 }
 
-func (m *memory) Save(next *document.Object, documentFence repo.DocumentFence) (bool, error) {
+func (m *memory) Save(p repo.SaveParams) (bool, error) {
 	if m.refuses {
 		return false, errors.New("disk full")
 	}
-	for _, check := range []func() error{documentFence.BeforeWrite, documentFence.BeforePublication} {
+	for _, check := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if check != nil {
 			if err := check(); err != nil {
 				return false, err
 			}
 		}
 	}
-	m.saved = next
+	m.saved = p.Document
 	return true, nil
 }
 
-func (m *memory) SaveConditional(_, _ *document.Object, _ repo.DocumentFence) repo.DocumentWrite {
+func (m *memory) SaveConditional(repo.SaveConditionalParams) repo.DocumentWrite {
 	return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 }
 

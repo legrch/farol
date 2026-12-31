@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"golang.org/x/sys/unix"
 )
@@ -41,7 +42,7 @@ func put(t *testing.T, d client.Descriptor, name string, raw []byte) {
 }
 func expectCode(t *testing.T, err error, code string) {
 	t.Helper()
-	var failure *authority.Failure
+	var failure *domain.AuthorityFailure
 	if !errors.As(err, &failure) || failure.Code != code || failure.Retry != "never" {
 		t.Fatalf("want %s/never, got %v", code, err)
 	}

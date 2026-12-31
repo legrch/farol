@@ -53,7 +53,7 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 	applyOK(t, s, h, settle(turn.QuiescenceEvidence{Binding: binding, ResultID: "result", Sequence: 2, Confirmed: true}))
 	applyOK(t, s, h, release(binding.Reservation))
 	next, err := prepareOn(s, context.Background(), 1000)
-	if err != nil || next.Lease.SlotOrdinal != binding.Reservation.Ordinal || next.Lease.SlotGeneration != binding.Reservation.Generation+1 || next.Lease.Identity.TaskID != handles[5].fixed.TaskID {
+	if err != nil || next.Reservation.Ordinal != binding.Reservation.Ordinal || next.Reservation.Generation != binding.Reservation.Generation+1 || next.Reservation.Identity.TaskID != handles[5].fixed.TaskID {
 		t.Fatal(next, err)
 	}
 	if h.Binding() != fixed {

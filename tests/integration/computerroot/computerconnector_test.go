@@ -26,6 +26,7 @@ import (
 	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -120,8 +121,8 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 	return closed, nil
 }
 
-func (s *computerConnector) VerifyOriginalClose(ctx context.Context, parentID, operationID, receiptDigest, backendGeneration, runtimeID string) error {
-	return s.Service.VerifyOriginalClose(ctx, parentID, operationID, receiptDigest, backendGeneration, runtimeID)
+func (s *computerConnector) VerifyOriginalClose(ctx context.Context, p computercapabilityport.OriginalClose) error {
+	return s.Service.VerifyOriginalClose(ctx, p)
 }
 
 func (s *computerConnector) CurrentStopBinding(ctx context.Context) (computercapabilityport.StopConnectorBinding, error) {
@@ -241,7 +242,7 @@ func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in compu
 	if j.preAdmitErr != nil {
 		return computercapabilityport.ConnectorPublication{}, j.preAdmitErr
 	}
-	p, err := j.Admit(ctx, j.revision, in.Admission, in.Participant)
+	p, err := j.Admit(ctx, repo.ParticipantParams{Revision: j.revision, Admission: in.Admission, Participant: in.Participant})
 	if err != nil {
 		return computercapabilityport.ConnectorPublication{}, err
 	}
@@ -284,8 +285,8 @@ const connectorStopParent = "parent"
 
 type connectorOriginalStopFixture struct{}
 
-func (connectorOriginalStopFixture) ValidateOriginalStopConnector(_ context.Context, parent, _, _, _, _ string) error {
-	if parent != connectorStopParent {
+func (connectorOriginalStopFixture) ValidateOriginalStopConnector(_ context.Context, p repo.ValidateOriginalStopConnectorParams) error {
+	if p.ParentID != connectorStopParent {
 		return errors.New("foreign original stop parent")
 	}
 	return nil
@@ -1007,7 +1008,7 @@ func connectorGateResultOf(t *testing.T, name string, done <-chan connectorGateR
 // as status "unknown", code "owner_outcome_unknown".
 func connectorGateRequireUnavailable(t *testing.T, name string, r connectorGateResult) {
 	t.Helper()
-	var failure *workspace.Failure
+	var failure *domain.WorkspaceFailure
 	if r.out != nil || !errors.As(r.err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || failure.Source != "authority-store" || failure.Retry != "never" {
 		t.Fatalf("%s: outcome %+v err %v, want the store-unavailable failure and no outcome", name, r.out, r.err)
 	}
@@ -1111,7 +1112,7 @@ func TestComputerConnectorAdmissionSerializesEveryCurrentSlotOperation(t *testin
 	// slot, by the digest of the exact reply bytes.
 	sum := sha256.Sum256(closed.out.Data)
 	verifyClose := func(ctx context.Context) connectorGateResult {
-		return connectorGateErr(s.VerifyOriginalClose(ctx, connectorStopParent, "close", hex.EncodeToString(sum[:]), "backend", "runtime"))
+		return connectorGateErr(s.VerifyOriginalClose(ctx, computercapabilityport.OriginalClose{ParentID: connectorStopParent, OperationID: "close", ReceiptDigest: hex.EncodeToString(sum[:]), BackendGeneration: "backend", RuntimeID: "runtime"}))
 	}
 	closedState := func() string {
 		return fmt.Sprint(endpoint.closes, j.withdrawals, j.publications)
@@ -1488,7 +1489,7 @@ func connectorGateBlocked(n int) bool {
 }
 
 func connectorGateClass(r connectorGateResult) string {
-	var failure *workspace.Failure
+	var failure *domain.WorkspaceFailure
 	switch {
 	case r.out == nil && errors.As(r.err, &failure):
 		return "failure " + failure.Code
@@ -1537,12 +1538,12 @@ func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.
 			}
 			// The original stop parent is the validator's; the comparison
 			// itself is pinned against the golden literal.
-			if err := s.VerifyOriginalClose(context.Background(), connectorStopParent, "close", test.digest, "backend", "runtime"); err != nil {
+			if err := s.VerifyOriginalClose(context.Background(), computercapabilityport.OriginalClose{ParentID: connectorStopParent, OperationID: "close", ReceiptDigest: test.digest, BackendGeneration: "backend", RuntimeID: "runtime"}); err != nil {
 				t.Fatal("golden digest not accepted", err)
 			}
 			flipped := []byte(test.digest)
 			flipped[0] ^= 1
-			if err := s.VerifyOriginalClose(context.Background(), connectorStopParent, "close", string(flipped), "backend", "runtime"); err == nil {
+			if err := s.VerifyOriginalClose(context.Background(), computercapabilityport.OriginalClose{ParentID: connectorStopParent, OperationID: "close", ReceiptDigest: string(flipped), BackendGeneration: "backend", RuntimeID: "runtime"}); err == nil {
 				t.Fatal("altered digest accepted")
 			}
 		})

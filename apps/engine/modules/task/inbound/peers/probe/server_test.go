@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	probeapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 )
@@ -101,7 +102,7 @@ func TestAPathThatIsNoTextIsNotFound(t *testing.T) {
 }
 
 func TestABaselineThatRefusesIsARefusalAndNothingFound(t *testing.T) {
-	service := &checking{answer: &probe.CheckResult{Refused: &codex.Failure{Code: codex.Incompatible, Detail: codex.CompactionLacking, Version: "1.2.3"}}}
+	service := &checking{answer: &probe.CheckResult{Refused: &domain.CodexFailure{Code: codex.Incompatible, Detail: codex.CompactionLacking, Version: "1.2.3"}}}
 	got, err := probeapi.New(service).Check(t.Context(), request)
 	if err != nil || got.Found != nil || got.Refused == nil || *got.Refused != (probeapi.Refusal{Proof: "base", Code: codex.CompactionLacking}) ||
 		got.Failed == nil || *got.Failed != (probeapi.Failure{Code: codex.Incompatible, Check: codex.CompactionLacking, Version: "1.2.3"}) {
@@ -118,12 +119,12 @@ func TestAFailedCheckIsAClosedCode(t *testing.T) {
 		ctx      context.Context
 		code     string
 	}{
-		"stale":      {probeapi.New(&checking{answer: &probe.CheckResult{Refused: &codex.Failure{Code: codex.CandidateStale}}}), t.Context(), codex.CandidateStale},
+		"stale":      {probeapi.New(&checking{answer: &probe.CheckResult{Refused: &domain.CodexFailure{Code: codex.CandidateStale}}}), t.Context(), codex.CandidateStale},
 		"failed":     {probeapi.New(&checking{fails: errors.New("/secret/path said something")}), t.Context(), codex.ProbeFailed},
 		"no answer":  {probeapi.New(&checking{}), t.Context(), codex.ProbeFailed},
 		"no service": {probeapi.New((*probe.Service)(nil)), t.Context(), codex.ProbeFailed},
 		"absent":     {nil, t.Context(), codex.ProbeFailed},
-		"given up": {probeapi.New(&checking{answer: &probe.CheckResult{Refused: &codex.Failure{Code: codex.Incompatible}}, during: leave}), left,
+		"given up": {probeapi.New(&checking{answer: &probe.CheckResult{Refused: &domain.CodexFailure{Code: codex.Incompatible}}, during: leave}), left,
 			codex.ProbeFailed},
 	} {
 		got, err := row.contract.Check(row.ctx, request)

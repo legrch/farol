@@ -3,6 +3,7 @@ package grant
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -14,7 +15,7 @@ func (r *Capability) WithdrawConnector(ctx context.Context, id string) error {
 	if before.Revision == ^uint64(0) {
 		return unavailable()
 	}
-	if err = r.store.RevokeParticipant(ctx, before.Revision, id); err != nil {
+	if err = r.store.RevokeParticipant(ctx, repo.RevokeParticipantParams{Revision: before.Revision, ParticipantID: id}); err != nil {
 		return err
 	}
 	// From here the revocation has committed: every failure is unknown.

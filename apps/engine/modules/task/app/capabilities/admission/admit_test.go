@@ -19,18 +19,18 @@ func TestAdmitRefusesForeignTaskAndReplayIsOnlyARead(t *testing.T) {
 	_, m := filesystemFixture(t)
 	_, r, i, next := reservationOwner(t, m)
 	writes := m.writes.Load()
-	out, err := r.Admit(filesystemCtx, i, 0, next)
+	out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
 	if err != nil || out == nil || out.Claimed || m.writes.Load() != writes {
 		t.Fatalf("replay wrote or claimed: %+v %v", out, err)
 	}
 	changed := i
 	changed.Digest = "b" + i.Digest[1:]
-	if _, err := r.Admit(filesystemCtx, changed, 0, next); !errors.Is(err, domain.ErrConflict) {
+	if _, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: changed, Revision: 0, Prepared: next}); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
 	foreign := i
 	foreign.TaskID = "other"
-	if _, err := r.Admit(filesystemCtx, foreign, 0, next); !errors.Is(err, domain.ErrIdentity) {
+	if _, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: foreign, Revision: 0, Prepared: next}); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal(err)
 	}
 }
@@ -43,7 +43,7 @@ func TestAdmitWithholdsALaunchWhoseRouteClosedDuringItsWrite(t *testing.T) {
 	r, _ := o.Select(ownerSelection())
 	i, next := filesystemCreate(task.Codex)
 	m.publishing = r.Fence
-	if out, err := r.Admit(filesystemCtx, i, 0, next); out != nil || !errors.Is(err, domain.ErrUnknown) {
+	if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); out != nil || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("launch admitted over a closed route", out, err)
 	}
 	if op, err := j.Lookup(filesystemCtx, i.OperationID); err != nil || op == nil || op.Settled {
@@ -59,9 +59,9 @@ type busyJournal struct {
 	meanwhile func()
 }
 
-func (j *busyJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+func (j *busyJournal) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
 	if !j.busy {
-		return j.AdmissionJournal.Admit(ctx, i, revision, prepared)
+		return j.AdmissionJournal.Admit(ctx, p)
 	}
 	if j.meanwhile != nil {
 		j.meanwhile()
@@ -82,7 +82,7 @@ func TestALaunchRefusedForItsFolderSpendsNoEpoch(t *testing.T) {
 				store.meanwhile = r.Fence
 			}
 			i, next := filesystemCreate(task.Codex)
-			if out, err := r.Admit(filesystemCtx, i, 0, next); out != nil || !errors.Is(err, domain.ErrBusy) || m.writes.Load() != 0 {
+			if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); out != nil || !errors.Is(err, domain.ErrBusy) || m.writes.Load() != 0 {
 				t.Fatal(out, err)
 			}
 			reservationCurrent(t, r, false)
@@ -90,7 +90,7 @@ func TestALaunchRefusedForItsFolderSpendsNoEpoch(t *testing.T) {
 				t.Fatal("a launch that was not stored may be sent")
 			}
 			store.busy = false
-			out, err := r.Admit(filesystemCtx, i, 0, next)
+			out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
 			if (err == nil && out.Claimed) == fenced {
 				t.Fatal("the next launch", out, err)
 			}
@@ -122,7 +122,7 @@ func TestAContinueRefusedForItsFolderCanBeAskedAgain(t *testing.T) {
 	i.Admission.TaskEpoch, i.Admission.TurnID = 2, "next-turn"
 	prepared.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
 	for range 2 {
-		if out, err := r.Admit(filesystemCtx, i, before.Revision, prepared); out != nil || !errors.Is(err, domain.ErrBusy) {
+		if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: prepared}); out != nil || !errors.Is(err, domain.ErrBusy) {
 			t.Fatal(out, err)
 		}
 		reservationCurrent(t, r, false)
@@ -131,7 +131,7 @@ func TestAContinueRefusedForItsFolderCanBeAskedAgain(t *testing.T) {
 		}
 	}
 	store.busy = false
-	if out, err := r.Admit(filesystemCtx, i, before.Revision, prepared); err != nil || !out.Claimed {
+	if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: prepared}); err != nil || !out.Claimed {
 		t.Fatal("refused for good", out, err)
 	}
 	reservationCurrent(t, r, true)
@@ -144,9 +144,9 @@ type fullJournal struct {
 	refusal   error
 }
 
-func (j *fullJournal) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
-	if i.Action != task.Message || j.refusal == nil {
-		return j.AdmissionJournal.Admit(ctx, i, revision, prepared)
+func (j *fullJournal) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+	if p.Intent.Action != task.Message || j.refusal == nil {
+		return j.AdmissionJournal.Admit(ctx, p)
 	}
 	if j.meanwhile != nil {
 		j.meanwhile()
@@ -180,7 +180,7 @@ func TestAMessageRefusedAsFullLeavesTheRouteAsItWas(t *testing.T) {
 			if tc.fenced {
 				full.meanwhile = route.Fence
 			}
-			if out, err := route.Admit(filesystemCtx, message, before.Revision, before.Task); out != nil || !errors.Is(err, tc.refusal) {
+			if out, err := route.Admit(filesystemCtx, repo.AdmitParams{Intent: message, Revision: before.Revision, Prepared: before.Task}); out != nil || !errors.Is(err, tc.refusal) {
 				t.Fatal(out, err)
 			}
 			reservationCurrent(t, route, tc.current)
@@ -189,7 +189,7 @@ func TestAMessageRefusedAsFullLeavesTheRouteAsItWas(t *testing.T) {
 			}
 			// Once there is room again the running turn takes a message.
 			full.refusal = nil
-			out, err := route.Admit(filesystemCtx, message, before.Revision, before.Task)
+			out, err := route.Admit(filesystemCtx, repo.AdmitParams{Intent: message, Revision: before.Revision, Prepared: before.Task})
 			if (err == nil && out.Claimed) != tc.current {
 				t.Fatal("the next message", out, err)
 			}
@@ -344,7 +344,7 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 			i, next := filesystemCreate(task.Codex)
 			i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "second", "second", "second", task.Parent{}
 			next.ID, next.Admission.Binding, next.Parent = i.TaskID, i.Admission, i.Parent
-			if admitted, err := j.Admit(filesystemCtx, i, 0, next); err != nil || !admitted.Claimed {
+			if admitted, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); err != nil || !admitted.Claimed {
 				t.Fatal("the folder is held", err)
 			}
 		})

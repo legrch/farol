@@ -102,9 +102,9 @@ func publishedIdentity(result *process.Completion) mutation.Identity {
 		OwnerID: result.Scope.OwnerID, ProfileID: result.Scope.Host.ProfileID, ComputerID: result.Scope.ComputerID}
 }
 
-func (p *connectorProcessPublisherDouble) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []process.OutputChunk) ([][]byte, error) {
-	result, err := p.LoadProcessTerminal(ctx, id)
-	return p.output(result, err, publication, chunks)
+func (p *connectorProcessPublisherDouble) LoadProcessOutput(ctx context.Context, params repo.LoadProcessOutputParams) ([][]byte, error) {
+	result, err := p.LoadProcessTerminal(ctx, params.Identity)
+	return p.output(result, err, params.Digest, params.Chunks)
 }
 
 // output cuts the chunks out of a loaded result published with this digest.
@@ -152,7 +152,7 @@ func TestAPublishedOutputIsReadUnderItsOwnIdentityAlone(t *testing.T) {
 	}
 	awaitProcessReleased(t, s, start.OperationID)
 	own := publishedIdentity(store.result)
-	if _, err := store.LoadProcessOutput(context.Background(), own, store.digest, nil); err != nil {
+	if _, err := store.LoadProcessOutput(context.Background(), repo.LoadProcessOutputParams{Identity: own, Digest: store.digest, Chunks: nil}); err != nil {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*mutation.Identity){
@@ -163,7 +163,7 @@ func TestAPublishedOutputIsReadUnderItsOwnIdentityAlone(t *testing.T) {
 	} {
 		other := own
 		change(&other)
-		if out, err := store.LoadProcessOutput(context.Background(), other, store.digest, nil); out != nil || err == nil {
+		if out, err := store.LoadProcessOutput(context.Background(), repo.LoadProcessOutputParams{Identity: other, Digest: store.digest, Chunks: nil}); out != nil || err == nil {
 			t.Error(name, out, err)
 		}
 	}
@@ -239,9 +239,9 @@ func (d *connectorProcessStoreDouble) LoadProcessTerminal(ctx context.Context, i
 	return result, err
 }
 
-func (d *connectorProcessStoreDouble) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []process.OutputChunk) ([][]byte, error) {
-	result, err := d.LoadProcessTerminal(ctx, id)
-	return d.output(result, err, publication, chunks)
+func (d *connectorProcessStoreDouble) LoadProcessOutput(ctx context.Context, p repo.LoadProcessOutputParams) ([][]byte, error) {
+	result, err := d.LoadProcessTerminal(ctx, p.Identity)
+	return d.output(result, err, p.Digest, p.Chunks)
 }
 
 func connectorProcessStoreFixture(t *testing.T) (*computerConnector, *connectorProcessStoreDouble, *connectorProcessNativeDouble) {

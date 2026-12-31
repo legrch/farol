@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
 )
@@ -28,16 +29,16 @@ func TestListsEveryAttemptAndRefusesPastAnUnreadableOne(t *testing.T) {
 	if got, err := s.Attempts(ctx, binding); len(got) != 2 || err != nil {
 		t.Fatal(got, err)
 	}
-	check(t, s.DeleteAttempt(ctx, binding, "operation-1"))
+	check(t, s.DeleteAttempt(ctx, repo.TraceParams{Binding: binding, OperationID: "operation-1"}))
 	if got, err := s.Attempts(ctx, binding); len(got) != 1 || err != nil {
 		t.Fatal(got, err)
 	}
 	put(t, Keyed(s.layout.Attempts(binding), "operation-3"), "{", 0o600)
 	_, err := s.Attempts(ctx, binding)
 	refusal(t, err, "CONTEXT_SUMMARY_ATTEMPT_CORRUPT")
-	_, _, err = s.Attempt(ctx, binding, "")
+	_, _, err = s.Attempt(ctx, repo.TraceParams{Binding: binding, OperationID: ""})
 	refusal(t, err, "CONTEXT_SUMMARY_ATTEMPT_ID_INVALID")
-	refusal(t, s.DeleteAttempt(ctx, binding, ""), "CONTEXT_SUMMARY_ATTEMPT_ID_INVALID")
+	refusal(t, s.DeleteAttempt(ctx, repo.TraceParams{Binding: binding, OperationID: ""}), "CONTEXT_SUMMARY_ATTEMPT_ID_INVALID")
 }
 
 // raced runs second while first stands between what it read and what it is
@@ -74,7 +75,7 @@ func TestASecondWriterCannotRollEvidenceBack(t *testing.T) {
 		dir := root(t)
 		var admitted session.Admitted
 		one, two := raced(t, dir, func(s *Repo) (err error) {
-			admitted, err = s.Admit(ctx, binding, 1, asked)
+			admitted, err = s.Admit(ctx, repo.AdmitParams{Binding: binding, SourceEpoch: 1, Request: asked})
 			return err
 		}, func(s *Repo) error { return s.DeleteTask(ctx, binding) })
 		check(t, one)

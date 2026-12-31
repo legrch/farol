@@ -117,7 +117,7 @@ func (s *Capability) intentDigest(binding turn.TurnBinding, target conversation.
 	if s.deps.Codec == nil {
 		return "", domain.ErrLifecycleUnavailable
 	}
-	bytes, err := s.deps.Codec.TurnIntent(binding, target, prompt)
+	bytes, err := s.deps.Codec.TurnIntent(repo.TurnIntentParams{Binding: binding, Target: target, Prompt: prompt})
 	if err != nil {
 		return "", domain.ErrLifecycleInvalid
 	}

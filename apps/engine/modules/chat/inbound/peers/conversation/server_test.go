@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
@@ -65,7 +66,7 @@ func (*results) Fence(context.Context) error { panic("unused fixture capability"
 type tab struct{ sends, verifies int }
 
 func (b *tab) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
-	return &client.PrepareResponse{Saved: false, Readiness: client.Ready, Binding: browser.Binding{ProviderState: browser.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}, nil
+	return &client.PrepareResponse{Saved: false, Readiness: client.Ready, Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}}, nil
 }
 func (b *tab) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
 	b.verifies++

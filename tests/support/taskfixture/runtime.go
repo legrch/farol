@@ -56,72 +56,72 @@ func (j *TaskRuntimeTestMemory) Read(_ context.Context, id string) (*repo.Snapsh
 	return &out, nil
 }
 
-func (j *TaskRuntimeTestMemory) Admit(_ context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
+func (j *TaskRuntimeTestMemory) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admission, error) {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
-	if op, ok := j.Ops[i.OperationID]; ok {
+	if op, ok := j.Ops[p.Intent.OperationID]; ok {
 		return &repo.Admission{Operation: op, Snapshot: *j.Snapshot}, nil
 	}
 	if j.Snapshot == nil {
-		if i.Action != task.Create || revision != 0 {
+		if p.Intent.Action != task.Create || p.Revision != 0 {
 			return nil, domain.ErrState
 		}
-		j.Snapshot = &repo.Snapshot{Task: prepared}
-	} else if i.Action == task.Create || j.Snapshot.Revision != revision || j.Snapshot.Pending != "" {
+		j.Snapshot = &repo.Snapshot{Task: p.Prepared}
+	} else if p.Intent.Action == task.Create || j.Snapshot.Revision != p.Revision || j.Snapshot.Pending != "" {
 		return nil, domain.ErrConflict
 	}
-	j.Snapshot.Task = prepared
-	j.Snapshot.Pending = i.OperationID
+	j.Snapshot.Task = p.Prepared
+	j.Snapshot.Pending = p.Intent.OperationID
 	j.Snapshot.Revision++
-	op := repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
-	j.Ops[i.OperationID] = op
+	op := repo.Operation{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
+	j.Ops[p.Intent.OperationID] = op
 	return &repo.Admission{Operation: op, Snapshot: *j.Snapshot, Claimed: true}, nil
 }
 
-func (j *TaskRuntimeTestMemory) Progress(_ context.Context, id string, taskRuntimeTestRef task.Reference) error {
+func (j *TaskRuntimeTestMemory) Progress(_ context.Context, p repo.ProgressParams) error {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
-	op, ok := j.Ops[id]
-	if !ok || j.Snapshot.Pending != id || !op.Lineage.Extend(taskRuntimeTestRef, op.Intent.Binding.Provider) {
+	op, ok := j.Ops[p.OperationID]
+	if !ok || j.Snapshot.Pending != p.OperationID || !op.Lineage.Extend(p.Lineage, op.Intent.Binding.Provider) {
 		return domain.ErrIdentity
 	}
-	op.Lineage = taskRuntimeTestRef
-	j.Ops[id] = op
+	op.Lineage = p.Lineage
+	j.Ops[p.OperationID] = op
 	return nil
 }
 
-func (j *TaskRuntimeTestMemory) Finish(_ context.Context, id string, r task.Receipt, next task.Task) error {
+func (j *TaskRuntimeTestMemory) Finish(_ context.Context, p repo.FinishParams) error {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
-	op, ok := j.Ops[id]
-	if !ok || op.Settled || j.Snapshot.Pending != id {
+	op, ok := j.Ops[p.OperationID]
+	if !ok || op.Settled || j.Snapshot.Pending != p.OperationID {
 		return domain.ErrState
 	}
 	if j.failFinish {
 		return errors.New("private journal finish unknown")
 	}
-	op.Receipt = r
+	op.Receipt = p.Receipt
 	op.Settled = true
-	j.Ops[id] = op
-	j.Snapshot.Task = next
+	j.Ops[p.OperationID] = op
+	j.Snapshot.Task = p.Task
 	j.Snapshot.Pending = ""
 	j.Snapshot.Revision++
 	return nil
 }
 
-func (j *TaskRuntimeTestMemory) Observe(_ context.Context, before repo.Snapshot, next task.Task) error {
+func (j *TaskRuntimeTestMemory) Observe(_ context.Context, p repo.ObserveParams) error {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
-	if *j.Snapshot != before || before.Pending != "" || before.Task.Reference != next.Reference {
+	if *j.Snapshot != p.Snapshot || p.Snapshot.Pending != "" || p.Snapshot.Task.Reference != p.Task.Reference {
 		return domain.ErrConflict
 	}
-	j.Snapshot.Task = next
+	j.Snapshot.Task = p.Task
 	j.Snapshot.Revision++
-	if next.Lifecycle.Terminal() {
-		op := j.Ops[next.DispatchID]
-		op.Receipt.Lifecycle = next.Lifecycle
-		op.Receipt.Result = next.Result
-		j.Ops[next.DispatchID] = op
+	if p.Task.Lifecycle.Terminal() {
+		op := j.Ops[p.Task.DispatchID]
+		op.Receipt.Lifecycle = p.Task.Lifecycle
+		op.Receipt.Result = p.Task.Result
+		j.Ops[p.Task.DispatchID] = op
 	}
 	return nil
 }

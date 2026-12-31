@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
@@ -17,7 +17,7 @@ func TestObservationOutcomeTable(t *testing.T) {
 		status, code string
 	}{
 		"workspace":    {workspace.Unavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		"unknown root": {&publication.Uncertain{Cause: workspace.Unavailable()}, "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"unknown root": {&domain.PublicationUncertain{Cause: workspace.Unavailable()}, "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		"policy":       {authority.Fail("AUTHORITY_EXPIRED", "task-grant"), "refused", "AUTHORITY_EXPIRED"},
 	} {
 		out, err := observationRefusal(tc.err)
@@ -29,8 +29,8 @@ func TestObservationOutcomeTable(t *testing.T) {
 		"unclassified": errors.New("unclassified"),
 		// The renewal in the same call may have been stored: its cause, however
 		// well known, says nothing of that.
-		"uncertain renewal": &publication.Uncertain{Cause: workspace.Unavailable(), Claimed: true},
-		"uncertain policy":  &publication.Uncertain{Cause: authority.Fail("AUTHORITY_EXPIRED", "task-grant"), Claimed: true},
+		"uncertain renewal": &domain.PublicationUncertain{Cause: workspace.Unavailable(), Claimed: true},
+		"uncertain policy":  &domain.PublicationUncertain{Cause: authority.Fail("AUTHORITY_EXPIRED", "task-grant"), Claimed: true},
 	} {
 		if out, err := observationRefusal(raw); out != nil || err != raw {
 			t.Fatal(name, out, err)

@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -26,8 +27,8 @@ func (s *Capability[A]) Close(ctx context.Context, cmd connector.CloseCommand, a
 	parent := cmd.OriginalStopParent
 	if parent != "" {
 		b := cmd.Binding
-		if s.originalStop == nil || s.originalStop.ValidateOriginalStopConnector(ctx, parent, b.BuildID,
-			b.BackendGeneration, b.RuntimeID, b.ConnectorGeneration) != nil {
+		if s.originalStop == nil || s.originalStop.ValidateOriginalStopConnector(ctx, repo.ValidateOriginalStopConnectorParams{ParentID: parent, BuildID: b.BuildID,
+			BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}) != nil {
 			return "", s.unavailable()
 		}
 	} else {

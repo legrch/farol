@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -121,8 +122,8 @@ func (c *Service) stored(ctx context.Context, found *capability.FoundCommand, qu
 	stdout := process.WindowChunks("stdout", kept.Stdout, published.StdoutBytes, window.StdoutOffset)
 	stderr := process.WindowChunks("stderr", kept.Stderr, published.StderrBytes, window.StderrOffset)
 	chosen := slices.Concat(stdout, stderr)
-	loaded, err := found.Journal.LoadProcessOutput(ctx, mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
-		OwnerID: facts.Scope.OwnerID, ProfileID: facts.Scope.Host.ProfileID, ComputerID: facts.Scope.ComputerID}, kept.Publication, chosen)
+	loaded, err := found.Journal.LoadProcessOutput(ctx, repo.LoadProcessOutputParams{Identity: mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
+		OwnerID: facts.Scope.OwnerID, ProfileID: facts.Scope.Host.ProfileID, ComputerID: facts.Scope.ComputerID}, Digest: kept.Publication, Chunks: chosen})
 	if currentErr := current.Check(ctx); currentErr != nil {
 		return nil, currentErr
 	}

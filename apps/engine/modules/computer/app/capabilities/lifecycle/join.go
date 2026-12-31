@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
@@ -14,7 +15,7 @@ func (s *Capability) Join(ctx context.Context, digest string) (capability.Launch
 	if !lifecycle.Digest(digest) {
 		return nil, domain.ErrLifecycleDigest
 	}
-	lock, err := s.files.Lock(ctx, false, 0)
+	lock, err := s.files.Lock(ctx, repo.LockParams{Exclusive: false, Wait: 0})
 	if err != nil {
 		return nil, lifecycle.Refused(err)
 	}

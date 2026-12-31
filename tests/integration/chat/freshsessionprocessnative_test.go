@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -62,7 +63,7 @@ func abandonedProfile(t *testing.T) role.Launch {
 	}
 	status, err := grant.Status(ctx)
 	if err == nil {
-		err = grant.UpdateApproval(ctx, status.Revision, approval)
+		err = grant.UpdateApproval(ctx, repo.ApprovalParams{Revision: status.Revision, Approval: approval})
 	}
 	if err = errors.Join(err, grant.Close()); err != nil {
 		t.Fatal(err)

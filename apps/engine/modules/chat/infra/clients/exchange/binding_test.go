@@ -4,15 +4,15 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-func pinnedLease() browser.Lease {
-	return browser.Lease{Identity: browser.RequestIdentity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", TurnGeneration: 11}, BackendGeneration: "backend", SlotOrdinal: 3, SlotGeneration: 12}
+func pinnedLease() turn.Reservation {
+	return turn.Reservation{Identity: turn.Identity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", Generation: 11}, BackendGeneration: "backend", Ordinal: 3, Generation: 12}
 }
 
-func pinnedBinding() browser.Binding {
-	return browser.Binding{ProviderState: "bound", Lease: pinnedLease(), ViewID: "view", ViewGeneration: 13, DocumentGeneration: 14, ConversationID: "conversation"}
+func pinnedBinding() turn.Binding {
+	return turn.Binding{Reservation: pinnedLease(), Document: turn.Document{ProviderState: "bound", ViewID: "view", ViewGeneration: 13, DocumentGeneration: 14, ConversationID: "conversation"}}
 }
 
 func TestBindingMappingKeepsEveryField(t *testing.T) {

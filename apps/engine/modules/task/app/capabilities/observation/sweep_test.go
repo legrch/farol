@@ -142,7 +142,7 @@ func TestAMissingCodexEndsTheLook(t *testing.T) {
 	run, _, _ := handofffixture.Elsewhere(t)
 	e := &engine{run}
 	w := e.Ways()
-	missing := &codex.Failure{Code: codex.DaemonUnavailable}
+	missing := &domain.CodexFailure{Code: codex.DaemonUnavailable}
 	w.Missing = func(task.Binding) error { return missing }
 	if _, err := e.Observation.Sweep(context.Background(), "", nil); !errors.Is(err, missing) || w.Looks() != 1 {
 		t.Fatal(err, w.Looks())

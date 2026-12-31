@@ -111,7 +111,7 @@ type CloseOrder struct {
 
 // StartSession is the connector session of the Go backend.
 type StartSession interface {
-	// Open answers a *connector.OpenError where it can say how it ended; any
+	// Open answers a *domain.OpenError where it can say how it ended; any
 	// other error may have published.
 	Open(context.Context, OpenRequest) (Opened, error)
 	// LimitReached reports that an Open would be refused for the number made

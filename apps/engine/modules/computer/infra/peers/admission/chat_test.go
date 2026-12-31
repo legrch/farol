@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -106,7 +107,7 @@ func selectedPeer() peerFixture {
 }
 func requireFailure(t *testing.T, err error, code, source string) {
 	t.Helper()
-	var f *authority.Failure
+	var f *domain.AuthorityFailure
 	if !errors.As(err, &f) || f.Code != code || f.Source != source || f.Retry != "never" {
 		t.Fatalf("want %s/%s/never, got %v", code, source, err)
 	}
@@ -479,7 +480,7 @@ type leasedReads interface {
 
 func requireContractFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	var failure *workspace.Failure
+	var failure *domain.WorkspaceFailure
 	if !errors.As(err, &failure) || failure.Code != code || failure.Retry != "never" {
 		t.Fatalf("want published %s/never, got %v", code, err)
 	}

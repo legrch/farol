@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -154,7 +155,7 @@ func TestAFileThatHangsEndsWithinTheBound(t *testing.T) {
 		s.deps.Codex, s.deps.Refusals, s.deps.Now = file, rows, time.Now
 		begun := time.Now()
 		checked := pick(t, s, "/x/codex")
-		if took := time.Since(begun); took != choiceLimit+endLimit || checked.Failed != settings.CodexFailed || checked.Found != nil {
+		if took := time.Since(begun); took != choiceLimit+endLimit || checked.Failed != domain.CodexFailed || checked.Found != nil {
 			t.Fatal(took, checked)
 		}
 		close(file.end)
@@ -210,7 +211,7 @@ func TestAPickIsRefusedOverALaterChoice(t *testing.T) {
 		"a removal":             {proving, remove},
 		"another one over none": {proving, func(t *testing.T, s *Capability) { remove(t, s); choose("/y/codex")(t, s) }},
 	} {
-		for _, fails := range []error{nil, &settings.CodexFailure{Code: settings.CodexIncompatible}} {
+		for _, fails := range []error{nil, &domain.CodexFailure{Code: domain.CodexIncompatible}} {
 			s, _, p, _ := choosing(t, row.saved(t))
 			p.answer, p.fails = handing("/z/codex", otherDigest), fails
 			late := pick(t, s, "/z/codex")
@@ -274,7 +275,7 @@ func TestACheckOfTheSavedCodexIsRefusedOverAnother(t *testing.T) {
 		path  string
 	}{
 		"another file":         {nil, "/y/codex"},
-		"another file, failed": {&settings.CodexFailure{Code: settings.CodexUnsafe}, "/y/codex"},
+		"another file, failed": {&domain.CodexFailure{Code: domain.CodexUnsafe}, "/y/codex"},
 		"chosen again":         {nil, "/x/codex"},
 		"forgotten":            {nil, ""},
 	} {
@@ -325,7 +326,7 @@ func TestWithoutASavedCodexNoneIsChecked(t *testing.T) {
 		t.Fatalf("%+v", checked)
 	}
 	s.deps.Codex = nil
-	if checked := pick(t, s, "/x/codex"); checked.Failed != settings.CodexFailed {
+	if checked := pick(t, s, "/x/codex"); checked.Failed != domain.CodexFailed {
 		t.Fatalf("%+v", checked)
 	}
 }
@@ -377,7 +378,7 @@ func TestACodexThatProvesLessReplacesOnlyOneThatIsGone(t *testing.T) {
 		before := s.held
 		got := applies(t, checked)
 		if row.done && (got.Status != connector.RecordDone || got.Document.Text("nativeHosts.codex.executablePath") != row.path) ||
-			!row.done && (got.Status != connector.RecordRefused || got.Code != string(settings.CodexIncompatible) || s.held != before) {
+			!row.done && (got.Status != connector.RecordRefused || got.Code != string(domain.CodexIncompatible) || s.held != before) {
 			t.Error(name, got.Status, got.Code)
 		}
 	}
@@ -386,7 +387,7 @@ func TestACodexThatProvesLessReplacesOnlyOneThatIsGone(t *testing.T) {
 	hidden.held = hidden.held.With("nativeHosts.codex.taskSource", nil)
 	hidden.mark()
 	less.answer = lacking("/y/codex", otherDigest)
-	if got := applies(t, pick(t, hidden, "/y/codex")); got.Status != connector.RecordRefused || got.Code != string(settings.CodexIncompatible) {
+	if got := applies(t, pick(t, hidden, "/y/codex")); got.Status != connector.RecordRefused || got.Code != string(domain.CodexIncompatible) {
 		t.Error("the file was not asked", got.Status, got.Code)
 	}
 	// What was gone as it was looked at is no other file.
@@ -403,9 +404,9 @@ func TestACodexThatProvesLessReplacesOnlyOneThatIsGone(t *testing.T) {
 // What a search read there is not there any more: nothing is known about any file.
 func TestAStaleDiscoverySavesNothing(t *testing.T) {
 	s, w, p, at := choosing(t, chosenCodex(t))
-	p.fails = &settings.CodexFailure{Code: settings.CodexStale}
+	p.fails = &domain.CodexFailure{Code: domain.CodexStale}
 	checked := pick(t, s, "/x/codex")
-	if checked.Failed != settings.CodexStale || checked.Apply != nil || checked.Announce != nil || w.order() != "" || len(at.asked) != 0 {
+	if checked.Failed != domain.CodexStale || checked.Apply != nil || checked.Announce != nil || w.order() != "" || len(at.asked) != 0 {
 		t.Fatalf("%+v", checked)
 	}
 }
@@ -426,18 +427,18 @@ func TestAFailedCheckIsRecordedOnlyOfTheSavedCodex(t *testing.T) {
 		"no document":              {nil, "/y/codex", "/y/codex", false},
 	} {
 		s := New(Deps{WithTimeout: context.WithTimeout, Now: time.Now, CodexFiles: &places{links: map[string]string{row.path: row.canonical}},
-			Codex: &program{fails: &settings.CodexFailure{Code: settings.CodexIncompatible, Version: "1.2.3"}, let: closed()}})
+			Codex: &program{fails: &domain.CodexFailure{Code: domain.CodexIncompatible, Version: "1.2.3"}, let: closed()}})
 		s.held = row.saved
 		s.mark()
 		if got := pick(t, s, row.path).Unchanged(t.Context()); got != row.unchanged {
 			t.Error(name, got)
 		}
 	}
-	for code, says := range map[settings.CodexCode]string{
-		settings.CodexIncompatible: "This Codex version (1.2.3) is not supported yet.", settings.CodexUnsafe: "",
+	for code, says := range map[domain.CodexCode]string{
+		domain.CodexIncompatible: "This Codex version (1.2.3) is not supported yet.", domain.CodexUnsafe: "",
 	} {
 		s, _, p, _ := choosing(t, chosenCodex(t))
-		p.fails = &settings.CodexFailure{Code: code, Version: "1.2.3"}
+		p.fails = &domain.CodexFailure{Code: code, Version: "1.2.3"}
 		before := s.held
 		next := saves(t, pick(t, s, ""))
 		if revision(next) != revision(before)+1 || next.Text("nativeHosts.codex.executablePath") != "/x/codex" || next.Get("nativeHosts.codex.localVerification") != nil ||
@@ -452,7 +453,7 @@ func TestAContradictionIsAFailedCheck(t *testing.T) {
 	s, _, p, _ := choosing(t, chosenCodex(t))
 	p.answer = handing("/x/codex", chosenDigest)
 	p.answer.Controls.ExecutableSHA256 = otherDigest
-	if checked := pick(t, s, ""); checked.Failed != settings.CodexFailed || checked.Found != nil {
+	if checked := pick(t, s, ""); checked.Failed != domain.CodexFailed || checked.Found != nil {
 		t.Fatalf("%+v", checked)
 	}
 }
@@ -461,7 +462,7 @@ func TestAContradictionIsAFailedCheck(t *testing.T) {
 // something was found or not.
 func TestARefusedProofIsReportedWithItsTime(t *testing.T) {
 	refused := settings.SchemaRefusal{Proof: "message", Code: "LACKING"}
-	for name, fails := range map[string]error{"found": nil, "failed": &settings.CodexFailure{Code: settings.CodexIncompatible}} {
+	for name, fails := range map[string]error{"found": nil, "failed": &domain.CodexFailure{Code: domain.CodexIncompatible}} {
 		synctest.Test(t, func(t *testing.T) {
 			s, _, p, _ := choosing(t, verified(t))
 			rows := &refusalRows{}

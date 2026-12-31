@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -80,7 +81,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 		s.deps.Root.Poison()
 		return nil, err
 	}
-	participant, err := s.deps.Store.Admit(ctx, revision, admission, authority.ParticipantAdmission{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership})
+	participant, err := s.deps.Store.Admit(ctx, repo.ParticipantParams{Revision: revision, Admission: admission, Participant: authority.ParticipantAdmission{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership}})
 	if err != nil || participant == nil || ctx.Err() != nil {
 		s.deps.Root.Poison()
 		return nil, errAdmissionUnknown

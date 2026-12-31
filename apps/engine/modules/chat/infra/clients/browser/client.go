@@ -11,6 +11,7 @@ import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 type Code string
@@ -88,7 +89,7 @@ func (a *Client) call(command browser.Command, deadline uint64) (browser.Reply, 
 	}
 	return reply, nil
 }
-func (a *Client) validLease(lease browser.Lease) bool {
+func (a *Client) validLease(lease turn.Reservation) bool {
 	if a == nil {
 		return false
 	}
@@ -98,10 +99,10 @@ func (a *Client) validLease(lease browser.Lease) bool {
 			return false
 		}
 	}
-	return i.ProfileID == a.scope.ProfileID && lease.BackendGeneration == a.scope.BackendGeneration && i.TurnGeneration > 0 && lease.SlotOrdinal >= 1 && lease.SlotOrdinal <= 5 && lease.SlotGeneration > 0
+	return i.ProfileID == a.scope.ProfileID && lease.BackendGeneration == a.scope.BackendGeneration && i.Generation > 0 && lease.Ordinal >= 1 && lease.Ordinal <= 5 && lease.Generation > 0
 }
-func (a *Client) validBinding(b browser.Binding) bool {
-	return a.validLease(b.Lease) && opaque.Valid(b.ViewID) && b.ViewGeneration > 0 && b.DocumentGeneration > 0 && ((b.ProviderState == browser.ProviderHome && b.ConversationID == "") || (b.ProviderState == browser.ProviderBound && opaque.Valid(b.ConversationID)))
+func (a *Client) validBinding(b turn.Binding) bool {
+	return a.validLease(b.Reservation) && opaque.Valid(b.Document.ViewID) && b.Document.ViewGeneration > 0 && b.Document.DocumentGeneration > 0 && ((b.Document.ProviderState == turn.ProviderHome && b.Document.ConversationID == "") || (b.Document.ProviderState == turn.ProviderBound && opaque.Valid(b.Document.ConversationID)))
 }
 func validCode(s string) bool {
 	if len(s) > 120 {
