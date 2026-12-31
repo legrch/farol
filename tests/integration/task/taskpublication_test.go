@@ -168,6 +168,24 @@ func (p *taskPublicationFixture) publish(t *testing.T, m *sourcect.CodexSource) 
 	return r
 }
 
+// requireFreeIDs proves by admission that nothing consumed taskID or turnID. It
+// republishes and admits, so ask it last. A root that is unknown or out of
+// fences admits nothing by design, so there is nothing to ask of it.
+func (p *taskPublicationFixture) requireFreeIDs(t *testing.T, taskID, turnID string) {
+	t.Helper()
+	if p.ingress.revoked() || p.ingress.rootState().Exhausted() {
+		return
+	}
+	// Admission reads the real clock, which a fixture's approval may be behind,
+	// and the Store its own: give both the present.
+	p.store.clock.now = time.UnixMilli(time.Now().UnixMilli()).UTC()
+	p.approval.ExpiresAt = p.store.clock.now.Add(time.Hour)
+	in := readIntentAdmission{Publication: *p.publish(t, nil), SessionId: "session", TaskId: taskID, TurnId: turnID, WorkspaceIds: []string{p.approval.Workspaces[0].WorkspaceID}}
+	if out, err := p.ingress.Admit(context.Background(), "probe-free-ids", in); err != nil || out == nil {
+		t.Fatal("Task and Turn IDs were not left free", out, err)
+	}
+}
+
 func (p *taskPublicationFixture) read() (codexclient.AuthoritySnapshot, error) {
 	return p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
 }

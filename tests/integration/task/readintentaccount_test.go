@@ -106,6 +106,15 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 			if len(f.journal.entries) != before || f.physical.sends != 0 {
 				t.Fatal("refusal performed an effect")
 			}
+			clock.Now = 1
+			r, err := computer.approveReadAccount(context.Background(), "approval-after-refusal", readintent.Account(a))
+			if variant == "withdrawn" || variant == "authority-withdrawn" {
+				if err == nil || r != nil {
+					t.Fatal("withdrawn preview was approved", r, err)
+				}
+			} else if err != nil || r == nil || r.Admission != a {
+				t.Fatal("refusal left the preview unapprovable", r, err)
+			}
 		})
 	}
 }
@@ -171,6 +180,10 @@ func TestReadIntentAccountClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 			}
 			if (variant == "stale" || variant == "expired") && computer.claims().State("known-refusal") == fence.Absent {
 				t.Fatal("refused policy call must retain consumed operation claim")
+			}
+			computer.setAccountClock(&readintent.Clock{Now: 1})
+			if r, err := computer.approveReadAccount(ctx, "approval-after-refusal", readintent.Account(a)); err != nil || r == nil || r.Admission != a {
+				t.Fatal("refusal left the preview unapprovable", r, err)
 			}
 		})
 	}

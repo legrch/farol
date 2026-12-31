@@ -137,6 +137,7 @@ func (f *taskReadSourceFixture) noAdmission(t *testing.T) {
 	if p.f.profile.retained().Tasks != 0 || p.f.profile.retained().Routes != 0 || p.f.task.Store.Snapshot != nil || len(p.f.task.Store.Ops) != 0 || len(p.selector.surface.handles) != 0 || p.store.admits != 0 || p.f.task.Pipe.Count("thread/start") != 0 || p.f.task.Pipe.Count("turn/start") != 0 {
 		t.Fatal("read adopted Task ownership, admission, journal or provider effects")
 	}
+	p.requireFreeIDs(t, "thread-exact", "turn-1")
 }
 
 func requireTaskReadRefusal(t *testing.T, r thread.Reader) {

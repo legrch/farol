@@ -68,9 +68,10 @@ func TestSettingsListUsesPublishedOwnerWithoutChatAdmission(t *testing.T) {
 	if result.Publication != request.Publication || result.WorkspaceId != request.WorkspaceId || result.Root.Device != "1" || string(result.Entries) != `["note.md","folder/"]` || native.Calls != 1 {
 		t.Fatalf("crossed list: %+v, calls=%d", result, native.Calls)
 	}
-	if store.admits != 0 || store.revision != 5 || !root.unshared() {
+	if store.admits != 0 || store.revision != 5 {
 		t.Fatal("Settings fabricated Chat/Task membership or changed authority")
 	}
+	root.requireUnshared(t, "task", "turn")
 }
 
 func TestSettingsListRejectsCrossedPublicationBeforeIO(t *testing.T) {
@@ -665,9 +666,7 @@ func TestOwnerSettingsListUsesPublishedGoAuthority(t *testing.T) {
 			if mode != "allowed" && mode != "late-policy" && mode != "expired" && native.Calls != 0 {
 				t.Fatal("refused request dispatched the native listing")
 			}
-			if !root.unshared() {
-				t.Fatal("Settings listing invented Task/Chat authority")
-			}
+			root.requireUnshared(t, "task", "turn")
 		})
 	}
 }

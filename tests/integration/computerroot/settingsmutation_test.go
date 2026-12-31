@@ -137,7 +137,7 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 	if err != nil || out.Phase != "completed" || out.Publication != "durable" || out.Receipt == nil || out.Receipt.Replacements != 1 {
 		t.Fatalf("%#v %v", out, err)
 	}
-	if n.calls != 1 || j.admits != 1 || j.saves != 1 || store.admits != 0 || !s.computer.unshared() {
+	if n.calls != 1 || j.admits != 1 || j.saves != 1 || store.admits != 0 {
 		t.Fatal("wrong composition or duplicate effect")
 	}
 	for key, record := range j.records {
@@ -174,6 +174,7 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 	if n.calls != 1 || j.admits != 1 || j.saves != 1 {
 		t.Fatal("rejoin changed state")
 	}
+	s.computer.requireUnshared(t, "task", "turn")
 }
 
 // The initial exclusion check is only a fast refusal. Model a competing

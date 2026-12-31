@@ -89,9 +89,6 @@ func testComputerConnectorSearchUsesFileOwners(t *testing.T, policy authority.Fi
 	if result.Status != "ok" || native.Calls != 1 || unused.Calls != 0 || j.publications != 1 {
 		t.Fatal("search bypassed original connector owner", result)
 	}
-	if !s.root.unshared() {
-		t.Fatal("search fabricated Chat/Task")
-	}
 	s.root.rootState().Withdraw()
 	raw, _ := json.Marshal(body)
 	result, err = method.Handle(context.Background(), envelope.Request{RequestID: "withdrawn", Body: raw})
@@ -101,4 +98,5 @@ func testComputerConnectorSearchUsesFileOwners(t *testing.T, policy authority.Fi
 	if err := s.Shutdown(); err != nil {
 		t.Fatal(err)
 	}
+	s.root.requireUnshared(t, e.TaskId, e.TurnId)
 }

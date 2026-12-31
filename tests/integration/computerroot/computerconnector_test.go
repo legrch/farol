@@ -657,9 +657,6 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 	if _, err := s.Open(context.Background(), "duplicate", in); err == nil || j.publications != 1 {
 		t.Fatal("second owner admitted")
 	}
-	if !s.root.unshared() {
-		t.Fatal("fabricated Chat/Task")
-	}
 	closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding})
 	if err != nil || !closed.Closed || endpoint.closes != 1 || j.withdrawals != 0 || connectorSlotUsable(s) {
 		t.Fatal("unsettled close", err)
@@ -668,6 +665,7 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 	if err := s.Shutdown(); err != nil || endpoint.closes != 1 || j.withdrawals != 1 {
 		t.Fatal("shutdown replayed")
 	}
+	s.root.requireUnshared(t, out.Execution.TaskId, out.Execution.TurnId)
 }
 
 // A list whose caller gives up while the real guard waits for its gate is a

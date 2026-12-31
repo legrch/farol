@@ -58,6 +58,7 @@ func assertTaskReadMetadataHasNoEffects(t *testing.T, p *taskPublicationFixture)
 	if requests != 0 || p.f.task.Pipe.Launches.Load() != 0 || p.f.task.Store.Snapshot != nil || len(p.f.task.Store.Ops) != 0 || p.f.profile.retained().Tasks != 0 || len(p.f.profile.ownedClients()) != 0 || len(p.selector.surface.handles) != 0 || p.store.admits != 0 {
 		t.Fatal("metadata join performed provider, process or admission effects")
 	}
+	p.requireFreeIDs(t, "thread", "turn")
 }
 
 func TestTaskReadPublicationLegacyAbsence(t *testing.T) {
@@ -282,11 +283,13 @@ func TestTaskReadPublicationIgnoresEffectsLockAndIO(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nil effect ports and a held effects lock must not affect guarded metadata.
+	store, clock, native := p.ingress.store, p.ingress.clock, p.ingress.native
 	p.ingress.store, p.ingress.clock, p.ingress.native = nil, nil, nil
 	intents := p.ingress.intents
 	p.ingress.intents = nil
 	p.ingress.effects.Lock()
-	defer p.ingress.effects.Unlock()
+	unlock := sync.OnceFunc(p.ingress.effects.Unlock)
+	defer unlock()
 	done := make(chan error, 1)
 	go func() {
 		a, ref, err := p.ingress.currentCodexReadAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
@@ -303,7 +306,8 @@ func TestTaskReadPublicationIgnoresEffectsLockAndIO(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("metadata read waited on effects lock")
 	}
-	p.ingress.intents = intents
+	unlock()
+	p.ingress.intents, p.ingress.store, p.ingress.clock, p.ingress.native = intents, store, clock, native
 	assertTaskReadMetadataHasNoEffects(t, p)
 }
 
