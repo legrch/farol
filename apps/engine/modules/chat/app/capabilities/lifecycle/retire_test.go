@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	storeport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
@@ -203,7 +202,7 @@ func TestEmptyAndUnreservedCancelledOwnersCanRetireWithoutFabricatedCleanup(t *t
 type durableResultFixture struct {
 	resultFixture
 	publication   journal.ResultPublication
-	stored        storeport.RetainRequest
+	stored        repo.RetainRequest
 	reads, fences int
 	readFault     string
 	readHook      func()
@@ -230,7 +229,7 @@ func TestGenericDurableResultCannotQualifyCompletedConversationRetirement(t *tes
 func publicationFixture() journal.ResultPublication {
 	return journal.ResultPublication{Version: 1, Root: journal.Root{Device: 11, Inode: 23, OwnerUID: 501}, StorageRoot: journal.Root{Device: 11, Inode: 24, OwnerUID: 501}, Digest: [32]byte{5}, EncodedBytes: 1024}
 }
-func (d *durableResultFixture) Retain(ctx context.Context, r storeport.RetainRequest) (*storeport.RetainReceipt, error) {
+func (d *durableResultFixture) Retain(ctx context.Context, r repo.RetainRequest) (*repo.RetainReceipt, error) {
 	d.stored = r
 	d.stored.Payload = append([]byte(nil), r.Payload...)
 	receipt, err := d.resultFixture.Retain(ctx, r)
@@ -239,7 +238,7 @@ func (d *durableResultFixture) Retain(ctx context.Context, r storeport.RetainReq
 	}
 	return receipt, err
 }
-func (d *durableResultFixture) Read(_ context.Context, r storeport.ResultRead) (*storeport.RetainRequest, error) {
+func (d *durableResultFixture) Read(_ context.Context, r repo.ResultRead) (*repo.RetainRequest, error) {
 	d.reads++
 	if d.readHook != nil {
 		d.readHook()
@@ -336,7 +335,7 @@ func TestDurablePublicationMissingCrossedOrLateReplyStaysUnknown(t *testing.T) {
 			case "lost":
 				store.fault = "error"
 			case "late":
-				store.hook = func(storeport.RetainRequest) { cancel() }
+				store.hook = func(repo.RetainRequest) { cancel() }
 			}
 			writes := j.count()
 			if err := c.Observe(ctx, 100); !errors.Is(err, domainlifecycle.Unsettled) {

@@ -13,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
@@ -459,15 +458,15 @@ type resultFixture struct {
 	calls int
 }
 
-func (r *resultFixture) Retain(_ context.Context, w store.RetainRequest) (*store.RetainReceipt, error) {
+func (r *resultFixture) Retain(_ context.Context, w repo.RetainRequest) (*repo.RetainReceipt, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
-	return &store.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation, Publication: published()}, nil
+	return &repo.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation, Publication: published()}, nil
 }
 
 // No case here reads a result back or fences the store.
-func (*resultFixture) Read(context.Context, store.ResultRead) (*store.RetainRequest, error) {
+func (*resultFixture) Read(context.Context, repo.ResultRead) (*repo.RetainRequest, error) {
 	panic("unused fixture capability")
 }
 func (*resultFixture) Fence(context.Context) error { panic("unused fixture capability") }

@@ -12,7 +12,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -55,19 +55,19 @@ func (a *authority) WithCurrent(_ context.Context, inspect func(capability.Histo
 
 type archiveStoreFixture struct {
 	calls   int
-	reply   *store.ArchivedReply
+	reply   *repo.ArchivedReply
 	listErr error
 }
 
-func (s *archiveStoreFixture) ListStoredReplies(context.Context, store.ArchiveListSelection) (*store.ArchivePage, error) {
+func (s *archiveStoreFixture) ListStoredReplies(context.Context, repo.ArchiveListSelection) (*repo.ArchivePage, error) {
 	s.calls++
 	if s.listErr != nil {
 		return nil, s.listErr
 	}
-	return &store.ArchivePage{Entries: []store.ArchiveSummary{}}, nil
+	return &repo.ArchivePage{Entries: []repo.ArchiveSummary{}}, nil
 }
 
-func (s *archiveStoreFixture) ReadStoredReply(context.Context, store.ArchiveReadSelection) (*store.ArchivedReply, error) {
+func (s *archiveStoreFixture) ReadStoredReply(context.Context, repo.ArchiveReadSelection) (*repo.ArchivedReply, error) {
 	s.calls++
 	if s.reply != nil {
 		return s.reply, nil
@@ -130,8 +130,8 @@ type recorded struct {
 // query is one call; what is absent is as usual.
 type query struct {
 	method, body, operation string
-	reply                   *store.ArchivedReply
-	page                    *store.ArchivePage
+	reply                   *repo.ArchivedReply
+	page                    *repo.ArchivePage
 	fail                    error
 	closed, late, left      bool // the authority is closed, closes during the read, or the caller left before
 }
@@ -149,11 +149,11 @@ func (a *answering) ask() error {
 	return a.fail
 }
 
-func (a *answering) ListStoredReplies(context.Context, store.ArchiveListSelection) (*store.ArchivePage, error) {
+func (a *answering) ListStoredReplies(context.Context, repo.ArchiveListSelection) (*repo.ArchivePage, error) {
 	return a.page, a.ask()
 }
 
-func (a *answering) ReadStoredReply(context.Context, store.ArchiveReadSelection) (*store.ArchivedReply, error) {
+func (a *answering) ReadStoredReply(context.Context, repo.ArchiveReadSelection) (*repo.ArchivedReply, error) {
 	return a.reply, a.ask()
 }
 
@@ -184,18 +184,18 @@ func (q query) run(t *testing.T) recorded {
 // The answers in testdata are those of the handlers before the typed contract.
 func TestTheAnswersAreTheRecordedOnes(t *testing.T) {
 	key, digest := strings.Repeat("a", 64), "01"+strings.Repeat("00", 31)
-	stored := func(n int, outcome, conversation, text string) *store.ArchivedReply {
-		return &store.ArchivedReply{Text: text, Summary: store.ArchiveSummary{Key: fmt.Sprintf("%064x", n), Digest: [32]byte{1, 31: byte(n)}, ProfileID: "profile", OwnerID: "owner",
+	stored := func(n int, outcome, conversation, text string) *repo.ArchivedReply {
+		return &repo.ArchivedReply{Text: text, Summary: repo.ArchiveSummary{Key: fmt.Sprintf("%064x", n), Digest: [32]byte{1, 31: byte(n)}, ProfileID: "profile", OwnerID: "owner",
 			BackendGeneration: "original", OperationID: "original-operation", ResultID: "stored-result", ConversationID: conversation, RecordedOutcome: outcome, Bytes: len(text)}}
 	}
-	page := func(count int, next string, unresolved bool) *store.ArchivePage {
-		out := &store.ArchivePage{Entries: []store.ArchiveSummary{}, Next: next, Unresolved: unresolved}
+	page := func(count int, next string, unresolved bool) *repo.ArchivePage {
+		out := &repo.ArchivePage{Entries: []repo.ArchiveSummary{}, Next: next, Unresolved: unresolved}
 		for n := range count {
 			out.Entries = append(out.Entries, stored(n+1, []string{"completed", "refused", "failed", "cancelled", "unknown"}[n%5], []string{"", "conversation<&>\u2028é"}[n%2], strings.Repeat("x", n)).Summary)
 		}
 		return out
 	}
-	kept := func(text string) *store.ArchivedReply {
+	kept := func(text string) *repo.ArchivedReply {
 		out := stored(0, "completed", "conversation<&>\u2028é", text)
 		out.Summary.Key, out.Summary.Digest = key, [32]byte{1}
 		return out

@@ -14,7 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -461,8 +461,8 @@ func TestConversationOutputByteBoundaries(t *testing.T) {
 				if result, err := c.Result(ctx); result != nil || !errors.Is(err, domainlifecycle.Unsettled) || retained.calls != 0 {
 					t.Fatal("full text without Completed became success")
 				}
-				var captured store.RetainRequest
-				retained.hook = func(r store.RetainRequest) { captured = r }
+				var captured repo.RetainRequest
+				retained.hook = func(r repo.RetainRequest) { captured = r }
 				observeOK(t, c)
 				result, err := c.Result(ctx)
 				if err != nil || result == nil || !result.Complete || result.Outcome != string(turn.Completed) || result.Code != "PROVIDER_COMPLETED" || result.Acknowledged || len(result.Text) != size || result.Text != text {

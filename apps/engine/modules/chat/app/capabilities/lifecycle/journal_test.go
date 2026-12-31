@@ -8,7 +8,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -125,7 +124,7 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 				b.sendHook = func(client.SendRequest) { j.fault = "error" }
 			case "finish":
 				binding = running(t, s, h)
-				r.hook = func(store.RetainRequest) { j.fault = "error" }
+				r.hook = func(repo.RetainRequest) { j.fault = "error" }
 			case "cancel":
 				j.fault = "error"
 			}

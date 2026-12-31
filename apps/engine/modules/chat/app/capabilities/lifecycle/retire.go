@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	storeport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -156,7 +155,7 @@ func (s *Capability) settleNeverStarted(ctx context.Context) error {
 }
 
 type retirementResult struct {
-	receipt storeport.RetainReceipt
+	receipt repo.RetainReceipt
 	text    string
 }
 
@@ -169,7 +168,7 @@ func (s *Capability) verifyRetirementResults(ctx context.Context, retained []ret
 		if !expected.Publication.Valid() || expected.Publication.Root != s.root {
 			return domainlifecycle.Mismatch
 		}
-		read, err := s.deps.Results.Read(ctx, storeport.ResultRead{Binding: expected.Binding, Result: expected.Result, Publication: expected.Publication})
+		read, err := s.deps.Results.Read(ctx, repo.ResultRead{Binding: expected.Binding, Result: expected.Result, Publication: expected.Publication})
 		if err != nil || ctx.Err() != nil || read == nil || read.Binding != expected.Binding || read.Result != expected.Result || read.Conversation != expected.Conversation || len(read.Payload) != expected.Bytes || !read.Conversation.Valid(read.Result, read.Payload) {
 			return domainlifecycle.Unsettled
 		}

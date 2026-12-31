@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	storeport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 func TestListReportsOnlyCurrentOwnerObservationsWithoutTerminalAuthority(t *testing.T) {
@@ -16,7 +16,7 @@ func TestListReportsOnlyCurrentOwnerObservationsWithoutTerminalAuthority(t *test
 	if err != nil || page.Observation != Observation || !page.Unresolved || len(page.Entries) != 1 || page.Entries[0].RecordedOutcome != "completed" {
 		t.Fatal("lost observation", page, err)
 	}
-	if store.selectedList != (storeport.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}) {
+	if store.selectedList != (repoport.ArchiveListSelection{ProfileID: "profile", OwnerID: "owner"}) {
 		t.Fatal("request selected authority")
 	}
 	page.Entries[0].ResultID = "changed"
@@ -48,7 +48,7 @@ func TestListWithholdsLateInvalidOrCrossedObservations(t *testing.T) {
 			case "cursor":
 				store.page.Next = store.page.Entries[0].Key
 			case "oversize":
-				for len(store.page.Entries) <= storeport.ArchivePageSize {
+				for len(store.page.Entries) <= repoport.ArchivePageSize {
 					store.page.Entries = append(store.page.Entries, store.page.Entries[0])
 				}
 			case "nil":
@@ -74,16 +74,16 @@ func TestListValidatesInputBeforeIOAndAllowsPagingBeyondLiveQueue(t *testing.T) 
 		t.Fatal("invalid cursor reached archive")
 	}
 	store.page.Entries = nil
-	for n := 0; n < storeport.ArchivePageSize; n++ {
+	for n := 0; n < repoport.ArchivePageSize; n++ {
 		v := store.reply.Summary
 		v.Key = fmt.Sprintf("%064x", n+2049)
 		store.page.Entries = append(store.page.Entries, v)
 	}
 	store.page.Next = store.page.Entries[len(store.page.Entries)-1].Key
-	if page, err := s.List(context.Background(), ListQuery{After: fmt.Sprintf("%064x", 2048)}); err != nil || len(page.Entries) != storeport.ArchivePageSize || page.Next == "" {
+	if page, err := s.List(context.Background(), ListQuery{After: fmt.Sprintf("%064x", 2048)}); err != nil || len(page.Entries) != repoport.ArchivePageSize || page.Next == "" {
 		t.Fatal("bounded page depended on live queue cap", err)
 	}
-	store.page = &storeport.ArchivePage{Entries: []storeport.ArchiveSummary{}}
+	store.page = &repoport.ArchivePage{Entries: []repoport.ArchiveSummary{}}
 	if page, err := s.List(context.Background(), ListQuery{After: strings.Repeat("f", 64)}); err != nil || page.Next != "" || page.Entries == nil {
 		t.Fatal("empty observed tail refused", err)
 	}

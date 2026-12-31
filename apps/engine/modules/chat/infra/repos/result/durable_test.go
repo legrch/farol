@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -101,10 +101,10 @@ func reopenFixture(t *testing.T, n *Native, s *resultStorageFixture, scope journ
 	}
 	return next
 }
-func resultReadFixture(r *store.RetainReceipt) store.ResultRead {
-	return store.ResultRead{Binding: r.Binding, Result: r.Result, Publication: r.Publication}
+func resultReadFixture(r *repo.RetainReceipt) repo.ResultRead {
+	return repo.ResultRead{Binding: r.Binding, Result: r.Result, Publication: r.Publication}
 }
-func conversationResultFixture() store.RetainRequest {
+func conversationResultFixture() repo.RetainRequest {
 	q := requestFixture()
 	s := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
 	f := (selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
@@ -160,19 +160,19 @@ func TestDurableResultExactPublicationHistoricalReadAndLiveDuplicates(t *testing
 	}
 }
 func TestDurableResultChangedRecordAndSuppliedPublicationRefuse(t *testing.T) {
-	mutations := map[string]func(*store.RetainRequest){
-		"owner":        func(q *store.RetainRequest) { q.Binding.OwnerID = "other" },
-		"session":      func(q *store.RetainRequest) { q.Binding.SessionID = "other" },
-		"task":         func(q *store.RetainRequest) { q.Binding.TaskID = "other" },
-		"epoch":        func(q *store.RetainRequest) { q.Binding.TaskEpoch++ },
-		"participant":  func(q *store.RetainRequest) { q.Binding.ParticipantID = "other" },
-		"turn":         func(q *store.RetainRequest) { q.Binding.TurnID = "other" },
-		"generation":   func(q *store.RetainRequest) { q.Binding.TurnGeneration++ },
-		"result":       func(q *store.RetainRequest) { q.Result.ID = "other" },
-		"code":         func(q *store.RetainRequest) { q.Result.Code = "OTHER" },
-		"payload":      func(q *store.RetainRequest) { q.Payload = []byte("other") },
-		"conversation": func(q *store.RetainRequest) { q.Conversation.ProviderReplyID = "other" },
-		"evidence":     func(q *store.RetainRequest) { q.Conversation.Evidence.EvidenceID = "other" },
+	mutations := map[string]func(*repo.RetainRequest){
+		"owner":        func(q *repo.RetainRequest) { q.Binding.OwnerID = "other" },
+		"session":      func(q *repo.RetainRequest) { q.Binding.SessionID = "other" },
+		"task":         func(q *repo.RetainRequest) { q.Binding.TaskID = "other" },
+		"epoch":        func(q *repo.RetainRequest) { q.Binding.TaskEpoch++ },
+		"participant":  func(q *repo.RetainRequest) { q.Binding.ParticipantID = "other" },
+		"turn":         func(q *repo.RetainRequest) { q.Binding.TurnID = "other" },
+		"generation":   func(q *repo.RetainRequest) { q.Binding.TurnGeneration++ },
+		"result":       func(q *repo.RetainRequest) { q.Result.ID = "other" },
+		"code":         func(q *repo.RetainRequest) { q.Result.Code = "OTHER" },
+		"payload":      func(q *repo.RetainRequest) { q.Payload = []byte("other") },
+		"conversation": func(q *repo.RetainRequest) { q.Conversation.ProviderReplyID = "other" },
+		"evidence":     func(q *repo.RetainRequest) { q.Conversation.Evidence.EvidenceID = "other" },
 	}
 	for name, mutate := range mutations {
 		t.Run(name, func(t *testing.T) {
@@ -205,12 +205,12 @@ func TestDurableResultChangedRecordAndSuppliedPublicationRefuse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mutate := range []func(*store.ResultRead){
-		func(q *store.ResultRead) { q.Publication.Digest[0] ^= 1 },
-		func(q *store.ResultRead) { q.Publication.EncodedBytes++ },
-		func(q *store.ResultRead) { q.Publication.Root.Inode++ },
-		func(q *store.ResultRead) { q.Publication.StorageRoot.Inode++ },
-		func(q *store.ResultRead) { q.Binding.ProfileID = "other" },
+	for _, mutate := range []func(*repo.ResultRead){
+		func(q *repo.ResultRead) { q.Publication.Digest[0] ^= 1 },
+		func(q *repo.ResultRead) { q.Publication.EncodedBytes++ },
+		func(q *repo.ResultRead) { q.Publication.Root.Inode++ },
+		func(q *repo.ResultRead) { q.Publication.StorageRoot.Inode++ },
+		func(q *repo.ResultRead) { q.Binding.ProfileID = "other" },
 	} {
 		q := resultReadFixture(r)
 		mutate(&q)
@@ -462,8 +462,8 @@ func TestDurableResultInvalidCompositionAndRequestsHaveNoStorageEffects(t *testi
 		t.Fatal("cancelled create accepted")
 	}
 	n, s, _ := durableFixture(t, TextLimits())
-	for _, mutate := range []func(*store.RetainRequest){
-		func(q *store.RetainRequest) { q.Binding.TaskEpoch = 0 }, func(q *store.RetainRequest) { q.Result.Code = "raw private error" }, func(q *store.RetainRequest) { q.Payload = make([]byte, 8193) }, func(q *store.RetainRequest) {
+	for _, mutate := range []func(*repo.RetainRequest){
+		func(q *repo.RetainRequest) { q.Binding.TaskEpoch = 0 }, func(q *repo.RetainRequest) { q.Result.Code = "raw private error" }, func(q *repo.RetainRequest) { q.Payload = make([]byte, 8193) }, func(q *repo.RetainRequest) {
 			q.Conversation = conversationResultFixture().Conversation
 			q.Conversation.Complete = false
 		},
@@ -488,7 +488,7 @@ func TestDurableResultInvalidCompositionAndRequestsHaveNoStorageEffects(t *testi
 	if s.appendCalls != 0 || s.poisonCalls != 0 {
 		t.Fatal("validation mutated storage")
 	}
-	if _, err := new(Native).Read(ctx, store.ResultRead{}); !errors.Is(err, Unavailable) {
+	if _, err := new(Native).Read(ctx, repo.ResultRead{}); !errors.Is(err, Unavailable) {
 		t.Fatal("zero native owner accepted", err)
 	}
 	var absent *Native
@@ -516,8 +516,8 @@ func bindingFixture() turn.TurnBinding {
 	return turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 11, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}
 }
 
-func requestFixture() store.RetainRequest {
-	return store.RetainRequest{Binding: bindingFixture(), Result: turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("real retained bytes")}
+func requestFixture() repo.RetainRequest {
+	return repo.RetainRequest{Binding: bindingFixture(), Result: turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("real retained bytes")}
 }
 
 type nilContextFixture struct{ context.Context }

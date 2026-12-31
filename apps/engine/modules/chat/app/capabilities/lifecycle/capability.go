@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
@@ -25,7 +24,7 @@ type Dependencies struct {
 	// requires Results, so an effective Send never lacks terminal retention.
 	// A missing capability refuses BEFORE withdrawal, persistence or any effect.
 	Browser client.Browser
-	Results store.DurableResults
+	Results repo.DurableResults
 	// Trusted composition pins the accepted retention byte budget before admission.
 	ResultBytesLimit int
 	// Codec writes the frames and intents of conversations. Every browser

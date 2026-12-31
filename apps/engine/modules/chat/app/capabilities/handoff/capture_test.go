@@ -14,7 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -441,20 +440,20 @@ func (*completedBrowser) Dispose(client.DisposeRequest) (*client.DisposeResponse
 
 type completedResults struct {
 	root         journal.Root
-	records      map[string]store.RetainRequest
+	records      map[string]repo.RetainRequest
 	publications map[string]journal.ResultPublication
 	reads        int
 }
 
-func (s *completedResults) Retain(_ context.Context, r store.RetainRequest) (*store.RetainReceipt, error) {
+func (s *completedResults) Retain(_ context.Context, r repo.RetainRequest) (*repo.RetainReceipt, error) {
 	key := r.Binding.OperationID
 	p := journal.ResultPublication{Version: 1, Root: s.root, StorageRoot: journal.Root{Device: s.root.Device, Inode: s.root.Inode + 1, OwnerUID: s.root.OwnerUID}, Digest: [32]byte{byte(len(s.records) + 1)}, EncodedBytes: 1024}
 	r.Payload = append([]byte(nil), r.Payload...)
 	s.records[key], s.publications[key] = r, p
-	return &store.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation, Publication: p}, nil
+	return &repo.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation, Publication: p}, nil
 }
 
-func (s *completedResults) Read(_ context.Context, r store.ResultRead) (*store.RetainRequest, error) {
+func (s *completedResults) Read(_ context.Context, r repo.ResultRead) (*repo.RetainRequest, error) {
 	s.reads++
 	v, ok := s.records[r.Binding.OperationID]
 	if !ok || v.Binding != r.Binding || v.Result != r.Result || s.publications[r.Binding.OperationID] != r.Publication {
@@ -471,7 +470,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	bound := binding()
 	j := &withdrawalJournal{liveJournal: liveJournal{root: bound.ChatRoot}}
 	b := &completedBrowser{}
-	results := &completedResults{root: bound.ChatRoot, records: make(map[string]store.RetainRequest), publications: make(map[string]journal.ResultPublication)}
+	results := &completedResults{root: bound.ChatRoot, records: make(map[string]repo.RetainRequest), publications: make(map[string]journal.ResultPublication)}
 	s, err := lifecycle.New(ctx, receipt(bound).Write.Scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)

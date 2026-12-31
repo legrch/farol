@@ -5,7 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 type ReadQuery struct {
@@ -26,7 +26,7 @@ func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	if err != nil {
 		return nil, err
 	}
-	reply, err := s.deps.Store.ReadStoredReply(ctx, store.ArchiveReadSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, Key: query.Key, Digest: query.Digest})
+	reply, err := s.deps.Store.ReadStoredReply(ctx, repo.ArchiveReadSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, Key: query.Key, Digest: query.Digest})
 	if err != nil {
 		return nil, Unavailable
 	}

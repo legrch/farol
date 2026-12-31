@@ -1,7 +1,7 @@
 // Package store declares what Chat's application asks of its own files that are
 // not a journal: retained results, the reply archive and the files of recovery
 // and preservation.
-package store
+package repo
 
 import (
 	"context"

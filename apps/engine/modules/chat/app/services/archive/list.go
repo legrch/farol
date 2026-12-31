@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 type ListQuery struct{ After string }
@@ -24,14 +24,14 @@ func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.deps.Store.ListStoredReplies(ctx, store.ArchiveListSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, After: query.After})
+	page, err := s.deps.Store.ListStoredReplies(ctx, repo.ArchiveListSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, After: query.After})
 	if err != nil {
 		return nil, Unavailable
 	}
 	if recheck(ctx, lease, scope) != nil {
 		return nil, Refused
 	}
-	if page == nil || page.Entries == nil || len(page.Entries) > store.ArchivePageSize || page.Next != "" && (len(page.Entries) != store.ArchivePageSize || page.Next != page.Entries[len(page.Entries)-1].Key) {
+	if page == nil || page.Entries == nil || len(page.Entries) > repo.ArchivePageSize || page.Next != "" && (len(page.Entries) != repo.ArchivePageSize || page.Next != page.Entries[len(page.Entries)-1].Key) {
 		return nil, Refused
 	}
 	out := &ListResult{Observation: Observation, Entries: make([]Summary, 0, len(page.Entries)), Next: page.Next, Unresolved: page.Unresolved}
@@ -58,6 +58,6 @@ type Summary struct {
 	Digest                                                        [32]byte
 }
 
-func summarize(v store.ArchiveSummary) Summary {
+func summarize(v repo.ArchiveSummary) Summary {
 	return Summary{Key: v.Key, BackendGeneration: v.BackendGeneration, OperationID: v.OperationID, ResultID: v.ResultID, ConversationID: v.ConversationID, RecordedOutcome: v.RecordedOutcome, Bytes: v.Bytes, Digest: v.Digest}
 }

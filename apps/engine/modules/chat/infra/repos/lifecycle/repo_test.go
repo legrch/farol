@@ -14,7 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -327,17 +326,17 @@ func (exactBrowser) Dispose(client.DisposeRequest) (*client.DisposeResponse, err
 }
 
 type exactResults struct {
-	held map[string]store.RetainRequest
+	held map[string]repo.RetainRequest
 }
 
-func (e *exactResults) Retain(_ context.Context, r store.RetainRequest) (*store.RetainReceipt, error) {
+func (e *exactResults) Retain(_ context.Context, r repo.RetainRequest) (*repo.RetainReceipt, error) {
 	if e.held == nil {
-		e.held = map[string]store.RetainRequest{}
+		e.held = map[string]repo.RetainRequest{}
 	}
 	e.held[r.Binding.OperationID] = r
-	return &store.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation, Publication: exactPublication()}, nil
+	return &repo.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation, Publication: exactPublication()}, nil
 }
-func (e *exactResults) Read(_ context.Context, r store.ResultRead) (*store.RetainRequest, error) {
+func (e *exactResults) Read(_ context.Context, r repo.ResultRead) (*repo.RetainRequest, error) {
 	held := e.held[r.Binding.OperationID]
 	return &held, nil
 }

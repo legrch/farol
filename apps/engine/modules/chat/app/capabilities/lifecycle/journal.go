@@ -5,7 +5,6 @@ import (
 	"math"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
@@ -13,7 +12,7 @@ import (
 )
 
 type mutation struct {
-	retained       *store.RetainReceipt
+	retained       *repo.RetainReceipt
 	readWithdrawal bool
 	promotion      *stagedConversation
 	candidate      *turn.Queue

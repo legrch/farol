@@ -14,7 +14,6 @@ import (
 	policy "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	answers "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -171,10 +170,10 @@ func (a compatibilityHistoryAuthority) WithCurrent(_ context.Context, inspect fu
 
 type compatibilityHistoryResults struct{}
 
-func (compatibilityHistoryResults) Retain(context.Context, store.RetainRequest) (*store.RetainReceipt, error) {
+func (compatibilityHistoryResults) Retain(context.Context, repoport.RetainRequest) (*repoport.RetainReceipt, error) {
 	panic("catalogue cannot retain")
 }
-func (compatibilityHistoryResults) Read(context.Context, store.ResultRead) (*store.RetainRequest, error) {
+func (compatibilityHistoryResults) Read(context.Context, repoport.ResultRead) (*repoport.RetainRequest, error) {
 	panic("empty history cannot read result bytes")
 }
 func (compatibilityHistoryResults) Fence(context.Context) error {

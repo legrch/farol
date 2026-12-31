@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -134,7 +134,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	if !result.Complete || result.Text != "Inspecting fixture; read result explained." || result.Binding != toRetainBinding(bound) || result.ProviderConversationID != "conversation" || result.ProviderUserTurnID != "user" || result.ProviderReplyID != "reply" {
 		t.Fatalf("result=%+v %v", result, err)
 	}
-	request := store.RetainRequest{Binding: toRetainBinding(bound), Result: domain.Result{ID: result.ResultID, Outcome: domain.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
+	request := repo.RetainRequest{Binding: toRetainBinding(bound), Result: domain.Result{ID: result.ResultID, Outcome: domain.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
 	selection := result.Requested
 	observed := fixtureFacts(selection).Projection()
 	request.Conversation = domainconversation.Retained{ProviderConversationID: result.ProviderConversationID, ProviderUserTurnID: result.ProviderUserTurnID, ProviderReplyID: result.ProviderReplyID, Requested: selection, Observed: observed, Complete: true,

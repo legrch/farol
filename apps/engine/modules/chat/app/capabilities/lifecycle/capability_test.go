@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -172,23 +171,23 @@ func (b *browserFixture) counts() (int, int) {
 
 type resultFixture struct {
 	calls   int
-	hook    func(store.RetainRequest)
+	hook    func(repo.RetainRequest)
 	fault   string
 	payload []byte
-	stored  map[string]store.RetainRequest
+	stored  map[string]repo.RetainRequest
 }
 
-func (r *resultFixture) Retain(_ context.Context, request store.RetainRequest) (*store.RetainReceipt, error) {
+func (r *resultFixture) Retain(_ context.Context, request repo.RetainRequest) (*repo.RetainReceipt, error) {
 	r.calls++
 	r.payload = append([]byte(nil), request.Payload...)
 	if r.stored == nil {
-		r.stored = map[string]store.RetainRequest{}
+		r.stored = map[string]repo.RetainRequest{}
 	}
 	r.stored[request.Binding.OperationID] = request
 	if r.hook != nil {
 		r.hook(request)
 	}
-	reply := &store.RetainReceipt{Binding: request.Binding, Result: request.Result, Bytes: len(request.Payload), Conversation: request.Conversation, Publication: publicationFixture()}
+	reply := &repo.RetainReceipt{Binding: request.Binding, Result: request.Result, Bytes: len(request.Payload), Conversation: request.Conversation, Publication: publicationFixture()}
 	switch r.fault {
 	case "error":
 		return nil, errors.New("private retention failure")
@@ -209,7 +208,7 @@ func (r *resultFixture) Retain(_ context.Context, request store.RetainRequest) (
 }
 
 // Read answers what was retained; durableResultFixture scripts its faults.
-func (r *resultFixture) Read(_ context.Context, q store.ResultRead) (*store.RetainRequest, error) {
+func (r *resultFixture) Read(_ context.Context, q repo.ResultRead) (*repo.RetainRequest, error) {
 	held, found := r.stored[q.Binding.OperationID]
 	if !found || held.Binding != q.Binding || held.Result != q.Result || q.Publication != publicationFixture() {
 		return nil, errors.New("fixture crossed reference")

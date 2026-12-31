@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -69,7 +69,7 @@ func TestRetiredArchivePagesAcrossNamespacesAndNeverOpensActiveWriter(t *testing
 	after := ""
 	count := 0
 	for {
-		page, err := reader.ListStoredReplies(context.Background(), store.ArchiveListSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID, After: after})
+		page, err := reader.ListStoredReplies(context.Background(), repo.ArchiveListSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID, After: after})
 		if err != nil || page == nil || len(page.Entries) > 32 {
 			t.Fatal(page, err)
 		}
@@ -79,7 +79,7 @@ func TestRetiredArchivePagesAcrossNamespacesAndNeverOpensActiveWriter(t *testing
 			}
 			seen[summary.Key] = true
 			count++
-			reply, err := reader.ReadStoredReply(context.Background(), store.ArchiveReadSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID, Key: summary.Key, Digest: summary.Digest})
+			reply, err := reader.ReadStoredReply(context.Background(), repo.ArchiveReadSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID, Key: summary.Key, Digest: summary.Digest})
 			if err != nil || reply == nil || reply.Summary != summary || reply.Text == "" {
 				t.Fatal(reply, err)
 			}
@@ -103,7 +103,7 @@ func TestRetiredArchiveRefusesUnsafeNamespaceAndChangedPinsWithoutRepair(t *test
 		t.Run(kind, func(t *testing.T) {
 			profile, old, reader := retiredFixture(t)
 			q := conversationResultFixture()
-			selection := store.ArchiveListSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID}
+			selection := repo.ArchiveListSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID}
 			page, err := reader.ListStoredReplies(context.Background(), selection)
 			if err != nil || len(page.Entries) != 1 {
 				t.Fatal(page, err)
@@ -156,7 +156,7 @@ func TestRetiredArchiveRefusesUnsafeNamespaceAndChangedPinsWithoutRepair(t *test
 				selection.OwnerID = "different-owner"
 			}
 			before := archiveSnapshot(t, profile)
-			reply, err := reader.ReadStoredReply(context.Background(), store.ArchiveReadSelection{ProfileID: profile.ProfileID, OwnerID: selection.OwnerID, Key: entry.Key, Digest: entry.Digest})
+			reply, err := reader.ReadStoredReply(context.Background(), repo.ArchiveReadSelection{ProfileID: profile.ProfileID, OwnerID: selection.OwnerID, Key: entry.Key, Digest: entry.Digest})
 			if err == nil || reply != nil {
 				t.Fatal("unsafe retired read accepted", reply)
 			}
@@ -172,16 +172,16 @@ func TestRetiredArchiveEmptyMalformedAndCanceledObservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := archiveSnapshot(t, profile)
-	page, err := reader.ListStoredReplies(context.Background(), store.ArchiveListSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID})
+	page, err := reader.ListStoredReplies(context.Background(), repo.ArchiveListSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID})
 	if err != nil || !page.Unresolved || len(page.Entries) != 1 {
 		t.Fatal(page, err)
 	}
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if page, err := reader.ListStoredReplies(canceled, store.ArchiveListSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID}); err == nil || page != nil {
+	if page, err := reader.ListStoredReplies(canceled, repo.ArchiveListSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID}); err == nil || page != nil {
 		t.Fatal("canceled list published")
 	}
-	if page, err := reader.ListStoredReplies(context.Background(), store.ArchiveListSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID, After: strings.Repeat("x", 64)}); err == nil || page != nil {
+	if page, err := reader.ListStoredReplies(context.Background(), repo.ArchiveListSelection{ProfileID: profile.ProfileID, OwnerID: q.Binding.OwnerID, After: strings.Repeat("x", 64)}); err == nil || page != nil {
 		t.Fatal("invalid cursor accepted")
 	}
 	archiveUnchanged(t, profile, before)

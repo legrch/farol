@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/envelope"
@@ -24,12 +24,12 @@ type testGate struct{ sync.Mutex }
 // real authority in front of it is what this test exercises.
 type countingArchive struct{ calls int }
 
-func (s *countingArchive) ListStoredReplies(context.Context, store.ArchiveListSelection) (*store.ArchivePage, error) {
+func (s *countingArchive) ListStoredReplies(context.Context, repo.ArchiveListSelection) (*repo.ArchivePage, error) {
 	s.calls++
-	return &store.ArchivePage{Entries: []store.ArchiveSummary{}}, nil
+	return &repo.ArchivePage{Entries: []repo.ArchiveSummary{}}, nil
 }
 
-func (s *countingArchive) ReadStoredReply(context.Context, store.ArchiveReadSelection) (*store.ArchivedReply, error) {
+func (s *countingArchive) ReadStoredReply(context.Context, repo.ArchiveReadSelection) (*repo.ArchivedReply, error) {
 	s.calls++
 	return nil, errors.New("absent")
 }

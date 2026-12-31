@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
 // Archive is an existing-only observation adapter, selected before any owner
@@ -31,7 +31,7 @@ func NewArchive(root Root, options ArchiveOptions) *Archive {
 	return &Archive{root: root, limit: options.Limit}
 }
 
-func (a *Archive) ReadStoredReply(ctx context.Context, selection store.ArchiveReadSelection) (*store.ArchivedReply, error) {
+func (a *Archive) ReadStoredReply(ctx context.Context, selection repo.ArchiveReadSelection) (*repo.ArchivedReply, error) {
 	if a == nil || nilContext(ctx) || ctx.Err() != nil || selection.ProfileID != a.root.ProfileID || !opaque.Valid(selection.ProfileID) || !opaque.Valid(selection.OwnerID) || !digest.Valid(selection.Key) || selection.Digest == ([32]byte{}) {
 		return nil, Invalid
 	}

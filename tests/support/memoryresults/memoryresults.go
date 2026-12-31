@@ -11,13 +11,13 @@ import (
 	"sync"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 )
 
 type retained struct {
-	receipt store.RetainReceipt
+	receipt repo.RetainReceipt
 	payload []byte
 }
 
@@ -41,7 +41,7 @@ type Store struct {
 	closed    bool
 }
 
-var _ store.DurableResults = (*Store)(nil)
+var _ repo.DurableResults = (*Store)(nil)
 
 // New refuses an ended lifetime, an unqualified root or scope and limits above
 // the product's.
@@ -56,11 +56,11 @@ func New(lifetime context.Context, root journal.Root, scope journal.Scope, limit
 
 // publication attests the request by its own bytes, so that every distinct
 // content has a distinct digest.
-func publication(root journal.Root, request store.RetainRequest) (journal.ResultPublication, error) {
+func publication(root journal.Root, request repo.RetainRequest) (journal.ResultPublication, error) {
 	below := memoryRoot(root)
 	raw, err := json.Marshal(struct {
 		Root, StorageRoot journal.Root
-		Request           store.RetainRequest
+		Request           repo.RetainRequest
 	}{root, below, request})
 	if err != nil || len(raw) > journal.MaxResultRecordBytes {
 		return journal.ResultPublication{}, result.Invalid
@@ -77,7 +77,7 @@ func memoryRoot(root journal.Root) journal.Root {
 // Retain copies real bytes before attesting them. An exact known duplicate reads
 // the existing receipt, including at capacity; any changed binding/result/bytes
 // conflicts without overwriting it. An error authorizes no lifecycle retry.
-func (m *Store) Retain(ctx context.Context, request store.RetainRequest) (*store.RetainReceipt, error) {
+func (m *Store) Retain(ctx context.Context, request repo.RetainRequest) (*repo.RetainReceipt, error) {
 	if m == nil || nilContext(ctx) {
 		return nil, result.Invalid
 	}
@@ -111,14 +111,14 @@ func (m *Store) Retain(ctx context.Context, request store.RetainRequest) (*store
 	if err != nil {
 		return nil, err
 	}
-	receipt := store.RetainReceipt{Binding: request.Binding, Result: request.Result, Conversation: request.Conversation, Bytes: len(payload), Publication: published}
+	receipt := repo.RetainReceipt{Binding: request.Binding, Result: request.Result, Conversation: request.Conversation, Bytes: len(payload), Publication: published}
 	m.entries[request.Binding.OperationID] = retained{receipt: receipt, payload: payload}
 	m.usedBytes += len(payload)
 	return &receipt, nil
 }
 
 // Read answers one exact original publication with independent bytes.
-func (m *Store) Read(ctx context.Context, q store.ResultRead) (*store.RetainRequest, error) {
+func (m *Store) Read(ctx context.Context, q repo.ResultRead) (*repo.RetainRequest, error) {
 	if m == nil || nilContext(ctx) {
 		return nil, result.Invalid
 	}
@@ -131,7 +131,7 @@ func (m *Store) Read(ctx context.Context, q store.ResultRead) (*store.RetainRequ
 	if !found || held.receipt.Binding != q.Binding || held.receipt.Result != q.Result || held.receipt.Publication != q.Publication {
 		return nil, result.Mismatch
 	}
-	return &store.RetainRequest{Binding: q.Binding, Result: q.Result, Payload: append([]byte(nil), held.payload...), Conversation: held.receipt.Conversation}, nil
+	return &repo.RetainRequest{Binding: q.Binding, Result: q.Result, Payload: append([]byte(nil), held.payload...), Conversation: held.receipt.Conversation}, nil
 }
 
 // Fence makes every later call refuse with the unknown outcome.
