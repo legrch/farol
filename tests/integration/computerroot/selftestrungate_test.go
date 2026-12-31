@@ -27,10 +27,10 @@ func TestSelfTestRunFenceReservesBeforeEffectsAndAbandonsOnlyUnstarted(t *testin
 	if second, err := s.beginSelfTestRun(context.Background(), id, "work"); err == nil || second != nil {
 		t.Fatal("concurrent run admitted")
 	}
-	if err := selftestsvc.AbandonFixture(run); err != nil || scratchPending(s) {
+	if err := s.abandonSelfTestRun(run); err != nil || scratchPending(s) {
 		t.Fatal("unstarted run did not release", err)
 	}
-	if err := selftestsvc.AbandonFixture(run); err == nil {
+	if err := s.abandonSelfTestRun(run); err == nil {
 		t.Fatal("stale token released a run")
 	}
 }
@@ -53,7 +53,7 @@ func TestSelfTestRunBindsOriginalStageAndRetainsAdmittedAttempt(t *testing.T) {
 		t.Fatal("original stage refused", err)
 	}
 	lease.Release()
-	if err := selftestsvc.AbandonFixture(run); err == nil || !scratchPending(s) {
+	if err := s.abandonSelfTestRun(run); err == nil || !scratchPending(s) {
 		t.Fatal("admitted operation lost its fence")
 	}
 	var unknown *authority.Failure
@@ -74,7 +74,7 @@ func TestSelfTestRunFenceRejectsOrdinaryAdmissions(t *testing.T) {
 	if out, err := connector.mutate(context.Background(), connectorSlotHandle(t, connector), "write", "call", connectorWriteFixture()); err == nil || out != nil || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("ordinary mutation crossed run fence", out, err)
 	}
-	if err := selftestsvc.AbandonFixture(run); err != nil {
+	if err := ledger.abandonSelfTestRun(run); err != nil {
 		t.Fatal(err)
 	}
 	process, processJournal, processNative, _ := processWireFixture(t)
@@ -87,7 +87,7 @@ func TestSelfTestRunFenceRejectsOrdinaryAdmissions(t *testing.T) {
 	if out, err := process.startProcess(context.Background(), connectorSlotHandle(t, process), "process", "call", processNative.selectLaunch); err == nil || out != nil || processJournal.reserves != 0 || processNative.selects != 0 {
 		t.Fatal("ordinary shell crossed run fence", out, err)
 	}
-	if err := selftestsvc.AbandonFixture(run); err != nil {
+	if err := ledger.abandonSelfTestRun(run); err != nil {
 		t.Fatal(err)
 	}
 }

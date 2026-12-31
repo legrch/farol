@@ -745,11 +745,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses AbandonFixture"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses AttemptFixture"
     },
     {

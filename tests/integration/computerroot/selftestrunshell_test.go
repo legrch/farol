@@ -84,7 +84,7 @@ func TestSelfTestRunShellRefusesBeforeScratchCreation(t *testing.T) {
 	if result.Status != "fail" || native.spawns != 0 || journal.reserves != 0 {
 		t.Fatal("shell admitted without scratch", result)
 	}
-	if err := selftestsvc.AbandonFixture(run); err != nil {
+	if err := ledger.abandonSelfTestRun(run); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -114,7 +114,7 @@ func TestSelfTestRunCannotAuthorizeAnotherShellScope(t *testing.T) {
 	ledger.fixture().Gate().Lock()
 	editRun(run, func(f *selftestsvc.RunFixture) { f.Active = false })
 	ledger.fixture().Gate().Unlock()
-	if err := selftestsvc.AbandonFixture(run); err != nil {
+	if err := ledger.abandonSelfTestRun(run); err != nil {
 		t.Fatal(err)
 	}
 }
