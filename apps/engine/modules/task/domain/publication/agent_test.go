@@ -49,3 +49,21 @@ func TestAgentWorkspaceIsTheLongestWholeNameParent(t *testing.T) {
 		}
 	}
 }
+
+func TestReadableWorkspaceNeedsNoWriteAccess(t *testing.T) {
+	facts := AgentFacts{Grant: Grant{Workspaces: []GrantWorkspace{
+		{WorkspaceID: "read", Root: "/a", Access: "read"},
+		{WorkspaceID: "write", Root: "/a/b", Access: "write"},
+		{WorkspaceID: "none", Root: "/c", Access: ""},
+		{WorkspaceID: "excluded", Root: "/d", Access: "read"},
+	}, Excluded: []string{"excluded"}}}
+	for path, want := range map[string]string{"/a/x": "read", "/a/b/x": "write", "/c": "", "/d": "", "/e": ""} {
+		got, ok := facts.ReadableWorkspace(path)
+		if got.WorkspaceID != want || ok != (want != "") {
+			t.Error(path, got, ok)
+		}
+	}
+	if _, ok := facts.Workspace("/a/x"); ok {
+		t.Error("read access gave work")
+	}
+}

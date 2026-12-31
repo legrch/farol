@@ -91,7 +91,7 @@ func TestTheWayThatOnlyStopsStandsBesideACurrentRoute(t *testing.T) {
 // asked, as a live one does.
 func TestAStopIsOfTheServerThatListensNow(t *testing.T) {
 	ctx := context.Background()
-	socket, replace := listening(t)
+	socket, replace := listening(t, "/s")
 	s := approved(t, true)
 	s.carried.Codex.Selection.SocketPath = socket
 	s.carried.Codex.Interrupt = codexclient.InterruptQualification{Selection: s.carried.Codex.Selection, Witness: interrupt(s.carried.Codex.Selection)}

@@ -25,3 +25,29 @@ and refuses every later call.
 A row is named by `p-` and the SHA-256 of its binding, without the device and
 inode of its folders, and of its execution policy: `workspace-write` and no
 questions. Another default model is another row.
+
+## Grants
+
+`infra/peers/publication.AgentGrants` turns one listed row into the grant of the
+handoff, and grants the reading of stored work. Nothing calls it yet. It reads
+the publication and measures the socket and folders; it cannot find, start or ask
+a Codex.
+
+`Execute` asks that the facts refuse nothing, that the host and approval
+generations are those of the row, that the longest approved folder around the
+repository gives write access under the row's workspace ID, that the row is of
+this profile, host and home, and that the program proves handoff, message ID,
+interrupt and an unattended turn. The grant is `workspace-write` with no
+questions. Every check of its authority reads the facts again and asks the same,
+and that the saved host, policy and origin are unmoved, and measures the server
+that listens. A change refuses the grant; nothing is adopted.
+
+`Journal` needs no full access. The workspace that holds the repository may give
+read access alone, but carries no excluded path. It grants no control and no
+capability, and its authority refuses everything but the reading of stored work,
+which checks the publication and the folders of the binding.
+
+A grant lives 12 hours from the start of one window that all grants share and
+that moves an hour before it ends. The expiry of the published approval judges
+nothing here: whether the approval still stands is asked of Computer for each
+call.

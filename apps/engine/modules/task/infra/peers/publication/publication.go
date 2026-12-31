@@ -1,7 +1,7 @@
 // Package publication adapts Computer's published publication to Task: the
 // current selection of one host and scratch, the exact read of the same visit,
-// what it says to agents and the origin of the publication. Only Retained remembers a read, for the owner's
-// stop.
+// what it says to agents, the grants an agent works under and the origin of the
+// publication. Only Retained remembers a read, for the owner's stop.
 package publication
 
 import (

@@ -242,7 +242,7 @@ func TestJournalSelectionCannotReachTheProvider(t *testing.T) {
 // listening is a stand-in Codex socket in a short disposable folder. replace
 // takes its name for another socket, or for none; the earlier ones keep their
 // inodes.
-func listening(t *testing.T) (path string, replace func(again bool)) {
+func listening(t *testing.T, name string) (path string, replace func(again bool)) {
 	t.Helper()
 	folder, err := os.MkdirTemp("/tmp", "g")
 	if err != nil {
@@ -252,7 +252,10 @@ func listening(t *testing.T) (path string, replace func(again bool)) {
 	if folder, err = filepath.EvalSymlinks(folder); err != nil {
 		t.Fatal(err)
 	}
-	path = folder + "/s"
+	path = folder + name
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	old := 0
 	listen := func() {
 		listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
@@ -282,7 +285,7 @@ func listening(t *testing.T) (path string, replace func(again bool)) {
 
 func TestEveryReadOfAGrantMeasuresTheServer(t *testing.T) {
 	ctx := context.Background()
-	socket, replace := listening(t)
+	socket, replace := listening(t, "/s")
 	source, carried := granting("on-request")
 	carried.Codex.Selection.SocketPath = socket
 	g, _, _ := grants(source)

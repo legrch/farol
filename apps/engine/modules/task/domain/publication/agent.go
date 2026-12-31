@@ -33,10 +33,30 @@ func (f AgentFacts) Refusal() string {
 	return ""
 }
 
-// Workspace is the approved workspace an agent may work in at path: the one with
-// the longest Root that is the path or contains it by whole names. It has to give
-// write access, and no other workspace may have that Root.
+// Workspace is the approved workspace an agent may work in at path: the one that
+// holds it, where that gives write access.
 func (f AgentFacts) Workspace(path string) (GrantWorkspace, bool) {
+	found, held := f.holding(path)
+	if !held || found.Access != writeAccess {
+		return GrantWorkspace{}, false
+	}
+	return found, true
+}
+
+// ReadableWorkspace is the approved workspace whose stored work at path may be
+// read: the one that holds it, read access being enough, without an excluded
+// path in it.
+func (f AgentFacts) ReadableWorkspace(path string) (GrantWorkspace, bool) {
+	found, held := f.holding(path)
+	if !held || found.Access != readAccess && found.Access != writeAccess || slices.Contains(f.Grant.Excluded, found.WorkspaceID) {
+		return GrantWorkspace{}, false
+	}
+	return found, true
+}
+
+// holding is the workspace with the longest Root that is the path or contains it
+// by whole names. No other workspace may have that Root.
+func (f AgentFacts) holding(path string) (GrantWorkspace, bool) {
 	var found GrantWorkspace
 	twice := false
 	for _, w := range f.Grant.Workspaces {
@@ -50,7 +70,7 @@ func (f AgentFacts) Workspace(path string) (GrantWorkspace, bool) {
 			twice = true
 		}
 	}
-	if twice || found.Access != writeAccess {
+	if twice || found.Root == "" {
 		return GrantWorkspace{}, false
 	}
 	return found, true

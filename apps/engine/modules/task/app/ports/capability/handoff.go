@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -47,6 +48,15 @@ type HandoffGrant struct {
 // route it answers task.ErrUnavailable.
 type HandoffGrants interface {
 	Current(context.Context) (*HandoffGrant, error)
+}
+
+// AgentGrants grants an agent work on a project that no saved route names. Each
+// call reads the publication as it is now.
+type AgentGrants interface {
+	// Execute grants work on the candidate and the reading of it.
+	Execute(context.Context, publication.Candidate) (*HandoffGrant, error)
+	// Journal grants only stored work of the binding to be read.
+	Journal(context.Context, task.Binding) (*HandoffGrant, error)
 }
 
 // HandoffEffect is one change of one task. DispatchID is the turn the caller saw;
