@@ -29,7 +29,7 @@ func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 			t.Fatal(name, first, err)
 		}
 		second, err := r.Recover(context.Background(), nil, false)
-		if err != nil || second.Restored || second.Code != "" {
+		if err != nil || second.Restored {
 			t.Fatal(name, second, err)
 		}
 		// The values an earlier version bound the contexts to.
@@ -38,17 +38,6 @@ func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 			*fenceOf(r) != (session.Fence{Status: session.FenceKept, Code: fenceUnreconciled, Held: true}) {
 			t.Fatal(name, swept, asked, fenceOf(r))
 		}
-	}
-}
-
-func TestAFailedRecoveryConcludesNothingAndIsNotRunAgain(t *testing.T) {
-	var swept []session.Inventory
-	r := launch(Dependencies{Tasks: stored{swept: &swept}, Fences: &fences{standing: true}})
-	if got := r.unread(); got.Restored || got.Code != "CONTEXT_STATE_UNREADABLE" || fenceOf(r) != nil {
-		t.Fatal(got, fenceOf(r))
-	}
-	if got, err := r.Recover(context.Background(), nil, false); err != nil || got.Code != "" || len(swept) != 0 {
-		t.Fatal(got, err, swept)
 	}
 }
 

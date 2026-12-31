@@ -96,7 +96,6 @@ func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
 	for name, c := range map[string]struct {
 		run          bool
 		none         bool
-		unread       bool
 		tasks        stored
 		fail, unheld bool
 		follow       bool
@@ -108,7 +107,6 @@ func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
 		"a task was not read":         {run: true, tasks: stored{tasks: []session.TaskBinding{{Key: "k"}}}},
 		"held by the sentinel":        {run: true, fail: true, follow: true},
 		"not even the sentinel holds": {run: true, fail: true, unheld: true},
-		"failed":                      {unread: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			records := &fences{standing: !c.none, fail: c.fail, unheld: c.unheld}
@@ -128,9 +126,6 @@ func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
 				if _, err := r.Recover(context.Background(), nil, false); err != nil {
 					t.Fatal(err)
 				}
-			}
-			if c.unread {
-				r.unread()
 			}
 			down()
 			if during != 0 || (len(records.lowered) == 1) != c.follow || (len(records.released) == 1) != c.follow {

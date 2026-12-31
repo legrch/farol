@@ -75,22 +75,13 @@ func (s *Service) show(ctx context.Context, id string, found capability.ContextR
 		if ctx.Err() != nil {
 			return r, ErrUnavailable
 		}
-		task, held := r.Tab(id)
-		next := conversation.ContextSummary{Presence: conversation.Cleared}
-		switch {
-		case !held:
-			return r, nil
-		case found.Restored:
-			if shown, ok := found.Shown[id]; ok {
-				next = shown
-			}
-		case found.Code != "" && task.Context.Presence == conversation.Reported:
-			next = conversation.ContextSummary{Presence: conversation.Reported, Epoch: task.Context.Epoch,
-				Phase: conversation.ContextBlocked, Code: found.Code}
-		default:
+		if _, held := r.Tab(id); !held || !found.Restored {
 			return r, nil
 		}
-		return r.SetContext(id, next)
+		if shown, ok := found.Shown[id]; ok {
+			return r.SetContext(id, shown)
+		}
+		return r.SetContext(id, conversation.ContextSummary{Presence: conversation.Cleared})
 	}})
 	return err
 }

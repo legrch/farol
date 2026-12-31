@@ -56,19 +56,6 @@ func TestEachTaskShowsWhatWasFoundOfItsContext(t *testing.T) {
 	}
 }
 
-func TestContextsThatCannotBeReadAreShownBlocked(t *testing.T) {
-	w, kept := keeping(t, 2)
-	first := w.recovered().Tasks[0].ID
-	kept.found = capability.ContextRecovery{Restored: true, Shown: map[string]conversation.ContextSummary{first: reported}}
-	w.recovered()
-	kept.found = capability.ContextRecovery{Code: "CONTEXT_STATE_UNREADABLE"}
-	want := []conversation.ContextSummary{{Presence: conversation.Reported, Epoch: 3, Phase: conversation.ContextBlocked,
-		Code: "CONTEXT_STATE_UNREADABLE"}, {}}
-	if got := summaries(w.recovered()); !slices.Equal(got, want) {
-		t.Fatal(got)
-	}
-}
-
 func TestAContextThatIsNotSavedDoesNotFailTheRest(t *testing.T) {
 	w, kept := keeping(t, 2)
 	tasks := w.recovered().Tasks

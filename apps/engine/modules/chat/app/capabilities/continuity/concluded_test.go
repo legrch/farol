@@ -16,7 +16,7 @@ func TestAStoreWithoutAFenceRecordIsNotRead(t *testing.T) {
 	}
 	for range 2 {
 		got, err := r.Recover(context.Background(), []string{"task"}, true)
-		if err != nil || got.Restored || got.Code != "" {
+		if err != nil || got.Restored {
 			t.Fatal(got, err)
 		}
 	}

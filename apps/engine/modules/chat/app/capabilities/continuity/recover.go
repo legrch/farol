@@ -12,9 +12,9 @@ import (
 
 // Recover shows the saved context of each live tab after the launch fence
 // check. It recovers once: what a start makes of the context store is done once,
-// here, and what it concluded is kept for as long as the engine runs. A recovery
-// that failed, or that its caller's end cut off, concludes nothing; only the cut
-// off one may be run again. loaded says that the registry was really read.
+// here, and what it concluded is kept for as long as the engine runs. One that
+// its caller's end cut off concludes nothing and may be run again. loaded says
+// that the registry was really read.
 func (c *Capability) Recover(ctx context.Context, tasks []string, loaded bool) (capability.ContextRecovery, error) {
 	var none capability.ContextRecovery
 	if c == nil {
@@ -43,21 +43,11 @@ func (c *Capability) Recover(ctx context.Context, tasks []string, loaded bool) (
 		return unchanged, nil
 	}
 	shows, fence, err := c.restore(ctx, tasks, loaded)
-	// What a cut off restore concluded is not what the store holds.
-	if cut := ctx.Err(); cut != nil {
-		return none, cut
-	}
 	if err != nil {
-		return c.unread(), nil
+		return none, err
 	}
 	c.conclude(fence)
 	return capability.ContextRecovery{Restored: true, Shown: shows}, nil
-}
-
-// unread ends the one recovery of a store that could not be restored.
-func (c *Capability) unread() capability.ContextRecovery {
-	c.attempted = true
-	return capability.ContextRecovery{Code: session.StateUnreadable, Shown: map[string]conversation.ContextSummary{}}
 }
 
 func (c *Capability) conclude(fence session.Fence) {

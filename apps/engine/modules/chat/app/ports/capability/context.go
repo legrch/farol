@@ -7,12 +7,9 @@ import (
 )
 
 // ContextRecovery is what tasks show after the recovery of their contexts.
-// Restored: each shows its summary in Shown, or none. A Code: the contexts could
-// not be read, and a task that shows one shows it blocked with that code.
-// Neither: nothing changes.
+// Restored: each shows its summary in Shown, or none. Otherwise nothing changes.
 type ContextRecovery struct {
 	Restored bool
-	Code     string
 	Shown    map[string]conversation.ContextSummary
 }
 
