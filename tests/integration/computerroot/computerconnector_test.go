@@ -39,6 +39,7 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
@@ -55,8 +56,14 @@ type computerConnector struct {
 }
 
 func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
+	return composeTimedConnector(ctx, root, journal, clock, systemclock.System{}, start, originalStop, restriction)
+}
+
+// composeTimedConnector is composeConnector over the timers of the session's
+// renewal that the test chooses.
+func composeTimedConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, timers computerclient.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
 	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateEdits, root.lateCommands, root.lateShell,
-		func(taskcapability.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, journal, clock, start, originalStop, restriction)
+		func(taskcapability.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, journal, clock, timers, start, originalStop, restriction)
 	if err != nil {
 		return nil, err
 	}

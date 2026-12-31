@@ -7,41 +7,6 @@ import (
 	"time"
 )
 
-// Renewal reads nothing before a slot's renewal started, then the current
-// slot's own cancel and join: the cancel ends that renewal and its join
-// closes, and a later read after Close finds none.
-func TestFixtureRenewalIsTheCurrentSlotsRenewal(t *testing.T) {
-	h := newHarness(t)
-	f := FixtureOf(h.service)
-	if cancel, done := f.Renewal(); cancel != nil || done != nil {
-		t.Fatal("renewal without a slot")
-	}
-	if _, err := h.openWith(h.openCommand("open")); err != nil {
-		t.Fatal(err)
-	}
-	cancel, done := f.Renewal()
-	if cancel == nil || done == nil || done != h.service.current.renewalDone {
-		t.Fatal("not the current slot's renewal")
-	}
-	select {
-	case <-done:
-		t.Fatal("renewal ended before its cancel")
-	default:
-	}
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(wait):
-		t.Fatal("the cancel did not end the renewal")
-	}
-	if _, err := h.close("close", nil); err != nil {
-		t.Fatal(err)
-	}
-	if cancel, done := f.Renewal(); cancel != nil || done != nil {
-		t.Fatal("renewal after close")
-	}
-}
-
 func TestFixtureHoldPanicsOnSecondRelease(t *testing.T) {
 	h := newHarness(t)
 	release, err := FixtureOf(h.service).Hold(context.Background())

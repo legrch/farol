@@ -1054,6 +1054,40 @@ func TestOpenRenewalTicksUntilAFailedAttempt(t *testing.T) {
 }
 
 // Shutdown cancels the lifetime before it joins the renewal.
+// There is no renewal before a slot's Open. After it the current slot's own
+// renewal runs under its cancel: the cancel ends it and its join closes, and
+// after Close there is none.
+func TestOpenStartsTheRenewalOfTheCurrentSlot(t *testing.T) {
+	h := newHarness(t)
+	if cancel, done := h.renewal(); cancel != nil || done != nil {
+		t.Fatal("renewal without a slot")
+	}
+	if _, err := h.openWith(h.openCommand("open")); err != nil {
+		t.Fatal(err)
+	}
+	cancel, done := h.renewal()
+	if cancel == nil || done == nil || done != h.service.current.renewalDone {
+		t.Fatal("not the current slot's renewal")
+	}
+	select {
+	case <-done:
+		t.Fatal("renewal ended before its cancel")
+	default:
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(wait):
+		t.Fatal("the cancel did not end the renewal")
+	}
+	if _, err := h.close("close", nil); err != nil {
+		t.Fatal(err)
+	}
+	if cancel, done := h.renewal(); cancel != nil || done != nil {
+		t.Fatal("renewal after close")
+	}
+}
+
 func TestOpenRenewalIsJoinedByShutdown(t *testing.T) {
 	h := newHarness(t)
 	if _, err := h.openWith(h.openCommand("open")); err != nil {

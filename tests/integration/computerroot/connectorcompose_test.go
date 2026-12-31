@@ -43,6 +43,7 @@ type connectorInputs struct {
 	handoff  func(capability.HandoffSlot) *handoffsvc.Service
 	journal  computerrepo.ConnectorJournal
 	clock    port.Clock
+	timers   computerclient.Timers
 	start    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error)
 
 	held     *ComputerIngress
@@ -63,7 +64,7 @@ func connectorComposition(t *testing.T) *connectorInputs {
 	endpoint := &connectorEndpointFixture{t: t}
 	return &connectorInputs{ctx: ctx, root: held.root, edits: held.lateEdits, commands: held.lateCommands, shell: held.lateShell,
 		handoff: func(capability.HandoffSlot) *handoffsvc.Service { return nil },
-		journal: &connectorJournalFixture{settingsStoreFixture: store}, clock: store.clock,
+		journal: &connectorJournalFixture{settingsStoreFixture: store}, clock: store.clock, timers: systemclock.System{},
 		start: func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (computerclient.ConnectorTransport, error) {
 			endpoint.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: connectorFixtureToken}
 			endpoint.methods = methods
@@ -74,7 +75,7 @@ func connectorComposition(t *testing.T) *connectorInputs {
 
 func (in *connectorInputs) compose() (*container.Connector, error) {
 	return container.ComputerConnector(in.ctx, in.shared, in.root, in.held.typed, in.edits, in.commands, in.shell, in.handoff,
-		BuildID, in.journal, in.clock, in.start, nil, nil)
+		BuildID, in.journal, in.clock, in.timers, in.start, nil, nil)
 }
 
 func (in *connectorInputs) composed(t *testing.T) *container.Connector {
@@ -101,6 +102,7 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 		"handoff":       func(in *connectorInputs) { in.handoff = nil },
 		"journal":       func(in *connectorInputs) { in.journal = nil },
 		"clock":         func(in *connectorInputs) { in.clock = nil },
+		"timers":        func(in *connectorInputs) { in.timers = nil },
 		"dial":          func(in *connectorInputs) { in.start = nil },
 	} {
 		in := connectorComposition(t)
@@ -110,7 +112,7 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 		}
 	}
 	// A composition with no owner at all gets the same refusal.
-	c, err := container.ComputerConnector(context.Background(), rootinfra.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil, nil, nil)
+	c, err := container.ComputerConnector(context.Background(), rootinfra.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil, nil, nil, nil)
 	if c != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 		t.Fatal("no owner accepted", err)
 	}

@@ -35,23 +35,6 @@ func (f Fixture[A]) Hold(ctx context.Context) (release func(), err error) {
 	}, nil
 }
 
-// Renewal is the current slot's renewal cancel and join, nil before it
-// started. It reads without the admission.
-//
-// Residual, owner P10. Its only caller is
-// TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation in
-// tests/integration/computerroot, which stops the original slot's proactive
-// poll before it models hours of renewal: ComputerConnector hardcodes
-// systemclock.System{} as the session Timers, so that test cannot drive or
-// stop the ticker any other way. Remove it when boot injects the session
-// Timers.
-func (f Fixture[A]) Renewal() (context.CancelFunc, <-chan struct{}) {
-	if f.s.current == nil || f.s.current.renewalDone == nil {
-		return nil, nil
-	}
-	return f.s.current.renewalCancel, f.s.current.renewalDone
-}
-
 // RecoveryDisposition classifies the recovery of one closed slot, as a Close
 // and the stopped health answer do.
 func (f Fixture[A]) RecoveryDisposition(ctx context.Context, origin client.ConnectorRecoveryOrigin) string {

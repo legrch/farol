@@ -130,7 +130,7 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 			served := s.handoff
 			served.Slot = slot
 			return handoffsvc.New(served)
-		}, buildID, journal, clock, start, originalStop, restriction)
+		}, buildID, journal, clock, systemclock.System{}, start, originalStop, restriction)
 }
 
 // ComputerConnector composes the one connector of a root and its one session.
@@ -141,9 +141,9 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 
 	edits func() writecap.Writer, commands func() commandcap.Writer, shell func() computercapability.ShellSelection,
 	handoff func(capability.HandoffSlot) *handoffsvc.Service,
-	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
+	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, timers computerclient.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*Connector, error) {
-	err := connectorrpc.Owned(ctx != nil && ctx.Err() == nil, held.Claim != nil, held.Native != nil, root != nil, edits != nil, commands != nil, shell != nil, handoff != nil, journal != nil, clock != nil, start != nil)
+	err := connectorrpc.Owned(ctx != nil && ctx.Err() == nil, held.Claim != nil, held.Native != nil, root != nil, edits != nil, commands != nil, shell != nil, handoff != nil, journal != nil, clock != nil, timers != nil, start != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +158,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		connectorOwners: connectorOwners{connectorcap.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorcap.Capability { return p.Owner }, Unavailable: workspacedomain.Unavailable}}}
 	c.home = connectorHome(c)
 	c.Service, err = sessioncap.New(sessioncap.Dependencies[*ConnectorParts]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
-		Timers: systemclock.System{}, Root: c, OriginalStop: originalStop, Restriction: restriction, Unavailable: workspacedomain.Unavailable,
+		Timers: timers, Root: c, OriginalStop: originalStop, Restriction: restriction, Unavailable: workspacedomain.Unavailable,
 		Settings: c, Gate: c, Home: c.Edits(), IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath},
 		Parts: c, Journal: c, Observer: c, Verifier: c, Confirmations: &c.confirmations})
 	if err != nil {
