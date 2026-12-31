@@ -4,9 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -91,7 +90,7 @@ func (s *Service) unfit(ctx context.Context, waiting preview) string {
 	}
 	switch {
 	// Nothing is saved or sent into a root that is known to hang.
-	case s.hangs(state.Folder(waiting.WorkspaceID).Root) || s.deps.Edits.Ready(ctx) != nil:
+	case s.deps.Folders.Hangs(state.Folder(waiting.WorkspaceID).Root) || s.deps.Edits.Ready(ctx) != nil:
 		return rules.CodeMutationFailed
 	}
 	if _, held := s.pending(ctx); held {

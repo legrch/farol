@@ -9,7 +9,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -57,7 +56,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				change(exclude([]string{a.root + "/private"}))
 				authority := authorityapp.New(authorityapp.Dependencies{
 					Records: a, Stops: a, Lifecycle: lifecycle{a}, Connector: connectorOwner{a: a}, Desktop: admissions{a: a},
-					Folders: folderapp.Approvals{Folders: folders.Folders}, Changes: app.Changes{Settings: a.owner},
+					Folders: folders.Folders, Changes: app.Changes{Settings: a.owner},
 					Commanded: func(context.Context, bool) {}, Now: time.Now,
 				})
 				hook := &intervening{Guide: authorityapp.NewGuide(authority, func(string) {}), kind: kind, change: func() {
@@ -69,7 +68,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				}}
 				build := strings.Repeat("a", 64)
 				n := 0
-				s := guide.New(guide.Dependencies{Settings: app.NewGuide(a.owner), Authority: hook, Folder: folderapp.NewGuide(folders.Folders),
+				s := guide.New(guide.Dependencies{Settings: app.NewGuide(a.owner), Authority: hook, Folder: folders.Folders,
 					Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build, NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
 				d := a.Current(ctx)
 				req := access.Request{OperationID: "guide", WorkspaceID: workspace, FolderIDs: []string{workspace}, Generation: d.Count("computer.generation"),
@@ -124,13 +123,13 @@ func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 	ctx := t.Context()
 	authority := authorityapp.New(authorityapp.Dependencies{
 		Records: a, Stops: a, Lifecycle: lifecycle{a}, Connector: connectorOwner{a: a}, Desktop: admissions{a: a},
-		Folders: folderapp.Approvals{Folders: folders.Folders}, Changes: app.Changes{Settings: a.owner},
+		Folders: folders.Folders, Changes: app.Changes{Settings: a.owner},
 		Commanded: func(context.Context, bool) {}, Now: time.Now,
 	})
 	build := strings.Repeat("a", 64)
 	n := 0
 	s := guide.New(guide.Dependencies{Settings: app.NewGuide(a.owner), Authority: authorityapp.NewGuide(authority, func(string) {}),
-		Folder: folderapp.NewGuide(folders.Folders), Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build,
+		Folder: folders.Folders, Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build,
 		NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
 	d := a.Current(ctx)
 	answer, err := s.Guide(ctx, guide.GuideCommand{Request: access.Request{

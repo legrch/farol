@@ -6,9 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 

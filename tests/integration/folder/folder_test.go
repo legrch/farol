@@ -22,13 +22,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -131,6 +131,7 @@ type desktop struct {
 	root           string
 	owner          *owner.Service
 	service        *service.Service
+	approved       *foldercap.Capability
 	disk           map[string]*measured
 	facts          rules.Facts
 	running        bool
@@ -468,19 +469,24 @@ func open(t *testing.T, text string) *desktop {
 	}})
 	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{})
 	must(t, err)
+	kept := records{owner.Folders{Settings: d.owner}, d}
+	now := func() time.Time { return start.Add(d.later) }
+	newID := func() string {
+		if len(d.step.IDs) == 0 {
+			return "00000000-0000-4000-9000-ffffffffffff"
+		}
+		id := d.step.IDs[0]
+		d.step.IDs = d.step.IDs[1:]
+		return id
+	}
+	d.approved = foldercap.New(foldercap.Dependencies{
+		Records: kept, Roots: d, Browser: d, Connector: d, Authority: free{}, Facts: func() rules.Facts { return d.facts },
+		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout, Now: now, NewID: newID,
+	})
 	d.service = service.New(service.Dependencies{
-		Records: records{owner.Folders{Settings: d.owner}, d}, Roots: d, Browser: d, Edits: d, Connector: d, Authority: free{},
-		Journal: measure.Journal{Root: filepath.Join(root, "mutations")},
-		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout,
-		Now: func() time.Time { return start.Add(d.later) },
-		NewID: func() string {
-			if len(d.step.IDs) == 0 {
-				return "00000000-0000-4000-9000-ffffffffffff"
-			}
-			id := d.step.IDs[0]
-			d.step.IDs = d.step.IDs[1:]
-			return id
-		},
+		Records: kept, Browser: d, Edits: d, Folders: d.approved,
+		Journal:     measure.Journal{Root: filepath.Join(root, "mutations")},
+		WithTimeout: context.WithTimeout, Now: now, NewID: newID,
 	})
 	return d
 }
@@ -527,48 +533,52 @@ func previewed(outcome connector.Outcome, p *rules.Preview) answered {
 func (d *desktop) run(ctx context.Context) answered {
 	var a arguments
 	must(d.t, json.Unmarshal(d.step.A, &a))
-	s := d.service
+	s, approved := d.service, d.approved
 	switch d.step.Op {
 	case "choose":
-		discarded, err := s.Discard(ctx, service.DiscardCommand{Facts: d.facts})
+		discarded, err := approved.Discard(ctx, foldercap.DiscardCommand{Facts: d.facts})
 		must(d.t, err)
 		if discarded.Status != connector.RecordDone {
 			return answered{outcome: discarded.Outcome}
 		}
 		d.meanwhile()
-		result, err := s.Pick(ctx, service.PickCommand{Facts: d.facts, Picked: *a.Picked.value()})
+		result, err := approved.Pick(ctx, foldercap.PickCommand{Facts: d.facts, Picked: *a.Picked.value()})
 		must(d.t, err)
 		if result.Status != connector.RecordDone {
 			return answered{outcome: result.Outcome}
 		}
 		return answered{result.Outcome, evidence("workspace-pick", map[string]any{"selectionId": result.SelectionID, "displayPath": result.DisplayPath})}
 	case "add":
-		result, err := s.Add(ctx, service.AddCommand{Facts: d.facts, SelectionID: a.SelectionID, Picked: a.Picked.value(), Access: authority.Access(a.Access)})
+		asked := authority.Addition{SelectionID: a.SelectionID, Access: authority.Access(a.Access)}
+		if p := a.Picked.value(); p != nil {
+			asked.Picked = &authority.Picked{Answer: string(p.Answer), Root: p.Root, Label: p.Label, Identity: p.Identity}
+		}
+		result, err := approved.Add(ctx, d.facts, asked)
 		must(d.t, err)
 		if result.WorkspaceID == "" {
-			return answered{outcome: result.Outcome}
+			return answered{outcome: result.Outcome()}
 		}
-		return answered{result.Outcome, evidence("workspace-selection", map[string]any{"workspaceId": result.WorkspaceID})}
+		return answered{result.Outcome(), evidence("workspace-selection", map[string]any{"workspaceId": result.WorkspaceID})}
 	case "check":
-		result, err := s.Check(ctx, service.CheckCommand{WorkspaceID: a.WorkspaceID, CheckID: a.CheckID})
+		result, err := approved.Check(ctx, capability.FolderCheckCommand{WorkspaceID: a.WorkspaceID, CheckID: a.CheckID})
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "verify":
-		command := service.VerifyCommand{Facts: d.facts, WorkspaceID: a.WorkspaceID, CheckID: a.CheckID,
-			ExpectedRevision: a.ExpectedRevision, Runtime: "runtime-fixture"}
+		command := authority.Verification{WorkspaceID: a.WorkspaceID, CheckID: a.CheckID,
+			Revision: a.ExpectedRevision, Runtime: "runtime-fixture"}
 		if a.Confirms != nil {
 			command.Confirms = &a.Confirms.RootIdentity
 		}
-		result, err := s.Verify(ctx, command)
+		result, err := approved.Verify(ctx, d.facts, command)
 		must(d.t, err)
-		if result.Outcome.Code != "" {
-			return answered{outcome: result.Outcome}
+		if result.Code != "" {
+			return answered{outcome: result.Outcome()}
 		}
 		fields := map[string]any{"workspaceId": a.WorkspaceID, "relativePath": "."}
 		if result.WritableByOthers {
 			fields["writableByOthers"] = true
 		}
-		return answered{result.Outcome, evidence("workspace-inspection", fields)}
+		return answered{result.Outcome(), evidence("workspace-inspection", fields)}
 	case "list":
 		result, err := s.List(ctx, service.ListQuery{WorkspaceID: a.WorkspaceID, RelativePath: a.RelativePath})
 		must(d.t, err)
@@ -624,8 +634,7 @@ func (d *desktop) run(ctx context.Context) answered {
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "launch":
-		result, err := service.For(s, func() rules.Facts { return d.facts }).Withdraw(ctx, service.WithdrawCommand{})
-		must(d.t, err)
+		result := approved.Withdraw(ctx)
 		drifts := []string{}
 		for _, drift := range result.Drifts {
 			drifts = append(drifts, string(drift))
@@ -642,9 +651,7 @@ func (d *desktop) run(ctx context.Context) answered {
 		if result.Settled {
 			word = ""
 		}
-		outcome := result.Outcome
-		outcome.Code = word
-		return answered{outcome, fields}
+		return answered{connector.Outcome{Status: result.Status, Code: word}, fields}
 	}
 	d.t.Fatal("unknown row", d.step.Op)
 	return answered{}

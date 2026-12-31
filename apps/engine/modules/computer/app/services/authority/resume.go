@@ -3,11 +3,11 @@ package authority
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // Resumes is the folder check as the automatic resume asks for it: the owner's
@@ -44,7 +44,7 @@ func (r Resumes) Verify(ctx context.Context, verification capability.ResumeVerif
 			if r.Runtime != nil {
 				runtime = r.Runtime()
 			}
-			checked, err := deps.Folders.Verify(ctx, capability.AuthorityFacts{Connecting: r.Slot.Busy(),
+			checked, err := deps.Folders.Verify(ctx, rules.Facts{Connecting: r.Slot.Busy(),
 				Closed: facts.Closed, Editing: facts.Editing}, authority.Verification{
 				WorkspaceID: verification.WorkspaceID, Revision: verification.Revision,
 				Confirms: verification.Confirms, Runtime: runtime,

@@ -5,20 +5,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
-
-func TestWhatCannotBeChecked(t *testing.T) {
-	ctx := context.Background()
-	w, s := opened(t, "ready")
-	for id, code := range map[string]string{"absent": rules.CodeNotFound, folderB: rules.CodeUnverified} {
-		expect(t, must[*CheckResult](t)(s.Check(ctx, CheckCommand{WorkspaceID: id})).Outcome, connector.RecordRefused, code)
-	}
-	expect(t, must[*CheckResult](t)(s.Check(ctx, CheckCommand{WorkspaceID: folderA, CheckID: "x"})).Outcome, connector.RecordRefused, rules.CodeInput)
-	w.doc = nil
-	expect(t, must[*CheckResult](t)(s.Check(ctx, CheckCommand{WorkspaceID: folderA})).Outcome, connector.RecordRefused, rules.CodeUnavailable)
-}
 
 func TestOnlyAVerifiedFolderIsRead(t *testing.T) {
 	ctx := context.Background()

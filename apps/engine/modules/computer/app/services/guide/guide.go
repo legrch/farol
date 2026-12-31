@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
@@ -245,8 +246,27 @@ func (s *Service) execute(ctx context.Context, step access.Step, stops uint64) c
 	case "start":
 		return s.deps.Connection.StartGuide(ctx, stops)
 	case "check":
-		return s.deps.Folder.CheckGuide(ctx, step)
+		return s.check(ctx, step)
 	default:
 		return s.deps.Authority.ApplyGuide(ctx, step)
 	}
+}
+
+// check has the folder's ordinary inspection and its record made.
+func (s *Service) check(ctx context.Context, step access.Step) capability.GuideOutcome {
+	result, err := s.deps.Folder.Check(ctx, capability.FolderCheckCommand{WorkspaceID: step.WorkspaceID, CheckID: step.CheckID, Generation: step.Generation})
+	if err != nil || result == nil {
+		return capability.GuideOutcome{Status: "unknown"}
+	}
+	answer := capability.GuideOutcome{Status: "unknown", Code: result.Code}
+	switch result.Status {
+	case connector.RecordDone:
+		answer.Status = "done"
+		if result.Code != "" {
+			answer.Status = "failed"
+		}
+	case connector.RecordRefused:
+		answer.Status = "refused"
+	}
+	return answer
 }

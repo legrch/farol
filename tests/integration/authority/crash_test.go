@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"

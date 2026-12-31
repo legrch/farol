@@ -12,7 +12,7 @@ import (
 func TestAnAnswerIsReadForACallerThatLeft(t *testing.T) {
 	gone, leave := context.WithCancel(t.Context())
 	leave()
-	server := New(nil, func(ctx context.Context) (*computerv1.SettingsState, error) {
+	server := New(nil, nil, func(ctx context.Context) (*computerv1.SettingsState, error) {
 		return &computerv1.SettingsState{}, ctx.Err()
 	}, Admissions{})
 	if state, err := server.shown(gone); state == nil || err != nil {

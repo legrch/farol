@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -15,7 +14,7 @@ type DiscardCommand struct{ Facts rules.Facts }
 type DiscardResult struct{ connector.Outcome }
 
 // Discard refuses over a closed desktop, and then nothing changes.
-func (s *Service) Discard(_ context.Context, command DiscardCommand) (*DiscardResult, error) {
+func (s *Capability) Discard(_ context.Context, command DiscardCommand) (*DiscardResult, error) {
 	if command.Facts.Closed {
 		return &DiscardResult{connector.Declined(rules.CodeAuthority)}, nil
 	}

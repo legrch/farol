@@ -5,6 +5,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
@@ -15,8 +16,6 @@ import (
 	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	hostapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
-	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	sessionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
@@ -108,10 +107,10 @@ func Custody(custody *custodyapp.Service, state func(context.Context) (*computer
 // Folders are the owner's folder commands, where this launch has their owner.
 // The answer of a command carries what state reads; claim spends an effect's
 // operation ID.
-func Folders(folders *foldersvc.Service, state func(context.Context) (*computerv1.SettingsState, error), admitted folderrpc.Admissions,
+func Folders(approved *foldercap.Capability, folders *foldersvc.Service, state func(context.Context) (*computerv1.SettingsState, error), admitted folderrpc.Admissions,
 	claim func(string) error) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { folderrpc.New(folders, state, admitted).Register(server) },
+		Register: func(server *connect.Server) { folderrpc.New(approved, folders, state, admitted).Register(server) },
 		Procedures: []string{
 			computerv1connect.FolderServiceDiscardProcedure,
 			computerv1connect.FolderServicePickProcedure,

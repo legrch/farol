@@ -13,12 +13,12 @@ import (
 	"time"
 
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
+	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	ports "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	publicationapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -137,7 +137,7 @@ func (unused) Running() bool { return false }
 // owner that makes it.
 type resumed struct {
 	authorityapp.Resumes
-	Folders *folderapp.Service
+	Folders *folderapp.Capability
 }
 
 // checking is both real owners over a settings file in memory and a real folder
@@ -183,7 +183,7 @@ func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, 
 	}
 	folders := folderapp.New(deps)
 	admit := authorityapp.New(authorityapp.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a},
-		Connector: connectorOwner{a: a}, Desktop: admissions{a: a}, Folders: folderapp.Approvals{Folders: folders}})
+		Connector: connectorOwner{a: a}, Desktop: admissions{a: a}, Folders: folders})
 	return resumed{Resumes: authorityapp.Resumes{Authority: admit, Slot: a.slot}, Folders: folders}, admit
 }
 

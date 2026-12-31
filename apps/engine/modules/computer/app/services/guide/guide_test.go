@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
@@ -904,5 +906,32 @@ func TestEveryCommandSwitchRestores(t *testing.T) {
 				t.Fatal(a, f.calls)
 			}
 		})
+	}
+}
+
+// checked answers the guide's check with what the folder's owner said.
+type checked struct {
+	capability.GuideFolder
+	outcome connector.Outcome
+}
+
+func (c checked) Check(context.Context, capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
+	return &capability.FolderCheckResult{Outcome: c.outcome}, nil
+}
+
+func TestACheckIsJudgedAsTheGuideShowsIt(t *testing.T) {
+	for _, one := range []struct {
+		outcome      connector.Outcome
+		status, code string
+	}{
+		{connector.Succeeded(), "done", ""},
+		{connector.Outcome{Status: connector.RecordDone, Code: "WORKSPACE_PATH_REFUSED"}, "failed", "WORKSPACE_PATH_REFUSED"},
+		{connector.Declined("WORKSPACE_ROOT_CHANGED"), "refused", "WORKSPACE_ROOT_CHANGED"},
+		{connector.Uncertain("SETTINGS_WRITE_FAILED"), "unknown", "SETTINGS_WRITE_FAILED"},
+	} {
+		s := New(Dependencies{Folder: checked{outcome: one.outcome}})
+		if got := s.check(context.Background(), access.Step{Kind: "check"}); got.Status != one.status || got.Code != one.code {
+			t.Error(one.outcome, got)
+		}
 	}
 }

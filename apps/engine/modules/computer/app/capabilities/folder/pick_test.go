@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -20,7 +20,7 @@ func TestAClosedDesktopPicksNothing(t *testing.T) {
 	pending := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()}))
 	expect(t, must[*PickResult](t)(s.Pick(ctx, PickCommand{Facts: closed, Picked: chosen()})).Outcome, connector.RecordRefused, rules.CodeAuthority)
 	expect(t, must[*DiscardResult](t)(s.Discard(ctx, DiscardCommand{Facts: closed})).Outcome, connector.RecordRefused, rules.CodeAuthority)
-	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: pending.SelectionID})).Outcome, connector.RecordDone, "")
+	expect(t, must[capability.AuthorityAdded](t)(s.Add(ctx, rules.Facts{}, authority.Addition{SelectionID: pending.SelectionID})).Outcome(), connector.RecordDone, "")
 }
 
 const added = "/farol-folders/new"

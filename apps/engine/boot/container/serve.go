@@ -8,7 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
-	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"

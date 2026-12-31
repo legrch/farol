@@ -91,7 +91,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	run.computer().desktopFacts, run.computer().slot = facts, slot
 	run.computer().tunnel, run.computer().desktopTunnel = Tunnel()
 	run.computer().custody = new(custodysvc.Service)
-	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingssvc.Service), nil)
+	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingssvc.Service))
 	area.compose()
 	owned.computer().mutations = keptOnce(t, "mutations", settings.mutations)
 	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })

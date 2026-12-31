@@ -41,6 +41,27 @@ type FolderVerification struct {
 	Command  settings.VerifyCommand
 }
 
+// FolderCheckCommand checks access to one approved folder. CheckID correlates the
+// check with its saved witness and may be empty.
+type FolderCheckCommand struct {
+	WorkspaceID, CheckID string
+	// Generation pins a guide check to the approval it was planned over.
+	Generation *uint64
+}
+
+// FolderCheckResult is its answer.
+type FolderCheckResult struct{ connector.Outcome }
+
+// FolderReads are the bounded reads of saved roots, with one account of those
+// that hang.
+type FolderReads interface {
+	// Read makes one read of root within bound. Its caller takes nothing from the
+	// read where it answers an error.
+	Read(ctx, bound context.Context, root string, read func(context.Context) error) error
+	// Hangs reports a read of root that was left to run.
+	Hangs(root string) bool
+}
+
 // FolderPublication is the root's publication as the folder commands use it. A
 // refusal, which alone proves that nothing happened, is a *folder.Failure that
 // is not Unknown; any other failure leaves the read or the edit open.

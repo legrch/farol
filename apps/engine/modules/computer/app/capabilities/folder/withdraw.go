@@ -5,34 +5,13 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
-
-// WithdrawCommand checks the saved folders at launch.
-type WithdrawCommand struct{}
-
-// WithdrawResult is its answer.
-type WithdrawResult struct {
-	connector.Outcome
-	// Settled says no vanished folder kept its evidence: a connector may resume.
-	Settled bool
-	// Drifts are the folders that no longer compare with their saved pair, in
-	// their saved order.
-	Drifts []rules.Drift
-	// Vanished counts the folders found gone and Withdrawn says they lost their
-	// evidence.
-	Vanished  int
-	Withdrawn bool
-	// Unmeasured are the folders that could not be measured. Their evidence
-	// stays, and they hold nothing back.
-	Unmeasured []string
-}
 
 // Withdraw measures every bound folder, all of them within one bound, and then
 // makes one change for the ones that are no longer there, or are now reached
@@ -40,21 +19,22 @@ type WithdrawResult struct {
 // the change, and where another holds it nothing is looked at. A changed device or
 // inode at the same path keeps the check, and so does a failed or unfinished
 // measurement, which proves nothing. It never retries and never reads a failed
-// withdrawal as anything else: the caller must then not resume.
-func (w withdrawal) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawResult, error) {
-	s := w.folders
-	out := &WithdrawResult{}
+// withdrawal as anything else: the caller must then not resume. The desktop
+// facts are read only after the authority is taken, so that no start begins
+// after the read.
+func (s *Capability) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
+	out := connector.LaunchWithdrawal{}
 	release, held := s.deps.Authority.HoldChange(ctx)
 	if !held {
-		out.Outcome = connector.Declined(rules.CodeAuthority)
-		return out, nil
+		out.Status, out.Code = connector.RecordRefused, rules.CodeAuthority
+		return out
 	}
 	defer release()
-	facts := w.facts()
+	facts := s.deps.Facts()
 	state, shown := s.state(ctx)
 	if !shown {
-		out.Outcome = connector.Declined(rules.CodeUnavailable)
-		return out, nil
+		out.Status, out.Code = connector.RecordRefused, rules.CodeUnavailable
+		return out
 	}
 	// The looks end with the caller, so that a Quit does not wait for a volume that
 	// hangs: a folder that was not measured keeps its check.
@@ -90,33 +70,22 @@ func (w withdrawal) Withdraw(ctx context.Context, _ WithdrawCommand) (*WithdrawR
 	out.Vanished = len(found)
 	switch {
 	case len(found) == 0:
-		out.Outcome, out.Settled, out.Withdrawn = connector.Succeeded(), true, true
+		out.Status, out.Settled, out.Withdrawn = connector.RecordDone, true, true
 	// Quit may have closed admission, and a connector may carry the approval:
 	// then the settings are left alone.
 	case facts.Closed:
-		out.Outcome = connector.Declined(rules.CodeAuthority)
+		out.Status, out.Code = connector.RecordRefused, rules.CodeAuthority
 	case s.running(facts):
-		out.Outcome = connector.Declined(rules.CodeConnector)
+		out.Status, out.Code = connector.RecordRefused, rules.CodeConnector
 	default:
 		kept, cancel := s.kept(ctx)
 		defer cancel()
 		recorded := s.deps.Records.Withdraw(kept, found, facts.Closed)
-		out.Outcome = recorded.Outcome()
+		out.Status, out.Code = recorded.Status, recorded.Code
 		out.Settled = recorded.Status == connector.RecordDone
 		out.Withdrawn = out.Settled
 	}
-	return out, nil
-}
-
-// For binds the desktop facts for one launch. The withdrawal reads them
-// only after taking the authority, so that no start begins after the read.
-func For(s *Service, facts func() rules.Facts) withdrawal {
-	return withdrawal{folders: s, facts: facts}
-}
-
-type withdrawal struct {
-	folders *Service
-	facts   func() rules.Facts
+	return out
 }
 
 // How long a look is waited for before the next one starts beside it, so that a
@@ -135,7 +104,7 @@ type measurement struct {
 // measure is the look under way at a root, started where there is none. None is
 // started beside another read of the root that hangs: that look is over at once
 // and has measured nothing.
-func (s *Service) measure(root string) *measurement {
+func (s *Capability) measure(root string) *measurement {
 	s.mu.lock()
 	defer s.mu.unlock()
 	if under := s.measuring[root]; under != nil {
@@ -160,7 +129,7 @@ func (s *Service) measure(root string) *measurement {
 
 // lookAt starts one look at each bound folder, in their saved order: the next
 // once the one before has ended or has been waited for alone.
-func (s *Service) lookAt(ctx context.Context, folders []snapshot.Workspace) map[string]*measurement {
+func (s *Capability) lookAt(ctx context.Context, folders []snapshot.Workspace) map[string]*measurement {
 	looks := map[string]*measurement{}
 	for _, w := range folders {
 		if w.RootIdentity == nil {

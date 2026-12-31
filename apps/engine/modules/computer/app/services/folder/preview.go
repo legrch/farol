@@ -4,11 +4,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // PreviewCommand is what the file picker answered. Path is the chosen file,
@@ -58,8 +57,10 @@ func (s *Service) Preview(ctx context.Context, command PreviewCommand) (*Preview
 	scope := capability.FolderScope{Generation: asked.Generation, WorkspaceID: asked.WorkspaceID, RelativePath: relative}
 	waiting, stop := s.readBound(ctx)
 	defer stop()
-	content, err := within(ctx, waiting, s, asked.Root, func(ctx context.Context) (*capability.FolderContent, error) {
-		return s.deps.Browser.Snapshot(ctx, scope)
+	var content *capability.FolderContent
+	err := s.deps.Folders.Read(ctx, waiting, asked.Root, func(ctx context.Context) (failed error) {
+		content, failed = s.deps.Browser.Snapshot(ctx, scope)
+		return failed
 	})
 	if err != nil {
 		return refuse(rules.Reads.Code(rules.Disclosed(err)))

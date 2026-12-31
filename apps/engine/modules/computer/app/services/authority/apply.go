@@ -3,10 +3,10 @@ package authority
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -131,9 +131,9 @@ func (s *Service) verify(asked authority.Verification, result *ApplyResult) func
 
 // folderFacts is the desktop's admissions as the folders' owner asks them, now that
 // the change is made.
-func (s *Service) folderFacts(connecting bool) capability.AuthorityFacts {
+func (s *Service) folderFacts(connecting bool) rules.Facts {
 	held := s.deps.Desktop.Facts()
-	return capability.AuthorityFacts{Connecting: connecting, Closed: held.Closed, Editing: held.Editing}
+	return rules.Facts{Connecting: connecting, Closed: held.Closed, Editing: held.Editing}
 }
 
 // byOwner has the change announced and made as the owner's write.

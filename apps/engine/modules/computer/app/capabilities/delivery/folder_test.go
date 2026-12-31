@@ -11,13 +11,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -249,7 +249,8 @@ func commands(t *testing.T, document string) (*service.Service, *held, *delivery
 	}
 	port.snapshot.Current.Generation = state.Computer.Generation
 	made := 0
-	owner := service.New(service.Dependencies{WithTimeout: context.WithTimeout, Records: hold, Browser: picked{}, Edits: &adapter, Now: clock{}.Now,
+	owner := service.New(service.Dependencies{WithTimeout: context.WithTimeout, Records: hold,
+		Folders: foldercap.New(foldercap.Dependencies{}), Browser: picked{}, Edits: &adapter, Now: clock{}.Now,
 		NewID: func() string { made++; return "00000000-0000-4000-8000-0000000000e" + strconv.Itoa(made) }})
 	return owner, hold, &adapter, port
 }

@@ -7,10 +7,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
@@ -52,7 +53,7 @@ func checks(t *testing.T, slot *admission.Slot) []checked {
 			folders, _ := foldersOver(a)
 			a.reading = during
 			// The owner's click carries no connector fact of its own.
-			result, err := folders.Folders.Verify(ctx, folderapp.VerifyCommand{WorkspaceID: workspace})
+			result, err := folders.Folders.Verify(ctx, rules.Facts{}, authority.Verification{WorkspaceID: workspace})
 			if err != nil {
 				t.Fatal(err)
 			}

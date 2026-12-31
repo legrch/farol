@@ -5,11 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	folderdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 func TestObserveAsksUnderItsDeadline(t *testing.T) {

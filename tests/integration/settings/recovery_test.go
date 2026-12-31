@@ -20,13 +20,13 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
@@ -194,7 +194,7 @@ type composed struct {
 	owner     *service.Service
 	root      *publicationsvc.Service
 	authority *authoritysvc.Service
-	folders   *foldersvc.Service
+	folders   *foldercap.Capability
 	browser   *browsecap.Capability
 	slot      *admission.Slot
 	window    map[string]envelope.Method
@@ -286,13 +286,13 @@ func compose(t *testing.T) *composed {
 	beside := around{slot: c.slot, unconfirmed: &c.unconfirmed}
 	c.browser = browsecap.New(browsecap.Dependencies{Publication: publicationsvc.Folders{Root: c.root},
 		Native: func() computerstore.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }})
-	c.folders = foldersvc.New(foldersvc.Dependencies{Records: records, Roots: folderrepo.Roots{},
+	c.folders = foldercap.New(foldercap.Dependencies{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &reservation, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
 	beside.Authorities = service.Authorities{Settings: c.owner}
 	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
 		Lifecycle: beside, Connector: beside, Desktop: beside, Changes: service.Changes{Settings: c.owner},
-		Folders: foldersvc.Approvals{Folders: c.folders}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
+		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
 	reservation = authoritysvc.Reservation{Authority: c.authority}
 	claim := settingsrpc.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, claim))

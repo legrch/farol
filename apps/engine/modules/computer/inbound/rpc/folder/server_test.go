@@ -9,13 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -58,18 +59,18 @@ func (a *recorder) note(ctx context.Context, command any) error {
 	return a.fails
 }
 
-func (a *recorder) Discard(ctx context.Context, c service.DiscardCommand) (*service.DiscardResult, error) {
-	return &service.DiscardResult{Outcome: a.outcome}, a.note(ctx, c)
+func (a *recorder) Discard(ctx context.Context, c foldercap.DiscardCommand) (*foldercap.DiscardResult, error) {
+	return &foldercap.DiscardResult{Outcome: a.outcome}, a.note(ctx, c)
 }
-func (a *recorder) Pick(ctx context.Context, c service.PickCommand) (*service.PickResult, error) {
-	out := &service.PickResult{Outcome: a.outcome, DisplayPath: c.Picked.Root}
+func (a *recorder) Pick(ctx context.Context, c foldercap.PickCommand) (*foldercap.PickResult, error) {
+	out := &foldercap.PickResult{Outcome: a.outcome, DisplayPath: c.Picked.Root}
 	if c.Picked.Root != "" {
 		out.SelectionID = "selection"
 	}
 	return out, a.note(ctx, c)
 }
-func (a *recorder) Check(ctx context.Context, c service.CheckCommand) (*service.CheckResult, error) {
-	return &service.CheckResult{Outcome: a.outcome}, a.note(ctx, c)
+func (a *recorder) Check(ctx context.Context, c capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
+	return &capability.FolderCheckResult{Outcome: a.outcome}, a.note(ctx, c)
 }
 func (a *recorder) List(ctx context.Context, q service.ListQuery) (*service.ListResult, error) {
 	return &service.ListResult{Outcome: a.outcome, Entries: a.entries, Truncated: a.entries != nil}, a.note(ctx, q)
@@ -110,14 +111,17 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 
 // servedOver has its commands and its entry of an edit apart from what else
 // owner holds.
-func servedOver(t *testing.T, folders Commands, owner *recorder, enter func(string) (func(), bool)) map[string]envelope.Method {
+func servedOver(t *testing.T, folders interface {
+	Approved
+	Commands
+}, owner *recorder, enter func(string) (func(), bool)) map[string]envelope.Method {
 	t.Helper()
 	// An answer has one of the three statuses.
 	if owner.outcome == (connector.Outcome{}) {
 		owner.outcome.Status = connector.RecordDone
 	}
 	server := connect.NewServer()
-	New(folders, func(ctx context.Context) (*computerv1.SettingsState, error) {
+	New(folders, folders, func(ctx context.Context) (*computerv1.SettingsState, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -335,11 +339,11 @@ func TestEveryMethodAsksItsOwnCommand(t *testing.T) {
 	var asked []string
 	for _, command := range owner.calls {
 		switch command.(type) {
-		case service.DiscardCommand:
+		case foldercap.DiscardCommand:
 			asked = append(asked, "discard")
-		case service.PickCommand:
+		case foldercap.PickCommand:
 			asked = append(asked, "pick")
-		case service.CheckCommand:
+		case capability.FolderCheckCommand:
 			asked = append(asked, "check")
 		case service.ListQuery:
 			asked = append(asked, "list")

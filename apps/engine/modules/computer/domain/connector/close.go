@@ -103,6 +103,9 @@ type LaunchWithdrawal struct {
 	// evidence.
 	Vanished  int
 	Withdrawn bool
+	// Unmeasured are the folders that could not be measured. Their evidence
+	// stays, and they hold nothing back.
+	Unmeasured []string
 }
 
 // StopRecord says whether the settings took the owner's Stop. The zero value

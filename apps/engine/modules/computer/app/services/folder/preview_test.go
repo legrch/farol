@@ -3,9 +3,8 @@ package folder
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestAnEditIsBoundByPathAndNotByTheSavedPair(t *testing.T) {

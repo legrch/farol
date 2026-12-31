@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 func asks(t *testing.T, s *Service, command ApplyCommand) *ApplyResult {
@@ -79,13 +79,13 @@ func TestTheFactsOfAFolderCommandAreReadAsItIsMade(t *testing.T) {
 		if got := asks(t, s, row.command); got.Status != Done {
 			t.Fatal(got.Status, got.Code)
 		}
-		if want := (capability.AuthorityFacts{Editing: true, Connecting: row.connecting}); len(w.facts) != 1 || w.facts[0] != want {
+		if want := (rules.Facts{Editing: true, Connecting: row.connecting}); len(w.facts) != 1 || w.facts[0] != want {
 			t.Fatalf("%+v", w.facts)
 		}
 	}
 	// Without anybody at the slot a verification finds it free.
 	w.editing, w.busy, w.facts = false, false, nil
-	if asks(t, s, verifying()); w.facts[0] != (capability.AuthorityFacts{}) {
+	if asks(t, s, verifying()); w.facts[0] != (rules.Facts{}) {
 		t.Fatalf("%+v", w.facts)
 	}
 }

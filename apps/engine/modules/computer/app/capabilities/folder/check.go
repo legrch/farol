@@ -4,31 +4,21 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
-// CheckCommand checks access to one approved folder. CheckID correlates the
-// check with its saved witness and may be empty.
-type CheckCommand struct {
-	WorkspaceID, CheckID string
-	// Generation pins a guide check to the approval it was planned over.
-	Generation *uint64
-}
-
-// CheckResult is its answer.
-type CheckResult struct{ connector.Outcome }
-
 // Check inspects an already approved folder and records what it found. It
 // returns no name from the folder and changes no selection.
-func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult, error) {
-	refuse := func(code string) (*CheckResult, error) { return &CheckResult{connector.Declined(code)}, nil }
+func (s *Capability) Check(ctx context.Context, command capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
+	refuse := func(code string) (*capability.FolderCheckResult, error) {
+		return &capability.FolderCheckResult{Outcome: connector.Declined(code)}, nil
+	}
 	state, shown := s.state(ctx)
 	if !shown {
 		return refuse(rules.CodeUnavailable)
@@ -56,7 +46,7 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 			return refuse(rules.CodeReadFailed)
 		}
 		if lost {
-			return &CheckResult{connector.Uncertain(rules.Reads.Code(found))}, nil
+			return &capability.FolderCheckResult{Outcome: connector.Uncertain(rules.Reads.Code(found))}, nil
 		}
 		// The folder was not read, so its last check stands, as in Verify.
 		if rules.Unapproved(found) {
@@ -79,18 +69,18 @@ func (s *Service) Check(ctx context.Context, command CheckCommand) (*CheckResult
 	// A save with a code says what of it could not be recorded, which the owner
 	// is told over the folder's own refusal.
 	if recorded.Status != connector.RecordDone || recorded.Code != "" {
-		return &CheckResult{recorded.Outcome()}, nil
+		return &capability.FolderCheckResult{Outcome: recorded.Outcome()}, nil
 	}
 	if code != "" {
-		return &CheckResult{connector.Outcome{Status: connector.RecordDone, Code: rules.Reads.Code(code)}}, nil
+		return &capability.FolderCheckResult{Outcome: connector.Outcome{Status: connector.RecordDone, Code: rules.Reads.Code(code)}}, nil
 	}
-	return &CheckResult{connector.Succeeded()}, nil
+	return &capability.FolderCheckResult{Outcome: connector.Succeeded()}, nil
 }
 
 // inspect checks that the same directory stood at the path on both sides
 // of one inspection. A lost inspection may have renewed the approval. A read
 // that could not start or a failed measurement gives no evidence to save.
-func (s *Service) inspect(ctx, bound context.Context, generation uint64, w snapshot.Workspace,
+func (s *Capability) inspect(ctx, bound context.Context, generation uint64, w snapshot.Workspace,
 	measured authority.RootIdentity) (seen capability.FolderInspection, code string, lost bool, failed error) {
 	scope := capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: "."}
 	found, err := within(ctx, bound, s, w.Root, func(ctx context.Context) (*capability.FolderInspection, error) {

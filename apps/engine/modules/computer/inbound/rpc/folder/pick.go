@@ -3,10 +3,9 @@ package folder
 import (
 	"context"
 
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -18,7 +17,7 @@ var picking = invocation.Call[wire.FolderPickRequest, *computerv1.FolderPickAnsw
 
 // Pick keeps what the owner picked.
 func (s *Server) Pick(ctx context.Context, in *computerv1.FolderPickRequest) (*computerv1.FolderPickAnswer, error) {
-	result, err := s.folders.Pick(ctx, service.PickCommand{Facts: s.admitted.Facts(), Picked: picked(in.GetPicked())})
+	result, err := s.approved.Pick(ctx, foldercap.PickCommand{Facts: s.admitted.Facts(), Picked: picked(in.GetPicked())})
 	if err != nil {
 		return nil, err
 	}

@@ -4,8 +4,9 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -19,6 +20,6 @@ func TestAPickEnds(t *testing.T) {
 	} {
 		picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()}))
 		ends()
-		expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: picked.SelectionID})).Outcome, connector.RecordRefused, rules.CodeSelection)
+		expect(t, must[capability.AuthorityAdded](t)(s.Add(ctx, rules.Facts{}, authority.Addition{SelectionID: picked.SelectionID})).Outcome(), connector.RecordRefused, rules.CodeSelection)
 	}
 }

@@ -3,9 +3,8 @@ package folder
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -31,8 +30,10 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 		RelativePath: query.RelativePath, Pattern: query.Pattern}
 	waiting, stop := s.readBound(ctx)
 	defer stop()
-	found, err := within(ctx, waiting, s, w.Root, func(ctx context.Context) (*capability.FolderMatches, error) {
-		return s.deps.Browser.Search(ctx, scope)
+	var found *capability.FolderMatches
+	err := s.deps.Folders.Read(ctx, waiting, w.Root, func(ctx context.Context) (failed error) {
+		found, failed = s.deps.Browser.Search(ctx, scope)
+		return failed
 	})
 	if err != nil {
 		return refuse(rules.Reads.Code(rules.Disclosed(err)))

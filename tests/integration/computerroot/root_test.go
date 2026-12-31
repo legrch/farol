@@ -16,8 +16,6 @@ import (
 	"strconv"
 	"sync"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
@@ -28,6 +26,7 @@ import (
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"

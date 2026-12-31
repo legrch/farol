@@ -22,7 +22,7 @@ type GuideAuthority interface {
 
 type GuideFolder interface {
 	NewlyAdded(workspaceID string, generation uint64) bool
-	CheckGuide(context.Context, access.Step) GuideOutcome
+	Check(context.Context, FolderCheckCommand) (*FolderCheckResult, error)
 }
 
 type GuideConnection interface {

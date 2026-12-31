@@ -9,6 +9,7 @@ import (
 	"time"
 
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -17,14 +18,14 @@ import (
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
-	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
@@ -55,7 +56,9 @@ type authorityArea struct {
 	// home is the account's, where its Codex keeps a profile.
 	home     string
 	settings *settingssvc.Service
-	folders  *foldersvc.Service
+	// folders holds what is picked and added, commands the guarded edit.
+	folders  *foldercap.Capability
+	commands *foldersvc.Service
 
 	// slot is the runtime's.
 	slot      *admission.Slot
@@ -71,8 +74,8 @@ type authorityArea struct {
 // composed first and asks when a change runs.
 type lateStarts struct{ *startsvc.Service }
 
-func newAuthority(r *container, directory, home string, settings *settingssvc.Service, folders *foldersvc.Service) *authorityArea {
-	return &authorityArea{runtime: r, directory: directory, home: home, settings: settings, folders: folders}
+func newAuthority(r *container, directory, home string, settings *settingssvc.Service) *authorityArea {
+	return &authorityArea{runtime: r, directory: directory, home: home, settings: settings}
 }
 
 // compose wires both. Nothing is read, written or started.
@@ -92,7 +95,7 @@ func (a *authorityArea) compose() {
 		Continuity: r.computer().ingress.continuity, Lifecycle: lifecycle,
 		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
-		Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},
+		Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: a.folders,
 		Codex:     settingssvc.Codexes{Settings: a.settings},
 		Slot:      a.slot,
 		Commanded: r.window().NotifyCommanded, Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
@@ -137,8 +140,19 @@ func Tunnel() (*tunnelcap.Capability, *tunnelsvc.Service) {
 
 // folderAdmissions is what the folder commands ask around their owner.
 func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
-	return folderrpc.Admissions{Facts: foldersvc.Admissions(a.facts.Facts, a.slot.Busy), Enter: a.facts.EnterEdit}
+	return folderrpc.Admissions{Facts: admissions(a.facts.Facts, a.slot.Busy), Enter: a.facts.EnterEdit}
 }
+
+// admissions samples the desktop before the connector reservation.
+func admissions(facts func() host.Facts, busy func() bool) func() rules.Facts {
+	return func() rules.Facts {
+		held := facts()
+		return rules.Facts{Closed: held.Closed, Connecting: busy()}
+	}
+}
+
+// launchFacts is what this process knows of the desktop as a launch asks it.
+func (a *authorityArea) launchFacts() rules.Facts { return admissions(a.facts.Facts, a.slot.Busy)() }
 
 // codexCheck checks a Codex, one that the owner picked or the chosen one, in
 // folders of its own below the folder of the state directory that the desktop's own
@@ -173,7 +187,7 @@ func (r *container) startConnection(area *authorityArea) error {
 	area.facts = r.computer().desktopFacts
 	area.compose()
 	r.computer().reserving.Authority = area.authority
-	r.computer().folders, r.computer().folderAdmissions = area.folders, area.folderAdmissions()
+	r.computer().approved, r.computer().folders, r.computer().folderAdmissions = area.folders, area.commands, area.folderAdmissions()
 	reservation := authoritysvc.Reservation{Authority: area.authority}
 	owner := area.starts.Service
 	resume := resumesvc.New(resumesvc.Dependencies{
@@ -189,14 +203,14 @@ func (r *container) startConnection(area *authorityArea) error {
 		Health: area.tunnel, Counters: sessionsvc.Counters{Sessions: r.computer().connector.Service},
 		Records: settingssvc.Starts{Settings: area.settings}, Starts: startsvc.Connection{Owner: owner},
 		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.computer().custody},
-		Reservation: reservation, Slot: area.slot, Folders: foldersvc.Launches{Folders: area.folders, Facts: foldersvc.Admissions(area.facts.Facts, area.slot.Busy)},
+		Reservation: reservation, Slot: area.slot, Folders: area.folders,
 		Taken: reservation.Busy, Busy: area.slot.Busy,
 		Earlier: area.tunnel.Earlier,
 		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
 	r.computer().folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
 		Settings: settingssvc.NewGuide(area.settings), Authority: authoritysvc.NewGuide(area.authority, func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }),
-		Folder: foldersvc.NewGuide(area.folders), Connection: connectionsvc.NewGuide(r.computer().connection),
+		Folder: area.folders, Connection: connectionsvc.NewGuide(r.computer().connection),
 		Resume: resumesvc.NewGuide(resume), BuildID: r.buildID, NewID: profile.NewID,
 	})
 	// connect: the tunnel's owner asks the connection's.

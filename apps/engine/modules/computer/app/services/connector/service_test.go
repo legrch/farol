@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -19,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/tests/support/files"
 )
 

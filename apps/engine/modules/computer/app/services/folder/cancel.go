@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -139,8 +140,13 @@ func (f *fixture) StartGuide(ctx context.Context, n uint64) capability.GuideOutc
 	return f.ApplyGuide(ctx, access.Step{Kind: "start"})
 }
 
-func (f *fixture) CheckGuide(ctx context.Context, s access.Step) capability.GuideOutcome {
-	return f.ApplyGuide(ctx, s)
+func (f *fixture) Check(ctx context.Context, c capability.FolderCheckCommand) (*capability.FolderCheckResult, error) {
+	got := f.ApplyGuide(ctx, access.Step{Kind: "check", WorkspaceID: c.WorkspaceID, CheckID: c.CheckID, Generation: c.Generation})
+	status := map[string]connector.RecordStatus{"done": connector.RecordDone, "failed": connector.RecordDone, "refused": connector.RecordRefused}[got.Status]
+	if status == 0 {
+		status = connector.RecordUnknown
+	}
+	return &capability.FolderCheckResult{Outcome: connector.Outcome{Status: status, Code: got.Code}}, nil
 }
 
 func (f *fixture) ApplyGuide(_ context.Context, s access.Step) capability.GuideOutcome {

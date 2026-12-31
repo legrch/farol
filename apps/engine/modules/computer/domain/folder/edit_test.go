@@ -5,9 +5,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 func TestEditOwnsTheExpectedVersionAndReplacements(t *testing.T) {

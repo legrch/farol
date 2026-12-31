@@ -5,9 +5,11 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
+
+// pickInvalid is an answer that no picker gives.
+const pickInvalid rules.PickAnswer = "invalid"
 
 func TestWhatCannotBePreviewed(t *testing.T) {
 	ctx := context.Background()

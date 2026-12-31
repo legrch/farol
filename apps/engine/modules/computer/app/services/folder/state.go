@@ -13,11 +13,6 @@ func (s *Service) state(ctx context.Context) (settings.State, bool) {
 	return settings.Shown(s.deps.Records.Current(ctx))
 }
 
-// running reports a connector that holds the approval.
-func (s *Service) running(facts rules.Facts) bool {
-	return facts.Connecting || s.deps.Connector.Running()
-}
-
 // verified is a folder usable now: the Computer step verified it at this
 // generation and it carries the identity that verification bound. The code is
 // empty where it is.

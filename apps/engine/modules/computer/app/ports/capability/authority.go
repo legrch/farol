@@ -8,6 +8,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -80,16 +81,12 @@ type CodexChecked struct {
 // AuthorityFolders is the folders' owner as an admitted command has a folder
 // approved or verified.
 type AuthorityFolders interface {
-	Add(context.Context, AuthorityFacts, authority.Addition) (AuthorityAdded, error)
-	Verify(context.Context, AuthorityFacts, authority.Verification) (connector.AuthorityVerified, error)
+	Add(context.Context, folder.Facts, authority.Addition) (AuthorityAdded, error)
+	Verify(context.Context, folder.Facts, authority.Verification) (connector.AuthorityVerified, error)
 	// Identify says which directory stands at an approved path, as
 	// ResumeFolders.Identify does.
 	Identify(ctx context.Context, root string) (identity authority.RootIdentity, unread bool, err error)
 }
-
-// AuthorityFacts is the desktop's admissions as a folder command judges them, and
-// whether another holds the connector's slot.
-type AuthorityFacts struct{ Connecting, Closed, Editing bool }
 
 // AuthorityAdded names the approved folder.
 type AuthorityAdded struct {

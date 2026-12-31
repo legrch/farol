@@ -3,26 +3,21 @@ package folder
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
-
-func withdraw(t *testing.T, s *Service, facts rules.Facts) *WithdrawResult {
-	t.Helper()
-	return must[*WithdrawResult](t)(For(s, func() rules.Facts { return facts }).Withdraw(context.Background(), WithdrawCommand{}))
-}
 
 func TestVanishedFoldersAreWithdrawnInOneChange(t *testing.T) {
 	w, s := opened(t, "ready")
 	delete(w.disk, "/farol-folders/a")
 	w.linked["/farol-folders/c"] = true
 	result := withdraw(t, s, rules.Facts{})
-	expect(t, result.Outcome, connector.RecordDone, "")
+	expect(t, connector.Outcome{Status: result.Status, Code: result.Code}, connector.RecordDone, "")
 	if !result.Settled || !result.Withdrawn || result.Vanished != 2 || w.called("withdraw") != 1 ||
 		!slices.Equal(result.Drifts, []rules.Drift{rules.Unmeasured}) {
 		t.Fatalf("%+v %v", result, w.calls)
@@ -64,7 +59,7 @@ func TestAFolderThatCannotBeMeasuredKeepsItsEvidence(t *testing.T) {
 		fail(w)
 		w.running = true
 		result := withdraw(t, s, rules.Facts{})
-		expect(t, result.Outcome, connector.RecordDone, "")
+		expect(t, connector.Outcome{Status: result.Status, Code: result.Code}, connector.RecordDone, "")
 		if !result.Settled || result.Vanished != 0 || w.called("withdraw") != 0 || !slices.Equal(result.Unmeasured, []string{folderA}) {
 			t.Fatalf("%s: %+v %v", name, result, w.calls)
 		}
@@ -97,13 +92,10 @@ func TestAHungFolderIsUnmeasuredWithinTheBoundAndLookedAtOnce(t *testing.T) {
 		return context.WithTimeout(ctx, limit/40)
 	}
 	for range 2 {
-		answered := make(chan *WithdrawResult, 1)
+		answered := make(chan *connector.LaunchWithdrawal, 1)
 		go func() {
-			result, err := For(s, func() rules.Facts { return rules.Facts{} }).Withdraw(context.Background(), WithdrawCommand{})
-			if err != nil {
-				result = nil
-			}
-			answered <- result
+			result := s.Withdraw(context.Background())
+			answered <- &result
 		}()
 		select {
 		case result := <-answered:
@@ -132,7 +124,7 @@ func TestAWithdrawalEndsItsLooksWithTheCaller(t *testing.T) {
 	ctx, leave := context.WithCancel(context.Background())
 	time.AfterFunc(20*time.Millisecond, leave)
 	began := time.Now()
-	result := must[*WithdrawResult](t)(For(s, func() rules.Facts { return rules.Facts{} }).Withdraw(ctx, WithdrawCommand{}))
+	result := s.Withdraw(ctx)
 	if took := time.Since(began); took > 10*time.Second || result.Vanished != 0 || !slices.Contains(result.Unmeasured, folderA) || w.called("withdraw") != 0 || w.holding != 0 {
 		t.Fatalf("%+v after %s", result, took)
 	}
@@ -148,7 +140,8 @@ func TestAWithdrawalHoldsTheAuthorityToItsEnd(t *testing.T) {
 		}
 	}
 	w.writing = func() { held("written") }
-	result := must[*WithdrawResult](t)(For(s, func() rules.Facts { held("asked"); return rules.Facts{} }).Withdraw(context.Background(), WithdrawCommand{}))
+	s.deps.Facts = func() rules.Facts { held("asked"); return rules.Facts{} }
+	result := s.Withdraw(context.Background())
 	if !result.Withdrawn || w.called("withdraw") != 1 || w.holding != 0 {
 		t.Fatalf("%+v %v held %d", result, w.calls, w.holding)
 	}
@@ -166,9 +159,29 @@ func TestNothingIsLookedAtWhileAnotherHoldsTheAuthority(t *testing.T) {
 	w.hung = map[string]chan struct{}{"/farol-folders/a": mounted}
 	delete(w.disk, "/farol-folders/a")
 	w.taken = true
-	result := must[*WithdrawResult](t)(For(s, func() rules.Facts { t.Error("asked"); return rules.Facts{} }).Withdraw(context.Background(), WithdrawCommand{}))
-	expect(t, result.Outcome, connector.RecordRefused, rules.CodeAuthority)
+	s.deps.Facts = func() rules.Facts { t.Error("asked"); return rules.Facts{} }
+	result := s.Withdraw(context.Background())
+	expect(t, connector.Outcome{Status: result.Status, Code: result.Code}, connector.RecordRefused, rules.CodeAuthority)
 	if result.Settled || result.Withdrawn || result.Drifts != nil || w.looked.Load() != 0 || w.called("withdraw") != 0 {
 		t.Fatalf("%+v %v", result, w.calls)
+	}
+}
+
+// A launch is told all that the withdrawal found, and only what is settled as
+// settled.
+func TestALaunchIsToldWhatTheWithdrawalFound(t *testing.T) {
+	w, s := opened(t, "ready")
+	delete(w.disk, "/farol-folders/a")
+	w.linked["/farol-folders/c"] = true
+	facts := rules.Facts{Closed: true}
+	s.deps.Facts = func() rules.Facts { return facts }
+	for _, want := range []connector.LaunchWithdrawal{
+		{Status: connector.RecordRefused, Code: rules.CodeAuthority, Drifts: []rules.Drift{rules.Unmeasured}, Vanished: 2},
+		{Status: connector.RecordDone, Settled: true, Drifts: []rules.Drift{rules.Unmeasured}, Vanished: 2, Withdrawn: true},
+	} {
+		if got := s.Withdraw(context.Background()); !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %+v, want %+v", got, want)
+		}
+		facts.Closed = false
 	}
 }

@@ -32,7 +32,7 @@ func TestGuideSpendsOnlyTheEnclosingOperationAndObservesWithoutAnEffect(t *testi
 		t.Fatal(err)
 	}
 	server := connect.NewServer()
-	New(nil, nil, Admissions{Guide: owner}).Register(server)
+	New(nil, nil, nil, Admissions{Guide: owner}).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		computerv1connect.FolderServiceGuideProcedure, computerv1connect.FolderServiceObserveGuideProcedure)
 	if err != nil {

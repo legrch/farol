@@ -14,11 +14,10 @@ import (
 	"strings"
 	"testing"
 
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 const (

@@ -5,10 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 )
 
 func TestPrepareAnswersTheWaitingPreview(t *testing.T) {

@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -105,7 +105,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	slot := &slots.Slot{}
 	// The bound of the folder reads ends when the test says so.
 	bounds := make(chan context.CancelFunc, 1)
-	folders := service.New(service.Dependencies{Records: records, Roots: disk, Connector: quiet{slot: slot}, Slot: slot,
+	folders := foldercap.New(foldercap.Dependencies{Records: records, Roots: disk, Connector: quiet{slot: slot}, Slot: slot,
 		BuildID: buildID, Home: home, Now: func() time.Time { return start }, NewID: profile.NewID,
 		WithTimeout: func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 			if limit != 20*time.Second {
@@ -117,7 +117,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		}})
 	beside := quiet{Folders: records, slot: slot}
 	route, err := invocation.Open(bind.Authority(authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
-		Connector: beside, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: service.Approvals{Folders: folders},
+		Connector: beside, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: folders,
 		Commanded: func(context.Context, bool) {}}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))
 	must(t, err)
 	operations := 0

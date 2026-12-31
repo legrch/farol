@@ -4,9 +4,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 )
 
 func TestCheckNamesItsFolderAndCheck(t *testing.T) {
@@ -15,7 +14,7 @@ func TestCheckNamesItsFolderAndCheck(t *testing.T) {
 	answers(t, call(t, methods, "computer.folder.check", "one", `{"workspaceId":"w","checkId":"c"}`), `{"status":"done",`+shownState+`}`)
 	owner.outcome = connector.Outcome{Status: connector.RecordUnknown, Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}
 	answers(t, call(t, methods, "computer.folder.check", "two", `{"workspaceId":"w","checkId":"c"}`), `{"status":"unknown","code":"WORKSPACE_MUTATION_OUTCOME_UNKNOWN",`+shownState+`}`)
-	want := service.CheckCommand{WorkspaceID: "w", CheckID: "c"}
+	want := capability.FolderCheckCommand{WorkspaceID: "w", CheckID: "c"}
 	if !reflect.DeepEqual(owner.calls, []any{want, want}) {
 		t.Fatalf("%#v", owner.calls)
 	}

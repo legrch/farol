@@ -1,22 +1,19 @@
-// Package folder owns the owner's folder commands from the click to the saved
-// result: the pick and the add of a folder, its check and verification, its
-// withdrawal when it is gone, the reads of it and the one guarded edit. The
-// desktop keeps the native pickers and dialogs and the display, and passes what
-// only it knows as Facts.
+// Package folder owns the guarded edit of an approved folder, from the choice of
+// its file to the acknowledged outcome, with the list and the search of a
+// verified folder. The desktop keeps the native pickers and dialogs and the
+// display, and passes what only it knows as Facts. What is picked, added and
+// measured of a folder belongs to capabilities/folder.
 //
-// Every answer is done, refused (nothing was approved, recorded or sent) or
-// unknown, which is never retried by itself. A code beside done is the answer
-// the owner is given although something was recorded: a folder check that
-// found the folder refused, or a verification that first withdrew its evidence.
+// Every answer is done, refused (nothing was recorded or sent) or unknown, which
+// is never retried by itself.
 //
 // A command reads folders within one bound and then answers without what it did
 // not get: a read of a volume that hangs cannot be cancelled. The bound covers no
 // write and no edit.
 //
-// mu guards the pick, the preview, the receipts, the one edit under way, the
-// folders being measured and the reads left to run. It is held over no write, no
-// inspection, no read, no measurement and no edit; under it only the settings
-// owner's snapshot and the edit owner's readiness are asked.
+// mu guards the choice, the preview, the receipts and the one edit under way. It
+// is held over no write and no read; under it only the settings owner's snapshot,
+// the edit owner's readiness and whether a root hangs are asked.
 package folder
 
 import (
@@ -24,32 +21,21 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // Dependencies are the owners around the folder commands.
 type Dependencies struct {
-	Records   capability.FolderRecords
-	Roots     repo.FolderRoots
-	Browser   capability.FolderBrowser
-	Edits     capability.FolderEdits
-	Journal   capability.FolderJournal
-	Connector capability.FolderConnector
-	// Slot is the connector's one operation, which a verification takes for as
-	// long as it lasts; without one nothing is claimed.
-	Slot capability.CheckSlot
-	// Authority is held for as long as a withdrawal lasts. Every other change of
-	// what is approved is asked for by its owner, which then holds it.
-	Authority capability.ChangeReservation
-	// BuildID is the build this process is.
-	BuildID string
-	// Home is the owner's home, whose credential stores are never approved.
-	Home string
-	// Now keeps its monotonic reading: a pick and a preview end by either clock.
+	Records capability.FolderRecords
+	Browser capability.FolderBrowser
+	Edits   capability.FolderEdits
+	Journal capability.FolderJournal
+	// Folders reads the saved roots and knows which of them hang.
+	Folders capability.FolderReads
+	// Now keeps its monotonic reading: a preview ends by either clock.
 	Now func() time.Time
-	// NewID names a pick, a folder or a preview, in the form the settings file
-	// and the window require of one: a version 4 UUID.
+	// NewID names a preview, in the form the window requires of one: a version 4
+	// UUID.
 	NewID func() string
 	// WithTimeout is the context function of that name, injected because this
 	// layer may not reach it. It bounds a record write and the reads of folders.
@@ -70,25 +56,23 @@ func (g gate) lock() { g <- struct{}{} }
 
 func (g gate) unlock() { <-g }
 
-// Service is the one owner of the folder commands.
+// Service is the one owner of the guarded edit and of what is read for it.
 type Service struct {
-	deps            Dependencies
-	mu              gate
-	picked          *pick
-	addedID         string
-	addedGeneration uint64
-	choosing        *rules.Choice
-	preview         *preview
-	receipts        map[string]capability.FolderReceipt
-	editing         bool
-	// measuring are the launch check's measurements under way, by root.
-	measuring map[string]*measurement
-	// left are the reads a command stopped waiting for that still run.
-	left map[*reading]bool
+	deps     Dependencies
+	mu       gate
+	choosing *rules.Choice
+	preview  *preview
+	receipts map[string]capability.FolderReceipt
+	editing  bool
 }
 
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
-	return &Service{deps: deps, mu: make(gate, 1), receipts: map[string]capability.FolderReceipt{},
-		measuring: map[string]*measurement{}, left: map[*reading]bool{}}
+	return &Service{deps: deps, mu: make(gate, 1), receipts: map[string]capability.FolderReceipt{}}
+}
+
+// readBound is the bound of the folder reads of one command of the owner. It is not the
+// caller's: a caller that has gone changes nothing of what is found.
+func (s *Service) readBound(ctx context.Context) (context.Context, context.CancelFunc) {
+	return s.deps.WithTimeout(context.WithoutCancel(ctx), rules.ReadLimit)
 }

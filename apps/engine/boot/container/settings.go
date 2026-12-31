@@ -10,6 +10,7 @@ import (
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -254,19 +255,24 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 		return err
 	}
 	r.computer().settingsDelivery = edits.Delivery
-	commands := foldersvc.New(foldersvc.Dependencies{
-		Records: settingssvc.Folders{Settings: area.writer}, Roots: folderrepo.Roots{},
-		Browser: r.computer().ingress.browsing, Edits: edits,
+	owners := newAuthority(r, directory, area.launch.Home, area.writer)
+	records, browser := settingssvc.Folders{Settings: area.writer}, r.computer().ingress.browsing
+	owners.folders = foldercap.New(foldercap.Dependencies{
+		Records: records, Roots: folderrepo.Roots{}, Browser: browser, Connector: r.computer().tunnel, Facts: owners.launchFacts,
+		BuildID: r.buildID, Home: area.launch.Home, Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout,
+		Slot: r.computer().slot, Authority: &r.computer().reserving,
+	})
+	owners.commands = foldersvc.New(foldersvc.Dependencies{
+		Records: records, Browser: browser, Edits: edits, Folders: owners.folders,
 		// The desktop's own journal of the edits it admitted before this core did.
-		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
-		Connector: r.computer().tunnel, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
-		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.computer().slot, Authority: &r.computer().reserving,
+		Journal: folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
+		Now:     time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout,
 	})
 	area.launch.Model(func(build, home string) {
 		target := modelconfig.Path(build, home, directory)
 		r.task().modelRollback = modelsvc.New(configrepo.Open(target))
 	})
-	return r.startConnection(newAuthority(r, directory, area.launch.Home, area.writer, commands))
+	return r.startConnection(owners)
 }
 
 // SettingsDocuments serves the approval of the saved settings at a root, with
