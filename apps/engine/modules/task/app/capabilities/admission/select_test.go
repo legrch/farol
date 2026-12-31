@@ -2,6 +2,7 @@ package admission
 
 import (
 	"errors"
+	"sync/atomic"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -9,7 +10,7 @@ import (
 
 func TestSelectBindsTheOwnersTaskAndRoundTripsSelection(t *testing.T) {
 	_, m := filesystemFixture(t)
-	o, _ := New(m, "task")
+	o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 	foreign := ownerSelection()
 	foreign.TaskID = "other"
 	if r, err := o.Select(foreign); r != nil || !errors.Is(err, task.ErrIdentity) {

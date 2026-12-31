@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -425,7 +426,7 @@ func newService(j repo.AdmissionJournal, a peer.Authority, p client.Provider) dr
 
 // newServiceAt is the effect turn of a route that an owner of its own selected.
 func newServiceAt(j repo.AdmissionJournal, a peer.Authority, p client.Provider, epoch uint64) driven {
-	owner, err := admission.New(j, "task-1")
+	owner, err := admission.New(j, "task-1", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		panic(err)
 	}
@@ -633,7 +634,7 @@ func ownedService(t *testing.T, r *admission.Route, a *fakeAuthority, f *fakePro
 
 func ownerRoute(t *testing.T, j repo.AdmissionJournal) (*admission.Capability, *admission.Route) {
 	t.Helper()
-	o, err := admission.New(j, "task-1")
+	o, err := admission.New(j, "task-1", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}

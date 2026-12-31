@@ -390,7 +390,7 @@ func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, option
 		}
 	})
 	store := &TaskRuntimeTestMemory{Ops: map[string]repo.Operation{}}
-	owner, err := admission.New(store, "task")
+	owner, err := admission.New(store, "task", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
@@ -420,7 +421,7 @@ func TestLegacyIntentFingerprintRemainsCompatible(t *testing.T) {
 func ExampleCapability_Build() {
 	// Concrete composition using a memory fixture, not production IO evidence.
 	j := journal()
-	o, _ := admission.New(j, "task-1")
+	o, _ := admission.New(j, "task-1", &atomic.Pointer[task.Standing]{})
 	r, _ := o.Select(selection(1, "initiating-turn"))
 	a := &fakeAuthority{binding: binding(task.Codex)}
 	f := &fakeProvider{caps: task.Capabilities{Create: true}, receipt: task.Receipt{State: task.Known, Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Running}, observation: client.Observation{Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Completed, Result: "final"}}
@@ -796,7 +797,7 @@ func TestAStoredDigestOfBeforeStillReplays(t *testing.T) {
 			j.ops[c.effect.OperationID] = repo.Operation{Intent: c.intent, Receipt: want, Settled: true}
 			// A stored operation is read over the route of its own admission.
 			at := c.intent.Admission
-			owner, err := admission.New(j, "task-1")
+			owner, err := admission.New(j, "task-1", &atomic.Pointer[task.Standing]{})
 			if err != nil {
 				t.Fatal(err)
 			}

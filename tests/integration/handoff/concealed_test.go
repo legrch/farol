@@ -305,7 +305,7 @@ func hosted(t *testing.T) *host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal := &admission.Profile{Journal: stored, Retire: stored.Close}
+	journal := &admission.Profile{Journal: stored, Retire: stored.Close, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
 	limits := budget.New(time.Now, context.WithDeadline)
 	turns, err := turn.New(provider.NewProgress, limits)
 	if err != nil {

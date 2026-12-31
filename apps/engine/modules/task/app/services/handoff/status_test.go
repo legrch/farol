@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -478,7 +479,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil || len(rows) != 1 || rows[0].Pending != "" || rows[0].Snapshot.Pending != "" {
 			t.Fatal("the list still waits for it", rows, err)
 		}
-		owner, err := admission.New(e.Store, id)
+		owner, err := admission.New(e.Store, id, &atomic.Pointer[task.Standing]{})
 		if err != nil {
 			t.Fatal(err)
 		}

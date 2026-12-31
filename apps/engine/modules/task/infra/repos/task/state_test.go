@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
@@ -117,7 +118,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				if err != nil {
 					t.Fatal("guarded canonical image did not reopen", err)
 				}
-				owner, err := admission.New(reopened, "task")
+				owner, err := admission.New(reopened, "task", &atomic.Pointer[task.Standing]{})
 				if err != nil {
 					t.Fatal(err)
 				}

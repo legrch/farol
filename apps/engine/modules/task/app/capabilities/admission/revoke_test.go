@@ -3,6 +3,7 @@ package admission
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 
 func TestRevokeWithoutTaskIsNotFound(t *testing.T) {
 	_, m := filesystemFixture(t)
-	o, _ := New(m, "task")
+	o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 	r, _ := o.Select(ownerSelection())
 	if err := r.Revoke(filesystemCtx); !errors.Is(err, task.ErrNotFound) {
 		t.Fatal(err)
@@ -132,7 +133,7 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, m := filesystemFixture(t)
-			o, _ := New(m, "task")
+			o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 			r, _ := o.Select(ownerSelection())
 			authority := &cancelWait{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}}
 			cancels := 0

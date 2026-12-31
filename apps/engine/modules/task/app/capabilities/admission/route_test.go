@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 
 func TestWithCurrentIsNilBeforeAdmissionAndFenceClosesIt(t *testing.T) {
 	_, m := filesystemFixture(t)
-	o, _ := New(m, "task")
+	o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 	r, _ := o.Select(ownerSelection())
 	reservationCurrent(t, r, false)
 	i, next := filesystemCreate(task.Codex)
@@ -75,7 +76,7 @@ func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
 			reservationCurrent(t, active, true)
 			selection := ownerSelection()
 			selection.TaskID = "other"
-			o, err := New(m, "other")
+			o, err := New(m, "other", &atomic.Pointer[task.Standing]{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -99,7 +100,7 @@ func TestWithCurrentRefusesOnceAnotherTaskFencedTheSharedJournal(t *testing.T) {
 func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 	admitted := func(t *testing.T) (*taskrepo.Filesystem, *disk, *Capability, *Route) {
 		j, m := filesystemFixture(t)
-		o, _ := New(m, "task")
+		o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 		r, _ := o.Select(ownerSelection())
 		i, next := filesystemCreate(task.Codex)
 		if out, err := r.Admit(filesystemCtx, i, 0, next); err != nil || !out.Claimed {
@@ -208,12 +209,56 @@ func TestSendableReturnsWhileTheGateIsHeld(t *testing.T) {
 	}
 }
 
+// pausedStanding holds a writer at the moment it publishes.
+type pausedStanding struct {
+	atomic.Pointer[task.Standing]
+	pause            atomic.Bool
+	entered, release chan struct{}
+}
+
+func (p *pausedStanding) Store(next *task.Standing) {
+	if p.pause.Load() {
+		close(p.entered)
+		<-p.release
+	}
+	p.Pointer.Store(next)
+}
+
+// A writer that stops while it publishes holds the gate. Sendable answers from
+// what stood before, and sees the fence once it is published.
+func TestSendableReturnsWhileAWriterPublishes(t *testing.T) {
+	_, m := filesystemFixture(t)
+	o, r, _, _ := reservationOwner(t, m)
+	cell := &pausedStanding{entered: make(chan struct{}), release: make(chan struct{})}
+	cell.Store(o.seen.Load())
+	cell.pause.Store(true)
+	o.seen = cell
+	fenced := make(chan struct{})
+	go func() { r.Fence(); close(fenced) }()
+	<-cell.entered
+	checked := make(chan error, 1)
+	go func() { checked <- r.Sendable(task.Create) }()
+	select {
+	case err := <-checked:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("route check waited for a writer that publishes")
+	}
+	close(cell.release)
+	<-fenced
+	if err := r.Sendable(task.Create); err != task.ErrState {
+		t.Fatal("the fence was not seen", err)
+	}
+}
+
 // Sendable reads only what was published, so each writer of binding and
 // closedEpoch is driven on its own here: one that does not republish fails.
 func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 	selected := func(t *testing.T) (*Capability, *Route) {
 		_, m := filesystemFixture(t)
-		o, _ := New(m, "task")
+		o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 		r, err := o.Select(ownerSelection())
 		if err != nil {
 			t.Fatal(err)
@@ -222,10 +267,8 @@ func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 	}
 	published := func(t *testing.T, o *Capability, r *Route, create error) {
 		t.Helper()
-		o.view.lock()
-		got := o.seen
-		o.view.unlock()
-		if got == nil || *got != (standing{o.binding, o.closedEpoch}) {
+		got := o.seen.Load()
+		if got == nil || *got != (task.Standing{Binding: o.binding, ClosedEpoch: o.closedEpoch}) {
 			t.Fatal("stale publication", got, o.binding, o.closedEpoch)
 		}
 		if got := r.Sendable(task.Create); got != create {

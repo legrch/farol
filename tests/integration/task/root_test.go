@@ -247,7 +247,7 @@ func (o observedClients) Open(selection taskclientport.ProfileSelection, grant f
 }
 
 func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress, journal repo.AdmissionJournal, closeJournal func() error, clients *codex.ProfileClients) *TaskProfile {
-	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &admission.Profile{Journal: journal, Retire: closeJournal}, clients: clients}
+	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &admission.Profile{Journal: journal, Retire: closeJournal, NewStanding: func() taskclientport.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}, clients: clients}
 	p.owners = make(map[string]capability.ProfileOwner)
 	p.routes = make(map[task.CurrentBinding]*admission.Route)
 	turns, err := turn.New(provider.NewProgress, budget.New(time.Now, context.WithDeadline))

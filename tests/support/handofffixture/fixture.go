@@ -318,7 +318,7 @@ func (e *Engine) Run(g capability.HandoffGrant) *Engine {
 		e.T.Fatal(err)
 	}
 	next := &Engine{T: e.T, Root: e.Root, Store: store, Codex: e.Codex, Grant: g, Revision: Head, origin: g.Origin}
-	journal := &admission.Profile{Journal: store, Retire: store.Close}
+	journal := &admission.Profile{Journal: store, Retire: store.Close, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
 	next.Lifetime, err = profile.New(profile.Deps{OwnerID: g.Origin.OwnerID, ProfileID: g.Origin.ProfileID, BackendGeneration: g.Origin.BackendGeneration,
 		Bound: func() bool { return true }, Journal: journal, Clients: next, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Turns: Turns(e.T),
 		NewFlag: func() client.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})

@@ -69,22 +69,19 @@ func (r *Route) Fence() {
 	}
 }
 
-// Sendable waits for no writer and does no IO: a wait here would let the parent
-// be withdrawn or the journal fenced after both were last asked. It holds view
-// only to copy what the last writer published, which only irreversible changes
-// move, so a write in flight does not refuse. The journal's flag is read last.
+// Sendable waits for nothing and does no IO: a wait here would let the parent be
+// withdrawn or the journal fenced after both were last asked. It reads what the
+// last writer published, which only irreversible changes move, so a write in
+// flight does not refuse. The journal's flag is read last.
 func (r *Route) Sendable(action task.Action) error {
-	o := r.owner
-	o.view.lock()
-	seen := o.seen
-	o.view.unlock()
-	if seen == nil || seen.binding != r.binding {
+	seen := r.owner.seen.Load()
+	if seen == nil || seen.Binding != r.binding {
 		return task.ErrUnavailable
 	}
 	// An admitted cancellation is sent over its own fenced or revoked turn:
 	// withheld, it stays pending while the provider keeps running. A delivery
 	// hands on the result of a turn that ending already closed.
-	if action != task.Cancel && action != task.Deliver && r.binding.TaskEpoch <= seen.closedEpoch {
+	if action != task.Cancel && action != task.Deliver && r.binding.TaskEpoch <= seen.ClosedEpoch {
 		return task.ErrState
 	}
 	if r.owner.store.Fenced() {

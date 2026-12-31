@@ -1,6 +1,7 @@
 package admission
 
 import (
+	"sync/atomic"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -8,7 +9,7 @@ import (
 
 func TestFilesystemLogicConcreteOwnerComposition(t *testing.T) {
 	_, m := filesystemFixture(t)
-	o, _ := New(m, "task")
+	o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 	r, _ := o.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
 	binding := filesystemBinding(task.Codex)
 	s := turnOver(t, r, filesystemAuthority{binding}, filesystemProvider{filesystemReference(task.Codex, "create")})

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func journaledTask(t *testing.T, c *Client) func(epoch uint64, codexTurn string)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = journal.Close() })
-	owner, err := admission.New(journal, "task-exact")
+	owner, err := admission.New(journal, "task-exact", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}

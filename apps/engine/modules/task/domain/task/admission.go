@@ -35,6 +35,14 @@ type ExecutionAdmission struct {
 	State   AdmissionState
 }
 
+// Standing is what the owner of a task's admission says of it at one moment: the
+// binding that holds it and the last epoch that is closed. It is never changed
+// after it was published.
+type Standing struct {
+	Binding     AdmissionBinding
+	ClosedEpoch uint64
+}
+
 func (s AdmissionState) Valid() bool {
 	return s == AdmissionActive || s == AdmissionClosed || s == AdmissionRevoked
 }

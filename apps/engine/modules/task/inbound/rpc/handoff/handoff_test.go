@@ -221,7 +221,7 @@ func journal(t *testing.T) *admission.Profile {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &admission.Profile{Journal: store, Retire: store.Close}
+	return &admission.Profile{Journal: store, Retire: store.Close, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
 }
 
 // engine is one run over the real journal, lifetime, services and server.

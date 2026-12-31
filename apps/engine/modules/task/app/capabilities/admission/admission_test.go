@@ -247,7 +247,7 @@ func ownerSelection() task.CurrentBinding {
 func reservationOwner(t *testing.T, store repo.AdmissionJournal) (*Capability, *Route, task.Intent, task.Task) {
 	t.Helper()
 	i, next := filesystemCreate(task.Claude)
-	o, err := New(store, i.TaskID)
+	o, err := New(store, i.TaskID, &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +362,7 @@ func (p sinkProvider) DispatchObserved(ctx context.Context, d client.Dispatch, p
 
 func executionOwner(t *testing.T, store repo.AdmissionJournal, sink *executionSink) (*Capability, *Route, capability.HandoffTurn) {
 	t.Helper()
-	o, err := New(store, "task")
+	o, err := New(store, "task", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}

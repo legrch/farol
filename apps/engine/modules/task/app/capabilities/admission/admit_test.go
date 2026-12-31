@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -37,7 +38,7 @@ func TestAdmitRefusesForeignTaskAndReplayIsOnlyARead(t *testing.T) {
 // reaches the provider: the write stays, the outcome is unknown.
 func TestAdmitWithholdsALaunchWhoseRouteClosedDuringItsWrite(t *testing.T) {
 	j, m := filesystemFixture(t)
-	o, _ := New(m, "task")
+	o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 	r, _ := o.Select(ownerSelection())
 	i, next := filesystemCreate(task.Codex)
 	m.publishing = r.Fence
@@ -74,7 +75,7 @@ func TestALaunchRefusedForItsFolderSpendsNoEpoch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			j, m := filesystemFixture(t)
 			store := &busyJournal{AdmissionJournal: j, busy: true}
-			o, _ := New(store, "task")
+			o, _ := New(store, "task", &atomic.Pointer[task.Standing]{})
 			r, _ := o.Select(ownerSelection())
 			if fenced {
 				store.meanwhile = r.Fence
@@ -104,7 +105,7 @@ func TestAContinueRefusedForItsFolderCanBeAskedAgain(t *testing.T) {
 	launched := filesystemLaunch(t, j, task.Codex)
 	prepared := filesystemComplete(t, j)
 	store := &busyJournal{AdmissionJournal: j, busy: true}
-	o, _ := New(store, launched.ID)
+	o, _ := New(store, launched.ID, &atomic.Pointer[task.Standing]{})
 	scope := ownerSelection()
 	scope.TaskEpoch, scope.TurnID = 2, "next-turn"
 	r, err := o.Select(scope)
@@ -235,7 +236,7 @@ func TestNoSendWhenTheRouteBreaksDuringTheLastRecheck(t *testing.T) {
 	for name, cut := range breaks {
 		t.Run(name, func(t *testing.T) {
 			j, m := filesystemFixture(t)
-			o, _ := New(m, "task")
+			o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 			r, _ := o.Select(ownerSelection())
 			authority := &blockingGrant{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}, stored: func() bool { return m.writes.Load() > 0 }, entered: make(chan struct{}), release: make(chan struct{})}
 			sent := 0
@@ -315,7 +316,7 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, m := filesystemFixture(t)
-			o, _ := New(m, "task")
+			o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 			r, _ := o.Select(ownerSelection())
 			authority := &endingGrant{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}, stored: func() bool { return m.writes.Load() > 0 }}
 			authority.hook = func() { tc.cut(j, m, r) }
@@ -369,7 +370,7 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 	for action, after := range map[task.Action]task.Lifecycle{task.Create: task.Refused, task.Message: task.Running, task.Continue: task.Completed} {
 		t.Run(string(action), func(t *testing.T) {
 			j, m := filesystemFixture(t)
-			o, _ := New(m, "task")
+			o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 			sent, want := 0, 0
 			provider := steerable{countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
 			open := func(epoch uint64) (*Route, capability.HandoffTurn) {

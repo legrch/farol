@@ -4,6 +4,7 @@
 package admission
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -42,16 +43,8 @@ type Capability struct {
 	version     uint64
 	closedEpoch uint64
 	// seen is the published copy of binding and closedEpoch, for the one reader
-	// that must not wait for the gate.
-	seen *standing
-	// view guards seen alone. It is held only to store or to load that pointer:
-	// never over the journal, over another call, or while anything is waited for.
-	view gate
-}
-
-type standing struct {
-	binding     task.AdmissionBinding
-	closedEpoch uint64
+	// that must not wait: not for the gate and not for a writer that publishes.
+	seen client.AdmissionStanding
 }
 
 // change takes the gate for a writer of binding or closedEpoch. Its release
@@ -59,20 +52,18 @@ type standing struct {
 func (o *Capability) change() (release func()) {
 	o.gate.lock()
 	return func() {
-		next := &standing{o.binding, o.closedEpoch}
-		o.view.lock()
-		o.seen = next
-		o.view.unlock()
+		o.seen.Store(&task.Standing{Binding: o.binding, ClosedEpoch: o.closedEpoch})
 		o.gate.unlock()
 	}
 }
 
-func New(journal repo.AdmissionJournal, taskID string) (*Capability, error) {
-	if journal == nil {
+// New makes the owner of one task. seen is an empty cell of this owner alone.
+func New(journal repo.AdmissionJournal, taskID string, seen client.AdmissionStanding) (*Capability, error) {
+	if journal == nil || seen == nil {
 		return nil, task.ErrUnavailable
 	}
 	if !task.ID(taskID) {
 		return nil, task.ErrInvalid
 	}
-	return &Capability{store: journal, taskID: taskID, write: make(gate, 1), gate: make(gate, 1), view: make(gate, 1)}, nil
+	return &Capability{store: journal, taskID: taskID, write: make(gate, 1), gate: make(gate, 1), seen: seen}, nil
 }

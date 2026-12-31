@@ -9,6 +9,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -138,7 +139,7 @@ func eventService(t *testing.T, c *Client) (capability.HandoffTurn, *eventJourna
 	c.recheck = a.Recheck
 	// The turn owns its admission, as every handed off one does.
 	c.message = messageQualification(c.selection)
-	owner, err := admission.New(j, "task-exact")
+	owner, err := admission.New(j, "task-exact", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}
