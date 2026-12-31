@@ -20,6 +20,7 @@ import (
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
+	publicationapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -27,7 +28,6 @@ import (
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
@@ -156,7 +156,7 @@ func TaskCurrentSource() *sourcect.Contract {
 // TaskCarrier derives what a publication of one profile carries for Task: the
 // saved facts source answers for, joined with the approval published with them.
 func TaskCarrier(profileID string, source publicationpeer.Resolver) documentpeer.Carrier {
-	joined := publicationsvc.Profile{Publication: publicationsvc.New(publicationpeer.Sources{Owner: source}), ProfileID: profileID}
+	joined := publicationapp.New(publicationpeer.Sources{Owner: source}, profileID)
 	return documentpeer.Carrier{Task: publicationpeer.Carrier{Join: joined}}
 }
 

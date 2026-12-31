@@ -26,7 +26,7 @@ import (
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
+	publicationapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/publication"
 	pub "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -135,8 +135,7 @@ func sourceAnswer(source *sourcect.CodexSource) *sourcect.Response {
 // approval.
 func derivedPublication(p *taskPublicationFixture, source *sourcect.CodexSource, approval authority.Approval) (*pub.Publication, error) {
 	owner := publicationpeer.Sources{Owner: fixtureTaskSource{sourceAnswer(source)}}
-	profile := publicationsvc.Profile{Publication: publicationsvc.New(owner), ProfileID: p.ingress.peer.ProfileId}
-	return profile.Joined(context.Background(), &pub.Facts{Snapshot: []byte("{}")}, publishedGrant(approval))
+	return publicationapp.New(owner, p.ingress.peer.ProfileId).Joined(context.Background(), &pub.Facts{Snapshot: []byte("{}")}, publishedGrant(approval))
 }
 
 func (p *taskPublicationFixture) sourceFacts(t *testing.T, source *sourcect.CodexSource) *computerpeer.DocumentFacts {

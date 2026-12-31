@@ -19,10 +19,6 @@ func formed() saved {
 	return q
 }
 
-func derive(ctx context.Context, sources sourcesFunc, facts *publication.Facts, grant publication.Grant) (*publication.Publication, error) {
-	return Profile{Publication: New(sources), ProfileID: "profile"}.Joined(ctx, facts, grant)
-}
-
 func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 	facts := &publication.Facts{Snapshot: []byte("{}")}
 	calls := 0
@@ -42,11 +38,11 @@ func TestDeriveRefusesBeforeAndAfterTheOwner(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
-	if _, err := New(nil).derive(t.Context(), DeriveQuery{Facts: facts}); !errors.Is(err, task.ErrUnavailable) || calls != 0 {
+	if _, err := New(nil, "").Joined(t.Context(), facts, publication.Grant{}); !errors.Is(err, task.ErrUnavailable) || calls != 0 {
 		t.Fatal("owner was asked for refused facts", calls, err)
 	}
 	// Omitted facts need no owner and no live call.
-	if out, err := New(nil).derive(canceled, DeriveQuery{}); err != nil || *out != (DeriveResult{}) {
+	if out, err := New(nil, "").Joined(canceled, nil, publication.Grant{}); err != nil || out != nil {
 		t.Fatal("omitted facts needed an owner", out, err)
 	}
 	if got, err := derive(t.Context(), absent, facts, publication.Grant{}); got != nil || err != nil {
@@ -180,5 +176,29 @@ func TestDeriveRefusesAMalformedMeasurement(t *testing.T) {
 		if got, err := derive(t.Context(), answering(nil), facts, in.Grant); err != nil || got != nil {
 			t.Error(name, "beside an absent source", got, err)
 		}
+	}
+}
+
+func TestDeriveAsksWithTheFactsAndJoinsTheAnswer(t *testing.T) {
+	in := formed()
+	var asked string
+	var at int64
+	owner := sourcesFunc(func(_ context.Context, snapshot []byte, now int64) (*publication.Source, error) {
+		asked, at = string(snapshot), now
+		return in.Source, nil
+	})
+	for _, now := range []int64{9007199254740991, -9007199254740991, 0} {
+		got, err := derive(t.Context(), owner, &publication.Facts{Snapshot: []byte("snapshot"), NowMillis: now}, in.Grant)
+		if err != nil || asked != "snapshot" || at != now {
+			t.Fatal(asked, at, err)
+		}
+		if got.Binding.ProfileID != "profile" || got.Binding.ProjectID != "project" || got.Binding.Effort != "high" || *got.Followup != *in.Source.Followup {
+			t.Fatalf("%+v", got)
+		}
+	}
+	crossed := in.Grant
+	crossed.Generation = 8
+	if got, err := derive(t.Context(), owner, &publication.Facts{}, crossed); err != task.ErrUnavailable || got != nil {
+		t.Fatal("crossed grant joined", got, err)
 	}
 }

@@ -2,7 +2,6 @@ package publication
 
 import (
 	"context"
-	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -52,26 +51,6 @@ func answering(source *publication.Source) sourcesFunc {
 	}
 }
 
-func TestDeriveAsksWithTheFactsAndJoinsTheAnswer(t *testing.T) {
-	in := formed()
-	var asked string
-	var at int64
-	owner := sourcesFunc(func(_ context.Context, snapshot []byte, now int64) (*publication.Source, error) {
-		asked, at = string(snapshot), now
-		return in.Source, nil
-	})
-	for _, now := range []int64{9007199254740991, -9007199254740991, 0} {
-		got, err := derive(t.Context(), owner, &publication.Facts{Snapshot: []byte("snapshot"), NowMillis: now}, in.Grant)
-		if err != nil || asked != "snapshot" || at != now {
-			t.Fatal(asked, at, err)
-		}
-		if got.Binding.ProfileID != "profile" || got.Binding.ProjectID != "project" || got.Binding.Effort != "high" || *got.Followup != *in.Source.Followup {
-			t.Fatalf("%+v", got)
-		}
-	}
-	crossed := in.Grant
-	crossed.Generation = 8
-	if got, err := derive(t.Context(), owner, &publication.Facts{}, crossed); err != task.ErrUnavailable || got != nil {
-		t.Fatal("crossed grant joined", got, err)
-	}
+func derive(ctx context.Context, sources sourcesFunc, facts *publication.Facts, grant publication.Grant) (*publication.Publication, error) {
+	return New(sources, "profile").Joined(ctx, facts, grant)
 }

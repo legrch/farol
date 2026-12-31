@@ -9,12 +9,12 @@ The call graph is the settings writer's publication of the saved document
 own → `computer/infra/peers/policy`, which gives Task the facts
 (`inbound/peers/source`) and Computer's projection of the approval
 (`computer/inbound/peers/approval`) → `infra/peers/publication` → the Task publication
-service → current-settings decoder and existing configured-model policy owner.
+capability → current-settings decoder and existing configured-model policy owner.
 The Task app uses a consumer-owned model resolver, which `app/services/policy`
 answers in its own package. There is no application-service import of a sibling
 service and no second selection engine.
 
-`app/services/publication` owns the derivation and the join over its own source
+`app/capabilities/publication` owns the derivation and the join over its own source
 and grant values: it refuses a source or a measurement with a value of another
 form, adds what was measured beside the saved facts and joins the source with the
 grant. `infra/peers/publication` maps the approval to that grant, asks the source's
