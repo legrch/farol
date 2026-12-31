@@ -183,7 +183,7 @@ and the separate native, source and installed evidence.
 
 ## Linux: the fence
 
-On Linux the engine runs restricted connector commands behind `apps/engine/modules/computer/infra/fence`. Linux is a development and server platform for now, not a released product: there is no Linux package, and no line of `tooling/shell-platform.json` speaks for it. That record pins the macOS route and the exact list of files in `infra/process`, so the Linux route lives beside it and no pinned file knows about it.
+On Linux the engine runs restricted connector commands behind `pkg/fence`. Linux is a development and server platform for now, not a released product: there is no Linux package, and no line of `tooling/shell-platform.json` speaks for it. That record pins the macOS route and the exact list of files in `infra/process`, so the Linux route lives beside it and no pinned file knows about it.
 
 `infra/confinement` takes the same command, approval snapshot and selection as the Seatbelt route and turns the approval into a `fence.Plan`. The plan names everything the command may reach. The pinned scope rules and the pinned child are not exported, so this package holds its own copy of both with the same refusals, states and answers; its tests hold them to that contract. There is no unfenced mode, no switch for one and no fallback.
 

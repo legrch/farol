@@ -52,7 +52,8 @@ describe("semantic runtime launch ratchet", () => {
   it("pins both account lookups to the shell adapter", () => {
     const lookups = RUNTIME_LAUNCH_MANIFEST.launches.filter(
       (row) =>
-        row.file === "apps/engine/modules/computer/infra/clients/shell/account.go",
+        row.file ===
+        "apps/engine/modules/computer/infra/clients/shell/account.go",
     );
     expect(
       lookups.map(({ symbol, api, executable, classification, count }) => [

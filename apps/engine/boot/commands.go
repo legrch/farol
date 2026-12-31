@@ -12,12 +12,12 @@ import (
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
-	fenceinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
 	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/pkg/envelope"
+	fenceinfra "github.com/legrch/farol/pkg/fence"
 	"github.com/legrch/netgex/command"
 )
 

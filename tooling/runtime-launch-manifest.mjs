@@ -228,7 +228,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // own, and that stage becomes the user's command by descriptor.
     launch(
       "computer.go-fence-supervisor",
-      "apps/engine/modules/computer/infra/fence/launch_linux.go",
+      "pkg/fence/launch_linux.go",
       "Process.spawn",
       "go.Command",
       '"/proc/self/exe"',
@@ -240,7 +240,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // before the real exec by descriptor, which this inventory cannot see.
     launch(
       "computer.go-fence-command",
-      "apps/engine/modules/computer/infra/fence/stage_linux.go",
+      "pkg/fence/stage_linux.go",
       "become",
       "go.syscall.Exec",
       '""',

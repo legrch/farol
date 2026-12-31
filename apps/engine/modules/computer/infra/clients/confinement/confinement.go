@@ -20,8 +20,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	"github.com/legrch/farol/pkg/fence"
 )
 
 // Config is trusted composition input: the measured host and the lifetime that

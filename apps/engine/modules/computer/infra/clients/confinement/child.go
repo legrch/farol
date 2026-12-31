@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
+	"github.com/legrch/farol/pkg/fence"
 )
 
 const checkPeriod = 100 * time.Millisecond

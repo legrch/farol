@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	"github.com/legrch/farol/pkg/fence"
 )
 
 // The compiler, seal and state of the Linux route over a host and a process

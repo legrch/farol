@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
+	"github.com/legrch/farol/pkg/fence"
 )
 
 func TestHostKeepsPackagedSupportAndNeedsTheJournal(t *testing.T) {
