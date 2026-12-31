@@ -12,7 +12,7 @@ import (
 )
 
 var applying = invocation.Call[wire.FolderApplyRequest, *computerv1.FolderMutationAnswer]{
-	Request: "FolderApplyRequest", Response: "FolderMutationAnswer", Ended: ended[wire.FolderApplyRequest],
+	Request: "FolderApplyRequest", Response: "FolderMutationAnswer",
 }
 
 // Apply makes the previewed edit, entered beside the desktop's tasks. Where it

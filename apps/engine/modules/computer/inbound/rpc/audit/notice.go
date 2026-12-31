@@ -9,7 +9,7 @@ import (
 )
 
 var noticing = invocation.Call[wire.OperationLogInterruptedRequest, *computerv1.OperationLogInterruptedResponse]{
-	Request: "OperationLogInterruptedRequest", Response: "OperationLogInterruptedResponse", Ended: ended[wire.OperationLogInterruptedRequest],
+	Request: "OperationLogInterruptedRequest", Response: "OperationLogInterruptedResponse",
 }
 
 // Notice writes the notice of each command an earlier run left under way.

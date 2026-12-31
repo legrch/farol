@@ -17,7 +17,7 @@ var changing = invocation.Call[wire.ComputerAuthorityChange, *computerv1.Authori
 		}
 		return in.Change != nil && in.Change.Kind == "commands" && json.Unmarshal([]byte(in.Change.Input), &input) == nil && input.Commands == "none"
 	},
-	Request: "ComputerAuthorityChange", Response: "ComputerAuthorityChanged", Ended: ended[wire.ComputerAuthorityChange],
+	Request: "ComputerAuthorityChange", Response: "ComputerAuthorityChanged",
 }
 
 // ChangeAuthority makes the change of one command of the owner.

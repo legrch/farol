@@ -1,7 +1,6 @@
 package turn
 
 import (
-	"context"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
@@ -38,10 +37,4 @@ func unread(err error) (*envelope.Outcome, error) {
 // the failure says of itself: the turn may exist.
 func uncreated(err error) (*envelope.Outcome, error) {
 	return nil, err
-}
-
-// ended answers a call that ended before the owner was asked. Nothing is said of
-// what was done: the desktop reads it as unknown.
-func ended[Body any](*Body) error {
-	return context.Canceled
 }

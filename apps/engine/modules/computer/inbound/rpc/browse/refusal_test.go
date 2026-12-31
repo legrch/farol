@@ -1,7 +1,6 @@
 package browse
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -47,8 +46,5 @@ func TestAFailureIsRefusedOnlyWhereTheRootIsKnown(t *testing.T) {
 		if err != nil || out == nil || out.Status != "refused" || out.Code != row.code || out.Data != nil {
 			t.Error(name, out, err)
 		}
-	}
-	if err := ended[struct{}](nil); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
 	}
 }

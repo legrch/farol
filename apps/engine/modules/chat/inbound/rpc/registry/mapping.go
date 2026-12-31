@@ -12,14 +12,14 @@ import (
 // stated is a method on the wire that answers the whole state.
 func stated[Body any](request string) invocation.Call[Body, *chatv1.RegistryState] {
 	return invocation.Call[Body, *chatv1.RegistryState]{
-		Request: request, Response: "TaskRegistryState", Ended: ended[Body],
+		Request: request, Response: "TaskRegistryState",
 	}
 }
 
 // altered is a method on the wire that answers what one change left.
 func altered[Body any](request string) invocation.Call[Body, *chatv1.RegistryChange] {
 	return invocation.Call[Body, *chatv1.RegistryChange]{
-		Request: request, Response: "TaskRegistryChange", Ended: ended[Body],
+		Request: request, Response: "TaskRegistryChange",
 	}
 }
 

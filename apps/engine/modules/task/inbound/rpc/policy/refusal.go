@@ -1,7 +1,6 @@
 package policy
 
 import (
-	"context"
 	"errors"
 
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
@@ -19,10 +18,4 @@ func unresolved(error) (*envelope.Outcome, error) {
 // undescribed answers every failure of a description alike: nothing is shown.
 func undescribed(error) (*envelope.Outcome, error) {
 	return &envelope.Outcome{Status: "unavailable", Code: app.CatalogueUnavailable}, nil
-}
-
-// ended is a call that ended before the owner was asked. It is refused as every
-// other failure of its method is.
-func ended[Body any](*Body) error {
-	return context.Canceled
 }

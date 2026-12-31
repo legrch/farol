@@ -11,7 +11,7 @@ import (
 )
 
 var probing = invocation.Call[wire.ComputerTunnelProbe, *computerv1.TunnelJob]{
-	Request: "ComputerTunnelProbe", Response: "ComputerTunnelJob", Ended: ended[wire.ComputerTunnelProbe],
+	Request: "ComputerTunnelProbe", Response: "ComputerTunnelJob",
 }
 
 // Probe asks a file for its version and answers the job that does.

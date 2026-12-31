@@ -1,7 +1,6 @@
 package mutation
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -59,9 +58,6 @@ func TestRefusalTellsWhyAWriteWasRefused(t *testing.T) {
 	}
 	if out, err = refusal(errRequest); err != nil || out.Code != "invalid_ingress_request" {
 		t.Fatal(out, err)
-	}
-	if err = ended(&struct{}{}); err != context.Canceled {
-		t.Fatal(err)
 	}
 }
 

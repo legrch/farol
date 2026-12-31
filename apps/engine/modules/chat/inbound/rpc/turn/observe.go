@@ -11,7 +11,7 @@ import (
 )
 
 var observing = invocation.Call[wire.ChatAction, *chatv1.TurnObserved]{
-	Request: "ChatAction", Response: "Empty", Ended: ended[wire.ChatAction],
+	Request: "ChatAction", Response: "Empty",
 }
 
 // Observe takes the next step of one turn: its Send, or one look at its page. A

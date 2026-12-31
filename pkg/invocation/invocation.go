@@ -43,7 +43,8 @@ type Call[Body any, Out proto.Message] struct {
 	// Request and Response are the shapes of the wire.
 	Request, Response string
 	// Ended is the refusal of a call that ended before its method began, whoever
-	// ended it: nothing was done.
+	// ended it: nothing was done. It is left out, and the refusal is then
+	// context.Canceled, where the module has no word of its own for it.
 	Ended func(*Body) error
 	// Replay selects effects whose first answer an identical request may read.
 	Replay func(*Body) bool
@@ -109,7 +110,7 @@ func (c Call[Body, Out]) ask(ctx context.Context, method rpc.Method, operation s
 	})
 	if err != nil {
 		if !started && (ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-			return none, nil, c.Ended(body)
+			return none, nil, c.ended(body)
 		}
 		return none, nil, err
 	}
@@ -125,6 +126,14 @@ func (c Call[Body, Out]) ask(ctx context.Context, method rpc.Method, operation s
 		return none, nil, ErrAnswer
 	}
 	return out, data, nil
+}
+
+// ended is the refusal of a call of body that ended before its method began.
+func (c Call[Body, Out]) ended(body *Body) error {
+	if c.Ended == nil {
+		return context.Canceled
+	}
+	return c.Ended(body)
 }
 
 // plain is the JSON of value with the characters of its text as they are, so raw

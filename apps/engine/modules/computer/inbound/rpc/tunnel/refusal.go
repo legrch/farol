@@ -1,7 +1,6 @@
 package tunnel
 
 import (
-	"context"
 	"errors"
 
 	"github.com/legrch/farol/pkg/envelope"
@@ -30,10 +29,4 @@ func refusal(err error) (*envelope.Outcome, error) {
 		return &envelope.Outcome{Status: told.status, Code: told.code}, nil
 	}
 	return nil, err
-}
-
-// ended answers a call that ended before the owner was asked. Nothing was done;
-// the desktop reads it as unknown.
-func ended[Body any](*Body) error {
-	return context.Canceled
 }

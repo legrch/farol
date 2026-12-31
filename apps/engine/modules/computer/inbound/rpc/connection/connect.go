@@ -11,7 +11,7 @@ import (
 )
 
 var connecting = invocation.Call[wire.ComputerConnectorConnect, *computerv1.ConnectorConnected]{
-	Request: "ComputerConnectorConnect", Response: "ComputerConnectorConnected", Ended: ended[wire.ComputerConnectorConnect],
+	Request: "ComputerConnectorConnect", Response: "ComputerConnectorConnected",
 }
 
 // Connect saves the tunnel and its key and starts the connector.

@@ -10,7 +10,7 @@ import (
 )
 
 var starting = invocation.Call[wire.ComputerConnectorStart, *computerv1.ConnectorStarted]{
-	Request: "ComputerConnectorStart", Response: "ComputerConnectorStarted", Ended: ended[wire.ComputerConnectorStart],
+	Request: "ComputerConnectorStart", Response: "ComputerConnectorStarted",
 }
 
 // Start starts the connector, repairs it or makes the first start of a host

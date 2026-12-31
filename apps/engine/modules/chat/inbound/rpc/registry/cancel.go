@@ -10,7 +10,7 @@ import (
 )
 
 var cancelling = invocation.Call[wire.TaskRegistryRef, *chatv1.RegistryTicket]{
-	Request: "TaskRegistryRef", Response: "TaskRegistryTicket", Ended: ended[wire.TaskRegistryRef],
+	Request: "TaskRegistryRef", Response: "TaskRegistryTicket",
 }
 
 // Cancel issues the ticket a Cancel needs before it touches the page.

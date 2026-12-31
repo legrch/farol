@@ -23,7 +23,7 @@ func (l labels) MarshalJSON() ([]byte, error) {
 }
 
 var labelling = invocation.Call[labels, *computerv1.OperationLogLabelsResponse]{
-	Request: "OperationLogLabelsRequest", Response: "OperationLogLabelsResponse", Ended: ended[labels],
+	Request: "OperationLogLabelsRequest", Response: "OperationLogLabelsResponse",
 }
 
 // Label takes the owner's workspace names from the desktop, and tells any peer

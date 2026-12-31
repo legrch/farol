@@ -11,7 +11,7 @@ import (
 )
 
 var searching = invocation.Call[wire.FolderSearchRequest, *computerv1.FolderSearchAnswer]{
-	Request: "FolderSearchRequest", Response: "FolderSearchAnswer", Ended: ended[wire.FolderSearchRequest],
+	Request: "FolderSearchRequest", Response: "FolderSearchAnswer",
 }
 
 // Search finds a text in the files of one folder.

@@ -10,7 +10,7 @@ import (
 )
 
 var paging = invocation.Call[wire.OperationLogSnapshotRequest, *computerv1.OperationLogSnapshotResponse]{
-	Request: "OperationLogSnapshotRequest", Response: "OperationLogSnapshotResponse", Ended: ended[wire.OperationLogSnapshotRequest],
+	Request: "OperationLogSnapshotRequest", Response: "OperationLogSnapshotResponse",
 }
 
 // Snapshot answers one page of the retained log.

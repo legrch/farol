@@ -9,7 +9,7 @@ import (
 )
 
 var exporting = invocation.Call[wire.SupportExportRequest, *computerv1.SupportExported]{
-	Request: "SupportExportRequest", Response: "SupportExportResponse", Ended: ended[wire.SupportExportRequest],
+	Request: "SupportExportRequest", Response: "SupportExportResponse",
 }
 
 // Export writes one report for a launch without a pipe: body is the request of the

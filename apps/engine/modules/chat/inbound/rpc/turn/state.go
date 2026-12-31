@@ -10,7 +10,7 @@ import (
 )
 
 var stating = invocation.Call[wire.ChatHandleRequest, *chatv1.TurnState]{
-	Request: "ChatHandleRequest", Response: "ChatState", Ended: ended[wire.ChatHandleRequest],
+	Request: "ChatHandleRequest", Response: "ChatState",
 }
 
 // State reads the exact live owner. This is a projection, never a Send grant,

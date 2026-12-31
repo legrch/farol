@@ -52,8 +52,3 @@ func Admitted(owner Owner, closed func() bool) func() bool {
 		return err == nil && out.Admitted
 	}
 }
-
-// ended answers a call whose caller left before the session was asked.
-func ended[Body any](*Body) error {
-	return context.Canceled
-}

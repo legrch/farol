@@ -54,10 +54,6 @@ func unanswered(err error) (*envelope.Outcome, error) {
 	return nil, err
 }
 
-func ended[Body any](*Body) error {
-	return context.Canceled
-}
-
 var names = map[app.Status]string{app.Done: "done", app.Refused: "refused", app.Unknown: "unknown"}
 
 func said(outcome app.Outcome) *taskv1.CodexRouteAnswer {

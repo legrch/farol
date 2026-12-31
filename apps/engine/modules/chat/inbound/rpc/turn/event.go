@@ -16,7 +16,7 @@ import (
 var errFrameInvalid = errors.New("chat_frame_invalid")
 
 var listing = invocation.Call[wire.ChatEventsRequest, *chatv1.TurnFrames]{
-	Request: "ChatEventsRequest", Response: "ChatFrames", Ended: ended[wire.ChatEventsRequest],
+	Request: "ChatEventsRequest", Response: "ChatFrames",
 }
 
 // Events reads the frames that follow a sequence.

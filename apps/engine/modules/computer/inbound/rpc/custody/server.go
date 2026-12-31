@@ -53,7 +53,7 @@ func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]
 // call is one method of the wire: every one answers ComputerCustodyAnswer.
 func call[Body any](request string) invocation.Call[Body, *computerv1.CustodyAnswer] {
 	return invocation.Call[Body, *computerv1.CustodyAnswer]{
-		Request: request, Response: "ComputerCustodyAnswer", Ended: ended[Body],
+		Request: request, Response: "ComputerCustodyAnswer",
 	}
 }
 

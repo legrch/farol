@@ -1,7 +1,6 @@
 package read
 
 import (
-	"context"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
@@ -29,10 +28,4 @@ func refusal(err error) (*envelope.Outcome, error) {
 		return &envelope.Outcome{Status: "refused", Code: code}, nil
 	}
 	return &envelope.Outcome{Status: "unknown", Code: code}, nil
-}
-
-// ended answers a call that ended before the owner was asked. Nothing was done,
-// and the desktop reads it as unknown.
-func ended[Body any](*Body) error {
-	return context.Canceled
 }

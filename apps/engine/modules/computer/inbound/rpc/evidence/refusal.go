@@ -1,7 +1,6 @@
 package evidence
 
 import (
-	"context"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
@@ -25,10 +24,4 @@ func refusal(err error) (*envelope.Outcome, error) {
 		return envelope.Result(nil, err)
 	}
 	return &envelope.Outcome{Status: "unknown", Code: codeUnknown}, nil
-}
-
-// ended answers a call that ended before the publisher was asked. Its operation
-// ID is already spent, so what became of that operation is not known by it.
-func ended[Body any](*Body) error {
-	return context.Canceled
 }

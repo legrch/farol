@@ -12,7 +12,6 @@ import (
 
 var replying = invocation.Call[wire.BrowserReply, *chatv1.BrowserReplied]{
 	Request: "BrowserReply", Response: "Empty",
-	Ended: func(*wire.BrowserReply) error { return context.Canceled },
 }
 
 // Reply brings the reply to the command that the call names. A refused one has
