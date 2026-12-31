@@ -3,11 +3,16 @@ package publication
 import (
 	"context"
 	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -79,7 +84,7 @@ func granting(policy string) (*scripted, *Selection) {
 
 func grants(source *scripted) (Grants, *directory, *verified) {
 	opened, verifier := &directory{}, &verified{}
-	return Grants{Publication: New(source, admitted), HostID: "host", Scratch: opened, Verifier: verifier,
+	return Grants{Publication: New(source, admitted), HostID: "host", Scratch: opened, Verifier: func() codexclient.SelectionVerifier { return verifier },
 		Now: func() time.Time { return time.Unix(1000, 0) }, See: true}, opened, verifier
 }
 
@@ -231,5 +236,99 @@ func TestJournalSelectionCannotReachTheProvider(t *testing.T) {
 	}
 	if _, _, err := g.Publication.Current(ctx, g.HostID, "/private/scratch"); err == nil {
 		t.Fatal("journal exposed a provider route")
+	}
+}
+
+// listening is a stand-in Codex socket in a short disposable folder. replace
+// takes its name for another socket, or for none; the earlier ones keep their
+// inodes.
+func listening(t *testing.T) (path string, replace func(again bool)) {
+	t.Helper()
+	folder, err := os.MkdirTemp("/tmp", "g")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(folder) })
+	if folder, err = filepath.EvalSymlinks(folder); err != nil {
+		t.Fatal(err)
+	}
+	path = folder + "/s"
+	old := 0
+	listen := func() {
+		listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		listener.SetUnlinkOnClose(false)
+		t.Cleanup(func() { _ = listener.Close() })
+		if err := os.Chmod(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listen()
+	return path, func(again bool) {
+		t.Helper()
+		if _, err := os.Lstat(path); err == nil {
+			old++
+			if err := os.Rename(path, path+strconv.Itoa(old)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if again {
+			listen()
+		}
+	}
+}
+
+func TestEveryReadOfAGrantMeasuresTheServer(t *testing.T) {
+	ctx := context.Background()
+	socket, replace := listening(t)
+	source, carried := granting("on-request")
+	carried.Codex.Selection.SocketPath = socket
+	g, _, _ := grants(source)
+	made := 0
+	verifier := &verified{}
+	g.Verifier = func() codexclient.SelectionVerifier { made++; return verifier }
+	current := func(name string) (*capability.HandoffGrant, task.Binding) {
+		t.Helper()
+		grant, err := g.Current(ctx)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if got := codexclient.SelectedProfile(grant.Selection).Selection.Server; got != codexclient.ServerOf(socket) {
+			t.Fatal(name, "not the server that listens", got)
+		}
+		return grant, grant.Selection.Binding()
+	}
+	first, binding := current("first")
+	if err := first.Authority.Recheck(ctx, binding); err != nil {
+		t.Fatal(err)
+	}
+	stored := func(name string) {
+		t.Helper()
+		if err := first.RecheckJournal(ctx, binding); err != nil {
+			t.Fatal(name, "stored work was withheld", err)
+		}
+		if err := first.Authority.Recheck(ctx, binding); !errors.Is(err, task.ErrIdentity) {
+			t.Fatal(name, "the grant of the former server still writes", err)
+		}
+	}
+	replace(false)
+	stored("stopped")
+	none, _ := current("no server")
+	if err := none.RecheckJournal(ctx, binding); err != nil {
+		t.Fatal("no server", err)
+	}
+	replace(true)
+	stored("replaced")
+	if err := none.Authority.Recheck(ctx, binding); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("a grant made without a server took one", err)
+	}
+	next, _ := current("after")
+	if err := next.Authority.Recheck(ctx, binding); err != nil || next.Selection == first.Selection {
+		t.Fatal("no grant of the server that listens", err)
+	}
+	if made != 3 {
+		t.Fatal("one verifier for each authority", made)
 	}
 }

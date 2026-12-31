@@ -9,6 +9,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
+// ServerIdentity names the socket one Codex server listens on. A server that was
+// replaced, restarted or stopped has another one. Zero means that none was
+// measured.
+type ServerIdentity struct{ Device, Inode uint64 }
+
 // Selection is supplied by the trusted composition from the current selected
 // route and qualified host schema. Paths are never discovered by this adapter.
 // Its trusted handoff schema digest covers create/status/steer, but does not
@@ -17,7 +22,10 @@ type Selection struct {
 	// FullShell comes only from the joined Computer approval. Its zero value
 	// permits observation and stopping, never a new command or turn.
 	// It is live authority and must never be restored from a saved record.
-	FullShell                                                                    bool `json:"-"`
+	FullShell bool `json:"-"`
+	// Server is the one this selection was made over. It is live authority like
+	// FullShell, and only stored work is read without regard to it.
+	Server                                                                       ServerIdentity `json:"-"`
 	Binding                                                                      task.Binding
 	ExecutablePath, ExecutableSHA256, SocketPath, ExpectedCodexHome, ScratchRoot string
 	Protocol, SchemaSHA256                                                       string

@@ -104,6 +104,11 @@ func (s AuthoritySnapshot) WithScratchIdentity(device, inode uint64) AuthoritySn
 	return s.rebound(func(x *Selection) { x.ScratchDevice, x.ScratchInode = device, inode })
 }
 
+// WithServer names the server that listens at the selection's socket.
+func (s AuthoritySnapshot) WithServer(server ServerIdentity) AuthoritySnapshot {
+	return s.rebound(func(x *Selection) { x.Server = server })
+}
+
 // rebound changes the selection. A bound follow-up, interrupt or message witness
 // covers the whole selection, so it moves with it; any other witness is left as
 // it was for check to judge.
@@ -213,7 +218,9 @@ func (a *SelectionAuthority) usable(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (a *SelectionAuthority) read(ctx context.Context) error {
+// read reads the current snapshot and holds it against the selected one. A read
+// of stored work holds it to everything but the server.
+func (a *SelectionAuthority) read(ctx context.Context, journal bool) error {
 	if err := a.usable(ctx); err != nil {
 		return err
 	}
@@ -231,6 +238,9 @@ func (a *SelectionAuthority) read(ctx context.Context) error {
 	// Every captured value remains fixed, including approval/access, setup,
 	// both generations and optional full-selection follow-up qualification. Only
 	// a proof of a control may join a snapshot that had none.
+	if journal {
+		current = current.WithServer(a.selected.Selection.Server)
+	}
 	if !a.selected.admits(current) {
 		return task.ErrIdentity
 	}
@@ -279,7 +289,7 @@ func (a *SelectionAuthority) recheck(ctx context.Context, binding task.Binding, 
 	if binding != a.selected.Selection.Binding {
 		return task.ErrIdentity
 	}
-	if err := a.read(ctx); err != nil {
+	if err := a.read(ctx, journal); err != nil {
 		return err
 	}
 	verify := a.verify.Verify
@@ -299,5 +309,5 @@ func (a *SelectionAuthority) recheck(ctx context.Context, binding task.Binding, 
 	if err != nil {
 		return authorityError(err)
 	}
-	return a.read(ctx)
+	return a.read(ctx, journal)
 }

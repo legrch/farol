@@ -47,6 +47,20 @@ func (c controlSocket) identity() string {
 	return strconv.FormatUint(c.device, 10) + ":" + strconv.FormatUint(c.inode, 10)
 }
 
+// ServerOf measures the server that listens at the socket's path now. It is zero
+// where that path leads to no control socket that find admits.
+func ServerOf(path string) ServerIdentity {
+	found, err := socketsOf(uint32(os.Getuid())).find(path)
+	if err != nil {
+		return ServerIdentity{}
+	}
+	return found.server()
+}
+
+func (c controlSocket) server() ServerIdentity {
+	return ServerIdentity{Device: c.device, Inode: c.inode}
+}
+
 // find answers the socket of a canonical path. It answers errAlias, errSocket or
 // the error of the file system that kept it from looking.
 func (s controlSockets) find(path string) (controlSocket, error) {

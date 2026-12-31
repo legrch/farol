@@ -63,7 +63,7 @@ type PublishedCodexReadSource struct {
 }
 
 func (s PublishedCodexReadSource) read() codexclient.ProfileRead {
-	return codexclient.ProfileRead{HostID: s.HostID, ScratchRoot: s.ScratchRoot, ScratchDevice: s.ScratchDevice, ScratchInode: s.ScratchInode, Verifier: s.Verifier, Now: s.Now}
+	return codexclient.ProfileRead{HostID: s.HostID, ScratchRoot: s.ScratchRoot, ScratchDevice: s.ScratchDevice, ScratchInode: s.ScratchInode, Verifier: func() codexclient.SelectionVerifier { return s.Verifier }, Now: s.Now}
 }
 
 // SelectPublishedCodexRead claims the lifetime's one read over the publication,

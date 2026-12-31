@@ -168,7 +168,7 @@ func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) 
 	}
 	identities["scratch"] = scratch
 	socket, err := b.sockets.find(s.SocketPath)
-	if err != nil {
+	if err != nil || s.Server != (ServerIdentity{}) && socket.server() != s.Server {
 		return "", task.ErrIdentity
 	}
 	identities["socket"] = socket.identity()

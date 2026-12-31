@@ -193,7 +193,7 @@ func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 		VerifiedWorkspaceID: s.Binding.WorkspaceID, VerifiedComputerGeneration: 1, Followup: f.followup, Interrupt: f.interrupt, Message: f.message,
 		Handoff: codex.HandoffQualification{ExecutablePath: s.ExecutablePath, ExecutableSHA256: s.ExecutableSHA256,
 			Protocol: s.Protocol, SchemaSHA256: s.SchemaSHA256, HostGeneration: 1, ProjectBoundCreateStatus: true}}
-	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: read.Verifier, Now: read.Now,
+	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: read.Verifier(), Now: read.Now,
 		ReadCurrent: func(context.Context) (codex.AuthoritySnapshot, error) { return published, nil }})
 	if err != nil {
 		t.Fatal(err)

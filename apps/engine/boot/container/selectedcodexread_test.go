@@ -365,8 +365,8 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 		h.run = &container{lifetime: desktoplifetime.NewLifetime(context.Background()), chats: chatOwners{conversations: profile.chat}, computers: computerOwners{ingress: s.root, connector: &Connector{}}}
 		area := &taskArea{lifetime: context.Background(), owned: h.run}
 		area.codex.Get(func() taskCodex {
-			return taskCodex{codexclient.ProfileRead{HostID: "codex", Verifier: f.verifier, Now: f.input.Now},
-				&codexclient.Native{Verifier: f.verifier, Clients: f.publication.f.clients}}
+			return taskCodex{codexclient.ProfileRead{HostID: "codex", Verifier: func() codexclient.SelectionVerifier { return f.verifier }, Now: f.input.Now},
+				&codexclient.Native{Verifier: func() codexclient.SelectionVerifier { return f.verifier }, Clients: f.publication.f.clients}}
 		})
 		area.shared.Get(func() *profilesvc.Shared[*TaskProfile] {
 			return profilesvc.NewShared(h.directory, func() (*TaskProfile, error) {

@@ -67,7 +67,7 @@ type PublishedCodexReadSource struct {
 }
 
 func (s PublishedCodexReadSource) read() codexclient.ProfileRead {
-	return codexclient.ProfileRead{HostID: s.HostID, ScratchRoot: s.ScratchRoot, ScratchDevice: s.ScratchDevice, ScratchInode: s.ScratchInode, Verifier: s.Verifier, Now: s.Now}
+	return codexclient.ProfileRead{HostID: s.HostID, ScratchRoot: s.ScratchRoot, ScratchDevice: s.ScratchDevice, ScratchInode: s.ScratchInode, Verifier: func() codexclient.SelectionVerifier { return s.Verifier }, Now: s.Now}
 }
 
 // claim is the lifetime of p with the claim of this read over its publication.

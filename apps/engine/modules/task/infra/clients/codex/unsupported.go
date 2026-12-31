@@ -12,6 +12,9 @@ import (
 
 type unavailableBoundary struct{}
 
+// ServerOf measures no server here.
+func ServerOf(string) ServerIdentity { return ServerIdentity{} }
+
 func NativeBoundary() Boundary                                      { return unavailableBoundary{} }
 func nativeBoundaries() (func() Boundary, func() int)               { return NativeBoundary, func() int { return 0 } }
 func (unavailableBoundary) Verify(context.Context, Selection) error { return task.ErrUnavailable }

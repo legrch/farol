@@ -217,10 +217,11 @@ unseen until then or until the next start. It starts nothing: the running proxy
 was started before, from bytes read in full, and the next start reads them in
 full again.
 
-One composition takes its grant check and its clients from the same
-`NewNative`. Their boundaries share the latest measurement and nothing else: each
-keeps its own account of the socket, scratch and executable it has seen. So the
-first operation of a client reads an unchanged executable twice, once for the
+One composition takes its grant checks and its clients from the same
+`NewNative`, and `Native.Verifier` makes a new check for every sealed authority.
+Their boundaries share the latest measurement and nothing else: each keeps its
+own account of the socket, scratch and executable it has seen. So the first
+operation of a client reads an unchanged executable twice, once for the
 grant and once before the start. The measurement lives in memory only and is
 never stored or restored.
 
@@ -548,6 +549,15 @@ so a replaced target is another server. The proxy gets the verified path, which
 for Codex's link is the target; the route and the daemon's answer go on naming
 the outer path. A dangling link of Codex's form, which may stay after
 `daemon stop`, is a socket that is not found.
+
+Codex's update, a restart and `daemon stop` replace the server while Farol runs.
+`ServerIdentity`, the device and inode that `ServerOf` measures, is part of a
+`Selection` as live authority: it is never saved, and zero means that none was
+measured. A grant of the handoff measures it at every read, so a grant, its
+authority and its clients are of one server, and the next grant takes the one
+that listens then. With a non-zero identity the boundary admits that socket
+alone. A client never changes the server it has seen. `RecheckJournal` compares
+the reads without the identity, since stored work does not depend on a server.
 
 ## The shared server of an account
 
