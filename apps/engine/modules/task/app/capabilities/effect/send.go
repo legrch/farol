@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -17,9 +18,13 @@ const maxMessage = 8192
 // of the change.
 type admission func(context.Context, *capability.HandoffGrant, *capability.HandoffEffect) (capability.HandoffScope, error)
 
+// way finds the route that a change goes over, once it is known not to be stored.
+type way func(context.Context) (capability.HandoffGrants, error)
+
 // change stores and sends an effect once per operation ID. A stored one, also of
-// an earlier run, only answers. The errors are those of Create.
-func (c *Capability) change(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect, admit admission) (none task.Receipt, err error) {
+// an earlier run, only answers. over is nil for the route of the party. The errors
+// are those of Create.
+func (c *Capability) change(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect, over way, admit admission) (none task.Receipt, err error) {
 	if !task.ID(effect.OperationID) || effect.Action != task.Create && !task.ID(effect.DispatchID) ||
 		effect.Action != task.Cancel && (!task.Text(effect.Message, maxMessage) || strings.TrimSpace(effect.Message) == "") {
 		return none, task.ErrInvalid
@@ -62,11 +67,16 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 	var receipt task.Receipt
 	var grant *capability.HandoffGrant
 	if stored != nil {
-		if grant, err = c.d.Access.Current(ctx, by.Grants); err != nil {
+		if grant, err = c.replaying(ctx, by, stored, effect.Action); err != nil {
 			return none, task.ErrUnknown
 		}
 		receipt, err = c.replay(ctx, grant, stored, effect)
 	} else {
+		if over != nil {
+			if by.Grants, err = over(ctx); err != nil {
+				return none, err
+			}
+		}
 		receipt, grant, err = c.launch(ctx, by, effect, func(ctx context.Context, current *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
 			sending = current
 			return admit(ctx, current, effect)
@@ -93,7 +103,7 @@ func (c *Capability) replay(ctx context.Context, grant *capability.HandoffGrant,
 	if !grant.Control || !c.visible(grant, i.Binding, i.Parent, i.Admission) {
 		return task.Receipt{}, task.ErrUnknown
 	}
-	if i.Action != effect.Action || i.TaskID != effect.TaskID || i.Action == task.Create && i.Binding.ProjectID != effect.Selection.ProjectID {
+	if i.Action != effect.Action || i.TaskID != effect.TaskID || i.Action == task.Create && !sameProject(i.Binding, effect.Selection.ProjectID) {
 		return task.Receipt{}, task.ErrConflict
 	}
 	effect.Selection, effect.Expected = selected(i.Binding), i.Expected
@@ -138,4 +148,22 @@ func (c *Capability) launch(ctx context.Context, by capability.HandoffParty, eff
 
 func selected(b task.Binding) task.Selection {
 	return task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
+}
+
+// replaying is the grant over which a stored operation is answered. That of a
+// create is the one of its own binding: the saved route while it covers it, and
+// else an agent's, for which a Codex may be started.
+func (c *Capability) replaying(ctx context.Context, by capability.HandoffParty, stored *repo.Operation, action task.Action) (*capability.HandoffGrant, error) {
+	if action != task.Create {
+		return c.d.Access.Current(ctx, by.Grants)
+	}
+	execution, cancel := c.d.Budget.Execution(ctx)
+	defer cancel()
+	return c.d.Access.Observing(execution, by.Grants, stored.Intent.Binding, true)
+}
+
+// sameProject says that the asked ID names the project of a stored create: the
+// one it is listed by, or the Codex ID it was stored under.
+func sameProject(binding task.Binding, asked string) bool {
+	return (publication.Candidate{Binding: binding}).ID() == asked || binding.ProjectID == asked
 }

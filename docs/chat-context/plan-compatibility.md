@@ -1,5 +1,9 @@
 # Pinned plan-consumer compatibility
 
+> Historical. The Go context budget and checkpoint packages described here were
+> deleted on 2026-12-23 and remain in Git history; Go keeps the chat context
+> through `domain/session`. The text below describes them as they were.
+
 Producer checkpoint: `71c0ec8dee9fa5482f891ed483caf1d2f46ef15c`, tree
 `c1d47bbc3a45b078d0b542117df41addbed132a5`. It continues CONTEXT F
 `6d459925fc02c14b761fa3d1001038cf007be402` on the same assigned branch and B0.

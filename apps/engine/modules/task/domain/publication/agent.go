@@ -23,9 +23,10 @@ type AgentFacts struct {
 // fit. Whether one folder may be worked in is the approval peer's to say.
 func (f AgentFacts) Refusal() string {
 	switch {
-	case f.Grant.JournalOnly || f.Grant.Generation == 0:
+	case f.Grant.Generation == 0:
 		return "TASK_UNAVAILABLE"
-	case !f.Grant.FullShell:
+	// Commands that are off leave the journal alone, which is no full access too.
+	case f.Grant.JournalOnly || !f.Grant.FullShell:
 		return "TASK_FULL_ACCESS_REQUIRED"
 	case len(f.Grant.Excluded) != 0 || !slices.ContainsFunc(f.Grant.Workspaces, func(w GrantWorkspace) bool { return w.Access == writeAccess }):
 		return "TASK_AGENT_WORKSPACE_UNAVAILABLE"

@@ -1,5 +1,9 @@
 # C1–C7 portable acceptance audit
 
+> Historical. The Go context budget and checkpoint packages described here were
+> deleted on 2026-12-23 and remain in Git history; Go keeps the chat context
+> through `domain/session`. The text below describes them as they were.
+
 Audited source: `8462ce80cb9d0c17e0409210dc3382d1547ae800`, tree
 `f11bc469deb100b5cafefbaf1fd9916595e9792f`. The preceding app source is
 `426e4213f2fee2a3ddfb0d6e08c978c54c9848df`; exact aggregate failures at that

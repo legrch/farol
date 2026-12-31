@@ -119,7 +119,7 @@ func TestStoredRefusesWhatIsNotApprovedBeforeAnyProcess(t *testing.T) {
 		want   error
 	}{
 		"commands":          {func(f *publication.AgentFacts) { f.Grant.FullShell = false }, task.ErrFullAccess},
-		"journal only":      {func(f *publication.AgentFacts) { f.Grant.JournalOnly = true }, task.ErrUnavailable},
+		"journal only":      {func(f *publication.AgentFacts) { f.Grant.JournalOnly = true }, task.ErrFullAccess},
 		"another folder":    {func(f *publication.AgentFacts) { f.Grant.Workspaces[0].Root = "/elsewhere" }, task.ErrAgentWorkspace},
 		"read access alone": {func(f *publication.AgentFacts) { f.Grant.Workspaces[0].Access = "read" }, task.ErrAgentWorkspace},
 		"another workspace": {func(f *publication.AgentFacts) { f.Grant.Workspaces[0].WorkspaceID = "other" }, task.ErrIdentity},

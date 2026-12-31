@@ -160,10 +160,12 @@ func TestNativeConnectorJournalWrongProfileRefusesBeforePublication(t *testing.T
 
 // predecessorAcceptsState encodes how the retained predecessor image (0.5.24,
 // main 9de07bcf) opens computer-access.json while it opens the Computer Store.
-// Since that commit the reader in state.go/disk.go changed only its bounds,
-// and domain/authority is unchanged; so decodeState plus that commit's literal
-// bounds (1 MiB file, 256 participants) is its exact reader. A refusal fails
-// the predecessor's whole Store constructor.
+// It is this tree's decodeState plus that commit's literal bounds (1 MiB file,
+// 256 participants). The reader is in disk.go (the bytes), document.go (the
+// document's fields), state.go (decodeState) and verify.go with
+// domain/authority (the checks), so it stands for that image only while those
+// accept no document that 0.5.24 refused. A refusal fails the predecessor's
+// whole Store constructor.
 func predecessorAcceptsState(root string, b Binding) error {
 	info, err := os.Lstat(filepath.Join(root, stateName))
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Size() < 1 || info.Size() > 1024*1024 {

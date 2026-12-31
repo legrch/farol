@@ -35,8 +35,26 @@ func ready(t *testing.T, rights string) *machine {
 // soon is the deadline of a change, which has 29 s at most.
 func soon() string { return strconv.FormatInt(time.Now().Add(20*time.Second).UnixMilli(), 10) }
 
+// listedID is the ID under which the project of the case is listed. It is asked
+// for once, so that a case counts no request of its own to Codex.
+func (m *machine) listedID() string {
+	m.t.Helper()
+	if id, known := m.listed[m.projectID]; known {
+		return id
+	}
+	asked := m.chat.call("task.handoff.catalogue", wire.Empty{}, "")
+	if asked.Status != "ok" {
+		return "p-not-listed" // The start fails as the list did.
+	}
+	for _, project := range read[wire.TaskHandoffCatalogue](m.t, "TaskHandoffCatalogue", asked).Projects {
+		m.listed[m.projectID] = project.ProjectId
+		return project.ProjectId
+	}
+	return "p-not-listed"
+}
+
 func (m *machine) creating(message string) wire.TaskHandoffCreate {
-	return wire.TaskHandoffCreate{DeadlineMillis: soon(), ProjectId: m.projectID, ExpectedRevision: revision, Message: message}
+	return wire.TaskHandoffCreate{DeadlineMillis: soon(), ProjectId: m.listedID(), ExpectedRevision: revision, Message: message}
 }
 
 func following(at wire.TaskHandoffMutation, dispatch, message string) wire.TaskHandoffFollow {
@@ -177,7 +195,7 @@ func TestATaskIsCreatedAndFollowedOverAnotherConnector(t *testing.T) {
 		t.Fatal("offered ", offered)
 	}
 	projects := ok[wire.TaskHandoffCatalogue](m.chat, "task.handoff.catalogue", "TaskHandoffCatalogue", wire.Empty{}, "").Projects
-	if len(projects) != 1 || projects[0].ProjectId != m.projectID || projects[0].Folder != m.project || text(projects[0].Revision) != revision ||
+	if len(projects) != 1 || projects[0].ProjectId != m.listedID() || projects[0].ProjectId == m.projectID || projects[0].Folder != m.project || text(projects[0].Revision) != revision ||
 		!projects[0].Control || !projects[0].Capabilities.Create {
 		t.Fatalf("projects %+v", projects)
 	}
@@ -265,7 +283,7 @@ func TestTheShopKeepsFreeDeliveryAcrossADisconnect(t *testing.T) {
 	}
 
 	// A workspace shell cannot cover this provider's broad reads.
-	m.refused("task.handoff.create", m.creating("Check delivery"), "restricted", "TASK_CAPABILITY_UNAVAILABLE")
+	m.refused("task.handoff.create", m.creating("Check delivery"), "restricted", "TASK_FULL_ACCESS_REQUIRED")
 	m.reached(0, 0, 0, 0)
 	m.disconnect()
 	m.withholdShell = false

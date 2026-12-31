@@ -212,7 +212,7 @@ func (m *machine) pick(path string) wire.ComputerAuthorityChanged {
 func (m *machine) selectCodex(version string) {
 	m.t.Helper()
 	m.version = version
-	m.lay(m.stand, version, func(name, text string) string {
+	proven := func(name, text string) string {
 		switch {
 		case name == "v2/TurnInterruptParams.json" && !slices.Contains(m.controls, "interrupt"):
 			return "{}"
@@ -220,7 +220,14 @@ func (m *machine) selectCodex(version string) {
 			return strings.ReplaceAll(text, `"clientId"`, `"otherId"`)
 		}
 		return text
-	})
+	}
+	m.lay(m.stand, version, proven)
+	// The server that Codex keeps running is of the same release.
+	controls := m.controls
+	m.controls = m.shared
+	m.lay(m.managed, version, func(name, text string) string { return m.unattended(proven(name, text)) })
+	m.controls = controls
+	clear(m.listed)
 	chosen := m.pick(m.executable)
 	if chosen.Status != "done" || chosen.Codex == nil || chosen.Codex.Evidence == nil || chosen.Codex.Evidence.Version != version {
 		m.t.Fatalf("the choice of Codex %s %s %+v", chosen.Status, text(chosen.Code), chosen.Codex)
@@ -257,7 +264,7 @@ func (m *machine) routed(how string, lifetime time.Duration) {
 	device, inode := identity(m)
 	rooted := map[string]any{"device": device, "inode": inode}
 	approved := time.Now().UTC()
-	m.seed(how, map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": m.socket, "expectedCodexHome": m.codex.home,
+	m.seed(how, map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": m.link, "expectedCodexHome": m.codex.home,
 		"workspaceId": m.folder, "projectId": m.projectID, "projectRoot": m.project, "projectIdentity": rooted, "writerIdentity": rooted,
 		"gitCommonDirectory": m.project + "/.git", "execution": map[string]any{"sandbox": "workspace-write", "approvalPolicy": "on-request"}, "harness": "codex",
 		"computerGeneration": held.Computer.Generation, "hostGeneration": held.NativeHosts.Generation,

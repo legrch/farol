@@ -36,7 +36,7 @@ type engine struct {
 func composed(run *handofffixture.Engine) *engine {
 	run.T.Helper()
 	return &engine{Engine: run, rights: task.HandoffRights{See: true, Create: true, Control: true},
-		parts: capability.HandoffParts{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Access: run.Access, Observation: run.Observation, Effects: run.Effects},
+		parts: capability.HandoffParts{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Access: run.Access, Observation: run.Observation, Projects: run.Agency, Effects: run.Effects},
 		// The engine's clock stands still, so a look ends after its share of it.
 		within: run.Within}
 }
@@ -121,7 +121,7 @@ func (a substituted) Stop(ctx context.Context, by capability.HandoffParty, effec
 }
 
 func creating(operation string) CreateCommand {
-	return CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: "project", ExpectedRevision: handofffixture.Head, Message: "do the work"}
+	return CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"}
 }
 func (e *engine) created(operation string) string {
 	e.T.Helper()
@@ -202,9 +202,10 @@ func (r *recorded) ask(caller capability.HandoffCaller) error {
 	return r.err
 }
 
-// Disclose is the last thing a catalogue asks.
-func (r *recorded) Disclose(_ context.Context, by capability.HandoffParty, _ *capability.HandoffGrant) error {
-	return r.ask(by.Caller)
+// Offers is what a catalogue asks of each listed project.
+func (r *recorded) Offers(_ context.Context, by capability.HandoffParty, _ projectdomain.Candidate) (bool, error) {
+	err := r.ask(by.Caller)
+	return err == nil, err
 }
 
 func (r *recorded) Create(_ context.Context, by capability.HandoffParty, c capability.HandoffCreation) (string, task.Receipt, error) {
@@ -221,6 +222,9 @@ func (r *recorded) Follow(_ context.Context, by capability.HandoffParty, c capab
 		verb = "continue"
 	}
 	r.message = strings.Join([]string{verb, c.OperationID, c.TaskID, c.DispatchID, c.Message}, " ")
+	if r.project != nil {
+		r.project(by.Project)
+	}
 	return task.Receipt{}, r.ask(by.Caller)
 }
 
@@ -334,7 +338,7 @@ func served(t *testing.T, rights task.HandoffRights) *serving {
 	t.Helper()
 	e := handofffixture.Start(t)
 	s := &serving{e: e, ops: &recorded{HandoffAccess: e.Access, HandoffEffects: e.Effects}, grants: &granting{route: e.Saved, sandbox: "workspace-write"}, slotted: &slotted{}}
-	s.ran = &handofffixture.Run{Parts: &capability.HandoffParts{Origin: e.Grant.Origin, Journal: e.Records, Lifetime: e.Served, Access: s.ops, Observation: e.Observation, Effects: s.ops}}
+	s.ran = &handofffixture.Run{Parts: &capability.HandoffParts{Origin: e.Grant.Origin, Journal: e.Records, Lifetime: e.Served, Access: s.ops, Observation: e.Observation, Projects: e.Agency, Effects: s.ops}}
 	s.d = Dependencies{Rights: rights, Run: s.ran, Grants: s.grants, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
 		// The pause is that of no reader here.
 		WithDeadline: e.Compressed(10 * time.Second)}
@@ -350,7 +354,7 @@ func (s *serving) over(slot capability.HandoffSlot) *Service {
 func (s *serving) connector() *Service { return s.over(s.slotted.slot()) }
 
 func (s *serving) create() error {
-	_, err := s.connector().Create(context.Background(), CreateCommand{OperationID: "operation", DeadlineMillis: deadline(), ProjectID: "project", ExpectedRevision: handofffixture.Head, Message: "do the work"})
+	_, err := s.connector().Create(context.Background(), CreateCommand{OperationID: "operation", DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"})
 	return err
 }
 
@@ -362,7 +366,7 @@ func (s *serving) catalogue() error {
 // changes make each change of a task with what names it.
 var changes = map[string]func(context.Context, *Service) (any, error){
 	"create": func(ctx context.Context, c *Service) (any, error) {
-		return c.Create(ctx, CreateCommand{OperationID: "operation", DeadlineMillis: deadline(), ProjectID: "project", ExpectedRevision: handofffixture.Head, Message: "do the work"})
+		return c.Create(ctx, CreateCommand{OperationID: "operation", DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"})
 	},
 	"message": func(ctx context.Context, c *Service) (any, error) {
 		return c.Message(ctx, MessageCommand{OperationID: "operation", DeadlineMillis: deadline(), TaskID: named, DispatchID: "dispatch", Message: "go on"})
@@ -508,10 +512,10 @@ func TestSightGivesOnlyReadsAndControlAddsTheChanges(t *testing.T) {
 }
 
 func TestEveryReadReachesItsOperation(t *testing.T) {
-	s := served(t, task.HandoffRights{See: true})
+	s := served(t, task.HandoffRights{See: true, Create: true})
 	id := s.e.Created("op")
 	c, ctx := s.connector(), context.Background()
-	if out, err := c.Catalogue(ctx, CatalogueQuery{}); err != nil || out.Project == nil || s.ops.called != 1 {
+	if out, err := c.Catalogue(ctx, CatalogueQuery{}); err != nil || len(out.Projects) != 1 || s.ops.called != 1 {
 		t.Fatal(out, err)
 	}
 	if out, err := c.List(ctx, ListQuery{Limit: 5, Cursor: "after"}); err != nil || len(out.Rows) != 1 || out.Rows[0].TaskID != id {
@@ -536,7 +540,7 @@ func TestEveryReadReachesItsOperation(t *testing.T) {
 
 func TestEveryChangeReachesItsOperation(t *testing.T) {
 	for name, told := range map[string]string{
-		"create":   "create operation project " + handofffixture.Head + " do the work",
+		"create":   "create operation " + handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()) + " " + handofffixture.Head + " do the work",
 		"message":  "message operation " + named + " dispatch go on",
 		"continue": "continue operation " + named + " dispatch go on",
 		"stop":     "stop operation " + named + " dispatch",
@@ -641,6 +645,8 @@ func TestWithdrawalDuringACallWithholdsTheAnswer(t *testing.T) {
 	}
 }
 
+// A start always takes the write lease; any other change takes the one that the
+// saved route asks for.
 func TestAChangeTakesAWriteLeaseUnlessTheRouteOnlyReads(t *testing.T) {
 	for name, c := range map[string]struct {
 		grants granting
@@ -652,8 +658,9 @@ func TestAChangeTakesAWriteLeaseUnlessTheRouteOnlyReads(t *testing.T) {
 	} {
 		s := served(t, task.HandoffRights{See: true, Control: true})
 		s.grants.sandbox, s.grants.err = c.grants.sandbox, c.grants.err
-		if change, read := s.create(), s.catalogue(); change != nil || read != nil || !slices.Equal(s.slotted.kinds, []string{c.kind, "read"}) {
-			t.Fatal(name, change, read, s.slotted.kinds)
+		_, followed := changes["message"](context.Background(), s.connector())
+		if change, read := s.create(), s.catalogue(); followed != nil || change != nil || read != nil || !slices.Equal(s.slotted.kinds, []string{c.kind, "write", "read"}) {
+			t.Fatal(name, followed, change, read, s.slotted.kinds)
 		}
 	}
 }
@@ -720,7 +727,7 @@ func TestStartLaunchServesNoFurtherChanges(t *testing.T) {
 }
 
 func TestReadLeaseCannotCarryAChangedSandbox(t *testing.T) {
-	s := served(t, task.HandoffRights{See: true, Create: true})
+	s := served(t, task.HandoffRights{See: true, Control: true})
 	s.grants.sandbox = "read-only"
 	s.ops.project = func(project capability.ProjectAccess) {
 		for _, sandbox := range []string{"read-only", "workspace-write"} {
@@ -730,7 +737,7 @@ func TestReadLeaseCannotCarryAChangedSandbox(t *testing.T) {
 			}
 		}
 	}
-	if err := s.create(); err != nil || !slices.Equal(s.slotted.kinds, []string{"read"}) {
+	if _, err := changes["message"](context.Background(), s.connector()); err != nil || !slices.Equal(s.slotted.kinds, []string{"read"}) {
 		t.Fatal(err, s.slotted.kinds)
 	}
 }

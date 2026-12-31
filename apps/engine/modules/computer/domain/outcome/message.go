@@ -85,6 +85,7 @@ var causes = words([][2]string{
 	{"TASK_OPERATION_IN_PROGRESS", "Farol is still at this operationId: do not send it again; read it with coding_task_operation_read in a moment."},
 	{"TASK_PROJECT_BUSY", "A task already works in this folder, or in one inside or around it: see it with coding_task_list."},
 	{"TASK_REVISION_CHANGED", "The folder is at another revision now: call coding_project_list and use its revision."},
+	{"TASK_AGENT_PROJECT_CHANGED", "The project list changed and nothing was sent: call coding_project_list and copy the projectId again."},
 	{"TASK_AGENT_PROJECT_UNAVAILABLE", "An agent cannot work in this project now: call coding_project_list and choose one that it names."},
 	{"TASK_AGENT_MODEL_UNAVAILABLE", "Codex offers no model that an agent can use here: ask the owner to open Codex and check its models."},
 	{"TASK_FULL_ACCESS_REQUIRED", "An agent needs Full access to commands: ask the owner to set Commands to Full access in Setup → Workspaces."},

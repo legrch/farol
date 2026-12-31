@@ -55,6 +55,7 @@ type (
 	Agency  struct {
 		capability.AgentGrants
 		capability.AgentWork
+		capability.AgentProjects
 	}
 )
 
@@ -76,6 +77,15 @@ type Engine struct {
 	// OnHead runs while a create reads the revision, after it found the folder idle.
 	OnHead  func()
 	Clients []*CodexClient
+	// Listed are the projects of the running Codex, nil for the one of the saved
+	// route. Listing runs during a look for them, and ListFail answers it.
+	Listed   []publication.Candidate
+	Listing  func(context.Context)
+	ListFail error
+	// Lists counts those looks and Executes the grants made for a project.
+	Lists, Executes int
+	// Granting answers a grant of work on a project, where it is set.
+	Granting error
 	// origin is that of the lifetime, whatever a test does to the grant.
 	origin codexdomain.ProfileOrigin
 
@@ -116,8 +126,9 @@ func (e *Engine) Open(selected clientport.ProfileSelection, _ func(context.Conte
 	return client, nil
 }
 
-// The agents of these tests hold no Codex, and their reading covers the project
-// of the saved route alone.
+// The agents of these tests hold no Codex. They list the projects of Listed,
+// or that of the saved route, and their reading covers the saved route alone.
+// Stored work they reach only for a caller that may start a Codex.
 func (e *Engine) Journal(_ context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
 	if e.Published != nil {
 		return nil, e.Published
@@ -134,14 +145,91 @@ func (e *Engine) Journal(_ context.Context, binding task.Binding) (*capability.H
 	return &capability.HandoffGrant{Origin: e.Grant.Origin, Selection: Selection{Bound: binding}, Authority: Proofless{binding}, RecheckJournal: recheck,
 		Sandbox: "workspace-write", ApprovalPolicy: "never", ExpiresAt: e.Grant.ExpiresAt, See: true}, nil
 }
-func (e *Engine) Stored(_ context.Context, binding task.Binding, _ bool) (publication.Candidate, error) {
-	if !binding.Same(e.Grant.Selection.Binding()) {
-		return publication.Candidate{}, task.ErrIdentity
+func (e *Engine) Stored(_ context.Context, binding task.Binding, begin bool) (publication.Candidate, error) {
+	for _, candidate := range e.projects() {
+		if binding.Same(candidate.Binding) {
+			if !begin {
+				return publication.Candidate{}, task.ErrUnavailable
+			}
+			return e.listed(binding), nil
+		}
 	}
-	return publication.Candidate{}, task.ErrUnavailable
+	return publication.Candidate{}, task.ErrIdentity
 }
-func (e *Engine) Execute(context.Context, publication.Candidate) (*capability.HandoffGrant, error) {
-	return nil, task.ErrUnavailable
+
+// Projects lists what the running Codex names.
+func (e *Engine) Projects(ctx context.Context) (capability.Projects, error) {
+	e.Lists++
+	if e.Listing != nil {
+		e.Listing(ctx)
+	}
+	switch {
+	case e.Published != nil:
+		return capability.Projects{}, e.Published
+	case e.ListFail != nil:
+		return capability.Projects{}, e.ListFail
+	}
+	return capability.Projects{Candidates: e.projects()}, nil
+}
+
+func (e *Engine) projects() []publication.Candidate {
+	if e.Listed != nil {
+		return e.Listed
+	}
+	return []publication.Candidate{e.listed(e.Grant.Selection.Binding())}
+}
+
+// listed is the candidate of a binding, over a Codex that proves a start.
+func (e *Engine) listed(binding task.Binding) publication.Candidate {
+	return Candidate(binding, e.Grant.ComputerGeneration, e.Grant.ExpiresAt)
+}
+
+// Candidate is a listed project of the binding.
+func Candidate(binding task.Binding, generation uint64, expires time.Time) publication.Candidate {
+	proof := codexdomain.Witness{BaseSchemaSHA256: "base", SchemaSHA256: "schema"}
+	return publication.Candidate{Binding: binding, Program: codexdomain.Probed{SchemaSHA256: "schema", Handoff: codexdomain.Witness{SchemaSHA256: "base"},
+		Message: proof}, ComputerGeneration: generation, ExpiresAt: expires}
+}
+
+// Execute grants work on the project: the saved grant over its binding.
+func (e *Engine) Execute(_ context.Context, candidate publication.Candidate) (*capability.HandoffGrant, error) {
+	e.Executes++
+	switch {
+	case e.Published != nil:
+		return nil, e.Published
+	case e.Granting != nil:
+		return nil, e.Granting
+	}
+	grant := e.Grant
+	chosen := grant.Selection.(Selection)
+	if !candidate.Binding.Same(chosen.Bound) {
+		chosen = Selection{Bound: candidate.Binding, Approval: "listed"}
+	}
+	grant.Selection, grant.Sandbox, grant.ApprovalPolicy = chosen, "workspace-write", "never"
+	grant.Authority = Listing{e, chosen}
+	grant.RecheckJournal = grant.Authority.Recheck
+	return &grant, nil
+}
+
+// Listing is the authority of one grant of work on a listed project.
+type Listing struct {
+	e        *Engine
+	selected Selection
+}
+
+func (l Listing) Resolve(context.Context, task.Selection) (task.Binding, error) {
+	return l.selected.Bound, nil
+}
+
+func (l Listing) Recheck(_ context.Context, binding task.Binding) error {
+	saved := l.e.Grant.Selection.(Selection)
+	if binding != l.selected.Bound || l.selected.Bound.Same(saved.Bound) && l.selected != saved {
+		return task.ErrIdentity
+	}
+	if l.e.Published != nil {
+		return l.e.Published
+	}
+	return l.e.Recheck
 }
 
 // Approval is the authority of one read of the publication. It holds while that
@@ -234,7 +322,7 @@ func (e *Engine) Run(g capability.HandoffGrant) *Engine {
 		e.T.Fatal(err)
 	}
 	next.Records, next.Served = &Records{journal}, &Served{next.Lifetime}
-	next.Saved, next.Agency = &Saved{next}, &Agency{next, next}
+	next.Saved, next.Agency = &Saved{next}, &Agency{next, next, next}
 	next.Project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }
 	if next.Access, err = access.New(access.Dependencies{Origin: g.Origin, Work: next.Agency, Agents: next.Agency, Clock: next}); err != nil {
 		e.T.Fatal(err)
@@ -260,7 +348,8 @@ func (e *Engine) Observing(route capability.HandoffGrants) *observation.Capabili
 func (e *Engine) Changing(looks capability.HandoffObservation, launched func()) *effect.Capability {
 	e.T.Helper()
 	made, err := effect.New(effect.Dependencies{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: looks,
-		Revisions: e, IDs: id.Random{}, Clock: e, Budget: Deadlines(), Launched: launched})
+		Revisions: e, IDs: id.Random{}, Clock: e, Budget: Deadlines(), Launched: launched,
+		Projects: e.Agency, Agents: e.Agency})
 	if err != nil {
 		e.T.Fatal(err)
 	}

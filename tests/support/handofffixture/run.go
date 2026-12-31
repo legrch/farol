@@ -42,7 +42,8 @@ func (r *Run) Ending() bool { return r.Ended.Load() }
 func (e *Engine) Ports(route capability.HandoffGrants, launched func()) capability.HandoffParts {
 	e.T.Helper()
 	looks := e.Observing(route)
-	return capability.HandoffParts{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: looks, Effects: e.Changing(looks, launched)}
+	return capability.HandoffParts{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: looks, Projects: e.Agency,
+		Effects: e.Changing(looks, launched)}
 }
 
 // Fixed is a publication without a mutable read counter. The provider and the

@@ -10,14 +10,16 @@ import (
 
 // Covers asks the party about the folder of the grant.
 func (c *Capability) Covers(ctx context.Context, by capability.HandoffParty, g *capability.HandoffGrant) (bool, error) {
+	return c.asks(ctx, by, publication.AgentProject{OwnerID: g.Origin.OwnerID, Generation: g.ComputerGeneration, Sandbox: g.Sandbox, Stored: g.Stored},
+		g.Selection.Binding())
+}
+
+// asks puts the question of one folder, that of the binding, to the party.
+func (c *Capability) asks(ctx context.Context, by capability.HandoffParty, project publication.AgentProject, b task.Binding) (bool, error) {
 	if by.Project == nil {
 		return false, task.ErrUnavailable
 	}
-	b := g.Selection.Binding()
-	project := publication.AgentProject{
-		OwnerID: g.Origin.OwnerID, Generation: g.ComputerGeneration, WorkspaceID: b.WorkspaceID,
-		Root: b.Writer.Path, GitCommonDirectory: b.Writer.GitCommonDirectory, Sandbox: g.Sandbox, Stored: g.Stored,
-	}
+	project.WorkspaceID, project.Root, project.GitCommonDirectory = b.WorkspaceID, b.Writer.Path, b.Writer.GitCommonDirectory
 	if b.Project.GitCommonDirectory != project.GitCommonDirectory {
 		return false, task.ErrUnavailable
 	}

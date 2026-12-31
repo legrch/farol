@@ -2,57 +2,95 @@ package handoff
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type CatalogueQuery struct{}
 
-// CatalogueResult names the granted project, or none. Reason is the code of why
-// there is none, and empty beside a project.
+// CatalogueResult has the projects an agent may be started in now. Reason is the
+// code of why there is none, and empty beside a project. Partial says that the
+// list was full.
 type CatalogueResult struct {
-	Project *Project
-	Reason  string
+	Projects []Project
+	Reason   string
+	Partial  bool
 }
 
 func (s *Service) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
 	return seen(ctx, s, func(ctx context.Context, one call) (*CatalogueResult, error) {
-		grant, err := one.Access.Enter(ctx, one.by)
-		if err != nil {
-			// No grant is an empty catalogue; a caller that may not ask is refused.
-			if one.by.Caller == nil {
-				return nil, err
-			}
-			if err := one.by.Caller(ctx); err != nil {
-				return nil, err
-			}
-			return &CatalogueResult{Reason: task.ErrUnsupported.Error()}, nil
-		}
-		b := grant.Selection.Binding()
-		revision, err := s.d.Revisions.Head(ctx, b.Writer)
-		if err != nil {
-			revision = ""
-		}
-		if err := one.Access.Disclose(ctx, one.by, grant); err != nil {
+		if err := asked(ctx, one.by.Caller); err != nil {
 			return nil, err
 		}
-		available := grant.Capabilities.Granted(grant.Control)
-		if revision == "" {
-			available.Create = false
+		// A launch that may not create starts no server to list anything.
+		if !s.d.Rights.Creates() {
+			return &CatalogueResult{Reason: task.ErrUnsupported.Error()}, nil
 		}
-		return &CatalogueResult{Project: &Project{ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Folder: b.Writer.Path, Revision: revision,
-			Provider: b.Provider, Model: b.Model, Sandbox: grant.Sandbox, ApprovalPolicy: grant.ApprovalPolicy, ExpiresAt: grant.ExpiresAt,
-			See: grant.See, Control: grant.Control, Capabilities: available}}, nil
+		listed, err := one.Projects.Projects(ctx)
+		// What the publication refuses is why there is no project. Any other
+		// failure is the call's, so that preparing never reads as none.
+		for _, refusal := range []error{task.ErrFullAccess, task.ErrAgentWorkspace} {
+			if errors.Is(err, refusal) {
+				return &CatalogueResult{Reason: refusal.Error()}, nil
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		out := &CatalogueResult{}
+		for _, candidate := range listed.Candidates {
+			covered, err := one.Access.Offers(ctx, one.by, candidate)
+			// A folder that is refused for itself hides its project alone.
+			if task.RowAlone(err) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			if !covered {
+				continue
+			}
+			// Only what this caller may work in fills the list.
+			if out.Partial = len(out.Projects) == maximumProjects; out.Partial {
+				break
+			}
+			out.Projects = append(out.Projects, s.project(ctx, candidate))
+		}
+		if len(out.Projects) == 0 {
+			out.Reason = task.ErrAgentProject.Error()
+		}
+		if err := one.by.Caller(ctx); err != nil {
+			return nil, err
+		}
+		return out, nil
 	})
 }
 
-// Project is what the owner granted. Revision is empty when it cannot be read;
-// Capabilities are none without Control.
+// maximumProjects is what one answer may carry.
+const maximumProjects = 100
+
+// project is one candidate as it is told, at the revision its folder is at now.
+func (s *Service) project(ctx context.Context, candidate projectdomain.Candidate) Project {
+	b := candidate.Binding
+	revision, err := s.d.Revisions.Head(ctx, b.Writer)
+	if err != nil {
+		revision = ""
+	}
+	return Project{ProjectID: candidate.ID(), WorkspaceID: b.WorkspaceID, Folder: b.Writer.Path, Revision: revision,
+		Provider: b.Provider, Model: b.Model, Effort: b.Effort, Sandbox: projectdomain.AgentSandbox, ApprovalPolicy: projectdomain.AgentApproval,
+		ExpiresAt: candidate.ExpiresAt, See: true, Control: true,
+		Capabilities: task.Capabilities{Create: revision != "" && candidate.Program.Joined().Message.Supported()}}
+}
+
+// Project is one project that a task may be started in. Its ID is opaque.
+// Revision is empty when it cannot be read.
 type Project struct {
 	ProjectID, WorkspaceID, Folder, Revision string
 	Provider                                 task.Provider
-	Model, Sandbox, ApprovalPolicy           string
+	Model, Effort, Sandbox, ApprovalPolicy   string
 	ExpiresAt                                time.Time
 	See, Control                             bool
 	Capabilities                             task.Capabilities

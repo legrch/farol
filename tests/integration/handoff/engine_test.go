@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,12 +47,33 @@ const (
 // The test launch chooses the handoff rights. Without a packaged restricted
 // shell, compose a test producer that refuses every launch before dispatch.
 // This exercises the real admission and grant, never native shell execution.
+const daemonTemporaryFile = "apps/engine/modules/task/infra/clients/codex/process_" + runtime.GOOS + ".go"
+
 var switched = []struct{ file, line, instead string }{
 	{"apps/engine/modules/task/infra/launch/launch.go", "import (\n", "import (\n\t\"os\"\n"},
 	{"apps/engine/modules/task/infra/launch/launch.go", "selected.Handoff = task.HandoffRights{See: true, Create: true}",
 		`selected.Handoff = task.HandoffRights{See: os.Getenv("` + rightsName + `") != "", Create: os.Getenv("` + rightsName + `") == "create", Control: os.Getenv("` + rightsName + `") == "control"}`},
-	// The journeys never find a Codex installed on the machine they run on.
-	{"apps/engine/modules/task/infra/clients/filesystem/host.go", "return placesOf(home, architecture)", "_ = home\n\treturn codex.Places{}"},
+	// The journeys never find a Codex installed on the machine they run on: the one
+	// place is that of the server that the stand-in Codex keeps in its own home.
+	{"apps/engine/modules/task/infra/clients/filesystem/host.go", "return placesOf(home, architecture)",
+		`return codex.Places{Fixed: []codex.Place{{Path: home + "/.codex/packages/app-server-daemon/current/bin/codex", Source: codex.SourceHomebrew}}}`},
+	// What lies under that home is signed as OpenAI's Codex is. A stand-in shows
+	// nothing of what a real signature does.
+	{"apps/engine/modules/task/infra/clients/signature/signature.go", "\"regexp\"\n", "\"os\"\n\t\"regexp\"\n"},
+	{"apps/engine/modules/task/infra/clients/signature/signature.go", "var _ client.Signatures = Codesign{}\n", `var _ client.Signatures = Codesign{}
+
+type StandIn struct{}
+
+func (StandIn) Inspect(_ context.Context, path string) codex.Inspection {
+	signed := strings.HasPrefix(path, os.Getenv("HOME")+"/")
+	return codex.Inspection{Verified: signed, Trusted: signed}
+}
+`},
+	{"apps/engine/boot/container/task.go", "codexclient.NewDaemon(a.home, work, signature.New())", "codexclient.NewDaemon(a.home, work, signature.StandIn{})"},
+	{"apps/engine/boot/container/task.go", "Signatures: signature.New(),", "Signatures: signature.StandIn{},"},
+	// The sockets that its links lead to stay in a folder of the case.
+	{daemonTemporaryFile, "package codex\n", "package codex\n\nimport \"os\"\n"},
+	{daemonTemporaryFile, "const daemonTemporary = ", "var daemonTemporary = os.Getenv(\"HANDOFF_DAEMON_TEMPORARY\")\n\nconst _ = "},
 	{"apps/engine/boot/container/connector.go", "import (\n", "import (\n\t\"os\"\n"},
 	{"apps/engine/boot/container/connector.go", "return s.processes }", `
 			if os.Getenv("HANDOFF_WITHHOLD_SHELL") == "1" {
@@ -352,7 +374,14 @@ type machine struct {
 	// stand is where that executable stands, with what its check answers.
 	stand     string
 	projectID string
-	tunnel    wire.ComputerTunnelExecutable
+	// daemonTemporary is where the link of the control socket leads, and listed
+	// the ID that each project was last listed under.
+	daemonTemporary, managed, link string
+	listed                         map[string]string
+	// shared are the controls that the program of Codex's server proves, whatever
+	// the Codex the owner selected proves of the saved route.
+	shared []string
+	tunnel wire.ComputerTunnelExecutable
 
 	// folder is the name the engine gave the project's folder.
 	folder string
@@ -389,7 +418,7 @@ func newMachine(t *testing.T, rights string) *machine {
 	must(t, err)
 	m := &machine{t: t, root: root, rights: rights, binary: binary,
 		projectID: "11111111-1111-4111-8111-111111111111", project: filepath.Join(root, "project"),
-		controls: []string{"message", "interrupt"}}
+		controls: []string{"message", "interrupt"}, shared: []string{"message", "interrupt"}}
 	t.Cleanup(func() {
 		for _, contract := range m.contracts() {
 			if private := filepath.Dir(contract); strings.HasPrefix(filepath.Base(private), "farol-mcp-") {
@@ -413,9 +442,9 @@ func newMachine(t *testing.T, rights string) *machine {
 	server, err := temporary("handoff-codex-")
 	must(t, err)
 	t.Cleanup(func() { must(t, os.RemoveAll(server)) })
-	m.socket = filepath.Join(server, "codex.sock")
 	m.placeCodex(server, proxy)
-	m.codex = &appServer{home: server, projectID: m.projectID, projectPath: m.project, model: "stand-in-model", effort: "high"}
+	home := m.shareCodex(proxy)
+	m.codex = &appServer{home: home, projectID: m.projectID, projectPath: m.project, model: "stand-in-model", effort: "high"}
 	serve(t, m.socket, m.codex)
 	t.Cleanup(func() {
 		if again := m.codex.repeated(); len(again) != 0 {
@@ -472,7 +501,7 @@ type engine struct {
 func (m *machine) launch(name string, flags ...string) *exec.Cmd {
 	m.t.Helper()
 	command := exec.Command(m.binary, append([]string{name}, flags...)...)
-	command.Env = []string{"HOME=" + m.at("home"), "PATH=/usr/bin:/bin", rightsName + "=" + m.rights}
+	command.Env = []string{"HOME=" + m.at("home"), "PATH=/usr/bin:/bin", rightsName + "=" + m.rights, "HANDOFF_DAEMON_TEMPORARY=" + m.daemonTemporary}
 	if m.withholdShell {
 		command.Env = append(command.Env, "HANDOFF_WITHHOLD_SHELL=1")
 	}

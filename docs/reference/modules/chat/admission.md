@@ -72,7 +72,7 @@ and positive lifecycle settlement evidence.
 
 The concrete application owner is the only writer of its live admission registry
 and queue. `infra/gate.Mutex` supplies dedicated injected serialization; pure
-app/domain/contracts import no locks, filesystem or native adapters. The
+app and domain import no locks, filesystem or native adapters. The
 consumer-owned `repo.Journal` describes a fresh exclusive journal claim and
 atomic CAS append of content-free transitions. `store.DurableResults` keeps
 actual delivery bytes separate, with an explicitly supplied accepted byte budget.

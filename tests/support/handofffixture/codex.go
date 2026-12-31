@@ -47,6 +47,8 @@ type Codex struct {
 	Seen func()
 	// Taken runs once Codex has acknowledged a stop, before its receipt is stored.
 	Taken func()
+	// Threaded runs once the thread of a start is recorded, before its turn.
+	Threaded func()
 	// Began runs once Codex runs a turn, before Farol records it.
 	Began func()
 	// Reported is what an ended turn says it did, nil when it cannot be read, and
@@ -109,6 +111,9 @@ func (c *CodexClient) Dispatch(ctx context.Context, d clientport.Dispatch, recor
 		at.ThreadID = "thread-" + i.TaskID
 		if err := record(at); err != nil {
 			return unknown, err
+		}
+		if c.Threaded != nil {
+			c.Threaded()
 		}
 	}
 	if c.Lost == "thread" {

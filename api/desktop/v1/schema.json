@@ -2495,13 +2495,14 @@
         },
         "provider": { "type": "text", "values": ["codex", "claude"] },
         "model": { "type": "text", "maxBytes": 128 },
+        "effort": { "type": "text", "optional": true, "maxBytes": 128 },
         "sandbox": {
           "type": "text",
           "values": ["read-only", "workspace-write"]
         },
         "approvalPolicy": {
           "type": "text",
-          "values": ["untrusted", "on-request"]
+          "values": ["untrusted", "on-request", "never"]
         },
         "expiresAt": { "type": "utc" },
         "see": { "type": "boolean" },
@@ -2512,11 +2513,17 @@
     "TaskHandoffCatalogue": {
       "type": "object",
       "fields": {
-        "projects": { "type": "TaskHandoffProject[]", "maxItems": 1 },
+        "projects": { "type": "TaskHandoffProject[]", "maxItems": 100 },
+        "partial": { "type": "boolean", "optional": true },
         "reason": {
           "type": "text",
           "optional": true,
-          "values": ["TASK_CAPABILITY_UNAVAILABLE"]
+          "values": [
+            "TASK_CAPABILITY_UNAVAILABLE",
+            "TASK_FULL_ACCESS_REQUIRED",
+            "TASK_AGENT_WORKSPACE_UNAVAILABLE",
+            "TASK_AGENT_PROJECT_UNAVAILABLE"
+          ]
         }
       }
     },

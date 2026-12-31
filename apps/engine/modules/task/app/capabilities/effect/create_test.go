@@ -7,10 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -143,7 +146,7 @@ func TestCreateRefusesBeforeAnythingIsStored(t *testing.T) {
 		"withdrawn":  {task.ErrUnavailable, func(e *engine, _ *capability.HandoffCreation) { e.Published = task.ErrUnavailable }},
 		"capability": {task.ErrUnsupported, func(e *engine, _ *capability.HandoffCreation) { e.Grant.Capabilities.Create = false }},
 		"revision":   {task.ErrRevision, func(e *engine, _ *capability.HandoffCreation) { e.Revision = strings.Repeat("f", 40) }},
-		"project":    {task.ErrNotFound, func(_ *engine, c *capability.HandoffCreation) { c.ProjectID = "other" }},
+		"project":    {task.ErrProjectChanged, func(_ *engine, c *capability.HandoffCreation) { c.ProjectID = "other" }},
 		"caller": {task.ErrState, func(_ *engine, c *capability.HandoffCreation) {
 			caller = func(context.Context) error { return task.ErrState }
 		}},
@@ -247,5 +250,193 @@ func TestCreateRechecksProjectBeforeEachProviderWrite(t *testing.T) {
 		if !errors.Is(err, task.ErrUnknown) || out != nil || len(e.Codex.Order) != 0 || (e.Codex.Sent() == 1) != afterThread {
 			t.Fatal(afterThread, out, err, e.Codex.Sent(), e.Codex.Order)
 		}
+	}
+}
+
+// second lists a project beside that of the saved route and answers the start of
+// a task in it.
+func (e *engine) second(operation string) capability.HandoffCreation {
+	bound := e.Grant.Selection.Binding()
+	other := bound
+	other.ProjectID, other.Project = "another", task.Root{Path: "/fixture/other", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/other/.git"}
+	other.Writer = other.Project
+	e.Listed = []publication.Candidate{handofffixture.Candidate(bound, 0, e.Grant.ExpiresAt), handofffixture.Candidate(other, 0, e.Grant.ExpiresAt)}
+	command := creating(operation)
+	command.ProjectID = handofffixture.ProjectID(other)
+	return command
+}
+
+// refused requires that the start failed so and left nothing stored or sent.
+func (e *engine) refused(command capability.HandoffCreation, want error) {
+	e.T.Helper()
+	stored := e.Bytes()
+	if out, err := e.call(handofffixture.Allowed).Create(context.Background(), command); out != nil || !errors.Is(err, want) || e.Codex.Sent() != 0 || string(stored) != string(e.Bytes()) {
+		e.T.Fatal(out, err, e.Codex.Sent())
+	}
+}
+
+func TestCreateStartsInTheListedProjectThatWasAsked(t *testing.T) {
+	e := start(t)
+	command := e.second("op")
+	if out, err := e.call(handofffixture.Allowed).Create(context.Background(), command); err != nil || out.Receipt.State != task.Known || e.Codex.Sent() != 1 {
+		t.Fatal(out, err)
+	}
+	sent := e.Codex.Dispatched[0].Binding
+	if sent.ProjectID != "another" || sent.Writer.Path != "/fixture/other" || sent.Project.Path != "/fixture/other" {
+		t.Fatal(sent)
+	}
+	op, err := e.Store.Lookup(context.Background(), "op")
+	if err != nil || op.Intent.Binding.ProjectID != "another" || e.Executes != 1 {
+		t.Fatal(op, err, e.Executes)
+	}
+}
+
+func TestCreateRefusesAProjectThatIsNotListed(t *testing.T) {
+	for name, asked := range map[string]string{"an unknown ID": "p-0000", "the Codex ID": "project"} {
+		t.Run(name, func(t *testing.T) {
+			e := start(t)
+			command := creating("op")
+			command.ProjectID = asked
+			e.refused(command, task.ErrProjectChanged)
+			if e.Executes != 0 {
+				t.Fatal("a grant without a project")
+			}
+		})
+	}
+}
+
+// Codex is looked for before the turnstile, so a change inside does not wait for
+// it.
+func TestCreateLooksForTheProjectBeforeItTakesItsTurn(t *testing.T) {
+	e := start(t)
+	free := false
+	e.Listing = func(ctx context.Context) {
+		if release := e.Served.TryHold(ctx); release != nil {
+			release()
+			free = true
+		}
+	}
+	if e.Created("op"); !free || e.Lists != 1 {
+		t.Fatal(free, e.Lists)
+	}
+}
+
+func TestCreateFailsUnderTheCodeOfWhatKeptTheProject(t *testing.T) {
+	preparing := &codex.Failure{Code: codex.AgentPreparing}
+	for _, failed := range []error{preparing, task.ErrFullAccess} {
+		e := start(t)
+		e.ListFail = failed
+		e.refused(creating("op"), failed)
+	}
+}
+
+// What changed between the list and the grant stores nothing.
+func TestCreateStoresNothingWhereTheGroundMovedAfterTheList(t *testing.T) {
+	for name, change := range map[string]func(*engine){
+		"the publication was withdrawn": func(e *engine) { e.Listing = func(context.Context) { e.Published = task.ErrUnavailable } },
+		"the server was replaced":       func(e *engine) { e.Granting = task.ErrIdentity },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := start(t)
+			change(e)
+			e.refused(creating("op"), task.ErrUnavailable)
+		})
+	}
+}
+
+// The publication is withdrawn once the thread is recorded: no turn is asked for.
+func TestCreateStartsNoTurnOnceThePublicationIsWithdrawn(t *testing.T) {
+	e := start(t)
+	e.Codex.Threaded = func() { e.Published = task.ErrUnavailable }
+	out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
+	if !errors.Is(err, task.ErrUnknown) || out != nil || e.Codex.Sent() != 1 || len(e.Codex.Order) != 0 {
+		t.Fatal(out, err, e.Codex.Sent(), e.Codex.Order)
+	}
+}
+
+func TestCreateKeepsOneWorkerInAListedFolder(t *testing.T) {
+	e := start(t)
+	first := e.second("first")
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), first); err != nil {
+		t.Fatal(err)
+	}
+	again := first
+	again.OperationID = "again"
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), again); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 1 {
+		t.Fatal(err, e.Codex.Sent())
+	}
+}
+
+// The look outlives the execution part of the call; the rest of it stays to
+// answer in.
+func TestCreateStoresNothingOnceTheLookOutlivesItsBudget(t *testing.T) {
+	e := start(t)
+	ctx, cancel, err := handofffixture.Deadlines().Effect(context.Background(), strconv.FormatInt(time.Now().Add(2100*time.Millisecond).UnixMilli(), 10))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	e.Listing = func(look context.Context) { <-look.Done() }
+	stored := e.Bytes()
+	out, err := e.call(handofffixture.Allowed).Create(ctx, creating("op"))
+	if out != nil || !errors.Is(err, task.ErrUnavailable) || ctx.Err() != nil || e.Codex.Sent() != 0 || e.Executes != 0 || string(stored) != string(e.Bytes()) {
+		t.Fatal(out, err, ctx.Err())
+	}
+}
+
+// A stored start is only replayed: it looks for no project, is told under the
+// Codex ID it was stored with too, and conflicts with any other.
+func TestCreateAnswersAStoredStartWithoutALook(t *testing.T) {
+	e := start(t)
+	id := e.Created("op")
+	for _, project := range []string{creating("op").ProjectID, "project"} {
+		again := creating("op")
+		again.ProjectID = project
+		if out, err := e.call(handofffixture.Allowed).Create(context.Background(), again); err != nil || out.TaskID != id {
+			t.Fatal(project, out, err)
+		}
+	}
+	reworded := creating("op")
+	reworded.Message = "do other work"
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), reworded); !errors.Is(err, task.ErrConflict) {
+		t.Fatal(err)
+	}
+	other := creating("op")
+	other.ProjectID = "another"
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), other); !errors.Is(err, task.ErrConflict) {
+		t.Fatal(err)
+	}
+	if e.Lists != 1 || e.Codex.Sent() != 1 {
+		t.Fatal(e.Lists, e.Codex.Sent())
+	}
+}
+
+// An earlier Farol started it over the saved route, in a linked worktree that no
+// agent's look accepts. The route still covers it, so its receipt is answered.
+func TestAStoredStartIsAnsweredOverTheRouteThatStillCoversIt(t *testing.T) {
+	e := start(t)
+	id := e.Created("op")
+	e = e.restart()
+	ways, executes := e.Ways(), e.Executes
+	e.Published = nil
+	ways.Missing = func(task.Binding) error { return task.ErrIdentity }
+	again := creating("op")
+	again.ProjectID = "project"
+	out, err := e.call(handofffixture.Allowed).Create(context.Background(), again)
+	if err != nil || out.TaskID != id || e.Codex.Sent() != 1 || e.Executes != executes || ways.Looks() != 0 {
+		t.Fatal(out, err, e.Codex.Sent(), e.Executes, ways.Looks())
+	}
+}
+
+// Its Codex is gone: the start may have run, so it is never told as refused.
+func TestAStoredStartWhoseCodexIsGoneAnswersUnknown(t *testing.T) {
+	e := start(t)
+	e.Created("op")
+	e.Ways().Missing = func(task.Binding) error { return &codex.Failure{Code: codex.DaemonUnavailable} }
+	e.Grant.Control = false // The saved route covers nothing now.
+	out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
+	var failed *codex.Failure
+	if out != nil || !errors.Is(err, task.ErrUnknown) || errors.As(err, &failed) || e.Codex.Sent() != 1 {
+		t.Fatal(out, err)
 	}
 }

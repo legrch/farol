@@ -209,6 +209,11 @@
     [
       "coding_task_create",
       "call coding_project_list",
+      "TASK_AGENT_PROJECT_CHANGED"
+    ],
+    [
+      "coding_task_create",
+      "call coding_project_list",
       "TASK_AGENT_PROJECT_UNAVAILABLE"
     ],
     ["coding_task_create", "ask the owner", "TASK_AGENT_MODEL_UNAVAILABLE"],

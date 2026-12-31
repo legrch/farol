@@ -2,7 +2,9 @@
 
 `app/capabilities/agent` says which projects an agent may work in now, whether or
 not a route is saved. It grants nothing and starts no task. A launch of the
-[handoff](handoff.md) composes it for the reading of stored tasks. It is made on
+[handoff](handoff.md) composes it for its
+[list and starts](handoff.md#projects-and-starts), as the port
+`capability.AgentProjects`, and for the reading of stored tasks. It is made on
 the first use and starts nothing by itself. It works in the Codex home of the
 account, `.codex`, and keeps the folders of its checks and server commands in
 `codex-agent` of the state directory. Retiring the handoff closes it, then the
@@ -27,10 +29,10 @@ finished preparation is not kept.
 The model is that of the saved policy, or the runtime's default where none is
 saved. A root is listed where one project alone names it once, the longest
 approved folder that holds it gives write access, and it is a repository of its
-own with a commit. Any other root is left out without a word. The answer holds
-at most 100 rows by root path and then project, and says when more were left
-out for that reason. It is refused as `TASK_UNAVAILABLE` when the approval,
-host, policy or permission moved during the call. `Close` ends the preparation
+own with a commit. Any other root is left out without a word. The answer is
+in the order of root path and then project, and it is refused as `TASK_UNAVAILABLE` when the approval,
+host, policy or permission moved during the call. Every other failure is that
+too, beside its own cause, for a list sends nothing of a task. `Close` ends the preparation
 and the reach under way and refuses every later call.
 
 A row also carries the identity of the proven server, its socket's device, inode

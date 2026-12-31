@@ -27,7 +27,7 @@ type engine struct {
 func composed(run *handofffixture.Engine) *engine {
 	run.T.Helper()
 	return &engine{Engine: run,
-		parts: capability.HandoffParts{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Access: run.Access, Observation: run.Observation, Effects: run.Effects}}
+		parts: capability.HandoffParts{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Access: run.Access, Observation: run.Observation, Projects: run.Agency, Effects: run.Effects}}
 }
 
 func start(t *testing.T) *engine   { t.Helper(); return composed(handofffixture.Start(t)) }
@@ -69,7 +69,7 @@ func (e *engine) connector() *handoffsvc.Service {
 }
 
 func creating(operation string) handoffsvc.CreateCommand {
-	return handoffsvc.CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: "project", ExpectedRevision: handofffixture.Head, Message: "do the work"}
+	return handoffsvc.CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"}
 }
 
 func (e *engine) created(operation string) string {

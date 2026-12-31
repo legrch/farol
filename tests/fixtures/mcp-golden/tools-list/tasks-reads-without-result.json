@@ -2,8 +2,8 @@
   "tools": [
     {
       "name": "coding_project_list",
-      "title": "Find the project for coding tasks",
-      "description": "List the coding project the owner has made available for tasks, at most one: its folder, current revision, provider, model, sandbox, approval policy, expiry, and whether this connection may see and control tasks. An empty list means none is available. capabilities says which actions are possible now; do not attempt the others. Grants nothing.",
+      "title": "Find a project for coding tasks",
+      "description": "List the projects a coding task can be started in now, at most 100: choose one by its folder and copy its opaque projectId. Each has its current revision, provider, model, sandbox, approval policy and expiry. partial means the list was full. An empty list carries the reason. On CODEX_AGENT_PREPARING wait a few seconds and list again. capabilities says which actions are possible now; do not attempt the others. Grants nothing.",
       "inputSchema": {
         "type": "object",
         "$schema": "https://json-schema.org/draft/2020-12/schema",

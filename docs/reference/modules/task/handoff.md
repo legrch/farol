@@ -29,12 +29,13 @@ lifetime of an engine belongs to the `profile` service.
   `control` to `see` registers create, message, continue and stop.
 - Every call takes a lease of its slot and asks that the slot still has a
   publication, before the operation, inside it and again before the answer. A
-  change asks the publication before it reads the grant, and takes a write lease
-  unless the granted sandbox is known to be `read-only`.
-- The grant is read from the live publication on each call. An approval policy
-  other than `untrusted` or `on-request` gives no grant.
+  change asks the publication before it reads the grant. A create takes a write
+  lease; another change does unless the sandbox of the saved route is known to be
+  `read-only`.
+- The grant of the saved route is read from the live publication on each call. An
+  approval policy of it other than `untrusted` or `on-request` gives no grant.
 - A connector start needs Full command access, a live participant with
-  mutation ownership, access matching the sandbox and no excluded paths in
+  mutation ownership, write access to the folder and no excluded paths in
   the approval or participant grant. Create also needs the
   proof that Codex gives back the message ID it was sent
   (`codex-message-schema/v1`), continue needs that and the follow-up proof, stop
@@ -80,10 +81,46 @@ check of a Codex executable, each under its own code, also where
 `TASK_UNAVAILABLE` wraps it. `CODEX_DAEMON_START_UNKNOWN` is about the shared
 server, not about a task. Only the code is told. Every other Codex code
 (task source, socket, proxy, route, observation) can come after a native effect
-and answers `TASK_OUTCOME_UNKNOWN`, as does anything joined with it. Create,
-message, continue and stop prepare no agent work yet. Status, result and the
+and answers `TASK_OUTCOME_UNKNOWN`, as does anything joined with it. Message,
+continue and stop prepare no agent work. Status, result and the
 background reader prepare it to observe a stored task and tell none of its
 refusals: the stored row answers.
+
+## Projects and starts
+
+The list and the start stand on the projects of the running Codex, which the
+[agent capability](agent.md) reads. The saved route serves neither, but the repeat
+of a start that was made over it.
+
+A catalogue asks the caller, lists the projects, keeps those whose folder the
+participant may work in and asks the caller again. A project whose folder is
+refused for itself is left out. A row has an opaque `projectId`, the folder, its
+revision, the model and effort, `workspace-write` and `never`. `create` is offered
+where the revision was read and the program gives back message IDs; no other
+action is offered in a row. A list holds 100 rows, and
+`partial` says that the participant may work in more. An
+empty list carries why: `TASK_FULL_ACCESS_REQUIRED`,
+`TASK_AGENT_WORKSPACE_UNAVAILABLE`, `TASK_AGENT_PROJECT_UNAVAILABLE` where no
+project is left, or `TASK_CAPABILITY_UNAVAILABLE` in a launch that may not
+create, which starts no server. A Codex that cannot be found or prepared fails
+the call under its own code, so `CODEX_AGENT_PREPARING` never reads as no
+project. Any other failure of the look is `TASK_UNAVAILABLE`, in a create too,
+for nothing was sent. Commands that are off, or on without Full access, are
+`TASK_FULL_ACCESS_REQUIRED`.
+
+A create of a new operation lists the projects again, before it waits for its
+turn and within the execution part of the call. An ID that is not listed is
+`TASK_AGENT_PROJECT_CHANGED`, refused. Behind the turnstile the
+[agent grants](agent.md#grants) measure the publication, the folder approval and
+the server again, and the participant is asked about the folder as for every
+change. The journal keeps the Codex project ID, never the listed one. Nothing
+listed or prepared is kept.
+
+A repeat of a stored create lists no project. It accepts the listed ID of the
+stored binding, or its Codex project ID, and is answered over the saved route
+while it covers that binding, and else over an agent's grant of it, for which a
+Codex may be started. Where that cannot be had, the answer
+is `TASK_OUTCOME_UNKNOWN`.
 
 ## Words
 
@@ -121,7 +158,7 @@ binding, and every grant whose rows it speaks of, also that of the row that only
 sets the next page, is checked again before the answer: one that is lost by then
 makes the whole list `TASK_UNAVAILABLE`.
 
-Create, message, continue and stop see a task only where it has the binding of
+Message, continue and stop see a task only where it has the binding of
 the saved route: project, folder, model and policy. That route must pass physical
 checks for the project, writer and shared Git directory. A newly approved route
 can cover earlier records at the same paths after a reboot renumbers a volume.

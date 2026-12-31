@@ -59,7 +59,8 @@ func TestARouteWithdrawnBeforeTheTurnStartsNoWorker(t *testing.T) {
 		vendor, last, repeat string
 		threads              int
 	}{
-		// Nothing was stored, so the repeat is the first request of its name.
+		// Codex was only looked at: nothing was sent or stored, and the repeat is the
+		// first request of its name.
 		"while Codex is qualified": {"model/list", "unavailable", "ok", 0},
 		// The thread is there and Farol did not hear of it, so it asked for no turn.
 		"between the thread and the turn": {"thread/start", "unknown", "unknown", 1},
@@ -161,6 +162,7 @@ func TestAnotherProjectChangesNothingOfTheTask(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
+	m.unshare() // Only the saved route reaches a Codex from here.
 	first := m.projectID
 	switchTo := func(project string) {
 		m.disconnect()
@@ -197,6 +199,7 @@ func TestAnotherHostGenerationNeedsAnotherApproval(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
+	m.unshare() // Only the saved route reaches a Codex from here.
 	m.disconnect()
 	m.selectCodex("1.2.4")
 	m.connect()
@@ -216,6 +219,7 @@ func TestTheRightToSeeChangesNothing(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
+	m.unshare() // Only the saved route reaches a Codex from here.
 	m.rights = "see"
 	m.replace("retired")
 	if seen := m.status(made); seen.Row.Lifecycle != "running" || seen.Observed || seen.Capabilities != (wire.TaskCapabilities{}) {
@@ -270,9 +274,10 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 	m.decide("computer.update-commands", "commands", map[string]any{"commands": "none"})
 	m.connect()
 
-	projects := ok[wire.TaskHandoffCatalogue](m.chat, "task.handoff.catalogue", "TaskHandoffCatalogue", wire.Empty{}, "").Projects
-	if len(projects) != 1 || !projects[0].See || projects[0].Control || projects[0].Capabilities.Create {
-		t.Fatalf("projects %+v", projects)
+	// With commands off no project is offered, and the empty list says why.
+	listed := ok[wire.TaskHandoffCatalogue](m.chat, "task.handoff.catalogue", "TaskHandoffCatalogue", wire.Empty{}, "")
+	if len(listed.Projects) != 0 || text(listed.Reason) != "TASK_FULL_ACCESS_REQUIRED" {
+		t.Fatalf("catalogue %+v", listed)
 	}
 	rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows
 	if len(rows) != 2 {
@@ -282,7 +287,9 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 	if seen := m.status(running); seen.Observed || seen.Row.Lifecycle != "running" {
 		t.Fatal(seen)
 	}
-	m.refused("task.handoff.create", m.creating("another"), "create-2", "TASK_CAPABILITY_UNAVAILABLE")
+	if out := m.chat.call("task.handoff.create", m.creating("another"), "create-2"); out.Status != "refused" || text(out.Code) != "TASK_FULL_ACCESS_REQUIRED" {
+		t.Fatal("create ", out.Status, " ", text(out.Code))
+	}
 	if stopped := m.ownerStops(running, "running", "owner-stop"); !stopped.Requested || stopped.Receipt.State != "known" {
 		t.Fatal(stopped)
 	}

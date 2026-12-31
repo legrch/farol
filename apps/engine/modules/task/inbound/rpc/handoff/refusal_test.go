@@ -92,4 +92,6 @@ func TestCodexFailuresKeepTheirCertainty(t *testing.T) {
 		answers(&codex.Failure{Code: code, Detail: "/private/detail"}, "unknown", "TASK_OUTCOME_UNKNOWN")
 	}
 	answers((*codex.Failure)(nil), "unknown", "TASK_OUTCOME_UNKNOWN")
+	// The look for a project says itself that nothing was sent.
+	answers(fmt.Errorf("%w: %w", task.ErrUnavailable, &codex.Failure{Code: codex.ProxyExited}), "unavailable", "TASK_UNAVAILABLE")
 }

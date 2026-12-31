@@ -12,7 +12,7 @@ func TestAgentFactsRefuseByName(t *testing.T) {
 		want   string
 	}{
 		"fit":          {func(*Grant) {}, ""},
-		"journal only": {func(g *Grant) { g.JournalOnly, g.FullShell = true, false }, "TASK_UNAVAILABLE"},
+		"journal only": {func(g *Grant) { g.JournalOnly, g.FullShell = true, false }, "TASK_FULL_ACCESS_REQUIRED"},
 		"generation":   {func(g *Grant) { g.Generation = 0 }, "TASK_UNAVAILABLE"},
 		"commands":     {func(g *Grant) { g.FullShell = false }, "TASK_FULL_ACCESS_REQUIRED"},
 		"exclusion":    {func(g *Grant) { g.Excluded = []string{"read"} }, "TASK_AGENT_WORKSPACE_UNAVAILABLE"},

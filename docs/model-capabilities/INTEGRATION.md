@@ -1,5 +1,8 @@
 # Deferred consumer composition requests
 
+> Historical. The catalogue adapter was removed on 2026-12-28 and remains in Git
+> history; see [the README](README.md). Its paths and requests are of that time.
+
 The MODELS branch changes only its domain, catalogue adapter and documentation
 roots. It does not modify boot, shared contracts, generated wire, admission,
 journals, authority or renderer shipping composition.

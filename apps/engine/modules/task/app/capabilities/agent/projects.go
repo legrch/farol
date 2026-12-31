@@ -3,8 +3,11 @@ package agent
 import (
 	"cmp"
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -12,18 +15,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Projects lists by root path, then by project ID. Partial says that more
-// were left out only because the list is full.
-type Projects struct {
-	Candidates []publication.Candidate
-	Partial    bool
-}
-
 // Projects are the projects of the running Codex that an agent may work in now.
 // A root that is not fit is left out without a word; none at all is an empty
-// answer.
-func (c *Capability) Projects(ctx context.Context) (Projects, error) {
-	var none Projects
+// answer. Nothing of a task is sent for the list, so each failure of it is
+// task.ErrUnavailable beside its own cause.
+func (c *Capability) Projects(ctx context.Context) (capability.Projects, error) {
+	result, err := c.listed(ctx)
+	// What a proxy left behind is unknown of the proxy, and of no task.
+	if errors.Is(err, task.ErrUnknown) {
+		return capability.Projects{}, fmt.Errorf("%w: %v", task.ErrUnavailable, err)
+	}
+	if err != nil {
+		return capability.Projects{}, fmt.Errorf("%w: %w", task.ErrUnavailable, err)
+	}
+	return result, nil
+}
+
+func (c *Capability) listed(ctx context.Context) (capability.Projects, error) {
+	var none capability.Projects
 	start, err := c.current(ctx)
 	if err != nil {
 		return none, err
@@ -47,8 +56,8 @@ func (c *Capability) Projects(ctx context.Context) (Projects, error) {
 }
 
 // survey reads over one connection and leaves it open.
-func (c *Capability) survey(ctx context.Context, start publication.AgentFacts, prepared Prepared, connection client.CodexConnection) (Projects, error) {
-	var none Projects
+func (c *Capability) survey(ctx context.Context, start publication.AgentFacts, prepared Prepared, connection client.CodexConnection) (capability.Projects, error) {
+	var none capability.Projects
 	models, err := connection.Models(ctx)
 	if err != nil {
 		return none, err
@@ -82,11 +91,8 @@ func (c *Capability) survey(ctx context.Context, start publication.AgentFacts, p
 	slices.SortFunc(candidates, func(a, b publication.Candidate) int {
 		return cmp.Or(cmp.Compare(a.Binding.Project.Path, b.Binding.Project.Path), cmp.Compare(a.Binding.ProjectID, b.Binding.ProjectID))
 	})
-	kept := min(len(candidates), maximumCandidates)
-	return Projects{Candidates: candidates[:kept], Partial: kept < len(candidates)}, nil
+	return capability.Projects{Candidates: candidates}, nil
 }
-
-const maximumCandidates = 100
 
 // candidates proves every root that one project alone names, once.
 func (c *Capability) candidates(ctx context.Context, facts publication.AgentFacts, selection source.Selection, listed []codex.Project) ([]publication.Candidate, error) {

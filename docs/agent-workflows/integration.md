@@ -1,7 +1,9 @@
 # Workflow integration handoff
 
 **Historical.** The workflow packages and their wiring were deleted on
-2026-12-31; see [the README](README.md).
+2026-12-31; see [the README](README.md). `task.Service.NewOwned` and
+`control.New` no longer exist, and `CancelExact`/`DeliverExact` were requested
+here and were never added.
 
 Base: `99aca15ffe16b435e59b19c20ff48e06bd56960d`, tree
 `92047a064fede82658c37cf0f0a76004f6ce291c`. Branch:

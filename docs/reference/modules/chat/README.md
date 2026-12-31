@@ -430,9 +430,9 @@ serve` takes a state directory only with a macOS profile.
 
 Go alone reads, decides and writes the one saved ChatGPT conversation of a
 profile. `domain/conversation` (`retained.go`, `canonical.go`,
-`session.go`) holds the record and the policy over it. Chat and the offline
-Task reader use `apps/engine/kernel/domain/host` to check URL hosts and ports.
-Both conservatively reject web hosts that need IDNA processing.
+`session.go`) holds the record and the policy over it. It checks URL hosts and
+ports with `domain/host`, which conservatively rejects web hosts that need IDNA
+processing.
 `app/services/conversation` owns the record for a run, and
 `infra/repos/conversation` implements `SavedConversationStore`
 (`app/ports/repo/conversation.go`) over
@@ -860,7 +860,7 @@ GOTOOLCHAIN=local GOPROXY=off go vet ./apps/engine/modules/chat/...
 node tooling/check-go-architecture.mjs
 ```
 
-Chat production domain/app/contracts use approved pure standard-library and
+Chat production domain and app use approved pure standard-library and
 module-owned dependencies only. Injected tests label their synthetic owner,
 persistence and serialization evidence. They prove no installed or provider route.
 

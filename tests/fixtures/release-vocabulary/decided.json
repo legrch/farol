@@ -375,6 +375,10 @@
       ]
     },
     {
+      "why": "A start of an agent for a project that is no longer listed, refused before anything is stored. An earlier release skips and counts a row with a code it does not know, and cannot start or repeat anything from it.",
+      "added": ["TASK_AGENT_PROJECT_CHANGED"]
+    },
+    {
       "why": "Terminal execution facts name the command mode. The previous release skips and counts a row with an unknown facts member. This log cannot start or replay a command.",
       "added": ["full"]
     },

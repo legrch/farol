@@ -58,6 +58,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 // host is one approved folder with two repositories in it, each with one task of
@@ -162,6 +163,34 @@ func (h *host) Now() time.Time                                                { 
 func (h *host) Stored(context.Context, task.Binding, bool) (taskpublication.Candidate, error) {
 	return taskpublication.Candidate{}, task.ErrUnavailable
 }
+func (h *host) Projects(context.Context) (capability.Projects, error) {
+	var listed []taskpublication.Candidate
+	for _, project := range []string{"one", "two"} {
+		listed = append(listed, handofffixture.Candidate(h.bound(project), 1, time.Now().Add(time.Hour)))
+	}
+	return capability.Projects{Candidates: listed}, nil
+}
+
+func (h *host) bound(project string) task.Binding {
+	return task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: project, WorkspaceID: "work",
+		Project: h.roots[project], Writer: h.roots[project], ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}
+}
+
+// listing grants work on a listed project as the saved route is scripted, and
+// reads stored work as the real agent grants do.
+type listing struct {
+	capability.AgentGrants
+	h *host
+}
+
+func (l listing) Execute(ctx context.Context, candidate taskpublication.Candidate) (*capability.HandoffGrant, error) {
+	grant, err := l.h.Current(ctx)
+	if err == nil {
+		grant.Selection, grant.ApprovalPolicy = routed{candidate.Binding}, "never"
+	}
+	return grant, err
+}
+
 func (h *host) Open(_ clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
 	return &answering{dispatch: dispatch}, nil
 }
@@ -300,9 +329,9 @@ func hosted(t *testing.T) *host {
 	}
 	open := func(launched func()) (capability.HandoffParts, error) {
 		changes, err := effect.New(effect.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime, Access: may, Observation: looks,
-			Revisions: h, IDs: id.Random{}, Clock: h, Budget: limits, Launched: launched})
+			Revisions: h, IDs: id.Random{}, Clock: h, Budget: limits, Launched: launched, Projects: h, Agents: listing{agents, h}})
 		return capability.HandoffParts{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime,
-			Access: may, Observation: looks, Effects: changes}, err
+			Access: may, Observation: looks, Projects: h, Effects: changes}, err
 	}
 	run := handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Clock: h, WithDeadline: context.WithDeadline,
 		Retire: func(ctx context.Context, join func(context.Context) bool) error {
@@ -319,9 +348,8 @@ func hosted(t *testing.T) *host {
 			Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}})
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })
 	for _, project := range []string{"one", "two"} {
-		h.binding = task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: project, WorkspaceID: "work",
-			Project: h.roots[project], Writer: h.roots[project], ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}
-		made, err := connector.Create(context.Background(), handoffsvc.CreateCommand{OperationID: "create-" + project, ProjectID: project,
+		h.binding = h.bound(project)
+		made, err := connector.Create(context.Background(), handoffsvc.CreateCommand{OperationID: "create-" + project, ProjectID: handofffixture.ProjectID(h.binding),
 			ExpectedRevision: revision, Message: "do the work", DeadlineMillis: deadlineMillis()})
 		if err != nil {
 			t.Fatal(project, err)

@@ -16,7 +16,7 @@ option go_package = "github.com/legrch/farol/gen/task/v1;taskv1";
 // The answer to a change is what is known of it: accepted is not started. Its
 // receipt says whether Codex took it, and the outcome of the call follows that.
 service HandoffService {
-  // Answers the project of the grant and what may be done in it.
+  // Answers the projects that an agent may be started in now.
   rpc Catalogue(HandoffCatalogueRequest) returns (HandoffCatalogue) {
     option (farol.method.v1.outer_name) = "task.handoff.catalogue";
   }
@@ -73,14 +73,17 @@ service OwnerService {
 message HandoffCatalogueRequest {}
 
 message HandoffCatalogue {
-  // At most one: the project of the grant.
+  // At most 100, by folder and then by Codex project.
   repeated HandoffProject projects = 1;
   // The code of why there is no project, present exactly where projects is
   // empty.
   optional string reason = 2;
+  // More projects were left out, for the list was full.
+  optional bool partial = 3;
 }
 
 message HandoffProject {
+  // An opaque ID, which a create names.
   string project_id = 1;
   string workspace_id = 2;
   string folder = 3;
@@ -91,11 +94,13 @@ message HandoffProject {
   string model = 6;
   string sandbox = 7;
   string approval_policy = 8;
-  // When the grant ends, in UTC.
+  // When the approval ends, in UTC.
   string expires_at = 9;
   bool see = 10;
   bool control = 11;
   HandoffCapabilities capabilities = 12;
+  // The reasoning effort of the model. Absent where none is named.
+  optional string effort = 13;
 }
 
 // What may be asked of Codex now.
