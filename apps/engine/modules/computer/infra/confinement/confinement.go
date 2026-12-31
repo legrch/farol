@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -81,16 +81,16 @@ func prepare(ctx context.Context, config Config, command nativeprocess.Command, 
 		}
 		p.identities[scope.path] = measured
 	}
-	_, digest, err := p.compile(selection.Snapshot, command)
+	_, profile, err := p.compile(selection.Snapshot, command)
 	if err != nil {
 		return nil, err
 	}
-	command.Confinement = &nativeprocess.ConfinementBinding{ProfileSHA256: digest, MechanismSHA256: config.System.Engine.SHA256}
+	command.Confinement = &nativeprocess.ConfinementBinding{ProfileSHA256: profile, MechanismSHA256: config.System.Engine.SHA256}
 	encoded, err := json.Marshal(command)
 	if err != nil {
 		return nil, refused(fence.Admission)
 	}
-	seal := process.Seal{Digest: hexdigest.Of(encoded), WorkspaceID: command.WorkspaceID, Root: command.Root, Cwd: command.Cwd, RootIdentity: command.RootIdentity, Write: command.Write}
+	seal := process.Seal{Digest: digest.Of(encoded), WorkspaceID: command.WorkspaceID, Root: command.Root, Cwd: command.Cwd, RootIdentity: command.RootIdentity, Write: command.Write}
 	return &prepared{policy: p, command: command, invocation: invocation, seal: seal, start: startFence, tools: fence.Tools}, nil
 }
 
@@ -152,11 +152,11 @@ func (p *prepared) spawn(ctx context.Context, request client.Spawn) (client.Chil
 	if _, err := rand.Read(raw[:]); err != nil {
 		return nil, refused(fence.Admission)
 	}
-	plan, digest, err := p.policy.compile(p.policy.selection.Snapshot, p.command)
+	plan, profile, err := p.policy.compile(p.policy.selection.Snapshot, p.command)
 	if err != nil {
 		return nil, err
 	}
-	if digest != p.command.Confinement.ProfileSHA256 {
+	if profile != p.command.Confinement.ProfileSHA256 {
 		return nil, refused(fence.Confined)
 	}
 	// Both the caller and the lifetime end the start; only the lifetime and

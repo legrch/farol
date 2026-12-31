@@ -1,6 +1,9 @@
 package codec
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestBlank(t *testing.T) {
 	cases := []struct {
@@ -28,6 +31,7 @@ func TestBlank(t *testing.T) {
 		{"zero width space", 0x200B, false},
 		{"mongolian vowel separator", 0x180E, false},
 		{"null", 0, false},
+		{"information separator", 0x001C, false},
 		{"letter", 'a', false},
 		{"replacement", 0xFFFD, false},
 	}
@@ -35,6 +39,28 @@ func TestBlank(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			if got := Blank(c.in); got != c.want {
 				t.Fatalf("Blank(%U) = %v, want %v", c.in, got, c.want)
+			}
+		})
+	}
+}
+
+// A byte that is no UTF-8 reads as U+FFFD, which is no white space: it and what
+// stands before it stay.
+func TestBlankTrimsNoBadByte(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+	}{
+		{"replacement", " \ufffd ", "\ufffd"},
+		{"lone byte", " \xff ", "\xff"},
+		{"lone continuation", "\u00a0\x80\ufeff", "\x80"},
+		{"cut sequence", "\t\xc2 ", "\xc2"},
+		{"surrogate form", " \xed\xa0\xbd ", "\xed\xa0\xbd"},
+		{"inside", "\ufeffa \xff b\u2028", "a \xff b"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := strings.TrimFunc(c.in, Blank); got != c.want {
+				t.Fatalf("TrimFunc(%q) = %q, want %q", c.in, got, c.want)
 			}
 		})
 	}

@@ -3,6 +3,8 @@ package conversation
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 )
 
 // The text rules of the stored file, which a JavaScript reader shares. Lengths
@@ -52,16 +54,6 @@ func bounded(s string, limit int) bool {
 	return ok && count >= 1 && count <= limit
 }
 
-// space is what JavaScript's trim removes. It differs from unicode.IsSpace in
-// U+0085, which stays, and U+FEFF, which goes.
-func space(r rune) bool {
-	switch r {
-	case '\t', '\n', '\v', '\f', '\r', ' ', 0x00A0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF:
-		return true
-	}
-	return r >= 0x2000 && r <= 0x200A
-}
-
 func trim(s string) string {
-	return strings.TrimFunc(s, space)
+	return strings.TrimFunc(s, codec.Blank)
 }
