@@ -1,4 +1,4 @@
-package journal
+package log
 
 import (
 	"time"
@@ -16,7 +16,7 @@ import (
 )
 
 // Begin records that a call began.
-func (j *journal) Begin(call client.JournalCall) func(*document.Object) {
+func (j *recorder) Begin(call client.LogCall) func(*document.Object) {
 	began := j.deps.Clock.Now()
 	id, err := j.deps.IDs.NewID()
 	if err != nil {
@@ -31,7 +31,7 @@ func (j *journal) Begin(call client.JournalCall) func(*document.Object) {
 // lifecycle is one call from its beginning to its end.
 type lifecycle struct {
 	id      string
-	call    client.JournalCall
+	call    client.LogCall
 	binding identity.Binding
 	began   time.Time
 }

@@ -1,4 +1,4 @@
-package journal
+package log
 
 import (
 	"context"
@@ -9,12 +9,12 @@ import (
 )
 
 // Open starts the log of a connection and asks for the names of the workspaces.
-func (e *Capability) Open(ctx context.Context, member client.Member, binding identity.Binding) (client.MemberJournal, error) {
+func (e *Capability) Open(ctx context.Context, member client.Member, binding identity.Binding) (client.MemberLog, error) {
 	id, err := e.dependencies.IDs.NewID()
 	if err != nil {
 		return nil, err
 	}
-	j := &journal{deps: e.dependencies, member: member, binding: binding, ctx: context.WithoutCancel(ctx), turn: newLock(), mu: newLock(),
+	j := &recorder{deps: e.dependencies, member: member, binding: binding, ctx: context.WithoutCancel(ctx), turn: newLock(), mu: newLock(),
 		writer: fmt.Sprintf("%013d-%s", e.dependencies.Clock.Now().UnixMilli(), id)}
 	j.queue.saved = j.queue.counts
 	j.labels = j.named(ctx)

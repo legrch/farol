@@ -1,9 +1,9 @@
-package journal
+package log
 
 import "context"
 
 // Close stores what is left.
-func (j *journal) Close(ctx context.Context) {
+func (j *recorder) Close(ctx context.Context) {
 	j.mu.Lock()
 	j.closed = true
 	j.mu.Unlock()

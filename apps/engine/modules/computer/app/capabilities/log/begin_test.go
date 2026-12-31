@@ -1,4 +1,4 @@
-package journal
+package log
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 func TestACallIsRecordedTwice(t *testing.T) {
 	o := newOwner()
 	j, _, _ := opened(t, o)
-	end := j.Begin(client.JournalCall{Source: "ChatGPT", Kind: "computer_workspace_list", Target: client.JournalTarget{WorkspaceID: "w"}})
+	end := j.Begin(client.LogCall{Source: "ChatGPT", Kind: "computer_workspace_list", Target: client.JournalTarget{WorkspaceID: "w"}})
 	end(ok())
 	writer, counts, stored := j.Flush(context.Background(), time.Minute)
 	if writer != j.writer || !stored || string(counts) != `{"unmappedCodes":0,"rejectedMetadata":0,"recentRejections":[],"writeFailures":0,"droppedEntries":0,"unrecordedUncertainEntries":0}` {
@@ -40,7 +40,7 @@ func TestACallWithoutAnIDIsCounted(t *testing.T) {
 	o := newOwner()
 	j, _, ids := opened(t, o)
 	ids.err = errors.New("no randomness")
-	j.Begin(client.JournalCall{})(ok())
+	j.Begin(client.LogCall{})(ok())
 	_, counts, _ := j.Flush(context.Background(), time.Minute)
 	if len(o.bodies(methodAppend)) == 0 || !strings.Contains(string(counts), `"droppedEntries":1,"unrecordedUncertainEntries":1`) {
 		t.Errorf("%s", counts)
@@ -60,7 +60,7 @@ func decoded(t *testing.T, text string) *document.Object {
 }
 
 func TestACommandIsRecordedByReference(t *testing.T) {
-	l := lifecycle{id: "id", binding: bound, began: began, call: client.JournalCall{Source: "ChatGPT", Kind: "computer_shell_cancel",
+	l := lifecycle{id: "id", binding: bound, began: began, call: client.LogCall{Source: "ChatGPT", Kind: "computer_shell_cancel",
 		Target: client.JournalTarget{WorkspaceID: "w", RelativePath: ".", Command: "git"}, OperationID: "cancel", SubjectID: "start"}}
 	const target = `"source":"ChatGPT","kind":"computer_shell_cancel","target":{"relativePath":".","command":"git"}`
 	reference := func(id string) string {

@@ -15,7 +15,7 @@ func (a *attempt) diagnostic(ctx context.Context) *document.Object {
 	unavailable := found(pair("lookup", "unavailable"))
 	deps := a.registry.deps
 	until := deps.Clock.Now().Add(lookupTime)
-	writer, counts, ok := a.registry.journal.Flush(ctx, lookupTime)
+	writer, counts, ok := a.registry.log.Flush(ctx, lookupTime)
 	if !ok {
 		return found(pair("lookup", "incomplete"))
 	}

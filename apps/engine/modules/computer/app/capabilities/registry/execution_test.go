@@ -45,16 +45,16 @@ func TestCallsAreRecorded(t *testing.T) {
 	place := client.JournalTarget{WorkspaceID: "workspace", RelativePath: ".", Command: "git"}
 	for name, test := range map[string]struct {
 		before, tool, arguments string
-		want                    client.JournalCall
+		want                    client.LogCall
 		identified, changes     bool
 	}{
-		"a read":     {"", "computer_workspace_read", `{` + file + `}`, client.JournalCall{Target: client.JournalTarget{WorkspaceID: "workspace", RelativePath: "a.ts"}}, true, false},
-		"a write":    {"", "computer_workspace_write", `{"operationId":"w",` + file + `,"content":"x","expectedSha256":null}`, client.JournalCall{Target: client.JournalTarget{WorkspaceID: "workspace", RelativePath: "a.ts"}}, false, true},
-		"no target":  {"", "computer_workspace_catalogue", `{}`, client.JournalCall{}, false, false},
-		"a start":    {"", "computer_shell_start", shell, client.JournalCall{Target: place, OperationID: "op-1"}, false, true},
-		"an unknown": {"", "computer_shell_read", `{"operationId":"op-1","handle":"HANDLE"}`, client.JournalCall{Target: client.JournalTarget{Unstarted: true}, SubjectID: "op-1"}, false, false},
-		"its look":   {shell, "computer_shell_read", `{"operationId":"op-1","handle":"HANDLE"}`, client.JournalCall{Target: place, SubjectID: "op-1"}, false, false},
-		"its cancel": {shell, "computer_shell_cancel", `{"cancelOperationId":"op-2","operationId":"op-1","handle":"HANDLE"}`, client.JournalCall{Target: place, OperationID: "op-2", SubjectID: "op-1"}, false, true},
+		"a read":     {"", "computer_workspace_read", `{` + file + `}`, client.LogCall{Target: client.JournalTarget{WorkspaceID: "workspace", RelativePath: "a.ts"}}, true, false},
+		"a write":    {"", "computer_workspace_write", `{"operationId":"w",` + file + `,"content":"x","expectedSha256":null}`, client.LogCall{Target: client.JournalTarget{WorkspaceID: "workspace", RelativePath: "a.ts"}}, false, true},
+		"no target":  {"", "computer_workspace_catalogue", `{}`, client.LogCall{}, false, false},
+		"a start":    {"", "computer_shell_start", shell, client.LogCall{Target: place, OperationID: "op-1"}, false, true},
+		"an unknown": {"", "computer_shell_read", `{"operationId":"op-1","handle":"HANDLE"}`, client.LogCall{Target: client.JournalTarget{Unstarted: true}, SubjectID: "op-1"}, false, false},
+		"its look":   {shell, "computer_shell_read", `{"operationId":"op-1","handle":"HANDLE"}`, client.LogCall{Target: place, SubjectID: "op-1"}, false, false},
+		"its cancel": {shell, "computer_shell_cancel", `{"cancelOperationId":"op-2","operationId":"op-1","handle":"HANDLE"}`, client.LogCall{Target: place, OperationID: "op-2", SubjectID: "op-1"}, false, true},
 	} {
 		s := open(t, r.capabilities, nil)
 		s.gate.fail = func(string) (string, string, bool) { return "unknown", "lost", true }

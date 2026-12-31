@@ -10,7 +10,7 @@ import (
 	inspectioncli "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/log"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/registry"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/profile"
@@ -54,8 +54,8 @@ func ComputerHost(buildID string) *run.Service {
 // client of the Model Context Protocol.
 func ComputerServer() (*dispatch.Capability, error) {
 	clock, ids := systemclock.System{}, connector.IDs{}
-	journals := journal.New(journal.Deps{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
-	tools := registry.New(registry.Deps{Shapes: connector.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Journals: journals})
+	logs := log.New(log.Deps{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
+	tools := registry.New(registry.Deps{Shapes: connector.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Logs: logs})
 	return dispatch.New(dispatch.Deps{Entry: connector.Entry{Timers: clock}, Tools: tools, Timers: clock, WithTimeout: context.WithTimeout})
 }
 

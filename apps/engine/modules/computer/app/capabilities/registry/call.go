@@ -55,7 +55,7 @@ func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([
 	case sent:
 		return encoded(one.failure("unknown", "PROCESS_OUTCOME_UNKNOWN")), nil
 	}
-	one.end = r.journal.Begin(one.recorded())
+	one.end = r.log.Begin(one.recorded())
 	return encoded(r.session.Gate.Pass(ctx, one)), nil
 }
 

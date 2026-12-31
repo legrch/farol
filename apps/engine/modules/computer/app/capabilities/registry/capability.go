@@ -12,11 +12,11 @@ import (
 
 // Deps are the registry's ports, all of them required.
 type Deps struct {
-	Shapes   client.Shapes
-	IDs      client.IDs
-	Timers   client.Timers
-	Clock    clock.Clock
-	Journals client.JournalEntry
+	Shapes client.Shapes
+	IDs    client.IDs
+	Timers client.Timers
+	Clock  clock.Clock
+	Logs   client.LogEntry
 }
 
 // Capability opens a registry for each connection.

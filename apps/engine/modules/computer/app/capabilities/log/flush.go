@@ -1,4 +1,4 @@
-package journal
+package log
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 )
 
 // Flush has the log owner store every record of this process.
-func (j *journal) Flush(ctx context.Context, within time.Duration) (writer string, diagnostics []byte, ok bool) {
+func (j *recorder) Flush(ctx context.Context, within time.Duration) (writer string, diagnostics []byte, ok bool) {
 	bounded, stop := j.deps.WithTimeout(ctx, within)
 	defer stop()
 	ok = j.settled(bounded, false)

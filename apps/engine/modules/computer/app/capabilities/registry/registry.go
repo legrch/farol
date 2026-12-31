@@ -11,7 +11,7 @@ import (
 type connection struct {
 	deps    Deps
 	session capability.ToolSession
-	journal client.MemberJournal
+	log     client.MemberLog
 	offer   catalogue.Offer
 	tools   map[string]catalogue.Tool
 	list    []byte

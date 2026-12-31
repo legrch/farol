@@ -1,4 +1,4 @@
-package journal
+package log
 
 import (
 	"context"
@@ -17,8 +17,8 @@ const (
 	statusUnavailable = "unavailable"
 )
 
-// journal is the log of one connection. It is safe for concurrent use.
-type journal struct {
+// recorder is the log of one connection. It is safe for concurrent use.
+type recorder struct {
 	deps    Deps
 	member  client.Member
 	binding identity.Binding
@@ -41,7 +41,7 @@ type journal struct {
 }
 
 // ask gives the data of an ok answer.
-func (j *journal) ask(ctx context.Context, method string, body *document.Object) (*document.Object, bool) {
+func (j *recorder) ask(ctx context.Context, method string, body *document.Object) (*document.Object, bool) {
 	answer, err := j.member.Call(ctx, client.MemberCall{Method: method, Body: document.Compact(body)})
 	if err != nil || answer.Status != statusOK {
 		return nil, false

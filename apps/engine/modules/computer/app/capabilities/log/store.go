@@ -1,4 +1,4 @@
-package journal
+package log
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 )
 
 // settled waits no longer than its context, also for a batch under way.
-func (j *journal) settled(ctx context.Context, closing bool) bool {
+func (j *recorder) settled(ctx context.Context, closing bool) bool {
 	stored := make(chan bool, 1)
 	go func() { stored <- j.store(ctx, closing) }()
 	select {
@@ -19,7 +19,7 @@ func (j *journal) settled(ctx context.Context, closing bool) bool {
 	}
 }
 
-func (j *journal) store(ctx context.Context, closing bool) bool {
+func (j *recorder) store(ctx context.Context, closing bool) bool {
 	j.mu.Lock()
 	before := j.queue.failed()
 	j.mu.Unlock()

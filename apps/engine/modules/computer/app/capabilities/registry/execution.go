@@ -82,8 +82,8 @@ func (a *attempt) Finish(ctx context.Context, attempt capability.ToolAttempt, an
 }
 
 // recorded is what the log is told of a call that begins.
-func (a *attempt) recorded() client.JournalCall {
-	call := client.JournalCall{Source: "ChatGPT", Kind: a.tool.Name, Target: a.target()}
+func (a *attempt) recorded() client.LogCall {
+	call := client.LogCall{Source: "ChatGPT", Kind: a.tool.Name, Target: a.target()}
 	switch a.tool.Family {
 	case catalogue.Tasks:
 		call.RequestID = a.id
@@ -136,7 +136,7 @@ var label = regexp.MustCompile(`^\P{Cc}{1,120}$`)
 // workspace names the workspace as its owner does now, or else by its ID.
 func (a *attempt) workspace(ctx context.Context) string {
 	id := a.input.Text("workspaceId")
-	if name := a.registry.journal.Label(ctx, id); label.MatchString(name) {
+	if name := a.registry.log.Label(ctx, id); label.MatchString(name) {
 		return name
 	}
 	return id

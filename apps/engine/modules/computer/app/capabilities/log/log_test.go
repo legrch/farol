@@ -1,4 +1,4 @@
-package journal
+package log
 
 import (
 	"context"
@@ -96,7 +96,7 @@ var began = time.UnixMilli(1700000000000)
 
 var bound = identity.Binding{BuildID: "build", RuntimeID: "runtime", BackendGeneration: "backend"}
 
-func opened(t *testing.T, o *owner) (*journal, *fake.Timers, *names) {
+func opened(t *testing.T, o *owner) (*recorder, *fake.Timers, *names) {
 	t.Helper()
 	timers, ids := &fake.Timers{}, &names{}
 	entry := New(Deps{IDs: ids, Timers: timers, Clock: fake.Clock{At: began}, WithTimeout: context.WithTimeout})
@@ -104,7 +104,7 @@ func opened(t *testing.T, o *owner) (*journal, *fake.Timers, *names) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return j.(*journal), timers, ids
+	return j.(*recorder), timers, ids
 }
 
 func ok() *document.Object { return document.New(pair("status", "ok")) }

@@ -1,4 +1,4 @@
-package journal
+package log
 
 import (
 	"context"
@@ -13,7 +13,7 @@ func TestCloseStoresWhatIsLeftAndTakesNoMore(t *testing.T) {
 	j, _, _ := opened(t, o)
 	j.record(numbered(1), true)
 	j.Close(context.Background())
-	j.Begin(client.JournalCall{})(ok())
+	j.Begin(client.LogCall{})(ok())
 	last := o.bodies(methodFlush)
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -27,7 +27,7 @@ func TestNothingIsSentAfterTheClose(t *testing.T) {
 	o := newOwner()
 	j, _, _ := opened(t, o)
 	j.Close(context.Background())
-	j.Begin(client.JournalCall{})(ok())
+	j.Begin(client.LogCall{})(ok())
 	j.mu.Lock()
 	j.pump()
 	j.mu.Unlock()
