@@ -1,5 +1,7 @@
 package intent
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
 // Receipt is the admission receipt exactly as it was returned. It selects
 // a captured preview only by comparison and never creates one.
 type Receipt struct {
@@ -13,6 +15,11 @@ type Binding struct {
 	TaskEpoch                                                uint64
 	ParticipantID, TurnID, OperationID                       string
 	TurnGeneration                                           uint64
+}
+
+// Computer is the Computer correlation of one turn of a preview.
+func (b Binding) Computer(turn string) authority.Binding {
+	return authority.Binding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: turn}
 }
 
 // Selection is one model selection.

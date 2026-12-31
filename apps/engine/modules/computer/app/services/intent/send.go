@@ -7,7 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 var (
@@ -26,7 +25,7 @@ func (c *preview) checkDisclosure(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if lease.Binding() != taskBinding(c.binding, c.binding.TurnID) {
+	if lease.Binding() != c.binding.Computer(c.binding.TurnID) {
 		return errAuthorityCrossed
 	}
 	return lease.WithSnapshot(ctx, c.binding.ParticipantID, disclosable)
@@ -61,7 +60,7 @@ func (c *preview) authorize(ctx context.Context, send peer.IntentSend) error {
 	// admitted task/participant ceiling but has a new turn and operation identity.
 	// Never reconstruct a current turn from the original preview receipt.
 	live := lease.Binding()
-	if live.TurnID == "" || live != taskBinding(c.binding, live.TurnID) {
+	if live.TurnID == "" || live != c.binding.Computer(live.TurnID) {
 		return errAuthorityCrossed
 	}
 	return lease.WithSnapshot(ctx, c.binding.ParticipantID, disclosable)
@@ -73,9 +72,4 @@ func disclosable(snapshot port.AccessSnapshot) error {
 		return errAuthorityUnavailable
 	}
 	return nil
-}
-
-// taskBinding is the Computer correlation of one turn of a preview.
-func taskBinding(b intent.Binding, turn string) authority.Binding {
-	return authority.Binding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: turn}
 }
