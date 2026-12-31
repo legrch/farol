@@ -1758,12 +1758,99 @@ const kernelShapes = new Map(
   }),
 );
 
-function kernelCopyReports(file, tokens, report) {
-  const row = numbered("GO_KERNEL_COPY", file, report);
+function kernelCopyReports(row, tokens) {
   for (const { kind, value } of tokens) {
     const owner = kind === "string" && kernelShapes.get(unquote(value));
     if (owner)
       row(`Copy of a kernel rule: use ${owner} of ${kernelRoot}/domain`);
+  }
+}
+
+// ADR-0002: the owners of the two rules that a function body spells by hand.
+const identityOwner = "pkg/id";
+const digestOwner = `${kernelRoot}/domain/digest`;
+
+// Whether `alias.name(` starts at a token.
+const calls = (tokens, k, alias, name) =>
+  tokens[k]?.value === alias &&
+  tokens[k - 1]?.value !== "." &&
+  tokens[k + 1]?.value === "." &&
+  tokens[k + 2]?.value === name &&
+  tokens[k + 3]?.value === "(";
+
+// A random UUID made by hand: random bytes of crypto/rand and the version mask
+// 0x40, which lexes as the digit and an identifier.
+function identityByHand(tokens, [start, end], random) {
+  let read = false;
+  let mask = false;
+  for (let k = start; k < end; k++) {
+    read ||= calls(tokens, k, random, "Read");
+    mask ||=
+      tokens[k].value === "0" && /^[xX]_?40$/u.test(tokens[k + 1]?.value);
+  }
+  return read && mask;
+}
+
+// The digests of a body that are only ever spelled: every use of the name is
+// hex.EncodeToString(<name>[:]). A key of a composite literal and a field of
+// another value are no use of it.
+function digestsByHand(tokens, [start, end], sum, hex) {
+  const at = (k) => tokens[k]?.value;
+  const assigned = (k) => {
+    const equals = at(k + 1) === ":" ? k + 2 : k + 1;
+    return at(equals) === "=" && calls(tokens, equals + 1, sum, "Sum256");
+  };
+  const spelled = (k) =>
+    calls(tokens, k - 4, hex, "EncodeToString") &&
+    at(k + 1) === "[" &&
+    at(k + 2) === ":" &&
+    at(k + 3) === "]" &&
+    at(k + 4) === ")";
+  const key = (k) =>
+    ["{", ","].includes(at(k - 1)) && at(k + 1) === ":" && at(k + 2) !== "=";
+  const names = new Set();
+  for (let k = start; k < end; k++)
+    if (tokens[k].kind === "identifier" && at(k - 1) !== "." && assigned(k))
+      names.add(at(k));
+  return [...names].filter((name) => {
+    let spellings = 0;
+    for (let k = start; k < end; k++) {
+      if (at(k) !== name || at(k - 1) === "." || assigned(k) || key(k))
+        continue;
+      if (!spelled(k)) return false;
+      spellings++;
+    }
+    return spellings > 0;
+  });
+}
+
+function handCopyReports(row, file, tokens, functions, dependencies) {
+  const alias = (specifier) =>
+    dependencies.find((each) => each.specifier === specifier)?.alias;
+  const random = alias("crypto/rand");
+  const sum = alias("crypto/sha256");
+  const hex = alias("encoding/hex");
+  const { declared, literals } = functionBodies(tokens, functions);
+  // A literal inside a declaration is read with it.
+  const bodies = [
+    ...declared,
+    ...literals.filter(({ name }) => name === "package scope"),
+  ].filter(({ body }) => body);
+  const directory = path.posix.dirname(file);
+  for (const { body, name } of bodies) {
+    if (
+      random &&
+      directory !== identityOwner &&
+      identityByHand(tokens, body, random)
+    )
+      row(
+        `Copy of a kernel rule: ${name} makes a UUID by hand, use id.Random of ${identityOwner}`,
+      );
+    if (sum && hex && directory !== digestOwner)
+      for (const value of digestsByHand(tokens, body, sum, hex))
+        row(
+          `Copy of a kernel rule: ${name} spells the digest ${value} by hand, use digest.Of of ${digestOwner}`,
+        );
   }
 }
 
@@ -3371,13 +3458,14 @@ export function checkGoArchitecture(root, options = {}) {
           parsed.tokens[clause + 1].value,
         ]),
       );
-    if (zone.kind !== "kernel") kernelCopyReports(file, parsed.tokens, report);
+    const copy = numbered("GO_KERNEL_COPY", file, report);
+    if (zone.kind !== "kernel") kernelCopyReports(copy, parsed.tokens);
     if (!["generated", "contract"].includes(zone.kind)) {
       nameReports(file, zone, parsed.tokens, report);
       aliasReports(file, parsed.tokens, dependencies, report);
       const shape = declarations(parsed.tokens);
       behavior.set(file, hasBehavior(parsed.tokens, shape));
-      if (!pinned.has(file) && writtenGo(file, source))
+      if (!pinned.has(file) && writtenGo(file, source)) {
         oneLineReports(
           file,
           parsed.tokens,
@@ -3385,6 +3473,14 @@ export function checkGoArchitecture(root, options = {}) {
           dependencies,
           report,
         );
+        handCopyReports(
+          copy,
+          file,
+          parsed.tokens,
+          shape.functions,
+          dependencies,
+        );
+      }
       operationReports(file, zone, parsed.tokens, shape, report);
       if (zone.kind === "module") {
         sources.push({ name: file, tokens: parsed.tokens, dependencies });
