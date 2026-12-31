@@ -30,12 +30,13 @@ import (
 	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/mapping"
+	"github.com/legrch/farol/tests/support/memorygrants"
 )
 
 // Only native publication/Store persistence is doubled. Derive/Create, the
 // actual repository snapshot, execution lease and workspace service all run.
 type chatComputerStore struct {
-	*access.Repo
+	*memorygrants.Grants
 	approval   authority.Approval
 	clock      *computerClockFixture
 	revision   uint64
@@ -340,7 +341,7 @@ func (s *ComputerIngress) requireUnshared(t *testing.T, taskID, turnID string) {
 	approval := authority.Approval{OwnerID: s.ownerID, ComputerID: s.computerID, Generation: 3,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
 		Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	store := &chatComputerStore{Repo: access.New(), approval: approval, clock: clock, revision: 1}
+	store := &chatComputerStore{Grants: memorygrants.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
 	s.store = store
 	s.publish(wire.ComputerAuthorityPublication{StoreRevision: "1", PublishOperationId: "probe-publication"}, approval, false)

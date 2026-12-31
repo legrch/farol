@@ -190,3 +190,24 @@ func unavailable() *authority.Failure {
 func invalid() *authority.Failure {
 	return authority.Fail("AUTHORITY_INFLATION_DENIED", "task-admission")
 }
+
+// participant is a copy that shares nothing with value.
+func participant(value authority.Participant) authority.Participant {
+	value.Grant = value.Grant.Clone()
+	return value
+}
+
+// approval is a copy that shares nothing with value. An empty list becomes an
+// absent one, as the stored form has it.
+func approval(value authority.Approval) authority.Approval {
+	value.Workspaces = append([]authority.ApprovedWorkspace(nil), value.Workspaces...)
+	for i, workspace := range value.Workspaces {
+		if workspace.GitMetadata != nil {
+			metadata := *workspace.GitMetadata
+			value.Workspaces[i].GitMetadata = &metadata
+		}
+	}
+	value.ExcludedPaths = append([]authority.Exclusion(nil), value.ExcludedPaths...)
+	value.Capabilities = append([]authority.Capability(nil), value.Capabilities...)
+	return value
+}

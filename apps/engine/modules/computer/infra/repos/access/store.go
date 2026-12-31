@@ -1,3 +1,5 @@
+// Package access keeps the owner approval and the participants of one profile in
+// its private directory. OpenMode opens that store and Create provisions one.
 package access
 
 import (

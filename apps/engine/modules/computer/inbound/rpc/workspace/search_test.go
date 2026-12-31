@@ -15,11 +15,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/tests/support/files"
+	"github.com/legrch/farol/tests/support/memorygrants"
 )
 
 var searchBody = naming(`"workspaceId":"workspace","relativePath":"folder","pattern":"<a> & 🌊"`)
@@ -151,7 +151,7 @@ func (w *searchNativeFixture) Search(_ context.Context, in client.SearchRequest)
 	}
 	return &w.result, nil
 }
-func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access.Repo, wire.ComputerSearchRequest, *int) {
+func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *memorygrants.Grants, wire.ComputerSearchRequest, *int) {
 	t.Helper()
 	now := time.UnixMilli(1791000000000)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/fixture", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Search}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -163,7 +163,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := access.New()
+	store := memorygrants.New()
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
 	native := &searchNativeFixture{result: client.SearchResponse{Matches: []client.SearchMatch{{Path: "日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\tmatch", Truncated: true}}, ResultLimited: true, ScanLimited: true}}

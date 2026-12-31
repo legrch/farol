@@ -17,12 +17,12 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/memorygrants"
 )
 
 var testPeer = wire.Context{ProfileId: "test", BackendGeneration: "generation"}
@@ -254,7 +254,7 @@ func TestReadRefusesACallWithoutItsCaller(t *testing.T) {
 	}
 }
 
-func readFixture(t *testing.T, lease ...func(*authority.Binding)) (envelope.Method, *readWorkspace, *access.Repo, wire.ComputerReadRequest) {
+func readFixture(t *testing.T, lease ...func(*authority.Binding)) (envelope.Method, *readWorkspace, *memorygrants.Grants, wire.ComputerReadRequest) {
 	t.Helper()
 	contract, native, store, body := readContractFixture(t, lease...)
 	return open(t)(Route{take: only(contract)}, wire.Context{ProfileId: "test", BackendGeneration: "generation"}), native, store, body

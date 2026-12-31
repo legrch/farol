@@ -10,10 +10,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
+	"github.com/legrch/farol/tests/support/memorygrants"
 )
 
 type currentTurn struct{ binding authority.Binding }
@@ -39,7 +39,7 @@ func issued(t *testing.T, folder folderApproval, now time.Time, change func(*aut
 	if change != nil {
 		change(&participant, &grant)
 	}
-	stored := access.New()
+	stored := memorygrants.New()
 	stored.PutParticipant(participant)
 	stored.PutApproval(grant)
 	turn := currentTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}

@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
@@ -91,12 +92,12 @@ func TestComputerRootListUsesCurrentSelectedOwner(t *testing.T) {
 	}
 }
 
-func computerFixture(t *testing.T, capabilities ...authority.Capability) (*ComputerRoute, *access.Repo, *computerCurrentFixture, *workspacefixture.Workspace, *computerClockFixture, wire.ComputerReadRequest) {
+func computerFixture(t *testing.T, capabilities ...authority.Capability) (*ComputerRoute, *memorygrants.Grants, *computerCurrentFixture, *workspacefixture.Workspace, *computerClockFixture, wire.ComputerReadRequest) {
 	t.Helper()
 	return computerFixtureWithScopes(t, false, capabilities...)
 }
 
-func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authority.Capability) (*ComputerRoute, *access.Repo, *computerCurrentFixture, *workspacefixture.Workspace, *computerClockFixture, wire.ComputerReadRequest) {
+func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authority.Capability) (*ComputerRoute, *memorygrants.Grants, *computerCurrentFixture, *workspacefixture.Workspace, *computerClockFixture, wire.ComputerReadRequest) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1700000000000)}
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
@@ -114,7 +115,7 @@ func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authori
 	if err != nil {
 		t.Fatal(err)
 	}
-	grants := access.New()
+	grants := memorygrants.New()
 	grants.PutApproval(approval)
 	grants.PutParticipant(*participant)
 	current := &computerCurrentFixture{binding: &binding}
