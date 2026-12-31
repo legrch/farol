@@ -13,8 +13,8 @@ import (
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -39,7 +39,7 @@ func (r *container) release() error {
 		desktoplifetime.Owned(computers.folderAdmissions.Guide, sealGuide),
 		desktoplifetime.Owned(computers.connection, closeConnection),
 		desktoplifetime.Owned(computers.folderAdmissions.Guide, closeGuide),
-		desktoplifetime.Owned(computers.settings, settingssvc.RetireSettings),
+		desktoplifetime.Owned(computers.settings, settingscap.RetireSettings),
 		r.withdrawAndCloseHandoff,
 		desktoplifetime.Owned(computers.connector, (*Connector).Shutdown),
 		desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Capability) error {
@@ -106,7 +106,7 @@ func (r *container) freezeForRetirement(ctx context.Context) (repo.CleanRetireme
 	if err := chats.browser.QuiescePolling(); err != nil {
 		return nil, err
 	}
-	retireDocument := desktoplifetime.Owned(computers.settings, settingssvc.RetireSettings)
+	retireDocument := desktoplifetime.Owned(computers.settings, settingscap.RetireSettings)
 	if err := retireDocument(); err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ func (r *container) closeOwnWork() error {
 	if err != nil {
 		return err
 	}
-	return desktoplifetime.Owned(computers.settings, settingssvc.StopOwnWork)()
+	return desktoplifetime.Owned(computers.settings, settingscap.StopOwnWork)()
 }
 
 // closeHandoff ends the handoff, which joins its calls, ends the lifetime and

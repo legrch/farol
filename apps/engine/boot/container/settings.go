@@ -15,12 +15,12 @@ import (
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -80,7 +80,7 @@ type settingsArea struct {
 	computers *computerArea
 	owned     *container
 
-	writer *settingssvc.Service
+	writer *settingscap.Capability
 	owners assembly.Lazy[*writeOwner]
 }
 
@@ -119,7 +119,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 	}
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks, models := taskReaders()
-	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, Held: files.Held(), Timers: systemclock.System{}, History: r.computer().store, Stops: r.computer().store, Tasks: tasks, Models: models, Leases: leases,
+	area.writer = settingscap.New(settingscap.Dependencies{Documents: files, Held: files.Held(), Timers: systemclock.System{}, History: r.computer().store, Stops: r.computer().store, Tasks: tasks, Models: models, Leases: leases,
 		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout,
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
@@ -131,13 +131,13 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 		Changing: func() bool { return r.computer().reserving.Changing() }})
 	// start: the reading, with what an older file needs.
 	fresh := area.launch.Fresh()
-	if err := settingssvc.Initialize(ctx, area.writer, fresh); err != nil {
+	if err := settingscap.Initialize(ctx, area.writer, fresh); err != nil {
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.
 	served := SettingsDocuments(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.taskCurrentSource,
 		func() { r.task().handoff.Wake() })
-	settingssvc.Attach(area.writer, served)
+	settingscap.Attach(area.writer, served)
 	r.computer().settings, r.computer().settingsClaim = area.writer, settingsrpc.Claims()
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
@@ -152,7 +152,7 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 		return err
 	}
 	r.computer().custody = custodyowner.New(custodyowner.Dependencies{
-		Authority: &r.computer().reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys,
+		Authority: &r.computer().reserving, Records: settingscap.Credentials{Settings: area.writer}, Keys: keys,
 		Process: &r.computer().starting, Left: r.computer().tunnel.Left,
 	})
 	return nil
@@ -219,7 +219,7 @@ func (r *container) startSettings(ctx context.Context, settings *settingsArea) (
 // folder commands and for retirement to freeze. A launch without that owner or
 // without a state directory keeps the nil delivery, which takes no edit.
 func (r *container) startDelivery(area *settingsArea) (err error) {
-	r.computer().settingsDelivery, err = r.computer().mutations.Delivery(settingssvc.Deliveries{Settings: area.writer,
+	r.computer().settingsDelivery, err = r.computer().mutations.Delivery(settingscap.Deliveries{Settings: area.writer,
 		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, r.computer().ingress.root)
 	return err
 }
@@ -250,9 +250,9 @@ func (r *container) openSettings(ctx context.Context, area *settingsArea) error 
 // reads. The delivery the Settings step composed takes their edit; without one an
 // edit is refused before anything is saved.
 func (r *container) startFolders(area *settingsArea, directory string) error {
-	settingssvc.BindShell(area.writer, r.computer().connector.shellRefusal)
+	settingscap.BindShell(area.writer, r.computer().connector.shellRefusal)
 	owners := newAuthority(r, directory, area.launch.Home, area.writer)
-	records, browser := settingssvc.Folders{Settings: area.writer}, r.computer().ingress.browsing
+	records, browser := settingscap.Folders{Settings: area.writer}, r.computer().ingress.browsing
 	owners.folders = foldercap.New(foldercap.Dependencies{
 		Records: records, Roots: folderrepo.Roots{}, Browser: browser, Connector: r.computer().tunnel, Facts: owners.launchFacts,
 		BuildID: r.buildID, Home: area.launch.Home, Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout,

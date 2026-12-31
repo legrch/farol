@@ -11,8 +11,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -31,7 +31,7 @@ type owners struct {
 	capability.AuthoritySlot
 	capability.ExecutionLifecycle
 	savedRevision uint64
-	shown         settings.SnapshotResult
+	shown         settings.Shown
 	saved         settings.Outcome
 	refuses       string
 	code          string
@@ -39,15 +39,22 @@ type owners struct {
 
 	asked   []string
 	command string
-	route   settings.RouteCommand
+	route   savedRoute
 	// announced is the route, and written the one in a document after the change.
 	announced  *document.Object
 	written    any
 	supersedes bool
-	retracted  settings.RetractCommand
+	retracted  struct{ Unknown bool }
 }
 
 var errLost = errors.New("private")
+
+// savedRoute is what the last SaveRoute carried.
+type savedRoute struct {
+	Route    *document.Object
+	Revision *uint64
+	Now      string
+}
 
 func (o *owners) reached(call string) error {
 	o.asked = append(o.asked, call)
@@ -66,12 +73,14 @@ func applied(change func(*document.Object) (*document.Object, error)) any {
 	return after.Get("nativeHosts.taskRoute")
 }
 
-func (o *owners) Snapshot(context.Context, settings.SnapshotQuery) (*settings.SnapshotResult, error) {
-	return &o.shown, o.reached("snapshot")
+func (o *owners) Snapshot(context.Context) *settings.Shown {
+	if o.reached("snapshot") != nil {
+		return nil
+	}
+	return &o.shown
 }
 func (o *owners) SaveRoute(_ context.Context, route *document.Object, revision uint64, now string) (connector.Recorded, error) {
-	command := settings.RouteCommand{Route: route, Revision: &revision, Now: now}
-	o.route = command
+	o.route = savedRoute{Route: route, Revision: &revision, Now: now}
 	if o.savedRevision != revision {
 		return connector.Recorded{Status: connector.RecordRefused, Code: invalid}, o.reached("route")
 	}
@@ -91,7 +100,7 @@ func (o *owners) AnnouncedRoute(route *document.Object) func(context.Context) fu
 		o.announced = route
 		_ = o.reached("announce")
 		return func(refused bool) string {
-			o.retracted = settings.RetractCommand{Unknown: !refused}
+			o.retracted = struct{ Unknown bool }{!refused}
 			if o.reached("retract") != nil {
 				return ""
 			}
@@ -296,7 +305,7 @@ func TestAdmitsAsksForAnApproval(t *testing.T) {
 
 func TestAnAbsentOwnerRefuses(t *testing.T) {
 	_, o := open()
-	var none *settings.Service
+	var none *settings.Capability
 	var nobody *authority.Capability
 	for name, c := range map[string]*Contract{"nil": nil, "no settings": New(nil, admission{o}), "no authority": New(o, nil), "typed": New(none, admission{o}), "typed authority": New(o, nobody)} {
 		ctx := context.Background()

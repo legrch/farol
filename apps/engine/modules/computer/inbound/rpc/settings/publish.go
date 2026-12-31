@@ -3,7 +3,7 @@ package settings
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -13,20 +13,17 @@ import (
 
 // Publish serves the approval anew.
 func (s *Server) Publish(ctx context.Context, in *computerv1.SettingsDocumentPublish) (*computerv1.SettingsAnswer, error) {
-	command := service.PublishCommand{Withheld: in.GetWithheld()}
+	left := settingscap.Left{Withheld: in.GetWithheld()}
 	if b := in.GetBarrier(); b != nil {
-		command.Barrier = &request.Barrier{Engine: b.GetEngine(), Order: b.GetOrder()}
+		left.Barrier = &request.Barrier{Engine: b.GetEngine(), Order: b.GetOrder()}
 	}
 	for _, open := range in.GetUnanswered() {
-		command.Unanswered = append(command.Unanswered, asked(open))
+		left.Unanswered = append(left.Unanswered, asked(open))
 	}
 	for _, item := range in.GetOperations() {
-		command.Operations = append(command.Operations, observed(item))
+		left.Operations = append(left.Operations, observed(item))
 	}
-	result, err := s.owner.Publish(ctx, command)
-	if err != nil {
-		return nil, err
-	}
+	result := s.owner.Publish(ctx, left)
 	out := answered(result.Outcome)
 	if len(result.Settled) > 0 || result.Overflow {
 		out.Settled = &computerv1.SettingsSettlement{Ids: result.Settled, Overflow: result.Overflow}

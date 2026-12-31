@@ -15,9 +15,9 @@ import (
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	bound "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -90,7 +90,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	must(t, err)
 	saved := owner.New(owner.Dependencies{Documents: file, History: first{},
 		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
-	_, err = saved.Initialize(ctx, owner.InitializeCommand{})
+	_ = saved.Initialize(ctx, false)
 	must(t, err)
 	records := owner.Folders{Settings: saved}
 	measured, err := measure.Roots{}.Identity(root)

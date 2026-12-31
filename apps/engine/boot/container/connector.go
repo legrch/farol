@@ -13,6 +13,7 @@ import (
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -21,7 +22,6 @@ import (
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -64,7 +64,7 @@ type Connector struct {
 	// Service is the session of the one slot.
 	Service *sessioncap.Capability[*ConnectorParts]
 	// confirmations records that ChatGPT called over a slot's socket.
-	confirmations settingssvc.Confirmations
+	confirmations settingscap.Confirmations
 	// Lifetime is the backend lifetime and Cancel ends it.
 	Lifetime context.Context
 	Cancel   context.CancelFunc

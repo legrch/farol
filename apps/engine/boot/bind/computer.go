@@ -15,6 +15,7 @@ import (
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
@@ -22,7 +23,6 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	settingsapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
@@ -60,7 +60,7 @@ func Support(server *evidencerpc.Server, claim func(string) error) invocation.Gr
 
 // Settings is the settings document, where this launch has its owner. claim spends
 // an effect's operation ID in the document's own set.
-func Settings(settings *settingsapp.Service, claim func(string) error) invocation.Group {
+func Settings(settings *settingscap.Capability, claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { settingsrpc.New(settings).Register(server) },
 		Procedures: []string{

@@ -54,9 +54,9 @@ import (
 	"strings"
 	"testing"
 
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -92,19 +92,11 @@ type scenario struct {
 	Steps []row
 }
 
-// answered is the service's result; no answer is an error.
-func answered[T any](result *T, err error) *T {
-	if err != nil {
-		panic(err)
-	}
-	return result
-}
-
 // desktop is one process over one state folder.
 type desktop struct {
 	t       *testing.T
 	root    string
-	service *service.Service
+	service *settingscap.Capability
 	file    *store.File
 	events  []string
 	// plain are the same calls with the four differences undone, and dropped
@@ -277,23 +269,23 @@ func (d *desktop) Ready(context.Context, uint64, any) bool { return true }
 // Approved is a profile's first run here.
 func (d *desktop) Approved(context.Context) (bool, error) { return false, nil }
 
-func (d *desktop) start(ctx context.Context) service.Status {
+func (d *desktop) start(ctx context.Context) settingscap.Status {
 	file, err := store.Open(d.root)
 	if err != nil {
 		d.t.Fatal(err)
 	}
 	d.file = file
-	d.service = service.New(service.Dependencies{
+	d.service = settingscap.New(settingscap.Dependencies{
 		Documents: faults{file, d}, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true, WithTimeout: context.WithTimeout,
 		NewID: func() string { return d.newID },
 	})
-	loaded := answered(d.service.Initialize(ctx, service.InitializeCommand{})).Status
-	service.Attach(d.service, d)
+	loaded := d.service.Initialize(ctx, false).Status
+	settingscap.Attach(d.service, d)
 	return loaded
 }
 
 func (d *desktop) snapshot(ctx context.Context) (*document.Object, string) {
-	shown := answered(d.service.Snapshot(ctx, service.SnapshotQuery{}))
+	shown := d.service.Snapshot(ctx)
 	if shown.Document == nil {
 		return nil, shown.Error
 	}
@@ -437,7 +429,7 @@ func (d *desktop) shape() (kind string, input []byte, revision *uint64) {
 }
 
 // run makes one change that was read.
-type run func(context.Context) (service.Outcome, error)
+type run func(context.Context) (settingscap.Outcome, error)
 
 // makes binds the recorded desktop's checks to the writer for this row.
 func (d *desktop) makes(change request.Change) run {
@@ -451,12 +443,8 @@ func (d *desktop) makes(change request.Change) run {
 		// The recorded desktop kept the same revision without a route.
 		change.Supersedes = false
 	}
-	return func(ctx context.Context) (service.Outcome, error) {
-		result, err := d.service.Change(ctx, service.ChangeCommand(change))
-		if err != nil {
-			return service.Outcome{}, err
-		}
-		return result.Outcome, nil
+	return func(ctx context.Context) (settingscap.Outcome, error) {
+		return d.service.Change(ctx, change), nil
 	}
 }
 
@@ -563,17 +551,17 @@ func (d *desktop) replace(ctx context.Context) string {
 	if held, _ := d.snapshot(ctx); held != nil {
 		shown, _ = settings.Project(held, scope)
 	}
-	return publications[answered(d.service.Replace(ctx, service.ReplaceCommand{
+	return publications[d.service.Replace(ctx, settingscap.Replacing{
 		Scope: scope,
 		Expected: settings.Slot{Revision: number(expected.Revision), ProfileID: expected.Current.ProfileID,
 			OwnerID: expected.Current.OwnerID, ComputerID: expected.Current.ComputerID,
 			Generation: number(expected.Current.Generation), Pending: pending(d.t, expected.Pending),
 			Invalidated: expected.VerificationInvalidated, Checked: shown.Checked},
 		Next: pending(d.t, change.Next), Invalidate: change.InvalidateVerification,
-	})).Publication]
+	}).Publication]
 }
 
-func (d *desktop) stop(ctx context.Context) (string, service.Status) {
+func (d *desktop) stop(ctx context.Context) (string, settingscap.Status) {
 	var selection settings.Selection
 	d.arg(0, &selection)
 	// The window selects the document it is shown, and the journal binds it and
@@ -592,7 +580,7 @@ func (d *desktop) stop(ctx context.Context) (string, service.Status) {
 	}
 	rule := d.rule()
 	var admitted journal.StopSettingsPlan
-	writer := service.StopWriter{
+	writer := settingscap.StopWriter{
 		Settings: d.service,
 		Current:  func() bool { return true },
 		Rule: func(held *document.Object) (*document.Object, error) {
@@ -611,7 +599,7 @@ func (d *desktop) stop(ctx context.Context) (string, service.Status) {
 			return nil
 		},
 	}
-	result := answered(writer.Stop(ctx, service.StopCommand{Selection: selection}))
+	result := writer.Stop(ctx, selection)
 	desktops := func(digest *string) {
 		if theirs, ok := digests[*digest]; ok {
 			*digest = theirs
@@ -633,24 +621,24 @@ func (d *desktop) stop(ctx context.Context) (string, service.Status) {
 		if recorded.Plan != nil {
 			want = *recorded.Plan
 		}
-		if admitted != want || result.Status == service.Done && result.Receipt != recorded.Receipt {
+		if admitted != want || result.Status == settingscap.Done && result.Receipt != recorded.Receipt {
 			d.t.Fatalf("the stop plan differs:\n%+v\n%+v\nreceipt %+v\n%+v", admitted, want, result.Receipt, recorded.Receipt)
 		}
 	}
-	return map[service.Status]string{service.Done: "committed", service.Refused: "not_written", service.Unknown: "unknown"}[result.Status], result.Status
+	return map[settingscap.Status]string{settingscap.Done: "committed", settingscap.Refused: "not_written", settingscap.Unknown: "unknown"}[result.Status], result.Status
 }
 
 // keeps is the owner's word for the saved settings, where a refused change of his
 // is still held. The desktop took his next change for that.
 func (d *desktop) keeps(ctx context.Context) {
-	if !answered(d.service.Snapshot(ctx, service.SnapshotQuery{})).Withheld {
+	if !d.service.Snapshot(ctx).Withheld {
 		return
 	}
 	step, events, plain, file := d.step, d.events, d.plain, d.fileDigest()
 	d.step = row{}
-	kept := answered(d.service.Change(ctx, service.ChangeCommand{Keep: true,
-		Edit: func(held *document.Object) (*document.Object, error) { return held, nil }}))
-	if kept.Status != service.Done || kept.Withheld || d.fileDigest() != file {
+	kept := d.service.Change(ctx, request.Change{Keep: true,
+		Edit: func(held *document.Object) (*document.Object, error) { return held, nil }})
+	if kept.Status != settingscap.Done || kept.Withheld || d.fileDigest() != file {
 		d.t.Fatalf("keeping the saved settings: %v %s", kept.Status, kept.Code)
 	}
 	d.step, d.events, d.plain = step, events, plain
@@ -658,9 +646,9 @@ func (d *desktop) keeps(ctx context.Context) {
 
 // run makes the row's call and answers the desktop's word for the result with
 // the service's status, where the call has one.
-func (d *desktop) run(ctx context.Context) (string, service.Status) {
-	word := func(outcome service.Outcome) (string, service.Status) {
-		if outcome.Status == service.Done {
+func (d *desktop) run(ctx context.Context) (string, settingscap.Status) {
+	word := func(outcome settingscap.Outcome) (string, settingscap.Status) {
+		if outcome.Status == settingscap.Done {
 			return "ok", outcome.Status
 		}
 		return outcome.Code, outcome.Status
@@ -674,9 +662,9 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 		}
 		return "ok", loaded
 	case "deliveryRead":
-		return answered(d.service.Read(ctx, service.ReadQuery{Scope: scope})).Status, 0
+		return d.service.Read(ctx, scope).Status, 0
 	case "deliveryFence":
-		if answered(d.service.Cut(ctx, service.CutCommand{})).Status == service.Done {
+		if d.service.Cut(ctx).Status == settingscap.Done {
 			return "ok", 0
 		}
 		return "failed", 0
@@ -685,12 +673,12 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 	case "originalStop":
 		return d.stop(ctx)
 	case "clearPendingWorkspaceEdit":
-		return word(answered(d.service.Clear(ctx, service.ClearCommand{OperationID: d.text(0)})).Outcome)
+		return word(d.service.Clear(ctx, d.text(0)))
 	}
 	// A change of the authority is the owner's write. Where the recorded desktop asked nothing, the owner here
 	// would still publish an owed approval: the replay keeps to what was recorded.
 	if kind, _, _ := d.shape(); (admission.Applied(kind) || kind == routeRow) && len(d.step.E) > 0 {
-		ctx = service.Changes{}.ByOwner(ctx)
+		ctx = settingscap.Changes{}.ByOwner(ctx)
 		d.keeps(ctx)
 	}
 	change := d.command()
@@ -698,7 +686,7 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 		// The desktop refused before it asked any rule: the row holds no
 		// command to send, and the owner answers for its own state.
 		_, _, revision := d.shape()
-		return word(answered(d.service.Change(ctx, service.ChangeCommand{Rule: d.rule(), Revision: revision})).Outcome)
+		return word(d.service.Change(ctx, request.Change{Rule: d.rule(), Revision: revision}))
 	}
 	outcome, err := change(ctx)
 	if err != nil {
@@ -709,19 +697,19 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 
 // status is what a recorded answer means: a call the desktop refused after the
 // file changed, or after a serving or readback call failed, is unknown.
-func status(step row, changed bool) service.Status {
+func status(step row, changed bool) settingscap.Status {
 	if step.R == "ok" || step.R == "committed" {
-		return service.Done
+		return settingscap.Done
 	}
 	for _, event := range step.E {
 		if strings.HasSuffix(event, "-failed") {
-			return service.Unknown
+			return settingscap.Unknown
 		}
 	}
 	if changed {
-		return service.Unknown
+		return settingscap.Unknown
 	}
-	return service.Refused
+	return settingscap.Refused
 }
 
 func prepare(t *testing.T, name string, setup setup, sources map[string][]byte) string {

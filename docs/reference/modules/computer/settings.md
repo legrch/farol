@@ -92,7 +92,7 @@ app. Every other kind is refused with
 `SETTINGS_INPUT_INVALID` and reaches the rule through its owner in Go: a change
 of the authority through `computer.authority.change`, the key through [custody](connector.md),
 the runtime through the connection service and the confirmation through
-`app/services/settings.Confirmations` after a successful status call on the
+`app/capabilities/settings.Confirmations` after a successful status call on the
 connector socket. A new kind is refused until this list admits it.
 
 The Task route has no kind on the wire. Its one writer is `inbound/peers/route`,
@@ -190,7 +190,7 @@ Go parses every input at the boundary, applies the rule and the invalidations of
 `domain/settings`, refuses a write that would clear an unknown connector outcome,
 and writes. The one exception is the stop of a connector runtime whose unknown
 outcome [became known](connector.md#when-an-unknown-start-becomes-known), which
-`app/services/settings` alone writes.
+`app/capabilities/settings` alone writes.
 
 ## How a Codex is chosen
 
@@ -201,7 +201,7 @@ digest its search read, and `host.verify-codex` nothing: the engine takes the
 saved path, and answers `CODEX_HOST_NOT_CONFIGURED` where none is saved. Any other
 combination is refused before anything runs.
 
-`app/capabilities/authority` keeps the order and `Codexes` of `app/services/settings`
+`app/capabilities/authority` keeps the order and `Codexes` of `app/capabilities/settings`
 makes the check, over the check that Task publishes:
 
 1. A desktop that quits refuses, and so does a running connector,
@@ -349,7 +349,7 @@ nothing and is a failed check for the owner.
   and stop transforms.
 - `infra/repos/settings` is the file: private, at most 256 KiB, replaced through
   a synced sibling.
-- `app/services/settings` owns one change: rule, invalidations, refusal,
+- `app/capabilities/settings` owns one change: rule, invalidations, refusal,
   withdrawal, write, readback, publication. Edit delivery and the drain call it
   in process.
 

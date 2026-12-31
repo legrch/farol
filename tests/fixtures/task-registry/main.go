@@ -33,8 +33,8 @@ import (
 	repository "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -112,12 +112,10 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	writer := settingssvc.New(settingssvc.Dependencies{Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
+	writer := settingscap.New(settingscap.Dependencies{Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
 		NewID: func() string { return computer }, WithTimeout: context.WithTimeout})
-	settingssvc.Attach(writer, alone{})
-	if _, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil {
-		return nil, err
-	}
+	settingscap.Attach(writer, alone{})
+	writer.Initialize(ctx, false)
 	return invocation.Open(bind.Settings(writer, settingsrpc.Claims()))
 }
 

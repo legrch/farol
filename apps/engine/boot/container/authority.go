@@ -16,13 +16,13 @@ import (
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
@@ -55,7 +55,7 @@ type authorityArea struct {
 	directory string
 	// home is the account's, where its Codex keeps a profile.
 	home     string
-	settings *settingssvc.Service
+	settings *settingscap.Capability
 	// folders holds what is picked and added, commands the guarded edit.
 	folders  *foldercap.Capability
 	commands *foldersvc.Service
@@ -81,7 +81,7 @@ type lateStarts struct{ *startcap.Capability }
 // Until it is there, a nil one refuses everything.
 type lateReservation struct{ *reservationcap.Capability }
 
-func newAuthority(r *container, directory, home string, settings *settingssvc.Service) *authorityArea {
+func newAuthority(r *container, directory, home string, settings *settingscap.Capability) *authorityArea {
 	return &authorityArea{runtime: r, directory: directory, home: home, settings: settings}
 }
 
@@ -99,22 +99,22 @@ func (a *authorityArea) compose() {
 	a.tunnel.Place(filepath.Join(a.directory, "secure-mcp-connector"), a.facts)
 	a.reservation = reservationcap.New(reservationcap.Dependencies{
 		Desktop: a.facts, Slot: a.slot, Stops: r.computer().ingress.stopOwner, Starts: a.starts,
-		Records: settingssvc.Authorities{Settings: a.settings},
+		Records: settingscap.Authorities{Settings: a.settings},
 	})
 	a.authority = authoritycap.New(authoritycap.Dependencies{
 		Observed: func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) },
 		Runtime:  func() string { return a.facts.Facts().Runtime() },
-		Records:  settingssvc.Authorities{Settings: a.settings}, Stops: r.computer().ingress.stopOwner,
+		Records:  settingscap.Authorities{Settings: a.settings}, Stops: r.computer().ingress.stopOwner,
 		Continuity: r.computer().ingress.continuity, Lifecycle: lifecycle,
 		Starts: a.starts, Reservation: a.reservation, Session: session, Ended: func(live bool) { a.resume.Ended(live) },
-		Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: a.folders,
-		Codex:     settingssvc.Codexes{Settings: a.settings},
+		Desktop: a.facts, Changes: settingscap.Changes{Settings: a.settings}, Folders: a.folders,
+		Codex:     settingscap.Codexes{Settings: a.settings},
 		Slot:      a.slot,
 		Commanded: r.connectionCommanded, Now: time.Now, NewID: profile.NewID,
 	})
 	a.holds = authoritysvc.New(authoritysvc.Dependencies{Desktop: a.facts, Slot: a.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc})
 	a.starts.Capability = startcap.New(startcap.Dependencies{
-		Records: settingssvc.Starts{Settings: a.settings}, Reservation: a.reservation,
+		Records: settingscap.Starts{Settings: a.settings}, Reservation: a.reservation,
 		Slot: a.slot, Stops: r.computer().ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: r.computer().custody, Desktop: a.facts,
 		Recovery: recoverypeer.New(contextct.New(r.chat().contexts)),
@@ -204,7 +204,7 @@ func (r *container) startConnection(area *authorityArea) error {
 	reservation := area.reservation
 	owner := area.starts.Capability
 	resume := resumecap.New(resumecap.Dependencies{
-		Records: settingssvc.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingssvc.Folders{Settings: area.settings},
+		Records: settingscap.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingscap.Folders{Settings: area.settings},
 		Connector: owner,
 		Folders:   area.authority,
 		Desktop:   area.facts, Changed: r.connectionMoved, Authority: reservation, Slot: area.slot,
@@ -212,9 +212,9 @@ func (r *container) startConnection(area *authorityArea) error {
 	})
 	area.resume = resume
 	r.computer().connection = connectioncap.New(connectioncap.Dependencies{
-		Discovery: area.tunnel, Build: area.facts, Clients: settingssvc.Starts{Settings: area.settings},
+		Discovery: area.tunnel, Build: area.facts, Clients: settingscap.Starts{Settings: area.settings},
 		Health: area.tunnel, Counters: r.computer().connector.Service,
-		Records: settingssvc.Starts{Settings: area.settings}, Starts: owner,
+		Records: settingscap.Starts{Settings: area.settings}, Starts: owner,
 		Resume: area.resume, Keys: r.computer().custody,
 		Reservation: reservation, Slot: area.slot, Folders: area.folders,
 		Taken: reservation.Changing, Busy: area.slot.Busy,
@@ -222,7 +222,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
 	r.computer().folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
-		Settings: settingssvc.NewGuide(area.settings), Authority: area.authority,
+		Settings: settingscap.NewGuide(area.settings), Authority: area.authority,
 		Folder: area.folders, Connection: r.computer().connection,
 		Resume: resume, BuildID: r.buildID, NewID: profile.NewID,
 	})

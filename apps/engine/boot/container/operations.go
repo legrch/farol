@@ -20,8 +20,8 @@ import (
 	savedrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	conversationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/conversation"
 	intentct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	observationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/observation"
@@ -60,7 +60,7 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 			Gate: gate.New(), Records: records,
 			Clock: turnclock.System{}, Log: log.Default(),
 			Previews: previews,
-			Settings: conversationpeer.New(conversationct.New(settingssvc.Conversations{Settings: r.computer().settings})),
+			Settings: conversationpeer.New(conversationct.New(settingscap.Conversations{Settings: r.computer().settings})),
 		}
 		operationrpc.ConnectConversation(&deps, r.chat().operations)
 		owned, err = chatsaved.New(deps)
@@ -89,7 +89,7 @@ func preparedTask(state func(func(string) error) error, ledger *chatoperation.Se
 // chatOperations is the one owner of the ledger of one-shot ChatGPT operations,
 // over the state directory. It touches nothing until the host asks; a launch
 // without a state directory has none, and its calls are refused.
-func chatOperations(state func(func(string) error) error, buildID string, settings *settingssvc.Service) (owned *chatoperation.Service, err error) {
+func chatOperations(state func(func(string) error) error, buildID string, settings *settingscap.Capability) (owned *chatoperation.Service, err error) {
 	err = state(func(directory string) error {
 		records, err := operationrepo.New(directory)
 		if err != nil {

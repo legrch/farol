@@ -13,8 +13,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	capability "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -203,9 +203,7 @@ func records(t *testing.T) (app.Credentials, *memory) {
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
 	}
-	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
-		t.Fatal(err)
-	}
+	owner.Initialize(context.Background(), false)
 	return out, file
 }
 

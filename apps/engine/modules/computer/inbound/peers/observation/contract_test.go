@@ -4,24 +4,25 @@ import (
 	"context"
 	"testing"
 	"time"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 )
 
-type writer struct {
-	got settings.SaveObservationCommand
+type observed struct {
+	State, Code, Partition string
+	Updated                time.Time
 }
 
-func (w *writer) SaveObservation(_ context.Context, cmd settings.SaveObservationCommand) (*settings.SaveObservationResult, error) {
-	w.got = cmd
-	return &settings.SaveObservationResult{}, nil
+type writer struct{ got observed }
+
+func (w *writer) SaveObservation(_ context.Context, state, code, partition string, updated time.Time) error {
+	w.got = observed{state, code, partition, updated}
+	return nil
 }
 
 func TestSave(t *testing.T) {
 	w := &writer{}
 	in := Request{State: "completed", Code: "CODE", Partition: "page", Updated: time.Unix(1, 0)}
 	answer, err := New(w).Save(context.Background(), in)
-	if err != nil || answer == nil || w.got != (settings.SaveObservationCommand{State: in.State, Code: in.Code, Partition: in.Partition, Updated: in.Updated}) {
+	if err != nil || answer == nil || w.got != (observed{State: in.State, Code: in.Code, Partition: in.Partition, Updated: in.Updated}) {
 		t.Fatal(answer, err, w.got)
 	}
 }

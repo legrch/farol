@@ -16,11 +16,11 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -153,7 +153,7 @@ func (idleJournal) ForgetReleasedStop(context.Context) error { return nil }
 // around is both real owners over one settings file whose connector is stopped.
 type around struct {
 	*racing
-	saved   *owner.Service
+	saved   *owner.Capability
 	records owner.Starts
 	changes *authoritycap.Capability
 	// reservation is the one holder of a change.
@@ -187,7 +187,7 @@ func composed(t *testing.T) *around {
 		Publication: func(ctx context.Context) (func(), string) {
 			return a.reservation.HoldPublication(ctx)
 		}})
-	_, err = a.saved.Initialize(context.Background(), owner.InitializeCommand{})
+	_ = a.saved.Initialize(context.Background(), false)
 	must(t, err)
 
 	world, slot, lifecycle := a.racing, new(admission.Slot), launchRoot(t, root)

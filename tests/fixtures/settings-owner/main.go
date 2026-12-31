@@ -12,8 +12,8 @@ import (
 	"io"
 	"os"
 
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -52,24 +52,20 @@ type answer struct {
 	Code   string `json:"code,omitempty"`
 }
 
-var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
+var statuses = map[settingscap.Status]string{settingscap.Done: "done", settingscap.Refused: "refused", settingscap.Unknown: "unknown"}
 
 // routeKind is a route to save. No change of the wire saves one: its one writer
 // proves it first, so this takes the owner's write itself.
 const routeKind = "codexRoute"
 
 // run makes one change that was read.
-type run func(context.Context, *service.Service) (service.Outcome, error)
+type run func(context.Context, *settingscap.Capability) (settingscap.Outcome, error)
 
 func command(in asked) (run, error) {
 	if in.Kind != routeKind {
 		change, err := request.Asked{Kind: in.Kind, Now: in.Now, Revision: in.Revision, Input: []byte(in.Input)}.Command("")
-		return func(ctx context.Context, owner *service.Service) (service.Outcome, error) {
-			result, err := owner.Change(ctx, service.ChangeCommand(change))
-			if err != nil {
-				return service.Outcome{}, err
-			}
-			return result.Outcome, nil
+		return func(ctx context.Context, owner *settingscap.Capability) (settingscap.Outcome, error) {
+			return owner.Change(ctx, change), nil
 		}, err
 	}
 	value, err := document.Decode([]byte(in.Input))
@@ -80,12 +76,8 @@ func command(in asked) (run, error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(ctx context.Context, owner *service.Service) (service.Outcome, error) {
-		result, err := owner.Route(ctx, service.RouteCommand{Route: route, Revision: in.Revision, Now: in.Now})
-		if err != nil {
-			return service.Outcome{}, err
-		}
-		return result.Outcome, nil
+	return func(ctx context.Context, owner *settingscap.Capability) (settingscap.Outcome, error) {
+		return owner.Route(ctx, route, in.Revision, in.Now), nil
 	}, nil
 }
 
@@ -98,12 +90,10 @@ func change(ctx context.Context, root string, in asked) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	owner := service.New(service.Dependencies{Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
+	owner := settingscap.New(settingscap.Dependencies{Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
 		NewID: func() string { return "" }, WithTimeout: context.WithTimeout})
-	service.Attach(owner, alone{})
-	if _, err := owner.Initialize(ctx, service.InitializeCommand{}); err != nil {
-		return answer{}, err
-	}
+	settingscap.Attach(owner, alone{})
+	owner.Initialize(ctx, false)
 	outcome, err := made(ctx, owner)
 	if err != nil {
 		return answer{}, err

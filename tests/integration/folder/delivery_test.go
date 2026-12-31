@@ -18,10 +18,10 @@ import (
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -85,7 +85,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	file, err := store.Open(config)
 	must(t, err)
 	saved := owner.New(owner.Dependencies{Documents: file, NewID: func() string { return liveEdit }})
-	_, err = saved.Initialize(ctx, owner.InitializeCommand{})
+	_ = saved.Initialize(ctx, false)
 	must(t, err)
 	slots := owner.Deliveries{Settings: saved, Scope: settings.Scope{ProfileID: liveProfile, OwnerID: "owner-desktop"}}
 	before, err := slots.Load(ctx)

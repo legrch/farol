@@ -10,9 +10,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -30,39 +31,43 @@ const (
 type recorder struct {
 	asked   []any
 	until   time.Time
-	outcome service.Outcome
-	next    service.NextResult
-	shown   service.SnapshotResult
-	// fails is what every ask fails with.
-	fails error
+	outcome settingscap.Outcome
+	next    settingscap.Awaited
+	shown   settingscap.Shown
 	// begun, where set, runs while the owner has an effect.
 	begun func()
 }
 
-func (r *recorder) note(ask any) error {
+func (r *recorder) note(ask any) {
 	r.asked = append(r.asked, ask)
 	if r.begun != nil {
 		r.begun()
 	}
-	return r.fails
 }
 
-func (r *recorder) Record(_ context.Context, c service.RecordCommand) (*service.RecordResult, error) {
-	return &service.RecordResult{Outcome: r.outcome}, r.note(c)
+// awaited is what the last Next asked for.
+type awaited struct {
+	after   uint64
+	settled bool
 }
 
-func (r *recorder) Publish(_ context.Context, c service.PublishCommand) (*service.PublishResult, error) {
-	return &service.PublishResult{Outcome: r.outcome}, r.note(c)
+func (r *recorder) Ask(_ context.Context, asked request.Asked) settingscap.Outcome {
+	r.note(asked)
+	return r.outcome
 }
 
-func (r *recorder) Next(ctx context.Context, q service.NextQuery) (*service.NextResult, error) {
+func (r *recorder) Publish(_ context.Context, left settingscap.Left) *settingscap.Published {
+	r.note(left)
+	return &settingscap.Published{Outcome: r.outcome}
+}
+
+func (r *recorder) Next(ctx context.Context, after uint64, settled bool) *settingscap.Awaited {
 	r.until, _ = ctx.Deadline()
-	return &r.next, r.note(q)
+	r.note(awaited{after, settled})
+	return &r.next
 }
 
-func (r *recorder) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
-	return &r.shown, r.fails
-}
+func (r *recorder) Snapshot(context.Context) *settingscap.Shown { return &r.shown }
 
 // served are the methods over owner, opened as boot does.
 func served(t *testing.T, owner Owner) map[string]envelope.Method {
@@ -176,24 +181,5 @@ func TestAnInvalidRequestReachesNoOwner(t *testing.T) {
 				t.Error(name, ask, out)
 			}
 		}
-	}
-}
-
-// A failure of the owner is no outcome: what the call did is not known.
-func TestAFailureIsNoOutcome(t *testing.T) {
-	lost := errors.New("lost")
-	owner := &recorder{fails: lost}
-	methods := served(t, owner)
-	for name, body := range bodies() {
-		request := envelope.Request{RequestID: "request", Body: []byte(body)}
-		if name != observation {
-			request.OperationID = "operation-" + name
-		}
-		if out, err := methods[name].Handle(t.Context(), request); out != nil || !errors.Is(err, lost) {
-			t.Error(name, out, err)
-		}
-	}
-	if state, err := New(owner).Shown(t.Context()); state != nil || !errors.Is(err, lost) {
-		t.Error("shown", state, err)
 	}
 }

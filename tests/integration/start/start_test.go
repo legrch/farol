@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,11 +24,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -112,7 +113,7 @@ type desktop struct {
 	t          *testing.T
 	root       string
 	row        row
-	owner      *owner.Service
+	owner      *owner.Capability
 	service    *service.Capability
 	events     []string
 	ids        int
@@ -161,7 +162,7 @@ func (d *desktop) meanwhile(event string) {
 		value, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"full","activityDetail":"technical"}`))
 		must(d.t, err)
 		general, _ := value.(*document.Object)
-		result, err := d.owner.Change(context.Background(), owner.ChangeCommand{Edit: settings.General(general)})
+		result := d.owner.Change(context.Background(), request.Change{Edit: settings.General(general)})
 		must(d.t, err)
 		if result.Status != owner.Done {
 			d.t.Fatal("the other write was not made", result.Code)
@@ -505,7 +506,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 	file, err := store.Open(root)
 	must(t, err)
 	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: d.id})
-	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{Fresh: script.Setup.FreshStart})
+	_ = d.owner.Initialize(context.Background(), script.Setup.FreshStart)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, now)
 	must(t, err)

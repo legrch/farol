@@ -15,11 +15,11 @@ import (
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -204,7 +204,7 @@ func process(
 	file, err := store.Open(filepath.Join(root, "state"))
 	must(t, err)
 	configured := owner.New(owner.Dependencies{Documents: written{file, f}, NewID: func() string { return id("aa") }})
-	_, err = configured.Initialize(context.Background(), owner.InitializeCommand{})
+	_ = configured.Initialize(context.Background(), false)
 	must(t, err)
 	ids := 0
 	stopping := marked{launchRoot(t, root), f}

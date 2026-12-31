@@ -480,7 +480,7 @@ grant needs the message proof before it can observe. A full controller can
 look for a lost turn while the proof is pending.
 
 The engine makes that check by itself, once in its life
-(`computer/app/services/settings/probe.go`). `computer.settings.document.publish`,
+(`computer/app/capabilities/settings/probe.go`). `computer.settings.document.publish`,
 which the desktop asks for at each start of an engine, begins it beside itself,
 whatever becomes of the publication, and waits for none of it. It is made where the
 saved settings have a task route, no measurement of that file is held, and either

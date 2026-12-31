@@ -13,10 +13,10 @@ import (
 	"time"
 
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
@@ -520,9 +520,7 @@ func records(t *testing.T, name string) (app.Folders, *memory) {
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
 	}
-	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
-		t.Fatal(err)
-	}
+	owner.Initialize(context.Background(), false)
 	return out, file
 }
 

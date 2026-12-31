@@ -26,6 +26,7 @@ import (
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -33,7 +34,6 @@ import (
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -165,7 +165,7 @@ type around struct {
 	capability.OriginalStops
 	capability.ExecutionLifecycle
 	repo.ContinuityCustody
-	service.Authorities
+	settingscap.Authorities
 	slot        *admission.Slot
 	unconfirmed *bool
 }
@@ -194,7 +194,7 @@ type composed struct {
 	// later is how far the writer's clock is ahead.
 	later       time.Duration
 	file        *unreadable
-	owner       *service.Service
+	owner       *settingscap.Capability
 	root        *publicationsvc.Capability
 	authority   *authoritycap.Capability
 	reservation *reservationcap.Capability
@@ -253,16 +253,16 @@ func compose(t *testing.T) *composed {
 	must(t, err)
 	d := &desktop{t: t}
 	var reservation struct{ *reservationcap.Capability }
-	c.owner = service.New(service.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
+	c.owner = settingscap.New(settingscap.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
 		Hold:        func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
 		Publication: func(ctx context.Context) (func(), string) { return reservation.HoldPublication(ctx) },
 		Now:         func() time.Time { return time.Now().Add(c.later) }})
-	answered(c.owner.Initialize(ctx, service.InitializeCommand{}))
-	service.Attach(c.owner, documentcap.New(documentcap.Dependencies{Root: c.root,
+	c.owner.Initialize(ctx, false)
+	settingscap.Attach(c.owner, documentcap.New(documentcap.Dependencies{Root: c.root,
 		Gate: &sync.Mutex{}, Tasks: noTasks{c.file}, NewID: envelope.NewID, Now: time.Now}))
 
-	records := service.Folders{Settings: c.owner}
+	records := settingscap.Folders{Settings: c.owner}
 	measured, err := folderrepo.Roots{}.Identity(work)
 	must(t, err)
 	if added := records.Add(ctx, settings.AddCommand{WorkspaceID: composedFolder, Root: work, Label: "Work",
@@ -271,8 +271,8 @@ func compose(t *testing.T) *composed {
 	}
 	// Root-scoped files and workspace commands: a passed check gives Shell, so
 	// its record moves the approval.
-	changes := service.Changes{Settings: c.owner}
-	shown := answered(c.owner.Snapshot(ctx, service.SnapshotQuery{}))
+	changes := settingscap.Changes{Settings: c.owner}
+	shown := c.owner.Snapshot(ctx)
 	for _, request := range []authority.Change{
 		{Kind: "commands", CommandGeneration: new(shown.Document.Count("computer.commandGeneration")), Input: []byte(`{"commands":"workspace"}`)},
 		{Kind: "policy", Input: []byte(`{"filePolicy":"approved-roots-v1"}`)},
@@ -294,11 +294,11 @@ func compose(t *testing.T) *composed {
 	c.folders = foldercap.New(foldercap.Dependencies{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &reservation, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
-	beside.Authorities = service.Authorities{Settings: c.owner}
+	beside.Authorities = settingscap.Authorities{Settings: c.owner}
 	reservation.Capability = reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
 	c.reservation = reservation.Capability
 	c.authority = authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: reservation.Capability,
-		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside, Changes: service.Changes{Settings: c.owner},
+		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside, Changes: settingscap.Changes{Settings: c.owner},
 		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
 	claim := settingsrpc.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, claim))
@@ -306,14 +306,14 @@ func compose(t *testing.T) *composed {
 	c.change, err = invocation.Open(bind.Authority(c.authority, authoritysvc.New(authoritysvc.Dependencies{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, claim))
 	must(t, err)
 	c.resume = resumesvc.New(resumesvc.Dependencies{
-		Records: service.Resumes{Settings: c.owner, Now: time.Now}, Checks: records,
+		Records: settingscap.Resumes{Settings: c.owner, Now: time.Now}, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
 		Folders:   c.authority,
 		Authority: reservation.Capability,
 		Slot:      c.slot, Timers: systemclock.System{}, BuildID: composedBuild})
 	t.Cleanup(func() { _ = c.resume.Close(context.Background()) })
 
-	if first := answered(c.owner.Publish(ctx, service.PublishCommand{})); first.Status != service.Done || first.Served.Kind != "granted" {
+	if first := c.owner.Publish(ctx, settingscap.Left{}); first.Status != settingscap.Done || first.Served.Kind != "granted" {
 		t.Fatal(first.Code, first.Served.Kind)
 	}
 	return c
@@ -437,7 +437,7 @@ func TestAResumeSettlesItsCheckByReadingTheFileAgain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			c := compose(t)
-			marked := service.Folders{Settings: c.owner}.MarkUnknown(ctx, composedFolder)
+			marked := settingscap.Folders{Settings: c.owner}.MarkUnknown(ctx, composedFolder)
 			if marked.Status != connector.RecordDone || !c.saved().Flag("setup.computer.outcomeUnknown") {
 				t.Fatal(marked.Status, marked.Code)
 			}
@@ -500,7 +500,7 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 	}
 	full(true)
 	// The resume is told that it may not start a connector yet.
-	records := service.Resumes{Settings: c.owner, Now: time.Now}
+	records := settingscap.Resumes{Settings: c.owner, Now: time.Now}
 	for range 2 {
 		if !c.stays() || !records.Owed(ctx) {
 			t.Fatal("published on a full volume")
@@ -561,15 +561,14 @@ func TestAStateIsAnsweredWhileAnApprovalIsRestoredSlowly(t *testing.T) {
 				entered, release = c.file.stall("save")
 				go func() {
 					visit := request.Asked{Kind: "visitStep", Input: []byte(`{"step":"verify"}`)}
-					_, _ = c.owner.Record(ctx, service.RecordCommand{Asked: visit})
+					c.owner.Ask(ctx, visit)
 				}()
 				within(t, "the turn taken", entered)
 			} else {
 				_, release = c.file.stall(point)
 			}
 			defer release()
-			held, err := c.owner.Snapshot(ctx, service.SnapshotQuery{})
-			must(t, err)
+			held := c.owner.Snapshot(ctx)
 			after := strconv.FormatUint(held.Sequence, 10)
 			var state wire.SettingsDocumentState
 			answered := make(chan struct{})
@@ -722,7 +721,7 @@ func TestCommandConsentOrder(t *testing.T) {
 				pause := &pausedGrant{GuideAuthority: c.authority, entered: make(chan struct{}), release: make(chan struct{})}
 				release := sync.OnceFunc(func() { close(pause.release) })
 				defer release()
-				owner := guide.New(guide.Dependencies{Settings: service.NewGuide(c.owner), Authority: pause, Connection: pause, Resume: pause, BuildID: composedBuild, NewID: profile.NewID})
+				owner := guide.New(guide.Dependencies{Settings: settingscap.NewGuide(c.owner), Authority: pause, Connection: pause, Resume: pause, BuildID: composedBuild, NewID: profile.NewID})
 				started, err := owner.Guide(t.Context(), guide.GuideCommand{Request: choice})
 				must(t, err)
 				if started.State != "running" {
@@ -799,7 +798,7 @@ func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 		t.Fatal(got.Status, got.Code)
 	}
 	before := c.saved()
-	shown := answered(c.owner.Snapshot(ctx, service.SnapshotQuery{}))
+	shown := c.owner.Snapshot(ctx)
 	if !shown.Unread || shown.Document.Text("computer.commands") != "full" || before.Text("computer.commands") != "none" {
 		t.Fatal("expected a stale display after the committed withdrawal")
 	}
@@ -808,7 +807,7 @@ func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 	if got.Status != "refused" || got.Code == nil || *got.Code != string(settings.AuthorityMoved) || !document.Same(c.saved(), before) {
 		t.Fatal(got.Status, got.Code, c.saved().Text("computer.commands"))
 	}
-	if current := answered(c.owner.Snapshot(ctx, service.SnapshotQuery{})); current.Unread || current.Document.Text("computer.commands") != "none" {
+	if current := c.owner.Snapshot(ctx); current.Unread || current.Document.Text("computer.commands") != "none" {
 		t.Fatal("the writer did not adopt the narrower saved choice")
 	}
 }

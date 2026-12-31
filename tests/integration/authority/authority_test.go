@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -30,10 +31,10 @@ import (
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -95,7 +96,7 @@ type bench struct {
 	root    string
 	plan    plan
 	hooks   [][2]string
-	owner   *owner.Service
+	owner   *owner.Capability
 	service *authoritycap.Capability
 	// reservation is the one holder of a change.
 	reservation *reservationcap.Capability
@@ -165,7 +166,7 @@ func (d *bench) write() {
 	general, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"rail","activityDetail":"technical"}`))
 	must(d.t, err)
 	object, _ := general.(*document.Object)
-	result, err := d.owner.Change(context.Background(), owner.ChangeCommand{Edit: settings.General(object)})
+	result := d.owner.Change(context.Background(), request.Change{Edit: settings.General(object)})
 	must(d.t, err)
 	if result.Status != owner.Done {
 		d.t.Fatal("the other write was not made", result.Code)
@@ -445,7 +446,7 @@ func open(t *testing.T, given plan, text string) *bench {
 	file, err := store.Open(filepath.Join(root, "state"))
 	must(t, err)
 	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: func() string { return id("aa") }})
-	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{})
+	_ = d.owner.Initialize(context.Background(), false)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
 	must(t, err)

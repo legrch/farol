@@ -10,11 +10,11 @@ import (
 	"time"
 
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -200,9 +200,7 @@ func saved(t *testing.T, name string, edit *strings.Replacer) app.Starts {
 		}
 	}
 	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return workspace }})
-	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
-		t.Fatal(err)
-	}
+	owner.Initialize(context.Background(), false)
 	return app.Starts{Settings: owner}
 }
 

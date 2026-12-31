@@ -433,7 +433,7 @@ owner's input and consent.
 A lost answer leaves the outcome unknown. Only `configure` carries the key over
 the private pipe. Replies and logs omit it.
 `inbound/rpc/custody` serves the calls over `api/proto/computer/v1/custody.proto`;
-`app/services/settings` answers the record port as `Credentials`, and the
+`app/capabilities/settings` answers the record port as `Credentials`, and the
 package comment of the capability states the lock order.
 
 `configure` holds the one [reservation](authority.md) of the authority in Go and
@@ -472,7 +472,7 @@ again a minute later removes the rest.
 `app/capabilities/start` owns the start of the connector, its repair, the recovery of
 a lost transport, the supervision that decides one and
 [every stop](#one-owner-of-every-stop). Its ports are in
-`app/ports/capability/start.go`; `app/services/settings` answers the record port
+`app/ports/capability/start.go`; `app/capabilities/settings` answers the record port
 as `Starts`. The capability itself answers what the connection, the key's owner,
 the resume and a change of the authority ask of it, through the ports each of
 them declares. `app/capabilities/reservation` answers the
@@ -989,12 +989,12 @@ at launch, after a command and after a delay over an unknown file mark.
   about to start it, a refused start is owed, or the check of a file mark keeps
   one back that Farol gives back after it. An owner's Stop ends it at once.
   [What the window says](#connected-means-observed-running) rests on it.
-- The ports are in `app/ports/capability/resume.go`; `app/services/settings`
+- The ports are in `app/ports/capability/resume.go`; `app/capabilities/settings`
   answers the record port as `Resumes`. Its folder check is the owner's ordinary
   `computer.verify-workspace`: admitted by the
   [authority's owner](authority.md) as every change that rebinds the authority,
   then made by `app/capabilities/folder`; `app/capabilities/authority` answers
-  it. `app/services/settings` records the withdrawal of a check as
+  it. `app/capabilities/settings` records the withdrawal of a check as
   `Folders`, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
   Its two holds are the start's reservation and slot:
   `app/capabilities/reservation` answers the first, `infra/admission` the second. Its connector is

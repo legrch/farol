@@ -18,6 +18,7 @@ import (
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -29,7 +30,6 @@ import (
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -64,7 +64,7 @@ type computerOwners struct {
 	connector                *Connector
 	mutations                *writeOwner
 	settingsDelivery         *delivery.Capability
-	settings                 *settingssvc.Service
+	settings                 *settingscap.Capability
 	settingsClaim            func(string) error // of the document's own set, which outlives the root's
 	custody                  *custodyowner.Capability
 	approved                 *foldercap.Capability
@@ -172,7 +172,7 @@ type computerArea struct {
 	// files is set by the step that reads the file policies.
 	files *filesystem.Policies
 	// confirmations is what the connector tells of a call of ChatGPT.
-	confirmations settingssvc.Confirmations
+	confirmations settingscap.Confirmations
 
 	ingresses  assembly.Lazy[*ComputerIngress]
 	journals   assembly.Lazy[*accessrepo.ConnectorJournal]

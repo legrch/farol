@@ -7,8 +7,8 @@ import (
 	"time"
 
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -174,7 +174,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		`/tmp/farol-onboarding-fixture`, a.root,
 		`"device": "1"`, `"device": "`+a.measured.Device+`"`, `"inode": "2"`, `"inode": "`+a.measured.Inode+`"`))
 	a.owner = records.Settings
-	folderRecords := settingssvc.Folders{Settings: a.owner}
+	folderRecords := settingscap.Folders{Settings: a.owner}
 	if marked := folderRecords.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone {
 		t.Fatal(marked.Status, marked.Code)
 	}
@@ -191,7 +191,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		}
 	}
 	check := &counted{ResumeFolders: folders}
-	resume := resumeapp.New(resumeapp.Dependencies{Records: settingssvc.Resumes{Settings: a.owner, Now: time.Now},
+	resume := resumeapp.New(resumeapp.Dependencies{Records: settingscap.Resumes{Settings: a.owner, Now: time.Now},
 		Checks: folderRecords, Connector: c, Folders: check, Desktop: a,
 		Authority: outer.reservation, Slot: outer.slot,
 		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})

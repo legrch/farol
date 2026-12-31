@@ -24,9 +24,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
@@ -89,7 +89,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	run.computer().desktopFacts, run.computer().slot = facts, slot
 	run.computer().tunnel, run.computer().desktopTunnel = Tunnel()
 	run.computer().custody = new(custodyowner.Capability)
-	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingssvc.Service))
+	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingscap.Capability))
 	area.compose()
 	owned.computer().mutations = keptOnce(t, "mutations", settings.mutations)
 	keptOnce(t, "task lifetime", func() (*profilesvc.Shared[*TaskProfile], error) { return tasks.sharedLifetime(), nil })

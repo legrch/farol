@@ -18,10 +18,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -162,7 +162,7 @@ type NativeCodexReadSelection = tasklaunch.Read
 // composes no handoff: no method of it is served, no check of Codex is asked
 // for, nothing measured travels, and its end has nothing to end.
 func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
-	r := &container{computers: computerOwners{ingress: &ComputerIngress{}, settings: settingssvc.New(settingssvc.Dependencies{}), connector: &Connector{}}}
+	r := &container{computers: computerOwners{ingress: &ComputerIngress{}, settings: settingscap.New(settingscap.Dependencies{}), connector: &Connector{}}}
 	tasks := &taskArea{lifetime: context.Background(), owned: r}
 	NativeLaunch{}.CodexRead.Compose(func(read tasklaunch.Read) {
 		t.Error("a launch without a selection composed one", read)
@@ -183,7 +183,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	if served := handoffsvc.New(slotted); served != nil || handoffsvc.Rights(served) != (tasklaunch.Read{}).Handoff {
 		t.Fatal("connector")
 	}
-	if (settingssvc.Measurements{Settings: r.computer().settings}).Last() != nil {
+	if (settingscap.Measurements{Settings: r.computer().settings}).Last() != nil {
 		t.Fatal("a measurement was invented")
 	}
 	if err := r.closeHandoff(); err != nil {

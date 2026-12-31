@@ -20,10 +20,10 @@ import (
 	"testing"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
@@ -82,7 +82,7 @@ type desktop struct {
 	t              *testing.T
 	root           string
 	setup          setup
-	owner          *owner.Service
+	owner          *owner.Capability
 	service        *service.Capability
 	step           row
 	events         []string
@@ -230,8 +230,7 @@ func (d *desktop) write() {
 		} else {
 			writer.Rule, writer.SkipUnchanged = ruled(d.t, w.C), strings.Contains(w.C, `"kind":"commands"`)
 		}
-		result, err := d.owner.Change(context.Background(), owner.ChangeCommand(writer))
-		must(d.t, err)
+		result := d.owner.Change(context.Background(), writer)
 		if result.Status != owner.Done {
 			d.t.Fatal("the other write was not made", result.Code)
 		}
@@ -261,7 +260,7 @@ func (d *desktop) start() {
 	key, err := files.Open(d.path("private"))
 	must(d.t, err)
 	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: func() string { return attempt }})
-	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{})
+	_ = d.owner.Initialize(context.Background(), false)
 	must(d.t, err)
 	d.service = service.New(service.Dependencies{
 		Authority: d,
@@ -473,11 +472,10 @@ func TestConnectBindsTheFenceAfterTheClientCheck(t *testing.T) {
 	case early := <-result:
 		t.Fatal(early)
 	}
-	edited, err := d.owner.Record(t.Context(), owner.RecordCommand{Asked: request.Asked{Kind: "general", Now: "2026-12-25T00:00:00.000Z",
-		Input: []byte(`{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`)}})
+	edited := d.owner.Ask(t.Context(), request.Asked{Kind: "general", Now: "2026-12-25T00:00:00.000Z",
+		Input: []byte(`{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`)})
 	close(resume)
 	got := <-result
-	must(t, err)
 	if edited.Status != owner.Done || edited.Document.Count("revision") == current.Count("revision") {
 		t.Fatal("the record did not move", edited.Status, edited.Code)
 	}

@@ -18,11 +18,11 @@ import (
 	publicationapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	ports "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -46,7 +46,7 @@ const workspace = "00000000-0000-4000-8000-000000000002"
 // desktop's facts, the connector, the stop journal, the lifecycle and the read
 // of the folder.
 type around struct {
-	owner            *app.Service
+	owner            *app.Capability
 	file             *memory
 	root             string
 	facts            host.Facts
@@ -160,9 +160,7 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 	}
 	file := &memory{}
 	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
-	if _, err := owner.Initialize(ctx, app.InitializeCommand{}); err != nil {
-		t.Fatal(err)
-	}
+	owner.Initialize(ctx, false)
 	records := app.Folders{Settings: owner}
 	added := records.Add(ctx, settings.AddCommand{WorkspaceID: workspace, Root: root, Label: "Work",
 		Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &measured})

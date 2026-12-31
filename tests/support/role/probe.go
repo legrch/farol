@@ -45,7 +45,7 @@ var steps = map[string]string{
 	"mutation history": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).FreshHistory",
 	// Only a retirement replaces a journal; no start reaches it.
 	"journal replacement": "apps/engine/modules/chat/infra/repos/lifecycle.(*disk).replace",
-	"settings freeze":     "apps/engine/modules/computer/app/services/settings.(*Service).Read",
+	"settings freeze":     "apps/engine/modules/computer/app/capabilities/settings.(*Capability).Read",
 	// A retired read asks its lease again after the store answered it.
 	"archive recheck": "apps/engine/modules/chat/app/services/archive.recheck",
 }

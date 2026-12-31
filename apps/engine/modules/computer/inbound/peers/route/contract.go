@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -69,7 +69,7 @@ type Response struct {
 }
 
 type reader interface {
-	Snapshot(context.Context, settings.SnapshotQuery) (*settings.SnapshotResult, error)
+	Snapshot(context.Context) *settings.Shown
 }
 
 type changes interface {
@@ -86,7 +86,7 @@ type Contract struct {
 
 // New publishes the route of these two owners. Without either it refuses.
 func New(owner reader, admits changes) *Contract {
-	if owner == (*settings.Service)(nil) || admits == (*authority.Capability)(nil) || owner == nil || admits == nil {
+	if owner == (*settings.Capability)(nil) || admits == (*authority.Capability)(nil) || owner == nil || admits == nil {
 		return &Contract{}
 	}
 	return &Contract{settings: owner, authority: admits}
@@ -100,8 +100,8 @@ func (c *Contract) Facts(ctx context.Context) (Facts, error) {
 	if c.absent() {
 		return Facts{}, ErrUnavailable
 	}
-	shown, err := c.settings.Snapshot(ctx, settings.SnapshotQuery{})
-	if err != nil || shown.Document == nil || shown.Unread || shown.Withheld {
+	shown := c.settings.Snapshot(ctx)
+	if shown == nil || shown.Document == nil || shown.Unread || shown.Withheld {
 		return Facts{}, ErrUnavailable
 	}
 	return Facts{Revision: shown.Document.Count("revision"), Settings: document.Compact(domain.TaskFacts(shown.Document))}, nil

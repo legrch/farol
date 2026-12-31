@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -23,10 +24,10 @@ import (
 	"time"
 
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -129,7 +130,7 @@ var errSynthetic = errors.New("SYNTHETIC_FAILURE")
 type desktop struct {
 	t              *testing.T
 	root           string
-	owner          *owner.Service
+	owner          *owner.Capability
 	service        *service.Service
 	approved       *foldercap.Capability
 	disk           map[string]*measured
@@ -286,7 +287,7 @@ func (d *desktop) write() {
 	general, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"full","activityDetail":"technical"}`))
 	must(d.t, err)
 	object, _ := general.(*document.Object)
-	result, err := d.owner.Change(context.Background(), owner.ChangeCommand{Edit: settings.General(object)})
+	result := d.owner.Change(context.Background(), request.Change{Edit: settings.General(object)})
 	must(d.t, err)
 	if result.Status != owner.Done {
 		d.t.Fatal("the other write was not made", result.Code)
@@ -467,7 +468,7 @@ func open(t *testing.T, text string) *desktop {
 		made++
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", made)
 	}})
-	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{})
+	_ = d.owner.Initialize(context.Background(), false)
 	must(t, err)
 	kept := records{owner.Folders{Settings: d.owner}, d}
 	now := func() time.Time { return start.Add(d.later) }

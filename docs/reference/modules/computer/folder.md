@@ -19,7 +19,7 @@ each of them answers `SETTINGS_UNAVAILABLE`.
   `FolderReads`, which the capability answers.
 - `inbound/rpc/folder` serves it, one `computer.folder.*` method per operation, under
   the contract `api/proto/computer/v1/folder.proto`.
-- The owners answer its other ports: `app/services/settings` as `Folders` the
+- The owners answer its other ports: `app/capabilities/settings` as `Folders` the
   record, `app/capabilities/delivery` the edit, and `app/capabilities/browse`
   the reads. The reads and the edit are under the
   publication in force at the asked generation, which `app/capabilities/publication`

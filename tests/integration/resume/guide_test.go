@@ -3,14 +3,15 @@ package resume_test
 import (
 	"context"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"strings"
 	"testing"
 	"time"
 
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -45,9 +46,9 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				folders, a, _ := checking(t)
 				ctx := t.Context()
 				change := func(edit settings.Change) {
-					got, err := a.owner.Change(app.Changes{}.ByOwner(ctx), app.ChangeCommand{Rule: edit})
-					if err != nil || got.Status != app.Done {
-						t.Error(got, err)
+					got := a.owner.Change(app.Changes{}.ByOwner(ctx), request.Change{Rule: edit})
+					if got.Status != app.Done {
+						t.Error(got)
 					}
 				}
 				exclude := func(paths []string) settings.Change {
