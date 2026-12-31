@@ -920,7 +920,7 @@ pipe alone.
 
 ## The Go owner of the automatic resume
 
-`app/services/resume` owns what Farol does by itself with the saved connection:
+`app/capabilities/resume` owns what Farol does by itself with the saved connection:
 at launch, after a command and after a delay over an unknown file mark.
 
 - One run at a time, on one goroutine that `Close` ends and joins. `Suspend`

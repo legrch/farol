@@ -21,6 +21,7 @@ import (
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -29,7 +30,6 @@ import (
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -199,7 +199,7 @@ type composed struct {
 	slot      *admission.Slot
 	window    map[string]envelope.Method
 	change    map[string]envelope.Method
-	resume    *resumesvc.Service
+	resume    *resumesvc.Capability
 }
 
 func must(t *testing.T, err error) {
@@ -305,7 +305,7 @@ func compose(t *testing.T) *composed {
 		Folders:   authoritysvc.Resumes{Authority: c.authority, Slot: c.slot},
 		Authority: authoritysvc.Reservation{Authority: c.authority},
 		Slot:      c.slot, Timers: systemclock.System{}, BuildID: composedBuild})
-	t.Cleanup(func() { _, _ = c.resume.Close(context.Background(), resumesvc.CloseCommand{}) })
+	t.Cleanup(func() { _ = c.resume.Close(context.Background()) })
 
 	if first := answered(c.owner.Publish(ctx, service.PublishCommand{})); first.Status != service.Done || first.Served.Kind != "granted" {
 		t.Fatal(first.Code, first.Served.Kind)
@@ -436,15 +436,14 @@ func TestAResumeSettlesItsCheckByReadingTheFileAgain(t *testing.T) {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			c.file.set(func() { c.file.armed = failures })
-			launched, err := c.resume.Launch(ctx, resumesvc.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+			launched, err := c.resume.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 				PreviousRunClean: true, Settled: true})
 			must(t, err)
-			view, err := c.resume.View(ctx, resumesvc.ViewQuery{})
-			must(t, err)
+			view, _ := c.resume.View(ctx)
 			saved := c.saved()
-			if launched.Outcome != "passed" || view.Check != "" || c.file.unarmed() != 0 ||
+			if launched != "passed" || view != "" || c.file.unarmed() != 0 ||
 				saved.Flag("setup.computer.outcomeUnknown") || !strings.Contains(string(document.Compact(saved)), `"accessCheck":{"buildId":"`+composedBuild) {
-				t.Fatal(launched.Outcome, view.Check, c.file.unarmed())
+				t.Fatal(launched, view, c.file.unarmed())
 			}
 			// Its reading published the approval, before any window asked.
 			if !c.readable() {

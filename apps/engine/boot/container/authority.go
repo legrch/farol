@@ -11,6 +11,7 @@ import (
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
+	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
@@ -19,7 +20,6 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
@@ -67,7 +67,7 @@ type authorityArea struct {
 	starts    *lateStarts
 	authority *authoritysvc.Service
 	// resume is told what a change ended, once it is composed.
-	resume resumesvc.Connection
+	resume *resumecap.Capability
 }
 
 // lateStarts is the start owner as the authority's owner asks it: that one is
@@ -190,14 +190,14 @@ func (r *container) startConnection(area *authorityArea) error {
 	r.computer().approved, r.computer().folders, r.computer().folderAdmissions = area.folders, area.commands, area.folderAdmissions()
 	reservation := authoritysvc.Reservation{Authority: area.authority}
 	owner := area.starts.Service
-	resume := resumesvc.New(resumesvc.Dependencies{
+	resume := resumecap.New(resumecap.Dependencies{
 		Records: settingssvc.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingssvc.Folders{Settings: area.settings},
 		Connector: startsvc.Resumes{Owner: owner},
 		Folders:   authoritysvc.Resumes{Authority: area.authority, Slot: area.slot, Runtime: func() string { return area.facts.Facts().Runtime() }},
 		Desktop:   area.facts, Changed: r.window().NotifyMoved, Authority: reservation, Slot: area.slot,
 		Timers: systemclock.System{}, BuildID: r.buildID,
 	})
-	area.resume = resumesvc.Connection{Owner: resume}
+	area.resume = resume
 	r.computer().connection = connectionsvc.New(connectionsvc.Dependencies{
 		Discovery: area.tunnel, Build: area.facts, Clients: settingssvc.Starts{Settings: area.settings},
 		Health: area.tunnel, Counters: sessionsvc.Counters{Sessions: r.computer().connector.Service},
@@ -211,7 +211,7 @@ func (r *container) startConnection(area *authorityArea) error {
 	r.computer().folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
 		Settings: settingssvc.NewGuide(area.settings), Authority: authoritysvc.NewGuide(area.authority, func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }),
 		Folder: area.folders, Connection: connectionsvc.NewGuide(r.computer().connection),
-		Resume: resumesvc.NewGuide(resume), BuildID: r.buildID, NewID: profile.NewID,
+		Resume: resume, BuildID: r.buildID, NewID: profile.NewID,
 	})
 	// connect: the tunnel's owner asks the connection's.
 	r.computer().tunnel.Judge(connectionsvc.TunnelJudge{Owner: r.computer().connection})

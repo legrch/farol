@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -78,11 +77,27 @@ func TestCloseWithdrawsGuideStart(t *testing.T) {
 	}
 }
 
+// returning answers for the owner of the resume what a change ended: one start
+// for each live connector.
+type returning struct {
+	resumes
+	owed bool
+}
+
+func (r *returning) Ended(live bool) { r.owed = r.owed || live }
+
+func (r *returning) GivesBack() connector.Refusal {
+	if !r.owed {
+		return connector.RefusedStart
+	}
+	r.owed = false
+	return ""
+}
+
 func TestUnknownStartSpendsOneConfirmedStop(t *testing.T) {
 	ctx := t.Context()
 	w := &world{document: runs("ready"), state: connector.Process{Running: true}, start: capability.ConnectionAnswer{Status: Unknown}, stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
-	owner := resume.New(resume.Dependencies{})
-	g := NewGuide(serveWithResume(t, w, resume.Connection{Owner: owner}))
+	g := NewGuide(serveWithResume(t, w, &returning{resumes: resumes{w}}))
 	for range 2 {
 		if got := g.StopGuide(ctx); got.Status != "done" {
 			t.Fatal(got)

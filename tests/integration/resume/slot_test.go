@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -195,8 +195,8 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		Checks: folderRecords, Connector: c, Folders: check, Desktop: a,
 		Authority: outer.reservation, Slot: outer.slot,
 		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})
-	t.Cleanup(func() { _, _ = resume.Close(ctx, resumeapp.CloseCommand{}) })
-	launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+	t.Cleanup(func() { _ = resume.Close(ctx) })
+	launched, err := resume.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 		PreviousRunClean: true, Settled: true})
 	if err != nil {
 		t.Fatal(err)
@@ -204,8 +204,8 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 	if len(check.answers) == 0 || check.answers[0].Status != connector.RecordDone || check.answers[0].Code != "" || held == 0 || owed != "unreachable" {
 		t.Fatal(check.answers, held, owed)
 	}
-	if launched.Outcome != "started" || !outer.running {
-		t.Fatal(launched.Outcome, outer.running)
+	if launched != "started" || !outer.running {
+		t.Fatal(launched, outer.running)
 	}
 	if outer.slot.Busy() || outer.reservation.Held(ctx) {
 		t.Fatal("still held")

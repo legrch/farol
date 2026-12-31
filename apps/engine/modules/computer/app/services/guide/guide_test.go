@@ -178,7 +178,7 @@ func TestOnlyAContinuationReturnsAnEarlierConnection(t *testing.T) {
 	for _, kind := range []string{"addition", "removal"} {
 		t.Run(kind, func(t *testing.T) {
 			f := setup(t)
-			f.withResume(t)
+			f.withResume()
 			f.req.Access, f.req.Commands, f.req.FilePolicy = "", "", ""
 			f.fail, f.status = "verify", "refused"
 			f.ask()
@@ -243,7 +243,7 @@ func TestLostAnswerAfterEachEffect(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			f := setup(t)
 			if kind == "start" {
-				f.withResume(t)
+				f.withResume()
 			}
 			f.fail, f.status = kind, "unknown"
 			f.ask()
@@ -742,7 +742,7 @@ func TestFullStaysSavedWhenRestoringFails(t *testing.T) {
 	} {
 		t.Run(tc.kind+"/"+tc.status, func(t *testing.T) {
 			f := full(t)
-			f.withResume(t)
+			f.withResume()
 			f.fail, f.status = tc.kind, tc.status
 			f.ask()
 			a := f.wait(t)
@@ -789,7 +789,7 @@ func TestFullGivesBackAnOwedConnection(t *testing.T) {
 	for _, disconnected := range []bool{false, true} {
 		t.Run(fmt.Sprintf("disconnected=%t", disconnected), func(t *testing.T) {
 			f := setup(t)
-			f.withResume(t)
+			f.withResume()
 			f.req.Access, f.req.Commands, f.req.FilePolicy = "", "", ""
 			f.fail, f.status = "verify", "refused"
 			f.ask()
@@ -826,7 +826,7 @@ func TestFullGivesBackAnOwedConnection(t *testing.T) {
 // The stop of this change gains the permission where the runtime was not ready.
 func TestFullGivesBackTheUnreadyConnectionItStopped(t *testing.T) {
 	f := full(t)
-	f.withResume(t)
+	f.withResume()
 	f.d = f.d.With(runtimePath+".state", "unreachable")
 	f.ask()
 	if a := f.wait(t); a.State != "done" || !a.Reconnected || a.LeftStopped || fmt.Sprint(f.calls) != "[stop commands verify check start]" {

@@ -304,6 +304,11 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/resume",
+      "detail": "No other production package uses Capability.Idle"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/authority",
       "detail": "No other production package uses Writer"
     },
@@ -526,11 +531,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/publication",
       "detail": "No other production package uses Service.Refresh"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/resume",
-      "detail": "No other production package uses Service.Idle"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

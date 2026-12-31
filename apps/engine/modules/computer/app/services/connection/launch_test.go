@@ -137,7 +137,7 @@ func TestTwoLaunchesAtOnceAreOne(t *testing.T) {
 		t.Fatal(got)
 	}
 	// The takeover reached the resume before the launch did, which then starts
-	// nothing (app/services/resume).
+	// nothing (app/capabilities/resume).
 	expect(t, w, "folders", "supersede", "launch", "launched")
 }
 

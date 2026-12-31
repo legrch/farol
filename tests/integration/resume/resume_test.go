@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -128,7 +128,7 @@ func object(t *testing.T, raw []byte) *document.Object {
 type desktop struct {
 	t       *testing.T
 	script  script
-	service *service.Service
+	service *service.Capability
 
 	mu     sync.Mutex
 	held   *document.Object
@@ -165,7 +165,7 @@ func (d *desktop) begin() {
 func (d *desktop) close() {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	if _, err := d.service.Close(ctx, service.CloseCommand{}); err != nil {
+	if err := d.service.Close(ctx); err != nil {
 		d.t.Error(err)
 	}
 }
@@ -271,7 +271,7 @@ func (w watched) Done() <-chan struct{} {
 // ownerStop is the owner's Stop around the ordinary command, which leaves the
 // settings as the ordinary Stop does. finish runs before the Stop is answered.
 func (d *desktop) ownerStop(ctx context.Context, noop bool, view func(), finish func()) {
-	if _, err := d.service.Stop(ctx, service.StopCommand{}); err != nil {
+	if err := d.service.Stop(ctx); err != nil {
 		d.t.Error(err)
 	}
 	if !noop {
@@ -282,9 +282,7 @@ func (d *desktop) ownerStop(ctx context.Context, noop bool, view func(), finish 
 	}
 	view()
 	finish()
-	if _, err := d.service.Stopped(context.Background(), service.StoppedCommand{}); err != nil {
-		d.t.Error(err)
-	}
+	d.service.Stopped(0)
 }
 
 // stopDuring is an owner's Stop that arrives while the connector part of a run
@@ -560,21 +558,18 @@ func (d *desktop) Ticker(time.Duration) (<-chan time.Time, func()) {
 func (d *desktop) idle() {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	if _, err := d.service.Idle(ctx, service.IdleQuery{}); err != nil {
+	if err := d.service.Idle(ctx); err != nil {
 		d.t.Error(err)
 	}
 }
 
 // view is what a command's reply tells the window.
 func (d *desktop) view() json.RawMessage {
-	answer, err := d.service.View(context.Background(), service.ViewQuery{})
-	if err != nil {
-		d.t.Fatal(err)
-	}
-	if answer.Check == "" {
+	check, _ := d.service.View(context.Background())
+	if check == "" {
 		return json.RawMessage("null")
 	}
-	return json.RawMessage(`"` + answer.Check + `"`)
+	return json.RawMessage(`"` + check + `"`)
 }
 
 func (d *desktop) edit(write string) {
@@ -615,24 +610,20 @@ func (d *desktop) run(s step) observed {
 		if environment == "" {
 			environment = "preview"
 		}
-		result, err := d.service.Launch(ctx, service.LaunchCommand{Environment: environment, BuildEnvironment: "preview",
+		result, err := d.service.Launch(ctx, capability.ConnectionLaunch{Environment: environment, BuildEnvironment: "preview",
 			PreviousRunClean: s.Clean == nil || *s.Clean, Settled: s.Settled == nil || *s.Settled})
 		if err != nil {
 			d.t.Fatal(err)
 		}
-		out.Outcome = new(string(result.Outcome))
+		out.Outcome = new(result)
 	case "command":
 		d.edit(s.Write)
 		out.View = d.view()
-		if _, err := d.service.Answered(ctx, service.AnsweredCommand{}); err != nil {
-			d.t.Fatal(err)
-		}
+		d.service.Answered()
 	case "stop":
 		d.ownerStop(ctx, false, func() { out.View = d.view() }, func() {})
 	case "supersede":
-		if _, err := d.service.Supersede(ctx, service.SupersedeCommand{}); err != nil {
-			d.t.Fatal(err)
-		}
+		d.service.Supersede()
 	case "set":
 		d.set(s.Facts)
 	case "restart":
@@ -827,7 +818,7 @@ func TestAWriteBesideTheCheckOfAMarkIsDecidedByTheDrainedRuntime(t *testing.T) {
 			d := compose(t, marked, script{Facts: facts{Running: &running}})
 			defer d.close()
 			d.beside = func() { d.write(row.write) }
-			result, err := d.service.Launch(context.Background(), service.LaunchCommand{Environment: "preview",
+			result, err := d.service.Launch(context.Background(), capability.ConnectionLaunch{Environment: "preview",
 				BuildEnvironment: "preview", PreviousRunClean: true, Settled: true})
 			if err != nil {
 				t.Fatal(err)
@@ -836,12 +827,12 @@ func TestAWriteBesideTheCheckOfAMarkIsDecidedByTheDrainedRuntime(t *testing.T) {
 			if !slices.Contains(events, "stop") || !slices.Contains(events, "record-drained") || d.beside != nil {
 				t.Fatal(events)
 			}
-			want := service.Outcome("passed")
+			want := "passed"
 			if row.starts {
 				want = "started"
 			}
-			if result.Outcome != want || slices.Contains(events, "start repair=false resume=true") != row.starts {
-				t.Fatal(result.Outcome, events)
+			if result != want || slices.Contains(events, "start repair=false resume=true") != row.starts {
+				t.Fatal(result, events)
 			}
 		})
 	}

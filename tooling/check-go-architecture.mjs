@@ -221,7 +221,7 @@ const words = new Set(
   packet pipe promote refresh registry renew retain revision selector serve
   staging surface swap tick borrow bridge child claim command composer deactivate
   dispatch external fingerprint finish fixture fuse image initialize installed
-  interop later lookup merge observer offer open packaged parse portable preparer
+  interop later look lookup merge observer offer open packaged parse portable preparer
   preserve proof protection receipt reconcile reconnect recorder recover
   refresher reverify runner send shared signature storage summarize summarizer
   trace transport validator vault window wire

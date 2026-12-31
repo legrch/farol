@@ -14,13 +14,13 @@ import (
 
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	ports "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	publicationapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -440,32 +440,30 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
 			resume := resumeapp.New(resumeapp.Dependencies{Records: app.Resumes{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
-			t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
+			t.Cleanup(func() { _ = resume.Close(context.Background()) })
 			before := a.Current(ctx).Count("revision")
 			a.file.broken = !readable
-			launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+			launched, err := resume.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 				PreviousRunClean: true, Settled: true})
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := resumeapp.Outcome("check-failed")
+			want := "check-failed"
 			if !readable {
 				want = "unknown"
 			}
-			if launched.Outcome != want || len(check.answers) != 1 || check.answers[0].Status != connector.RecordUnknown || store.written != 1 {
-				t.Fatal(launched.Outcome, check.answers, store.written)
+			if launched != want || len(check.answers) != 1 || check.answers[0].Status != connector.RecordUnknown || store.written != 1 {
+				t.Fatal(launched, check.answers, store.written)
 			}
 			idled := func() {
 				t.Helper()
-				if _, err := resume.Idle(ctx, resumeapp.IdleQuery{}); err != nil {
+				if err := resume.Idle(ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
 			// No command sends it again.
 			for range 2 {
-				if _, err := resume.Answered(ctx, resumeapp.AnsweredCommand{}); err != nil {
-					t.Fatal(err)
-				}
+				resume.Answered()
 				idled()
 			}
 			if len(check.answers) != 1 || a.Current(ctx).Count("revision") != before {
@@ -485,9 +483,9 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			if len(check.answers) != 2 || check.answers[1].Status != connector.RecordUnknown {
 				t.Fatal(check.answers)
 			}
-			seen, err := resume.View(ctx, resumeapp.ViewQuery{})
-			if err != nil || seen.Check != connector.FailedFolder {
-				t.Fatal(seen, err)
+			seen, restoring := resume.View(ctx)
+			if seen != connector.FailedFolder {
+				t.Fatal(seen, restoring)
 			}
 			select {
 			case timer.fire <- time.Now():
@@ -520,10 +518,10 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
 			resume := resumeapp.New(resumeapp.Dependencies{Records: app.Resumes{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
-			t.Cleanup(func() { _, _ = resume.Close(context.Background(), resumeapp.CloseCommand{}) })
-			launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+			t.Cleanup(func() { _ = resume.Close(context.Background()) })
+			launched, err := resume.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 				PreviousRunClean: true, Settled: true})
-			if err != nil || launched.Outcome != "check-failed" || !a.verified(t) {
+			if err != nil || launched != "check-failed" || !a.verified(t) {
 				t.Fatal(launched, err)
 			}
 			select {
@@ -531,7 +529,7 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			case <-time.After(10 * time.Second):
 				t.Fatal("no look is waited for")
 			}
-			if _, err := resume.Idle(ctx, resumeapp.IdleQuery{}); err != nil {
+			if err := resume.Idle(ctx); err != nil {
 				t.Fatal(err)
 			}
 			marked := a.Current(ctx).Flag("setup.computer.outcomeUnknown")
@@ -541,9 +539,9 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			if losses == 1 {
 				return
 			}
-			seen, err := resume.View(ctx, resumeapp.ViewQuery{})
-			if err != nil || seen.Check != connector.FailedFolder {
-				t.Fatal(seen, err)
+			seen, restoring := resume.View(ctx)
+			if seen != connector.FailedFolder {
+				t.Fatal(seen, restoring)
 			}
 			select {
 			case timer.fire <- time.Now():
@@ -619,17 +617,15 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 		BuildID: strings.Repeat("a", 64)})
 	within, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
-	launched, err := resume.Launch(within, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+	launched, err := resume.Launch(within, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 		PreviousRunClean: true, Settled: true})
-	if err != nil || launched.Outcome != "waiting" {
+	if err != nil || launched != "waiting" {
 		t.Fatal(launched, err)
 	}
 	<-bounds
 	before := a.Current(ctx).Count("revision")
 	disk.hangs.Store(true)
-	if _, err := resume.Answered(within, resumeapp.AnsweredCommand{}); err != nil {
-		t.Fatal(err)
-	}
+	resume.Answered()
 	select {
 	case <-disk.entered:
 	case <-within.Done():
@@ -637,8 +633,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	}
 	idle := make(chan error, 1)
 	go func() {
-		_, err := resume.Idle(within, resumeapp.IdleQuery{})
-		idle <- err
+		idle <- resume.Idle(within)
 	}()
 	select {
 	case end := <-bounds:
@@ -649,11 +644,11 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	if err := <-idle; err != nil {
 		t.Fatal("what was queued did not run", err)
 	}
-	view, err := resume.View(within, resumeapp.ViewQuery{})
-	if err != nil || view.Check != connector.WaitingFolder || a.Current(ctx).Count("revision") != before {
-		t.Fatal(view, err, a.Current(ctx).Count("revision"), before)
+	view, restoring := resume.View(within)
+	if view != connector.WaitingFolder || a.Current(ctx).Count("revision") != before {
+		t.Fatal(view, restoring, a.Current(ctx).Count("revision"), before)
 	}
-	if _, err := resume.Close(within, resumeapp.CloseCommand{}); err != nil {
+	if err := resume.Close(within); err != nil {
 		t.Fatal("the resume did not close", err)
 	}
 }
