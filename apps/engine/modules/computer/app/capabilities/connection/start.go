@@ -22,18 +22,18 @@ type StartCommand struct {
 
 // Start takes the connector over from the launch's own resume and runs one start
 // to its recorded end. A Stop withdraws it, and refuses it while under way.
-func (s *Capability) Start(ctx context.Context, command StartCommand) connection.Outcome {
+func (s *Capability) Start(ctx context.Context, cmd StartCommand) connection.Outcome {
 	mine, done, begins := s.begin(ctx, false)
 	if !begins {
 		return connection.Refused(domain.ErrConnectorRunning)
 	}
-	out := s.start(mine, command, done)
+	out := s.start(mine, cmd, done)
 	return s.final(mine, out)
 }
 
-func (s *Capability) start(mine *begun, command StartCommand, done func()) connection.Outcome {
+func (s *Capability) start(mine *begun, cmd StartCommand, done func()) connection.Outcome {
 	defer done()
-	if command.ownerStops != nil && *command.ownerStops != mine.ownerStops {
+	if cmd.ownerStops != nil && *cmd.ownerStops != mine.ownerStops {
 		return connection.Refused(domain.ErrConnectorDisconnected)
 	}
 	s.overtake()
@@ -41,7 +41,7 @@ func (s *Capability) start(mine *begun, command StartCommand, done func()) conne
 	if s.deps.Desktop.Facts().Closed {
 		return connection.Refused(domain.ErrConnectorAuthority)
 	}
-	if command.Resume {
+	if cmd.Resume {
 		if refusal := s.deps.Resume.GivesBack(); refusal != "" {
 			return connection.Refused(refusal)
 		}
@@ -53,13 +53,13 @@ func (s *Capability) start(mine *begun, command StartCommand, done func()) conne
 		s.started(answer)
 		return answered(answer)
 	}
-	if command.Launch {
+	if cmd.Launch {
 		if held := s.withheld(ctx); held != nil {
 			return *held
 		}
 	}
 	defer s.commanded(ctx)()
-	return answered(s.run(mine, command.Repair, false))
+	return answered(s.run(mine, cmd.Repair, false))
 }
 
 // begin registers one start of the owner, which a Stop then finds. Of those that

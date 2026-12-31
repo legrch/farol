@@ -124,14 +124,14 @@ func asked(scope capability.FolderScope, workspaceID, relativePath string) bool 
 // native execution retains the caller's cancellation context. With inspectOnly it
 // checks the directory and returns its physical access, without collecting child
 // entries. It changes no state.
-func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOnly bool) (*capability.DirectoryRead, error) {
+func (s *reading) directory(ctx context.Context, q directoryQuery, inspectOnly bool) (*capability.DirectoryRead, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
 		return nil, browse.Unavailable()
 	}
 	if err := active(ctx, s.clock.Now()); err != nil {
 		return nil, err
 	}
-	if !authority.OwnerIdentifier(query.WorkspaceID, 120) || !browse.Relative(query.RelativePath) {
+	if !authority.OwnerIdentifier(q.WorkspaceID, 120) || !browse.Relative(q.RelativePath) {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
@@ -144,12 +144,12 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 		if err := active(ctx, now); err != nil {
 			return err
 		}
-		w, found := authority.FindApproved(a, query.WorkspaceID)
+		w, found := authority.FindApproved(a, q.WorkspaceID)
 		if !found {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 		}
-		target = browse.Join(w.Root, query.RelativePath)
-		if err := authority.AuthorizeOwnerList(a, query.WorkspaceID, target, now); err != nil {
+		target = browse.Join(w.Root, q.RelativePath)
+		if err := authority.AuthorizeOwnerList(a, q.WorkspaceID, target, now); err != nil {
 			return err
 		}
 		initial = a.Clone()
@@ -176,7 +176,7 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	nativeRequest := client.ListRequest{Workspace: descriptor, RelativePath: query.RelativePath}
+	nativeRequest := client.ListRequest{Workspace: descriptor, RelativePath: q.RelativePath}
 	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
 	var checked *client.ListResponse
 	if inspectOnly {
@@ -196,14 +196,14 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 	// Keep empty listings representable as a JSON array at the wire boundary.
 	entries := append([]string{}, checked.Entries...)
 	truncated := checked.Truncated
-	if binding.RelativePath != query.RelativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
+	if binding.RelativePath != q.RelativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 	}
 	root := witnessedRoot(binding)
 	var metadata *authority.GitMetadata
-	if inspectOnly && query.RelativePath == "." {
+	if inspectOnly && q.RelativePath == "." {
 		// The Git layout is a second read, so it is admitted like the first.
-		if err = s.stillAdmitted(ctx, initial, query.WorkspaceID, target, deadline, nil); err != nil {
+		if err = s.stillAdmitted(ctx, initial, q.WorkspaceID, target, deadline, nil); err != nil {
 			return nil, err
 		}
 		if metadata, err = s.discover(ctx, root, historyApproved); err != nil {
@@ -217,13 +217,13 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 			return nil, malformed()
 		}
 		seen[name] = true
-		if err := authority.AuthorizeOwnerList(initial, query.WorkspaceID, target+"/"+name, s.clock.Now()); err != nil {
+		if err := authority.AuthorizeOwnerList(initial, q.WorkspaceID, target+"/"+name, s.clock.Now()); err != nil {
 			return nil, err
 		}
 	}
 	var result *capability.DirectoryRead
-	err = s.stillAdmitted(ctx, initial, query.WorkspaceID, target, deadline, func() {
-		result = &capability.DirectoryRead{WorkspaceID: query.WorkspaceID, RelativePath: query.RelativePath,
+	err = s.stillAdmitted(ctx, initial, q.WorkspaceID, target, deadline, func() {
+		result = &capability.DirectoryRead{WorkspaceID: q.WorkspaceID, RelativePath: q.RelativePath,
 			Root: root.Path, RootIdentity: authority.RootIdentity{Device: root.Device, Inode: root.Inode},
 			WritableByOthers: binding.WritableByOthers, Entries: slices.Clone(entries), Truncated: truncated,
 			GitMetadata: metadata}

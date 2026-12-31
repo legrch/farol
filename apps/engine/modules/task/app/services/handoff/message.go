@@ -24,12 +24,12 @@ type MessageResult struct {
 
 // Message steers the running turn. Codex took it when the receipt is known, which
 // does not say that the turn acts on it.
-func (s *Service) Message(ctx context.Context, c MessageCommand) (*MessageResult, error) {
-	return changed(ctx, s, c.DeadlineMillis, task.Message, func(ctx context.Context, one call) (*MessageResult, error) {
-		receipt, err := one.Effects.Follow(ctx, one.by, capability.HandoffEffect{Action: task.Message, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message})
+func (s *Service) Message(ctx context.Context, cmd MessageCommand) (*MessageResult, error) {
+	return changed(ctx, s, cmd.DeadlineMillis, task.Message, func(ctx context.Context, one call) (*MessageResult, error) {
+		receipt, err := one.Effects.Follow(ctx, one.by, capability.HandoffEffect{Action: task.Message, OperationID: cmd.OperationID, TaskID: cmd.TaskID, DispatchID: cmd.DispatchID, Message: cmd.Message})
 		if err != nil {
 			return nil, err
 		}
-		return &MessageResult{TaskID: c.TaskID, DispatchID: c.DispatchID, Accepted: true, Receipt: receipt}, nil
+		return &MessageResult{TaskID: cmd.TaskID, DispatchID: cmd.DispatchID, Accepted: true, Receipt: receipt}, nil
 	})
 }

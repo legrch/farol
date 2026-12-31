@@ -25,7 +25,7 @@ type PreviewResult struct {
 
 // Preview reads the identity of the chosen file, never its text, and keeps the
 // edit the owner may approve.
-func (s *Service) Preview(ctx context.Context, command PreviewCommand) (*PreviewResult, error) {
+func (s *Service) Preview(ctx context.Context, cmd PreviewCommand) (*PreviewResult, error) {
 	refuse := func(code string) (*PreviewResult, error) {
 		return &PreviewResult{Outcome: connector.Declined(code)}, nil
 	}
@@ -33,17 +33,17 @@ func (s *Service) Preview(ctx context.Context, command PreviewCommand) (*Preview
 	asked := s.choosing
 	s.choosing = nil
 	s.mu.unlock()
-	if asked == nil || asked.WorkspaceID != command.WorkspaceID {
+	if asked == nil || asked.WorkspaceID != cmd.WorkspaceID {
 		return refuse(folder.CodePreviewNotFound)
 	}
-	switch command.Answer {
+	switch cmd.Answer {
 	case folder.PickCancelled:
 		return refuse(folder.CodeFileCancelled)
 	case folder.PickChosen:
 	default:
 		return refuse(folder.CodeFileInvalid)
 	}
-	relative, inside := folder.Relative(asked.Root, command.Path)
+	relative, inside := folder.Relative(asked.Root, cmd.Path)
 	if !inside {
 		return refuse(folder.CodeFileInvalid)
 	}

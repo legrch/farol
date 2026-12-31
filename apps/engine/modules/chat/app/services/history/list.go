@@ -19,8 +19,8 @@ type ListResult struct {
 	Entries       []Entry
 }
 
-func (r *Service) List(ctx context.Context, query ListQuery) (*ListResult, error) {
-	offset := query.Offset
+func (r *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+	offset := q.Offset
 	if offset > journal.MaxRetainedResults {
 		return nil, domain.ErrHandoffInvalid
 	}

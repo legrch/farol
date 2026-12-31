@@ -22,8 +22,8 @@ type ResolveResult struct {
 
 // Resolve consumes one immutable caller snapshot and explicit sampled clock.
 // Saved metadata is not a physical recheck, publication or Task admission.
-func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResult, error) {
-	raw, nowMillis := query.Settings, query.NowMillis
+func (s *Service) Resolve(ctx context.Context, q ResolveQuery) (*ResolveResult, error) {
+	raw, nowMillis := q.Settings, q.NowMillis
 	if s == nil || s.decoder == nil || s.resolver == nil || ctx == nil || ctx.Err() != nil {
 		return fail(Unavailable)
 	}
@@ -67,7 +67,7 @@ func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResu
 	default:
 		return fail(Unavailable)
 	}
-	derived := source.Derive(saved, nowMillis, resolution.Selection, query.JournalOnly)
+	derived := source.Derive(saved, nowMillis, resolution.Selection, q.JournalOnly)
 	if ctx.Err() != nil {
 		return fail(Unavailable)
 	}

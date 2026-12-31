@@ -19,8 +19,8 @@ type IdentityResult struct {
 
 // Identity uses the same semantic validation and digest as Resolve,
 // without selecting a harness or consulting the supported harness list.
-func (s *Service) Identity(_ context.Context, query IdentityQuery) (*IdentityResult, error) {
-	configJSON := query.Config
+func (s *Service) Identity(_ context.Context, q IdentityQuery) (*IdentityResult, error) {
+	configJSON := q.Config
 	if s == nil || s.decoder == nil {
 		return &IdentityResult{Status: Unavailable}, nil
 	}

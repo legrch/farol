@@ -21,14 +21,14 @@ type AcquireResult struct {
 }
 
 // Acquire takes a hold without waiting for it. What a refusal took is given back.
-func (s *Service) Acquire(_ context.Context, command AcquireCommand) (*AcquireResult, error) {
+func (s *Service) Acquire(_ context.Context, cmd AcquireCommand) (*AcquireResult, error) {
 	result := &AcquireResult{Status: connector.RecordRefused, Code: codeTransition}
 	release := s.check(result)
 	if release == nil {
 		return result, nil
 	}
 	result.Status, result.Code, result.ID = connector.RecordDone, "", s.deps.NewID()
-	s.keep(command.Connection, result.ID, release)
+	s.keep(cmd.Connection, result.ID, release)
 	return result, nil
 }
 

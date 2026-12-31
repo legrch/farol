@@ -22,7 +22,7 @@ type PrepareResult struct {
 }
 
 // Prepare admits a preview before the desktop opens its file picker.
-func (s *Service) Prepare(ctx context.Context, command PrepareCommand) (*PrepareResult, error) {
+func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
 	refuse := func(code string) (*PrepareResult, error) {
 		return &PrepareResult{Outcome: connector.Declined(code)}, nil
 	}
@@ -38,7 +38,7 @@ func (s *Service) Prepare(ctx context.Context, command PrepareCommand) (*Prepare
 	if _, shown := s.state(ctx); !shown {
 		return refuse(folder.CodeUnavailable)
 	}
-	w, state, code := s.verified(ctx, command.WorkspaceID)
+	w, state, code := s.verified(ctx, cmd.WorkspaceID)
 	switch {
 	case code != "":
 		return refuse(code)

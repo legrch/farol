@@ -19,8 +19,8 @@ type PickResult struct {
 }
 
 // Pick keeps the one pending pick, for one use within its lifetime.
-func (s *Capability) Pick(_ context.Context, command PickCommand) (*PickResult, error) {
-	if code := command.Picked.Refusal(); code != "" {
+func (s *Capability) Pick(_ context.Context, cmd PickCommand) (*PickResult, error) {
+	if code := cmd.Picked.Refusal(); code != "" {
 		return &PickResult{Outcome: connector.Declined(code)}, nil
 	}
 	if s.deps.Facts().Closed {
@@ -29,6 +29,6 @@ func (s *Capability) Pick(_ context.Context, command PickCommand) (*PickResult, 
 	id := s.deps.NewID()
 	s.mu.lock()
 	defer s.mu.unlock()
-	s.picked = &pick{id: id, picked: command.Picked, until: s.deps.Now().Add(folder.PickLifetime)}
-	return &PickResult{Outcome: connector.Succeeded(), SelectionID: id, DisplayPath: command.Picked.Root}, nil
+	s.picked = &pick{id: id, picked: cmd.Picked, until: s.deps.Now().Add(folder.PickLifetime)}
+	return &PickResult{Outcome: connector.Succeeded(), SelectionID: id, DisplayPath: cmd.Picked.Root}, nil
 }

@@ -17,8 +17,8 @@ type ReadQuery struct{ BackendGeneration, OperationID string }
 
 type ReadResult struct{ Result conversation.Result }
 
-func (r *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
-	key := handoff.HistoryKey(query)
+func (r *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+	key := handoff.HistoryKey(q)
 	if !opaque.Valid(key.BackendGeneration) || !opaque.Valid(key.OperationID) {
 		return nil, domain.ErrHandoffInvalid
 	}

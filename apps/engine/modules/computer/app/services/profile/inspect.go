@@ -13,8 +13,8 @@ type InspectResult struct {
 }
 
 // Inspect checks the saved settings against the profile without opening it.
-func (s *Service) Inspect(_ context.Context, query InspectQuery) (*InspectResult, error) {
-	computer, saved, err := s.inspect(query.StateDirectory, "", nil)
+func (s *Service) Inspect(_ context.Context, q InspectQuery) (*InspectResult, error) {
+	computer, saved, err := s.inspect(q.StateDirectory, "", nil)
 	if err != nil {
 		return nil, err
 	}

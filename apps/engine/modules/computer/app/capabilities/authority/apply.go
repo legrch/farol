@@ -35,12 +35,12 @@ type ApplyResult struct {
 }
 
 // Apply reads one command of the owner and makes its change under Change.
-func (s *Capability) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult, error) {
+func (s *Capability) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, error) {
 	result := &ApplyResult{}
-	if command.Codex != nil {
-		return result, s.choose(ctx, command, result)
+	if cmd.Codex != nil {
+		return result, s.choose(ctx, cmd, result)
 	}
-	writer, change, read := s.read(ctx, command, result)
+	writer, change, read := s.read(ctx, cmd, result)
 	if !read {
 		result.Status, result.Code = Refused, codeInput
 		return result, nil
@@ -54,7 +54,7 @@ func (s *Capability) Apply(ctx context.Context, command ApplyCommand) (*ApplyRes
 	// marked until it is saved, and only such a write ends what is marked. A check
 	// of a folder also writes when it fails and before it has succeeded, so it is no
 	// such write.
-	if command.Verify == nil {
+	if cmd.Verify == nil {
 		writer = writer.byOwner()
 	}
 	return result, writer.admitted(ctx, change, result)
@@ -64,12 +64,12 @@ func (s *Capability) Apply(ctx context.Context, command ApplyCommand) (*ApplyRes
 // Change. The program runs before anything is held, so that no other change waits
 // for it. What the command may do is therefore looked at twice: before the program
 // runs, and as every change is once it ended.
-func (s *Capability) choose(ctx context.Context, command ApplyCommand, result *ApplyResult) error {
+func (s *Capability) choose(ctx context.Context, cmd ApplyCommand, result *ApplyResult) error {
 	refuse := func(code string) error {
 		result.Status, result.Code = Refused, code
 		return nil
 	}
-	parsed, read := request.Effect(command).Validate()
+	parsed, read := request.Effect(cmd).Validate()
 	if !read {
 		return refuse(codeInput)
 	}
@@ -84,7 +84,7 @@ func (s *Capability) choose(ctx context.Context, command ApplyCommand, result *A
 	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {
 		return refuse(code)
 	}
-	checked, err := s.deps.Codex.Check(ctx, *command.Codex)
+	checked, err := s.deps.Codex.Check(ctx, *cmd.Codex)
 	if err != nil {
 		return err
 	}
@@ -118,10 +118,10 @@ func (s *Capability) choose(ctx context.Context, command ApplyCommand, result *A
 }
 
 // admitted makes the change of one command and answers it.
-func (w Writer) admitted(ctx context.Context, change ChangeCommand, result *ApplyResult) error {
+func (w Writer) admitted(ctx context.Context, cmd ChangeCommand, result *ApplyResult) error {
 	w.Authority.deps.Commanded(ctx, false)
 	defer w.Authority.deps.Commanded(ctx, true)
-	changed, err := w.Change(ctx, change)
+	changed, err := w.Change(ctx, cmd)
 	if err != nil {
 		return err
 	}
@@ -133,20 +133,20 @@ func (w Writer) admitted(ctx context.Context, change ChangeCommand, result *Appl
 // read reads one command; false where it is none. A command names what is admitted
 // and recorded in the stop's journal, and the change beside it what is then
 // written, so both have to say the same. The owner of the folders fills result.
-func (s *Capability) read(ctx context.Context, asked ApplyCommand, result *ApplyResult) (Writer, ChangeCommand, bool) {
-	command, ok := request.Effect(asked).Validate()
+func (s *Capability) read(ctx context.Context, cmd ApplyCommand, result *ApplyResult) (Writer, ChangeCommand, bool) {
+	command, ok := request.Effect(cmd).Validate()
 	if !ok {
 		return Writer{}, ChangeCommand{}, false
 	}
 	writer := Writer{Authority: s}
 	out := ChangeCommand{Command: command}
 	switch {
-	case asked.Add != nil:
-		writer.Apply = s.add(*asked.Add, result)
-	case asked.Verify != nil:
-		writer.Apply = s.verify(*asked.Verify, result)
+	case cmd.Add != nil:
+		writer.Apply = s.add(*cmd.Add, result)
+	case cmd.Verify != nil:
+		writer.Apply = s.verify(*cmd.Verify, result)
 	default:
-		change := *asked.Change
+		change := *cmd.Change
 		// The guide already classified its steps. For a direct command the
 		// displayed choice selects a writer, never permission to increase.
 		if change.Kind == "commands" && !change.ReduceOnly && change.Generation == nil && s.deps.Records != nil {

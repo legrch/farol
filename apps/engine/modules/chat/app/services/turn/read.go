@@ -19,8 +19,8 @@ type ReadResult struct {
 }
 
 // Read reads the result of a turn that has ended.
-func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
-	binding, result, err := s.parts.Turns.Read(ctx, query.Handle)
+func (s *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+	binding, result, err := s.parts.Turns.Read(ctx, q.Handle)
 	if err != nil {
 		return nil, err
 	}

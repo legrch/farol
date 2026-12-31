@@ -2597,6 +2597,14 @@ function operationReports(file, zone, tokens, parsed, report) {
           file,
           `Service.${fn.name} must take (context.Context, ${fn.name}Command or ${fn.name}Query) and return (*${fn.name}Result, error)`,
         );
+      // One name for the input everywhere; a method that ignores it writes _.
+      const wanted = input.at(-1)?.endsWith("Query") ? "q" : "cmd";
+      if (valid && input.length === 2 && !["_", wanted].includes(input[0]))
+        report(
+          "GO_OPERATION_SHAPE",
+          file,
+          `Service.${fn.name} names its input ${input[0]}; write ${wanted}`,
+        );
     }
   for (const { name } of typeSpecs(tokens)) {
     if (!/^\p{Lu}/u.test(name)) continue;

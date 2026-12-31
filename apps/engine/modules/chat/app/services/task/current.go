@@ -26,8 +26,8 @@ type CurrentResult struct {
 }
 
 // Current writes nothing.
-func (s *Service) Current(ctx context.Context, query CurrentQuery) (*CurrentResult, error) {
-	refusal, verdict, err := s.parts.Prepared.Current(ctx, query.Kind, query.Workspace, query.ID, query.Shown, query.Facts)
+func (s *Service) Current(ctx context.Context, q CurrentQuery) (*CurrentResult, error) {
+	refusal, verdict, err := s.parts.Prepared.Current(ctx, q.Kind, q.Workspace, q.ID, q.Shown, q.Facts)
 	if err != nil {
 		return nil, err
 	}

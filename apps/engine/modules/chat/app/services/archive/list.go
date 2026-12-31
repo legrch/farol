@@ -16,15 +16,15 @@ type ListResult struct {
 	Unresolved  bool
 }
 
-func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error) {
-	if query.After != "" && !digest.Valid(query.After) {
+func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+	if q.After != "" && !digest.Valid(q.After) {
 		return nil, Invalid
 	}
 	lease, scope, err := s.admit(ctx)
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.deps.Store.ListStoredReplies(ctx, repo.ArchiveListSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, After: query.After})
+	page, err := s.deps.Store.ListStoredReplies(ctx, repo.ArchiveListSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, After: q.After})
 	if err != nil {
 		return nil, Unavailable
 	}
@@ -35,7 +35,7 @@ func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error
 		return nil, Refused
 	}
 	out := &ListResult{Observation: Observation, Entries: make([]Summary, 0, len(page.Entries)), Next: page.Next, Unresolved: page.Unresolved}
-	previous := query.After
+	previous := q.After
 	for _, v := range page.Entries {
 		if !validSummary(v) || v.ProfileID != scope.ProfileID || v.OwnerID != scope.OwnerID || v.Key <= previous {
 			return nil, Refused

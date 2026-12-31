@@ -50,21 +50,21 @@ type ChangeResult struct {
 
 // Change admits one command and makes its change. Once admitted it runs to its
 // end whatever becomes of the caller. A desktop that quits admits none.
-func (w Writer) Change(ctx context.Context, command ChangeCommand) (*ChangeResult, error) {
+func (w Writer) Change(ctx context.Context, cmd ChangeCommand) (*ChangeResult, error) {
 	result := &ChangeResult{}
-	result.Outcome = w.change(context.WithoutCancel(ctx), command, result)
+	result.Outcome = w.change(context.WithoutCancel(ctx), cmd, result)
 	return result, nil
 }
 
-func (w Writer) change(ctx context.Context, command ChangeCommand, result *ChangeResult) (outcome Outcome) {
+func (w Writer) change(ctx context.Context, cmd ChangeCommand, result *ChangeResult) (outcome Outcome) {
 	s := w.Authority
 	if s.deps.Records == nil {
 		return s.refused(ctx, codeUnavailable)
 	}
-	if command.Command == nil || w.Apply == nil {
+	if cmd.Command == nil || w.Apply == nil {
 		return s.refused(ctx, codeInput)
 	}
-	kind := admission.Command(command.Command.Text("kind"))
+	kind := admission.Command(cmd.Command.Text("kind"))
 	rule, known := admission.Of(kind)
 	if !known {
 		return s.refused(ctx, codeInput)
@@ -75,7 +75,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 	// A check that lasts between its calls would refuse every change until it
 	// ends or its time runs out. A revocation ends it, unless something else
 	// refuses the command anyway.
-	if admission.Revokes(kind, command.Command.Text("access")) && !s.deps.Reservation.Changing() {
+	if admission.Revokes(kind, cmd.Command.Text("access")) && !s.deps.Reservation.Changing() {
 		s.deps.Slot.EndChecks()
 	}
 	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {
@@ -137,7 +137,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 	// Taking access away waits for no stop that cannot be had, and for nothing
 	// that cannot be read: the settings owner withdraws the approval before it
 	// writes, so what may still run gets nothing it had.
-	reduces := admission.Reduces(kind, command.Command, command.reduceCommands)
+	reduces := admission.Reduces(kind, cmd.Command, cmd.reduceCommands)
 	var unconfirmed bool
 	var failed error
 	if rule.Drained {
@@ -154,7 +154,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 			return s.stopUnproven(ctx)
 		case admission.Drain:
 			defer announce()()
-			return s.drained(ctx, command.Command, result, apply)
+			return s.drained(ctx, cmd.Command, result, apply)
 		}
 	}
 	// Folder continuity is not asked on this route, although a drain refuses
@@ -196,7 +196,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 		// whether or not the stop is confirmed.
 		unstopped = failed != nil || unconfirmed || unread != nil || restricted || s.unsettled(ctx)
 		runs := s.deps.Starts.State().Running
-		if runs && s.unsaved(ctx, command.Command) {
+		if runs && s.unsaved(ctx, cmd.Command) {
 			return s.refused(ctx, codeTransition)
 		}
 		defer announce()()

@@ -9,12 +9,12 @@ type CloseCommand struct {
 type CloseResult struct{}
 
 // Close prevents the next dispatch and waits for the current one to settle.
-func (s *Service) Close(_ context.Context, command CloseCommand) (*CloseResult, error) {
+func (s *Service) Close(_ context.Context, cmd CloseCommand) (*CloseResult, error) {
 	s.lock()
 	s.closed = true
 	current := s.active
 	s.unlock()
-	if current != nil && !command.SealOnly {
+	if current != nil && !cmd.SealOnly {
 		<-current.done
 	}
 	return &CloseResult{}, nil

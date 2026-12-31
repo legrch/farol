@@ -118,7 +118,8 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
 - Application services take a `Command` or `Query` and return a `Result`:
   `func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult, error)`.
   The input type is named after the method (`<Method>Command` or
-  `<Method>Query`); the result is `*<Method>Result`.
+  `<Method>Query`); the result is `*<Method>Result`. A command is always
+  called `cmd` and a query `q`.
 - `Request`/`Response` are used at published contracts and the desktop wire,
   never as application types; contracts never declare `Command`/`Query` types.
   The checker enforces the suffixes for types declared in `app/services` and

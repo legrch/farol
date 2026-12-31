@@ -14,8 +14,8 @@ type ReadEventsQuery struct {
 
 type ReadEventsResult struct{ Frames []stream.Frame }
 
-func (s *Service) ReadEvents(ctx context.Context, query ReadEventsQuery) (*ReadEventsResult, error) {
-	frames, err := s.parts.Turns.ReadEvents(ctx, query.Handle, query.After)
+func (s *Service) ReadEvents(ctx context.Context, q ReadEventsQuery) (*ReadEventsResult, error) {
+	frames, err := s.parts.Turns.ReadEvents(ctx, q.Handle, q.After)
 	if err != nil {
 		return nil, err
 	}

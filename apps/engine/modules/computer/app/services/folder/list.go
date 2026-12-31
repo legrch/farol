@@ -20,14 +20,14 @@ type ListResult struct {
 
 // List is bound by path and generation: device and inode are diagnostic only, so
 // what the read measured is not compared with the saved pair.
-func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error) {
+func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 	refuse := func(code string) (*ListResult, error) { return &ListResult{Outcome: connector.Declined(code)}, nil }
-	w, state, code := s.verified(ctx, query.WorkspaceID)
+	w, state, code := s.verified(ctx, q.WorkspaceID)
 	if code != "" {
 		return refuse(code)
 	}
 	generation := state.Computer.Generation
-	scope := capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: query.RelativePath}
+	scope := capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID, RelativePath: q.RelativePath}
 	waiting, stop := s.readBound(ctx)
 	defer stop()
 	var found *capability.FolderListing

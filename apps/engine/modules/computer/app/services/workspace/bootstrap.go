@@ -24,13 +24,13 @@ type BootstrapResult struct {
 
 // Bootstrap reads only the root-to-selected-directory instruction chain, twice.
 // All phases share this service's one fixed lease; instruction text grants nothing.
-func (s leased) Bootstrap(ctx context.Context, request BootstrapQuery) (*BootstrapResult, error) {
-	if _, valid := authority.Target("/", request.RelativeDirectory); !valid {
+func (s leased) Bootstrap(ctx context.Context, q BootstrapQuery) (*BootstrapResult, error) {
+	if _, valid := authority.Target("/", q.RelativeDirectory); !valid {
 		return nil, authority.Fail("COMPUTER_PATH_INVALID", "task-grant")
 	}
 	directories := []string{"."}
-	if request.RelativeDirectory != "." {
-		parts := strings.Split(request.RelativeDirectory, "/")
+	if q.RelativeDirectory != "." {
+		parts := strings.Split(q.RelativeDirectory, "/")
 		if len(parts) > 32 {
 			return nil, contractInvalid("COMPUTER_INSTRUCTION_DEPTH_LIMIT")
 		}
@@ -42,11 +42,11 @@ func (s leased) Bootstrap(ctx context.Context, request BootstrapQuery) (*Bootstr
 	if err != nil {
 		return nil, err
 	}
-	first, err := s.directoryContext(ctx, request.WorkspaceID, request.RelativeDirectory, false)
+	first, err := s.directoryContext(ctx, q.WorkspaceID, q.RelativeDirectory, false)
 	if err != nil {
 		return nil, err
 	}
-	if !first.valid(request.RelativeDirectory) || !witnessed(first.Physical) || !witnessed(first.ApprovedPhysical) {
+	if !first.valid(q.RelativeDirectory) || !witnessed(first.Physical) || !witnessed(first.ApprovedPhysical) {
 		return nil, contractInvalid("COMPUTER_CONTRACT_INVALID")
 	}
 	instructions := make([]Instruction, 0, len(directories))
@@ -58,7 +58,7 @@ func (s leased) Bootstrap(ctx context.Context, request BootstrapQuery) (*Bootstr
 			if directory != "." {
 				path = directory + "/AGENTS.md"
 			}
-			read, err := s.Read(ctx, ReadQuery{WorkspaceID: request.WorkspaceID, RelativePath: path})
+			read, err := s.Read(ctx, ReadQuery{WorkspaceID: q.WorkspaceID, RelativePath: path})
 			var instruction Instruction
 			if err != nil {
 				var failure *domain.AuthorityFailure
@@ -99,11 +99,11 @@ func (s leased) Bootstrap(ctx context.Context, request BootstrapQuery) (*Bootstr
 			}
 		}
 	}
-	last, err := s.directoryContext(ctx, request.WorkspaceID, request.RelativeDirectory, false)
+	last, err := s.directoryContext(ctx, q.WorkspaceID, q.RelativeDirectory, false)
 	if err != nil {
 		return nil, err
 	}
-	if !last.valid(request.RelativeDirectory) || last.Root != first.Root || last.ApprovedRoot != first.ApprovedRoot || last.Scope != first.Scope || last.Physical != first.Physical || last.ApprovedPhysical != first.ApprovedPhysical {
+	if !last.valid(q.RelativeDirectory) || last.Root != first.Root || last.ApprovedRoot != first.ApprovedRoot || last.Scope != first.Scope || last.Physical != first.Physical || last.ApprovedPhysical != first.ApprovedPhysical {
 		return nil, contractInvalid("COMPUTER_WORKSPACE_CONTEXT_CHANGED")
 	}
 	var response *BootstrapResult

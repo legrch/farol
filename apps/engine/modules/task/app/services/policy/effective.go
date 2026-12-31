@@ -20,8 +20,8 @@ type EffectiveResult struct{ Selection source.Selection }
 // Effective is the Codex model that is in force. A saved policy decides as
 // ResolveTaskSourceModel does, and one that does not resolve refuses. Only where
 // none is saved does the runtime's default model decide.
-func (s *Service) Effective(ctx context.Context, query EffectiveQuery) (*EffectiveResult, error) {
-	saved, err := Models{Policy: s}.ResolveTaskSourceModel(ctx, query.Config)
+func (s *Service) Effective(ctx context.Context, q EffectiveQuery) (*EffectiveResult, error) {
+	saved, err := Models{Policy: s}.ResolveTaskSourceModel(ctx, q.Config)
 	if err != nil {
 		return nil, err
 	}
@@ -31,7 +31,7 @@ func (s *Service) Effective(ctx context.Context, query EffectiveQuery) (*Effecti
 	case Status(saved.Status) != ConfigMissing:
 		return nil, domain.ErrAgentModel
 	}
-	model, err := codex.DefaultModel(query.Models)
+	model, err := codex.DefaultModel(q.Models)
 	if err != nil {
 		return nil, err
 	}

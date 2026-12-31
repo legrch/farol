@@ -25,15 +25,15 @@ type ReadResult struct {
 	Physical, ApprovedPhysical Root
 }
 
-func (s leased) Read(ctx context.Context, request ReadQuery) (*ReadResult, error) {
-	caller := s.caller(request.WorkspaceID, request.RelativePath)
+func (s leased) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+	caller := s.caller(q.WorkspaceID, q.RelativePath)
 	admitted, err := s.admit(ctx, caller, authority.Read)
 	if err != nil {
 		return nil, err
 	}
-	native := client.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}
-	if request.Range != nil {
-		native.Range = &client.Range{Offset: request.Range.Offset, Length: request.Range.Length}
+	native := client.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: q.RelativePath}
+	if q.Range != nil {
+		native.Range = &client.Range{Offset: q.Range.Offset, Length: q.Range.Length}
 	}
 	result, err := s.workspace.Read(ctx, native)
 	if err != nil {

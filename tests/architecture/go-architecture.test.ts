@@ -4072,6 +4072,10 @@ func (s *Service) Approve(ctx context.Context, id string, revision uint64) error
 }
 func (s Service) Read(ctx context.Context, q ReadQuery) (ReadResult, error) { return ReadResult{}, nil }
 func (s *Service) Write(ctx context.Context, cmd SaveCommand) (*SaveResult, error) { return nil, nil }
+func (s *Service) Close(ctx context.Context, command CloseCommand) (*CloseResult, error) { return nil, nil }
+func (s *Service) List(ctx context.Context, cmd ListQuery) (*ListResult, error) { return nil, nil }
+func (s *Service) Stop(context.Context, StopCommand) (*StopResult, error) { return nil, nil }
+func (s *Service) Look(_ context.Context, _ LookQuery) (*LookResult, error) { return nil, nil }
 `;
     expect(
       reportsOf(
@@ -4085,6 +4089,8 @@ func (s *Service) Write(ctx context.Context, cmd SaveCommand) (*SaveResult, erro
     ).toEqual([
       "Application type ApproveRequest uses a wire suffix; use Command, Query or Result",
       "Service.Approve must take (context.Context, ApproveCommand or ApproveQuery) and return (*ApproveResult, error)",
+      "Service.Close names its input command; write cmd",
+      "Service.List names its input cmd; write q",
       "Service.Read must take (context.Context, ReadCommand or ReadQuery) and return (*ReadResult, error)",
       "Service.Write must take (context.Context, WriteCommand or WriteQuery) and return (*WriteResult, error)",
       "Contract type CreateCommand uses an application suffix; use Request or Response",

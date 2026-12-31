@@ -11,12 +11,12 @@ import (
 // details are projected once from the immutable original retained result.
 // The potentially expensive filter runs without an owner lock and is never
 // an execution or publication prerequisite.
-func (c *call) details(ctx context.Context, query auditQuery) (process.AuditDetails, bool) {
+func (c *call) details(ctx context.Context, q auditQuery) (process.AuditDetails, bool) {
 	var none process.AuditDetails
 	if ctx == nil || ctx.Err() != nil {
 		return none, false
 	}
-	result, p, _ := c.published(query)
+	result, p, _ := c.published(q)
 	if result == nil || p.auditOnce == nil || p.auditLock == nil {
 		return none, false
 	}

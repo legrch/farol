@@ -22,16 +22,16 @@ type ObserveResult struct {
 }
 
 // Observe answers the state, with what the caller asked for.
-func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResult, error) {
+func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
 	var answer ObserveResult
-	if query.Next {
+	if q.Next {
 		next := s.queue.take(ctx, nextWait)
 		answer.Done, answer.Report = next.done, next.report
 	}
-	if query.Health {
+	if q.Health {
 		answer.Health = s.deps.Tunnel.Health(ctx)
 	}
-	if query.Polling {
+	if q.Polling {
 		answer.Polling = s.deps.Tunnel.Polling(ctx)
 	}
 	answer.State = s.deps.Tunnel.Snapshot()

@@ -30,8 +30,8 @@ func (r *Capability) ProcessEnd(ctx context.Context, reference audit.Reference) 
 // audit reads only an original, acknowledged publication owned by this
 // backend lifetime. It neither resumes work nor restores READ authority.
 // Foreign or incomplete references disclose no result.
-func (c *call) audit(query auditQuery) (process.TerminalAudit, bool) {
-	result, _, kept := c.published(query)
+func (c *call) audit(q auditQuery) (process.TerminalAudit, bool) {
+	result, _, kept := c.published(q)
 	if kept != nil {
 		return kept.audit, kept.observed
 	}
@@ -43,20 +43,20 @@ func (c *call) audit(query auditQuery) (process.TerminalAudit, bool) {
 
 // published is the operation's acknowledged original result and attempt, and
 // what stands for its output once that was released.
-func (c *call) published(query auditQuery) (*process.Completion, *Attempt, *released) {
-	if c.d.Ledger == nil || !c.valid(query.OperationID) || !c.valid(query.BuildID) || !c.valid(query.RuntimeID) {
+func (c *call) published(q auditQuery) (*process.Completion, *Attempt, *released) {
+	if c.d.Ledger == nil || !c.valid(q.OperationID) || !c.valid(q.BuildID) || !c.valid(q.RuntimeID) {
 		return nil, nil, nil
 	}
 	var result *process.Completion
 	var p *Attempt
 	var kept *released
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-		attempt, _ := held.Attempt(query.OperationID)
-		if attempt == nil || attempt.execution.Publication == "" || !attempt.execution.Original(query.OperationID) {
+		attempt, _ := held.Attempt(q.OperationID)
+		if attempt == nil || attempt.execution.Publication == "" || !attempt.execution.Original(q.OperationID) {
 			return
 		}
 		r := attempt.execution.Result
-		if r.Scope.Host.BuildID != query.BuildID || r.Scope.Host.RuntimeID != query.RuntimeID {
+		if r.Scope.Host.BuildID != q.BuildID || r.Scope.Host.RuntimeID != q.RuntimeID {
 			return
 		}
 		result, p, kept = r, attempt, attempt.released

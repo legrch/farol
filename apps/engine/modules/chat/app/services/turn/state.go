@@ -16,8 +16,8 @@ type StateResult struct {
 }
 
 // State reads the live state of a retained turn.
-func (s *Service) State(ctx context.Context, query StateQuery) (*StateResult, error) {
-	binding, state, err := s.parts.Turns.State(ctx, query.Handle)
+func (s *Service) State(ctx context.Context, q StateQuery) (*StateResult, error) {
+	binding, state, err := s.parts.Turns.State(ctx, q.Handle)
 	if err != nil {
 		return nil, err
 	}

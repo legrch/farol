@@ -25,20 +25,20 @@ type ProbeResult struct {
 // Probe asks a file for its version, for the choice of a new client. The choice is
 // judged before the file is run and again after it. A refused one binds the
 // backend to no host.
-func (s *Service) Probe(ctx context.Context, command ProbeCommand) (*ProbeResult, error) {
-	if code := s.deps.Tunnel.Fits(command.Host); code != "" {
+func (s *Service) Probe(ctx context.Context, cmd ProbeCommand) (*ProbeResult, error) {
+	if code := s.deps.Tunnel.Fits(cmd.Host); code != "" {
 		return &ProbeResult{Refused: code}, nil
 	}
 	judge := s.deps.Tunnel.Judged()
 	if code := chosen(ctx, judge, false); code != "" {
 		return &ProbeResult{Refused: code}, nil
 	}
-	owner, code := s.deps.Tunnel.Use(command.Host)
+	owner, code := s.deps.Tunnel.Use(cmd.Host)
 	if code != "" {
 		return &ProbeResult{Refused: code}, nil
 	}
 	return s.job(func(ctx context.Context) Done {
-		probed, err := owner.Probe(ctx, command.Selection)
+		probed, err := owner.Probe(ctx, cmd.Selection)
 		if err != nil {
 			return ended(err)
 		}

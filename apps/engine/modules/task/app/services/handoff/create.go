@@ -26,15 +26,15 @@ type CreateResult struct {
 // Create starts one worker per OperationID, however often and from however many
 // calls or engine runs it is asked. An error other than domain.ErrUnknown or
 // capability.ErrHandoffHeld says that this call stored nothing.
-func (s *Service) Create(ctx context.Context, c CreateCommand) (*CreateResult, error) {
-	return changed(ctx, s, c.DeadlineMillis, task.Create, func(ctx context.Context, one call) (*CreateResult, error) {
-		taskID, receipt, err := one.Effects.Create(ctx, one.by, capability.HandoffCreation{OperationID: c.OperationID, ProjectID: c.ProjectID, Revision: c.ExpectedRevision, Message: c.Message})
+func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult, error) {
+	return changed(ctx, s, cmd.DeadlineMillis, task.Create, func(ctx context.Context, one call) (*CreateResult, error) {
+		taskID, receipt, err := one.Effects.Create(ctx, one.by, capability.HandoffCreation{OperationID: cmd.OperationID, ProjectID: cmd.ProjectID, Revision: cmd.ExpectedRevision, Message: cmd.Message})
 		if err != nil {
 			return nil, err
 		}
 		out := &CreateResult{TaskID: taskID, Accepted: true, Receipt: receipt}
 		if receipt.State == task.Known {
-			out.DispatchID = c.OperationID
+			out.DispatchID = cmd.OperationID
 		}
 		return out, nil
 	})

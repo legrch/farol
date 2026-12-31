@@ -17,8 +17,8 @@ type CompareResult struct{ Changed bool }
 
 // Compare retains no mutable input or result. Callers must not mutate bytes
 // during the call. Errors never carry a comparison result or saved contents.
-func (s *Service) Compare(ctx context.Context, query CompareQuery) (*CompareResult, error) {
-	before, candidate := query.Before, query.Candidate
+func (s *Service) Compare(ctx context.Context, q CompareQuery) (*CompareResult, error) {
+	before, candidate := q.Before, q.Candidate
 	if s == nil || s.decoder == nil || s.policy == nil || s.comparator == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: Unavailable}
 	}

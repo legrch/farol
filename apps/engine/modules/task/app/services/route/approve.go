@@ -29,8 +29,8 @@ type ApproveResult struct {
 // Approve proves a route over the current settings and saves it for twelve
 // hours. The same command again proves and saves it anew. A refusal saved
 // nothing.
-func (s *Service) Approve(ctx context.Context, command ApproveCommand) (*ApproveResult, error) {
-	if !command.Valid() {
+func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResult, error) {
+	if !cmd.Valid() {
 		return &ApproveResult{Outcome: refused(codex.InputInvalid)}, nil
 	}
 	// Everything before the save has one budget, the first look included.
@@ -47,7 +47,7 @@ func (s *Service) Approve(ctx context.Context, command ApproveCommand) (*Approve
 		return &ApproveResult{Outcome: refused(codex.ChangeInProgress)}, nil
 	}
 	defer leave()
-	proven, err := s.prove(checking, command.Choice, shown)
+	proven, err := s.prove(checking, cmd.Choice, shown)
 	if err == nil {
 		err = checking.Err()
 	}

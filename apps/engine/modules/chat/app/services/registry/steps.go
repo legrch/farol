@@ -13,10 +13,10 @@ type StepsResult struct{ Steps []conversation.Step }
 
 // Steps judges a command over the committed tasks and changes nothing, also
 // before an open, when no task is held.
-func (s *Service) Steps(_ context.Context, query StepsQuery) (*StepsResult, error) {
+func (s *Service) Steps(_ context.Context, q StepsQuery) (*StepsResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
-	steps, err := s.state.Steps(query.Command)
+	steps, err := s.state.Steps(q.Command)
 	if err != nil {
 		return nil, err
 	}

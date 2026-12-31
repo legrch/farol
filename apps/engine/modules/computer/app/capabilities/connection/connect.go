@@ -28,7 +28,7 @@ type ConnectCommand struct {
 
 // Connect holds a single intention through its final check. A Stop withdraws the
 // remaining steps, never a key change already sent.
-func (s *Capability) Connect(ctx context.Context, command ConnectCommand) connection.Connected {
+func (s *Capability) Connect(ctx context.Context, cmd ConnectCommand) connection.Connected {
 	mine, done, begins := s.begin(ctx, true)
 	if !begins {
 		return connection.Connected{Outcome: connection.Refused(domain.ErrConnectorRunning), Step: connection.StepKeyAdmission}
@@ -37,7 +37,7 @@ func (s *Capability) Connect(ctx context.Context, command ConnectCommand) connec
 	defer done()
 	steps := workflow{
 		connection: s, owner: mine, ctx: mine.ctx,
-		command: command, revision: command.Revision,
+		command: cmd, revision: cmd.Revision,
 	}
 	steps.run()
 	result := &steps.result
@@ -46,7 +46,7 @@ func (s *Capability) Connect(ctx context.Context, command ConnectCommand) connec
 	}
 	result.Finish()
 	s.progress(result.Step, result.Status)
-	if result.Step == connection.StepConnected && command.Key == nil {
+	if result.Step == connection.StepConnected && cmd.Key == nil {
 		result.Step = connection.StepSavedComplete
 	}
 	return *result

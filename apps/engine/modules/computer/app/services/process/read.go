@@ -22,26 +22,26 @@ type ReadResult struct{ Reading *process.Reading }
 
 // Read observes the original attempt through a fresh READ lease, or the
 // stored original result when this root holds no record of the operation.
-func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
+func (on Slotted) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	c := on.c
-	if !c.valid(query.OperationID) {
+	if !c.valid(q.OperationID) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	lease, err := on.lease(ctx)
 	if err != nil {
 		return nil, err
 	}
-	found, err := c.d.Commands.Find(query.OperationID, lease)
+	found, err := c.d.Commands.Find(q.OperationID, lease)
 	if err != nil {
 		return nil, err
 	}
 	switch {
 	case found.Missing:
-		return c.cold(ctx, lease, query, found)
+		return c.cold(ctx, lease, q, found)
 	case found.Stored != nil:
-		return c.stored(ctx, found, query)
+		return c.stored(ctx, found, q)
 	}
-	return observed(found.Process.Read(ctx, found.Reader, found.Workspace, query.Handle, query.Window))
+	return observed(found.Process.Read(ctx, found.Reader, found.Workspace, q.Handle, q.Window))
 }
 
 // cold looks up a stored result. It belongs only to an already admitted
@@ -49,12 +49,12 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 // can clear a retained owner, claim a new operation, renew its execution,
 // settle retirement, or reconstruct a child. The fixed original seal selects
 // the physical workspace; a request supplies no roots or callbacks.
-func (c *Service) cold(ctx context.Context, lease *readLease, query ReadQuery, found *capability.FoundCommand) (*ReadResult, error) {
+func (c *Service) cold(ctx context.Context, lease *readLease, q ReadQuery, found *capability.FoundCommand) (*ReadResult, error) {
 	if !c.d.Commands.Ready() || lease == nil || ctx == nil || c.d.Observe == nil ||
-		!c.valid(query.OperationID) || !c.valid(query.Handle) || !query.Window.Valid(true) {
+		!c.valid(q.OperationID) || !c.valid(q.Handle) || !q.Window.Valid(true) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	operation := query.OperationID
+	operation := q.OperationID
 	current := found.Reader
 	// Gate internal journal IO by the current authenticated READ lifetime.
 	// Full original-path and fresh physical authority checks follow the sealed
@@ -93,15 +93,15 @@ func (c *Service) cold(ctx context.Context, lease *readLease, query ReadQuery, f
 	if err != nil {
 		return nil, err
 	}
-	return observed(reader.Read(ctx, query.Handle, query.Window))
+	return observed(reader.Read(ctx, q.Handle, q.Window))
 }
 
 // stored reads a released command from the store under the same READ
 // authority. The facts are the ones held, and the store gives only the chunks
 // this window needs, which must be the published ones: a store that cannot give
 // them back is an unknown outcome, never other or empty output.
-func (c *Service) stored(ctx context.Context, found *capability.FoundCommand, query ReadQuery) (*ReadResult, error) {
-	operation, kept, workspace, current := query.OperationID, found.Stored, found.Workspace, found.Reader
+func (c *Service) stored(ctx context.Context, found *capability.FoundCommand, q ReadQuery) (*ReadResult, error) {
+	operation, kept, workspace, current := q.OperationID, found.Stored, found.Workspace, found.Reader
 	facts := kept.Facts
 	if workspace == nil && !facts.Intent.Seal.Full {
 		return nil, refuse("PROCESS_UNAVAILABLE")
@@ -114,7 +114,7 @@ func (c *Service) stored(ctx context.Context, found *capability.FoundCommand, qu
 		return nil, err
 	}
 	// A request that names no part of this result does not reach the store.
-	window, err := reader.Select(query.Handle, query.Window)
+	window, err := reader.Select(q.Handle, q.Window)
 	if err != nil {
 		return nil, process.Refused(err)
 	}

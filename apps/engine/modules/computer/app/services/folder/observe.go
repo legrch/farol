@@ -24,8 +24,8 @@ type ObserveResult struct {
 }
 
 // Observe asks the owner of the original edit and sends nothing.
-func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResult, error) {
-	held, code := s.undelivered(ctx, s.deps.Facts(), query.OperationID)
+func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
+	held, code := s.undelivered(ctx, s.deps.Facts(), q.OperationID)
 	if code != "" {
 		return &ObserveResult{Outcome: connector.Declined(code)}, nil
 	}

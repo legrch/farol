@@ -31,20 +31,20 @@ type StartResult struct {
 // for, and Start answers no result and, where the engine left cleanly, no
 // failure. An engine that serves is not left without the connector it was
 // started for: it is ended in order, and Start fails with the start's code.
-func (h Host) Start(ctx context.Context, command StartCommand) (*StartResult, error) {
+func (h Host) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
 	s := h.s
 	if ctx.Err() != nil {
 		return nil, nil
 	}
-	facts := client.HostFacts{Home: command.Home}
-	if command.Tunnel != "" {
-		named, err := s.deps.Programs.Named(command.Tunnel)
+	facts := client.HostFacts{Home: cmd.Home}
+	if cmd.Tunnel != "" {
+		named, err := s.deps.Programs.Named(cmd.Tunnel)
 		if err != nil {
 			return nil, err
 		}
 		facts.Tunnel = named
 	}
-	engine, err := s.deps.Engines.Start(client.EngineLaunch{StateDirectory: command.StateDirectory, Home: command.Home, Diagnostics: h.diagnostics})
+	engine, err := s.deps.Engines.Start(client.EngineLaunch{StateDirectory: cmd.StateDirectory, Home: cmd.Home, Diagnostics: h.diagnostics})
 	if err != nil {
 		return nil, failure.Wrap(failure.Unavailable, codeNotStarted, err)
 	}
@@ -53,7 +53,7 @@ func (h Host) Start(ctx context.Context, command StartCommand) (*StartResult, er
 	if err != nil {
 		return nil, session.unserved(ctx, failure.Of(err), err)
 	}
-	if command.Connect {
+	if cmd.Connect {
 		if err := session.connect(ctx, facts); err != nil {
 			return nil, session.unconnected(ctx, err)
 		}
