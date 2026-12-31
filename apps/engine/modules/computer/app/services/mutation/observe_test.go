@@ -33,10 +33,10 @@ func TestObserveRefusesFromTheLedger(t *testing.T) {
 		"other-kind": {&mutationRecord{settled: true}, "COMPUTER_MUTATION_OPERATION_CONFLICT", nil},
 		// A refusal before the engine stays when the rest of the record left.
 		"rested refusal": {&mutationRecord{settled: true, rested: true, failure: refused}, "", refused},
-		"other-path":     {&mutationRecord{settled: true, attempt: Fixture{Workspace: "work", Path: "other.md"}.Attempt()}, "COMPUTER_MUTATION_OPERATION_CONFLICT", nil},
-		"pending":        {&mutationRecord{pending: true, attempt: Fixture{Workspace: "work", Path: "note.md"}.Attempt()}, "COMPUTER_MUTATION_IN_PROGRESS", nil},
-		"ownerless":      {&mutationRecord{settled: true, attempt: Fixture{Workspace: "work", Path: "note.md"}.Attempt()}, "COMPUTER_INVALID_REQUEST", nil},
-		"refused":        {&mutationRecord{settled: true, failure: refused, attempt: Fixture{Workspace: "work", Path: "note.md"}.Attempt()}, "", refused},
+		"other-path":     {&mutationRecord{settled: true, attempt: attempted(t, "work", "other.md")}, "COMPUTER_MUTATION_OPERATION_CONFLICT", nil},
+		"pending":        {&mutationRecord{pending: true, attempt: attempted(t, "work", "note.md")}, "COMPUTER_MUTATION_IN_PROGRESS", nil},
+		"ownerless":      {&mutationRecord{settled: true, attempt: attempted(t, "work", "note.md")}, "COMPUTER_INVALID_REQUEST", nil},
+		"refused":        {&mutationRecord{settled: true, failure: refused, attempt: attempted(t, "work", "note.md")}, "", refused},
 	} {
 		h := newMutationHarness(t)
 		readable(h)
@@ -125,19 +125,19 @@ func TestObserveReadsTheRecordAfterARefusedRepeat(t *testing.T) {
 func TestObservationNeedsARoutedSlot(t *testing.T) {
 	h := newMutationHarness(t)
 	h.slot.ready = false
-	if _, err := For(h.c, h.slot).observation(context.Background()); err == nil {
+	if _, err := For(h.c, h.slot).observation(context.Background(), identity("owner")()); err == nil {
 		t.Fatal("unrouted slot admitted a read")
 	}
 	unavailable := errors.New("unavailable")
 	h.d.Unavailable = func() error { return unavailable }
-	if _, err := For(New(h.d), h.slot).observation(context.Background()); err != unavailable {
+	if _, err := For(New(h.d), h.slot).observation(context.Background(), identity("owner")()); err != unavailable {
 		t.Fatal("composition's refusal was not used", err)
 	}
 }
 
 func TestObservationRefusesAForeignIdentity(t *testing.T) {
 	h := newMutationHarness(t)
-	out, err := For(h.c, h.slot).observation(context.Background())
+	out, err := For(h.c, h.slot).observation(context.Background(), identity("owner")())
 	if err != nil {
 		t.Fatal(err)
 	}

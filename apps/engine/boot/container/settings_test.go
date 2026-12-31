@@ -27,10 +27,10 @@ import (
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -429,7 +429,7 @@ func withDeliveryStore(t *testing.T, runtime *container, store repo.DeliveryStor
 
 // settingsMutationOperation is the data of one ledger record, which only the
 // test seam reaches.
-type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *commandcap.Attempt]
+type settingsMutationOperation = ledgercap.Fields[*writecap.Attempt, *commandcap.Attempt]
 
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
@@ -478,7 +478,7 @@ func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.Delivery
 // these helpers, not the pins.
 // fixture reads the operation ledger without its lock, as tests read its
 // fields before the ledger moved.
-func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *commandcap.Attempt] {
+func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*writecap.Attempt, *commandcap.Attempt] {
 	return ledgercap.FixtureOf(s.Capability)
 }
 

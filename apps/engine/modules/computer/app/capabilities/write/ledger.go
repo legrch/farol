@@ -1,0 +1,12 @@
+package write
+
+import "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+
+// Ledger is the composed mutation ledger of this root.
+func (c *Capability) Ledger() repo.ConnectorLedger {
+	w := c.writer()
+	if !w.Serves() {
+		return nil
+	}
+	return w.Records
+}

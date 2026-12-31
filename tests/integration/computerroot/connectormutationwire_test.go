@@ -11,6 +11,9 @@ import (
 
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -789,7 +792,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			}
 			if tc.name == "write-claimed-elsewhere" {
 				record, ok := ledgerRecord(s.mutations(), "claimed")
-				if !ok || record.Pending || !record.Settled || record.Mutation.Engine() != nil || journal.admits != 0 {
+				if !ok || record.Pending || !record.Settled || !record.Mutation.Unran() || journal.admits != 0 {
 					t.Fatal("claim refusal left no settled record", record)
 				}
 				again := connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read(s, "claimed", "note.md"))
@@ -847,21 +850,35 @@ func TestConnectorMutationWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 // Capture the real attempt at admission. Refusing it leaves it without an
 // engine and spends no claim on the root whose read we are testing.
 type refusingLedger struct {
-	repo.Ledger[*mutationsvc.Attempt]
-	attempt *mutationsvc.Attempt
+	repo.Ledger[*writecap.Attempt]
+	attempt *writecap.Attempt
 }
 
-func (l *refusingLedger) Admit(_ context.Context, a repo.LedgerAdmission[*mutationsvc.Attempt]) (ledgerdomain.Refusal, error) {
+func (l *refusingLedger) Admit(_ context.Context, a repo.LedgerAdmission[*writecap.Attempt]) (ledgerdomain.Refusal, error) {
 	l.attempt = a.Attempt
 	return ledgerdomain.Frozen, nil
 }
 
-func unranMutation(t *testing.T, s *computerConnector, path string) *mutationsvc.Attempt {
+// refusingRecords is an own ledger whose edit view is the refusing one.
+type refusingRecords struct {
+	repo.ConnectorLedger
+	ledger *refusingLedger
+}
+
+func (r refusingRecords) Mutations() (repo.Ledger[*writecap.Attempt], error) { return r.ledger, nil }
+
+func unranMutation(t *testing.T, s *computerConnector, path string) *writecap.Attempt {
 	t.Helper()
 	l := new(refusingLedger)
 	deps, _, _ := chatMutationDependencies()
-	c := mutationsvc.New(mutationsvc.Dependencies{
-		Ledger: l, Digester: deps.Digester, Clock: s.root.publicationClock(), Engine: mutationcap.New(mutationcap.Dependencies{}), Valid: envelope.ValidID,
+	writes := writecap.New(writecap.Dependencies{Writer: func() writecap.Writer {
+		return writecap.Writer{Records: refusingRecords{ledger: l}, Joined: true}
+	}})
+	c := mutationsvc.New(mutationsvc.Dependencies{Writes: writes, Valid: envelope.ValidID,
+		Identity: func() computerclient.ConnectorIdentity { return computerclient.ConnectorIdentity{} },
+		Digester: func() computerclient.MutationDigester { return deps.Digester },
+		Clock:    s.root.publicationClock,
+		Engine:   func() computercapability.MutationEngine { return mutationcap.New(mutationcap.Dependencies{}) },
 	})
 	slot := s.SlotPort(connectorSlotHandle(t, s))
 	_, err := mutationsvc.For(c, slot).Mutate(context.Background(), mutationsvc.MutateCommand{

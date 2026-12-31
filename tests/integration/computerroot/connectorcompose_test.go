@@ -14,11 +14,11 @@ import (
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -36,7 +36,7 @@ import (
 type connectorInputs struct {
 	ctx      context.Context
 	root     *publication.Capability
-	edits    func() mutationsvc.Writer
+	edits    func() writecap.Writer
 	commands func() commandcap.Writer
 	shell    func() computercapability.ShellSelection
 	handoff  func() *handoffsvc.Run
@@ -118,7 +118,7 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 // connectorRecords is a ledger of which no view can be read.
 type connectorRecords struct{ computerrepo.ConnectorLedger }
 
-func (connectorRecords) Mutations() (computerrepo.Ledger[*mutationsvc.Attempt], error) {
+func (connectorRecords) Mutations() (computerrepo.Ledger[*writecap.Attempt], error) {
 	return nil, errors.New("no view")
 }
 func (connectorRecords) Processes() (computerrepo.Ledger[*commandcap.Attempt], error) {
@@ -131,8 +131,8 @@ func connectorShell(context.Context, computercapability.Execution, processdomain
 
 func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	in := connectorComposition(t)
-	edits, commands, shell := mutationsvc.Writer{}, commandcap.Writer{}, computercapability.ShellSelection(nil)
-	in.edits = func() mutationsvc.Writer { return edits }
+	edits, commands, shell := writecap.Writer{}, commandcap.Writer{}, computercapability.ShellSelection(nil)
+	in.edits = func() writecap.Writer { return edits }
 	in.commands = func() commandcap.Writer { return commands }
 	in.shell = func() computercapability.ShellSelection { return shell }
 	c := in.composed(t)
@@ -142,7 +142,7 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 		t.Fatal("no owner claimed a ledger", c.Edits().Composition())
 	}
 	records := connectorRecords{}
-	edits, commands = mutationsvc.Writer{Records: records}, commandcap.Writer{Records: records}
+	edits, commands = writecap.Writer{Records: records}, commandcap.Writer{Records: records}
 	if c.Edits().Ledger() != nil || c.Edits().Composition() != (computerclient.ConnectorComposition{Write: true, Shell: true, Foreign: true}) {
 		t.Fatal("another root's ledger", c.Edits().Ledger(), c.Edits().Composition())
 	}

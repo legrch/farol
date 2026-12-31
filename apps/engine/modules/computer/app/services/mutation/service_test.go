@@ -9,13 +9,13 @@ import (
 	"time"
 
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -184,32 +184,52 @@ func requireCode(t *testing.T, err error, code string) {
 // writtenHash is that of the text "new", which these tests write.
 const writtenHash = "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"
 
-func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
-	cause := errors.New("cause")
-	if !errors.Is(&Unsettled{Cause: &Boundary{Err: cause}}, cause) || (&Boundary{}).Error() == "" || (&Unsettled{}).Error() != "connector_mutation_unsettled" {
-		t.Fatal("markers")
-	}
-	if settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "durable", Phase: "completed"}}, nil) != true || settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "memory", Phase: "completed"}}, nil) {
-		t.Fatal("settlement")
-	}
+// ownRecords is this root's own ledger with the fake view of its edits.
+type ownRecords struct {
+	repo.ConnectorLedger
+	view repo.Ledger[*writecap.Attempt]
 }
 
-func TestFixtureBuildsTheAttempt(t *testing.T) {
-	engine := &struct{ capability.MutationAttempt }{}
-	a := Fixture{Workspace: "work", Path: "note.md", Generation: 7, Engine: engine}.Attempt()
-	if a.Workspace() != "work" || a.Path() != "note.md" || a.Generation() != 7 || a.Engine() != engine || (*Attempt)(nil).Engine() != nil {
-		t.Fatal("fixture attempt differs")
+func (r ownRecords) Mutations() (repo.Ledger[*writecap.Attempt], error) { return r.view, nil }
+
+// writes are the attempts over a fake ledger, as composition hands them to the
+// operations.
+func writes(l *mutationLedger) *writecap.Capability {
+	return writecap.New(writecap.Dependencies{Writer: func() writecap.Writer {
+		return writecap.Writer{Records: ownRecords{view: l}, Joined: true}
+	}})
+}
+
+// attempted is an attempt of the target that never had an engine, as one just
+// admitted.
+func attempted(t *testing.T, workspace, path string) *writecap.Attempt {
+	t.Helper()
+	l := &mutationLedger{records: map[string]*mutationRecord{}}
+	if _, err := writes(l).Begin(context.Background(), capability.WriteAttempt{OperationID: "op", Workspace: workspace, Path: path}); err != nil {
+		t.Fatal(err)
 	}
+	return l.records["op"].attempt
 }
 
-// Fixture supplies ledger records without running the engine.
-type Fixture struct {
-	Workspace, Path string
-	Generation      uint64
-	Engine          capability.MutationAttempt
-}
-
-// Attempt is a new attempt in the fixture's state.
-func (f Fixture) Attempt() *Attempt {
-	return &Attempt{workspace: f.Workspace, path: f.Path, generation: f.Generation, engine: f.Engine}
+// Every port is read before an attempt is admitted, and a missing one refuses.
+func TestEveryPortIsNeededBeforeAnAttempt(t *testing.T) {
+	for name, remove := range map[string]func(*Dependencies){
+		"writes":      func(d *Dependencies) { d.Writes = nil },
+		"no ledger":   func(d *Dependencies) { d.Writes = writecap.New(writecap.Dependencies{}) },
+		"identity":    func(d *Dependencies) { d.Identity = nil },
+		"engine":      func(d *Dependencies) { d.Engine = nil },
+		"no engine":   func(d *Dependencies) { d.Engine = func() capability.MutationEngine { return nil } },
+		"clock":       func(d *Dependencies) { d.Clock = nil },
+		"no clock":    func(d *Dependencies) { d.Clock = func() port.Clock { return nil } },
+		"valid":       func(d *Dependencies) { d.Valid = nil },
+		"no digester": func(d *Dependencies) { d.Digester = func() client.MutationDigester { return nil } },
+	} {
+		h := newMutationHarness(t)
+		remove(&h.d)
+		_, err := For(New(h.d), h.slot).Mutate(context.Background(), h.command("op"))
+		boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
+		if len(h.l.records) != 0 {
+			t.Fatal(name, "admitted an attempt")
+		}
+	}
 }

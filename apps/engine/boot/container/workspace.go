@@ -14,11 +14,11 @@ import (
 	editcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/edit"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
@@ -50,7 +50,7 @@ type writeOwner struct {
 	mutationcap.Dependencies
 	// The one ledger owns the records, their admission state and the one
 	// ledger lock.
-	*ledgercap.Capability[*mutationsvc.Attempt, *commandcap.Attempt]
+	*ledgercap.Capability[*writecap.Attempt, *commandcap.Attempt]
 }
 
 // WriteOwner joins the root to one ledger after checking the required engines.
@@ -69,7 +69,7 @@ func WriteOwner(root mutationcap.Dependencies, claim func(string) error, claims 
 // compose builds the owner's one ledger over its own lock and its root's claim
 // set.
 func (o *writeOwner) compose(claim func(string) error, claims *claimcap.Capability) (err error) {
-	o.Capability, err = ledgercap.New[*mutationsvc.Attempt, *commandcap.Attempt](ledgercap.Dependencies{Gate: new(sync.Mutex), Claims: claims,
+	o.Capability, err = ledgercap.New[*writecap.Attempt, *commandcap.Attempt](ledgercap.Dependencies{Gate: new(sync.Mutex), Claims: claims,
 		Ready: o.Ready}, claim)
 	return err
 }
@@ -90,9 +90,9 @@ func (o *writeOwner) Edits() *editcap.Capability {
 // EditWriter is this owner as the edits of a connector of root write through it
 // now: its ledger, whether it serves that root and its write owners. A nil owner
 // has none of them.
-func (o *writeOwner) EditWriter(root mutationcap.RootID) mutationsvc.Writer {
+func (o *writeOwner) EditWriter(root mutationcap.RootID) writecap.Writer {
 	o = o.own()
-	return mutationsvc.WriterOf(o.Capability, o.Serves(root), o.engine(), o.Writes.Digester)
+	return writecap.WriterOf(o.Capability, o.Serves(root), o.engine(), o.Writes.Digester)
 }
 
 // engine is the engine of one edit over this owner's root as it is now.

@@ -77,7 +77,7 @@ func TestConnectorMutationRootRetainsOneOriginalAcrossReconnect(t *testing.T) {
 	if err != nil || first == nil || first.Phase != "completed" || first.Publication != "durable" || first.Origin.ConnectorGeneration != 9007199254740993 || first.Origin.CallID != "original-call" {
 		t.Fatal("original mutation failed", first, err)
 	}
-	if len(s.mutations().fixture().Records()) != 1 || s.mutations().fixture().Records()["original"].Mutation.Engine() == nil || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
+	if len(s.mutations().fixture().Records()) != 1 || s.mutations().fixture().Records()["original"].Mutation.Unran() || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
 		t.Fatal("not one shared attempt")
 	}
 	for i := 0; i < 2; i++ {
@@ -369,7 +369,7 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 // mutate and observeMutation drive one connector mutation through the
 // mutation service, as the desktop methods do.
 func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, command mutationsvc.ConnectorCommand) (*state.ConnectorOutcome, error) {
-	out, err := mutationsvc.For(s.Edits().Connector(), s.SlotPort(slot)).Mutate(ctx, mutationsvc.MutateCommand{OperationID: operation, CallID: call,
+	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Mutate(ctx, mutationsvc.MutateCommand{OperationID: operation, CallID: call,
 		Request: command})
 	if err != nil {
 		return nil, err
@@ -378,7 +378,7 @@ func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, ope
 }
 
 func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationsvc.ConnectorObservation) (*state.ConnectorOutcome, error) {
-	out, err := mutationsvc.For(s.Edits().Connector(), s.SlotPort(slot)).Observe(ctx, mutationsvc.ObserveQuery{OperationID: operation, Request: request})
+	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Observe(ctx, mutationsvc.ObserveQuery{OperationID: operation, Request: request})
 	if err != nil {
 		return nil, err
 	}

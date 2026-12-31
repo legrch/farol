@@ -1,0 +1,75 @@
+package write
+
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+)
+
+// Find is the operation as one look at the ledger answers it for the target.
+func (c *Capability) Find(operation, workspace, path string) (capability.FoundWrite, error) {
+	view := c.view()
+	if view == nil {
+		return nil, state.InvalidRequest()
+	}
+	out := &found{ledger: view, operation: operation}
+	var refused error
+	view.With(func(held repo.LedgerHeld[*Attempt]) {
+		original, exists := held.Attempt(operation)
+		out.original, out.missing = original, !exists
+		switch {
+		case !exists:
+		case held.Entry(operation).Rested && held.Failure(operation) != nil:
+			// Refused before the engine: the journal has nothing of it.
+			out.failure = held.Failure(operation)
+		case held.Entry(operation).Earlier:
+			// The journal's record answers, as for a cold owner.
+			out.earlier = true
+		case original == nil || original.workspace != workspace || original.path != path:
+			refused = state.Bounded("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
+		case held.Entry(operation).Phase == ledger.Pending:
+			refused = state.Bounded("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
+		default:
+			out.engine, out.failure = original.engine, held.Failure(operation)
+		}
+	})
+	if refused != nil {
+		return nil, refused
+	}
+	return out, nil
+}
+
+// found is one look: what the ledger held then, and the ledger it was.
+type found struct {
+	ledger           repo.Ledger[*Attempt]
+	operation        string
+	original         *Attempt
+	missing, earlier bool
+	engine           capability.MutationAttempt
+	failure          error
+}
+
+func (f *found) Missing() bool                      { return f.missing }
+func (f *found) Earlier() bool                      { return f.earlier }
+func (f *found) Engine() capability.MutationAttempt { return f.engine }
+func (f *found) Failure() error                     { return f.failure }
+
+// Appeared reports that the ledger holds an attempt of the operation now.
+func (f *found) Appeared() bool {
+	appeared := false
+	f.ledger.With(func(held repo.LedgerHeld[*Attempt]) { _, appeared = held.Attempt(f.operation) })
+	return appeared
+}
+
+// Settle settles the record only while it holds the attempt that was looked at.
+func (f *found) Settle() {
+	if f.original == nil {
+		return
+	}
+	f.ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		if current, _ := held.Attempt(f.operation); current == f.original {
+			held.Settle(f.operation, true)
+		}
+	})
+}

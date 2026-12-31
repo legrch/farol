@@ -13,10 +13,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -91,7 +91,7 @@ func readConnector(t *testing.T, f *taskReadSourceFixture, endpoint *connectorEn
 	// The profile has no mutation owner or shell, as on a read-only launch.
 	var err error
 	s.Connector, err = container.ComputerConnector(ctx, s.root.shared(), s.root.root, s.root.typed,
-		func() mutationsvc.Writer { return mutationsvc.Writer{} }, func() commandcap.Writer { return commandcap.Writer{} },
+		func() writecap.Writer { return writecap.Writer{} }, func() commandcap.Writer { return commandcap.Writer{} },
 		func() computercapability.ShellSelection { return nil },
 		func() *handoffsvc.Run { return nil }, readBuildID, journal, p.store.clock, start, nil, journal)
 	if err != nil {

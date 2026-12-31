@@ -9,9 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -56,8 +56,8 @@ func TestSlotPortKeepsItsRootAndSlot(t *testing.T) {
 // A connector's ports answer from its own root and the slot's parts.
 func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 	in := connectorComposition(t)
-	edits := mutationsvc.Writer{}
-	in.edits = func() mutationsvc.Writer { return edits }
+	edits := writecap.Writer{}
+	in.edits = func() writecap.Writer { return edits }
 	s, slot := in.open(t)
 	port, parts := s.SlotPort(slot), slot.Attachment()
 	if !port.Routed() || port.Ready() {
@@ -65,9 +65,9 @@ func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 	}
 	// The writer is read when asked, never at construction.
 	for _, tc := range []struct{ records, joined bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
-		edits = mutationsvc.Writer{Joined: tc.joined}
+		edits = writecap.Writer{Joined: tc.joined}
 		if tc.records {
-			edits.Records = &struct{ mutationsvc.Records }{}
+			edits.Records = &struct{ writecap.Records }{}
 		}
 		if port.Ready() != (tc.records && tc.joined) {
 			t.Fatal("writes", tc)
@@ -135,11 +135,11 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 func TestSlotServesWritesAndCommandsOfTheMoment(t *testing.T) {
 	for _, tc := range []struct{ records, shell bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
 		in := connectorComposition(t)
-		edits := mutationsvc.Writer{}
+		edits := writecap.Writer{}
 		if tc.records {
-			edits = mutationsvc.Writer{Records: connectorRecords{}, Joined: true}
+			edits = writecap.Writer{Records: connectorRecords{}, Joined: true}
 		}
-		in.edits = func() mutationsvc.Writer { return edits }
+		in.edits = func() writecap.Writer { return edits }
 		if tc.shell {
 			in.shell = func() computercapability.ShellSelection { return connectorShell }
 		}

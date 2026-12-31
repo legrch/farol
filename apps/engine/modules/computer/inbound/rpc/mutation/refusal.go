@@ -116,7 +116,7 @@ func connectorFailure(err error) error {
 		}
 		return &unsettledError{Cause: connectorFailure(attempt.Cause)}
 	}
-	var marked *service.Boundary
+	var marked *state.Boundary
 	if errors.As(err, &marked) && marked != nil {
 		return boundary(marked.Err)
 	}

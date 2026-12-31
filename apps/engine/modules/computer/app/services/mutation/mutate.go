@@ -6,10 +6,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -29,82 +27,69 @@ type MutateResult struct{ Response *state.ConnectorOutcome }
 // that attempt consumed.
 func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult, error) {
 	c := on.c
-	if !c.ready() || on.slot == nil || !on.slot.Ready() || ctx == nil || ctx.Err() != nil || !c.d.Valid(cmd.OperationID) || !c.d.Valid(cmd.CallID) {
-		return nil, invalidRequest()
+	engines, ready := c.ready()
+	if !ready || on.slot == nil || !on.slot.Ready() || ctx == nil || ctx.Err() != nil || !c.d.Valid(cmd.OperationID) || !c.d.Valid(cmd.CallID) {
+		return nil, state.InvalidRequest()
 	}
 	request := cmd.Request
 	edit, err := folder.NewEdit(request.WorkspaceID, request.Operation)
 	if err != nil {
-		return nil, &Boundary{Err: err}
+		return nil, &state.Boundary{Err: err}
 	}
 	// Without a digester nothing can measure the request, nor run it.
-	if c.d.Digester == nil {
-		return nil, invalidRequest()
+	var digester client.MutationDigester
+	if c.d.Digester != nil {
+		digester = c.d.Digester()
 	}
-	size, err := c.d.Digester.RequestSize(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
+	if digester == nil {
+		return nil, state.InvalidRequest()
+	}
+	size, err := digester.RequestSize(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
 	if err != nil || size > 512*1024 {
-		return nil, invalidRequest()
+		return nil, state.InvalidRequest()
 	}
 	generation, err := strconv.ParseUint(on.slot.Publication().Generation, 10, 64)
 	if err != nil || generation > state.MaxSafeInteger {
-		return nil, invalidRequest()
+		return nil, state.InvalidRequest()
 	}
 	callGeneration, err := strconv.ParseUint(on.slot.Execution().Generation, 10, 64)
 	if err != nil || callGeneration > state.MaxSafeInteger {
-		return nil, invalidRequest()
+		return nil, state.InvalidRequest()
 	}
-	operation := cmd.OperationID
-	attempt := &Attempt{workspace: edit.Workspace(), path: edit.Path(), generation: generation}
-	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
-		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
-			_, exists := held.Attempt(operation)
-			return ledger.AdmitConnectorMutation(*held.State(), exists, held.Len())
-		}})
-	switch {
-	case decision != ledger.Admitted:
-		return nil, outcomeUnknown()
-	}
-	finish := func(engine capability.MutationAttempt, err error, settled bool) {
-		repeat := engine != nil && engine.RefusedAsHeld()
-		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-			attempt.engine, attempt.repeat = engine, repeat
-			// A repeat ran nothing, so it has nothing of its own to settle.
-			held.Finish(operation, ledger.Outcome{Failure: err, Settled: settled || repeat})
-		})
-	}
+	operation, id := cmd.OperationID, c.d.Identity()
+	attempt, err := c.d.Writes.Begin(ctx, capability.WriteAttempt{OperationID: operation, Workspace: edit.Workspace(), Path: edit.Path(), Generation: generation})
 	if err != nil {
-		finish(nil, err, true)
 		return nil, err
 	}
 	lease, err := on.slot.Admit(ctx, authority.Write)
 	if err != nil {
-		finish(nil, err, true)
+		attempt.Finish(nil, err, true)
 		return nil, err
 	}
 	b, h := lease.Binding(), on.slot.Host()
-	selected := state.Selection{Owner: state.Owner{OperationID: operation, OwnerID: c.d.OwnerID, ProfileID: c.d.ProfileID, ComputerID: c.d.ComputerID},
+	selected := state.Selection{Owner: state.Owner{OperationID: operation, OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID},
 		ComputerGeneration: generation, Origin: state.ConnectorOrigin{BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
 			SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: cmd.CallID, Generation: callGeneration, Operation: edit.Kind()}}
-	engine, err := c.d.Engine.Attempt(selected, lease)
+	engine, err := engines.Attempt(selected, lease)
 	if err != nil {
-		finish(nil, err, true)
+		attempt.Finish(nil, err, true)
 		return nil, err
 	}
 	if err := engine.Check(ctx, edit); err != nil {
 		// No mutation intent, journal write or native execution has been
 		// entered. Keep the one-shot refusal without blocking ordinary clean
 		// retirement.
-		err = &Boundary{Err: err}
-		finish(nil, err, true)
+		err = &state.Boundary{Err: err}
+		attempt.Finish(nil, err, true)
 		return nil, err
 	}
 	out, err := engine.Execute(ctx, edit)
 	if err == nil && out == nil {
-		err = &Boundary{}
+		err = &state.Boundary{}
 	} else if err != nil {
-		err = &Boundary{Err: err}
+		err = &state.Boundary{Err: err}
 	}
-	finish(engine, err, settled(out, err))
+	attempt.Finish(engine, err, settled(out, err))
 	if err != nil {
 		return nil, &Unsettled{Cause: err}
 	}
@@ -116,3 +101,12 @@ type ConnectorCommand struct {
 	WorkspaceID string
 	Operation   state.Operation
 }
+
+// Unsettled is an error after the engine was entered: it may have admitted or
+// completed an effect before the error, so only its retained result can
+// settle the attempt; a typed policy error alone cannot.
+type Unsettled struct{ Cause error }
+
+func (e *Unsettled) Error() string { return "connector_mutation_unsettled" }
+
+func (e *Unsettled) Unwrap() error { return e.Cause }
