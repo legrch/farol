@@ -149,7 +149,7 @@ func TestTerminalRefusesBeforeTheRecord(t *testing.T) {
 				}
 				return time.Now()
 			}
-			d.Record = func(context.Context, inspection.RecordCommand, func(recovery.Acknowledgement) error) (*inspection.RecordResult, error) {
+			d.Record = func(context.Context, inspection.RecordTerminalCommand, func(recovery.Acknowledgement) error) (*inspection.RecordTerminalResult, error) {
 				calls++
 				return nil, errors.New("refused")
 			}
@@ -175,7 +175,7 @@ func TestTerminalRefusesBeforeTheRecord(t *testing.T) {
 func TestTerminalWithoutItsDescriptorDoesNothing(t *testing.T) {
 	d := dependencies()
 	d.Confirmation = func() (Confirmation, error) { return nil, io.ErrUnexpectedEOF }
-	d.Record = func(context.Context, inspection.RecordCommand, func(recovery.Acknowledgement) error) (*inspection.RecordResult, error) {
+	d.Record = func(context.Context, inspection.RecordTerminalCommand, func(recovery.Acknowledgement) error) (*inspection.RecordTerminalResult, error) {
 		t.Error("recorded without a confirmation channel")
 		return nil, errors.New("refused")
 	}
@@ -192,7 +192,7 @@ func TestTerminalFailedObservationReadRecordsNothing(t *testing.T) {
 	host := &confirmation{}
 	d := dependencies()
 	d.Confirmation = host.claim
-	d.Record = func(context.Context, inspection.RecordCommand, func(recovery.Acknowledgement) error) (*inspection.RecordResult, error) {
+	d.Record = func(context.Context, inspection.RecordTerminalCommand, func(recovery.Acknowledgement) error) (*inspection.RecordTerminalResult, error) {
 		t.Error("recorded without an observation")
 		return nil, errors.New("refused")
 	}
@@ -243,7 +243,7 @@ func TestTerminalRecordsTheObservationAndRepliesOneLine(t *testing.T) {
 			d := dependencies()
 			d.Confirmation = host.claim
 			d.Now = func() time.Time { return started }
-			d.Record = func(ctx context.Context, c inspection.RecordCommand, acknowledge func(recovery.Acknowledgement) error) (*inspection.RecordResult, error) {
+			d.Record = func(ctx context.Context, c inspection.RecordTerminalCommand, acknowledge func(recovery.Acknowledgement) error) (*inspection.RecordTerminalResult, error) {
 				if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(started.Add(2*time.Second)) {
 					t.Errorf("deadline %v, want %v", deadline, started.Add(2*time.Second))
 				}
@@ -259,7 +259,7 @@ func TestTerminalRecordsTheObservationAndRepliesOneLine(t *testing.T) {
 				if replied != nil {
 					return nil, replied
 				}
-				return &inspection.RecordResult{}, nil
+				return &inspection.RecordTerminalResult{}, nil
 			}
 			var diagnostics bytes.Buffer
 			code := RunTerminal(d, terminalArgs(), strings.NewReader(raw), out, &diagnostics)
@@ -311,7 +311,7 @@ func TestTerminalConfirmationOverARealPipe(t *testing.T) {
 			d.Confirmation = func() (Confirmation, error) { return pipe.Claim(ends[0], "synthetic-confirmation") }
 			// The command's deadline is budget from its start.
 			d.Now = func() time.Time { return time.Now().Add(budget - TerminalTimeout) }
-			d.Record = func(_ context.Context, c inspection.RecordCommand, acknowledge func(recovery.Acknowledgement) error) (*inspection.RecordResult, error) {
+			d.Record = func(_ context.Context, c inspection.RecordTerminalCommand, acknowledge func(recovery.Acknowledgement) error) (*inspection.RecordTerminalResult, error) {
 				go func() {
 					defer close(answered)
 					switch kind {
@@ -333,7 +333,7 @@ func TestTerminalConfirmationOverARealPipe(t *testing.T) {
 				if err := acknowledge(recovery.Acknowledgement{HandoffID: "handoff", ReceiptDigest: "r", AckDigest: "a"}); err != nil {
 					return nil, err
 				}
-				return &inspection.RecordResult{}, nil
+				return &inspection.RecordTerminalResult{}, nil
 			}
 			var diagnostics bytes.Buffer
 			started := time.Now()

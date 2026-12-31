@@ -28,7 +28,7 @@ func (h *harness) recordTerminal(ctx context.Context, in domainrecovery.Terminal
 	if reply == nil {
 		acknowledge = nil
 	}
-	result, err := For(h.service(), acknowledge).Record(ctx, RecordCommand{Profile: profile, Observation: in})
+	result, err := For(h.service(), acknowledge).RecordTerminal(ctx, RecordTerminalCommand{Profile: profile, Observation: in})
 	if (result == nil) == (err == nil) {
 		panic("Record returned both or neither")
 	}
@@ -187,7 +187,7 @@ func TestRecordWithoutAClockRefusesBeforeAnyEffect(t *testing.T) {
 	h := &harness{}
 	service := h.service()
 	service.deps.Now = nil
-	result, err := For(service, func(domainrecovery.Acknowledgement) error { t.Fatal("replied"); return nil }).Record(context.Background(), RecordCommand{Profile: profile, Observation: observation()})
+	result, err := For(service, func(domainrecovery.Acknowledgement) error { t.Fatal("replied"); return nil }).RecordTerminal(context.Background(), RecordTerminalCommand{Profile: profile, Observation: observation()})
 	if result != nil || !errors.Is(err, handoff.Invalid) {
 		t.Fatal(result, err)
 	}

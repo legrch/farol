@@ -385,7 +385,7 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 		dependencies.Bind(service)
 	case "before-reply":
 		record := dependencies.Record
-		dependencies.Record = func(ctx context.Context, cmd chatinspection.RecordCommand, _ func(domainrecovery.Acknowledgement) error) (*chatinspection.RecordResult, error) {
+		dependencies.Record = func(ctx context.Context, cmd chatinspection.RecordTerminalCommand, _ func(domainrecovery.Acknowledgement) error) (*chatinspection.RecordTerminalResult, error) {
 			return record(ctx, cmd, func(domainrecovery.Acknowledgement) error { terminalEntered(); return io.ErrClosedPipe })
 		}
 	case "before-commit":

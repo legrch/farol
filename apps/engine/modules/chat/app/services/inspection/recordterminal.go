@@ -9,19 +9,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
-// RecordCommand records the trusted host's terminal facts of one original
+// RecordTerminalCommand records the trusted host's terminal facts of one original
 // child after it ended. The host confirms the one reply
 // while the store is open and the record is still incomplete.
-type RecordCommand struct {
+type RecordTerminalCommand struct {
 	Profile     recovery.RecoveryProfile
 	Observation recovery.TerminalObservation
 }
 
-// RecordResult reports a durable terminal record whose reply the host
+// RecordTerminalResult reports a durable terminal record whose reply the host
 // confirmed.
-type RecordResult struct{}
+type RecordTerminalResult struct{}
 
-// Record never constructs a native runtime, a Chat owner, a provider or live
+// RecordTerminal never constructs a native runtime, a Chat owner, a provider or live
 // admission. The running build must be the retiring publication's. The
 // digests and the exit code are judged only after the handoff store opened.
 // The record is published provisionally before the reply and completed only
@@ -30,11 +30,11 @@ type RecordResult struct{}
 // when the context's own timer has not fired yet, leaves it incomplete: it is
 // abandoned, which fences the store as unknown before it closes. A refused
 // record is not fenced; a service without a clock refuses before any effect.
-func (s Recorder) Record(ctx context.Context, cmd RecordCommand) (*RecordResult, error) {
+func (s Recorder) RecordTerminal(ctx context.Context, cmd RecordTerminalCommand) (*RecordTerminalResult, error) {
 	if err := s.record(ctx, cmd); err != nil {
 		return nil, err
 	}
-	return &RecordResult{}, nil
+	return &RecordTerminalResult{}, nil
 }
 
 // Recorder binds the reply to one terminal observation.
@@ -47,7 +47,7 @@ func For(s *Service, acknowledge func(recovery.Acknowledgement) error) Recorder 
 	return Recorder{s, acknowledge}
 }
 
-func (s Recorder) record(ctx context.Context, cmd RecordCommand) (result error) {
+func (s Recorder) record(ctx context.Context, cmd RecordTerminalCommand) (result error) {
 	if s.service.deps.Now == nil {
 		return handoff.Invalid
 	}
