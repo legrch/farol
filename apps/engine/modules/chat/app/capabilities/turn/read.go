@@ -3,6 +3,8 @@ package turn
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -21,7 +23,7 @@ func (c *Capability) Read(ctx context.Context, handle string) (turn.TurnBinding,
 		return turn.TurnBinding{}, conversation.Result{}, err
 	}
 	if result == nil || result.Binding != held.binding {
-		return turn.TurnBinding{}, conversation.Result{}, turn.Correlation
+		return turn.TurnBinding{}, conversation.Result{}, domain.ErrTurnCorrelation
 	}
 	return held.binding, *result, nil
 }

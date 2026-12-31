@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // WithCurrent is a synchronous, no-IO guard. The inspect callback must be pure,
@@ -72,7 +73,7 @@ func (c *Capability) project(current *capability.CurrentTurn) (*TaskBinding, err
 	// provider status. The injected live owner is the source of membership.
 	live, err := current.Turn.Live()
 	switch {
-	case errors.Is(err, turn.Unsettled):
+	case errors.Is(err, domain.ErrTurnUnsettled):
 		return nil, Unsettled
 	case err != nil:
 		return nil, Invalid

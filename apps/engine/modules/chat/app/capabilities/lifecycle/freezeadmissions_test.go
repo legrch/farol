@@ -5,11 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -21,13 +22,13 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := j.count()
-	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, lifecycle.Frozen) {
+	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, domain.ErrLifecycleFrozen) {
 		t.Fatal(err)
 	}
-	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, lifecycle.Frozen) {
+	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, domain.ErrLifecycleFrozen) {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "send-result"); !errors.Is(err, lifecycle.Frozen) {
+	if _, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "send-result"); !errors.Is(err, domain.ErrLifecycleFrozen) {
 		t.Fatal(err)
 	}
 	if j.count() != before {
@@ -88,10 +89,10 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 					called := false
 					err := current.WithCurrent(ctx, func(turn.TurnBinding) error { called = true; return nil })
 					if boundary == "before-final-guard" {
-						if err != lifecycle.Frozen || called {
+						if err != domain.ErrLifecycleFrozen || called {
 							t.Fatal("frozen dispatch capability admitted callback", err)
 						}
-						if _, err := current.AccountSnapshot(ctx); err != lifecycle.Frozen {
+						if _, err := current.AccountSnapshot(ctx); err != domain.ErrLifecycleFrozen {
 							t.Fatal("frozen dispatch capability exposed account snapshot", err)
 						}
 					}
@@ -120,7 +121,7 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 			if err != nil || result == nil || result.Code != "SEND_NOT_SENT" || result.Outcome != "failed" {
 				t.Fatal("known no-Send result lost", result, err)
 			}
-			if err := c.Send(ctx, 100); err != lifecycle.Frozen || len(tab.sent) != 0 {
+			if err := c.Send(ctx, 100); err != domain.ErrLifecycleFrozen || len(tab.sent) != 0 {
 				t.Fatal("frozen Send was retried", err)
 			}
 		})
@@ -145,7 +146,7 @@ func freezeDuringIntentWriteStopsTheBrowserBeforeHandoff(t *testing.T) {
 			}
 			_, err = prepareOn(s, ctx, 100)
 			if kind == "reserve" {
-				if err != lifecycle.Unavailable || len(b.prepares) != 0 || results.calls != 0 {
+				if err != domain.ErrLifecycleUnavailable || len(b.prepares) != 0 || results.calls != 0 {
 					t.Fatal(err)
 				}
 			} else {

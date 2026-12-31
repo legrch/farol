@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
@@ -361,7 +363,7 @@ type stoppingRecorder struct{ capability.HandoffRecorder }
 
 func (stoppingRecorder) ObserveTerminal(context.Context, handoff.Terminal, func(context.Context) error) error {
 	terminalEntered()
-	return handoff.Refused
+	return domain.ErrHandoffRefused
 }
 
 type stoppingConfirmation struct{ inspectioncli.Confirmation }

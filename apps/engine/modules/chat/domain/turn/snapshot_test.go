@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestLiveAgreesWithThePhaseAndItsResult(t *testing.T) {
@@ -19,11 +21,11 @@ func TestLiveAgreesWithThePhaseAndItsResult(t *testing.T) {
 		{Snapshot{Phase: ResultReady, HasResult: true}, false, nil},
 		{Snapshot{Phase: Delivered, HasResult: true}, false, nil},
 		{Snapshot{Phase: Cancelled, HasResult: true}, false, nil},
-		{Snapshot{Phase: Unknown}, false, Unsettled},
-		{Snapshot{Phase: Running, HasResult: true, Result: Result{Outcome: UnknownOutcome}}, false, Unsettled},
-		{Snapshot{Phase: Running, HasResult: true}, false, Invalid},
-		{Snapshot{Phase: Delivered}, false, Invalid},
-		{Snapshot{Phase: "provider-ready"}, false, Invalid},
+		{Snapshot{Phase: Unknown}, false, domain.ErrTurnUnsettled},
+		{Snapshot{Phase: Running, HasResult: true, Result: Result{Outcome: UnknownOutcome}}, false, domain.ErrTurnUnsettled},
+		{Snapshot{Phase: Running, HasResult: true}, false, domain.ErrTurnInvalid},
+		{Snapshot{Phase: Delivered}, false, domain.ErrTurnInvalid},
+		{Snapshot{Phase: "provider-ready"}, false, domain.ErrTurnInvalid},
 	} {
 		if live, err := c.snapshot.Live(); live != c.live || err != c.err {
 			t.Fatal(c.snapshot.Phase, c.snapshot.HasResult, live, err)

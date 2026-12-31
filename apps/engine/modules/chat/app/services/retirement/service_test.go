@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -35,7 +37,7 @@ func (p *recordingPublisher) Capture(ctx context.Context, b handoff.Binding, id 
 func (p *recordingPublisher) Acknowledge(_ context.Context, ack handoff.ACK) ([32]byte, error) {
 	// The owner publishes one ACK of a publication and refuses a replay.
 	if len(p.acknowledged) != 0 {
-		return [32]byte{}, handoff.Refused
+		return [32]byte{}, domain.ErrHandoffRefused
 	}
 	p.calls++
 	p.acknowledged = append(p.acknowledged, ack)

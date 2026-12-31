@@ -9,6 +9,7 @@ import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
@@ -35,7 +36,7 @@ type Service struct {
 // refused, never read as the empty history.
 func New(deps Deps) (*Service, error) {
 	if deps.Origin == nil || deps.Origin.Anchor().HeadDigest == ([32]byte{}) || deps.Authority == nil || deps.Results == nil || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > journal.MaxResultRecordBytes {
-		return nil, handoff.Invalid
+		return nil, domain.ErrHandoffInvalid
 	}
 	return &Service{scope: deps.Origin.Scope(), deps: deps}, nil
 }
@@ -47,14 +48,14 @@ func New(deps Deps) (*Service, error) {
 func NewEmpty(deps Deps) (*Service, error) {
 	scope := deps.Scope
 	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || deps.Authority == nil {
-		return nil, handoff.Invalid
+		return nil, domain.ErrHandoffInvalid
 	}
 	return &Service{scope: scope, deps: Deps{Authority: deps.Authority}}, nil
 }
 
 func (r *Service) admit(ctx context.Context) (capability.HistoryReadLease, capability.HistoryReadScope, error) {
 	if r == nil || ctx == nil || ctx.Err() != nil {
-		return nil, capability.HistoryReadScope{}, handoff.Invalid
+		return nil, capability.HistoryReadScope{}, domain.ErrHandoffInvalid
 	}
 	lease, err := r.deps.Authority.AdmitHistoryRead(ctx)
 	if err != nil {
@@ -62,7 +63,7 @@ func (r *Service) admit(ctx context.Context) (capability.HistoryReadLease, capab
 	}
 	scope, err := historyScope(ctx, lease)
 	if err != nil || scope.ProfileID != r.scope.ProfileID || scope.BackendGeneration != r.scope.BackendGeneration {
-		return nil, capability.HistoryReadScope{}, handoff.Refused
+		return nil, capability.HistoryReadScope{}, domain.ErrHandoffRefused
 	}
 	return lease, scope, nil
 }
@@ -70,19 +71,19 @@ func (r *Service) admit(ctx context.Context) (capability.HistoryReadLease, capab
 func historyScope(ctx context.Context, lease capability.HistoryReadLease) (capability.HistoryReadScope, error) {
 	var scope capability.HistoryReadScope
 	if ctx == nil || lease == nil {
-		return scope, handoff.Invalid
+		return scope, domain.ErrHandoffInvalid
 	}
 	calls := 0
 	err := lease.WithCurrent(ctx, func(current capability.HistoryReadScope) error {
 		calls++
 		if calls != 1 || !opaque.Valid(current.ProfileID) || !opaque.Valid(current.BackendGeneration) || !opaque.Valid(current.OwnerID) {
-			return handoff.Refused
+			return domain.ErrHandoffRefused
 		}
 		scope = current
 		return nil
 	})
 	if err != nil || calls != 1 || ctx.Err() != nil {
-		return capability.HistoryReadScope{}, handoff.Refused
+		return capability.HistoryReadScope{}, domain.ErrHandoffRefused
 	}
 	return scope, nil
 }
@@ -91,7 +92,7 @@ func (r *Service) current(ctx context.Context, lease capability.HistoryReadLease
 	if r.deps.Origin == nil {
 		now, err := historyScope(ctx, lease)
 		if err != nil || now != expected {
-			return handoff.Refused
+			return domain.ErrHandoffRefused
 		}
 		return nil
 	}
@@ -104,7 +105,7 @@ func (r *Service) current(ctx context.Context, lease capability.HistoryReadLease
 func (r *Service) currentLocked(ctx context.Context, lease capability.HistoryReadLease, expected capability.HistoryReadScope) error {
 	now, err := historyScope(ctx, lease)
 	if err != nil || now != expected {
-		return handoff.Refused
+		return domain.ErrHandoffRefused
 	}
 	return nil
 }

@@ -7,7 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
@@ -69,25 +70,25 @@ func TestParentAndRefusePendingRequireThePrivateRoot(t *testing.T) {
 		t.Fatal("absent intent refused", err)
 	}
 	writePrivate(t, PendingPath(root.Path), "{}")
-	if err := RefusePending(binding); err != handoff.Refused {
+	if err := RefusePending(binding); err != domain.ErrHandoffRefused {
 		t.Fatal("pending intent accepted", err)
 	}
 	other := binding
 	other.Inode++
-	if fd, err := Parent(other); err != handoff.Refused || fd != -1 {
+	if fd, err := Parent(other); err != domain.ErrHandoffRefused || fd != -1 {
 		t.Fatal(fd, err)
 	}
-	if err := RefusePending(other); err != handoff.Refused {
+	if err := RefusePending(other); err != domain.ErrHandoffRefused {
 		t.Fatal(err)
 	}
 	public := recoveryRoot(t, "", "public")
 	if err := os.Chmod(public.Path, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if fd, err := Parent(bindingOf(t, public.Path)); err != handoff.Refused || fd != -1 {
+	if fd, err := Parent(bindingOf(t, public.Path)); err != domain.ErrHandoffRefused || fd != -1 {
 		t.Fatal(fd, err)
 	}
-	if fd, err := Parent(profile.Binding{Root: filepath.Join(root.Path, "absent")}); err != handoff.Refused || fd != -1 {
+	if fd, err := Parent(profile.Binding{Root: filepath.Join(root.Path, "absent")}); err != domain.ErrHandoffRefused || fd != -1 {
 		t.Fatal(fd, err)
 	}
 }

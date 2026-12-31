@@ -3,10 +3,10 @@ package lifecycle
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // Confirm queues a staged conversation and keeps Chat's writer until live has
@@ -23,13 +23,13 @@ import (
 // owner and is never repeated. Repeating Confirm after known writes does nothing.
 func (c *liveConversation) Confirm(ctx context.Context, live func() bool) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || live == nil {
-		return lifecycle.Invalid
+		return domain.ErrLifecycleInvalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	if s.handles[h.fixed.OperationID] != h {
 		s.deps.Gate.Unlock()
-		return lifecycle.Mismatch
+		return domain.ErrLifecycleMismatch
 	}
 	if err := s.available(ctx); err != nil {
 		s.deps.Gate.Unlock()
@@ -41,7 +41,7 @@ func (c *liveConversation) Confirm(ctx context.Context, live func() bool) error 
 	}
 	if h.staged == nil || h.staged.conversation != c {
 		s.deps.Gate.Unlock()
-		return turn.Transition
+		return domain.ErrTurnTransition
 	}
 	m, err := s.queueConversation(h, h.staged)
 	s.deps.Gate.Unlock()
@@ -95,13 +95,13 @@ func (s *Capability) stageWithdrawnPromotion(m *mutation) error {
 	before, err := s.queue.Snapshot(m.handle.fixed.Identity())
 	if err != nil {
 		s.unknown = true
-		return lifecycle.Unsettled
+		return domain.ErrLifecycleUnsettled
 	}
 	candidate := s.queue.Clone()
 	after, err := candidate.Cancel(m.handle.fixed.Identity(), m.handle.fixed.OperationID)
 	if err != nil {
 		s.unknown = true
-		return lifecycle.Unsettled
+		return domain.ErrLifecycleUnsettled
 	}
 	m.handle.closed = true
 	m.candidate = candidate

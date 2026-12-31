@@ -1,9 +1,13 @@
 package session
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+)
 
 func TestOnlyACompletedTurnGivesItsCodes(t *testing.T) {
-	for _, code := range []string{ContentInvalid.Error(), ContentOversized.Error(), QuestionsOverflow.Error(),
+	for _, code := range []string{domain.ErrCheckpointContentInvalid.Error(), domain.ErrCheckpointContentOversized.Error(), domain.ErrCheckpointQuestionsOverflow.Error(),
 		"SUMMARY_CHECKPOINT_REFUSED", "SUMMARY_SOURCE_CURSOR_MISSING", "CONTEXT_SUMMARY_CLEANUP_FAILED"} {
 		if !TurnOver(code) {
 			t.Error(code)
@@ -28,10 +32,10 @@ func TestSendEnd(t *testing.T) {
 		want   SendEnd
 	}{
 		"no operation":          {New(Binding{}), SendOpen},
-		"blocked by its turn":   {stored(Blocked, ContentInvalid.Error(), Observed), SendToConclude},
-		"blocked after it came": {stored(Blocked, ContentInvalid.Error(), ResultReceived), SendToConclude},
+		"blocked by its turn":   {stored(Blocked, domain.ErrCheckpointContentInvalid.Error(), Observed), SendToConclude},
+		"blocked after it came": {stored(Blocked, domain.ErrCheckpointContentInvalid.Error(), ResultReceived), SendToConclude},
 		"blocked otherwise":     {stored(Blocked, "CONTEXT_SUMMARY_STORE_FAILED", Observed), SendOpen},
-		"an unknown outcome":    {stored(OutcomeUnknown, ContentInvalid.Error(), Observed), SendOpen},
+		"an unknown outcome":    {stored(OutcomeUnknown, domain.ErrCheckpointContentInvalid.Error(), Observed), SendOpen},
 		"its result received":   {stored(Validated, "", ResultReceived), SendReceived},
 		"still awaited":         {stored(CheckpointRequested, "", Observed), SendOpen},
 	} {

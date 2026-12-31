@@ -1,6 +1,7 @@
 package model
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -80,14 +81,14 @@ func browserSnapshot(capture selection.Capture, source BrowserSource, nowMillis 
 		a.PrincipalKey != s.AccountID || o.PrincipalKey != a.PrincipalKey {
 		return selection.Snapshot{}, Invalid
 	}
-	if err := o.Validate(approval.Stale); err != nil {
-		if err == approval.Stale {
-			return selection.Snapshot{}, approval.Stale
+	if err := o.Validate(domain.ErrApprovalStale); err != nil {
+		if err == domain.ErrApprovalStale {
+			return selection.Snapshot{}, domain.ErrApprovalStale
 		}
 		return selection.Snapshot{}, Invalid
 	}
 	if !o.FreshAt(nowMillis) {
-		return selection.Snapshot{}, approval.Stale
+		return selection.Snapshot{}, domain.ErrApprovalStale
 	}
 	// Software evidence comes from the exact compiled translation and existing
 	// browser text-turn protocol. It says nothing about provider entitlement,

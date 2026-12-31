@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -33,11 +35,11 @@ type memoryStore struct {
 
 // Only historyStore answers history.
 func (*memoryStore) HistoryPage(context.Context, repo.HistoryAnchor, string, uint32) (*repo.HistoryPage, error) {
-	return nil, handoff.Refused
+	return nil, domain.ErrHandoffRefused
 }
 
 func (*memoryStore) HistoryFind(context.Context, repo.HistoryAnchor, string, handoff.HistoryKey) (*repo.HistoryMatch, error) {
-	return nil, handoff.Refused
+	return nil, domain.ErrHandoffRefused
 }
 
 func (m *memoryStore) Load(context.Context) (*handoff.Head, error) {
@@ -45,7 +47,7 @@ func (m *memoryStore) Load(context.Context) (*handoff.Head, error) {
 		panic("IO inside origin callback")
 	}
 	if m.fenced {
-		return nil, handoff.Unknown
+		return nil, domain.ErrHandoffUnknown
 	}
 	if m.head.Record == nil {
 		return &handoff.Head{}, nil
@@ -60,7 +62,7 @@ func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r handoff.
 	}
 	m.calls++
 	if expected != m.head.Digest {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	if err := r.ValidateTransition(m.head.Record, m.head.Digest); err != nil {
 		return nil, err
@@ -104,7 +106,7 @@ func (m *memoryStore) Prepare(ctx context.Context, expected [32]byte, r handoff.
 	}
 	m.calls++
 	if expected != m.head.Digest || r.Stage != handoff.Terminated {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	if err := r.ValidateTransition(m.head.Record, m.head.Digest); err != nil {
 		return nil, err
@@ -132,7 +134,7 @@ type memoryStep struct {
 func (p *memoryStep) Finalize(ctx context.Context) (*handoff.Head, error) {
 	p.store.finalized++
 	if p.expected != p.store.head.Digest {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	return p.store.commit(ctx, p.record)
 }
@@ -395,14 +397,14 @@ func TestCheckRefusesInItsOrder(t *testing.T) {
 	if err := s.check(context.Background()); err != nil {
 		t.Fatal("usable owner refused", err)
 	}
-	if err := s.check(nil); err != handoff.Invalid {
+	if err := s.check(nil); err != domain.ErrHandoffInvalid {
 		t.Fatal("missing context", err)
 	}
-	if err := s.check(cancelled); err != handoff.Cancelled {
+	if err := s.check(cancelled); err != domain.ErrHandoffCancelled {
 		t.Fatal("cancelled context", err)
 	}
 	s.uncertain = true
-	if err := s.check(cancelled); err != handoff.Unknown {
+	if err := s.check(cancelled); err != domain.ErrHandoffUnknown {
 		t.Fatal("uncertainty precedes cancellation", err)
 	}
 }
@@ -461,7 +463,7 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 						t.Fatal("unknown consumption minted proof")
 					}
 				}
-				if err != handoff.Unknown {
+				if err != domain.ErrHandoffUnknown {
 					t.Fatal("unknown upgraded", err)
 				}
 				if !m.fenced {
@@ -470,10 +472,10 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				calls := m.calls
 				m.fault = ""
 				fresh, _ := New(m)
-				if _, e := consumeOnce(fresh, context.Background(), p, consumption()); e != handoff.Unknown {
+				if _, e := consumeOnce(fresh, context.Background(), p, consumption()); e != domain.ErrHandoffUnknown {
 					t.Fatal("uncertain bytes reopened", e)
 				}
-				if _, e := captured(s, context.Background(), b, "new", &fixtureOrigin{receipt: receipt(b)}); e != handoff.Unknown || m.calls != calls {
+				if _, e := captured(s, context.Background(), b, "new", &fixtureOrigin{receipt: receipt(b)}); e != domain.ErrHandoffUnknown || m.calls != calls {
 					t.Fatal("sticky uncertainty retried", e)
 				}
 			})
@@ -499,17 +501,17 @@ func TestMarkUnknownFencesOnceDespiteCancellation(t *testing.T) {
 
 func TestEachMissingEvidence(t *testing.T) {
 	s, m, p := prepared(t)
-	if err := observe(context.Background(), s, terminal(p, [32]byte{9})); err != handoff.Refused {
+	if err := observe(context.Background(), s, terminal(p, [32]byte{9})); err != domain.ErrHandoffRefused {
 		t.Fatal("omitted ACK allowed", err)
 	}
-	if _, err := consumeOnce(s, context.Background(), p, consumption()); err != handoff.Refused {
+	if _, err := consumeOnce(s, context.Background(), p, consumption()); err != domain.ErrHandoffRefused {
 		t.Fatal("missing ACK/terminal allowed", err)
 	}
 	if m.calls != 1 {
 		t.Fatal("refused operation performed IO")
 	}
 	s, m, p, d := acknowledged(t)
-	if _, err := consumeOnce(s, context.Background(), p, consumption()); err != handoff.Refused {
+	if _, err := consumeOnce(s, context.Background(), p, consumption()); err != domain.ErrHandoffRefused {
 		t.Fatal("missing terminal allowed", err)
 	}
 	if d == ([32]byte{}) || m.calls != 2 {
@@ -517,7 +519,7 @@ func TestEachMissingEvidence(t *testing.T) {
 	}
 	m.head.Record.Origin = ""
 	m.head.Digest = [32]byte{8}
-	if err := observe(context.Background(), s, terminal(p, d)); err != handoff.Unknown {
+	if err := observe(context.Background(), s, terminal(p, d)); err != domain.ErrHandoffUnknown {
 		t.Fatal("omitted origin allowed", err)
 	}
 }
@@ -531,7 +533,7 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 	if next.scope != consumption().Next || m.head.Record.Stage != handoff.Consumed || m.calls != 4 {
 		t.Fatal("missing durable consumption")
 	}
-	if _, err = consumeOnce(s, context.Background(), p, consumption()); !errors.Is(err, handoff.Refused) {
+	if _, err = consumeOnce(s, context.Background(), p, consumption()); !errors.Is(err, domain.ErrHandoffRefused) {
 		t.Fatal("consumption replay", err)
 	}
 	calls := 0
@@ -545,7 +547,7 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err = next.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { calls++; return nil }); !errors.Is(err, handoff.Refused) || calls != 1 {
+	if err = next.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { calls++; return nil }); !errors.Is(err, domain.ErrHandoffRefused) || calls != 1 {
 		t.Fatal("proof replay", err)
 	}
 }

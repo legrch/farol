@@ -3,6 +3,8 @@ package handoff
 import (
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestDigestAcceptsOnlyCanonicalNonzeroDigests(t *testing.T) {
@@ -15,7 +17,7 @@ func TestDigestAcceptsOnlyCanonicalNonzeroDigests(t *testing.T) {
 		"empty": "", "zero": strings.Repeat("0", 64), "upper": strings.ToUpper(valid), "short": valid[:62], "odd": valid[:63],
 		"long": valid + "00", "non-hex": strings.Repeat("g", 64), "space": " " + valid[1:],
 	} {
-		if d, err := Digest(value); err != Invalid || d != ([32]byte{}) && name != "zero" {
+		if d, err := Digest(value); err != domain.ErrHandoffInvalid || d != ([32]byte{}) && name != "zero" {
 			t.Errorf("%s: Digest = %x, %v", name, d, err)
 		}
 	}
@@ -31,7 +33,7 @@ func TestExitCodeAcceptsOnlyCanonicalInt32(t *testing.T) {
 		t.Fatal("empty is no known code", code, err)
 	}
 	for _, value := range []string{"00", "-0", "01", "+1", "2147483648", "-2147483649", "x", " 1", "1 "} {
-		if code, err := ExitCode(value); code != nil || err != Invalid {
+		if code, err := ExitCode(value); code != nil || err != domain.ErrHandoffInvalid {
 			t.Errorf("ExitCode(%q) = %v, %v", value, code, err)
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
@@ -79,7 +80,7 @@ func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 				t.Fatal("lost preparation requested confirmation")
 				return nil
 			})
-			if err != handoff.Unknown || !m.fenced || m.head.Record.Stage != handoff.Acknowledged {
+			if err != domain.ErrHandoffUnknown || !m.fenced || m.head.Record.Stage != handoff.Acknowledged {
 				t.Fatal("a lost preparation was not unknown and fenced", err)
 			}
 			if m.finalized != 0 || (fault != "prepare-nil" && m.abandoned != 1) {
@@ -128,7 +129,7 @@ func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
 			}
 			if end == "missing" {
 				confirm = nil
-				want = handoff.Invalid
+				want = domain.ErrHandoffInvalid
 			}
 			func() {
 				if end == "panic" {
@@ -139,7 +140,7 @@ func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
 					}()
 				}
 				err := s.ObserveTerminal(ctx, terminal(p, d), confirm)
-				if !errors.Is(err, handoff.Unknown) || !errors.Is(err, want) {
+				if !errors.Is(err, domain.ErrHandoffUnknown) || !errors.Is(err, want) {
 					t.Fatal("lost confirmation", err)
 				}
 			}()
@@ -153,10 +154,10 @@ func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
 			if !m.fenced || m.abandoned != 1 || m.finalized != 0 || m.head.Record.Stage != handoff.Acknowledged {
 				t.Fatal("abandoned terminal changed the head or stayed open", m.fenced, m.abandoned, m.finalized)
 			}
-			if err := observe(context.Background(), s, terminal(p, d)); err != handoff.Unknown || m.finalized != 0 {
+			if err := observe(context.Background(), s, terminal(p, d)); err != domain.ErrHandoffUnknown || m.finalized != 0 {
 				t.Fatal("an abandoned terminal was completed", err)
 			}
-			if _, err := consumeOnce(s, context.Background(), p, consumption()); err != handoff.Unknown {
+			if _, err := consumeOnce(s, context.Background(), p, consumption()); err != domain.ErrHandoffUnknown {
 				t.Fatal("an abandoned terminal did not leave the owner unknown", err)
 			}
 		})
@@ -167,7 +168,7 @@ func TestLostTerminalCompletionIsNeverRetriedOrAbandoned(t *testing.T) {
 	s, m, p, d := acknowledged(t)
 	m.fault = "error"
 	err := observe(context.Background(), s, terminal(p, d))
-	if err != handoff.Unknown || !m.fenced || m.finalized != 1 || m.abandoned != 0 || m.head.Record.Stage != handoff.Terminated {
+	if err != domain.ErrHandoffUnknown || !m.fenced || m.finalized != 1 || m.abandoned != 0 || m.head.Record.Stage != handoff.Terminated {
 		t.Fatal("lost completion", err, m.finalized, m.abandoned)
 	}
 }
@@ -190,7 +191,7 @@ func TestCancelledTerminalCompletionIsUnknown(t *testing.T) {
 			} else {
 				m.fault = "cancel"
 			}
-			if head, err := step.finalize(ctx); head != nil || err != handoff.Unknown || !m.fenced {
+			if head, err := step.finalize(ctx); head != nil || err != domain.ErrHandoffUnknown || !m.fenced {
 				t.Fatal("a cancelled completion was not unknown and fenced", err, m.fenced)
 			}
 		})

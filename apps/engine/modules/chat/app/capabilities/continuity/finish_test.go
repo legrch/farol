@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
 )
@@ -138,20 +140,20 @@ func TestSettle(t *testing.T) {
 		"a record that cannot be read concludes nothing": {session.CheckpointRequested, func(h *harness) { h.store.fail = "source" },
 			nil, session.CheckpointRequested, "", []string{"known"}},
 		"content that is no checkpoint blocks": {session.CheckpointRequested, nil,
-			receipt(func(r *session.SummaryReceipt) { r.Content = "text" }), session.Blocked, session.ContentInvalid.Error(), nil},
+			receipt(func(r *session.SummaryReceipt) { r.Content = "text" }), session.Blocked, domain.ErrCheckpointContentInvalid.Error(), nil},
 		"content over its bound blocks": {session.CheckpointRequested, func(h *harness) {
 			kept := h.traces.summaries[request.OperationID]
 			kept.Content.Goal = strings.Repeat("g", contentBytes)
 			h.traces.summaries[request.OperationID] = kept
-		}, nil, session.Blocked, session.ContentOversized.Error(), []string{"known"}},
+		}, nil, session.Blocked, domain.ErrCheckpointContentOversized.Error(), []string{"known"}},
 		"a summarizer that is not the one of the source blocks": {session.CheckpointRequested, nil,
 			receipt(func(r *session.SummaryReceipt) {
 				r.Summarizer = summarizer("current_chatgpt", "chatgpt-web", "message-other")
-			}), session.Blocked, session.SummarizerMismatch.Error(), nil},
+			}), session.Blocked, domain.ErrCheckpointSummarizerMismatch.Error(), nil},
 		"a summarizer that does not read blocks": {session.CheckpointRequested, nil,
 			receipt(func(r *session.SummaryReceipt) {
 				r.Summarizer = summarizer("codex_luna", "codex", request.SourceBoundary)
-			}), session.Blocked, session.EnvelopeInvalid.Error(), nil},
+			}), session.Blocked, domain.ErrCheckpointEnvelopeInvalid.Error(), nil},
 		"no name for the checkpoint": {session.CheckpointRequested, func(h *harness) { h.out.fail["id"] = failed },
 			nil, session.CheckpointRequested, "", []string{"known"}},
 		"a checkpoint that cannot be written stays validated": {session.CheckpointRequested, func(h *harness) { h.store.fail = "putCheckpoint" },

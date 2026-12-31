@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
@@ -146,7 +148,7 @@ func TestStartStopsAtTheFailedStepAndRefusesOnlyWhatIsKnown(t *testing.T) {
 			t.Fatal(step, out, err, s.trace)
 		}
 	}
-	s := &steps{fail: "approve", with: approval.Code("chat_account_refused")}
+	s := &steps{fail: "approve", with: domain.ApprovalCode("chat_account_refused")}
 	out, err := run(t, s)
 	var refused *turn.Refusal
 	if out != nil || !errors.As(err, &refused) || refused.Code != "chat_account_refused" || !errors.Is(err, s.with) {

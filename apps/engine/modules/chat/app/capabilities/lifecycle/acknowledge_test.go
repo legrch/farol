@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 )
 
@@ -37,7 +38,7 @@ func TestFrameACKDoesNotAcknowledgeResultAndReplayIsExact(t *testing.T) {
 	if err != nil || len(replay) != len(frames)-3 || string(replay[0].Data) != string(frames[3].Data) {
 		t.Fatal("reconnect order changed")
 	}
-	if _, err := followOn(s, context.Background(), c, followInput()); err != lifecycle.Unsettled {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != domain.ErrLifecycleUnsettled {
 		t.Fatal("socket delivery released")
 	}
 }
@@ -72,7 +73,7 @@ func TestBackpressureIsBoundedAndFrameACKAllowsContiguousReconnect(t *testing.T)
 			writes := j.count()
 			err := c.Observe(context.Background(), 100)
 			if !ack {
-				if err != lifecycle.Unsettled || j.count() != writes || c.handle.output.Text() != "one" {
+				if err != domain.ErrLifecycleUnsettled || j.count() != writes || c.handle.output.Text() != "one" {
 					t.Fatal("overflow published partial state")
 				}
 				return
@@ -80,7 +81,7 @@ func TestBackpressureIsBoundedAndFrameACKAllowsContiguousReconnect(t *testing.T)
 			if err != nil || c.handle.output.Text() != "onetwo" {
 				t.Fatalf("drained result=%v", err)
 			}
-			if _, err := c.Events(context.Background(), 0); err != stream.Gap {
+			if _, err := c.Events(context.Background(), 0); err != domain.ErrStreamGap {
 				t.Fatal("eviction hid reconnect gap")
 			}
 			frames, err := c.Events(context.Background(), 4)

@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 )
 
 func TestLateLostAndMalformedSendRepliesAreUnknownWithoutRetry(t *testing.T) {
@@ -159,7 +160,7 @@ func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
 			if moment == "prepare" {
 				expire()
 				out, err := s.PrepareNext(ctx, deadline)
-				if !errors.Is(err, lifecycle.Unavailable) || out == nil || *out != i.Binding || len(e.calls) != 0 {
+				if !errors.Is(err, domain.ErrLifecycleUnavailable) || out == nil || *out != i.Binding || len(e.calls) != 0 {
 					t.Fatal(out, err, len(e.calls))
 				}
 				if result, err := c.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" {
@@ -179,7 +180,7 @@ func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
 			if _, err := prepareOn(s, ctx, deadline); err != nil {
 				t.Fatal(err)
 			}
-			wantErr, wantCode, wantCalls, wantSends := error(lifecycle.Unavailable), "SEND_NOT_SENT", 2, 0
+			wantErr, wantCode, wantCalls, wantSends := error(domain.ErrLifecycleUnavailable), "SEND_NOT_SENT", 2, 0
 			switch moment {
 			case "verify":
 				expire()

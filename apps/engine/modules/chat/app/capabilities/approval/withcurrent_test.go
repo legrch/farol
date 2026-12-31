@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
 func TestFreshPrincipalEqualityAndNoImplicitRevocation(t *testing.T) {
@@ -18,12 +19,12 @@ func TestFreshPrincipalEqualityAndNoImplicitRevocation(t *testing.T) {
 		t.Run(label, func(t *testing.T) {
 			o := observation()
 			o.PrincipalKey = strings.Repeat("b", 64) // Hashing belongs to the observer.
-			refused(t, g, context.Background(), testScope, "selected", o, approval.Mismatch)
+			refused(t, g, context.Background(), testScope, "selected", o, domain.ErrApprovalMismatch)
 		})
 	}
 	o := observation()
 	o.State = "unknown" // Populated old fields confer no authority.
-	refused(t, g, context.Background(), testScope, "selected", o, approval.Unavailable)
+	refused(t, g, context.Background(), testScope, "selected", o, domain.ErrApprovalUnavailable)
 	accepted(t, g, "selected")
 	revision(t, s, 1)
 }
@@ -50,7 +51,7 @@ func TestClockChangesDuringCallbackRefuseSuccess(t *testing.T) {
 				clock.now = tc.now
 				return nil
 			})
-			if err != approval.Stale || calls != 1 {
+			if err != domain.ErrApprovalStale || calls != 1 {
 				t.Fatal(err, calls)
 			}
 			revision(t, s, 1)
@@ -63,25 +64,25 @@ func TestCancellationAndCallbackFailure(t *testing.T) {
 	g := approve(t, s, "selected", 0)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	refused(t, g, ctx, testScope, "selected", observation(), approval.Cancelled)
-	refused(t, g, nil, testScope, "selected", observation(), approval.Invalid)
-	if got, err := approveOn(s, ctx, "cancelled", 1, observation()); got != nil || err != approval.Cancelled {
+	refused(t, g, ctx, testScope, "selected", observation(), domain.ErrApprovalCancelled)
+	refused(t, g, nil, testScope, "selected", observation(), domain.ErrApprovalInvalid)
+	if got, err := approveOn(s, ctx, "cancelled", 1, observation()); got != nil || err != domain.ErrApprovalCancelled {
 		t.Fatal(err)
 	}
-	if _, err := revokeOn(s, ctx, 1); err != approval.Cancelled {
+	if _, err := revokeOn(s, ctx, 1); err != domain.ErrApprovalCancelled {
 		t.Fatal(err)
 	}
-	if err := s.ready(ctx); err != approval.Cancelled {
+	if err := s.ready(ctx); err != domain.ErrApprovalCancelled {
 		t.Fatal(err)
 	}
 	ctx, cancel = context.WithCancel(context.Background())
 	err := g.WithCurrent(ctx, testScope, "selected", observation(), func(account.Approval) error { cancel(); return nil })
-	if err != approval.Cancelled {
+	if err != domain.ErrApprovalCancelled {
 		t.Fatal(err)
 	}
 	ctx, cancel = context.WithCancel(context.Background())
 	clock.hook = cancel // Cancellation during injected sampling, before callback.
-	refused(t, g, ctx, testScope, "selected", observation(), approval.Cancelled)
+	refused(t, g, ctx, testScope, "selected", observation(), domain.ErrApprovalCancelled)
 	clock.hook = nil
 	ctx, cancel = context.WithCancel(context.Background())
 	err = g.WithCurrent(ctx, testScope, "selected", observation(), func(account.Approval) error {
@@ -89,11 +90,11 @@ func TestCancellationAndCallbackFailure(t *testing.T) {
 		return nil
 	})
 	clock.hook = nil
-	if err != approval.Cancelled {
+	if err != domain.ErrApprovalCancelled {
 		t.Fatal(err)
 	}
 	err = g.WithCurrent(context.Background(), testScope, "selected", observation(), func(account.Approval) error { return errors.New("synthetic private callback content") })
-	if err != approval.Unavailable || strings.Contains(err.Error(), "private") {
+	if err != domain.ErrApprovalUnavailable || strings.Contains(err.Error(), "private") {
 		t.Fatal(err)
 	}
 	revision(t, s, 1)
@@ -107,7 +108,7 @@ func TestFailedCallbackStillRechecksTime(t *testing.T) {
 		clock.now = 20000
 		return errors.New("synthetic callback failure")
 	})
-	if err != approval.Stale {
+	if err != domain.ErrApprovalStale {
 		t.Fatal(err)
 	}
 }
@@ -119,7 +120,7 @@ func TestPostCallbackCurrentAndRevisionRecheck(t *testing.T) {
 		s, _, _ := fixture(t)
 		g := approve(t, s, "selected", 0)
 		err := g.WithCurrent(context.Background(), testScope, "selected", observation(), func(account.Approval) error { mutate(s); return nil })
-		if err != approval.Stale {
+		if err != domain.ErrApprovalStale {
 			t.Fatal(err)
 		}
 	}
@@ -135,9 +136,9 @@ func TestFabricatedAndCopiedGrantsAreRefused(t *testing.T) {
 		grant client.AccountGrant
 		want  error
 	}{
-		"unminted-grant": {&grant{}, approval.Invalid},
-		"copied-grant":   {&copied, approval.Stale},
-		"typed-nil":      {(*grant)(nil), approval.Invalid},
+		"unminted-grant": {&grant{}, domain.ErrApprovalInvalid},
+		"copied-grant":   {&copied, domain.ErrApprovalStale},
+		"typed-nil":      {(*grant)(nil), domain.ErrApprovalInvalid},
 	} {
 		t.Run(name, func(t *testing.T) {
 			retained := client.ApprovedAccount{Grant: c.grant, ApprovalID: "selected"}

@@ -9,15 +9,16 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -238,13 +239,13 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r})
+		s, err := lifecycle.New(context.Background(), scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r})
 		if err != nil {
 			t.Fatal(err)
 		}
 		h, err := admitOn(s, context.Background(), binding(), digest)
 		if lost {
-			if h != nil || !errors.Is(err, lifecycle.Unsettled) {
+			if h != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 				t.Fatal("owner minted uncertain admission", h, err)
 			}
 			continue
@@ -454,7 +455,7 @@ func TestStickyFailureKeepsKnownRefusalSeparateFromUnknown(t *testing.T) {
 	}
 }
 
-func admitOn(s *lifecyclecap.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
+func admitOn(s *lifecycle.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
 	return s.Admit(ctx, b, digest)
 }
 
@@ -472,9 +473,9 @@ func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error
 	return reply, err
 }
 
-var pagesOf = map[*lifecyclecap.Capability]*pages{}
+var pagesOf = map[*lifecycle.Capability]*pages{}
 
-func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
 	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}
@@ -482,16 +483,16 @@ func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64)
 	return &page, nil
 }
 
-func createOn(s *lifecyclecap.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
+func createOn(s *lifecycle.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Create(ctx, input)
 }
 
-func followOn(s *lifecyclecap.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
+func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Follow(ctx, previous, input)
 }
 
 // promoteOn stages and confirms as a consumer with no check of its own left.
-func promoteOn(s *lifecyclecap.Capability, ctx context.Context, h capability.ReadTurn, input conversation.Input) (capability.LiveConversation, error) {
+func promoteOn(s *lifecycle.Capability, ctx context.Context, h capability.ReadTurn, input conversation.Input) (capability.LiveConversation, error) {
 	staged, err := h.Stage(ctx, input, func(ctx context.Context, current capability.SendCurrent) error {
 		return current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
 	})
@@ -504,11 +505,11 @@ func promoteOn(s *lifecyclecap.Capability, ctx context.Context, h capability.Rea
 	return staged, nil
 }
 
-func withdrawOn(_ *lifecyclecap.Capability, ctx context.Context, h capability.ReadTurn) error {
+func withdrawOn(_ *lifecycle.Capability, ctx context.Context, h capability.ReadTurn) error {
 	return h.Withdraw(ctx)
 }
 
-func freezeOn(s *lifecyclecap.Capability, ctx context.Context) error {
+func freezeOn(s *lifecycle.Capability, ctx context.Context) error {
 	return s.FreezeAdmissions(ctx)
 }
 

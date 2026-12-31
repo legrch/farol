@@ -12,19 +12,20 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"google.golang.org/protobuf/proto"
 
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
-	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -566,7 +567,7 @@ func (u unansweredStart) Open(scope account.Scope, clock client.AccountClock) (c
 func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 	for _, step := range []string{"resolve", "open"} {
 		ports := unansweredStart{ModelResolver: selectioncap.New(), step: step}
-		f := newChatStartFixture(t, func(d *turncap.Deps) { d.Resolver, d.Owners = ports, ports })
+		f := newChatStartFixture(t, func(d *turn.Deps) { d.Resolver, d.Owners = ports, ports })
 		out, err := f.call(t, "chat.conversation.start", "unanswered", chatStartInput())
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 			t.Fatal(step, out, err)
@@ -580,7 +581,7 @@ func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 // otherConsent is a start whose capture is not the one the adapter's consent
 // makes.
 type otherConsent struct {
-	turncap.Consent
+	turn.Consent
 	captured capability.CapturedModel
 }
 
@@ -589,7 +590,7 @@ func (o otherConsent) Capture(context.Context, capability.CaptureModelCommand) (
 }
 
 // nilConsent answers the typed nil of the consent's own capture.
-type nilConsent struct{ turncap.Consent }
+type nilConsent struct{ turn.Consent }
 
 func (n nilConsent) Capture(ctx context.Context, cmd capability.CaptureModelCommand) (capability.CapturedModel, error) {
 	captured, err := n.Consent.Capture(ctx, cmd)
@@ -600,11 +601,11 @@ func (n nilConsent) Capture(ctx context.Context, cmd capability.CaptureModelComm
 }
 
 func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
-	for name, other := range map[string]func(turncap.Consent) turncap.Consent{
-		"foreign":   func(c turncap.Consent) turncap.Consent { return otherConsent{c, "another capability"} },
-		"typed nil": func(c turncap.Consent) turncap.Consent { return nilConsent{c} },
+	for name, other := range map[string]func(turn.Consent) turn.Consent{
+		"foreign":   func(c turn.Consent) turn.Consent { return otherConsent{c, "another capability"} },
+		"typed nil": func(c turn.Consent) turn.Consent { return nilConsent{c} },
 	} {
-		f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = other(d.Consent) })
+		f := newChatStartFixture(t, func(d *turn.Deps) { d.Consent = other(d.Consent) })
 		out, err := f.start(context.Background(), "other-capture", chatStartInput())
 		if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 			t.Fatal(name, out, err)
@@ -614,14 +615,14 @@ func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
 
 // silentConsent answers a binding with neither a guard nor an error, which the
 // consent capability never does.
-type silentConsent struct{ turncap.Consent }
+type silentConsent struct{ turn.Consent }
 
 func (silentConsent) Bind(capability.BindConversationCommand) (capability.SendGuard, error) {
 	return nil, nil
 }
 
 func TestChatStartRefusesAGuardItsConsentDidNotBuild(t *testing.T) {
-	f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = silentConsent{d.Consent} })
+	f := newChatStartFixture(t, func(d *turn.Deps) { d.Consent = silentConsent{d.Consent} })
 	out, err := f.start(context.Background(), "silent-binder", chatStartInput())
 	if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 		t.Fatal("a conversation was admitted without a guard", out, err, len(f.records.entries))
@@ -629,14 +630,14 @@ func TestChatStartRefusesAGuardItsConsentDidNotBuild(t *testing.T) {
 }
 
 // speechlessConsent makes no capture.
-type speechlessConsent struct{ turncap.Consent }
+type speechlessConsent struct{ turn.Consent }
 
 func (speechlessConsent) Capture(context.Context, capability.CaptureModelCommand) (capability.CapturedModel, error) {
 	return nil, errors.New("chat_model_capture_invalid")
 }
 
 func TestChatStartWithoutACaptureIsRefusedBeforeAdmission(t *testing.T) {
-	f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = speechlessConsent{d.Consent} })
+	f := newChatStartFixture(t, func(d *turn.Deps) { d.Consent = speechlessConsent{d.Consent} })
 	out, err := f.call(t, "chat.conversation.start", "no-consent", chatStartInput())
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_model_capture_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 		t.Fatal(out, err)
@@ -657,7 +658,7 @@ func TestChatStartCapacityRefusalLeavesNoState(t *testing.T) {
 	handles, entries := f.retained(), len(f.records.entries)
 	for n := range 5 {
 		out, err := f.start(ctx, fmt.Sprintf("refused-start-%d", n), chatStartInput())
-		if err == nil || out != nil || !errors.Is(err, turn.Capacity) || err.Error() != "CHAT_CAPACITY" {
+		if err == nil || out != nil || !errors.Is(err, domain.ErrTurnCapacity) || err.Error() != "CHAT_CAPACITY" {
 			t.Fatal("full queue did not refuse the start with its capacity code", out, err)
 		}
 	}
@@ -768,7 +769,7 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	principal, chat := &heldGate{}, &waitingGate{}
-	f := newChatStartFixtureGate(t, ctx, chat, func(d *turncap.Deps) {
+	f := newChatStartFixtureGate(t, ctx, chat, func(d *turn.Deps) {
 		d.Owners = approvalcap.Owners{Gate: func() owner.Gate { return principal }}
 	})
 	// Only the observation of this dispatch expires at 50; the approval and the
@@ -813,7 +814,7 @@ func TestChatStartSendRechecksTheCapturedModelOnEveryTurn(t *testing.T) {
 	for running, sends := range map[string]int{"first": 0, "follow": 1} {
 		t.Run(running, func(t *testing.T) {
 			models := &refusingModels{}
-			f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = consent.New(models) })
+			f := newChatStartFixture(t, func(d *turn.Deps) { d.Consent = consent.New(models) })
 			started := f.startOrdinary(t, "recheck-start")
 			target := started.Handle
 			if running == "follow" {

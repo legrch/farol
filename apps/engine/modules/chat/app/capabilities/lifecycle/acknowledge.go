@@ -3,7 +3,8 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -13,24 +14,24 @@ import (
 func (c *liveConversation) AcknowledgeResult(ctx context.Context, binding turn.TurnBinding, resultID string) error {
 	original, ok := c.Admission()
 	if !ok {
-		return lifecycle.Invalid
+		return domain.ErrLifecycleInvalid
 	}
 	if original != binding {
-		return turn.Correlation
+		return domain.ErrTurnCorrelation
 	}
 	return c.acknowledge(ctx, resultID)
 }
 
 func (c *liveConversation) acknowledge(ctx context.Context, resultID string) error {
 	if c == nil || c.owner == nil || c.handle == nil {
-		return lifecycle.Invalid
+		return domain.ErrLifecycleInvalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	member := c.member()
 	s.deps.Gate.Unlock()
 	if !member {
-		return lifecycle.Mismatch
+		return domain.ErrLifecycleMismatch
 	}
 	view, err := h.transition(ctx, acknowledge(resultID))
 	if err != nil {
@@ -41,22 +42,22 @@ func (c *liveConversation) acknowledge(ctx context.Context, resultID string) err
 
 func (c *liveConversation) AcknowledgeFrame(ctx context.Context, sequence uint64) (stream.AckStatus, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
-		return "", lifecycle.Invalid
+		return "", domain.ErrLifecycleInvalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return "", lifecycle.Mismatch
+		return "", domain.ErrLifecycleMismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return "", err
 	}
 	if h.observing {
-		return "", lifecycle.Busy
+		return "", domain.ErrLifecycleBusy
 	}
 	if h.staged != nil {
-		return "", turn.Transition
+		return "", domain.ErrTurnTransition
 	}
 	return h.frames.Acknowledge(stream.ScopeOf(h.fixed), sequence)
 }

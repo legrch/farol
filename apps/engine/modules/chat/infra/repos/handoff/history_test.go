@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -222,7 +224,7 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 		} else if page.Total != 1 || len(page.Entries) != 1 || page.Entries[0].Binding != r.Receipt.Write.Turns[0].Binding {
 			t.Fatal("empty ancestors hid later meaningful same-build history")
 		}
-		if got, err := reader.Read(ctx, history.ReadQuery{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, handoff.Refused) {
+		if got, err := reader.Read(ctx, history.ReadQuery{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, domain.ErrHandoffRefused) {
 			t.Fatal("empty ancestor fabricated a result", err)
 		}
 		if d.calls != calls || len(d.records) != count || d.fenced {

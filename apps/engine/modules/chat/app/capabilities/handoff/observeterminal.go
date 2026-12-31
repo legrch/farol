@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
@@ -20,11 +22,11 @@ func (s *Capability) ObserveTerminal(ctx context.Context, terminal handoff.Termi
 	cleanup := context.WithoutCancel(ctx)
 	defer func() {
 		if p.step != nil {
-			err = errors.Join(handoff.Unknown, err, p.abandon(cleanup))
+			err = errors.Join(domain.ErrHandoffUnknown, err, p.abandon(cleanup))
 		}
 	}()
 	if confirm == nil {
-		return handoff.Invalid
+		return domain.ErrHandoffInvalid
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -40,7 +42,7 @@ func (s *Capability) ObserveTerminal(ctx context.Context, terminal handoff.Termi
 
 func (s *Capability) prepare(ctx context.Context, t handoff.Terminal) (*preparation, error) {
 	if s == nil || s.guard == nil {
-		return nil, handoff.Invalid
+		return nil, domain.ErrHandoffInvalid
 	}
 	s.guard.Lock()
 	defer s.guard.Unlock()
@@ -65,7 +67,7 @@ func (s *Capability) prepare(ctx context.Context, t handoff.Terminal) (*preparat
 		if step != nil {
 			_ = step.Abandon(context.WithoutCancel(ctx))
 		}
-		return nil, handoff.Unknown
+		return nil, domain.ErrHandoffUnknown
 	}
 	return &preparation{service: s, step: step, head: h, record: r, want: want}, nil
 }
@@ -87,7 +89,7 @@ func (p *preparation) finalize(ctx context.Context) (*handoff.Head, error) {
 	// A cancelled completion is not refused: the store and confirm judge it,
 	// so it is unknown and fenced like any other failed reply.
 	if s.uncertain {
-		return nil, handoff.Unknown
+		return nil, domain.ErrHandoffUnknown
 	}
 	// A failed completion already fences the store. Never settle it twice.
 	step := p.step

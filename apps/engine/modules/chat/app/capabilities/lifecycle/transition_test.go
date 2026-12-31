@@ -8,7 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -24,7 +25,7 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, turn.Capacity) {
+	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, domain.ErrTurnCapacity) {
 		t.Fatal("sixth view allocated", err)
 	}
 	if p, _ := browser.counts(); p != 5 {
@@ -42,11 +43,11 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 	if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := applyOn(s, context.Background(), h, release(binding.Reservation)); !errors.Is(err, turn.Unsettled) {
+	if _, err := applyOn(s, context.Background(), h, release(binding.Reservation)); !errors.Is(err, domain.ErrTurnUnsettled) {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, acknowledge("result"))
-	if _, err := applyOn(s, context.Background(), h, release(binding.Reservation)); !errors.Is(err, turn.Unsettled) {
+	if _, err := applyOn(s, context.Background(), h, release(binding.Reservation)); !errors.Is(err, domain.ErrTurnUnsettled) {
 		t.Fatal("ACK alone released slot", err)
 	}
 	applyOK(t, s, h, settle(turn.QuiescenceEvidence{Binding: binding, ResultID: "result", Sequence: 2, Confirmed: true}))
@@ -59,7 +60,7 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 		t.Fatal("slot reuse changed durable route")
 	}
 	expectCurrent(t, h, false)
-	if _, err := s.queue.ActiveBinding(fixed.Identity()); !errors.Is(err, turn.NotFound) {
+	if _, err := s.queue.ActiveBinding(fixed.Identity()); !errors.Is(err, domain.ErrTurnNotFound) {
 		t.Fatal("old route opened reused view", err)
 	}
 }
@@ -70,7 +71,7 @@ func TestOwnerRequiredAndComputerCallHistoryRemainDistinct(t *testing.T) {
 	browser.prepareFault = "owner"
 	prepared(t, s, h)
 	expectCurrent(t, h, true)
-	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failed"); !errors.Is(err, turn.Transition) {
+	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failed"); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal("a turn that waits for its owner was sent", err)
 	}
 	browser.prepareFault = ""
@@ -82,7 +83,7 @@ func TestOwnerRequiredAndComputerCallHistoryRemainDistinct(t *testing.T) {
 	applyOK(t, s, sent, accept(binding))
 	applyOK(t, s, sent, awaitOwner(binding))
 	expectCurrent(t, sent, true)
-	if _, err := applyOn(s, context.Background(), sent, delta(binding, 1)); !errors.Is(err, turn.Transition) {
+	if _, err := applyOn(s, context.Background(), sent, delta(binding, 1)); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal("output crossed an owner wait", err)
 	}
 }
@@ -136,7 +137,7 @@ func TestInvalidClosedChangeCannotTouchJournalOrAnotherRoute(t *testing.T) {
 	binding := running(t, s, other)
 	h := admit(t, s, "1")
 	writes := j.count()
-	if _, err := applyOn(s, context.Background(), h, accept(turn.Binding{Reservation: turn.Reservation{Identity: route("other").Identity()}})); !errors.Is(err, turn.NotFound) {
+	if _, err := applyOn(s, context.Background(), h, accept(turn.Binding{Reservation: turn.Reservation{Identity: route("other").Identity()}})); !errors.Is(err, domain.ErrTurnNotFound) {
 		t.Fatal("unadmitted route", err)
 	}
 	before, err := s.queue.Snapshot(other.fixed.Identity())
@@ -144,7 +145,7 @@ func TestInvalidClosedChangeCannotTouchJournalOrAnotherRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The queue admits this step: only its answer names another turn.
-	if _, err := applyOn(s, context.Background(), h, delta(binding, 2)); !errors.Is(err, lifecycle.Mismatch) {
+	if _, err := applyOn(s, context.Background(), h, delta(binding, 2)); !errors.Is(err, domain.ErrLifecycleMismatch) {
 		t.Fatal("crossed route", err)
 	}
 	after, err := s.queue.Snapshot(other.fixed.Identity())

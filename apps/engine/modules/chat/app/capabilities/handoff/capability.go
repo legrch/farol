@@ -6,6 +6,8 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -22,24 +24,24 @@ type Capability struct {
 
 func New(store repo.HandoffStore) (*Capability, error) {
 	if store == nil {
-		return nil, handoff.Invalid
+		return nil, domain.ErrHandoffInvalid
 	}
 	guard := store.Guard()
 	if guard == nil {
-		return nil, handoff.Invalid
+		return nil, domain.ErrHandoffInvalid
 	}
 	return &Capability{store: store, guard: guard}, nil
 }
 
 func (s *Capability) check(ctx context.Context) error {
 	if s == nil || s.store == nil || ctx == nil {
-		return handoff.Invalid
+		return domain.ErrHandoffInvalid
 	}
 	if s.uncertain {
-		return handoff.Unknown
+		return domain.ErrHandoffUnknown
 	}
 	if ctx.Err() != nil {
-		return handoff.Cancelled
+		return domain.ErrHandoffCancelled
 	}
 	return nil
 }
@@ -48,19 +50,19 @@ func (s *Capability) load(ctx context.Context) (*handoff.Head, error) {
 	h, err := s.store.Load(ctx)
 	if err != nil || ctx.Err() != nil || h == nil {
 		s.markUnknown(ctx)
-		return nil, handoff.Unknown
+		return nil, domain.ErrHandoffUnknown
 	}
 	if h.Record == nil {
 		if h.Digest != ([32]byte{}) || h.EmptyRetirementChain {
 			s.markUnknown(ctx)
-			return nil, handoff.Unknown
+			return nil, domain.ErrHandoffUnknown
 		}
 		return &handoff.Head{}, nil
 	}
 	d, e := s.store.Digest(handoff.CopyRecord(*h.Record))
 	if h.Record.Validate() != nil || e != nil || h.Digest == ([32]byte{}) || d != h.Digest || (h.EmptyRetirementChain && len(h.Record.Receipt.Write.Turns) != 0) {
 		s.markUnknown(ctx)
-		return nil, handoff.Unknown
+		return nil, domain.ErrHandoffUnknown
 	}
 	r := handoff.CopyRecord(*h.Record)
 	return &handoff.Head{Record: &r, Digest: h.Digest, EmptyRetirementChain: h.EmptyRetirementChain}, nil
@@ -74,7 +76,7 @@ func (s *Capability) admit(h *handoff.Head, r handoff.Record) ([32]byte, error) 
 	}
 	want, e := s.store.Digest(handoff.CopyRecord(r))
 	if e != nil || want == ([32]byte{}) {
-		return [32]byte{}, handoff.Invalid
+		return [32]byte{}, domain.ErrHandoffInvalid
 	}
 	return want, nil
 }
@@ -84,12 +86,12 @@ func (s *Capability) admit(h *handoff.Head, r handoff.Record) ([32]byte, error) 
 func (s *Capability) confirm(ctx context.Context, h *handoff.Head, r handoff.Record, want [32]byte, got *handoff.Head, err error) (*handoff.Head, error) {
 	if err != nil || ctx.Err() != nil || got == nil || got.Record == nil || got.Digest != want {
 		s.markUnknown(ctx)
-		return nil, handoff.Unknown
+		return nil, domain.ErrHandoffUnknown
 	}
 	emptyChain := (h.Record == nil || h.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0
 	if got.Record.Validate() != nil || !handoff.SameRecord(*got.Record, r) || got.EmptyRetirementChain != emptyChain {
 		s.markUnknown(ctx)
-		return nil, handoff.Unknown
+		return nil, domain.ErrHandoffUnknown
 	}
 	copy := handoff.CopyRecord(r)
 	s.knownHead = got.Digest

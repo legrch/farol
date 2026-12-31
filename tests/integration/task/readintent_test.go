@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
@@ -21,9 +23,8 @@ import (
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -925,7 +926,7 @@ func readIntentPrepared(t *testing.T, f *chatComputerFixture) string {
 
 func readIntentNothingQueued(t *testing.T, f *chatComputerFixture) {
 	t.Helper()
-	if handle, err := readIntentPrepare(f); handle != "" || !errors.Is(err, turn.NotFound) {
+	if handle, err := readIntentPrepare(f); handle != "" || !errors.Is(err, domain.ErrTurnNotFound) {
 		t.Fatal("a turn was still queued", handle, err)
 	}
 }
@@ -1141,7 +1142,7 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 				readIntentNothingQueued(t, f)
 				if wait == "registry" {
 					// Nothing is queued, so the question for its page finds no turn.
-					if err := actual.Send(ctx); !errors.Is(err, turn.NotFound) {
+					if err := actual.Send(ctx); !errors.Is(err, domain.ErrTurnNotFound) {
 						t.Fatal("staged turn sent", err)
 					}
 				} else if result, err := actual.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" || result.Outcome != "cancelled" {
@@ -1226,7 +1227,7 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 			return nil, err
 		}
 		var cmd read.SubmitCommand
-		err = turnrpc.ConfigureRead(asked, &cmd)
+		err = turn.ConfigureRead(asked, &cmd)
 		if err != nil {
 			return nil, err
 		}

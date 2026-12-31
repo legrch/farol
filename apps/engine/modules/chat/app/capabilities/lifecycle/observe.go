@@ -7,10 +7,10 @@ import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -22,12 +22,12 @@ import (
 // the same event. A sent turn that was released, or whose end is not known, has
 // nothing more to show: another observation may have come first.
 func (c *liveConversation) Observe(ctx context.Context, deadline uint64) error {
-	return known(busy(c.observe(ctx, deadline)), lifecycle.Unavailable, client.ErrNotHandedOut)
+	return known(busy(c.observe(ctx, deadline)), domain.ErrLifecycleUnavailable, client.ErrNotHandedOut)
 }
 
 func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || deadline == 0 {
-		return lifecycle.Invalid
+		return domain.ErrLifecycleInvalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
@@ -37,7 +37,7 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 	}
 	if !c.member() {
 		s.deps.Gate.Unlock()
-		return lifecycle.Mismatch
+		return domain.ErrLifecycleMismatch
 	}
 	before, err := s.queue.Snapshot(h.fixed.Identity())
 	if err == nil && before.SendIntent && (before.Phase == turn.Unknown || h.releasedRevision != 0) {
@@ -46,11 +46,11 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 	}
 	if err != nil || !before.Bound || !before.SendIntent {
 		s.deps.Gate.Unlock()
-		return lifecycle.Unsettled
+		return domain.ErrLifecycleUnsettled
 	}
 	if h.observing {
 		s.deps.Gate.Unlock()
-		return lifecycle.Busy
+		return domain.ErrLifecycleBusy
 	}
 	request := browser.ObserveRequest{Binding: browser.BindingOf(before.Binding), AfterSequence: h.sourceSequence, Limit: 1, DeadlineMillis: deadline}
 	h.observing = true
@@ -59,12 +59,12 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 	reply, err := s.deps.Browser.Observe(request)
 	// No browser was asked, so nothing was read.
 	if errors.Is(err, client.ErrNotHandedOut) {
-		return lifecycle.Unavailable
+		return domain.ErrLifecycleUnavailable
 	}
 	// A read that the end of the pipe cut leaves what is known as it is, and
 	// does not stand in the way of a Send that still has to be written.
 	if errors.Is(err, client.ErrPageGone) {
-		return lifecycle.Unsettled
+		return domain.ErrLifecycleUnsettled
 	}
 	if err != nil {
 		return h.observationFailure()
@@ -75,23 +75,23 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 	s.deps.Gate.Lock()
 	if !c.member() {
 		s.deps.Gate.Unlock()
-		return lifecycle.Mismatch
+		return domain.ErrLifecycleMismatch
 	}
 	current, snapshotErr := s.queue.Snapshot(h.fixed.Identity())
 	if s.unknown || s.retiring || s.retired != nil || snapshotErr != nil || current.Binding != before.Binding || h.sourceSequence != request.AfterSequence {
 		s.unknown = true
 		s.deps.Gate.Unlock()
-		return lifecycle.Unsettled
+		return domain.ErrLifecycleUnsettled
 	}
 	if ctx.Err() != nil {
 		s.deps.Gate.Unlock()
-		return lifecycle.Cancelled
+		return domain.ErrLifecycleCancelled
 	}
 	// The event was only read, so another writer or a turn that moved under the
 	// read leaves nothing uncertain.
 	if s.pending != nil || current != before {
 		s.deps.Gate.Unlock()
-		return lifecycle.Busy
+		return domain.ErrLifecycleBusy
 	}
 	state, frames, quiescence := h.output, h.frames.Clone(), h.quiescence
 	s.deps.Gate.Unlock()
@@ -124,11 +124,11 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 		}
 	case browser.Quiescent:
 		if !before.HasResult || !state.Names(event.UserTurnID, event.ReplyID) {
-			err = lifecycle.Mismatch
+			err = domain.ErrLifecycleMismatch
 		}
 	case browser.Refused, browser.OutcomeUnknown:
 		if !state.Ends(event.UserTurnID, event.ReplyID) {
-			err = lifecycle.Mismatch
+			err = domain.ErrLifecycleMismatch
 			break
 		}
 		code := "PROVIDER_REFUSED"
@@ -140,7 +140,7 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 	case browser.Status, browser.Commentary:
 		// No fabricated reasoning/token/tool events or private Activity text.
 	default:
-		err = lifecycle.Invalid
+		err = domain.ErrLifecycleInvalid
 	}
 	if err != nil {
 		return h.observationFailure()
@@ -183,8 +183,8 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 		err = h.releaseIfReady(internal, *view)
 	}
 	// Only stage answers Busy, ahead of its journal write.
-	if errors.Is(err, lifecycle.Busy) {
-		return lifecycle.Busy
+	if errors.Is(err, domain.ErrLifecycleBusy) {
+		return domain.ErrLifecycleBusy
 	}
 	if err != nil {
 		return h.observationFailure()
@@ -194,11 +194,11 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 	// The event is written by now, so another writer's pending entry does not
 	// keep it from being published.
 	if !c.member() {
-		return lifecycle.Mismatch
+		return domain.ErrLifecycleMismatch
 	}
 	if s.unknown || ctx.Err() != nil || s.retiring || s.retired != nil {
 		s.unknown = true
-		return lifecycle.Unsettled
+		return domain.ErrLifecycleUnsettled
 	}
 	h.output, h.frames, h.sourceSequence = state, frames, event.Sequence
 	return nil
@@ -216,7 +216,7 @@ func (h *handle) observationFailure() error {
 	if s.handles[h.fixed.OperationID] == h {
 		s.unknown = true
 	}
-	return lifecycle.Unsettled
+	return domain.ErrLifecycleUnsettled
 }
 
 // Only Observe's correlated Accepted branch can adopt a provider identity.
@@ -224,11 +224,11 @@ func (h *handle) observationFailure() error {
 func (h *handle) acceptProvider(ctx context.Context, b turn.Binding, cid string) (*turn.Snapshot, error) {
 	s := h.owner
 	if h.target.Mode != conversation.NewSaved || !opaque.Valid(cid) {
-		return nil, lifecycle.Mismatch
+		return nil, domain.ErrLifecycleMismatch
 	}
 	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		if _, exists := s.providerOwners[cid]; exists {
-			return repo.JournalEntry{}, lifecycle.Mismatch
+			return repo.JournalEntry{}, domain.ErrLifecycleMismatch
 		}
 		after, err := q.AcceptConversation(b, cid)
 		return repo.JournalEntry{Binding: h.fixed, Kind: journal.Accept, Before: before, After: after}, err

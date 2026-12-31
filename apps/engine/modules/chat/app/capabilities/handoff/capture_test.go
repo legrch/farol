@@ -9,8 +9,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -18,7 +20,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
@@ -83,7 +84,7 @@ func TestNeverDispatchedReceiptRejectsEachBoundaryBeforePublication(t *testing.T
 			mutate(&r.Write.Turns[0])
 			m := &memoryStore{}
 			s, _ := New(m)
-			if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, handoff.Nonempty) || m.calls != 0 {
+			if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, domain.ErrHandoffNonempty) || m.calls != 0 {
 				t.Fatal("unsafe turn admitted or published", err)
 			}
 		})
@@ -174,7 +175,7 @@ func TestNextCaptureRequiresConsumedGeneration(t *testing.T) {
 	b := binding()
 	b.HostLifetimeID = "host-2"
 	b.ChildLaunchID = "child-2"
-	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != handoff.Refused {
+	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != domain.ErrHandoffRefused {
 		t.Fatal("old generation origin", err)
 	}
 	b.BackendGeneration = "generation-2"
@@ -247,7 +248,7 @@ func TestNeverDispatchedRegistryCannotExceedLiveQueueCapacity(t *testing.T) {
 	r.Write.Revision = r.Write.PreviousRevision + 1
 	m := &memoryStore{}
 	s, _ := New(m)
-	if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, handoff.Nonempty) || m.calls != 0 {
+	if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, domain.ErrHandoffNonempty) || m.calls != 0 {
 		t.Fatal("impossible live registry admitted", err)
 	}
 }
@@ -255,7 +256,7 @@ func TestNeverDispatchedRegistryCannotExceedLiveQueueCapacity(t *testing.T) {
 func TestActualLiveRetireCopiesBeforePersistence(t *testing.T) {
 	b := binding()
 	g := &trackingGate{}
-	actual, err := lifecyclecap.New(context.Background(), journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecyclecap.Deps{Gate: g, Journal: liveJournal{root: b.ChatRoot}})
+	actual, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycle.Deps{Gate: g, Journal: liveJournal{root: b.ChatRoot}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -456,7 +457,7 @@ func (s *completedResults) Read(_ context.Context, r repo.ResultRead) (*repo.Ret
 	s.reads++
 	v, ok := s.records[r.Binding.OperationID]
 	if !ok || v.Binding != r.Binding || v.Result != r.Result || s.publications[r.Binding.OperationID] != r.Publication {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	v.Payload = append([]byte(nil), v.Payload...)
 	return &v, nil
@@ -470,7 +471,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	j := &withdrawalJournal{liveJournal: liveJournal{root: bound.ChatRoot}}
 	b := &completedBrowser{}
 	results := &completedResults{root: bound.ChatRoot, records: make(map[string]repo.RetainRequest), publications: make(map[string]journal.ResultPublication)}
-	s, err := lifecyclecap.New(ctx, receipt(bound).Write.Scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := lifecycle.New(ctx, receipt(bound).Write.Scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,12 +564,12 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			b := binding()
 			g := &trackingGate{}
 			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}}
-			deps := lifecyclecap.Deps{Gate: g, Journal: j}
+			deps := lifecycle.Deps{Gate: g, Journal: j}
 			if name == "queued-cancel" {
 				deps.Browser, deps.Results = &completedBrowser{}, &completedResults{}
-				deps.Codec, deps.ResultBytesLimit = lifecyclerepo.Codec{}, lifecyclecap.OutputBytesLimit
+				deps.Codec, deps.ResultBytesLimit = lifecyclerepo.Codec{}, lifecycle.OutputBytesLimit
 			}
-			actual, err := lifecyclecap.New(ctx, receipt(b).Write.Scope, deps)
+			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, deps)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -665,10 +666,10 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("proof replay callback"); return nil }); !errors.Is(err, handoff.Refused) {
+			if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("proof replay callback"); return nil }); !errors.Is(err, domain.ErrHandoffRefused) {
 				t.Fatal("proof replay", err)
 			}
-			if _, err := consumeOnce(s, ctx, *p, consumption()); !errors.Is(err, handoff.Refused) {
+			if _, err := consumeOnce(s, ctx, *p, consumption()); !errors.Is(err, domain.ErrHandoffRefused) {
 				t.Fatal("consumption replay", err)
 			}
 		})
@@ -681,7 +682,7 @@ func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
 			ctx := context.Background()
 			b := binding()
 			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}, failRevision: revision}
-			actual, err := lifecyclecap.New(ctx, receipt(b).Write.Scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: j})
+			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: j})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -693,7 +694,7 @@ func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
 				t.Fatal("unknown withdrawal succeeded")
 			}
 			origin, err := retired(actual, ctx)
-			if origin != nil || !errors.Is(err, lifecycle.Unsettled) {
+			if origin != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 				t.Fatal("unknown minted origin", err)
 			}
 			m := &memoryStore{}

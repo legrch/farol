@@ -1,5 +1,7 @@
 package turn
 
+import "github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 // Snapshot is an Activity projection. Reading or rendering it acknowledges nothing.
 type Snapshot struct {
 	Identity             Identity
@@ -23,21 +25,21 @@ type Snapshot struct {
 // Unsettled; a phase that disagrees with the presence of a result is Invalid.
 func (s Snapshot) Live() (bool, error) {
 	if s.Phase == Unknown || (s.HasResult && s.Result.Outcome == UnknownOutcome) {
-		return false, Unsettled
+		return false, domain.ErrTurnUnsettled
 	}
 	switch s.Phase {
 	case Admitted, Pending, Running, AwaitingOwner:
 		if s.HasResult {
-			return false, Invalid
+			return false, domain.ErrTurnInvalid
 		}
 		return true, nil
 	case ResultReady, Delivered, Cancelled:
 		if !s.HasResult {
-			return false, Invalid
+			return false, domain.ErrTurnInvalid
 		}
 		return false, nil
 	default:
-		return false, Invalid
+		return false, domain.ErrTurnInvalid
 	}
 }
 

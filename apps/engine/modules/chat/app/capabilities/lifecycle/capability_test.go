@@ -11,13 +11,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	admissionapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // These are injected port fixtures around the REAL owner and Mutex gate. They
@@ -224,7 +224,7 @@ func route(n string) turn.TurnBinding {
 func holder(t *testing.T) (*Capability, *journalFixture, *browserFixture, *resultFixture) {
 	t.Helper()
 	j, b, r := &journalFixture{}, &browserFixture{}, &resultFixture{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024, Codec: lifecyclerepo.Codec{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024, Codec: lifecycle.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func admit(t *testing.T, s *Capability, n string) *handle {
 }
 func applyOn(s *Capability, ctx context.Context, h *handle, next step) (*turn.Snapshot, error) {
 	if h.owner != s {
-		return nil, lifecycle.Invalid
+		return nil, domain.ErrLifecycleInvalid
 	}
 	return h.transition(ctx, next)
 }
@@ -312,7 +312,7 @@ func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
 	h := admit(t, s, "1")
 	binding := running(t, s, h)
 	writes := j.count()
-	if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, make([]byte, s.deps.ResultBytesLimit+1)); !errors.Is(err, lifecycle.Invalid) {
+	if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, make([]byte, s.deps.ResultBytesLimit+1)); !errors.Is(err, domain.ErrLifecycleInvalid) {
 		t.Fatal(err)
 	}
 	if r.calls != 0 || j.count() != writes {
@@ -321,19 +321,19 @@ func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
 	expectCurrent(t, h, true)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := applyOn(s, ctx, h, delta(binding, 2)); !errors.Is(err, lifecycle.Cancelled) {
+	if _, err := applyOn(s, ctx, h, delta(binding, 2)); !errors.Is(err, domain.ErrLifecycleCancelled) {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, context.Background(), h, "prompt", 0, "failure"); !errors.Is(err, lifecycle.Invalid) {
+	if _, err := sendOn(s, context.Background(), h, "prompt", 0, "failure"); !errors.Is(err, domain.ErrLifecycleInvalid) {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, context.Background(), h, string([]byte{0xff}), 1000, "failure"); !errors.Is(err, lifecycle.Invalid) {
+	if _, err := sendOn(s, context.Background(), h, string([]byte{0xff}), 1000, "failure"); !errors.Is(err, domain.ErrLifecycleInvalid) {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "bad id"); !errors.Is(err, lifecycle.Invalid) {
+	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "bad id"); !errors.Is(err, domain.ErrLifecycleInvalid) {
 		t.Fatal(err)
 	}
-	if _, err := prepareOn(s, context.Background(), 0); !errors.Is(err, lifecycle.Invalid) {
+	if _, err := prepareOn(s, context.Background(), 0); !errors.Is(err, domain.ErrLifecycleInvalid) {
 		t.Fatal(err)
 	}
 	if j.count() != writes || r.calls != 0 {
@@ -348,26 +348,26 @@ func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	j := &journalFixture{}
 	for _, deps := range []Deps{{}, {Journal: j}, {Gate: &sync.Mutex{}}, {Gate: &sync.Mutex{}, Journal: j, Results: &resultFixture{}}, {Gate: &sync.Mutex{}, Journal: j, Browser: &browserFixture{}}, {Gate: &sync.Mutex{}, Journal: j, Browser: &browserFixture{}, Results: &resultFixture{}, ResultBytesLimit: 1024}} {
-		if s, err := New(context.Background(), scope, deps); s != nil || !errors.Is(err, lifecycle.Invalid) {
+		if s, err := New(context.Background(), scope, deps); s != nil || !errors.Is(err, domain.ErrLifecycleInvalid) {
 			t.Fatal(s, err)
 		}
 	}
 	if j.opened {
 		t.Fatal("invalid constructor claimed journal")
 	}
-	if s, err := New(nil, scope, Deps{Gate: &sync.Mutex{}, Journal: j}); s != nil || !errors.Is(err, lifecycle.Invalid) {
+	if s, err := New(nil, scope, Deps{Gate: &sync.Mutex{}, Journal: j}); s != nil || !errors.Is(err, domain.ErrLifecycleInvalid) {
 		t.Fatal(s, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if s, err := New(ctx, scope, Deps{Gate: &sync.Mutex{}, Journal: j}); s != nil || !errors.Is(err, lifecycle.Cancelled) || j.opened {
+	if s, err := New(ctx, scope, Deps{Gate: &sync.Mutex{}, Journal: j}); s != nil || !errors.Is(err, domain.ErrLifecycleCancelled) || j.opened {
 		t.Fatal(s, err)
 	}
 	s, err := New(context.Background(), scope, Deps{Gate: &sync.Mutex{}, Journal: j})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, err := New(context.Background(), scope, Deps{Gate: &sync.Mutex{}, Journal: j}); again != nil || !errors.Is(err, lifecycle.Unsettled) {
+	if again, err := New(context.Background(), scope, Deps{Gate: &sync.Mutex{}, Journal: j}); again != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("duplicate journal owner", again, err)
 	}
 	binding := route("1")
@@ -376,13 +376,13 @@ func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, lifecycle.Unavailable) {
+	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, domain.ErrLifecycleUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failed"); !errors.Is(err, lifecycle.Unavailable) {
+	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failed"); !errors.Is(err, domain.ErrLifecycleUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := finishOn(s, context.Background(), h, turn.Binding{}, turn.Result{}, nil); !errors.Is(err, lifecycle.Unavailable) {
+	if _, err := finishOn(s, context.Background(), h, turn.Binding{}, turn.Result{}, nil); !errors.Is(err, domain.ErrLifecycleUnavailable) {
 		t.Fatal(err)
 	}
 	if j.count() != 1 {
@@ -396,7 +396,7 @@ func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			j := &journalFixture{openFault: fault}
 			s, err := New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, Deps{Gate: &sync.Mutex{}, Journal: j})
-			if s != nil || !errors.Is(err, lifecycle.Unsettled) || !j.opened || j.count() != 0 {
+			if s != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) || !j.opened || j.count() != 0 {
 				t.Fatal("unsafe owner from claim", s, err)
 			}
 		})
@@ -405,7 +405,7 @@ func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
 
 func sendOn(s *Capability, ctx context.Context, h *handle, prompt string, deadline uint64, failureResultID string) (*turn.Snapshot, error) {
 	if h.owner != s {
-		return nil, lifecycle.Invalid
+		return nil, domain.ErrLifecycleInvalid
 	}
 	r, err := h.send(ctx, prompt, deadline, failureResultID)
 	if r == nil {
@@ -448,7 +448,7 @@ var portSentinels = []error{capability.ErrBusy, capability.ErrFull, client.ErrNo
 // classedAs checks that err is original and, of the port's sentinels, only want.
 func classedAs(t *testing.T, err, original, want error) {
 	t.Helper()
-	var code lifecycle.Code
+	var code domain.LifecycleCode
 	if !errors.Is(err, original) || err.Error() != original.Error() || errors.As(original, &code) && !errors.As(err, &code) {
 		t.Fatal("the original error was lost", err, original)
 	}

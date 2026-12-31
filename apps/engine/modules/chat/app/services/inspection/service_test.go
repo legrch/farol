@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -91,10 +93,10 @@ func (r recorder) ObserveTerminal(ctx context.Context, t handoff.Terminal, confi
 		return err
 	}
 	if err := confirm(ctx); err != nil || ctx.Err() != nil {
-		return errors.Join(handoff.Unknown, err, ctx.Err(), r.h.record("fence"))
+		return errors.Join(domain.ErrHandoffUnknown, err, ctx.Err(), r.h.record("fence"))
 	}
 	if err := r.h.record("finalize"); err != nil {
-		return errors.Join(handoff.Unknown, err)
+		return errors.Join(domain.ErrHandoffUnknown, err)
 	}
 	return nil
 }
@@ -107,7 +109,7 @@ func requireEvents(t *testing.T, h *harness, want ...string) {
 }
 
 func TestHandoffCodesAreTheDomainCodes(t *testing.T) {
-	if handoff.Refused.Error() != "CHAT_HANDOFF_REFUSED" || handoff.Invalid.Error() != "CHAT_HANDOFF_INVALID" || handoff.Unknown.Error() != "CHAT_HANDOFF_UNKNOWN" {
+	if domain.ErrHandoffRefused.Error() != "CHAT_HANDOFF_REFUSED" || domain.ErrHandoffInvalid.Error() != "CHAT_HANDOFF_INVALID" || domain.ErrHandoffUnknown.Error() != "CHAT_HANDOFF_UNKNOWN" {
 		t.Fatal("handoff codes changed")
 	}
 }

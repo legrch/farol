@@ -10,12 +10,12 @@ import (
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 func TestConversationSixthWaitsWithoutCreatingSixthView(t *testing.T) {
@@ -37,7 +37,7 @@ func TestConversationSixthWaitsWithoutCreatingSixthView(t *testing.T) {
 			t.Fatalf("slot %d: %+v %v", n, binding, err)
 		}
 	}
-	if _, err := prepareOn(s, ctx, 100); err != turn.Capacity || len(b.prepares) != 5 {
+	if _, err := prepareOn(s, ctx, 100); err != domain.ErrTurnCapacity || len(b.prepares) != 5 {
 		t.Fatalf("sixth prepared: %v", err)
 	}
 	b.events = observations("user-1", "reply-1", "pear")
@@ -48,7 +48,7 @@ func TestConversationSixthWaitsWithoutCreatingSixthView(t *testing.T) {
 	observeOK(t, first)
 	observeOK(t, first)
 	observeOK(t, first)
-	if _, err := prepareOn(s, ctx, 100); err != turn.Capacity {
+	if _, err := prepareOn(s, ctx, 100); err != domain.ErrTurnCapacity {
 		t.Fatal("quiescence without ACK reused")
 	}
 	if err := first.acknowledge(ctx, first.handle.fixed.OperationID); err != nil {
@@ -71,7 +71,7 @@ func TestConversationPromptByteBoundaries(t *testing.T) {
 				writes := journal.count()
 				c, err := createOn(s, ctx, in)
 				if size == 8193 {
-					if c != nil || !errors.Is(err, lifecycle.Invalid) {
+					if c != nil || !errors.Is(err, domain.ErrLifecycleInvalid) {
 						t.Fatalf("oversized prompt admitted: conversation=%p err=%v", c, err)
 					}
 					if journal.count() != writes || len(browser.prepares) != 0 || len(browser.verifies) != 0 || len(browser.sent) != 0 || retained.calls != 0 {
@@ -120,13 +120,13 @@ func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 		s, b, j, _ := conversationOwner(t)
 		refuseEnqueue(j)
 		c, err := createOn(s, context.Background(), input("1"))
-		if c == nil || !errors.Is(err, lifecycle.Unsettled) || len(b.prepares) != 0 || len(b.sent) != 0 {
+		if c == nil || !errors.Is(err, domain.ErrLifecycleUnsettled) || len(b.prepares) != 0 || len(b.sent) != 0 {
 			t.Fatal(c, err, len(b.prepares), len(b.sent))
 		}
 		// The lost write fences the owner: a replay stays unknown, not softened.
 		// This pins the earlier fence; the refused queueing itself is tested below.
 		writes := j.count()
-		if again, err := createOn(s, context.Background(), input("1")); again != nil || err != lifecycle.Unsettled || j.count() != writes {
+		if again, err := createOn(s, context.Background(), input("1")); again != nil || err != domain.ErrLifecycleUnsettled || j.count() != writes {
 			t.Fatal("lost queueing became known on replay", again, err)
 		}
 	})
@@ -136,11 +136,11 @@ func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 		prepares, sent := len(b.prepares), len(b.sent)
 		refuseEnqueue(j)
 		c, err := followOn(s, context.Background(), previous, next)
-		if c == nil || !errors.Is(err, lifecycle.Unsettled) || len(b.prepares) != prepares || len(b.sent) != sent {
+		if c == nil || !errors.Is(err, domain.ErrLifecycleUnsettled) || len(b.prepares) != prepares || len(b.sent) != sent {
 			t.Fatal(c, err, len(b.prepares), len(b.sent))
 		}
 		writes := j.count()
-		if again, err := followOn(s, context.Background(), previous, next); again != nil || err != lifecycle.Unsettled || j.count() != writes {
+		if again, err := followOn(s, context.Background(), previous, next); again != nil || err != domain.ErrLifecycleUnsettled || j.count() != writes {
 			t.Fatal("lost queueing became known on replay", again, err)
 		}
 	})
@@ -155,7 +155,7 @@ func TestConversationReplayKeepsTheRefusedQueueing(t *testing.T) {
 			ctx := context.Background()
 			create := func() (*liveConversation, error) { return createOn(s, ctx, input("1")) }
 			if kind == "authorized" {
-				guard := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error { return lifecycle.Unavailable })
+				guard := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error { return domain.ErrLifecycleUnavailable })
 				create = func() (*liveConversation, error) { return createAuthorized(s, ctx, input("1"), guard) }
 			}
 			if kind == "followup" {
@@ -171,14 +171,14 @@ func TestConversationReplayKeepsTheRefusedQueueing(t *testing.T) {
 				queued[n] = c
 			}
 			c, err := create()
-			if c == nil || err != turn.Capacity {
+			if c == nil || err != domain.ErrTurnCapacity {
 				t.Fatal("full queue accepted the turn", c, err)
 			}
 			refused := func() {
 				t.Helper()
 				writes, prepares, sent := j.count(), len(b.prepares), len(b.sent)
 				again, err := create()
-				if again != c || err != turn.Capacity {
+				if again != c || err != domain.ErrTurnCapacity {
 					t.Fatal("replay of an unqueued turn changed its answer", again == c, err)
 				}
 				if j.count() != writes || len(b.prepares) != prepares || len(b.sent) != sent {
@@ -240,7 +240,7 @@ func TestConversationReplayNeverSucceedsBeforeTheTurnIsQueued(t *testing.T) {
 					return
 				}
 				c, err := create()
-				if err != lifecycle.Busy || c != nil && c != h.conversation {
+				if err != domain.ErrLifecycleBusy || c != nil && c != h.conversation {
 					t.Fatal("replay of a turn still being queued", c != nil, err)
 				}
 				if c == nil {
@@ -294,7 +294,7 @@ func TestConversationReplayKeepsAnotherWritersQueueing(t *testing.T) {
 	}
 	c, err := createOn(s, ctx, input("1"))
 	gate.released = nil
-	if held == nil || c == nil || err != lifecycle.Unavailable {
+	if held == nil || c == nil || err != domain.ErrLifecycleUnavailable {
 		t.Fatal("creator was not refused by the other write", held != nil, c != nil, err)
 	}
 	if err := s.commit(ctx, held, true); err != nil {
@@ -332,7 +332,7 @@ func TestConversationExactCallOvertakenByItsTwinReplaysIt(t *testing.T) {
 		}
 		c, err := createOn(s, ctx, input("1"))
 		gate.released = nil
-		if twin == nil || c != twin || err != twinErr || full != (err == turn.Capacity) || j.count() != writes || len(b.sent) != 0 {
+		if twin == nil || c != twin || err != twinErr || full != (err == domain.ErrTurnCapacity) || j.count() != writes || len(b.sent) != 0 {
 			t.Fatal("overtaken call did not replay its twin", c == twin, err, twinErr, j.count()-writes)
 		}
 	}
@@ -352,7 +352,7 @@ func TestConversationExactCallOvertakenByItsTwinReplaysIt(t *testing.T) {
 	}
 	c, err := createOn(s, context.Background(), input("1"))
 	gate.released = nil
-	if c != nil || !errors.Is(err, turn.Conflict) {
+	if c != nil || !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal("a different call was taken for a replay", err)
 	}
 }
@@ -385,13 +385,13 @@ func TestConversationCreatorThatGaveUpIsNotStillBusy(t *testing.T) {
 	}
 	c, err := createOn(s, ctx, input("1"))
 	gate.released = nil
-	if held == nil || c == nil || err != lifecycle.Unavailable {
+	if held == nil || c == nil || err != domain.ErrLifecycleUnavailable {
 		t.Fatal("creator was not refused by the other write", held != nil, c != nil, err)
 	}
 	if err := s.commit(ctx, held, true); err != nil {
 		t.Fatal(err)
 	}
-	if again, err := createOn(s, ctx, input("1")); again != c || err != lifecycle.Unavailable {
+	if again, err := createOn(s, ctx, input("1")); again != c || err != domain.ErrLifecycleUnavailable {
 		t.Fatal("replay still promises that the turn is being queued", err)
 	}
 }
@@ -406,9 +406,9 @@ func goldenIntent() (turn.TurnBinding, conversation.Target) {
 func TestIntentDigestInputBytes(t *testing.T) {
 	const want = `{"Version":1,"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":3},"Target":{"Required":{"Model":true,"Effort":false,"Mode":false,"Connector":false},"Mode":"owned-saved","ConversationID":"a\u003cb\u003e\u0026c\u2028ж","PreviousUserTurnID":"user","PreviousReplyID":"reply","Selection":{"Provider":"farol","Alias":"chatgpt","AccountID":"account","ModelID":"model","Effort":"low","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"Resolution":{"RequestedAlias":"","RequestedExecutor":"","RequestedEffort":"","RequestedMode":"","Resolved":{"Provider":"","Alias":"","AccountID":"","ModelID":"","Effort":"","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"ConfigSHA256":"","TranslationID":""}},"Prompt":"say \u003c\u0026\u003e \u2028 проверка"}`
 	binding, target := goldenIntent()
-	s := &Capability{deps: Deps{Codec: lifecyclerepo.Codec{}}}
+	s := &Capability{deps: Deps{Codec: lifecycle.Codec{}}}
 	got, err := s.intentDigest(binding, target, "say <&> \u2028 проверка")
-	encoded, encodeErr := lifecyclerepo.Codec{}.TurnIntent(binding, target, "say <&> \u2028 проверка")
+	encoded, encodeErr := lifecycle.Codec{}.TurnIntent(binding, target, "say <&> \u2028 проверка")
 	if err != nil || encodeErr != nil || string(encoded) != want || got != hexdigest.Of([]byte(want)) {
 		t.Fatalf("changed bytes: Intent %s %v %v", encoded, err, encodeErr)
 	}
@@ -446,7 +446,7 @@ func TestConversationsAdmitPrepareAndFollow(t *testing.T) {
 	}
 	other := in.Binding
 	other.ParticipantID = "another"
-	if err := first.AcknowledgeResult(ctx, other, result.ResultID); err != turn.Correlation {
+	if err := first.AcknowledgeResult(ctx, other, result.ResultID); err != domain.ErrTurnCorrelation {
 		t.Fatal("wrong participant acknowledged the answer", err)
 	}
 	if held, err := first.Result(ctx); err != nil || held.Acknowledged || held.Text != result.Text {

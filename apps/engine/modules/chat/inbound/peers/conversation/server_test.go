@@ -7,12 +7,13 @@ import (
 	"sync"
 	"testing"
 
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
@@ -98,7 +99,7 @@ func (*tab) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) { pa
 func fixture(t *testing.T) (*conversation.Server, *tab, conversation.Input) {
 	t.Helper()
 	b := &tab{}
-	s, err := lifecyclecap.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: &trail{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: &trail{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +145,7 @@ func assertConversationFailure(t *testing.T, err error, code string) {
 }
 
 func TestFacadeRefusesTypedNilServiceLikeAMissingOne(t *testing.T) {
-	var missing *lifecyclecap.Capability
+	var missing *lifecycle.Capability
 	f, ctx := conversation.New(missing), context.Background()
 	authorization := func(context.Context, *conversation.SendCurrent) error { return nil }
 	for name, call := range map[string]func() error{
@@ -156,7 +157,7 @@ func TestFacadeRefusesTypedNilServiceLikeAMissingOne(t *testing.T) {
 		"withdraw": func() error { return f.WithdrawReadIntent(ctx, &conversation.ReadIntent{}) },
 	} {
 		var failure *conversation.Failure
-		if err := call(); !errors.As(err, &failure) || failure.Code != string(lifecycle.Invalid) || failure.Source != "chat-conversation" {
+		if err := call(); !errors.As(err, &failure) || failure.Code != string(domain.ErrLifecycleInvalid) || failure.Source != "chat-conversation" {
 			t.Fatal(name, err)
 		}
 	}

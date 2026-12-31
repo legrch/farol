@@ -12,17 +12,18 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // CPU fixtures around the real lifecycle service. No browser, filesystem journal,
@@ -187,7 +188,7 @@ func selected() selection.Selection {
 func conversationOwner(t *testing.T) (*Capability, *conversationBrowser, *journalFixture, *resultFixture) {
 	t.Helper()
 	b, j, r := &conversationBrowser{}, &journalFixture{}, &resultFixture{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, Codec: lifecycle.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +249,7 @@ func completedFirst(t *testing.T, s *Capability, b *conversationBrowser) (*liveC
 
 func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T) {
 	b, j := &conversationBrowser{}, &retirementJournal{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: OutputBytesLimit, Codec: lifecycle.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +268,7 @@ func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T)
 		t.Fatal(err)
 	}
 	b.observeHook = func(browser.ObserveRequest) {
-		if _, err := retired(s, context.Background()); err != lifecycle.Busy {
+		if _, err := retired(s, context.Background()); err != domain.ErrLifecycleBusy {
 			t.Fatalf("retirement during Observe=%v", err)
 		}
 	}
@@ -289,14 +290,14 @@ func TestPrivateBytesAndSelectionConflictBeforeEffects(t *testing.T) {
 		{Required: i.Required, Binding: i.Binding, Selection: i.Selection, Prompt: "different"},
 		{Required: selection.RequiredControls{Model: true, Effort: true}, Binding: i.Binding, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "other", ModelID: "fixture-cheap", Effort: "low"}, Prompt: i.Prompt},
 	} {
-		if _, err := createOn(s, ctx, changed); err != turn.Conflict {
+		if _, err := createOn(s, ctx, changed); err != domain.ErrTurnConflict {
 			t.Fatalf("conflict=%v", err)
 		}
 	}
 	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, ctx, c.handle, "changed prompt", 100, i.Binding.OperationID); err != lifecycle.Mismatch {
+	if _, err := sendOn(s, ctx, c.handle, "changed prompt", 100, i.Binding.OperationID); err != domain.ErrLifecycleMismatch {
 		t.Fatalf("changed Send=%v", err)
 	}
 	if len(b.sent) != 0 || len(b.verifies) != 0 {
@@ -311,7 +312,7 @@ func TestMissingResolutionProofAndInvalidTranslationAreExplicit(t *testing.T) {
 	wrong := i
 	wrong.Resolution = selection.ModelResolution{RequestedAlias: "alias", RequestedExecutor: "farol", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "fixture"}
 	wrong.Resolution.Resolved.ModelID = "different"
-	if _, err := createOn(s, ctx, wrong); err != lifecycle.Invalid {
+	if _, err := createOn(s, ctx, wrong); err != domain.ErrLifecycleInvalid {
 		t.Fatalf("crossed resolution=%v", err)
 	}
 	if len(b.prepares) != 0 || len(b.sent) != 0 {
@@ -400,7 +401,7 @@ func conversationBytePrefix(t *testing.T, s *Capability, tab *conversationBrowse
 			t.Fatal("prefix delivery published a terminal")
 		}
 	}
-	if result, err := c.Result(ctx); result != nil || !errors.Is(err, lifecycle.Unsettled) || retained.calls != 0 || len(retained.payload) != 0 {
+	if result, err := c.Result(ctx); result != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) || retained.calls != 0 || len(retained.payload) != 0 {
 		t.Fatalf("prefix became retained success: result=%+v err=%v retains=%d", result, err, retained.calls)
 	}
 	if err := c.WithConversation(ctx, func(state conversation.State) error {
@@ -458,7 +459,7 @@ func TestConversationOutputByteBoundaries(t *testing.T) {
 				if err != nil || conversationByteDeltas(t, frames) != text {
 					t.Fatalf("incremental output changed bytes: err=%v", err)
 				}
-				if result, err := c.Result(ctx); result != nil || !errors.Is(err, lifecycle.Unsettled) || retained.calls != 0 {
+				if result, err := c.Result(ctx); result != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) || retained.calls != 0 {
 					t.Fatal("full text without Completed became success")
 				}
 				var captured repo.RetainRequest
@@ -508,17 +509,17 @@ func conversationByteOverflow(t *testing.T, s *Capability, c *liveConversation, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Observe(ctx, 100); !errors.Is(err, lifecycle.Unsettled) {
+	if err := c.Observe(ctx, 100); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatalf("overflow did not fence observation: %v", err)
 	}
-	if result, err := c.Result(ctx); result != nil || !errors.Is(err, lifecycle.Unsettled) {
+	if result, err := c.Result(ctx); result != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatalf("overflow exposed truncated success: result=%+v err=%v", result, err)
 	}
-	if frames, err := c.Events(ctx, 0); frames != nil || !errors.Is(err, lifecycle.Unsettled) {
+	if frames, err := c.Events(ctx, 0); frames != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatalf("overflow exposed a stream after owner fencing: frames=%d err=%v", len(frames), err)
 	}
 	called := false
-	if err := c.WithConversation(ctx, func(conversation.State) error { called = true; return nil }); !errors.Is(err, lifecycle.Unsettled) || called {
+	if err := c.WithConversation(ctx, func(conversation.State) error { called = true; return nil }); !errors.Is(err, domain.ErrLifecycleUnsettled) || called {
 		t.Fatal("overflow granted a settled conversation projection")
 	}
 	if err := c.handle.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
@@ -529,29 +530,29 @@ func conversationByteOverflow(t *testing.T, s *Capability, c *liveConversation, 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if next, err := followOn(s, ctx, c, followInput()); next != nil || !errors.Is(err, lifecycle.Unsettled) {
+	if next, err := followOn(s, ctx, c, followInput()); next != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatalf("overflow granted Follow: conversation=%p err=%v", next, err)
 	}
-	if err := c.acknowledge(ctx, c.handle.fixed.OperationID); !errors.Is(err, lifecycle.Unsettled) {
+	if err := c.acknowledge(ctx, c.handle.fixed.OperationID); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatalf("overflow granted result ACK: %v", err)
 	}
-	if ack, err := c.AcknowledgeFrame(ctx, early[len(early)-1].Sequence); ack != "" || !errors.Is(err, lifecycle.Unsettled) {
+	if ack, err := c.AcknowledgeFrame(ctx, early[len(early)-1].Sequence); ack != "" || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatalf("overflow granted frame ACK: ack=%s err=%v", ack, err)
 	}
-	if err := c.Observe(ctx, 100); !errors.Is(err, lifecycle.Unsettled) {
+	if err := c.Observe(ctx, 100); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatalf("overflow granted observation retry: %v", err)
 	}
-	if _, err := c.handle.transition(ctx, awaitOwner(before.Binding)); !errors.Is(err, lifecycle.Unsettled) {
+	if _, err := c.handle.transition(ctx, awaitOwner(before.Binding)); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatalf("overflow granted an owner wait: %v", err)
 	}
-	if err := c.Send(ctx, 100); !errors.Is(err, lifecycle.Unsettled) {
+	if err := c.Send(ctx, 100); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatalf("overflow granted replacement Send: %v", err)
 	}
-	if binding, err := prepareOn(s, ctx, 100); binding != nil || !errors.Is(err, lifecycle.Unsettled) {
+	if binding, err := prepareOn(s, ctx, 100); binding != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatalf("overflow granted Prepare: binding=%+v err=%v", binding, err)
 	}
 	for _, in := range []conversation.Input{input("1"), input("2")} {
-		if next, err := createOn(s, ctx, in); next != nil || !errors.Is(err, lifecycle.Unsettled) {
+		if next, err := createOn(s, ctx, in); next != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 			t.Fatalf("overflow granted replay/replacement admission: conversation=%p err=%v", next, err)
 		}
 	}

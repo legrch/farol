@@ -7,9 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -30,14 +31,14 @@ func TestCompletionDuringPendingWriteFencesWithoutRetentionOrRetry(t *testing.T)
 		done <- err
 	}()
 	<-entered
-	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("private answer")); !errors.Is(err, lifecycle.Unsettled) {
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("private answer")); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal(err)
 	}
 	if results.calls != 0 {
 		t.Fatal("parallel result effect")
 	}
 	close(release)
-	if err := <-done; !errors.Is(err, lifecycle.Unsettled) {
+	if err := <-done; !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("late delta resurrected completion", err)
 	}
 	expectUnavailable(t, h)
@@ -62,7 +63,7 @@ func TestFinishRetainsBeforePublicationAndMetadataNeverContainsText(t *testing.T
 	}
 	expectCurrent(t, h, false)
 	writes := j.count()
-	if _, err := finishOn(s, context.Background(), h, binding, result, answer); !errors.Is(err, turn.Transition) || r.calls != 1 || j.count() != writes {
+	if _, err := finishOn(s, context.Background(), h, binding, result, answer); !errors.Is(err, domain.ErrTurnTransition) || r.calls != 1 || j.count() != writes {
 		t.Fatal("retention effect repeated", err)
 	}
 	data, err := json.Marshal(j.writes)
@@ -79,14 +80,14 @@ func TestUnknownRetentionCannotPublishTerminalAbsence(t *testing.T) {
 			binding := running(t, s, h)
 			r.fault = fault
 			writes := j.count()
-			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); !errors.Is(err, lifecycle.Unsettled) {
+			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 				t.Fatal(err)
 			}
 			if j.count() != writes {
 				t.Fatal("published unknown retention")
 			}
 			expectUnavailable(t, h)
-			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); !errors.Is(err, lifecycle.Unsettled) || r.calls != 1 {
+			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); !errors.Is(err, domain.ErrLifecycleUnsettled) || r.calls != 1 {
 				t.Fatal("retention retried", err)
 			}
 		})
@@ -107,11 +108,11 @@ func TestRevocationWhileRetainingResultRejectsLateRetentionReply(t *testing.T) {
 	}()
 	<-entered
 	expectUnavailable(t, h)
-	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, lifecycle.Unsettled) {
+	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal(err)
 	}
 	close(release)
-	if err := <-done; !errors.Is(err, lifecycle.Unsettled) {
+	if err := <-done; !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("late retention reopened route", err)
 	}
 	expectUnavailable(t, h)
@@ -122,7 +123,7 @@ func TestRevocationWhileRetainingResultRejectsLateRetentionReply(t *testing.T) {
 
 func finishOn(s *Capability, ctx context.Context, h *handle, binding turn.Binding, result turn.Result, payload []byte) (*turn.Snapshot, error) {
 	if h.owner != s {
-		return nil, lifecycle.Invalid
+		return nil, domain.ErrLifecycleInvalid
 	}
 	return h.finish(ctx, binding, result, payload, nil)
 }
@@ -132,14 +133,14 @@ func TestNotSentRetentionMetadataMismatchRemainsFenced(t *testing.T) {
 	c, _ := createPrepared(t, s)
 	b.sendReplyFault = "not-sent"
 	retained.fault = "conversation-missing"
-	if err := c.Send(context.Background(), 100); !errors.Is(err, lifecycle.Unsettled) {
+	if err := c.Send(context.Background(), 100); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("mismatched not-sent metadata accepted", err)
 	}
 	writes := j.count()
-	if _, err := c.Result(context.Background()); !errors.Is(err, lifecycle.Unsettled) {
+	if _, err := c.Result(context.Background()); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("uncertain not-sent retention became readable", err)
 	}
-	if err := c.Send(context.Background(), 100); !errors.Is(err, lifecycle.Unsettled) || j.count() != writes || retained.calls != 1 || len(b.sent) != 1 {
+	if err := c.Send(context.Background(), 100); !errors.Is(err, domain.ErrLifecycleUnsettled) || j.count() != writes || retained.calls != 1 || len(b.sent) != 1 {
 		t.Fatal("not-sent uncertainty allowed another effect", err)
 	}
 }
@@ -187,13 +188,13 @@ func TestConversationRetentionMetadataMismatchFencesTerminal(t *testing.T) {
 			observeOK(t, c)
 			writes := j.count()
 			retained.fault = fault
-			if err := c.Observe(context.Background(), 100); !errors.Is(err, lifecycle.Unsettled) {
+			if err := c.Observe(context.Background(), 100); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 				t.Fatalf("mismatched retention became terminal: %v", err)
 			}
-			if _, err := c.Result(context.Background()); !errors.Is(err, lifecycle.Unsettled) {
+			if _, err := c.Result(context.Background()); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 				t.Fatalf("uncertain result became readable: %v", err)
 			}
-			if err := c.Observe(context.Background(), 100); !errors.Is(err, lifecycle.Unsettled) || retained.calls != 1 || j.count() != writes || len(b.sent) != 1 {
+			if err := c.Observe(context.Background(), 100); !errors.Is(err, domain.ErrLifecycleUnsettled) || retained.calls != 1 || j.count() != writes || len(b.sent) != 1 {
 				t.Fatal("uncertain retention was retried or journaled")
 			}
 		})

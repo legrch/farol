@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // The admission, then the owner's check, then the known head, all under the
@@ -46,11 +46,11 @@ func TestOriginReadsOnlyAfterTheAdmissionTheCheckAndTheKnownHead(t *testing.T) {
 	if err := origin.WithCurrent(cancelled, func() error { return lost }, read); err != lost {
 		t.Fatal("the admission is not asked first", err)
 	}
-	if err := origin.WithCurrent(cancelled, admitted, read); err != handoff.Cancelled {
+	if err := origin.WithCurrent(cancelled, admitted, read); err != domain.ErrHandoffCancelled {
 		t.Fatal("the owner's check precedes the head", err)
 	}
 	s.knownHead[0]++
-	if err := origin.WithCurrent(ctx, admitted, read); err != handoff.Refused || reads != 1 {
+	if err := origin.WithCurrent(ctx, admitted, read); err != domain.ErrHandoffRefused || reads != 1 {
 		t.Fatal("a later publication kept the origin", err, reads)
 	}
 }

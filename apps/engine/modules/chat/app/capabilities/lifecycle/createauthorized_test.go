@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -34,7 +35,7 @@ func TestCreateAuthorizationNilRefusedBeforeAdmission(t *testing.T) {
 	s, b, j, _ := conversationOwner(t)
 	writes := j.count()
 	c, err := createAuthorized(s, context.Background(), input("1"), nil)
-	if c != nil || err != lifecycle.Invalid || j.count() != writes || len(s.handles) != 0 || len(b.prepares) != 0 || len(b.verifies) != 0 || len(b.sent) != 0 {
+	if c != nil || err != domain.ErrLifecycleInvalid || j.count() != writes || len(s.handles) != 0 || len(b.prepares) != 0 || len(b.verifies) != 0 || len(b.sent) != 0 {
 		t.Fatal("nil guard admitted or made effects", c, err)
 	}
 }
@@ -57,7 +58,7 @@ func TestAuthorizationTypedNilRefusedBeforeAdmission(t *testing.T) {
 				} else {
 					c, err = stageConversation(ctx, s, h, i, a)
 				}
-				if c != nil || err != lifecycle.Invalid || j.count() != writes || len(s.handles) != handles || len(b.prepares) != 0 || len(b.sent) != 0 {
+				if c != nil || err != domain.ErrLifecycleInvalid || j.count() != writes || len(s.handles) != handles || len(b.prepares) != 0 || len(b.sent) != 0 {
 					t.Fatal("typed nil guard admitted or made effects", c, err)
 				}
 			})
@@ -93,7 +94,7 @@ func TestCreateAuthorizationReplayKeepsOriginalGuardBeforeAdmission(t *testing.T
 	writes := j.count()
 	replacement := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error {
 		replacements++
-		return lifecycle.Unavailable
+		return domain.ErrLifecycleUnavailable
 	})
 	replay, err := createAuthorized(s, ctx, i, replacement)
 	if err != nil || replay != c || j.count() != writes || calls != 0 || replacements != 0 {
@@ -116,7 +117,7 @@ func TestCreateAuthorizationGuardedUnguardedReplayConflicts(t *testing.T) {
 		t.Run(map[bool]string{false: "unguarded-first", true: "guarded-first"}[guarded], func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			ctx, i := context.Background(), input("1")
-			a := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error { return lifecycle.Unavailable })
+			a := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error { return domain.ErrLifecycleUnavailable })
 			create := func(guard bool, in conversation.Input) (*liveConversation, error) {
 				if guard {
 					return createAuthorized(s, ctx, in, a)
@@ -128,12 +129,12 @@ func TestCreateAuthorizationGuardedUnguardedReplayConflicts(t *testing.T) {
 				t.Fatal(err)
 			}
 			writes := j.count()
-			if conflict, err := create(!guarded, i); conflict != nil || err != turn.Conflict || j.count() != writes {
+			if conflict, err := create(!guarded, i); conflict != nil || err != domain.ErrTurnConflict || j.count() != writes {
 				t.Fatal("guard mode conflict admitted", err)
 			}
 			changed := i
 			changed.Prompt += " changed"
-			if conflict, err := create(guarded, changed); conflict != nil || err != turn.Conflict || j.count() != writes {
+			if conflict, err := create(guarded, changed); conflict != nil || err != domain.ErrTurnConflict || j.count() != writes {
 				t.Fatal("changed intent admitted", err)
 			}
 			if replay, err := create(guarded, i); err != nil || replay != c || j.count() != writes || (c.handle.sendAuthorization != nil) != guarded {

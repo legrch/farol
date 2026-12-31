@@ -4,6 +4,7 @@ import (
 	"math"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -15,17 +16,17 @@ func (b Binding) Valid() bool {
 func validReceipt(p Publication, r journal.RetirementReceipt) error {
 	w := r.Write
 	if !p.Binding.Valid() || !opaque.Valid(p.HandoffID) || p.ReceiptDigest == ([32]byte{}) || p.ReceiptDigest != r.PublicationDigest || w.Scope != (journal.Scope{ProfileID: p.Binding.ProfileID, BackendGeneration: p.Binding.BackendGeneration}) || w.Root != p.Binding.ChatRoot || w.Turns == nil || w.PreviousRevision >= math.MaxUint64-1 || w.Revision != w.PreviousRevision+1 {
-		return Invalid
+		return domain.ErrHandoffInvalid
 	}
 	if len(w.Turns) == 0 {
 		// Empty cannot explain any previous journal activity.
 		if w.PreviousRevision != 0 {
-			return Refused
+			return domain.ErrHandoffRefused
 		}
 		return nil
 	}
 	if len(w.Turns) > turn.MaxRequests || w.PreviousRevision < 3*uint64(len(w.Turns)) {
-		return Nonempty
+		return domain.ErrHandoffNonempty
 	}
 	previousID := ""
 	identities := make(map[turn.Identity]bool, len(w.Turns))
@@ -36,17 +37,17 @@ func validReceipt(p Publication, r journal.RetirementReceipt) error {
 	for _, actual := range w.Turns {
 		completed := CompletedRetained(actual, w.Scope, w.Root, w.PreviousRevision)
 		if (!neverDispatched(actual, w.Scope) && !completed) || actual.Binding.OperationID <= previousID || actual.AcknowledgedRevision < 3 || actual.AcknowledgedRevision > w.PreviousRevision || acknowledgements[actual.AcknowledgedRevision] || cleanupRevisions[actual.AcknowledgedRevision] {
-			return Nonempty
+			return domain.ErrHandoffNonempty
 		}
 		if completed {
 			p := actual.ResultPublication
 			if publications[p.Digest] || (storageRoot != (journal.Root{}) && storageRoot != p.StorageRoot) {
-				return Nonempty
+				return domain.ErrHandoffNonempty
 			}
 			publications[p.Digest], storageRoot = true, p.StorageRoot
 			for _, revision := range []uint64{actual.SettledRevision, actual.ReleasedRevision} {
 				if acknowledgements[revision] || cleanupRevisions[revision] || revision == actual.AcknowledgedRevision {
-					return Nonempty
+					return domain.ErrHandoffNonempty
 				}
 				cleanupRevisions[revision] = true
 			}
@@ -55,7 +56,7 @@ func validReceipt(p Publication, r journal.RetirementReceipt) error {
 		logical := actual.Snapshot.Identity
 		logical.OperationID = ""
 		if identities[logical] {
-			return Nonempty
+			return domain.ErrHandoffNonempty
 		}
 		identities[logical] = true
 		acknowledgements[actual.AcknowledgedRevision] = true

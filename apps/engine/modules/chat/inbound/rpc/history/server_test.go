@@ -7,10 +7,11 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -52,7 +53,7 @@ func (s *transcript) Read(_ context.Context, key history.ReadQuery) (*history.Re
 	if s.result != nil {
 		return &history.ReadResult{Result: *s.result}, nil
 	}
-	return nil, handoff.Refused
+	return nil, domain.ErrHandoffRefused
 }
 
 // served are the methods over s, opened as boot does.

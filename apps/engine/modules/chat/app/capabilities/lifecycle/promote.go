@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -9,7 +10,7 @@ import (
 func (s *Capability) bare(h *handle) (turn.Snapshot, error) {
 	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || h.closed || h.observing || !view.Bare() {
-		return turn.Snapshot{}, turn.Transition
+		return turn.Snapshot{}, domain.ErrTurnTransition
 	}
 	return view, nil
 }

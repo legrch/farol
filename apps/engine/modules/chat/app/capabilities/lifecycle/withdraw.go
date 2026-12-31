@@ -3,9 +3,10 @@ package lifecycle
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -15,13 +16,13 @@ import (
 // writes cannot authorize a cancellation or acknowledgement retry.
 func (h *handle) Withdraw(ctx context.Context) error {
 	if h == nil || h.owner == nil || ctx == nil {
-		return lifecycle.Invalid
+		return domain.ErrLifecycleInvalid
 	}
 	s := h.owner
 	s.deps.Gate.Lock()
 	if s.handles[h.fixed.OperationID] != h {
 		s.deps.Gate.Unlock()
-		return lifecycle.Mismatch
+		return domain.ErrLifecycleMismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		s.deps.Gate.Unlock()
@@ -30,7 +31,7 @@ func (h *handle) Withdraw(ctx context.Context) error {
 	before, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || h.conversation != nil || h.staged != nil || h.observing {
 		s.deps.Gate.Unlock()
-		return turn.Transition
+		return domain.ErrTurnTransition
 	}
 	if h.readWithdrawal {
 		known := h.closed && before.Phase == turn.Cancelled && before.HasResult && before.Result == (turn.Result{ID: h.fixed.OperationID, Outcome: turn.CancelledOutcome, Code: "NOT_DISPATCHED"}) && before.DeliveryAcknowledged && before.LifecycleSettled && !before.Reserved && h.ackRevision != 0
@@ -38,11 +39,11 @@ func (h *handle) Withdraw(ctx context.Context) error {
 		if known {
 			return nil
 		}
-		return lifecycle.Unsettled
+		return domain.ErrLifecycleUnsettled
 	}
 	if h.closed || !before.Bare() {
 		s.deps.Gate.Unlock()
-		return turn.Transition
+		return domain.ErrTurnTransition
 	}
 	candidate := s.queue.Clone()
 	after, err := candidate.Cancel(h.fixed.Identity(), h.fixed.OperationID)
@@ -70,7 +71,7 @@ func (s *Capability) stageReadWithdrawalACK(m *mutation) error {
 	after, err := candidate.Acknowledge(m.handle.fixed.Identity(), m.entry.After.Result.ID)
 	if err != nil {
 		s.unknown = true
-		return lifecycle.Unsettled
+		return domain.ErrLifecycleUnsettled
 	}
 	m.candidate = candidate
 	m.entry = repo.JournalEntry{Binding: m.handle.fixed, Kind: journal.Acknowledge, Before: m.entry.After, After: after, Closed: true}

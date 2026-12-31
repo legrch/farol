@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -76,7 +77,7 @@ func (c *Capability) approve(ctx context.Context, asked capability.TurnStart, ca
 	}
 	grant, err := owner.Approve(ctx, approvalID, 0, asked.Observation)
 	if err != nil {
-		var code approval.Code
+		var code domain.ApprovalCode
 		if errors.As(err, &code) {
 			return nil, &turn.Refusal{Code: string(code), Err: err}
 		}

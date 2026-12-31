@@ -3,7 +3,8 @@ package retirement
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -11,10 +12,10 @@ import (
 // other failure, an answer that does not fit the wire among them, stay unknown.
 func refusal(err error) (*envelope.Outcome, error) {
 	status, code := "unknown", "NATIVE_RETIREMENT_UNKNOWN"
-	var classified handoff.Code
+	var classified domain.HandoffCode
 	if errors.As(err, &classified) {
 		code = string(classified)
-		if classified != handoff.Unknown {
+		if classified != domain.ErrHandoffUnknown {
 			status = "refused"
 		}
 	}

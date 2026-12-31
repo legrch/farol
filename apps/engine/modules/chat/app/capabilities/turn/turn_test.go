@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
@@ -70,7 +72,7 @@ func (l *scriptedLive) Result(ctx context.Context) (*conversation.Result, error)
 
 func (l *scriptedLive) AcknowledgeResult(ctx context.Context, b turn.TurnBinding, _ string) error {
 	if b != l.state.Binding {
-		return turn.Correlation
+		return domain.ErrTurnCorrelation
 	}
 	return l.run(ctx, "acknowledge")
 }

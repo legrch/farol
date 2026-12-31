@@ -3,9 +3,10 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -44,7 +45,7 @@ func (o *Origin) WithCurrent(ctx context.Context, admitted func() error, read fu
 		return err
 	}
 	if s.knownHead != o.anchor.HeadDigest {
-		return handoff.Refused
+		return domain.ErrHandoffRefused
 	}
 	if read == nil {
 		return nil

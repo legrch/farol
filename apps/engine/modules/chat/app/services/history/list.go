@@ -3,6 +3,8 @@ package history
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -20,7 +22,7 @@ type ListResult struct {
 func (r *Service) List(ctx context.Context, query ListQuery) (*ListResult, error) {
 	offset := query.Offset
 	if offset > journal.MaxRetainedResults {
-		return nil, handoff.Invalid
+		return nil, domain.ErrHandoffInvalid
 	}
 	lease, scope, err := r.admit(ctx)
 	if err != nil {
@@ -28,7 +30,7 @@ func (r *Service) List(ctx context.Context, query ListQuery) (*ListResult, error
 	}
 	if r.deps.Origin == nil {
 		if offset != 0 {
-			return nil, handoff.Invalid
+			return nil, domain.ErrHandoffInvalid
 		}
 		if err := r.current(ctx, lease, scope); err != nil {
 			return nil, err
@@ -47,14 +49,14 @@ func (r *Service) List(ctx context.Context, query ListQuery) (*ListResult, error
 		return nil, err
 	}
 	if page == nil || page.Anchor != r.deps.Origin.Anchor() || page.Offset != offset || page.Total > journal.MaxRetainedResults || offset > page.Total || page.Entries == nil || len(page.Entries) != int(min(uint32(repo.HistoryPageSize), page.Total-offset)) {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	out := &ListResult{Offset: offset, Total: page.Total, Entries: make([]Entry, 0, len(page.Entries))}
 	seen := make(map[handoff.HistoryKey]bool, len(page.Entries))
 	for _, v := range page.Entries {
 		key := handoff.HistoryKey{BackendGeneration: v.Turn.Binding.BackendGeneration, OperationID: v.Turn.Binding.OperationID}
 		if !r.match(v, scope) || seen[key] {
-			return nil, handoff.Refused
+			return nil, domain.ErrHandoffRefused
 		}
 		seen[key] = true
 		out.Entries = append(out.Entries, Entry{Binding: v.Turn.Binding, ResultID: v.Turn.Snapshot.Result.ID, ProviderConversationID: v.Turn.Snapshot.Binding.Document.ConversationID})

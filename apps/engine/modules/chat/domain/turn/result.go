@@ -2,6 +2,7 @@ package turn
 
 import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // Result is metadata only. Answer bytes belong to the bounded delivery owner.
@@ -27,40 +28,40 @@ func (r Result) Valid() bool {
 
 func (t Turn) Finish(b Binding, result Result) (Turn, error) {
 	if !t.matches(b) {
-		return t, Correlation
+		return t, domain.ErrTurnCorrelation
 	}
 	if !result.Valid() {
-		return t, Invalid
+		return t, domain.ErrTurnInvalid
 	}
 	if t.hasResult {
 		if t.result == result {
 			return t, nil
 		}
-		return t, Conflict
+		return t, domain.ErrTurnConflict
 	}
 	if t.phase != Pending && t.phase != Running && t.phase != AwaitingOwner {
-		return t, Transition
+		return t, domain.ErrTurnTransition
 	}
 	switch result.Outcome {
 	case Completed:
 		if t.phase != Running || !t.accepted || t.callID != "" {
-			return t, Transition
+			return t, domain.ErrTurnTransition
 		}
 		if t.deltaCount == 0 {
-			return t, NoDelta
+			return t, domain.ErrTurnNoDelta
 		}
 	case UnknownOutcome:
 		if !t.question.Sent() {
-			return t, Transition
+			return t, domain.ErrTurnTransition
 		}
 	case CancelledOutcome:
 		// Generic provider results cannot prove cancellation/disposal. The current
 		// Cancel path preserves the legacy unknown-after-Send policy; a future
 		// confirmed cancellation path requires its own correlated evidence API.
-		return t, Transition
+		return t, domain.ErrTurnTransition
 	case Refused, Failed:
 	default:
-		return t, Invalid
+		return t, domain.ErrTurnInvalid
 	}
 	t.hasResult, t.result, t.callID = true, result, ""
 	t.phase = ResultReady
@@ -72,7 +73,7 @@ func (t Turn) Finish(b Binding, result Result) (Turn, error) {
 
 func (t Turn) Acknowledge(identity Identity, resultID string) (Turn, error) {
 	if t.question.Recipient() != Run(identity) || !t.hasResult || resultID != t.result.ID {
-		return t, Correlation
+		return t, domain.ErrTurnCorrelation
 	}
 	t.acknowledged = true
 	if t.phase == ResultReady {

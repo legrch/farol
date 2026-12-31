@@ -3,6 +3,8 @@ package turn
 import (
 	"math"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 )
 
@@ -23,7 +25,7 @@ type Queue struct {
 
 func NewQueue(profile, backend string) (*Queue, error) {
 	if !opaque.Valid(profile) || !opaque.Valid(backend) {
-		return nil, Invalid
+		return nil, domain.ErrTurnInvalid
 	}
 	return &Queue{profile: profile, backend: backend, entries: make(map[string]Turn)}, nil
 }
@@ -47,21 +49,21 @@ func (q *Queue) Admit(identity Identity, digest string) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	if identity.ProfileID != q.profile {
-		return Snapshot{}, Correlation
+		return Snapshot{}, domain.ErrTurnCorrelation
 	}
 	if existing, found := q.entries[identity.OperationID]; found {
 		if existing.identity() != identity || existing.digest != digest {
-			return Snapshot{}, Conflict
+			return Snapshot{}, domain.ErrTurnConflict
 		}
 		return existing.Snapshot(), nil
 	}
 	for _, existing := range q.entries {
 		if id := existing.identity(); id.sameTask(identity) && id.TurnID == identity.TurnID && id.Generation == identity.Generation {
-			return Snapshot{}, Conflict
+			return Snapshot{}, domain.ErrTurnConflict
 		}
 	}
 	if len(q.entries) >= MaxRequests {
-		return Snapshot{}, Capacity
+		return Snapshot{}, domain.ErrTurnCapacity
 	}
 	q.entries[identity.OperationID] = t
 	return t.Snapshot(), nil
@@ -76,7 +78,7 @@ func (q *Queue) Enqueue(identity Identity) (Snapshot, error) {
 		return t.Snapshot(), nil
 	}
 	if len(q.waiting) >= MaxPending {
-		return Snapshot{}, Capacity
+		return Snapshot{}, domain.ErrTurnCapacity
 	}
 	t, err = t.wait()
 	if err != nil {
@@ -98,7 +100,7 @@ func (q *Queue) Reserve() (Reservation, error) {
 		}
 	}
 	if slot == -1 {
-		return Reservation{}, Capacity
+		return Reservation{}, domain.ErrTurnCapacity
 	}
 	for n, key := range q.waiting {
 		t := q.entries[key]
@@ -123,7 +125,7 @@ func (q *Queue) Reserve() (Reservation, error) {
 		q.waiting = append(q.waiting[:n], q.waiting[n+1:]...)
 		return reservation, nil
 	}
-	return Reservation{}, NotFound
+	return Reservation{}, domain.ErrTurnNotFound
 }
 
 func (q *Queue) Snapshot(identity Identity) (Snapshot, error) {
@@ -138,7 +140,7 @@ func (q *Queue) Bind(r Reservation, d Document) (Snapshot, error) {
 	for _, key := range q.slots {
 		existing, found := q.entries[key]
 		if found && existing.bound && existing.identity() != r.Identity && existing.binding.Document.ViewID == d.ViewID {
-			return Snapshot{}, Conflict
+			return Snapshot{}, domain.ErrTurnConflict
 		}
 	}
 	return q.change(r.Identity, func(t Turn) (Turn, error) { return t.Bind(r, d) })
@@ -200,14 +202,14 @@ func (q *Queue) Release(r Reservation) error {
 		return err
 	}
 	if !t.reserved || t.reservation != r {
-		return Correlation
+		return domain.ErrTurnCorrelation
 	}
 	if !t.Reusable() {
-		return Unsettled
+		return domain.ErrTurnUnsettled
 	}
 	slot := int(r.Ordinal) - 1
 	if q.slots[slot] != r.Identity.OperationID {
-		return Correlation
+		return domain.ErrTurnCorrelation
 	}
 	q.slots[slot] = ""
 	// Keep the historical exact binding. ActiveBinding additionally checks ownership.
@@ -221,7 +223,7 @@ func (q *Queue) ActiveBinding(identity Identity) (Binding, error) {
 		return Binding{}, err
 	}
 	if !t.bound || q.slots[int(t.reservation.Ordinal)-1] != identity.OperationID {
-		return Binding{}, NotFound
+		return Binding{}, domain.ErrTurnNotFound
 	}
 	return t.binding, nil
 }
@@ -229,10 +231,10 @@ func (q *Queue) ActiveBinding(identity Identity) (Binding, error) {
 func (q *Queue) get(identity Identity) (Turn, error) {
 	t, found := q.entries[identity.OperationID]
 	if !found {
-		return Turn{}, NotFound
+		return Turn{}, domain.ErrTurnNotFound
 	}
 	if t.identity() != identity {
-		return Turn{}, Correlation
+		return Turn{}, domain.ErrTurnCorrelation
 	}
 	return t, nil
 }

@@ -3,9 +3,10 @@ package conversation
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	admissionapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 )
 
@@ -20,7 +21,7 @@ type ReadIntent struct {
 
 func (f *Server) AdmitReadIntent(ctx context.Context, binding Binding, digest string) (*ReadIntent, error) {
 	if f == nil || f.service == nil {
-		return nil, failure(lifecycle.Invalid)
+		return nil, failure(domain.ErrLifecycleInvalid)
 	}
 	h, err := f.service.Admit(ctx, toBinding(binding), digest)
 	if err != nil {
@@ -36,14 +37,14 @@ func (f *Server) AdmitReadIntent(ctx context.Context, binding Binding, digest st
 // Current returns the once-captured public admission guard, not a new owner.
 func (r *ReadIntent) Current() (*admissionapi.Server, error) {
 	if r == nil || r.facade == nil || r.actual == nil || r.current == nil {
-		return nil, failure(lifecycle.Invalid)
+		return nil, failure(domain.ErrLifecycleInvalid)
 	}
 	return r.current, nil
 }
 
 func (f *Server) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil {
-		return failure(lifecycle.Invalid)
+		return failure(domain.ErrLifecycleInvalid)
 	}
 	return failure(r.actual.Withdraw(ctx))
 }
@@ -52,11 +53,11 @@ func (f *Server) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
 // It neither admits work nor supplies Computer's separate permissions/leases.
 func (h *Handle) Admission() (*admissionapi.Server, error) {
 	if h == nil || h.current == nil {
-		return nil, failure(lifecycle.Invalid)
+		return nil, failure(domain.ErrLifecycleInvalid)
 	}
 	service, err := admission.New(h.source)
 	if err != nil {
-		return nil, failure(lifecycle.Unavailable)
+		return nil, failure(domain.ErrLifecycleUnavailable)
 	}
 	return admissionapi.New(service), nil
 }

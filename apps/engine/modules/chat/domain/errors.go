@@ -99,3 +99,135 @@ var (
 	// be taken back and may still be on disk.
 	ErrAttachmentLeftover = failure.New(failure.Refused, ErrAttachmentStaging.Code())
 )
+
+// ApprovalCode is a refusal of the approval of an account; its text is the code itself.
+type ApprovalCode string
+
+func (c ApprovalCode) Error() string {
+	return string(c)
+}
+
+const (
+	ErrApprovalInvalid     ApprovalCode = "CHAT_ACCOUNT_APPROVAL_INVALID"
+	ErrApprovalMismatch    ApprovalCode = "CHAT_ACCOUNT_APPROVAL_MISMATCH"
+	ErrApprovalUnavailable ApprovalCode = "CHAT_ACCOUNT_APPROVAL_UNAVAILABLE"
+	ErrApprovalStale       ApprovalCode = "CHAT_ACCOUNT_APPROVAL_STALE"
+	ErrApprovalCancelled   ApprovalCode = "CHAT_ACCOUNT_APPROVAL_CANCELLED"
+	ErrApprovalCapacity    ApprovalCode = "CHAT_ACCOUNT_APPROVAL_CAPACITY"
+)
+
+// ObserveCode is a refusal of what the page shows of a turn; its text is the code itself.
+type ObserveCode string
+
+func (c ObserveCode) Error() string {
+	return string(c)
+}
+
+const (
+	ErrObserveInvalid     ObserveCode = "CHAT_OBSERVE_INVALID"
+	ErrObserveCorrelation ObserveCode = "CHAT_OBSERVE_CORRELATION"
+	ErrObserveSequence    ObserveCode = "CHAT_OBSERVE_SEQUENCE"
+	ErrObserveGap         ObserveCode = "CHAT_OBSERVE_GAP"
+)
+
+// HandoffCode is a refusal of Chat's handoff; its text is the code itself.
+type HandoffCode string
+
+func (c HandoffCode) Error() string {
+	return string(c)
+}
+
+const (
+	ErrHandoffInvalid   HandoffCode = "CHAT_HANDOFF_INVALID"
+	ErrHandoffRefused   HandoffCode = "CHAT_HANDOFF_REFUSED"
+	ErrHandoffNonempty  HandoffCode = "CHAT_HANDOFF_NONEMPTY"
+	ErrHandoffUnknown   HandoffCode = "CHAT_HANDOFF_UNKNOWN"
+	ErrHandoffCancelled HandoffCode = "CHAT_HANDOFF_CANCELLED"
+)
+
+// LifecycleCode is a refusal of the owner of the live turns; its text is the code itself.
+type LifecycleCode string
+
+func (c LifecycleCode) Error() string {
+	return string(c)
+}
+
+const (
+	ErrLifecycleInvalid     LifecycleCode = "CHAT_LIFECYCLE_INVALID"
+	ErrLifecycleUnavailable LifecycleCode = "CHAT_LIFECYCLE_UNAVAILABLE"
+	ErrLifecycleMismatch    LifecycleCode = "CHAT_LIFECYCLE_MISMATCH"
+	ErrLifecycleBusy        LifecycleCode = "CHAT_LIFECYCLE_BUSY"
+	ErrLifecycleUnsettled   LifecycleCode = "CHAT_LIFECYCLE_UNSETTLED"
+	ErrLifecycleCancelled   LifecycleCode = "CHAT_LIFECYCLE_CANCELLED"
+	ErrLifecycleFrozen      LifecycleCode = "CHAT_LIFECYCLE_FROZEN"
+)
+
+// OutputCode is a refusal of the text of an answer; its text is the code itself.
+type OutputCode string
+
+func (c OutputCode) Error() string {
+	return string(c)
+}
+
+const (
+	ErrOutputInvalid     OutputCode = "CHAT_OUTPUT_INVALID"
+	ErrOutputCorrelation OutputCode = "CHAT_OUTPUT_CORRELATION"
+	ErrOutputChanged     OutputCode = "CHAT_OUTPUT_CHANGED"
+	ErrOutputCapacity    OutputCode = "CHAT_OUTPUT_CAPACITY"
+)
+
+// SessionCode is a refusal of a context and its checkpoints; its text is the code itself.
+type SessionCode string
+
+func (c SessionCode) Error() string {
+	return string(c)
+}
+
+const (
+	ErrCheckpointContentInvalid     SessionCode = "CHECKPOINT_CONTENT_INVALID"
+	ErrCheckpointContentOversized   SessionCode = "CHECKPOINT_CONTENT_OVERSIZED"
+	ErrCheckpointEnvelopeInvalid    SessionCode = "CHECKPOINT_ENVELOPE_INVALID"
+	ErrCheckpointProviderMismatch   SessionCode = "CHECKPOINT_PROVIDER_BINDING_MISMATCH"
+	ErrCheckpointSummarizerMismatch SessionCode = "CHECKPOINT_SUMMARIZER_BINDING_MISMATCH"
+	ErrCheckpointQuestionsOverflow  SessionCode = "CHECKPOINT_QUESTIONS_OVERFLOW"
+	ErrCheckpointSessionIdle        SessionCode = "CHECKPOINT_SESSION_NOT_REQUESTED"
+	ErrCheckpointBindingMismatch    SessionCode = "CHECKPOINT_BINDING_MISMATCH"
+	ErrCheckpointOperationMismatch  SessionCode = "CHECKPOINT_OPERATION_MISMATCH"
+	ErrCheckpointSourceMismatch     SessionCode = "CHECKPOINT_SOURCE_MISMATCH"
+	ErrCheckpointStaleEpoch         SessionCode = "CHECKPOINT_STALE_EPOCH"
+	ErrContextTransition            SessionCode = "CONTEXT_INVALID_TRANSITION"
+)
+
+// StreamCode is a refusal of the delivery of a turn; its text is the code itself.
+type StreamCode string
+
+func (c StreamCode) Error() string {
+	return string(c)
+}
+
+const (
+	ErrStreamInvalid     StreamCode = "CHAT_STREAM_INVALID"
+	ErrStreamCorrelation StreamCode = "CHAT_STREAM_CORRELATION"
+	ErrStreamOverflow    StreamCode = "CHAT_STREAM_OVERFLOW"
+	ErrStreamGap         StreamCode = "CHAT_STREAM_GAP"
+	ErrStreamClosed      StreamCode = "CHAT_STREAM_CLOSED"
+)
+
+// TurnCode is a refusal of a turn; its text is the code itself.
+type TurnCode string
+
+func (c TurnCode) Error() string {
+	return string(c)
+}
+
+const (
+	ErrTurnInvalid     TurnCode = "CHAT_INVALID"
+	ErrTurnConflict    TurnCode = "CHAT_CONFLICT"
+	ErrTurnTransition  TurnCode = "CHAT_TRANSITION"
+	ErrTurnCorrelation TurnCode = "CHAT_CORRELATION"
+	ErrTurnSequence    TurnCode = "CHAT_SEQUENCE"
+	ErrTurnNoDelta     TurnCode = "CHAT_NO_DELTA"
+	ErrTurnUnsettled   TurnCode = "CHAT_UNSETTLED"
+	ErrTurnCapacity    TurnCode = "CHAT_CAPACITY"
+	ErrTurnNotFound    TurnCode = "CHAT_NOT_FOUND"
+)

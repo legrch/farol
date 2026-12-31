@@ -10,14 +10,15 @@ import (
 	"sync"
 	"testing"
 
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -72,7 +73,7 @@ func (*providerCodecBrowser) Observe(r browser.ObserveRequest) (*browser.Observe
 	return &browser.ObserveResponse{Events: []browser.Observation{e}}, nil
 }
 
-func homeCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecyclecap.Capability, *providerCodecBrowser, capability.LiveConversation, conversation.Input) {
+func homeCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecycle.Capability, *providerCodecBrowser, capability.LiveConversation, conversation.Input) {
 	t.Helper()
 	ctx := context.Background()
 	p := &physicalFixture{}
@@ -82,7 +83,7 @@ func homeCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecyclecap.Capabi
 	}
 	tab := &providerCodecBrowser{}
 	routes := &pages{Browser: tab}
-	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +292,7 @@ func assertInvalidProviderRecord(t *testing.T, changed record, limits Limits) {
 func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T) {
 	r, p, _, tab, c, _ := homeCodecOwner(t)
 	p.replaceFault = true
-	if err := c.Observe(context.Background(), 100); !errors.Is(err, lifecycle.Unsettled) {
+	if err := c.Observe(context.Background(), 100); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("lost journal reply became known acceptance", err)
 	}
 	published := codecRoundtrip(t, r, p)
@@ -300,18 +301,18 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 		t.Fatal("lost reply discarded published CID")
 	}
 	replaces := p.replaces
-	if err := c.Send(context.Background(), 100); !errors.Is(err, lifecycle.Unsettled) || tab.sends != 1 || p.replaces != replaces {
+	if err := c.Send(context.Background(), 100); !errors.Is(err, domain.ErrLifecycleUnsettled) || tab.sends != 1 || p.replaces != replaces {
 		t.Fatal("unknown acceptance retried effect/publication", err)
 	}
 	if err := c.WithConversation(context.Background(), func(conversation.State) error {
 		t.Fatal("unknown acceptance exposed known provider ownership")
 		return nil
-	}); !errors.Is(err, lifecycle.Unsettled) {
+	}); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("unknown acceptance lost fence", err)
 	}
 }
 
-func readIntentCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecyclecap.Capability, capability.ReadTurn, conversation.Input) {
+func readIntentCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecycle.Capability, capability.ReadTurn, conversation.Input) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
@@ -319,7 +320,7 @@ func readIntentCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecyclecap.
 		t.Fatal(err)
 	}
 	routes := &pages{Browser: &providerCodecBrowser{}}
-	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecycle.New(context.Background(), scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +518,7 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -613,7 +614,7 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 	}
 	tab := &unsentCodecBrowser{unsent: true}
 	routes := &pages{Browser: tab}
-	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -622,7 +623,7 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 	if _, err := createOn(s, ctx, input); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := s.PrepareNext(ctx, 100); !errors.Is(err, lifecycle.Unavailable) || out == nil {
+	if out, err := s.PrepareNext(ctx, 100); !errors.Is(err, domain.ErrLifecycleUnavailable) || out == nil {
 		t.Fatal(out, err)
 	}
 	stored := codecRoundtrip(t, r, p)

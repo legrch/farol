@@ -3,6 +3,8 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
@@ -11,7 +13,7 @@ import (
 func (s *Capability) Acknowledge(ctx context.Context, ack handoff.ACK) ([32]byte, error) {
 	a := ack
 	if s == nil || s.guard == nil {
-		return [32]byte{}, handoff.Invalid
+		return [32]byte{}, domain.ErrHandoffInvalid
 	}
 	s.guard.Lock()
 	defer s.guard.Unlock()

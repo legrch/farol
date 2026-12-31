@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
@@ -123,7 +125,7 @@ func TestNewScopeAndDependencies(t *testing.T) {
 			scope := testScope
 			fields := []*string{&scope.ProfileID, &scope.BackendGeneration, &scope.OwnerID, &scope.SessionID}
 			*fields[field] = bad
-			if s, err := New(scope, &testGate{}, &testClock{}); s != nil || err != approval.Invalid {
+			if s, err := New(scope, &testGate{}, &testClock{}); s != nil || err != domain.ErrApprovalInvalid {
 				t.Fatalf("field=%d invalid scope admitted", field)
 			}
 		}
@@ -133,10 +135,10 @@ func TestNewScopeAndDependencies(t *testing.T) {
 	if _, err := New(scope, &testGate{}, &testClock{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(testScope, nil, &testClock{}); err != approval.Invalid {
+	if _, err := New(testScope, nil, &testClock{}); err != domain.ErrApprovalInvalid {
 		t.Fatal(err)
 	}
-	if _, err := New(testScope, &testGate{}, nil); err != approval.Invalid {
+	if _, err := New(testScope, &testGate{}, nil); err != domain.ErrApprovalInvalid {
 		t.Fatal(err)
 	}
 	s, _, _ := fixture(t)
@@ -144,7 +146,7 @@ func TestNewScopeAndDependencies(t *testing.T) {
 	if got, err := revokeOn(s, context.Background(), 0); got != 0 || err != nil {
 		t.Fatal(got, err)
 	}
-	if _, err := revokeOn(s, context.Background(), 1); err != approval.Mismatch {
+	if _, err := revokeOn(s, context.Background(), 1); err != domain.ErrApprovalMismatch {
 		t.Fatal(err)
 	}
 }
@@ -153,7 +155,7 @@ func TestClockBoundsAgeBoundaryAndRollback(t *testing.T) {
 	for _, now := range []uint64{0, maxSafeMillis + 1, ^uint64(0)} {
 		s, _, clock := fixture(t)
 		clock.now = now
-		if g, err := approveOn(s, context.Background(), "first", 0, observation()); g != nil || err != approval.Stale {
+		if g, err := approveOn(s, context.Background(), "first", 0, observation()); g != nil || err != domain.ErrApprovalStale {
 			t.Fatal(g != nil, err)
 		}
 		revision(t, s, 0)
@@ -163,9 +165,9 @@ func TestClockBoundsAgeBoundaryAndRollback(t *testing.T) {
 	clock.now = 15000 // Exactly max age is accepted.
 	accepted(t, g, "selected")
 	clock.now = 15001
-	refused(t, g, context.Background(), testScope, "selected", observation(), approval.Stale)
+	refused(t, g, context.Background(), testScope, "selected", observation(), domain.ErrApprovalStale)
 	clock.now = 15000 // Earlier failed check established a clock watermark.
-	refused(t, g, context.Background(), testScope, "selected", observation(), approval.Stale)
+	refused(t, g, context.Background(), testScope, "selected", observation(), domain.ErrApprovalStale)
 	revision(t, s, 1)
 	// Subtraction near the largest safe integer never overflows.
 	s2, _, clock2 := fixture(t)
@@ -177,18 +179,18 @@ func TestClockBoundsAgeBoundaryAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock2.now = maxSafeMillis
-	refused(t, near, context.Background(), testScope, "near-limit", o, approval.Stale)
+	refused(t, near, context.Background(), testScope, "near-limit", o, domain.ErrApprovalStale)
 }
 
 func TestZeroServicesAreRefused(t *testing.T) {
 	for _, s := range []*Capability{nil, {}} {
-		if g, err := approveOn(s, context.Background(), "id", 0, observation()); g != nil || err != approval.Invalid {
+		if g, err := approveOn(s, context.Background(), "id", 0, observation()); g != nil || err != domain.ErrApprovalInvalid {
 			t.Fatal(err)
 		}
-		if _, err := revokeOn(s, context.Background(), 0); err != approval.Invalid {
+		if _, err := revokeOn(s, context.Background(), 0); err != domain.ErrApprovalInvalid {
 			t.Fatal(err)
 		}
-		if err := s.ready(context.Background()); err != approval.Invalid {
+		if err := s.ready(context.Background()); err != domain.ErrApprovalInvalid {
 			t.Fatal(err)
 		}
 	}

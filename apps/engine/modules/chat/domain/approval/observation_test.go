@@ -3,11 +3,13 @@ package approval
 import (
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestObservationWindow(t *testing.T) {
 	o := AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("a", 64), ObservedAtMillis: 100, ExpiresAtMillis: 5102}
-	if err := o.Validate(Invalid); err != nil {
+	if err := o.Validate(domain.ErrApprovalInvalid); err != nil {
 		t.Fatal(err)
 	}
 	for now, want := range map[uint64]bool{0: false, 99: false, 100: true, 5100: true, 5101: false, MaxSafeMillis + 1: false} {
@@ -20,7 +22,7 @@ func TestObservationWindow(t *testing.T) {
 		t.Fatal("expiry")
 	}
 	o.ExpiresAtMillis = o.ObservedAtMillis
-	if o.Validate(Invalid) != Invalid || o.Validate(Stale) != Stale {
+	if o.Validate(domain.ErrApprovalInvalid) != domain.ErrApprovalInvalid || o.Validate(domain.ErrApprovalStale) != domain.ErrApprovalStale {
 		t.Fatal("malformed interval")
 	}
 }

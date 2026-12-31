@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
@@ -31,7 +33,7 @@ func TestCheckPublicationRefusesAShapeItCannotRead(t *testing.T) {
 	if _, _, err := EncodePublication(Publication{}, contentBudget); err != publicationInvalid {
 		t.Errorf("empty: %v", err)
 	}
-	if _, err := EncodeCheckpoint(session.Envelope{}, contentBudget); err != session.EnvelopeInvalid {
+	if _, err := EncodeCheckpoint(session.Envelope{}, contentBudget); err != domain.ErrCheckpointEnvelopeInvalid {
 		t.Errorf("checkpoint: %v", err)
 	}
 }
