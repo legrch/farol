@@ -339,8 +339,13 @@ func TestCreateGrantReadsSavedWorkWithoutTheOriginalListener(t *testing.T) {
 	replacement := new(appServer)
 	serve(t, m.socket, replacement)
 	check()
-	if replacement.connections() != 0 {
-		t.Fatal("a read reached the replacement")
+	// The running task is looked for on the server that listens now, which knows
+	// nothing of it and is told to change nothing.
+	if replacement.connections() == 0 {
+		t.Fatal("no read reached the replacement")
+	}
+	if told := replacement.mutations(); len(told) != 0 {
+		t.Fatal("the replacement was told to change ", told)
 	}
 	m.reached(2, 2, 0, 0)
 }
