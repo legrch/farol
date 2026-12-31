@@ -14,14 +14,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
-func leaseFile(t *testing.T, s *Store) string {
+func leaseFile(t *testing.T, s *Repo) string {
 	t.Helper()
 	path, err := s.layout.Lease(BindingKey(binding))
 	check(t, err)
 	return path
 }
 
-func granted(t *testing.T, s *Store) session.Grant {
+func granted(t *testing.T, s *Repo) session.Grant {
 	t.Helper()
 	got, err := s.Admit(ctx, binding, 1, asked)
 	check(t, err)

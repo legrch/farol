@@ -85,7 +85,7 @@ func lay(t *testing.T, root string, row left) {
 
 // compact stores the steps of one compaction up to the phase of the row, in the
 // order the product stored them.
-func compact(t *testing.T, root string, s *sessionrepo.Store, current session.Session, number int, row left) {
+func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Session, number int, row left) {
 	t.Helper()
 	check := func(err error) {
 		t.Helper()

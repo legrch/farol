@@ -66,7 +66,7 @@ func newRecords(t *testing.T) (*harness, *testRecords, *[]string) {
 	t.Helper()
 	h := newHarness(t)
 	viewed := &[]string{}
-	out, err := New[*fileAttempt, *processAttempt](Dependencies{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()},
+	out, err := New[*fileAttempt, *processAttempt](Deps{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()},
 		func(id string) error {
 			if h.gate.held.Load() {
 				t.Error("view claimed under the ledger gate")

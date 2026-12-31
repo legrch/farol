@@ -174,7 +174,7 @@ func (c outsideTunnel) State() tunnel.State {
 func starts(t *testing.T) (*start.Capability, *outside, *settingscap.Capability) {
 	t.Helper()
 	records := saved(t, "document stopped", strings.NewReplacer())
-	c, around := startsOver(records, reservation.New(reservation.Dependencies{}), slot.New(&sync.Mutex{}))
+	c, around := startsOver(records, reservation.New(reservation.Deps{}), slot.New(&sync.Mutex{}))
 	return c, around, records
 }
 
@@ -200,7 +200,7 @@ func saved(t *testing.T, name string, edit *strings.Replacer) *settingscap.Capab
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := settingscap.New(settingscap.Dependencies{Documents: file, History: file, NewID: func() string { return workspaceID }})
+	owner := settingscap.New(settingscap.Deps{Documents: file, History: file, NewID: func() string { return workspaceID }})
 	owner.Initialize(context.Background(), false)
 	return owner
 }
@@ -209,7 +209,7 @@ func saved(t *testing.T, name string, edit *strings.Replacer) *settingscap.Capab
 // test.
 func startsOver(records *settingscap.Capability, holder *reservation.Capability, s *slot.Capability) (*start.Capability, *outside) {
 	around := &outside{reservation: holder, s: s}
-	service := start.New(start.Dependencies{Records: records, Reservation: around.reservation, Slot: around.s,
+	service := start.New(start.Deps{Records: records, Reservation: around.reservation, Slot: around.s,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: outsideTunnel{around}, Samples: around,
 		Keys: around, Desktop: around, Recovery: around, Log: around, RowID: func() string { return "row" }, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },

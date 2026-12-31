@@ -62,7 +62,7 @@ func TestAdmitSettingsEditRequiresRecord(t *testing.T) {
 // record stays settled with the claim's refusal and is never retried.
 func TestAdmitSettingsEditSharesTheRootClaimSet(t *testing.T) {
 	h := newHarness(t)
-	other, err := newBook[*record](Dependencies{Gate: &probeGate{}, Claims: h.claims, Ready: (&probe{ready: true}).port()})
+	other, err := newBook[*record](Deps{Gate: &probeGate{}, Claims: h.claims, Ready: (&probe{ready: true}).port()})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -56,13 +56,13 @@ import (
 
 // newTurns composes the live turns and the service over them as boot does, but
 // over a fixed account clock and what a test chooses.
-func newTurns(service *lifecycle.Capability, peer wire.Context, holder string, choose ...func(*turncap.Dependencies)) (*turncap.Capability, *turnsvc.Service, error) {
-	parts := turncap.Dependencies{
+func newTurns(service *lifecycle.Capability, peer wire.Context, holder string, choose ...func(*turncap.Deps)) (*turncap.Capability, *turnsvc.Service, error) {
+	parts := turncap.Deps{
 		Conversations: service,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: holder,
 		Resolver: selectioncap.New(),
 		Owners:   approvalcap.Owners{Gate: func() owner.Gate { return &sync.Mutex{} }},
-		Consent:  consent.New(model.Browser{}),
+		Consent:  consent.New(model.Client{}),
 		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{},
 	}
 	for _, change := range choose {
@@ -72,7 +72,7 @@ func newTurns(service *lifecycle.Capability, peer wire.Context, holder string, c
 	if err != nil {
 		return nil, nil, err
 	}
-	turns, err := turnsvc.New(turnsvc.Dependencies{Turns: live})
+	turns, err := turnsvc.New(turnsvc.Deps{Turns: live})
 	return live, turns, err
 }
 
@@ -224,7 +224,7 @@ type chatFixture struct {
 	methods  map[string]envelope.Method
 	turns    *turnsvc.Service
 	live     *turncap.Capability
-	facade   *conversationapi.Facade
+	facade   *conversationapi.Server
 	shared   *conversationapi.Turns
 	records  *chatJournal
 	physical *chatPhysical
@@ -330,14 +330,14 @@ func (f *chatFixture) page(t *testing.T, id string) {
 	}
 }
 
-func newChatFixture(t *testing.T, choose ...func(*turncap.Dependencies)) *chatFixture {
+func newChatFixture(t *testing.T, choose ...func(*turncap.Deps)) *chatFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	return newChatFixtureGate(t, ctx, &sync.Mutex{}, choose...)
 }
 
-func newChatFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, choose ...func(*turncap.Dependencies)) *chatFixture {
+func newChatFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, choose ...func(*turncap.Deps)) *chatFixture {
 	t.Helper()
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	physical := &chatPhysical{}
@@ -350,12 +350,12 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, ch
 		t.Fatal(err)
 	}
 	records := &chatJournal{}
-	service, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: holder, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	service, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: holder, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	minted := &[]string{}
-	choose = append(choose, func(parts *turncap.Dependencies) {
+	choose = append(choose, func(parts *turncap.Deps) {
 		newID := parts.NewID
 		parts.NewID = func() (string, error) {
 			id, err := newID()
@@ -509,17 +509,17 @@ func (r *recordedConsent) capture(t *testing.T, n int) consentCapture {
 	return captured
 }
 
-func newChatStartFixture(t *testing.T, choose ...func(*turncap.Dependencies)) *chatStartFixture {
+func newChatStartFixture(t *testing.T, choose ...func(*turncap.Deps)) *chatStartFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	return newChatStartFixtureGate(t, ctx, &sync.Mutex{}, choose...)
 }
 
-func newChatStartFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, choose ...func(*turncap.Dependencies)) *chatStartFixture {
+func newChatStartFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, choose ...func(*turncap.Deps)) *chatStartFixture {
 	t.Helper()
 	f := &chatStartFixture{clock: &accountClock{now: 1}, consents: &recordedConsent{}}
-	choose = append(choose, func(d *turncap.Dependencies) {
+	choose = append(choose, func(d *turncap.Deps) {
 		d.Clock = f.clock
 		f.consents.Consent, d.Consent = d.Consent, f.consents
 	})

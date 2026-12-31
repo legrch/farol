@@ -16,7 +16,7 @@ func ownerSelection() task.CurrentBinding {
 	return task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}
 }
 
-func reservationOwner(t *testing.T, store repo.AdmissionJournal) (*Owner, *Route, task.Intent, task.Task) {
+func reservationOwner(t *testing.T, store repo.AdmissionJournal) (*Repo, *Route, task.Intent, task.Task) {
 	t.Helper()
 	i, next := filesystemCreate(task.Claude)
 	o, err := New(store, i.TaskID)
@@ -61,7 +61,7 @@ func TestSelectBindsTheOwnersTaskAndRoundTripsSelection(t *testing.T) {
 	if r, err := o.Select(foreign); r != nil || !errors.Is(err, task.ErrIdentity) {
 		t.Fatal(r, err)
 	}
-	var nilOwner *Owner
+	var nilOwner *Repo
 	if _, err := nilOwner.Select(ownerSelection()); !errors.Is(err, task.ErrIdentity) {
 		t.Fatal(err)
 	}
@@ -405,7 +405,7 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 }
 
 func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
-	admitted := func(t *testing.T) (*Filesystem, *filesystemMemory, *Owner, *Route) {
+	admitted := func(t *testing.T) (*Filesystem, *filesystemMemory, *Repo, *Route) {
 		j, m := filesystemFixture(t)
 		o, _ := New(j, "task")
 		r, _ := o.Select(ownerSelection())
@@ -415,7 +415,7 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 		}
 		return j, m, o, r
 	}
-	newer := func(t *testing.T, o *Owner) *Route {
+	newer := func(t *testing.T, o *Repo) *Route {
 		b := ownerSelection()
 		b.TaskEpoch = 2
 		r, err := o.Select(b)
@@ -657,7 +657,7 @@ func TestSendableReturnsWhileTheGateIsHeld(t *testing.T) {
 // Sendable reads only what was published, so each writer of binding and
 // closedEpoch is driven on its own here: one that does not republish fails.
 func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
-	selected := func(t *testing.T) (*Owner, *Route) {
+	selected := func(t *testing.T) (*Repo, *Route) {
 		j, _ := filesystemFixture(t)
 		o, _ := New(j, "task")
 		r, err := o.Select(ownerSelection())
@@ -666,7 +666,7 @@ func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 		}
 		return o, r
 	}
-	published := func(t *testing.T, o *Owner, r *Route, create error) {
+	published := func(t *testing.T, o *Repo, r *Route, create error) {
 		t.Helper()
 		if got := o.seen.Load(); got == nil || *got != (standing{o.binding, o.closedEpoch}) {
 			t.Fatal("stale publication", got, o.binding, o.closedEpoch)
@@ -675,7 +675,7 @@ func TestEveryWriterRepublishesWhatSendableReads(t *testing.T) {
 			t.Fatal("create", got, "want", create)
 		}
 	}
-	launched := func(t *testing.T) (*Owner, *Route) {
+	launched := func(t *testing.T) (*Repo, *Route) {
 		o, r := selected(t)
 		if _, err := r.begin(true, false, false); err != nil {
 			t.Fatal(err)

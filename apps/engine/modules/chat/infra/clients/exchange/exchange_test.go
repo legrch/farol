@@ -27,7 +27,7 @@ func configured() Config {
 	return Config{ProfileID: "profile", BackendGeneration: "backend", ValidID: envelope.ValidID, NewID: envelope.NewID}
 }
 
-func exchangeFixture(t *testing.T) (*Exchange, context.CancelFunc, bridge.SendCommand) {
+func exchangeFixture(t *testing.T) (*Client, context.CancelFunc, bridge.SendCommand) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -40,7 +40,7 @@ func exchangeFixture(t *testing.T) (*Exchange, context.CancelFunc, bridge.SendCo
 	return b, cancel, command
 }
 
-func beginBrowserCall(b *Exchange, ctx context.Context, c bridge.Command) <-chan browserReplyResult {
+func beginBrowserCall(b *Client, ctx context.Context, c bridge.Command) <-chan browserReplyResult {
 	done := make(chan browserReplyResult, 1)
 	go func() { v, err := b.Exchange(ctx, c); done <- browserReplyResult{reply: v, err: err} }()
 	return done
@@ -57,7 +57,7 @@ func awaitBrowserCall(t *testing.T, done <-chan browserReplyResult) browserReply
 	}
 }
 
-func nextBrowserCall(t *testing.T, b *Exchange) *client.Handout {
+func nextBrowserCall(t *testing.T, b *Client) *client.Handout {
 	t.Helper()
 	call, err := b.Next(context.Background(), uint64(time.Now().Add(time.Second).UnixMilli()))
 	if err != nil || call == nil {
@@ -66,7 +66,7 @@ func nextBrowserCall(t *testing.T, b *Exchange) *client.Handout {
 	return call
 }
 
-func complete(b *Exchange, reply wire.BrowserReply) error {
+func complete(b *Client, reply wire.BrowserReply) error {
 	return b.Complete(reply.CommandId, reply.Kind, reply.Body)
 }
 
@@ -559,7 +559,7 @@ func TestBrowserExchangeOfAClosedRuntimeIsNotAGonePage(t *testing.T) {
 }
 
 // attach is the first poll of a desktop, which finds nothing.
-func attach(t *testing.T, b *Exchange) {
+func attach(t *testing.T, b *Client) {
 	t.Helper()
 	if call, err := b.Next(context.Background(), uint64(time.Now().Add(100*time.Millisecond).UnixMilli())); call != nil || err != nil {
 		t.Fatal(call, err)
@@ -608,10 +608,10 @@ func bindingOf(t *testing.T, call *client.Handout) wire.BrowserBinding {
 
 // What decides is whether a poll was given the command, not how the wait ended.
 func TestOnlyAnUndeliveredCommandIsProvenNotHandedOut(t *testing.T) {
-	for name, end := range map[string]func(*Exchange, context.CancelFunc){
-		"deadline":  func(*Exchange, context.CancelFunc) {},
-		"pipe":      func(b *Exchange, _ context.CancelFunc) { b.Disconnect() },
-		"cancelled": func(_ *Exchange, cancel context.CancelFunc) { cancel() },
+	for name, end := range map[string]func(*Client, context.CancelFunc){
+		"deadline":  func(*Client, context.CancelFunc) {},
+		"pipe":      func(b *Client, _ context.CancelFunc) { b.Disconnect() },
+		"cancelled": func(_ *Client, cancel context.CancelFunc) { cancel() },
 	} {
 		for _, delivered := range []bool{false, true} {
 			synctest.Test(t, func(t *testing.T) {

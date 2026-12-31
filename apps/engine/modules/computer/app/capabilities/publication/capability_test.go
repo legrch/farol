@@ -87,8 +87,8 @@ func newHarness(t *testing.T) *harness {
 	return h
 }
 
-func (h *harness) dependencies() Dependencies {
-	return Dependencies{Effects: &h.effects, Projection: &h.projection, Fence: &h.fence, State: &h.state,
+func (h *harness) dependencies() Deps {
+	return Deps{Effects: &h.effects, Projection: &h.projection, Fence: &h.fence, State: &h.state,
 		Claims: func(state Gate, revoked func() bool) (func(string) error, error) {
 			return func(operation string) error {
 				state.Lock()
@@ -251,21 +251,21 @@ func mutexHeld(m *sync.Mutex) bool {
 func TestNewRequiresEveryPort(t *testing.T) {
 	h := &harness{}
 	full := h.dependencies()
-	for name, edit := range map[string]func(*Dependencies){
-		"effects":     func(d *Dependencies) { d.Effects = nil },
-		"projection":  func(d *Dependencies) { d.Projection = nil },
-		"fence":       func(d *Dependencies) { d.Fence = nil },
-		"state":       func(d *Dependencies) { d.State = nil },
-		"claims":      func(d *Dependencies) { d.Claims = nil },
-		"store":       func(d *Dependencies) { d.Store = nil },
-		"codec":       func(d *Dependencies) { d.Codec = nil },
-		"identity":    func(d *Dependencies) { d.Identity = nil },
-		"clock":       func(d *Dependencies) { d.Clock = nil },
-		"timers":      func(d *Dependencies) { d.Timers = nil },
-		"ids":         func(d *Dependencies) { d.NewID = nil },
-		"unavailable": func(d *Dependencies) { d.Unavailable = nil },
-		"unknown":     func(d *Dependencies) { d.PublicationUnknown = nil },
-		"native":      func(d *Dependencies) { d.Native = nil },
+	for name, edit := range map[string]func(*Deps){
+		"effects":     func(d *Deps) { d.Effects = nil },
+		"projection":  func(d *Deps) { d.Projection = nil },
+		"fence":       func(d *Deps) { d.Fence = nil },
+		"state":       func(d *Deps) { d.State = nil },
+		"claims":      func(d *Deps) { d.Claims = nil },
+		"store":       func(d *Deps) { d.Store = nil },
+		"codec":       func(d *Deps) { d.Codec = nil },
+		"identity":    func(d *Deps) { d.Identity = nil },
+		"clock":       func(d *Deps) { d.Clock = nil },
+		"timers":      func(d *Deps) { d.Timers = nil },
+		"ids":         func(d *Deps) { d.NewID = nil },
+		"unavailable": func(d *Deps) { d.Unavailable = nil },
+		"unknown":     func(d *Deps) { d.PublicationUnknown = nil },
+		"native":      func(d *Deps) { d.Native = nil },
 	} {
 		d := full
 		edit(&d)

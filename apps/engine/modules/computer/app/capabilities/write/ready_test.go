@@ -16,7 +16,7 @@ func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
 		"unread":       func() Writer { return Writer{Records: unreadRecords{}, Joined: true} },
 		"no view":      func() Writer { return Writer{Records: ownRecords{}, Joined: true} },
 	} {
-		c := New(Dependencies{Writer: writer})
+		c := New(Deps{Writer: writer})
 		if c.Ready() {
 			t.Fatal(name, "ready")
 		}

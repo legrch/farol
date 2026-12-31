@@ -223,7 +223,7 @@ func TestTaskReadScratchCPUOneLifetimeRetention(t *testing.T) {
 	}
 	requireCloses(t, d)
 	calls := len(d.calls)
-	if q.Retention() != retained || (&Resource{}).Retention() != (Retention{}) || (*Resource)(nil).Retention() != (Retention{}) || len(d.calls) != calls {
+	if q.Retention() != retained || (&Repo{}).Retention() != (Retention{}) || (*Repo)(nil).Retention() != (Retention{}) || len(d.calls) != calls {
 		t.Fatal("retention observation performed work or changed")
 	}
 	r2, e2 := copyOwner.Close(context.Background(), Joined{})
@@ -264,8 +264,8 @@ func TestTaskReadScratchCPUInvalidInputSticky(t *testing.T) {
 }
 
 func TestTaskReadScratchCPUMissingOwnerIsInvalid(t *testing.T) {
-	var absent *Resource
-	for _, q := range []*Resource{absent, {}} {
+	var absent *Repo
+	for _, q := range []*Repo{absent, {}} {
 		root, err := q.Open(context.Background())
 		requireCode(t, err, Invalid)
 		r, e := q.Close(context.Background(), bothJoined())

@@ -96,7 +96,7 @@ func historyCycle(t *testing.T, d *memoryDisk, r handoff.Record, next handoff.Bi
 	return repo.HistoryAnchor{HeadDigest: digest, Consumption: *r.Consumption}
 }
 
-func historyFixture(t *testing.T) (*Repository, *memoryDisk, repo.HistoryAnchor, handoff.Record) {
+func historyFixture(t *testing.T) (*Repo, *memoryDisk, repo.HistoryAnchor, handoff.Record) {
 	t.Helper()
 	d := &memoryDisk{}
 	r := historyRecord(recordFixture().Publication.Binding, "history-1", historyTurnSpec{"operation", "owner", false})
@@ -200,7 +200,7 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		reader, err := history.New(history.Dependencies{Origin: successor.History,
+		reader, err := history.New(history.Deps{Origin: successor.History,
 			Authority: compatibilityHistoryAuthority{capability.HistoryReadScope{ProfileID: successor.Scope().ProfileID, BackendGeneration: successor.Scope().BackendGeneration, OwnerID: "owner"}},
 			Results:   compatibilityHistoryResults{}, ResultBytesLimit: 8192,
 		})
@@ -373,7 +373,7 @@ func TestHistoryInvalidInputsFailBeforeIO(t *testing.T) {
 			t.Fatal("invalid identifiers performed IO")
 		}
 	}
-	for _, store := range []*Repository{nil, {}} {
+	for _, store := range []*Repo{nil, {}} {
 		if got, err := store.HistoryPage(context.Background(), good, "owner", 0); got != nil || !errors.Is(err, Invalid) {
 			t.Fatal("nil repository accepted", err)
 		}

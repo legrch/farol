@@ -90,7 +90,7 @@ func (s *killedStore) publish(t *testing.T) {
 
 // freshStart is the next engine: it takes the writer lock and reads the
 // history a fresh session starts over.
-func (s *killedStore) freshStart(t *testing.T) (*Repository, error) {
+func (s *killedStore) freshStart(t *testing.T) (*Repo, error) {
 	t.Helper()
 	r, err := New(context.Background(), s.root)
 	if err != nil {
@@ -101,7 +101,7 @@ func (s *killedStore) freshStart(t *testing.T) (*Repository, error) {
 	return r, err
 }
 
-func (s *killedStore) starts(t *testing.T) *Repository {
+func (s *killedStore) starts(t *testing.T) *Repo {
 	t.Helper()
 	r, err := s.freshStart(t)
 	if err != nil {
@@ -127,7 +127,7 @@ func (s *killedStore) refusesUnmoved(t *testing.T) {
 
 // unrepeated requires the operation to be observed only: it is never admitted
 // again, so nothing executes it a second time.
-func (s *killedStore) unrepeated(t *testing.T, r *Repository) {
+func (s *killedStore) unrepeated(t *testing.T, r *Repo) {
 	t.Helper()
 	admission, err := r.Admit(context.Background(), s.prepared)
 	if err != nil || admission.Status != "existing" || admission.Record.Phase() != mutation.Prepared {

@@ -81,8 +81,8 @@ func (g gate) unlock() {
 	<-g
 }
 
-// Dependencies are the owners around a start.
-type Dependencies struct {
+// Deps are the owners around a start.
+type Deps struct {
 	Records     capability.StartRecords
 	Reservation capability.StartReservation
 	Slot        capability.StartSlot
@@ -124,7 +124,7 @@ type Dependencies struct {
 
 // Capability is the one owner of a start of the connector.
 type Capability struct {
-	deps Dependencies
+	deps Deps
 	// mu guards the rest.
 	mu gate
 	// running is the start or recovery under way and stop the ordinary Stop.
@@ -180,7 +180,7 @@ type underway struct {
 }
 
 // New composes the owner. Nothing is read or written.
-func New(deps Dependencies) *Capability {
+func New(deps Deps) *Capability {
 	return &Capability{deps: deps, mu: make(gate, 1), turn: make(gate, 1), wake: make(chan struct{}),
 		last: healthTold{gate: make(gate, 1)}}
 }

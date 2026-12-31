@@ -67,30 +67,30 @@ type entry struct {
 	private        bool
 }
 
-// Repository is the one file of one directory. Constructing it touches nothing;
+// Repo is the one file of one directory. Constructing it touches nothing;
 // taking the ownership makes the directory.
-type Repository struct {
+type Repo struct {
 	directory string
 	open      func(directory string) (folder, error)
 }
 
-var _ repo.Registry = (*Repository)(nil)
+var _ repo.Registry = (*Repo)(nil)
 
 // folderName is the folder under the state directory that holds the file.
 const folderName = "live-tasks"
 
 // New takes the state directory; the file lives in its live-tasks folder.
-func New(state string) (*Repository, error) {
+func New(state string) (*Repo, error) {
 	directory := filepath.Join(state, folderName)
 	if !filepath.IsAbs(directory) {
 		return nil, errDirectory
 	}
-	return &Repository{directory: directory, open: openFolder}, nil
+	return &Repo{directory: directory, open: openFolder}, nil
 }
 
 // Own opens the directory, making it if it is absent, and locks it. There is no
 // lock file. The lock is held until Close or the end of the process.
-func (r *Repository) Own(ctx context.Context) (repo.Owned, bool, error) {
+func (r *Repo) Own(ctx context.Context) (repo.Owned, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, false, err
 	}

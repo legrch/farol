@@ -254,7 +254,7 @@ func TestReadRefusesACallWithoutItsCaller(t *testing.T) {
 	}
 }
 
-func readFixture(t *testing.T, lease ...func(*authority.Binding)) (envelope.Method, *readWorkspace, *access.Repository, wire.ComputerReadRequest) {
+func readFixture(t *testing.T, lease ...func(*authority.Binding)) (envelope.Method, *readWorkspace, *access.Repo, wire.ComputerReadRequest) {
 	t.Helper()
 	contract, native, store, body := readContractFixture(t, lease...)
 	return open(t)(Route{take: only(contract)}, wire.Context{ProfileId: "test", BackendGeneration: "generation"}), native, store, body

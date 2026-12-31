@@ -20,7 +20,7 @@ func TestAnUnusableEngineIsRefused(t *testing.T) {
 	} {
 		launch := client.MemberLaunch{}
 		opened := capability.ToolSession{Launch: launch, Member: &engine{capabilities: test.capabilities}}
-		if r, _, err := New(Dependencies{}).Open(context.Background(), opened); !errors.Is(err, test.want) || r != nil {
+		if r, _, err := New(Deps{}).Open(context.Background(), opened); !errors.Is(err, test.want) || r != nil {
 			t.Errorf("%v: %v", test.capabilities, err)
 		}
 	}

@@ -37,7 +37,7 @@ func (f *currentFixture) WithCurrent(_ context.Context, inspect func(*capability
 	return inspect(&independent)
 }
 
-func reader(t *testing.T) (*currentFixture, *admissionapi.Current) {
+func reader(t *testing.T) (*currentFixture, *admissionapi.Server) {
 	t.Helper()
 	fixed := turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend",
 		OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task",
@@ -145,7 +145,7 @@ func TestCancelledOrInvalidPublicReaderDoesNotInspect(t *testing.T) {
 	requireFailure(t, current.WithCurrent(nil, inspect), "CHAT_ADMISSION_INVALID")
 	requireFailure(t, current.WithCurrent(context.Background(), nil), "CHAT_ADMISSION_INVALID")
 	requireFailure(t, admissionapi.New(nil).WithCurrent(context.Background(), inspect), "CHAT_ADMISSION_INVALID")
-	var absent *admissionapi.Current
+	var absent *admissionapi.Server
 	requireFailure(t, absent.WithCurrent(context.Background(), inspect), "CHAT_ADMISSION_INVALID")
 }
 

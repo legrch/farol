@@ -704,7 +704,7 @@ func (p published) Lease(context.Context, wire.Publication) (capability.CurrentO
 
 func composed(publication published, d disk) *Capability {
 	publication.excluded = d.excluded
-	return New(Dependencies{Publication: publication, Native: func() client.Folders { return d },
+	return New(Deps{Publication: publication, Native: func() client.Folders { return d },
 		Clock: func() port.Clock { return &testClock{now: time.UnixMilli(1800000000000)} }})
 }
 
@@ -766,7 +766,7 @@ func TestARefusalKeepsItsCodeAndTheRestIsUnknown(t *testing.T) {
 	}
 	failures(t, composed(published{err: errors.New("lost")}, disk{}), scope, folder.CodeReadFailed, true)
 	failures(t, composed(published{err: &folder.Failure{Code: "AUTHORITY_EXPIRED"}}, disk{}), scope, "AUTHORITY_EXPIRED", false)
-	failures(t, New(Dependencies{}), scope, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", false)
+	failures(t, New(Deps{}), scope, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", false)
 }
 
 func TestTheBoundsOfTheWireStay(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 // A nil owner has one that refuses.
 func (o *Capability) Edits() *edit.Capability {
 	o = o.own()
-	return edit.New(edit.Dependencies{Ledger: o.Capability, Renew: o.Renew, Valid: o.valid,
+	return edit.New(edit.Deps{Ledger: o.Capability, Renew: o.Renew, Valid: o.valid,
 		Sizes:  func() client.MutationDigester { return o.Writes.Digester },
 		Engine: func() capability.SettingsEngine { return o.engine() }})
 }

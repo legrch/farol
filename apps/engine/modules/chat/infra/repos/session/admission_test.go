@@ -15,7 +15,7 @@ import (
 
 func TestFencesConcurrentCoordinators(t *testing.T) {
 	dir := root(t)
-	stores := []*Store{opened(t, dir), opened(t, dir)}
+	stores := []*Repo{opened(t, dir), opened(t, dir)}
 	answers := make([]session.Admitted, 2)
 	var group sync.WaitGroup
 	for i, s := range stores {
@@ -178,7 +178,7 @@ func TestAReleaseNeedsTheLeaseItGrants(t *testing.T) {
 
 // retried requires the process that failed to admit to go on once the fault is
 // gone: a lease it may have left is its own.
-func retried(t *testing.T, s *Store) {
+func retried(t *testing.T, s *Repo) {
 	t.Helper()
 	got, err := s.Admit(ctx, binding, 1, asked)
 	check(t, err)

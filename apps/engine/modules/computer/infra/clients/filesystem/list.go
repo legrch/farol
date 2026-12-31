@@ -15,7 +15,7 @@ import (
 
 // List returns visible regular files and directories. Omitted names are not
 // evidence of absence: denied paths, links and unsupported types are excluded.
-func (w *Workspace) List(ctx context.Context, request client.ListRequest) (*client.ListResponse, error) {
+func (w *Client) List(ctx context.Context, request client.ListRequest) (*client.ListResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}

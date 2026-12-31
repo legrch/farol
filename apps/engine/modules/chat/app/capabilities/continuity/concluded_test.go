@@ -10,7 +10,7 @@ import (
 func TestAStoreWithoutAFenceRecordIsNotRead(t *testing.T) {
 	var swept []session.Inventory
 	records := &fences{}
-	r := launch(Dependencies{Tasks: stored{swept: &swept}, Fences: records})
+	r := launch(Deps{Tasks: stored{swept: &swept}, Fences: records})
 	if fenceOf(r) != nil {
 		t.Fatal("concluded before it ran")
 	}

@@ -17,7 +17,7 @@ import (
 
 // NewNative selects exactly create or open. Create never opens an existing child;
 // open never creates a missing child/claim or repairs modes, locks or records.
-func NewNative(ctx, lifetime context.Context, root Root, scope journal.Scope, limits Limits, mode string) (*Native, error) {
+func NewNative(ctx, lifetime context.Context, root Root, scope journal.Scope, limits Limits, mode string) (*Repo, error) {
 	if !validResultComposition(ctx, lifetime, root, scope, limits, mode) {
 		return nil, Invalid
 	}

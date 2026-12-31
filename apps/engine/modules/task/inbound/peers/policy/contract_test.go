@@ -14,7 +14,7 @@ import (
 
 const catalogueConfig = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"z","models":{"z":{"model":"present","defaultEffort":"high"},"a":{"model":"missing"},"b":{"model":"present"}}}}}`
 
-func newPolicy() *policyapi.Contract {
+func newPolicy() *policyapi.Server {
 	return policyapi.New(policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"}))
 }
 

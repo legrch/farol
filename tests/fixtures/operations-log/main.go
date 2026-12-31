@@ -37,12 +37,12 @@ func compose(profile, directory string) (*desktopserver.Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	log := auditcap.New(auditcap.Dependencies{Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now),
+	log := auditcap.New(auditcap.Deps{Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now),
 		Clock: clock.System{}, Limits: audit.Kept, Generation: generation, Gate: &sync.Mutex{}})
 	// No process runs here whose end the background work could read: it ends at once.
 	over, end := context.WithCancel(context.Background())
 	end()
-	served, err := bind.OperationsLog(operations.New(over, operations.Dependencies{Log: log, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
+	served, err := bind.OperationsLog(operations.New(over, operations.Deps{Log: log, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
 	if err != nil {
 		return nil, err
 	}

@@ -685,7 +685,7 @@ func (g *rootClaimProbe) Unlock() {
 func probeRootClaims(t *testing.T, root *ComputerIngress) *rootClaimProbe {
 	t.Helper()
 	probe := &rootClaimProbe{root: root}
-	claims, err := claim.New(claim.Dependencies{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
+	claims, err := claim.New(claim.Deps{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}

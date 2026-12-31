@@ -179,7 +179,7 @@ func (d *desktop) port(event string) error {
 
 // documents is the real store with the failures a row recorded.
 type documents struct {
-	*settingsrepo.File
+	*settingsrepo.Repo
 	d *desktop
 }
 
@@ -194,7 +194,7 @@ func (s documents) Save(next *document.Object, fence repo.DocumentFence) (attemp
 		s.d.save = false
 		return false, errors.New("SYNTHETIC_SAVE_FAILURE")
 	}
-	attempted, err = s.File.Save(next, fence)
+	attempted, err = s.Repo.Save(next, fence)
 	if s.d.readback && attempted && err == nil {
 		s.d.readback, s.d.unreadable = false, true
 	}
@@ -206,7 +206,7 @@ func (s documents) Load() (*document.Object, error) {
 		s.d.unreadable = false
 		return nil, errors.New("SYNTHETIC_READBACK_FAILURE")
 	}
-	return s.File.Load()
+	return s.Repo.Load()
 }
 
 // records notes each change of the connector record and arms its fault.
@@ -517,13 +517,13 @@ func compose(t *testing.T, root string, script row) *desktop {
 		slotHeld: script.Setup.SlotBusy, reservationHeld: script.Setup.Reserved, save: script.Setup.SaveFails}
 	file, err := settingsrepo.Open(root)
 	must(t, err)
-	d.owner = settingscap.New(settingscap.Dependencies{Documents: documents{file, d}, NewID: d.id})
+	d.owner = settingscap.New(settingscap.Deps{Documents: documents{file, d}, NewID: d.id})
 	_ = d.owner.Initialize(context.Background(), script.Setup.FreshStart)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, now)
 	must(t, err)
 	d.ids = 0
-	d.service = start.New(start.Dependencies{
+	d.service = start.New(start.Deps{
 		Records:     records{d.owner, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: desktopTunnel{d},
 		Keys: d, Desktop: d, Recovery: d, Log: unlogged{}, RowID: func() string { return "row" },

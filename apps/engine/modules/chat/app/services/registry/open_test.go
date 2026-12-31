@@ -239,7 +239,7 @@ func reconciliationUnsaved(t *testing.T, name string, task conversation.Tab, set
 
 // composed is a service over the real repository and lease of one state directory,
 // as a run composes it.
-func composed(t *testing.T, directory string) (*Service, Dependencies) {
+func composed(t *testing.T, directory string) (*Service, Deps) {
 	t.Helper()
 	repository, err := registry.New(directory)
 	if err != nil {
@@ -249,7 +249,7 @@ func composed(t *testing.T, directory string) (*Service, Dependencies) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parts := Dependencies{
+	parts := Deps{
 		Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: id.Random{}.New, Log: &lines{},
 		Gate: &sync.Mutex{},
 	}

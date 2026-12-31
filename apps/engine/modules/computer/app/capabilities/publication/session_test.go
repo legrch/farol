@@ -50,7 +50,7 @@ func (renewalClock) Now() time.Time { return time.Now() }
 func renewalRoot(t *testing.T, store repo.PublicationStore) (*Capability, *sync.Mutex) {
 	t.Helper()
 	effects := &sync.Mutex{}
-	s, err := New(Dependencies{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+	s, err := New(Deps{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Claims: func(Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},

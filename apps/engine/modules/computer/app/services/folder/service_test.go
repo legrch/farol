@@ -116,9 +116,9 @@ func opened(t *testing.T, name string) (*world, *Service) {
 		return "00000000-0000-4000-9000-" + strconv.Itoa(100000000000+w.ids)
 	}
 	now := func() time.Time { return w.now }
-	folders := foldercap.New(foldercap.Dependencies{WithTimeout: w.within, Records: w, Roots: w, Browser: w, Connector: w, Authority: w,
+	folders := foldercap.New(foldercap.Deps{WithTimeout: w.within, Records: w, Roots: w, Browser: w, Connector: w, Authority: w,
 		BuildID: strings.Repeat("a", 64), Home: "/farol-folders/home", Now: now, NewID: newID})
-	return w, New(Dependencies{WithTimeout: w.within, Records: w, Browser: w, Edits: w, Journal: w, Folders: folders, Now: now, NewID: newID})
+	return w, New(Deps{WithTimeout: w.within, Records: w, Browser: w, Edits: w, Journal: w, Folders: folders, Now: now, NewID: newID})
 }
 
 func (w *world) within(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {

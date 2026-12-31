@@ -28,12 +28,12 @@ import (
 
 // InspectFreshProcesses runs the inspection of a fresh start alone, without the
 // stage files that the start sets aside first.
-func (r *Repository) InspectFreshProcesses(ctx context.Context, selection SettledSelection) (bool, error) {
+func (r *Repo) InspectFreshProcesses(ctx context.Context, selection SettledSelection) (bool, error) {
 	return r.inspectProcessHistoryStream(ctx, selection, nil)
 }
 
 // inspectProcessHistoryStream takes the writer lock for that inspection.
-func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection SettledSelection, qualified func()) (bool, error) {
+func (r *Repo) inspectProcessHistoryStream(ctx context.Context, selection SettledSelection, qualified func()) (bool, error) {
 	if r == nil || ctx == nil {
 		return false, unavailable()
 	}
@@ -343,7 +343,7 @@ func listedKeys(t *testing.T, root Root) []string {
 	return names
 }
 
-func freshStoreOver(t *testing.T, selection SettledSelection, entries []settledBytes) (*Repository, Root) {
+func freshStoreOver(t *testing.T, selection SettledSelection, entries []settledBytes) (*Repo, Root) {
 	t.Helper()
 	root := settledNativeFixtureForRecords(t, entries)
 	r, err := New(context.Background(), root)

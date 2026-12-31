@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-func folder(t *testing.T) (string, *File, *document.Object) {
+func folder(t *testing.T) (string, *Repo, *document.Object) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

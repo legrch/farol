@@ -300,8 +300,8 @@ func open(t *testing.T) (*Capability, *world) {
 	w := &world{saved: ready(t), failures: map[string]bool{}, on: map[string]func(){}}
 	ids := 0
 	targetSlot := worldSlot{w, slot.New(&sync.Mutex{})}
-	return New(Dependencies{
-		Reservation: reservation.New(reservation.Dependencies{Desktop: w, Slot: targetSlot, Stops: w, Starts: w, Records: w}),
+	return New(Deps{
+		Reservation: reservation.New(reservation.Deps{Desktop: w, Slot: targetSlot, Stops: w, Starts: w, Records: w}),
 		Records:     w, Stops: w, Continuity: w, Lifecycle: w, Starts: w, Session: w, Ended: func(bool) {}, Desktop: w,
 		Folders: w, Codex: &program{w: w}, Slot: targetSlot,
 		Commanded: func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },

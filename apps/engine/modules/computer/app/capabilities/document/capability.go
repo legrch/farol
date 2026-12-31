@@ -13,11 +13,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// Dependencies are what the publications of the settings document need beside
+// Deps are what the publications of the settings document need beside
 // their root. Gate is a lock of their own. Tasks derives what a publication
 // carries for the owner of the tasks, and Published, where it is given, is told
 // of each acknowledged one.
-type Dependencies struct {
+type Deps struct {
 	Root capability.DocumentPublication
 	// Gate is the lock of the served publication, under which nothing is called.
 	Gate      gate.Gate
@@ -29,7 +29,7 @@ type Dependencies struct {
 
 // Capability serves the approval of the saved settings for their one writer.
 type Capability struct {
-	dependencies Dependencies
+	dependencies Deps
 	// served is guarded by the Gate.
 	served settings.Served
 }
@@ -37,7 +37,7 @@ type Capability struct {
 var _ peer.DocumentAuthority = (*Capability)(nil)
 
 // New serves nothing until the first publication.
-func New(d Dependencies) *Capability {
+func New(d Deps) *Capability {
 	return &Capability{dependencies: d, served: settings.Served{Kind: settings.ServedNone}}
 }
 

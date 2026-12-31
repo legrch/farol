@@ -46,8 +46,8 @@ func locked(key string, contended func()) func() {
 	return mutex.Unlock
 }
 
-// Store is the private context store under one root.
-type Store struct {
+// Repo is the private context store under one root.
+type Repo struct {
 	layout    Layout
 	limits    Limits
 	disk      Disk
@@ -69,7 +69,7 @@ type Store struct {
 }
 
 // New opens the store under root. It touches nothing.
-func New(root string, limits Limits) (*Store, error) {
+func New(root string, limits Limits) (*Repo, error) {
 	if !filepath.IsAbs(root) {
 		return nil, refused(rootNotAbsolute)
 	}
@@ -80,7 +80,7 @@ func New(root string, limits Limits) (*Store, error) {
 	if err != nil {
 		return nil, refused(err)
 	}
-	return &Store{
+	return &Repo{
 		layout: Layout{filepath.Clean(root)}, limits: limits,
 		processID: int64(os.Getpid()), instance: id, alive: alive, patience: patience,
 	}, nil
@@ -119,18 +119,18 @@ func begin(ctx context.Context) error {
 	return refused(ctx.Err())
 }
 
-func (s *Store) owner(binding session.Binding) func() {
+func (s *Repo) owner(binding session.Binding) func() {
 	return locked(filepath.Join(s.layout.Task(binding), ".context-owner"), s.contended)
 }
 
-func (s *Store) read(path string, class Class) (Stored, bool, error) {
+func (s *Repo) read(path string, class Class) (Stored, bool, error) {
 	stored, found, err := s.disk.Read(path, class)
 	return stored, found, refused(err)
 }
 
 // record reads the record at path with its decoder, or false when there is
 // none.
-func record[T any](s *Store, path string, class Class, decode func(any) (T, error)) (T, bool, error) {
+func record[T any](s *Repo, path string, class Class, decode func(any) (T, error)) (T, bool, error) {
 	var none T
 	stored, found, err := s.read(path, class)
 	if err != nil || !found {
@@ -144,7 +144,7 @@ func record[T any](s *Store, path string, class Class, decode func(any) (T, erro
 }
 
 // create writes a create-only record, or reports that another holds its name.
-func (s *Store) create(path string, class Class, data []byte, check func() error) (bool, error) {
+func (s *Repo) create(path string, class Class, data []byte, check func() error) (bool, error) {
 	err := s.disk.Create(path, class, data, check)
 	if errors.Is(err, ErrExists) {
 		return false, nil
@@ -154,18 +154,18 @@ func (s *Store) create(path string, class Class, data []byte, check func() error
 
 // settled makes a record that is already what was asked durable before the
 // answer is done: whoever wrote it may not have.
-func (s *Store) settled(path string) error {
+func (s *Repo) settled(path string) error {
 	return unproven(s.disk.Durable(filepath.Dir(path)))
 }
 
 // resynced proves a record that an earlier write left; settled is for the one
 // this call wrote.
-func (s *Store) resynced(path string) error {
+func (s *Repo) resynced(path string) error {
 	return unproven(s.disk.Resync(path))
 }
 
 // remove deletes a record and makes that durable. There being none is done.
-func (s *Store) remove(path string) error {
+func (s *Repo) remove(path string) error {
 	err := os.Remove(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		if _, missing := os.Lstat(filepath.Dir(path)); errors.Is(missing, fs.ErrNotExist) {
@@ -200,7 +200,7 @@ func names(directory string) ([]string, error) {
 // not yet synced is synced. The root's parent is one of the levels, since an
 // earlier call may have made it and failed before syncing it; a directory
 // above that is one only while it is not there.
-func (s *Store) directory(path string) error {
+func (s *Repo) directory(path string) error {
 	var levels []string
 	for level := path; level != s.layout.Root; level = filepath.Dir(level) {
 		levels = append(levels, level)

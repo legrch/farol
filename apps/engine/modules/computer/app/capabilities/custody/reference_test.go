@@ -49,7 +49,7 @@ func TestKeysNameTheKeyFileOfItsOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys := New(Dependencies{Keys: file})
+	keys := New(Deps{Keys: file})
 	if reference, stored, err := keys.Reference(ctx); err != nil || stored || reference != "" {
 		t.Fatal(reference, stored, err)
 	}

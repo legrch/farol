@@ -1776,6 +1776,7 @@ const migratedFloor: Record<string, string[]> = {
     "chat",
     "cmd",
     "command",
+    "computer",
     "gen",
     "pkg",
     "release",
@@ -1788,6 +1789,7 @@ const migratedFloor: Record<string, string[]> = {
     "chat",
     "cmd",
     "command",
+    "computer",
     "gen",
     "pkg",
     "release",
@@ -2954,6 +2956,65 @@ describe("ADR-0002 migration rules", () => {
       "GO_GENERIC_NAME",
       `${turn}/record.go`,
     );
+  });
+
+  it("GO_GENERIC_NAME names what a constructor needs Deps", () => {
+    const file = `${turn}/turn.go`;
+    denied(
+      check({ [file]: "package turn\n\ntype Dependencies struct{}\n" }),
+      "GO_GENERIC_NAME",
+      file,
+    );
+    for (const other of [
+      "type Dependencies[A any, B ~[]int] struct{}",
+      "type (\n\tPart struct{}\n\tpartDependencies struct{}\n)",
+    ])
+      denied(
+        check({ [file]: `package turn\n\n${other}\n` }),
+        "GO_GENERIC_NAME",
+        file,
+      );
+    for (const admitted of [
+      "type Deps struct{}",
+      "type Deps[A any] struct{}",
+      "type Deps struct {\n\tDependencies struct{}\n}",
+      "const text = `\ntype Dependencies struct{}\n`",
+    ])
+      expect(check({ [file]: `package turn\n\n${admitted}\n` }).status).toBe(0);
+  });
+
+  it.each([
+    ["infra/repos", "Repo", "Repository"],
+    ["infra/clients", "Client", "Adapter"],
+    ["infra/peers", "Client", "Peer"],
+    ["inbound/peers", "Server", "Contract"],
+  ])("GO_GENERIC_NAME names what New makes in %s %s", (layer, name, other) => {
+    const file = `apps/engine/modules/chat/${layer}/turn/turn.go`;
+    const made = (type: string) =>
+      `package turn\n\ntype ${type} struct{}\n\nfunc New() (*${type}, error) { return nil, nil }\n`;
+    denied(check({ [file]: made(other) }), "GO_GENERIC_NAME", file);
+    expect(check({ [file]: made(name) }).status).toBe(0);
+    const signed = (signature: string) =>
+      check({
+        [file]: `package turn\n\ntype ${other} struct{}\n\nfunc New${signature} {\n\treturn\n}\n`,
+      }).report.violations.filter(
+        (violation: { code: string }) => violation.code === "GO_GENERIC_NAME",
+      ).length;
+    for (const refused of [
+      `() (out *${other}, err error)`,
+      `(\n\tone string,\n\ttwo string,\n) *${other}`,
+      `[A any](a A) (*${other}, error)`,
+      `() (\n\t*${other},\n\terror,\n)`,
+    ])
+      expect(signed(refused), refused).toBe(1);
+    for (const admitted of [
+      `() (out *${name}, err error)`,
+      `() (client.${other}, error)`,
+      `() (error, *${other})`,
+      `(a ${other}) *${name}`,
+      `() func() *${other}`,
+    ])
+      expect(signed(admitted), admitted).toBe(0);
   });
 
   it("GO_TEST_ORPHAN pairs tests with sources, platform suffix included", () => {
@@ -4485,7 +4546,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     [
       "a private interface over commands and results",
       service,
-      "type runner interface{ Run(turn.Command) (*turn.Result, error) }\ntype Contract struct{ service runner }\nfunc New(service runner) *Contract { return nil }",
+      "type runner interface{ Run(turn.Command) (*turn.Result, error) }\ntype Server struct{ service runner }\nfunc New(service runner) *Server { return nil }",
     ],
     [
       "the typed-nil comparison",
@@ -4495,7 +4556,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     [
       "a handle no constructor builds",
       service,
-      "type Contract struct{ handle *turn.Handle }",
+      "type Server struct{ handle *turn.Handle }",
     ],
     [
       "an error",
@@ -4766,7 +4827,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ["a domain type", "type StartResult struct{ Turn turn.Turn }", turn],
     [
       "a port given to the constructor",
-      "type Dependencies struct{ Claim repo.Claim }\ntype Service struct{ claim repo.Claim }\nfunc New(Dependencies) *Service { return nil }",
+      "type Deps struct{ Claim repo.Claim }\ntype Service struct{ claim repo.Claim }\nfunc New(Deps) *Service { return nil }",
       repo,
     ],
     [

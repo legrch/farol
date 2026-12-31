@@ -18,7 +18,7 @@ type container struct {
 	buildID   string
 	lifetime  desktoplifetime.Lifetime
 	profile   *profile.Qualified
-	fresh     *fresh.Session
+	fresh     *fresh.Repo
 	launch    launchOwners
 	chats     chatOwners
 	computers computerOwners

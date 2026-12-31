@@ -38,7 +38,7 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 	if err != nil {
 		return nil, err
 	}
-	opened, err := profilecap.New(profilecap.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
+	opened, err := profilecap.New(profilecap.Deps{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return parent.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
 		Journal: &task.Profile{Journal: journal, Retire: journal.Close}, Clients: clients, Turns: turns,
 		Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
@@ -52,6 +52,6 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 
 // taskPublication is Task's view of a root's publication; a missing root has
 // none.
-func taskPublication(published *publication.Contract) publicationpeer.Publication {
+func taskPublication(published *publication.Server) publicationpeer.Client {
 	return publicationpeer.New(published, envelope.ValidID)
 }

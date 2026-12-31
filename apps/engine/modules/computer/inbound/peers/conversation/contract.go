@@ -7,10 +7,10 @@ type observer interface {
 	Observe(context.Context) (bool, <-chan struct{}, error)
 }
 
-type Contract struct{ owner observer }
+type Server struct{ owner observer }
 
-func New(owner observer) *Contract {
-	return &Contract{owner: owner}
+func New(owner observer) *Server {
+	return &Server{owner: owner}
 }
 
 type ObserveRequest struct{}
@@ -20,7 +20,7 @@ type ObserveResponse struct {
 	Changed        <-chan struct{}
 }
 
-func (c *Contract) Observe(ctx context.Context, _ ObserveRequest) (*ObserveResponse, error) {
+func (c *Server) Observe(ctx context.Context, _ ObserveRequest) (*ObserveResponse, error) {
 	unknown, changed, err := c.owner.Observe(ctx)
 	if err != nil {
 		return nil, err

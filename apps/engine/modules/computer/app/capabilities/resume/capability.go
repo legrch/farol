@@ -59,8 +59,8 @@ const (
 	unknown outcome = "unknown"
 )
 
-// Dependencies are the owners around the resume.
-type Dependencies struct {
+// Deps are the owners around the resume.
+type Deps struct {
 	Records capability.ResumeRecords
 	// Checks records what became of one folder's check. The resume only
 	// withdraws one.
@@ -139,7 +139,7 @@ var (
 
 // Capability is the one owner of what Farol does by itself with the connection.
 type Capability struct {
-	deps Dependencies
+	deps Deps
 	// ctx ends at Close and bounds every check and start.
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -190,7 +190,7 @@ type Capability struct {
 }
 
 // New composes the owner and begins its goroutine, which Close ends.
-func New(deps Dependencies) *Capability {
+func New(deps Deps) *Capability {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Capability{deps: deps, ctx: ctx, cancel: cancel, mu: make(gate, 1),
 		wake: make(chan struct{}, 1), ended: make(chan struct{})}

@@ -15,7 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func (w *Workspace) Read(ctx context.Context, request client.ReadRequest) (*client.ReadResponse, error) {
+func (w *Client) Read(ctx context.Context, request client.ReadRequest) (*client.ReadResponse, error) {
 	return w.read(ctx, request)
 }
 
@@ -54,7 +54,7 @@ type approvedRootRecord struct {
 
 // BindReadDiagnostic hashes only the application-owned authority snapshot; it
 // does not access the workspace or establish any authority.
-func (w *Workspace) BindReadDiagnostic(_ client.ReadRequest, v client.ReadDiagnosticSnapshot) (string, error) {
+func (w *Client) BindReadDiagnostic(_ client.ReadRequest, v client.ReadDiagnosticSnapshot) (string, error) {
 	i, d := v.Identity, v.Descriptor
 	raw, err := json.Marshal(diagnosticRecord{
 		WorkspaceID: v.WorkspaceID, RelativePath: v.RelativePath, AuthorityID: v.AuthorityID, ComputerID: v.ComputerID,
@@ -70,7 +70,7 @@ func (w *Workspace) BindReadDiagnostic(_ client.ReadRequest, v client.ReadDiagno
 	return digest.Of(raw), nil
 }
 
-func (w *Workspace) AuthorizeReadDiagnostic(ctx context.Context, request client.ReadRequest) error {
+func (w *Client) AuthorizeReadDiagnostic(ctx context.Context, request client.ReadRequest) error {
 	if err := cancelled(ctx); err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func (w *Workspace) AuthorizeReadDiagnostic(ctx context.Context, request client.
 	return cancelled(ctx)
 }
 
-func (w *Workspace) read(ctx context.Context, request client.ReadRequest) (*client.ReadResponse, error) {
+func (w *Client) read(ctx context.Context, request client.ReadRequest) (*client.ReadResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}

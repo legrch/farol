@@ -224,8 +224,8 @@ func (still) State() connector.Process { return connector.Process{} }
 // holds is the owner of the authority over slot, beside a desktop at rest.
 func holds(targetSlot *slot.Capability) (*authority.Service, *reservation.Capability) {
 	ids := 0
-	held := reservation.New(reservation.Dependencies{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: targetSlot})
-	return authority.New(authority.Dependencies{Desktop: still{}, Slot: targetSlot,
+	held := reservation.New(reservation.Deps{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: targetSlot})
+	return authority.New(authority.Deps{Desktop: still{}, Slot: targetSlot,
 		AfterFunc: context.AfterFunc,
 		NewID:     func() string { ids++; return "hold-" + strconv.Itoa(ids) }}), held
 }

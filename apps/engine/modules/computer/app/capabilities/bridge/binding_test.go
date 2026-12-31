@@ -10,7 +10,7 @@ import (
 // A session is named while it is held, and the name handed out is a copy.
 func TestTheBindingIsTheOpenSessions(t *testing.T) {
 	held := wire.Binding{RuntimeID: "runtime"}
-	s := New(Dependencies{State: &sync.Mutex{}})
+	s := New(Deps{State: &sync.Mutex{}})
 	if binding, open := s.Binding(); open || binding != (wire.Binding{}) {
 		t.Fatal(binding, open)
 	}

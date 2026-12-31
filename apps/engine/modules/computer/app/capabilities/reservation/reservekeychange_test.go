@@ -28,7 +28,7 @@ func (free) Status(context.Context) (journal.StopLedger, error) { return journal
 
 func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 	ctx := context.Background()
-	asked := New(Dependencies{Starts: free{}, Slot: free{}, Stops: free{}, Desktop: free{}})
+	asked := New(Deps{Starts: free{}, Slot: free{}, Stops: free{}, Desktop: free{}})
 	release, answer := asked.ReserveKeyChange(ctx)
 	if release == nil || answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)

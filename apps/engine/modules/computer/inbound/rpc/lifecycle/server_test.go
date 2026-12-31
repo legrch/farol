@@ -60,7 +60,7 @@ type owners struct {
 func (o owners) Session(t *testing.T, shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
 	t.Helper()
 	methods, end := Sessions(func() *lifecycle.Service {
-		return lifecycle.New(lifecycle.Dependencies{Gate: &sync.Mutex{}, Root: o.lifetime, Fence: o.fence, Timers: clock.System{}, Patience: o.patience})
+		return lifecycle.New(lifecycle.Deps{Gate: &sync.Mutex{}, Root: o.lifetime, Fence: o.fence, Timers: clock.System{}, Patience: o.patience})
 	}, methodsOf)(shared)
 	t.Cleanup(end)
 	return methods, end

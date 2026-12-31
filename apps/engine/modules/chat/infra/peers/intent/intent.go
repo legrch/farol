@@ -40,21 +40,21 @@ type contract interface {
 // Read reads one file over the route that the admission installed.
 type Read func(context.Context, workspace.ReadRequest) (*workspace.ReadResponse, error)
 
-// Peer is Chat's read intents over the Computer contract.
-type Peer struct {
+// Client is Chat's read intents over the Computer contract.
+type Client struct {
 	computer contract
 	read     Read
 	newID    func() (string, error)
 }
 
-var _ peer.ReadIntents = (*Peer)(nil)
+var _ peer.ReadIntents = (*Client)(nil)
 
 // New adapts the contract. read must check the installed route's own fence.
-func New(owner contract, fetched Read, newID func() (string, error)) *Peer {
-	return &Peer{computer: owner, read: fetched, newID: newID}
+func New(owner contract, fetched Read, newID func() (string, error)) *Client {
+	return &Client{computer: owner, read: fetched, newID: newID}
 }
 
-func (p *Peer) Admit(ctx context.Context, admission peer.ReadAdmission) (peer.ReadReceipt, error) {
+func (p *Client) Admit(ctx context.Context, admission peer.ReadAdmission) (peer.ReadReceipt, error) {
 	out, err := p.computer.Admit(ctx, intent.AdmitRequest{OperationID: admission.OperationID, Publication: intent.Publication(admission.Publication),
 		SessionID: admission.SessionID, TaskID: admission.TaskID, TurnID: admission.TurnID, WorkspaceID: admission.Workspace, Digest: admission.Digest})
 	if err != nil {
@@ -65,7 +65,7 @@ func (p *Peer) Admit(ctx context.Context, admission peer.ReadAdmission) (peer.Re
 
 // Read asks for the whole file. The receipt's counters were minted by the
 // admission as decimals.
-func (p *Peer) Read(ctx context.Context, receipt peer.ReadReceipt, folder, path string) (peer.ReadFile, error) {
+func (p *Client) Read(ctx context.Context, receipt peer.ReadReceipt, folder, path string) (peer.ReadFile, error) {
 	call, err := p.newID()
 	if err != nil {
 		return peer.ReadFile{}, err
@@ -92,13 +92,13 @@ func (p *Peer) Read(ctx context.Context, receipt peer.ReadReceipt, folder, path 
 	return peer.ReadFile{Text: out.Text, Bytes: out.Bytes}, nil
 }
 
-func (p *Peer) Approve(ctx context.Context, operation string, receipt peer.ReadReceipt, principal string, seen approval.AccountObservation) error {
+func (p *Client) Approve(ctx context.Context, operation string, receipt peer.ReadReceipt, principal string, seen approval.AccountObservation) error {
 	_, err := p.computer.Approve(ctx, intent.ApproveRequest{OperationID: operation, Receipt: intent.Receipt(receipt), ConfirmedPrincipalKey: principal,
 		State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis})
 	return err
 }
 
-func (p *Peer) Resolve(ctx context.Context, operation string, receipt peer.ReadReceipt, digest [32]byte, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
+func (p *Client) Resolve(ctx context.Context, operation string, receipt peer.ReadReceipt, digest [32]byte, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
 	out, err := p.computer.Resolve(ctx, intent.ResolveRequest{OperationID: operation, Receipt: intent.Receipt(receipt), Digest: digest,
 		Select: func(account string) (*intent.Capture, error) {
 			chosen, err := choose(account)
@@ -114,7 +114,7 @@ func (p *Peer) Resolve(ctx context.Context, operation string, receipt peer.ReadR
 	return taken(out.Capture), nil
 }
 
-func (p *Peer) Promote(ctx context.Context, operation string, receipt peer.ReadReceipt, capture selection.Capture, prompt string) (read.Turn, bool, error) {
+func (p *Client) Promote(ctx context.Context, operation string, receipt peer.ReadReceipt, capture selection.Capture, prompt string) (read.Turn, bool, error) {
 	out, err := p.computer.Promote(ctx, intent.PromoteRequest{OperationID: operation, Receipt: intent.Receipt(receipt), Capture: given(capture), Prompt: prompt})
 	if err != nil {
 		var refused *failure.Error
@@ -124,7 +124,7 @@ func (p *Peer) Promote(ctx context.Context, operation string, receipt peer.ReadR
 	return read.Turn{HandleID: out.HandleID, Binding: turn.TurnBinding(out.Binding)}, false, nil
 }
 
-func (p *Peer) Withdraw(ctx context.Context, operation string, receipt peer.ReadReceipt) error {
+func (p *Client) Withdraw(ctx context.Context, operation string, receipt peer.ReadReceipt) error {
 	_, err := p.computer.Withdraw(ctx, intent.WithdrawRequest{OperationID: operation, Receipt: intent.Receipt(receipt)})
 	return err
 }

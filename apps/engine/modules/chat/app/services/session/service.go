@@ -9,8 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
-// Dependencies are the parts of one session's lifetime.
-type Dependencies struct {
+// Deps are the parts of one session's lifetime.
+type Deps struct {
 	Gate  owner.Gate
 	Claim client.SessionClaim
 	// Drain joins and freezes every owner of the lifetime in its order.
@@ -22,7 +22,7 @@ type Dependencies struct {
 
 // Service is the one close of one session.
 type Service struct {
-	deps Dependencies
+	deps Deps
 	*attempt
 }
 
@@ -31,6 +31,6 @@ type Service struct {
 // the original once.
 type attempt struct{ attempted bool }
 
-func New(deps Dependencies) *Service {
+func New(deps Deps) *Service {
 	return &Service{deps: deps, attempt: &attempt{}}
 }

@@ -27,8 +27,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
-// Dependencies are the owners around the folder commands.
-type Dependencies struct {
+// Deps are the owners around the folder commands.
+type Deps struct {
 	Records capability.FolderRecords
 	Browser capability.FolderBrowser
 	Edits   capability.FolderEdits
@@ -65,7 +65,7 @@ func (g gate) unlock() {
 
 // Service is the one owner of the guarded edit and of what is read for it.
 type Service struct {
-	deps     Dependencies
+	deps     Deps
 	mu       gate
 	choosing *folder.Choice
 	preview  *preview
@@ -74,7 +74,7 @@ type Service struct {
 }
 
 // New composes the owner. Nothing is read or written.
-func New(deps Dependencies) *Service {
+func New(deps Deps) *Service {
 	return &Service{deps: deps, mu: make(gate, 1), receipts: map[string]capability.FolderReceipt{}}
 }
 

@@ -25,7 +25,7 @@ func owned(info fs.FileInfo) bool {
 
 // validate refuses a directory that is not this user's private one. It takes no
 // access back: a directory somebody opened up is not the log's to repair.
-func (r *Repository) validate() error {
+func (r *Repo) validate() error {
 	info, err := os.Lstat(r.directory)
 	if err != nil {
 		return err
@@ -37,20 +37,20 @@ func (r *Repository) validate() error {
 	return nil
 }
 
-func (r *Repository) prepare() error {
+func (r *Repo) prepare() error {
 	if err := os.MkdirAll(r.directory, 0o700); err != nil {
 		return err
 	}
 	return r.validate()
 }
 
-func (r *Repository) path(name string) string {
+func (r *Repo) path(name string) string {
 	return filepath.Join(r.directory, name)
 }
 
 // open judges the opened file, never the name it was opened by. It does not
 // block, so that a pipe in a file's place is refused and not waited for.
-func (r *Repository) open(name string, flags int) (*os.File, fs.FileInfo, error) {
+func (r *Repo) open(name string, flags int) (*os.File, fs.FileInfo, error) {
 	file, err := r.openFile(r.path(name), flags|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0o600)
 	if err != nil {
 		return nil, nil, err
@@ -66,7 +66,7 @@ func (r *Repository) open(name string, flags int) (*os.File, fs.FileInfo, error)
 }
 
 // replace swaps a whole file in, so that no reader sees a part of it.
-func (r *Repository) replace(name string, data []byte) (err error) {
+func (r *Repo) replace(name string, data []byte) (err error) {
 	temporary := r.NewID() + ".tmp"
 	file, _, err := r.open(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 	if err != nil {

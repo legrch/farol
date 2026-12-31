@@ -17,7 +17,7 @@ import (
 
 // These use the actual Chat owner/adapter with CPU storage fixtures only. The
 // fixture lease models serialization but proves no native flock/rename/fsync.
-func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *lifecyclecap.Capability, capability.ReadTurn) {
+func liveFixture(t *testing.T, bound bool) (*Repo, *physicalFixture, *lifecyclecap.Capability, capability.ReadTurn) {
 	t.Helper()
 	ctx := context.Background()
 	if bound {
@@ -48,7 +48,7 @@ func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *life
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r})
+	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *life
 	return r, p, s, h
 }
 
-func successorFixture(p *physicalFixture, origin repo.CleanRetirement, next journal.Scope, limits Limits) (*Repository, error) {
+func successorFixture(p *physicalFixture, origin repo.CleanRetirement, next journal.Scope, limits Limits) (*Repo, error) {
 	proof, err := captureProof(context.Background(), origin)
 	if err != nil || p.leased {
 		return nil, failure(Refused, false)
@@ -114,7 +114,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newOwner, err := lifecyclecap.New(context.Background(), next, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: newRepo})
+	newOwner, err := lifecyclecap.New(context.Background(), next, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: newRepo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestFreshSuccessorLostReplyCannotUseOldRetirementProofAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.replaceFault = true
-	if newOwner, err := lifecyclecap.New(context.Background(), next, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: newRepo}); newOwner != nil || !errors.Is(err, lifecycle.Unsettled) {
+	if newOwner, err := lifecyclecap.New(context.Background(), next, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: newRepo}); newOwner != nil || !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatal("uncertain empty publication became live", newOwner, err)
 	}
 	if err := newRepo.Close(); err != nil {
@@ -294,7 +294,7 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 	limits := Limits{Bytes: 1024 * 1024, Records: 3}
 	p := &physicalFixture{claim: true, leased: true}
 	r := newOwner("profile", limits, &fixtureStorage{root: p}, fixtureRoot)
-	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r})
+	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err = lifecyclecap.New(context.Background(), next, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r})
+		s, err = lifecyclecap.New(context.Background(), next, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r})
 		if err != nil {
 			t.Fatal(err)
 		}

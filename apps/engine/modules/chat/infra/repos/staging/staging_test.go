@@ -22,7 +22,7 @@ const (
 var ctx = context.Background()
 
 // scene is a state directory and a folder of files the owner could pick.
-func scene(t *testing.T) (*Repository, string, func(name, content string) string) {
+func scene(t *testing.T) (*Repo, string, func(name, content string) string) {
 	t.Helper()
 	state, picked := t.TempDir(), t.TempDir()
 	r, err := New(state)

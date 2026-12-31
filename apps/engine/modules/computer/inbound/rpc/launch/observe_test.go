@@ -45,7 +45,7 @@ func TestTheDesktopObservesTheLaunch(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	err := p.lifetime.Prepare(ctx, digest, seen())
 	check(err)
-	member := lifecyclesvc.New(lifecyclesvc.Dependencies{Gate: &sync.Mutex{}, Root: p.lifetime})
+	member := lifecyclesvc.New(lifecyclesvc.Deps{Gate: &sync.Mutex{}, Root: p.lifetime})
 	_, err = member.Admit(ctx, lifecyclesvc.AdmitCommand{Digest: digest})
 	check(err)
 	_, err = p.lifetime.BeginStop(ctx)

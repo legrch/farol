@@ -12,8 +12,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// Dependencies are what one connection is admitted with.
-type Dependencies struct {
+// Deps are what one connection is admitted with.
+type Deps struct {
 	// gate guards the membership. No other connection has it.
 	Gate gate.Gate
 	// Root is nil where the launch has no root to admit to: every join is
@@ -30,7 +30,7 @@ type Dependencies struct {
 // records of its own work runs inside the execution fence, and the core holds the
 // shared lifetime for it until it leaves or ends.
 type Service struct {
-	deps Dependencies
+	deps Deps
 
 	// The gate guards the rest.
 	member capability.LaunchMember
@@ -40,7 +40,7 @@ type Service struct {
 }
 
 // New is the membership of a new connection to a launch root.
-func New(d Dependencies) *Service {
+func New(d Deps) *Service {
 	return &Service{deps: d}
 }
 

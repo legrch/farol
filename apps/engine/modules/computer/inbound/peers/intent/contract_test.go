@@ -72,7 +72,7 @@ var (
 		Resolution: intent.Resolution{RequestedAlias: "a", RequestedExecutor: "e", RequestedEffort: "f", RequestedMode: "m", Resolved: intent.Selection(picked), ConfigSHA256: "d", TranslationID: "i"}}
 )
 
-func every(c *Contract) map[string]func() error {
+func every(c *Server) map[string]func() error {
 	return map[string]func() error{
 		"admit": func() error {
 			_, err := c.Admit(ctx, AdmitRequest{OperationID: "a", Publication: Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceID: "w", Digest: "d"})
@@ -139,8 +139,8 @@ func TestOnlyAKnownRefusalIsOne(t *testing.T) {
 }
 
 func TestAnAbsentServiceRefusesEveryCall(t *testing.T) {
-	var none *Contract
-	for _, contract := range []*Contract{none, New(nil), New(intentsvc.Previews{})} {
+	var none *Server
+	for _, contract := range []*Server{none, New(nil), New(intentsvc.Previews{})} {
 		for name, call := range every(contract) {
 			if err := call(); failure.Of(err) != failure.Refused {
 				t.Error(name, err)

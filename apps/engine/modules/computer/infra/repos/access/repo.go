@@ -11,14 +11,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-type Repository struct {
+type Repo struct {
 	mutex        sync.RWMutex
 	participants map[string]authority.Participant
 	approvals    map[string]authority.Approval
 }
 
-func New() *Repository {
-	return &Repository{participants: map[string]authority.Participant{}, approvals: map[string]authority.Approval{}}
+func New() *Repo {
+	return &Repo{participants: map[string]authority.Participant{}, approvals: map[string]authority.Approval{}}
 }
 func participant(value authority.Participant) authority.Participant {
 	value.Grant = value.Grant.Clone()
@@ -38,28 +38,28 @@ func approval(value authority.Approval) authority.Approval {
 }
 
 // Put methods are privileged composition/storage operations, never wire commands.
-func (r *Repository) PutParticipant(value authority.Participant) {
+func (r *Repo) PutParticipant(value authority.Participant) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	r.participants[value.ParticipantID] = participant(value)
 }
-func (r *Repository) PutApproval(value authority.Approval) {
+func (r *Repo) PutApproval(value authority.Approval) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	r.approvals[value.ComputerID] = approval(value)
 }
-func (r *Repository) RevokeParticipant(id string) {
+func (r *Repo) RevokeParticipant(id string) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	delete(r.participants, id)
 }
-func (r *Repository) RevokeApproval(id string) {
+func (r *Repo) RevokeApproval(id string) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	delete(r.approvals, id)
 }
 
-func (r *Repository) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (r *Repo) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	r.mutex.RLock()
 	defer r.mutex.RUnlock()
 	if ctx.Err() != nil {

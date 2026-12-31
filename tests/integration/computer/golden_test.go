@@ -307,7 +307,7 @@ func lifecycleOwner(t *testing.T, root string) owner {
 		case "prepare":
 			return said(current.Prepare(ctx, first, seen()), "done")
 		case "join":
-			joining := lifecycle.New(lifecycle.Dependencies{Gate: &sync.Mutex{}, Root: current})
+			joining := lifecycle.New(lifecycle.Deps{Gate: &sync.Mutex{}, Root: current})
 			_, err := joining.Admit(ctx, lifecycle.AdmitCommand{Digest: first})
 			if err == nil {
 				member = joining

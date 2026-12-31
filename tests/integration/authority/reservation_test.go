@@ -61,8 +61,8 @@ func (*keyed) Announce(context.Context, request.Change) func(bool) string {
 func TestTheKeyChangeHoldsTheAuthorityAndTheSlot(t *testing.T) {
 	ctx := context.Background()
 	w := &keyed{}
-	held := reservation.New(reservation.Dependencies{Desktop: w, Slot: w, Stops: w, Starts: w, Records: w})
-	changes := authoritycap.New(authoritycap.Dependencies{Records: w, Stops: w, Desktop: w, Starts: w, Slot: w,
+	held := reservation.New(reservation.Deps{Desktop: w, Slot: w, Stops: w, Starts: w, Records: w})
+	changes := authoritycap.New(authoritycap.Deps{Records: w, Stops: w, Desktop: w, Starts: w, Slot: w,
 		Reservation: held, Commanded: func(context.Context, bool) {}})
 	release, reserved := held.ReserveKeyChange(ctx)
 	if reserved.Status != connector.RecordDone || release == nil || !w.claimed {

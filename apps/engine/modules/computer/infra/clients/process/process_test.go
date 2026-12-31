@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // All tests inject the private OS boundary and manual timer. NONE invokes
@@ -63,7 +63,7 @@ func (b *boundaryDouble) Start(ctx context.Context, c Command, check func(contex
 		b.before()
 	}
 	if err := check(ctx); err != nil {
-		return nil, &processdomain.NativeFailure{}
+		return nil, &process.NativeFailure{}
 	}
 	if b.err != nil {
 		return nil, b.err
@@ -148,11 +148,11 @@ func TestNativeOwningHandleSeparatesRootWaitAndCohort(t *testing.T) {
 	child := spawn(t, p, c, func(context.Context) error { return nil })
 	finish(t, child, b, true)
 	out, err := child.Read(context.Background(), client.Window{})
-	if err != nil || !out.Waited || out.Root != processdomain.RootExited || out.ExitCode == nil || *out.ExitCode != 0 || out.GroupCleanup != processdomain.CleanupUnverified || out.DescendantCleanup != processdomain.CleanupUnverified {
+	if err != nil || !out.Waited || out.Root != process.RootExited || out.ExitCode == nil || *out.ExitCode != 0 || out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified {
 		t.Fatal(out, err)
 	}
 	receipt, err := child.Cancel(context.Background())
-	if err != nil || receipt.Status != processdomain.CancelStatusAlreadyTerminal || b.root.killCount() != 0 {
+	if err != nil || receipt.Status != process.CancelStatusAlreadyTerminal || b.root.killCount() != 0 {
 		t.Fatal("reaped root did not retain a no-effect cancel acknowledgement")
 	}
 	if _, err := p.Spawn(context.Background(), client.Spawn{Deadline: c.Now().Add(time.Hour), Check: func(context.Context) error { return nil }}); err == nil || b.calls != 1 {
@@ -165,11 +165,11 @@ func TestLostWaitCannotBecomeSignalOrTerminalProof(t *testing.T) {
 	finish(t, child, b, false)
 	scheduled.at(0).fire()
 	receipt, err := child.Cancel(context.Background())
-	if err != nil || receipt.Status != processdomain.CancelStatusUnknown || b.root.killCount() != 0 {
+	if err != nil || receipt.Status != process.CancelStatusUnknown || b.root.killCount() != 0 {
 		t.Fatal("signal after unknown Wait")
 	}
 	out, err := child.Read(context.Background(), client.Window{})
-	if err != nil || out.Waited || out.GroupCleanup != processdomain.CleanupUnverified {
+	if err != nil || out.Waited || out.GroupCleanup != process.CleanupUnverified {
 		t.Fatal(out, err)
 	}
 }
@@ -178,7 +178,7 @@ func TestRefusedSignalHasNoEscalationOrAlternateAttempt(t *testing.T) {
 	b.root.killError = errors.New("EPERM double")
 	child := spawn(t, p, c, func(context.Context) error { return nil })
 	receipt, err := child.Cancel(context.Background())
-	if err != nil || receipt.Status != processdomain.CancelStatusUnknown {
+	if err != nil || receipt.Status != process.CancelStatusUnknown {
 		t.Fatal(receipt, err)
 	}
 	scheduled.at(0).fire()
@@ -230,17 +230,17 @@ func TestBoundedBinaryOutputAndIndependentWindows(t *testing.T) {
 	}
 	b.stderr.Write([]byte{0, 0xff})
 	first, err := child.Read(context.Background(), client.Window{})
-	if err != nil || len(first.Stdout) != processdomain.WindowBytes || !bytes.Equal(first.Stdout, payload[:processdomain.WindowBytes]) || !bytes.Equal(first.Stderr, []byte{0, 0xff}) {
+	if err != nil || len(first.Stdout) != process.WindowBytes || !bytes.Equal(first.Stdout, payload[:process.WindowBytes]) || !bytes.Equal(first.Stderr, []byte{0, 0xff}) {
 		t.Fatal("binary output/window changed", err)
 	}
 	first.Stdout[0] = 1
 	next, err := child.Read(context.Background(), client.Window{StdoutOffset: first.StdoutNext, StderrOffset: 2})
-	if err != nil || !bytes.Equal(next.Stdout, payload[processdomain.WindowBytes:]) || len(next.Stderr) != 0 {
+	if err != nil || !bytes.Equal(next.Stdout, payload[process.WindowBytes:]) || len(next.Stderr) != 0 {
 		t.Fatal("bad next window", err)
 	}
-	b.stdout.Write(bytes.Repeat([]byte{'x'}, processdomain.MaximumOutput))
+	b.stdout.Write(bytes.Repeat([]byte{'x'}, process.MaximumOutput))
 	limited, err := child.Read(context.Background(), client.Window{})
-	if err != nil || limited.StdoutBytes+limited.StderrBytes != processdomain.MaximumOutput || !limited.OutputLimitReached || b.root.killCount() != 1 {
+	if err != nil || limited.StdoutBytes+limited.StderrBytes != process.MaximumOutput || !limited.OutputLimitReached || b.root.killCount() != 1 {
 		t.Fatal("unbounded output or missing single stop")
 	}
 	finish(t, child, b, true)
@@ -257,7 +257,7 @@ func TestNativeAttemptFailureDoesNotReissueAndInputsAreCopied(t *testing.T) {
 	original.Args[0] = "changed"
 	original.Environment[0] = "PATH=/changed"
 	original.Input[0] = 'X'
-	b.err = &processdomain.NativeFailure{Unknown: true}
+	b.err = &process.NativeFailure{Unknown: true}
 	req := client.Spawn{Deadline: c.Now().Add(15 * time.Second), Check: func(context.Context) error { return nil }}
 	if _, err := p.Spawn(context.Background(), req); err == nil {
 		t.Fatal("lost ACK accepted")
@@ -278,7 +278,7 @@ func TestNativeAttemptFailureDoesNotReissueAndInputsAreCopied(t *testing.T) {
 }
 func TestNoDefaultQualificationOrEnvironmentInheritance(t *testing.T) {
 	p, _, c, _ := fixture(t)
-	if _, err := New(p.command, nil, c); err == nil {
+	if _, err := NewPrepared(p.command, nil, c); err == nil {
 		t.Fatal("permissive default qualifier")
 	}
 	for _, environment := range [][]string{{"PATH=a", "PATH=b"}, {"INVALID"}, {"=value"}, {"TOKEN=x\x00y"}} {
@@ -298,20 +298,20 @@ func TestNoDefaultQualificationOrEnvironmentInheritance(t *testing.T) {
 
 func TestRefusalAtPreservesUnknownAndClosedNativeData(t *testing.T) {
 	for _, tc := range []struct {
-		in   *processdomain.NativeFailure
-		want processdomain.NativeRefusalReason
+		in   *process.NativeFailure
+		want process.NativeRefusalReason
 	}{
-		{&processdomain.NativeFailure{}, processdomain.RefusalDirectoryPolicy},
-		{&processdomain.NativeFailure{Reason: processdomain.RefusalRuntimeIntegrity}, processdomain.RefusalRuntimeIntegrity},
-		{&processdomain.NativeFailure{Reason: "/outside token=fixture"}, processdomain.RefusalUnclassified},
+		{&process.NativeFailure{}, process.RefusalDirectoryPolicy},
+		{&process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}, process.RefusalRuntimeIntegrity},
+		{&process.NativeFailure{Reason: "/outside token=fixture"}, process.RefusalUnclassified},
 	} {
-		var got *processdomain.NativeFailure
-		if !errors.As(refusalAt(tc.in, processdomain.RefusalDirectoryPolicy), &got) || got.Reason != tc.want || got.Unknown {
+		var got *process.NativeFailure
+		if !errors.As(refusalAt(tc.in, process.RefusalDirectoryPolicy), &got) || got.Reason != tc.want || got.Unknown {
 			t.Fatal(got)
 		}
 	}
-	for _, f := range []*processdomain.NativeFailure{{Unknown: true}, {Unknown: true, FilesystemUnsupported: true}} {
-		if refusalAt(f, processdomain.RefusalDirectoryPolicy) != f {
+	for _, f := range []*process.NativeFailure{{Unknown: true}, {Unknown: true, FilesystemUnsupported: true}} {
+		if refusalAt(f, process.RefusalDirectoryPolicy) != f {
 			t.Fatal("unknown semantics replaced")
 		}
 	}
@@ -321,12 +321,12 @@ func TestRefusalAtPreservesUnknownAndClosedNativeData(t *testing.T) {
 func TestLaunchMeasurementNativeRefusalReasons(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		reason processdomain.NativeRefusalReason
+		reason process.NativeRefusalReason
 	}{
-		{"image", processdomain.RefusalExecutableIntegrity},
-		{"root", processdomain.RefusalWorkspaceRootIdentity},
-		{"cwd", processdomain.RefusalCwdFence},
-		{"scratch", processdomain.RefusalDirectoryPolicy},
+		{"image", process.RefusalExecutableIntegrity},
+		{"root", process.RefusalWorkspaceRootIdentity},
+		{"cwd", process.RefusalCwdFence},
+		{"scratch", process.RefusalDirectoryPolicy},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, command, launch, fs := rootMeasurementFixture(t)
@@ -341,7 +341,7 @@ func TestLaunchMeasurementNativeRefusalReasons(t *testing.T) {
 				fs.directoryError = launch.scratch
 			}
 			out, err := retainLaunchFiles(context.Background(), command, launch, fs)
-			var got *processdomain.NativeFailure
+			var got *process.NativeFailure
 			if out != nil || !errors.As(err, &got) || got.Reason != tc.reason || got.Unknown {
 				t.Fatalf("wanted %s, got %#v", tc.reason, got)
 			}
@@ -354,15 +354,15 @@ func TestWatchdogPreservesPreflightNativeReason(t *testing.T) {
 	f := newWatchdogFixture(t)
 	f.prepare(t)
 	f.preparer.boundary.measure = func(context.Context, Command, *confinedLaunch) (launchMeasurement, error) {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalRuntimeIntegrity}
+		return nil, &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
 	}
 	_, err := f.route.Dispatch(context.Background())
 	if err == nil || err.Error() != "PROCESS_NATIVE_REFUSED" {
 		t.Fatal(err)
 	}
 	// The public failure cannot disclose a native message.
-	var failure *processdomain.Failure
-	if !errors.As(err, &failure) || failure.NativeRefusalReason != processdomain.RefusalRuntimeIntegrity || failure.Unknown || f.host.calls.Load() != 0 {
+	var failure *process.Failure
+	if !errors.As(err, &failure) || failure.NativeRefusalReason != process.RefusalRuntimeIntegrity || failure.Unknown || f.host.calls.Load() != 0 {
 		t.Fatalf("preflight reason lost: %#v", failure)
 	}
 }
@@ -371,11 +371,11 @@ func TestWatchdogKeepsGenericPreflightRefusalCode(t *testing.T) {
 	f := newWatchdogFixture(t)
 	f.prepare(t)
 	f.preparer.boundary.measure = func(context.Context, Command, *confinedLaunch) (launchMeasurement, error) {
-		return nil, &processdomain.NativeFailure{FilesystemUnsupported: true}
+		return nil, &process.NativeFailure{FilesystemUnsupported: true}
 	}
 	_, err := f.route.Dispatch(context.Background())
-	var failure *processdomain.Failure
-	if !errors.As(err, &failure) || failure.Code != "PROCESS_NATIVE_REFUSED" || failure.NativeRefusalReason != processdomain.RefusalFilesystemPolicy || failure.Unknown || f.host.calls.Load() != 0 {
+	var failure *process.Failure
+	if !errors.As(err, &failure) || failure.Code != "PROCESS_NATIVE_REFUSED" || failure.NativeRefusalReason != process.RefusalFilesystemPolicy || failure.Unknown || f.host.calls.Load() != 0 {
 		t.Fatalf("preflight public semantics changed: %#v", failure)
 	}
 }
@@ -443,7 +443,7 @@ func TestWorkspaceObservationPureBoundaryFailuresRefuseWithoutRetry(t *testing.T
 				t.Fatal(err)
 			}
 			out, err := w.ObserveWorkspace(ctx)
-			var failure *processdomain.NativeFailure
+			var failure *process.NativeFailure
 			if out != nil || !errors.As(err, &failure) || failure.Unknown || err.Error() != "PROCESS_NATIVE_UNAVAILABLE" || calls != 1 {
 				t.Fatal("bad measurement accepted/leaked/retried", out, err, calls)
 			}
@@ -509,7 +509,7 @@ func TestWorkspaceObservationPurePublicAPIHasNoExecutionOrPathSelector(t *testin
 type qualificationDouble struct{ calls int }
 
 func (q *qualificationDouble) Qualify(context.Context, Command) error { q.calls++; return nil }
-func nativePreparerFixture(t *testing.T) (*Preparer, Command, *qualificationDouble, processdomain.Invocation) {
+func nativePreparerFixture(t *testing.T) (*Preparer, Command, *qualificationDouble, process.Invocation) {
 	t.Helper()
 	p, _, c, _ := fixture(t)
 	template := copyCommand(p.command)
@@ -520,7 +520,7 @@ func nativePreparerFixture(t *testing.T) (*Preparer, Command, *qualificationDoub
 	if err != nil {
 		t.Fatal(err)
 	}
-	invocation := processdomain.Invocation{RuntimeID: "cli", SessionID: "exact-session", ModelID: "selected-model", AdmissionID: "authority", Arguments: []string{"--session-id", "exact-session", "--model", "selected-model"}, Input: []byte("synthetic input")}
+	invocation := process.Invocation{RuntimeID: "cli", SessionID: "exact-session", ModelID: "selected-model", AdmissionID: "authority", Arguments: []string{"--session-id", "exact-session", "--model", "selected-model"}, Input: []byte("synthetic input")}
 	return builder, template, qualifier, invocation
 }
 func TestInvocationProducerMapsExactSelectedCommandAndCopies(t *testing.T) {
@@ -556,7 +556,7 @@ func TestInvocationProducerDigestBindsEverySelectedField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, change := range []func(*processdomain.Invocation){func(v *processdomain.Invocation) { v.Arguments[0] = "changed" }, func(v *processdomain.Invocation) { v.Input[0] = 'X' }, func(v *processdomain.Invocation) { v.SessionID = "other-session" }, func(v *processdomain.Invocation) { v.ModelID = "other-model" }, func(v *processdomain.Invocation) { v.AdmissionID = "other-admission" }} {
+	for _, change := range []func(*process.Invocation){func(v *process.Invocation) { v.Arguments[0] = "changed" }, func(v *process.Invocation) { v.Input[0] = 'X' }, func(v *process.Invocation) { v.SessionID = "other-session" }, func(v *process.Invocation) { v.ModelID = "other-model" }, func(v *process.Invocation) { v.AdmissionID = "other-admission" }} {
 		modified := original.Clone()
 		change(&modified)
 		next, err := builder.Prepare(context.Background(), modified)
@@ -615,7 +615,7 @@ func TestWorkspaceScriptBudget(t *testing.T) {
 			t.Fatal("the test did not preserve the developer PATH")
 		}
 		command.Args = []string{"--noprofile", "--norc", "-c", strings.Repeat("x", commandTextBytes)}
-		inv := processdomain.Invocation{RuntimeID: "cli", SessionID: "session", ModelID: "chatgpt", AdmissionID: "authority", Arguments: command.Args}
+		inv := process.Invocation{RuntimeID: "cli", SessionID: "session", ModelID: "chatgpt", AdmissionID: "authority", Arguments: command.Args}
 		if !inv.Valid() || !validCommand(command) {
 			t.Fatal("producer overhead consumed command budget")
 		}

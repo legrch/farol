@@ -35,8 +35,8 @@ type clock struct{ at time.Time }
 func (c clock) Now() time.Time { return c.at }
 
 type observedWorkspace struct {
-	*filesystem.Workspace
-	grant  *access.Repository
+	*filesystem.Client
+	grant  *access.Repo
 	revoke bool
 	race   bool
 }
@@ -46,7 +46,7 @@ func (w observedWorkspace) Read(ctx context.Context, r client.ReadRequest) (*cli
 		// Synthetic route-classification proof only; Computer owns real FS races.
 		return nil, &authority.Failure{Code: "WORKSPACE_RACE_DETECTED", Source: "native-workspace", Retry: "never"}
 	}
-	out, err := w.Workspace.Read(ctx, r)
+	out, err := w.Client.Read(ctx, r)
 	// Deterministic trusted test seam, after native IO and before disclosure.
 	if w.revoke {
 		w.grant.RevokeParticipant("participant")
@@ -112,7 +112,7 @@ func run() error {
 	grants := access.New()
 	grants.PutApproval(approval)
 	grants.PutParticipant(*participant)
-	native := observedWorkspace{Workspace: filesystem.New(root + "-home"), grant: grants, revoke: *revoke, race: *race}
+	native := observedWorkspace{Client: filesystem.New(root + "-home"), grant: grants, revoke: *revoke, race: *race}
 	current := admitted{authority.Binding{Identity: grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
 	route, err := execution.NewRoute(grants, current, connector.ExecutionCeiling{Participant: *participant, Approval: approval}, native, clock{at: now})
 	if err != nil {

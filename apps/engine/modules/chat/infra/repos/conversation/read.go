@@ -16,7 +16,7 @@ import (
 
 // Load returns the saved record, or nil when there is none. It creates the
 // directory and changes nothing else: a file it cannot use stays as it is.
-func (r *Repository) Load(ctx context.Context) (*conversation.Record, error) {
+func (r *Repo) Load(ctx context.Context) (*conversation.Record, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

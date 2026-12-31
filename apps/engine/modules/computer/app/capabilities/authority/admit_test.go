@@ -109,7 +109,7 @@ func TestAdmissionAnswers(t *testing.T) {
 
 func TestTheConnectorIsAskedOfItsOwners(t *testing.T) {
 	w := &world{}
-	s := &Capability{deps: Dependencies{Starts: w, Slot: worldSlot{w, slot.New(&sync.Mutex{})}}}
+	s := &Capability{deps: Deps{Starts: w, Slot: worldSlot{w, slot.New(&sync.Mutex{})}}}
 	if s.facts().ConnectorRunning || !s.facts().Drainable {
 		t.Fatal("an idle connector")
 	}

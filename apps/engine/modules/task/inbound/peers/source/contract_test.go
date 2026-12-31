@@ -55,7 +55,7 @@ func TestBoundaryErrorsAndAbsentShape(t *testing.T) {
 	if string(b) != `{"status":"absent"}` {
 		t.Fatalf("absent shape %s", b)
 	}
-	var nilContract *Contract
+	var nilContract *Server
 	out, err = nilContract.Resolve(ctx, req)
 	checkFailure(t, out, err, sourcesvc.Unavailable)
 	out, err = New(nil).Resolve(ctx, req)

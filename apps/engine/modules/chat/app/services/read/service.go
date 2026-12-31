@@ -24,8 +24,8 @@ import (
 // errDependencies refuses a service without one of its ports.
 var errDependencies = errors.New("the read-only task service needs all its ports")
 
-// Dependencies are a Service's ports; all are required.
-type Dependencies struct {
+// Deps are a Service's ports; all are required.
+type Deps struct {
 	// Previews holds the one preview for one command at a time.
 	Previews capability.Previews
 	Tasks    capability.Prepared
@@ -38,11 +38,11 @@ type Dependencies struct {
 
 // Service holds the read-only preview of one running core.
 type Service struct {
-	parts Dependencies
+	parts Deps
 }
 
 // New is inert: it calls no port.
-func New(parts Dependencies) (*Service, error) {
+func New(parts Deps) (*Service, error) {
 	if parts.Previews == nil || parts.Tasks == nil || parts.Intents == nil || parts.Models == nil || parts.Sender == nil || parts.Clock == nil || parts.NewID == nil {
 		return nil, errDependencies
 	}

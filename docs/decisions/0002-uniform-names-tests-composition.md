@@ -391,17 +391,17 @@ set admits them as file stems; review rejects such a package directory.
 implements every mechanical rule. Blocking rules fail the executable (and
 `task test:core`) everywhere:
 
-| Code                                                | Rule                                                                                          |
-| --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `GO_SHORT_NAME` (changed)                           | One lowercase stem plus only `_test` and toolchain `_GOOS`/`_GOARCH` suffixes.                |
-| `GO_GENERIC_NAME` (changed)                         | The generic stems are refused with any suffix.                                                |
-| `GO_KERNEL_LAYOUT` (new)                            | Kernel admits only `domain/<word>`, `app/port/<topic>` and `infra/peer`.                      |
-| `GO_KIT_DEPENDENCY` (new)                           | Kit import directions (decision 6).                                                           |
-| `GO_DESKTOP_DEPENDENCY` (new)                       | Module desktop adapter import directions (decision 5).                                        |
-| `GO_LAYER_DIRECTION`, `GO_CONTRACT_LEAK` (extended) | Kits for module infra and adapters; no kit in pure layers; no import of a module adapter.     |
-| `GO_EXCEPTION_STALE` (new)                          | An exception row that matches no finding or sits in an unmigrated scope.                      |
-| `GO_REPORT_NEW` (new)                               | A report finding with no exact baseline row, or a boot-logic amount above its row.            |
-| `GO_BASELINE_STALE` (new)                           | A baseline row with no finding, in a migrated scope, or with an amount above the current one. |
+| Code                                                | Rule                                                                                                                                                                                                                                                      |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GO_SHORT_NAME` (changed)                           | One lowercase stem plus only `_test` and toolchain `_GOOS`/`_GOARCH` suffixes.                                                                                                                                                                            |
+| `GO_GENERIC_NAME` (changed)                         | The generic stems are refused with any suffix. What a constructor needs is `Deps`, never `Dependencies`. What `New` makes is a `Repo` in `infra/repos`, a `Client` in `infra/clients` and `infra/peers`, a `Server` in `inbound/rpc` and `inbound/peers`. |
+| `GO_KERNEL_LAYOUT` (new)                            | Kernel admits only `domain/<word>`, `app/port/<topic>` and `infra/peer`.                                                                                                                                                                                  |
+| `GO_KIT_DEPENDENCY` (new)                           | Kit import directions (decision 6).                                                                                                                                                                                                                       |
+| `GO_DESKTOP_DEPENDENCY` (new)                       | Module desktop adapter import directions (decision 5).                                                                                                                                                                                                    |
+| `GO_LAYER_DIRECTION`, `GO_CONTRACT_LEAK` (extended) | Kits for module infra and adapters; no kit in pure layers; no import of a module adapter.                                                                                                                                                                 |
+| `GO_EXCEPTION_STALE` (new)                          | An exception row that matches no finding or sits in an unmigrated scope.                                                                                                                                                                                  |
+| `GO_REPORT_NEW` (new)                               | A report finding with no exact baseline row, or a boot-logic amount above its row.                                                                                                                                                                        |
+| `GO_BASELINE_STALE` (new)                           | A baseline row with no finding, in a migrated scope, or with an amount above the current one.                                                                                                                                                             |
 
 These new blocking rules have no finding on `main`; several replace the former
 blanket refusal of any unknown `pkg` path, which was also blocking. Migration
@@ -532,8 +532,8 @@ from the heart outwards, with the name a package takes when it yields:
   variable.
 
 Both rules read every `.go` file of the repository outside `testdata/`, tests
-too. They have no baseline rows: until a scope is listed under `migrated`, the
-count table gives their findings by scope and `--rule <code>` lists them.
+too. They block in every scope and have no baseline rows; `--rule <code>` lists
+the findings of one of them.
 `go run ./tests/tooling/rename-imports . <list>` applies the list of
 `GO_IMPORT_NAME`, and skips a file in which a new name is already taken.
 `GO_IMPORT_HIDDEN` reads tokens, not types: it does not see a local constant,

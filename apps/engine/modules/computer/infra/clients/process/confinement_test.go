@@ -14,7 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // These tests inspect policy values, sealed launch construction and a labelled
@@ -189,7 +189,7 @@ func TestSeatbeltRefusesUnqualifiedPolicyBeforeNativeEvidence(t *testing.T) {
 			if err == nil {
 				_, err = selected.bind(command)
 			}
-			var failure *processdomain.NativeFailure
+			var failure *process.NativeFailure
 			if !errors.As(err, &failure) || failure.Unknown || evidence.calls != 0 {
 				t.Fatal("unqualified policy reached native evidence or was accepted", err)
 			}
@@ -200,7 +200,7 @@ func TestSeatbeltRefusesUnqualifiedPolicyBeforeNativeEvidence(t *testing.T) {
 func TestSeatbeltSealsPolicyAndMapsOnlySandboxedLaunch(t *testing.T) {
 	selected, selection, command, evidence := confinementFixture(t)
 	_, _, clock, _ := fixture(t)
-	prepared, err := New(command, selected, clock)
+	prepared, err := NewPrepared(command, selected, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestSeatbeltSealsPolicyAndMapsOnlySandboxedLaunch(t *testing.T) {
 	if _, err := selectedLaunch(other, prepared.command); err == nil {
 		t.Fatal("policy replaced after seal")
 	}
-	otherPrepared, err := New(command, other, clock)
+	otherPrepared, err := NewPrepared(command, other, clock)
 	if err != nil || otherPrepared.Seal().Digest == prepared.Seal().Digest {
 		t.Fatal("reservation digest did not bind policy", err)
 	}
@@ -320,11 +320,11 @@ func TestSeatbeltRefusesAProfileBeyondTheWrappedLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	bound.Confinement.ProfileSHA256 = plan.digest
-	var failure *processdomain.NativeFailure
-	if _, err := selected.bind(command); !errors.As(err, &failure) || failure.Reason != processdomain.RefusalConfinementPolicy {
+	var failure *process.NativeFailure
+	if _, err := selected.bind(command); !errors.As(err, &failure) || failure.Reason != process.RefusalConfinementPolicy {
 		t.Fatal("bind", err)
 	}
-	if _, err := selectedLaunch(selected, bound); !errors.As(err, &failure) || failure.Reason != processdomain.RefusalConfinementPolicy {
+	if _, err := selectedLaunch(selected, bound); !errors.As(err, &failure) || failure.Reason != process.RefusalConfinementPolicy {
 		t.Fatal("launch", err)
 	}
 	if err := selected.Qualify(context.Background(), bound); err == nil || evidence.calls != 0 {
@@ -368,7 +368,7 @@ func TestSeatbeltRequiresEvidenceAndBoundsWrappedArguments(t *testing.T) {
 func TestSeatbeltDigestSensitivityAndNoExternalSelectionAliases(t *testing.T) {
 	selected, _, command, _ := confinementFixture(t)
 	_, _, clock, _ := fixture(t)
-	baseline, err := New(command, selected, clock)
+	baseline, err := NewPrepared(command, selected, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +386,7 @@ func TestSeatbeltDigestSensitivityAndNoExternalSelectionAliases(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			prepared, err := New(command, next, clock)
+			prepared, err := NewPrepared(command, next, clock)
 			if err != nil || prepared.Seal().Digest == baseline.Seal().Digest || evidence.calls != 0 {
 				t.Fatal("policy changed outside reservation digest", err)
 			}
@@ -396,7 +396,7 @@ func TestSeatbeltDigestSensitivityAndNoExternalSelectionAliases(t *testing.T) {
 		})
 	}
 	var nilSeatbelt *Seatbelt
-	if _, err := New(command, nilSeatbelt, clock); err == nil {
+	if _, err := NewPrepared(command, nilSeatbelt, clock); err == nil {
 		t.Fatal("typed-nil mechanism accepted")
 	}
 	copy := copyCommand(baseline.command)
@@ -409,7 +409,7 @@ func TestSeatbeltDigestSensitivityAndNoExternalSelectionAliases(t *testing.T) {
 func TestSeatbeltCurrentPolicyCannotUseForeignOrBroaderParticipant(t *testing.T) {
 	selected, selection, command, evidence := confinementFixture(t)
 	_, _, clock, _ := fixture(t)
-	prepared, err := New(command, selected, clock)
+	prepared, err := NewPrepared(command, selected, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,9 +459,9 @@ func TestSeatbeltRefusesHomeCoveringAndPrivateStoreScopesBeforeNative(t *testing
 			command.Root, command.Cwd = root, root+"/project"
 			selected, err := NewSeatbelt(selection, evidence)
 			if err == nil {
-				_, err = New(command, selected, &testClock{})
+				_, err = NewPrepared(command, selected, &testClock{})
 			}
-			var failure *processdomain.NativeFailure
+			var failure *process.NativeFailure
 			if !errors.As(err, &failure) || failure.Unknown || evidence.calls != 0 {
 				t.Fatal("private scope accepted or reached native boundary", err)
 			}
@@ -486,7 +486,7 @@ func TestSeatbeltRetainsExactCodeSubtreeInsideHomeApproval(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		prepared, err := New(command, selected, &testClock{})
+		prepared, err := NewPrepared(command, selected, &testClock{})
 		if err != nil || prepared == nil || prepared.attempted || evidence.calls != 0 {
 			t.Fatal("exact code subtree refused or executed", err)
 		}
@@ -528,7 +528,7 @@ func TestSeatbeltAgentScopesFollowOrdinaryAccess(t *testing.T) {
 						command.Environment = seatbeltEnvironment(selection, write)
 						plan, err := compileSeatbelt(selection, command)
 						if access == authority.ReadAccess && write {
-							var failure *processdomain.NativeFailure
+							var failure *process.NativeFailure
 							if !errors.As(err, &failure) || failure.Unknown || plan != nil {
 								t.Fatal("read-only agent scope accepted write", err)
 							}
@@ -635,7 +635,7 @@ func TestSeatbeltAgentScopesRetainRefusalsAndExclusions(t *testing.T) {
 				command.Environment = seatbeltEnvironment(selection, true)
 				change(&selection, &command)
 				plan, err := compileSeatbelt(selection, command)
-				var failure *processdomain.NativeFailure
+				var failure *process.NativeFailure
 				if !errors.As(err, &failure) || failure.Unknown || plan != nil || evidence.calls != 0 {
 					t.Fatal("agent scope bypassed refusal or reached native evidence", err)
 				}
@@ -794,7 +794,7 @@ func TestProtectedBundleFrozenAndIncludedInPolicyReservationAndSupport(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := New(f.original, seatbelt, f.clock)
+	prepared, err := NewPrepared(f.original, seatbelt, f.clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -835,7 +835,7 @@ func TestProtectedBundleFrozenAndIncludedInPolicyReservationAndSupport(t *testin
 			if err != nil {
 				t.Fatal(err)
 			}
-			changed, err := New(next.original, policy, next.clock)
+			changed, err := NewPrepared(next.original, policy, next.clock)
 			if err != nil || changed.Seal().Digest == prepared.Seal().Digest {
 				t.Fatal("bundle not in reservation seal", err)
 			}
@@ -1417,8 +1417,8 @@ func (d *driftingFacts) file(ctx context.Context, path string) (platformFileFact
 func TestTheSecondMeasurementKeepsItsOwnReason(t *testing.T) {
 	f := bundleFixtureCPU(t)
 	_, err := newRootScopedPlatformStrategy(context.Background(), f.descriptor, f.clock, &driftingFacts{platformFactPort: f.facts, path: f.descriptor.Backend.Path})
-	var refused *processdomain.NativeFailure
-	if !errors.As(err, &refused) || refused.Reason != processdomain.RefusalExecutableIntegrity {
+	var refused *process.NativeFailure
+	if !errors.As(err, &refused) || refused.Reason != process.RefusalExecutableIntegrity {
 		t.Fatalf("a changed image is refused as %v", err)
 	}
 }

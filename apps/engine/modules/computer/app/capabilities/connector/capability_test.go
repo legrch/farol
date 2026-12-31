@@ -505,7 +505,7 @@ func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
 				t.Fatal(err)
 			}
 		}}
-		w, err := workspace.For(workspace.New(workspace.Dependencies{Workspace: r, Clock: f.clock}), l)
+		w, err := workspace.For(workspace.New(workspace.Deps{Workspace: r, Clock: f.clock}), l)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -37,8 +37,8 @@ var (
 	errDependencies = errors.New("the saved conversation capability needs all its ports")
 )
 
-// Dependencies are a Capability's ports; all are required.
-type Dependencies struct {
+// Deps are a Capability's ports; all are required.
+type Deps struct {
 	// Previews holds the read-only lane without keeping its gate locked.
 	Previews capability.Previews
 	Settings peer.ConversationSettings
@@ -53,7 +53,7 @@ type Dependencies struct {
 
 // Capability owns the saved conversation of one profile for one run of the app.
 type Capability struct {
-	parts Dependencies
+	parts Deps
 	// The gate guards the fields below.
 	recovered bool
 	// fixtureOrigin is what the start named; a save is held to it too.
@@ -69,7 +69,7 @@ func (c *Capability) known() conversation.Known {
 }
 
 // New is inert: it calls no port.
-func New(parts Dependencies) (*Capability, error) {
+func New(parts Deps) (*Capability, error) {
 	if parts.Previews == nil || parts.Settings == nil || parts.Gate == nil || parts.Records == nil || parts.Shared == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, errDependencies
 	}

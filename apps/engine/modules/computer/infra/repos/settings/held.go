@@ -25,13 +25,13 @@ const (
 )
 
 // Mark is the held-access mark of one state folder.
-type Mark struct{ beside *File }
+type Mark struct{ beside *Repo }
 
 var _ repo.HeldMark = Mark{}
 
 // Held is the mark beside this document. Fence does not close it: a writer that
 // is lost still says what it could not save.
-func (f *File) Held() Mark {
+func (f *Repo) Held() Mark {
 	return Mark{f}
 }
 

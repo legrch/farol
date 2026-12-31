@@ -78,7 +78,7 @@ func (o *owner) AcknowledgeFrame(_ context.Context, handle string, sequence uint
 func passes[R any](t *testing.T, use func(*Service, context.Context) (*R, error), asked []any, want *R) {
 	t.Helper()
 	o := &owner{}
-	s, err := New(Dependencies{Turns: o})
+	s, err := New(Deps{Turns: o})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func passes[R any](t *testing.T, use func(*Service, context.Context) (*R, error)
 }
 
 func TestAServiceNeedsTheTurns(t *testing.T) {
-	if s, err := New(Dependencies{}); s != nil || err != errDependencies {
+	if s, err := New(Deps{}); s != nil || err != errDependencies {
 		t.Fatal(s, err)
 	}
 }

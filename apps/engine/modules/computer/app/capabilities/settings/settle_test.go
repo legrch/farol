@@ -63,7 +63,7 @@ func TestSettleThatWritesNothingLeavesTheUnknown(t *testing.T) {
 func TestOnlyAFreshStartSettlesAtTheLoad(t *testing.T) {
 	for _, fresh := range []bool{false, true} {
 		w := &world{t: t, file: unsettled(t)}
-		s := New(Dependencies{Documents: w, History: w, NewID: func() string { return computerID }})
+		s := New(Deps{Documents: w, History: w, NewID: func() string { return computerID }})
 		result := s.Initialize(context.Background(), fresh)
 		outcome(t, result, Done, "")
 		if settings.Unsettled(result.Document) == fresh || settings.Unsettled(w.file) == fresh {

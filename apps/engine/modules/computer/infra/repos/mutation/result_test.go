@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-func terminalFixture(t *testing.T, out, errout []byte) (*Repository, *memory, process.Completion, mutation.Identity, string) {
+func terminalFixture(t *testing.T, out, errout []byte) (*Repo, *memory, process.Completion, mutation.Identity, string) {
 	t.Helper()
 	r, m, scope, intent := processFixture()
 	v := terminalValue(out, errout)
@@ -28,7 +28,7 @@ func terminalFixture(t *testing.T, out, errout []byte) (*Repository, *memory, pr
 	}
 	return r, m, v, id, key
 }
-func publishTerminal(t *testing.T, r *Repository, v process.Completion) string {
+func publishTerminal(t *testing.T, r *Repo, v process.Completion) string {
 	t.Helper()
 	published, err := r.PublishProcessTerminal(context.Background(), v)
 	if err != nil || !mutation.SHA256(published) {
@@ -566,7 +566,7 @@ func TestProcessTerminalInvalidAndEarlyRefusalZeroOutputIO(t *testing.T) {
 			}
 		})
 	}
-	var r *Repository
+	var r *Repo
 	_, err := r.PublishProcessTerminal(context.Background(), terminalValue(nil, nil))
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
 	_, err = r.LoadProcessTerminal(context.Background(), processIdentity(terminalValue(nil, nil).Scope, "op"))

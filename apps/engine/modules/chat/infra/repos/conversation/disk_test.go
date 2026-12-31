@@ -38,10 +38,10 @@ func TestDirectory(t *testing.T) {
 	})
 	for _, tc := range []struct {
 		name string
-		make func(t *testing.T, r *Repository)
+		make func(t *testing.T, r *Repo)
 	}{
-		{"of another user", func(_ *testing.T, r *Repository) { r.user++ }},
-		{"a file", func(t *testing.T, r *Repository) {
+		{"of another user", func(_ *testing.T, r *Repo) { r.user++ }},
+		{"a file", func(t *testing.T, r *Repo) {
 			if err := os.MkdirAll(r.state, 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -210,11 +210,11 @@ func TestANewRecordFolderIsSyncedBeforeSaveAnswers(t *testing.T) {
 func TestAStateDirectoryThatCannotBeSynced(t *testing.T) {
 	ctx := context.Background()
 	record := made(t, "https://chatgpt.com/c/first000")
-	for name, change := range map[string]func(*Repository) repo.SavedConversationWrite{
-		"save":      func(r *Repository) repo.SavedConversationWrite { return r.Save(ctx, record) },
-		"clear":     func(r *Repository) repo.SavedConversationWrite { return r.Clear(ctx) },
-		"set aside": func(r *Repository) repo.SavedConversationWrite { return r.SetAside(ctx) },
-		"told":      func(r *Repository) repo.SavedConversationWrite { return r.Told(ctx) },
+	for name, change := range map[string]func(*Repo) repo.SavedConversationWrite{
+		"save":      func(r *Repo) repo.SavedConversationWrite { return r.Save(ctx, record) },
+		"clear":     func(r *Repo) repo.SavedConversationWrite { return r.Clear(ctx) },
+		"set aside": func(r *Repo) repo.SavedConversationWrite { return r.SetAside(ctx) },
+		"told":      func(r *Repo) repo.SavedConversationWrite { return r.Told(ctx) },
 	} {
 		r := opened(t)
 		r.system.sync = func(*os.File) error { return errInjected }
@@ -237,7 +237,7 @@ func TestARecordFolderThatIsThereIsStillProven(t *testing.T) {
 	ctx := context.Background()
 	r := opened(t)
 	record := made(t, "https://chatgpt.com/c/first000")
-	failing := func(asked *Repository, failed *int) func(*os.File) error {
+	failing := func(asked *Repo, failed *int) func(*os.File) error {
 		return func(file *os.File) error {
 			if file.Name() == asked.state {
 				*failed++

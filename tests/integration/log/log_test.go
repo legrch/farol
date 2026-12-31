@@ -74,15 +74,15 @@ func cases(t *testing.T) []recorded {
 
 // opened is the log over real files at the time now tells, which its retention
 // measures rows against.
-func opened(t *testing.T, now clock) (*auditcap.Capability, *auditrepo.Repository) {
+func opened(t *testing.T, now clock) (*auditcap.Capability, *auditrepo.Repo) {
 	t.Helper()
 	repository := auditrepo.New(filepath.Join(t.TempDir(), "operations"), audit.Kept, now)
-	return auditcap.New(auditcap.Dependencies{Repository: repository, Clock: now, Limits: audit.Kept,
+	return auditcap.New(auditcap.Deps{Repository: repository, Clock: now, Limits: audit.Kept,
 		Generation: "generation", Gate: &sync.Mutex{}}), repository
 }
 
 // same compares what the log holds with the recorded rows.
-func same(t *testing.T, repository *auditrepo.Repository, want []row) {
+func same(t *testing.T, repository *auditrepo.Repo, want []row) {
 	t.Helper()
 	var written []row
 	for _, entry := range repository.Read(nil).Entries {
@@ -135,13 +135,13 @@ func TestTheDesktopsReportsMakeTheSameRows(t *testing.T) {
 
 // counted is the log on disk, counting how often it is read.
 type counted struct {
-	*auditrepo.Repository
+	*auditrepo.Repo
 	reads int
 }
 
 func (c *counted) Read(labels []audit.Label, exclude ...string) audit.Read {
 	c.reads++
-	return c.Repository.Read(labels, exclude...)
+	return c.Repo.Read(labels, exclude...)
 }
 
 // Whatever changes what the log answers - this core, another writer, the
@@ -151,8 +151,8 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 	now := reportedAt()
 	tell := clock(func() time.Time { return now })
 	directory := filepath.Join(t.TempDir(), "operations")
-	store := &counted{Repository: auditrepo.New(directory, audit.Kept, tell)}
-	log := auditcap.New(auditcap.Dependencies{Repository: store, Clock: tell, Limits: audit.Kept,
+	store := &counted{Repo: auditrepo.New(directory, audit.Kept, tell)}
+	log := auditcap.New(auditcap.Deps{Repository: store, Clock: tell, Limits: audit.Kept,
 		Generation: "generation", Gate: &sync.Mutex{}})
 	other := auditrepo.New(directory, audit.Kept, tell)
 	ctx := context.Background()

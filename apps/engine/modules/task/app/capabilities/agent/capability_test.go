@@ -195,8 +195,8 @@ func (m models) Effective(_ context.Context, config []byte, _ []codex.RuntimeMod
 	return source.Selection{Harness: "codex", ModelAlias: "default", Model: "model", Effort: &effort, ConfigSHA256: "digest"}, m.world.modelErr
 }
 
-func (w *world) dependencies() agent.Dependencies {
-	return agent.Dependencies{Publication: w, Hosts: w, Daemon: w, Connections: w, Folders: w, Models: models{w},
+func (w *world) dependencies() agent.Deps {
+	return agent.Deps{Publication: w, Hosts: w, Daemon: w, Connections: w, Folders: w, Models: models{w},
 		ProfileID: "profile", HostID: "host", Home: home,
 		// The test says when the time of a preparation is over.
 		WithTimeout: func(parent context.Context, budget time.Duration) (context.Context, context.CancelFunc) {
@@ -220,17 +220,17 @@ func (w *world) capability(t *testing.T) *agent.Capability {
 func TestNewRefusesAMissingDependencyAndRunsNothing(t *testing.T) {
 	w := newWorld()
 	w.capability(t)
-	for name, drop := range map[string]func(*agent.Dependencies){
-		"publication": func(d *agent.Dependencies) { d.Publication = nil },
-		"hosts":       func(d *agent.Dependencies) { d.Hosts = nil },
-		"daemon":      func(d *agent.Dependencies) { d.Daemon = nil },
-		"connections": func(d *agent.Dependencies) { d.Connections = nil },
-		"folders":     func(d *agent.Dependencies) { d.Folders = nil },
-		"models":      func(d *agent.Dependencies) { d.Models = nil },
-		"profile":     func(d *agent.Dependencies) { d.ProfileID = "" },
-		"host":        func(d *agent.Dependencies) { d.HostID = "" },
-		"home":        func(d *agent.Dependencies) { d.Home = "" },
-		"timeout":     func(d *agent.Dependencies) { d.WithTimeout = nil },
+	for name, drop := range map[string]func(*agent.Deps){
+		"publication": func(d *agent.Deps) { d.Publication = nil },
+		"hosts":       func(d *agent.Deps) { d.Hosts = nil },
+		"daemon":      func(d *agent.Deps) { d.Daemon = nil },
+		"connections": func(d *agent.Deps) { d.Connections = nil },
+		"folders":     func(d *agent.Deps) { d.Folders = nil },
+		"models":      func(d *agent.Deps) { d.Models = nil },
+		"profile":     func(d *agent.Deps) { d.ProfileID = "" },
+		"host":        func(d *agent.Deps) { d.HostID = "" },
+		"home":        func(d *agent.Deps) { d.Home = "" },
+		"timeout":     func(d *agent.Deps) { d.WithTimeout = nil },
 	} {
 		d := w.dependencies()
 		drop(&d)

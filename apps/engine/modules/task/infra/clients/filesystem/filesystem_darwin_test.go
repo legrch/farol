@@ -21,7 +21,7 @@ func TestResolveSpellsTheFileAsStored(t *testing.T) {
 	if err := os.Symlink(other, link); err != nil {
 		t.Fatal(err)
 	}
-	var files Executables
+	var files Client
 	if got, refusal := files.Resolve(link); got != file || refusal != "" {
 		t.Fatal(got, refusal)
 	}
@@ -35,7 +35,7 @@ func TestResolveRefusesWhatItCannotOpen(t *testing.T) {
 	if err := os.Chmod(file, 0o100); err != nil {
 		t.Fatal(err)
 	}
-	var files Executables
+	var files Client
 	if got, refusal := files.Resolve(file); got != "" || refusal != codex.Unreadable {
 		t.Fatal(got, refusal)
 	}

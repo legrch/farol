@@ -43,8 +43,8 @@ var (
 	errDependencies = errors.New("the ledger capability needs all its ports")
 )
 
-// Dependencies are a Capability's ports; all are required.
-type Dependencies struct {
+// Deps are a Capability's ports; all are required.
+type Deps struct {
 	SaveObservation peer.SaveObservation
 	// Gate protects each journal change. A call to Computer runs outside it.
 	Gate    owner.Gate
@@ -58,7 +58,7 @@ type Dependencies struct {
 // Capability owns the ledger of one profile. One Capability lives as long as the
 // process: the journal is recovered once, before its first change.
 type Capability struct {
-	parts Dependencies
+	parts Deps
 	// The gate guards the fields below.
 	shared      restart
 	partition   string
@@ -75,7 +75,7 @@ type Capability struct {
 type restart struct{ ran, writable bool }
 
 // New is inert: it calls no port.
-func New(parts Dependencies) (*Capability, error) {
+func New(parts Deps) (*Capability, error) {
 	if parts.SaveObservation == nil || parts.Gate == nil || parts.Records == nil || parts.Lease == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, errDependencies
 	}

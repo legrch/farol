@@ -187,7 +187,7 @@ func selected() selection.Selection {
 func conversationOwner(t *testing.T) (*Capability, *conversationBrowser, *journalFixture, *resultFixture) {
 	t.Helper()
 	b, j, r := &conversationBrowser{}, &journalFixture{}, &resultFixture{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func completedFirst(t *testing.T, s *Capability, b *conversationBrowser) (*liveC
 
 func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T) {
 	b, j := &conversationBrowser{}, &retirementJournal{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

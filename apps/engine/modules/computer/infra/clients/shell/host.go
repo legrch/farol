@@ -28,7 +28,7 @@ func Host(packaged *Config, launch Launch) *Config {
 
 // newFenced measures the host and returns its Factory. Whether the running
 // kernel can enforce the fence is decided by every start, which refuses.
-func newFenced(ctx context.Context, config Config, clock port.Clock, state port.Root, valid func(string) bool) (*Factory, error) {
+func newFenced(ctx context.Context, config Config, clock port.Clock, state port.Root, valid func(string) bool) (*Client, error) {
 	if ctx == nil || ctx.Err() != nil || clock == nil || valid == nil || !valid(config.RuntimeID) || strings.Contains(config.RuntimeID, "/") ||
 		!profile.ValidPath(config.Home) || !validProtectedState(state) {
 		return nil, ErrUnavailable
@@ -40,14 +40,14 @@ func newFenced(ctx context.Context, config Config, clock port.Clock, state port.
 	return fencedFactory(ctx, config, clock, state, valid, system), nil
 }
 
-func fencedFactory(ctx context.Context, config Config, clock port.Clock, state port.Root, valid func(string) bool, system fence.System) *Factory {
+func fencedFactory(ctx context.Context, config Config, clock port.Clock, state port.Root, valid func(string) bool, system fence.System) *Client {
 	engine := processclient.ExecutablePin(system.Engine)
 	// The engine is its own backend, supervisor and mechanism here.
 	config.Support = processclient.RootScopedPlatformSupport{Backend: engine, Mechanism: engine}
 	for _, tool := range system.Tools {
 		config.Support.Executables = append(config.Support.Executables, processclient.ExecutablePin(tool))
 	}
-	f := &Factory{config: config, lifetime: ctx, clock: clock, valid: valid, scratch: newHostScratch, rootIdentity: processclient.LiveRootIdentity,
+	f := &Client{config: config, lifetime: ctx, clock: clock, valid: valid, scratch: newHostScratch, rootIdentity: processclient.LiveRootIdentity,
 		protectedState: &processclient.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}}
 	fenced := confinement.Config{RuntimeID: config.RuntimeID, System: system, Lifetime: ctx, Clock: clock}
 	fenced.System.Tools = slices.Clone(system.Tools)

@@ -12,14 +12,14 @@ import (
 )
 
 func TestSessionNilIsUnconfirmedAndClosesClean(t *testing.T) {
-	var s *Session
+	var s *Repo
 	if err := s.Verify(); err == nil || err.Error() != claimText {
 		t.Fatal("nil claim verified", err)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := new(Session).Verify(); err == nil || err.Error() != claimText {
+	if err := new(Repo).Verify(); err == nil || err.Error() != claimText {
 		t.Fatal("unacquired claim verified", err)
 	}
 }

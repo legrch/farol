@@ -7,16 +7,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
-// System is the process's clock. A time.Time it gave carries the monotonic
+// Client is the process's clock. A time.Time it gave carries the monotonic
 // reading, so a changed wall clock moves no lifetime.
-type System struct{}
+type Client struct{}
 
-var _ client.Clock = System{}
+var _ client.Clock = Client{}
 
-func (System) Now() time.Time {
+func (Client) Now() time.Time {
 	return time.Now()
 }
 
-func (System) After(d time.Duration, run func()) client.Alarm {
+func (Client) After(d time.Duration, run func()) client.Alarm {
 	return time.AfterFunc(d, run)
 }

@@ -93,11 +93,11 @@ func TestAnUnknownOpeningBlocksPrepareAndAcknowledgement(t *testing.T) {
 // A forgotten step ends a retirement where it stands.
 func TestRetireStopsAtAStepThatWasNotGiven(t *testing.T) {
 	for name, row := range map[string]struct {
-		forget func(*Dependencies)
+		forget func(*Deps)
 		ran    int
 	}{
-		"processes.drain": {func(d *Dependencies) { d.Processes.Drain = nil }, 8},
-		"chat.retire":     {func(d *Dependencies) { d.Chat.Retire = nil }, 12},
+		"processes.drain": {func(d *Deps) { d.Processes.Drain = nil }, 8},
+		"chat.retire":     {func(d *Deps) { d.Chat.Retire = nil }, 12},
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := failing()

@@ -19,9 +19,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Dependencies are what one engine run composes the handoff's service from, and
+// Deps are what one engine run composes the handoff's service from, and
 // the slot that it serves.
-type Dependencies struct {
+type Deps struct {
 	// Rights select methods for this launch. The live slot authorizes each call.
 	Rights task.HandoffRights
 	// Run counts the calls under way and opens the lifetime that serves them.
@@ -39,7 +39,7 @@ type Dependencies struct {
 }
 
 // For is d serving slot.
-func (d Dependencies) For(slot capability.HandoffSlot) Dependencies {
+func (d Deps) For(slot capability.HandoffSlot) Deps {
 	d.Slot = slot
 	return d
 }
@@ -48,10 +48,10 @@ func (d Dependencies) For(slot capability.HandoffSlot) Dependencies {
 // them. The lease and the publication of the slot are asked before each operation,
 // by it, and again before anything is told. Whoever asks names no caller: the call
 // is its own.
-type Service struct{ d Dependencies }
+type Service struct{ d Deps }
 
 // New is nil without the right to see, and over a slot that lacks a part.
-func New(d Dependencies) *Service {
+func New(d Deps) *Service {
 	if !d.Rights.See || d.Run == nil || d.Grants == nil || d.Budget == nil || d.Revisions == nil || d.Clock == nil || d.WithDeadline == nil ||
 		d.Slot.Project == nil || d.Slot.Read == nil || d.Slot.Write == nil || d.Slot.Published == nil || d.Slot.Stopped == nil {
 		return nil

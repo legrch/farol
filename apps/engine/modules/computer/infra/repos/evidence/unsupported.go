@@ -9,12 +9,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
-// File writes nothing on a platform whose folder identity cannot be held.
-type File struct{}
+// Repo writes nothing on a platform whose folder identity cannot be held.
+type Repo struct{}
 
-var _ repo.Evidence = File{}
+var _ repo.Evidence = Repo{}
 
 // Replace refuses before any effect.
-func (File) Replace(context.Context, string, []byte, func() bool) (string, error) {
+func (Repo) Replace(context.Context, string, []byte, func() bool) (string, error) {
 	return "", failure.New(failure.Refused, "SUPPORT_EXPORT_FAILED")
 }

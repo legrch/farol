@@ -35,23 +35,23 @@ func Register(turns Registry) Retain {
 	}
 }
 
-// Chat admits previews in one Facade.
-type Chat struct {
+// Client admits previews in one Facade.
+type Client struct {
 	facade facade
 	retain Retain
 	gate   func() conversation.AccountGate
 }
 
-var _ peer.IntentChat = (*Chat)(nil)
+var _ peer.IntentChat = (*Client)(nil)
 
 // New takes the Facade that admits, promotes and follows up. retain may be nil
 // for a Facade that only admits; gate opens each account owner's serialization.
-func New(f *conversation.Facade, retain Retain, gate func() conversation.AccountGate) *Chat {
-	return &Chat{facade: f, retain: retain, gate: gate}
+func New(f *conversation.Server, retain Retain, gate func() conversation.AccountGate) *Client {
+	return &Client{facade: f, retain: retain, gate: gate}
 }
 
 // Admit admits one bare preview.
-func (c *Chat) Admit(ctx context.Context, binding intent.Binding, digest string) (peer.IntentOwner, error) {
+func (c *Client) Admit(ctx context.Context, binding intent.Binding, digest string) (peer.IntentOwner, error) {
 	b := chatBinding(binding)
 	actual, err := c.facade.AdmitReadIntent(ctx, b, digest)
 	if err != nil || actual == nil {

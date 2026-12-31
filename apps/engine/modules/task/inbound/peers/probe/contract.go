@@ -68,20 +68,20 @@ type checker interface {
 	Check(context.Context, probe.CheckQuery) (*probe.CheckResult, error)
 }
 
-// Contract is the published check.
-type Contract struct{ service checker }
+// Server is the published check.
+type Server struct{ service checker }
 
 // New publishes service. A nil one stays absent, so that Check refuses it.
-func New(service checker) *Contract {
+func New(service checker) *Server {
 	if service == (*probe.Service)(nil) {
-		return &Contract{}
+		return &Server{}
 	}
-	return &Contract{service: service}
+	return &Server{service: service}
 }
 
 // Check runs the named file, bounded by ctx. Where ctx ends first the program has
 // ended when this answers.
-func (c *Contract) Check(ctx context.Context, in Request) (*Response, error) {
+func (c *Server) Check(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: codex.ProbeFailed}
 	}

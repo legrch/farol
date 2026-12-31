@@ -29,8 +29,8 @@ var (
 	errDependencies = errors.New("the prepared task capability needs all its ports")
 )
 
-// Dependencies are a Capability's ports; all are required.
-type Dependencies struct {
+// Deps are a Capability's ports; all are required.
+type Deps struct {
 	// Gate is held for one whole command, its ledger step included, and let go
 	// while files are copied: see Prepare.
 	Gate   owner.Gate
@@ -54,7 +54,7 @@ type reservation struct {
 
 // Capability holds the prepared task of one running core.
 type Capability struct {
-	parts Dependencies
+	parts Deps
 	// The gate guards the fields below.
 	held *task.Task
 	// pending is the one copy under way.
@@ -64,7 +64,7 @@ type Capability struct {
 }
 
 // New is inert: it calls no port.
-func New(parts Dependencies) (*Capability, error) {
+func New(parts Deps) (*Capability, error) {
 	if parts.Gate == nil || parts.Ledger == nil || parts.Saved == nil || parts.Files == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, errDependencies
 	}

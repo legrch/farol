@@ -110,7 +110,7 @@ func places(home, arch string) codex.Places {
 }
 
 func searcher(p codex.Places, r *recorded) *Capability {
-	return New(Dependencies{Places: p, Files: r, Signatures: r, WithTimeout: context.WithTimeout})
+	return New(Deps{Places: p, Files: r, Signatures: r, WithTimeout: context.WithTimeout})
 }
 
 const brew = "/opt/homebrew/bin/codex"
@@ -247,7 +247,7 @@ func agents(m *machine, paths ...string) *Capability {
 	for _, path := range paths {
 		places.Fixed = append(places.Fixed, codex.Place{Path: path, Source: codex.SourceHomebrew})
 	}
-	return New(Dependencies{Places: places, Files: m, Signatures: m, Probe: m, WithTimeout: context.WithTimeout})
+	return New(Deps{Places: places, Files: m, Signatures: m, Probe: m, WithTimeout: context.WithTimeout})
 }
 
 // resolved is the path that was answered, or the code of why there is none.

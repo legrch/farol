@@ -41,7 +41,7 @@ func root(t *testing.T, identity func() authority.PublicationIdentity) *publicat
 func rooted(t *testing.T, effects publicationcap.Gate, identity func() authority.PublicationIdentity) *publicationcap.Capability {
 	t.Helper()
 	refused := errors.New("root unavailable")
-	service, err := publicationcap.New(publicationcap.Dependencies{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+	service, err := publicationcap.New(publicationcap.Deps{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
@@ -73,7 +73,7 @@ func publish(t *testing.T, service *publicationcap.Capability) {
 }
 
 // published is a root that carries one active publication at fence 3.
-func published(t *testing.T) (*publicationcap.Capability, *Contract) {
+func published(t *testing.T) (*publicationcap.Capability, *Server) {
 	t.Helper()
 	service := root(t, func() authority.PublicationIdentity { return authority.PublicationIdentity{} })
 	publish(t, service)
@@ -83,7 +83,7 @@ func published(t *testing.T) (*publicationcap.Capability, *Contract) {
 	return service, New(service)
 }
 
-func current(t *testing.T, c *Contract) Current {
+func current(t *testing.T, c *Server) Current {
 	t.Helper()
 	var seen Current
 	if err := c.WithCurrent(context.Background(), func(held Current) error { seen = held; return nil }); err != nil {
@@ -202,8 +202,8 @@ func TestOnlyOneAcceptedInspectionSucceeds(t *testing.T) {
 func TestAbsentOwnerAndInspectionAreRefused(t *testing.T) {
 	ctx := context.Background()
 	var typed *publicationcap.Capability
-	var missing *Contract
-	for name, c := range map[string]*Contract{"nil": New(nil), "typed nil": New(typed), "no contract": missing} {
+	var missing *Server
+	for name, c := range map[string]*Server{"nil": New(nil), "typed nil": New(typed), "no contract": missing} {
 		if err := c.WithCurrent(ctx, func(Current) error { t.Fatal(name, "inspected"); return nil }); err != ErrUnavailable {
 			t.Fatal(name, err)
 		}
@@ -294,7 +294,7 @@ func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
 		Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: time.Now().Truncate(time.Millisecond).Add(time.Minute)}
 	store := &renewed{}
 	refused := errors.New("root unavailable")
-	service, err := publicationcap.New(publicationcap.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+	service, err := publicationcap.New(publicationcap.Deps{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},

@@ -54,7 +54,7 @@ func TestIdentifyRefusesWhatItCannotProve(t *testing.T) {
 		"too large":      {context.Background(), large, codex.Oversize, true},
 		"cancelled":      {cancelled, file, codex.Unreadable, false},
 	} {
-		got := Executables{}.Identify(tc.ctx, tc.path)
+		got := Client{}.Identify(tc.ctx, tc.path)
 		if got.Refusal != tc.want || got.Measured != tc.measured || got.Identity.Digest != "" {
 			t.Error(name, got)
 		}

@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // A login environment may be larger than the restricted environment.
@@ -36,8 +36,8 @@ func (f *fullLaunch) MatchesPolicy(s port.AccessSnapshot) bool {
 
 // Full prepares an ordinary login command. The preparation never executes a
 // startup file, and no part of the environment is persisted except in the digest.
-func Full(lifetime context.Context, clock port.Clock, s port.AccessSnapshot, input processdomain.ShellInput, cwd, shell string, environment []string) (client.Prepared, error) {
-	refused := &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
+func Full(lifetime context.Context, clock port.Clock, s port.AccessSnapshot, input process.ShellInput, cwd, shell string, environment []string) (client.Prepared, error) {
+	refused := &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 	if lifetime == nil || lifetime.Err() != nil || clock == nil || s.Participant == nil || s.Approval == nil ||
 		s.Participant.Grant.Commands != authority.FullCommands || s.Approval.Commands != authority.FullCommands ||
 		len(shell) > 4096 || !filepath.IsAbs(shell) || !utf8.ValidString(shell) || strings.ContainsRune(shell, 0) ||
@@ -55,15 +55,15 @@ func Full(lifetime context.Context, clock port.Clock, s port.AccessSnapshot, inp
 	}
 	dir, err := os.Stat(cwd)
 	if err != nil || !dir.IsDir() {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalDirectoryPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
 	}
 	cwd, err = filepath.EvalSymlinks(cwd)
 	if err != nil {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalDirectoryPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
 	}
 	resolved, err := os.Stat(cwd)
 	if err != nil || !os.SameFile(dir, resolved) {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalDirectoryPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalDirectoryPolicy}
 	}
 	engine, err := os.Executable()
 	if err != nil {
@@ -74,7 +74,7 @@ func Full(lifetime context.Context, clock port.Clock, s port.AccessSnapshot, inp
 	}
 	command := copyCommand(Command{KeepStdinOpen: input.KeepStdinOpen, WorkspaceID: input.WorkspaceID, Cwd: cwd, Executable: shell, Args: []string{"-l", "-c", input.Command}, Environment: environment, Input: []byte(input.Stdin), Write: true})
 	id, err := fullDigest(command)
-	seal := processdomain.Seal{Digest: id, Full: true, Write: true, Cwd: cwd, WorkspaceID: input.WorkspaceID}
+	seal := process.Seal{Digest: id, Full: true, Write: true, Cwd: cwd, WorkspaceID: input.WorkspaceID}
 	if err != nil || !seal.Recordable() {
 		return nil, refused
 	}
@@ -104,7 +104,7 @@ func (b *fullBoundary) StartLease(ctx context.Context, command Command, request 
 	now := b.clock.Now()
 	id, err := fullDigest(command)
 	if err != nil || request.Check == nil || !now.Before(request.Deadline) || request.Deadline.After(now.Add(authority.FullExecutionLifetime)) {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 	}
 	bounded, cancel := context.WithDeadline(b.execution, request.Deadline)
 	kind := fullPrepare

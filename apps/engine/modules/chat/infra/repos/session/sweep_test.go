@@ -12,7 +12,7 @@ import (
 
 // swept holds a live task, a closed one, one of another product binding, one
 // that may not be deleted and a directory no session explains.
-func swept(t *testing.T) (*Store, map[string]session.Binding) {
+func swept(t *testing.T) (*Repo, map[string]session.Binding) {
 	t.Helper()
 	s := opened(t, root(t))
 	bound := map[string]session.Binding{}

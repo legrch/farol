@@ -23,7 +23,7 @@ func (e *Capability) Open(ctx context.Context, session capability.ToolSession) (
 	return newRegistry(e.dependencies, session, journal, offer), journal.Close, nil
 }
 
-func newRegistry(deps Dependencies, session capability.ToolSession, journal client.MemberJournal, offer catalogue.Offer) *connection {
+func newRegistry(deps Deps, session capability.ToolSession, journal client.MemberJournal, offer catalogue.Offer) *connection {
 	b, e := session.Launch.Opened.Endpoint.Binding, session.Launch.Opened.Execution
 	r := &connection{
 		deps: deps, session: session, journal: journal, offer: offer, tools: map[string]catalogue.Tool{}, state: make(chan *ledger[start], 1),

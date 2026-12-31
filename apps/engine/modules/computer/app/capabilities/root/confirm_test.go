@@ -93,7 +93,7 @@ type rooted struct {
 }
 
 // opened is a root whose session, on fakes, holds one open slot.
-func opened(t *testing.T, d Dependencies[methods]) (*Capability[methods], *opening, connector.Opened) {
+func opened(t *testing.T, d Deps[methods]) (*Capability[methods], *opening, connector.Opened) {
 	t.Helper()
 	lifetime, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -102,7 +102,7 @@ func opened(t *testing.T, d Dependencies[methods]) (*Capability[methods], *openi
 	d.Sessions = func() *session.Capability[*Parts[methods]] { return sessions }
 	c, o := New(d), &opening{}
 	var err error
-	sessions, err = session.New(session.Dependencies[*Parts[methods]]{Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
+	sessions, err = session.New(session.Deps[*Parts[methods]]{Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
 		Clock: clock{}, Timers: &fake.Timers{}, Root: rooted{c, o}, Unavailable: func() error { return context.Canceled },
 		Settings: o, Gate: o, Home: o, IDs: o, Codec: o, Parts: o, Journal: c, Observer: o})
 	if err != nil {

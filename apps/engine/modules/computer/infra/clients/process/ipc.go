@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 var errInvalidObservation = errors.New("invalid watchdog observation")
@@ -76,8 +76,8 @@ type watchdogChild struct {
 	cancel                                                         context.CancelFunc
 }
 
-func newWatchdogChild(process watchdogProcess, channel watchdogChannel, deadline time.Time, clock port.Clock, stdout, stderr io.Writer) *watchdogChild {
-	return &watchdogChild{process: process, channel: channel, deadline: deadline, clock: clock, stdout: stdout, stderr: stderr,
+func newWatchdogChild(helper watchdogProcess, channel watchdogChannel, deadline time.Time, clock port.Clock, stdout, stderr io.Writer) *watchdogChild {
+	return &watchdogChild{process: helper, channel: channel, deadline: deadline, clock: clock, stdout: stdout, stderr: stderr,
 		prepared: make(chan struct{}), ready: make(chan struct{}), stopAck: make(chan struct{}), done: make(chan struct{}), failed: make(chan struct{})}
 }
 func (c *watchdogChild) close() {
@@ -93,12 +93,12 @@ func (c *watchdogChild) fence() {
 	c.mutex.Unlock()
 	// Helper Wait may remain unresolved after a refused stop. Publish uncertainty
 	// now in the same observation owner, without changing known root/output facts.
-	if writer, ok := c.stdout.(output); ok {
+	if writer, ok := c.stdout.(streamWriter); ok {
 		child := writer.child
 		child.mutex.Lock()
-		child.group, child.descendants = processdomain.CleanupUnverified, processdomain.CleanupUnverified
+		child.group, child.descendants = process.CleanupUnverified, process.CleanupUnverified
 		if child.supervisor != "" {
-			child.supervisor = processdomain.SupervisorUnknown
+			child.supervisor = process.SupervisorUnknown
 		}
 		child.mutex.Unlock()
 	}
@@ -117,17 +117,17 @@ func (c *watchdogChild) await(ctx context.Context, event <-chan struct{}) error 
 	case <-c.failed:
 	case <-ctx.Done():
 	}
-	return &processdomain.NativeFailure{Unknown: true}
+	return &process.NativeFailure{Unknown: true}
 }
 func (c *watchdogChild) send(ctx context.Context, message any) error {
 	c.writes.Lock()
 	defer c.writes.Unlock()
 	if ctx == nil || ctx.Err() != nil || c.channel == nil {
-		return &processdomain.NativeFailure{Unknown: true}
+		return &process.NativeFailure{Unknown: true}
 	}
 	raw, err := json.Marshal(message)
 	if err != nil || len(raw)+1 > watchdogInputLimit {
-		return &processdomain.NativeFailure{}
+		return &process.NativeFailure{}
 	}
 	c.mutex.Lock()
 	bad := c.uncertain
@@ -137,21 +137,21 @@ func (c *watchdogChild) send(ctx context.Context, message any) error {
 	}
 	c.mutex.Unlock()
 	if bad {
-		return &processdomain.NativeFailure{Unknown: true}
+		return &process.NativeFailure{Unknown: true}
 	}
 	deadline, ok := ctx.Deadline()
 	if !ok {
-		return &processdomain.NativeFailure{}
+		return &process.NativeFailure{}
 	}
 	if c.channel.SetWriteDeadline(deadline) != nil {
 		c.fence()
-		return &processdomain.NativeFailure{Unknown: true}
+		return &process.NativeFailure{Unknown: true}
 	}
 	raw = append(raw, '\n')
 	n, err := c.channel.Write(raw)
 	if err != nil || n != len(raw) {
 		c.fence()
-		return &processdomain.NativeFailure{Unknown: true}
+		return &process.NativeFailure{Unknown: true}
 	}
 	return nil
 }
@@ -166,7 +166,7 @@ func (c *watchdogChild) Kill() error {
 	}
 	if c.stopSent || c.uncertain {
 		c.mutex.Unlock()
-		return &processdomain.NativeFailure{Unknown: true}
+		return &process.NativeFailure{Unknown: true}
 	}
 	c.stopSent = true
 	c.mutex.Unlock()
@@ -174,7 +174,7 @@ func (c *watchdogChild) Kill() error {
 	defer cancel()
 	if c.send(ctx, watchdogControl{Type: "stop", ID: c.id}) != nil || c.await(ctx, c.stopAck) != nil {
 		c.fence()
-		return &processdomain.NativeFailure{Unknown: true}
+		return &process.NativeFailure{Unknown: true}
 	}
 	return nil
 }
@@ -267,7 +267,7 @@ func (c *watchdogChild) event(raw []byte) error {
 			var err error
 			data, err = base64.StdEncoding.Strict().DecodeString(*event.Data)
 			valid = err == nil && len(data) > 0 && len(data) <= watchdogChunkLimit && base64.StdEncoding.EncodeToString(data) == *event.Data
-			if valid && !c.full && c.bytes+len(data) > processdomain.MaximumOutput {
+			if valid && !c.full && c.bytes+len(data) > process.MaximumOutput {
 				c.outputLimit, valid = true, false
 			}
 			if valid {
@@ -312,19 +312,19 @@ func (c *watchdogChild) event(raw []byte) error {
 		// Publish root facts in the SAME retained Child while helper Wait and
 		// its existing current-authority/deadline watches remain outstanding.
 		// An exited shell must not hide behind a descendant's still-open pipe.
-		if writer, ok := c.stdout.(output); ok {
+		if writer, ok := c.stdout.(streamWriter); ok {
 			child := writer.child
 			child.mutex.Lock()
-			child.root, child.waited, child.drained = processdomain.RootExited, true, observed.Drained
+			child.root, child.waited, child.drained = process.RootExited, true, observed.Drained
 			child.code, child.signal = copyCode(observed.Code), observed.Signal
-			child.group, child.descendants = processdomain.CleanupUnverified, processdomain.CleanupUnverified
+			child.group, child.descendants = process.CleanupUnverified, process.CleanupUnverified
 			child.mutex.Unlock()
 		}
 	}
 	if limited {
 		// Use the existing retained output owner for a truthful limit flag, not
 		// a fabricated overflow write or another journal/lifecycle producer.
-		if writer, ok := c.stdout.(output); ok {
+		if writer, ok := c.stdout.(streamWriter); ok {
 			writer.child.mutex.Lock()
 			writer.child.outputLimit = true
 			writer.child.mutex.Unlock()
@@ -346,7 +346,7 @@ func (c *watchdogChild) Wait() (exit, error) {
 	c.mutex.Lock()
 	if c.waited {
 		c.mutex.Unlock()
-		return exit{}, &processdomain.NativeFailure{Unknown: true}
+		return exit{}, &process.NativeFailure{Unknown: true}
 	}
 	c.waited = true
 	c.mutex.Unlock()
@@ -370,7 +370,7 @@ func (c *watchdogChild) Wait() (exit, error) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	if !c.rootExited {
-		return exit{}, &processdomain.NativeFailure{Unknown: true}
+		return exit{}, &process.NativeFailure{Unknown: true}
 	}
 	result := c.root
 	result.Code = copyCode(result.Code)

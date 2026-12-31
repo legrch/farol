@@ -64,8 +64,8 @@ type Outcome struct {
 	Document *document.Object
 }
 
-// Dependencies are the owners around one change.
-type Dependencies struct {
+// Deps are the owners around one change.
+type Deps struct {
 	Records    capability.AuthorityRecords
 	Stops      capability.OriginalStops
 	Continuity repo.ContinuityCustody
@@ -103,10 +103,10 @@ type Dependencies struct {
 }
 
 // Capability is the one owner of a change of the Computer's authority.
-type Capability struct{ deps Dependencies }
+type Capability struct{ deps Deps }
 
 // New composes the owner. Nothing is read or written.
-func New(deps Dependencies) *Capability {
+func New(deps Deps) *Capability {
 	return &Capability{deps: deps}
 }
 

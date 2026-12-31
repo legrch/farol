@@ -41,7 +41,7 @@ func (s *holder) decode(raw []byte) (handoff.Record, error) {
 	return r, nil
 }
 
-func (r *Repository) Digest(value handoff.Record) ([32]byte, error) {
+func (r *Repo) Digest(value handoff.Record) ([32]byte, error) {
 	if r == nil || r.owner == nil {
 		return [32]byte{}, fail(Invalid, false)
 	}

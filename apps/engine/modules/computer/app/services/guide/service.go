@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
-type Dependencies struct {
+type Deps struct {
 	Settings   capability.SettingsRecord
 	Authority  capability.GuideAuthority
 	Folder     capability.GuideFolder
@@ -26,7 +26,7 @@ type run struct {
 
 // The gate protects admission and publication only. No owner is called under it.
 type Service struct {
-	deps      Dependencies
+	deps      Deps
 	gate      chan struct{}
 	closed    bool
 	active    *run
@@ -34,7 +34,7 @@ type Service struct {
 	uncertain *uint64
 }
 
-func New(deps Dependencies) *Service {
+func New(deps Deps) *Service {
 	return &Service{deps: deps, gate: make(chan struct{}, 1), results: make(map[string]*run)}
 }
 

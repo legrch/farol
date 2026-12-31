@@ -27,25 +27,25 @@ func (clock) Now() time.Time { return time.Unix(1, 0) }
 
 // inputs is one complete root, its claim set and the write owners.
 type inputs struct {
-	mutation.Dependencies
+	mutation.Deps
 	Claim  func(string) error
 	Claims *claim.Capability
 	Valid  func(string) bool
 	NewID  func() (string, error)
 }
 
-func (d inputs) owner() Dependencies {
-	return Dependencies{Root: d.Dependencies, Claim: d.Claim, Claims: d.Claims, Valid: d.Valid, NewID: d.NewID}
+func (d inputs) owner() Deps {
+	return Deps{Root: d.Deps, Claim: d.Claim, Claims: d.Claims, Valid: d.Valid, NewID: d.NewID}
 }
 
 func complete(t *testing.T) inputs {
 	t.Helper()
-	claims, err := claim.New(claim.Dependencies{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
+	claims, err := claim.New(claim.Deps{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
 		Valid: func(string) bool { return true }, Unavailable: workspace.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return inputs{Dependencies: mutation.Dependencies{Gate: func() gate.Gate { return &sync.Mutex{} }, ID: mutation.RootOf(&root{"root"}),
+	return inputs{Deps: mutation.Deps{Gate: func() gate.Gate { return &sync.Mutex{} }, ID: mutation.RootOf(&root{"root"}),
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ComputerID: "00000000-0000-4000-8000-000000000002"}
 		},

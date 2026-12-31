@@ -99,7 +99,7 @@ func over(t *testing.T, records *settingscap.Capability) routed {
 	t.Helper()
 	keys, ids, owned, reads, lost := &keyFile{}, fence.New(), &reservation{}, new(int), new(error)
 	told := new(tunnel.State)
-	custodyHold := custody.New(custody.Dependencies{
+	custodyHold := custody.New(custody.Deps{
 		Authority: owned, Records: records, Keys: keys,
 		Process: process{told}, Left: func(context.Context) error { return nil },
 	})
@@ -198,7 +198,7 @@ func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 func records(t *testing.T) (*settingscap.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
-	owner := settingscap.New(settingscap.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+	owner := settingscap.New(settingscap.Deps{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")

@@ -14,7 +14,7 @@ import (
 // Clear removes a private record file; anything else at the name is left.
 // Finding none is written too, once the directory is synced: an earlier removal
 // may not have been made durable.
-func (r *Repository) Clear(ctx context.Context) repo.SavedConversationWrite {
+func (r *Repo) Clear(ctx context.Context) repo.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repo.SavedConversationRefused
 	}

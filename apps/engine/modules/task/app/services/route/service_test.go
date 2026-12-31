@@ -151,7 +151,7 @@ func open(t *testing.T) (*Service, *world) {
 			project:          {Path: project, Device: "5", Inode: "11", GitCommonDirectory: common},
 			"/fixture/other": {Path: "/fixture/other", Device: "5", Inode: "12", GitCommonDirectory: "/fixture/other/.git"}},
 		answer: peer.RouteAnswer{Status: task.RouteDone}}
-	return New(Dependencies{Settings: w, Decoder: settings.JSONDecoder{}, Models: w, Folders: w, Probe: w, Connections: w,
+	return New(Deps{Settings: w, Decoder: settings.JSONDecoder{}, Models: w, Folders: w, Probe: w, Connections: w,
 		Home: home, Now: func() time.Time { return clock }, WithTimeout: context.WithTimeout}), w
 }
 

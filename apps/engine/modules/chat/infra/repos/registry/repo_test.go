@@ -21,7 +21,7 @@ import (
 var background = context.Background()
 
 // own takes the ownership for a test, which gives it up when it ends.
-func own(t *testing.T, r *Repository) repo.Owned {
+func own(t *testing.T, r *Repo) repo.Owned {
 	t.Helper()
 	held, busy, err := r.Own(background)
 	if err != nil || busy {
@@ -32,7 +32,7 @@ func own(t *testing.T, r *Repository) repo.Owned {
 }
 
 // save and load are one call of a new owner, as most tests of one operation need.
-func save(r *Repository, ctx context.Context, state conversation.Stored, at time.Time, hold repo.Hold) error {
+func save(r *Repo, ctx context.Context, state conversation.Stored, at time.Time, hold repo.Hold) error {
 	held, _, err := r.Own(ctx)
 	if err != nil {
 		return unsaved(err)
@@ -41,7 +41,7 @@ func save(r *Repository, ctx context.Context, state conversation.Stored, at time
 	return held.Save(ctx, state, at, hold)
 }
 
-func load(r *Repository, ctx context.Context) (conversation.Stored, bool, error) {
+func load(r *Repo, ctx context.Context) (conversation.Stored, bool, error) {
 	held, _, err := r.Own(ctx)
 	if err != nil {
 		return conversation.Stored{}, false, err
@@ -51,7 +51,7 @@ func load(r *Repository, ctx context.Context) (conversation.Stored, bool, error)
 }
 
 // profile is a repository over a directory that does not exist yet.
-func profile(t *testing.T) (*Repository, string) {
+func profile(t *testing.T) (*Repo, string) {
 	t.Helper()
 	state := filepath.Join(t.TempDir(), "farol-state")
 	directory := filepath.Join(state, "live-tasks")
@@ -285,7 +285,7 @@ func (l locking) close() error {
 	return l.folder.close()
 }
 
-func locked(r *Repository, busy int, err error) (asked, closed *int) {
+func locked(r *Repo, busy int, err error) (asked, closed *int) {
 	asked, closed = new(int), new(int)
 	r.open = func(directory string) (folder, error) {
 		held, failure := openFolder(directory)

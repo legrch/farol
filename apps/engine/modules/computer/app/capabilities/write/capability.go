@@ -85,9 +85,9 @@ func (a *Attempt) Unran() bool {
 	return a != nil && a.engine == nil
 }
 
-// Dependencies are what the attempts and the home of one root's edits are made
+// Deps are what the attempts and the home of one root's edits are made
 // of. A function is read when it is called.
-type Dependencies struct {
+type Deps struct {
 	Writer   func() Writer
 	Identity func() client.ConnectorIdentity
 	Shell    func() (capability.ShellSelection, process.NativeRefusalReason)
@@ -95,7 +95,7 @@ type Dependencies struct {
 
 // Capability is the attempts of the edits over what one root holds, and the home
 // its connector session's slot belongs to.
-type Capability struct{ d Dependencies }
+type Capability struct{ d Deps }
 
 var (
 	_ capability.Writes    = (*Capability)(nil)
@@ -103,7 +103,7 @@ var (
 )
 
 // New returns the attempts over d.
-func New(d Dependencies) *Capability {
+func New(d Deps) *Capability {
 	return &Capability{d: d}
 }
 

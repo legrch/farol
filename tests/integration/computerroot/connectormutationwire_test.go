@@ -873,14 +873,14 @@ func unranMutation(t *testing.T, s *computerConnector, path string) *write.Attem
 	t.Helper()
 	l := new(refusingLedger)
 	deps, _, _ := chatMutationDependencies()
-	writes := write.New(write.Dependencies{Writer: func() write.Writer {
+	writes := write.New(write.Deps{Writer: func() write.Writer {
 		return write.Writer{Records: refusingRecords{ledger: l}, Joined: true}
 	}})
-	c := mutationsvc.New(mutationsvc.Dependencies{Writes: writes, Valid: envelope.ValidID,
+	c := mutationsvc.New(mutationsvc.Deps{Writes: writes, Valid: envelope.ValidID,
 		Identity: func() client.ConnectorIdentity { return client.ConnectorIdentity{} },
 		Digester: func() client.MutationDigester { return deps.Digester },
 		Clock:    s.root.publicationClock,
-		Engine:   func() capability.MutationEngine { return mutationcap.New(mutationcap.Dependencies{}) },
+		Engine:   func() capability.MutationEngine { return mutationcap.New(mutationcap.Deps{}) },
 	})
 	slot := s.SlotPort(connectorSlotHandle(t, s))
 	_, err := mutationsvc.For(c, slot).Mutate(context.Background(), mutationsvc.MutateCommand{

@@ -27,7 +27,7 @@ import (
 // another stream signature is a plain forwarding function that passes the same
 // values on; no stream is wrapped.
 func commandTable() (command.Table, error) {
-	inspected := func() inspection.Dependencies { return container.ChatInspection(BuildID) }
+	inspected := func() inspection.Deps { return container.ChatInspection(BuildID) }
 	return command.New(
 		deferred(launcher.New, container.ReleaseLauncher),
 		deferred(inspection.NewTerminal, inspected),
@@ -55,7 +55,7 @@ func commandTable() (command.Table, error) {
 		command.Command{Name: fenceinfra.Command, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
 			return fenceinfra.Run(args)
 		}},
-		computerlaunch.New(computerlaunch.Dependencies[tasklaunch.Flag, *tasklaunch.Flag, *tasklaunch.Read, *shell.Config]{DecodeRead: tasklaunch.Decode, DecodeShell: decodeShellLaunch, ShellLimit: shell.LaunchMaximumBytes, Computer: settings.SavedComputer, Identifier: envelope.ValidID, Refuse: refuse, Serve: serve}),
+		computerlaunch.New(computerlaunch.Deps[tasklaunch.Flag, *tasklaunch.Flag, *tasklaunch.Read, *shell.Config]{DecodeRead: tasklaunch.Decode, DecodeShell: decodeShellLaunch, ShellLimit: shell.LaunchMaximumBytes, Computer: settings.SavedComputer, Identifier: envelope.ValidID, Refuse: refuse, Serve: serve}),
 	)
 }
 

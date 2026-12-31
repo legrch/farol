@@ -72,7 +72,7 @@ func (*providerCodecBrowser) Observe(r browser.ObserveRequest) (*browser.Observe
 	return &browser.ObserveResponse{Events: []browser.Observation{e}}, nil
 }
 
-func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *lifecyclecap.Capability, *providerCodecBrowser, capability.LiveConversation, conversation.Input) {
+func homeCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecyclecap.Capability, *providerCodecBrowser, capability.LiveConversation, conversation.Input) {
 	t.Helper()
 	ctx := context.Background()
 	p := &physicalFixture{}
@@ -82,7 +82,7 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *lifecyclecap.
 	}
 	tab := &providerCodecBrowser{}
 	routes := &pages{Browser: tab}
-	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *lifecyclecap.
 	return r, p, s, tab, c, i
 }
 
-func codecRoundtrip(t *testing.T, r *Repository, p *physicalFixture) record {
+func codecRoundtrip(t *testing.T, r *Repo, p *physicalFixture) record {
 	t.Helper()
 	stored, err := decode(p.raw, r.owner.limits)
 	if err != nil {
@@ -311,7 +311,7 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 	}
 }
 
-func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *lifecyclecap.Capability, capability.ReadTurn, conversation.Input) {
+func readIntentCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecyclecap.Capability, capability.ReadTurn, conversation.Input) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
@@ -319,7 +319,7 @@ func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *lifecyc
 		t.Fatal(err)
 	}
 	routes := &pages{Browser: &providerCodecBrowser{}}
-	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +517,7 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -613,7 +613,7 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 	}
 	tab := &unsentCodecBrowser{unsent: true}
 	routes := &pages{Browser: tab}
-	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
+	s, err := lifecyclecap.New(ctx, scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

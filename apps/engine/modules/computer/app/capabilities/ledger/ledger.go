@@ -39,7 +39,7 @@ type book[P recorded[P]] struct {
 }
 
 // newBook returns an empty ledger over its ports.
-func newBook[P recorded[P]](d Dependencies) (*book[P], error) {
+func newBook[P recorded[P]](d Deps) (*book[P], error) {
 	if d.Gate == nil || d.Claims == nil || d.Ready == nil {
 		return nil, errDependencies
 	}

@@ -169,7 +169,7 @@ type records struct {
 // engine is the engine of one edit over the fixture's owners, as composition
 // hands it to the operations.
 func (f executionFixture) engine(digester client.MutationDigester) *mutationcap.Capability {
-	return mutationcap.New(mutationcap.Dependencies{Writes: capability.MutationOwners{Repository: records{MutationRepository: f.store}, Native: f.native, Digester: digester},
+	return mutationcap.New(mutationcap.Deps{Writes: capability.MutationOwners{Repository: records{MutationRepository: f.store}, Native: f.native, Digester: digester},
 		Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return f.clock }})
 }
 
@@ -195,7 +195,7 @@ func (r ownRecords) Mutations() (repo.Ledger[*write.Attempt], error) { return r.
 // writes are the attempts over a fake ledger, as composition hands them to the
 // operations.
 func writes(l *mutationLedger) *write.Capability {
-	return write.New(write.Dependencies{Writer: func() write.Writer {
+	return write.New(write.Deps{Writer: func() write.Writer {
 		return write.Writer{Records: ownRecords{view: l}, Joined: true}
 	}})
 }
@@ -213,16 +213,16 @@ func attempted(t *testing.T, workspace, path string) *write.Attempt {
 
 // Every port is read before an attempt is admitted, and a missing one refuses.
 func TestEveryPortIsNeededBeforeAnAttempt(t *testing.T) {
-	for name, remove := range map[string]func(*Dependencies){
-		"writes":      func(d *Dependencies) { d.Writes = nil },
-		"no ledger":   func(d *Dependencies) { d.Writes = write.New(write.Dependencies{}) },
-		"identity":    func(d *Dependencies) { d.Identity = nil },
-		"engine":      func(d *Dependencies) { d.Engine = nil },
-		"no engine":   func(d *Dependencies) { d.Engine = func() capability.MutationEngine { return nil } },
-		"clock":       func(d *Dependencies) { d.Clock = nil },
-		"no clock":    func(d *Dependencies) { d.Clock = func() port.Clock { return nil } },
-		"valid":       func(d *Dependencies) { d.Valid = nil },
-		"no digester": func(d *Dependencies) { d.Digester = func() client.MutationDigester { return nil } },
+	for name, remove := range map[string]func(*Deps){
+		"writes":      func(d *Deps) { d.Writes = nil },
+		"no ledger":   func(d *Deps) { d.Writes = write.New(write.Deps{}) },
+		"identity":    func(d *Deps) { d.Identity = nil },
+		"engine":      func(d *Deps) { d.Engine = nil },
+		"no engine":   func(d *Deps) { d.Engine = func() capability.MutationEngine { return nil } },
+		"clock":       func(d *Deps) { d.Clock = nil },
+		"no clock":    func(d *Deps) { d.Clock = func() port.Clock { return nil } },
+		"valid":       func(d *Deps) { d.Valid = nil },
+		"no digester": func(d *Deps) { d.Digester = func() client.MutationDigester { return nil } },
 	} {
 		h := newMutationHarness(t)
 		remove(&h.d)

@@ -128,7 +128,7 @@ func (c *clock) Now() time.Time { return c.now }
 func composed(t *testing.T) (*Capability, *memory, *clock) {
 	t.Helper()
 	store, now := &memory{}, &clock{start}
-	return New(Dependencies{Repository: store, Clock: now, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}}), store, now
+	return New(Deps{Repository: store, Clock: now, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}}), store, now
 }
 
 // entry is one event of a sender, stating how its operation ended. change sets
@@ -170,7 +170,7 @@ func appended(t *testing.T, s *Capability, entries ...[]byte) []string {
 }
 
 func TestALaunchWithoutADirectoryRefusesEveryCall(t *testing.T) {
-	s := New(Dependencies{Clock: &clock{start}, Gate: &sync.Mutex{}})
+	s := New(Deps{Clock: &clock{start}, Gate: &sync.Mutex{}})
 	ctx := context.Background()
 	_, _, a := s.Append(ctx, "", nil, nil, nil)
 	_, _, b := s.Label(ctx, false, nil)

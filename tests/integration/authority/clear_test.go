@@ -78,7 +78,7 @@ func (r reading) Facts(ctx context.Context) (peer.RouteFacts, error) {
 
 // desktop is the wire's route of a change of the authority over these owners.
 func (a *approving) desktop() map[string]envelope.Method {
-	methods, err := invocation.Open(bind.Authority(a.changes, authority.New(authority.Dependencies{}), settings.New(a.saved).Shown, invocation.Claims()))
+	methods, err := invocation.Open(bind.Authority(a.changes, authority.New(authority.Deps{}), settings.New(a.saved).Shown, invocation.Claims()))
 	if err != nil {
 		panic(err)
 	}

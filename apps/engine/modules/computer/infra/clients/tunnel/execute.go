@@ -32,7 +32,7 @@ var (
 // system changed nothing. Any other failure may follow a partial write, and no
 // second configuration or start is run by this supervisor. It is refused while
 // a tunnel is owned.
-func (s *Supervisor) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+func (s *Client) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
 	held, err := s.claimConfiguration()
 	if err != nil {
 		return err
@@ -78,7 +78,7 @@ func (s *Supervisor) Configure(ctx context.Context, configuration client.TunnelC
 }
 
 // Doctor asks the client to check its profile. It changes nothing Farol owns.
-func (s *Supervisor) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
+func (s *Client) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
 	if !admitted(ctx, doctor.Check) {
 		return errWithdrawn
 	}

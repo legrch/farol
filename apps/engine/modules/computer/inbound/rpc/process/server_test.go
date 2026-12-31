@@ -63,7 +63,7 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 	server := connect.NewServer()
 	New(func() *processsvc.Service {
 		r.built++
-		return processsvc.New(processsvc.Dependencies{Valid: envelope.ValidID})
+		return processsvc.New(processsvc.Deps{Valid: envelope.ValidID})
 	}, slot, func(context.Context, computerwire.Execution) error {
 		r.checked++
 		return r.fails

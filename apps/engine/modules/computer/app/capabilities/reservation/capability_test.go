@@ -72,7 +72,7 @@ func (w *world) Claim() (func(), bool) {
 func open(t *testing.T) (*Capability, *world) {
 	t.Helper()
 	w := &world{saved: document.New(), failures: map[string]bool{}, on: map[string]func(){}}
-	return New(Dependencies{Records: w, Stops: w, Desktop: w, Starts: w, Slot: w}), w
+	return New(Deps{Records: w, Stops: w, Desktop: w, Starts: w, Slot: w}), w
 }
 
 // A panic of a port leaves neither the authority nor the slot held, on the way

@@ -73,25 +73,25 @@ func stopping(taskID, dispatchID, operation string) capability.HandoffEffect {
 
 func TestNewNeedsEveryPort(t *testing.T) {
 	e := start(t)
-	whole := effect.Dependencies{Origin: e.Grant.Origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: e.Observation,
+	whole := effect.Deps{Origin: e.Grant.Origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: e.Observation,
 		Revisions: e, IDs: id.Random{}, Clock: e, Budget: handofffixture.Deadlines(), Launched: func() {}, Projects: e.Agency}
 	if c, err := effect.New(whole); c == nil || err != nil {
 		t.Fatal(c, err)
 	}
-	for name, missing := range map[string]func(*effect.Dependencies){
-		"origin": func(d *effect.Dependencies) {
+	for name, missing := range map[string]func(*effect.Deps){
+		"origin": func(d *effect.Deps) {
 			d.Origin.OwnerID, d.Origin.ProfileID, d.Origin.BackendGeneration = "", "", ""
 		},
-		"projects":    func(d *effect.Dependencies) { d.Projects = nil },
-		"journal":     func(d *effect.Dependencies) { d.Journal = nil },
-		"lifetime":    func(d *effect.Dependencies) { d.Lifetime = nil },
-		"access":      func(d *effect.Dependencies) { d.Access = nil },
-		"observation": func(d *effect.Dependencies) { d.Observation = nil },
-		"revisions":   func(d *effect.Dependencies) { d.Revisions = nil },
-		"ids":         func(d *effect.Dependencies) { d.IDs = nil },
-		"clock":       func(d *effect.Dependencies) { d.Clock = nil },
-		"budget":      func(d *effect.Dependencies) { d.Budget = nil },
-		"launched":    func(d *effect.Dependencies) { d.Launched = nil },
+		"projects":    func(d *effect.Deps) { d.Projects = nil },
+		"journal":     func(d *effect.Deps) { d.Journal = nil },
+		"lifetime":    func(d *effect.Deps) { d.Lifetime = nil },
+		"access":      func(d *effect.Deps) { d.Access = nil },
+		"observation": func(d *effect.Deps) { d.Observation = nil },
+		"revisions":   func(d *effect.Deps) { d.Revisions = nil },
+		"ids":         func(d *effect.Deps) { d.IDs = nil },
+		"clock":       func(d *effect.Deps) { d.Clock = nil },
+		"budget":      func(d *effect.Deps) { d.Budget = nil },
+		"launched":    func(d *effect.Deps) { d.Launched = nil },
 	} {
 		d := whole
 		missing(&d)

@@ -150,7 +150,7 @@ func folderRecords(t *testing.T, name string) (*settingscap.Capability, *memory)
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := settingscap.New(settingscap.Dependencies{Documents: file, NewID: func() string { return folderA }})
+	owner := settingscap.New(settingscap.Deps{Documents: file, NewID: func() string { return folderA }})
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")

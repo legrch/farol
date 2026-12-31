@@ -16,7 +16,7 @@ import (
 )
 
 // Load reads the document, answering nil where none is saved.
-func (f *File) Load() (*document.Object, error) {
+func (f *Repo) Load() (*document.Object, error) {
 	if err := f.prepare(); err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func parsed(raw []byte) (*document.Object, error) {
 
 // Existing reads only a settled private document, for recovery: it creates,
 // repairs and migrates nothing.
-func (f *File) Existing() (*document.Object, error) {
+func (f *Repo) Existing() (*document.Object, error) {
 	before, err := f.qualify()
 	if err != nil {
 		return nil, err
@@ -167,7 +167,7 @@ func unchanged(a, b unix.Stat_t) bool {
 
 // qualify accepts the state folder only as it was made: owned, mode 0700 and
 // named by its own path.
-func (f *File) qualify() (os.FileInfo, error) {
+func (f *Repo) qualify() (os.FileInfo, error) {
 	info, err := os.Lstat(f.root)
 	if err != nil {
 		return nil, err

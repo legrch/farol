@@ -109,7 +109,7 @@ func open(t *testing.T, saved *document.Object) (*Capability, *world) {
 // started is an owner over what the world holds, as the next start finds it.
 func started(t *testing.T, w *world) (*Capability, *world) {
 	t.Helper()
-	s := New(Dependencies{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
+	s := New(Deps{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
 		WithTimeout: context.WithTimeout, Hold: (&holds{}).Hold, Now: func() time.Time { return w.now }})
 	s.Initialize(context.Background(), false)
 	if !s.Attach(w) {

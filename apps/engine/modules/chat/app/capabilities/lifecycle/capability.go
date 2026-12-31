@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-type Dependencies struct {
+type Deps struct {
 	Gate    owner.Gate
 	Journal repo.Journal
 	// Browser is optional for admission-only assembly. Any browser assembly also
@@ -37,7 +37,7 @@ type Capability struct {
 	root              journal.Root
 	frozen, retiring  bool
 	retired           *retirementProof
-	deps              Dependencies
+	deps              Deps
 	queue             *turn.Queue
 	handles           map[string]*handle
 	revision, fence   uint64
@@ -55,7 +55,7 @@ var (
 // New claims one fresh empty journal before exposing a live owner. It does not
 // restore admission from durable history. Trusted boot supplies the incarnation
 // and real ports. A refused/unknown claim is not retried and returns no owner.
-func New(ctx context.Context, scope journal.Scope, deps Dependencies) (*Capability, error) {
+func New(ctx context.Context, scope journal.Scope, deps Deps) (*Capability, error) {
 	if ctx == nil || deps.Gate == nil || deps.Journal == nil {
 		return nil, lifecycle.Invalid
 	}

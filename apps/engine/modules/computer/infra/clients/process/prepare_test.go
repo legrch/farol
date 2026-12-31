@@ -22,7 +22,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // One fresh, disposable compiler/transport witness: this test binary as the
@@ -201,7 +201,7 @@ exit 7
 	if cancelSleep {
 		for {
 			out, err := f.observed.Read(f.ctx, client.Window{})
-			if err != nil || out.Root != processdomain.RootRunning || out.OutputDrained || out.CancelRequested {
+			if err != nil || out.Root != process.RootRunning || out.OutputDrained || out.CancelRequested {
 				t.Fatal("original sleep readiness/root unavailable; no cancel", err)
 			}
 			if bytes.Equal(out.Stdout, wantOut) {
@@ -214,7 +214,7 @@ exit 7
 			}
 		}
 		receipt, err := f.observed.Cancel(f.ctx)
-		if err != nil || receipt == nil || receipt.Status != processdomain.CancelStatusRequested || receipt.Handle != f.observed.Handle() {
+		if err != nil || receipt == nil || receipt.Status != process.CancelStatusRequested || receipt.Handle != f.observed.Handle() {
 			t.Fatal("single original confined cancel ACK unavailable; no retry", err)
 		}
 	}
@@ -513,7 +513,7 @@ func TestNativeWorkspaceDeadline(t *testing.T) {
 	out := f.read(client.Window{})
 	living, err := livingMembers(f.group())
 	if err != nil || living != 0 || time.Now().Before(until.Truncate(time.Millisecond)) || time.Since(until) > 5*time.Second ||
-		out.CancelRequested || out.DescendantCleanup != processdomain.CleanupUnverified {
+		out.CancelRequested || out.DescendantCleanup != process.CleanupUnverified {
 		t.Fatalf("deadline: living=%d err=%v observation=%+v", living, err, out)
 	}
 	t.Logf("watchdog deadline, no living original group member, root=%s group=%s descendants=%s", out.Root, out.GroupCleanup, out.DescendantCleanup)

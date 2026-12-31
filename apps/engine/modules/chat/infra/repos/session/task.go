@@ -15,7 +15,7 @@ const (
 
 // Tasks lists every task directory by the binding its session names. One whose
 // session cannot say is unreadable: its owner is unknown.
-func (s *Store) Tasks(ctx context.Context) ([]TaskBinding, error) {
+func (s *Repo) Tasks(ctx context.Context) ([]TaskBinding, error) {
 	if err := begin(ctx); err != nil {
 		return nil, err
 	}
@@ -47,14 +47,14 @@ func (s *Store) Tasks(ctx context.Context) ([]TaskBinding, error) {
 
 // DeleteTask removes everything a context holds, unless a lease, a publication
 // or an operation in it is not proven over.
-func (s *Store) DeleteTask(ctx context.Context, binding session.Binding) error {
+func (s *Repo) DeleteTask(ctx context.Context, binding session.Binding) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
 	return s.deleteTask(ctx, binding)
 }
 
-func (s *Store) deleteTask(ctx context.Context, binding session.Binding) error {
+func (s *Repo) deleteTask(ctx context.Context, binding session.Binding) error {
 	defer s.owner(binding)()
 	if err := s.directory(s.layout.Tasks()); err != nil {
 		return err
@@ -84,7 +84,7 @@ func (s *Store) deleteTask(ctx context.Context, binding session.Binding) error {
 }
 
 // over requires every publication and operation of a context to be proven over.
-func (s *Store) over(ctx context.Context, binding session.Binding) error {
+func (s *Repo) over(ctx context.Context, binding session.Binding) error {
 	publications, err := s.publications(binding)
 	if err != nil {
 		return err
@@ -123,7 +123,7 @@ func (s *Store) over(ctx context.Context, binding session.Binding) error {
 
 // vacated takes back the lease of a process that is gone, which no later
 // compaction does any more. One that somebody holds keeps the context.
-func (s *Store) vacated(ctx context.Context, binding session.Binding) error {
+func (s *Repo) vacated(ctx context.Context, binding session.Binding) error {
 	grant, err := s.acquire(ctx, binding)
 	switch {
 	case err != nil:

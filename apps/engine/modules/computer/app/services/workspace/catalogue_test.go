@@ -56,7 +56,7 @@ func discoveryFixture(t *testing.T) (leased, *authorities, *approvals, *discover
 	_, p, a, _, c, _ := fixture(t)
 	n := &discoveryNative{}
 	binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: "critic", TurnID: "turn"}
-	s, err := For(New(Dependencies{Workspace: n, Clock: c}), selectedAccess{access: access{p: p, a: a}, binding: binding})
+	s, err := For(New(Deps{Workspace: n, Clock: c}), selectedAccess{access: access{p: p, a: a}, binding: binding})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestNewForExecutionRejectsIncompleteBindingAndCapturesItOnce(t *testing.T) 
 	}
 	s, p, a, _, c, r := discoveryFixture(t)
 	lease := &selectedAccess{access: access{p: p, a: a}, binding: s.selected}
-	for _, missing := range []*Service{nil, New(Dependencies{Clock: c}), New(Dependencies{Workspace: s.workspace})} {
+	for _, missing := range []*Service{nil, New(Deps{Clock: c}), New(Deps{Workspace: s.workspace})} {
 		_, err := For(missing, lease)
 		expectFailure(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	}

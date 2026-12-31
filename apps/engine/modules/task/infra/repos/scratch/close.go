@@ -11,7 +11,7 @@ import (
 // and release only the original pins, in reverse order. No descriptor is reopened
 // or retried, including EINTR/unknown close results. Repeated Close returns the
 // identical result. Inspection errors and close errors are both preserved.
-func (q *Resource) Close(ctx context.Context, joined Joined) (Retention, error) {
+func (q *Repo) Close(ctx context.Context, joined Joined) (Retention, error) {
 	if q == nil || q.owner == nil {
 		return Retention{}, fail(Invalid)
 	}

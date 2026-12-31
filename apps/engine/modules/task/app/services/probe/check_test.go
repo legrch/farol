@@ -28,18 +28,18 @@ func (p *pick) Pick(_ context.Context, name string, expected *codex.Expected) (c
 func TestCheckAnswersProofOrClosedRefusal(t *testing.T) {
 	expected := &codex.Expected{Path: "/real", SHA256: "a"}
 	proven := &pick{probed: codex.Probed{Path: "/real"}}
-	got, err := New(Dependencies{Probe: proven}).Check(context.Background(), CheckQuery{Path: "/link", Expected: expected})
+	got, err := New(Deps{Probe: proven}).Check(context.Background(), CheckQuery{Path: "/link", Expected: expected})
 	if err != nil || got.Refused != nil || got.Probed.Path != "/real" || proven.name != "/link" || proven.expected != expected {
 		t.Error(got, err)
 	}
 	for _, code := range []string{codex.SelectionInvalid, codex.ExecutableUnsafe, codex.CandidateStale, codex.ProbeFailed, codex.Incompatible} {
-		got, err := New(Dependencies{Probe: &pick{err: &codex.Failure{Code: code}}}).Check(context.Background(), CheckQuery{})
+		got, err := New(Deps{Probe: &pick{err: &codex.Failure{Code: code}}}).Check(context.Background(), CheckQuery{})
 		if err != nil || got.Refused == nil || got.Refused.Code != code {
 			t.Error(code, got, err)
 		}
 	}
 	for _, unknown := range []error{errors.New("private"), &codex.Failure{Code: codex.HostRecheck}} {
-		if got, err := New(Dependencies{Probe: &pick{err: unknown}}).Check(context.Background(), CheckQuery{}); got != nil || err != unknown {
+		if got, err := New(Deps{Probe: &pick{err: unknown}}).Check(context.Background(), CheckQuery{}); got != nil || err != unknown {
 			t.Error(got, err)
 		}
 	}
@@ -48,7 +48,7 @@ func TestCheckAnswersProofOrClosedRefusal(t *testing.T) {
 func TestCheckOfACallerThatLeftAnswersNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	picked := &pick{err: &codex.Failure{Code: codex.ProbeFailed}, during: cancel}
-	if got, err := New(Dependencies{Probe: picked}).Check(ctx, CheckQuery{}); got != nil || !errors.Is(err, context.Canceled) {
+	if got, err := New(Deps{Probe: picked}).Check(ctx, CheckQuery{}); got != nil || !errors.Is(err, context.Canceled) {
 		t.Error(got, err)
 	}
 }

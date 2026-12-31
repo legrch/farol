@@ -26,21 +26,21 @@ const directory = "attachment-staging"
 // runs.
 var ErrDirectory = errors.New("attachment staging directory is not a clean absolute path")
 
-// Repository is the staging of one state directory. It holds nothing between
+// Repo is the staging of one state directory. It holds nothing between
 // calls; constructing it touches nothing.
-type Repository struct{ root string }
+type Repo struct{ root string }
 
 // New is inert: it touches nothing.
-func New(state string) (*Repository, error) {
+func New(state string) (*Repo, error) {
 	if !filepath.IsAbs(state) || filepath.Clean(state) != state {
 		return nil, ErrDirectory
 	}
-	return &Repository{root: filepath.Join(state, directory)}, nil
+	return &Repo{root: filepath.Join(state, directory)}, nil
 }
 
 // Stage copies the selected files into the operation's own new directory. On a
 // failure nothing of the operation stays, or the failure is task.ErrLeftover.
-func (r *Repository) Stage(ctx context.Context, id string, paths []string) (files []task.File, err error) {
+func (r *Repo) Stage(ctx context.Context, id string, paths []string) (files []task.File, err error) {
 	if !operation.Identifier(id) {
 		return nil, task.ErrStaging
 	}
@@ -92,7 +92,7 @@ func (r *Repository) Stage(ctx context.Context, id string, paths []string) (file
 }
 
 // Verify reads the copies again, as the page is about to be given them.
-func (r *Repository) Verify(ctx context.Context, files []task.File) error {
+func (r *Repo) Verify(ctx context.Context, files []task.File) error {
 	for _, file := range files {
 		if ctx.Err() != nil {
 			return task.ErrStaging
@@ -106,7 +106,7 @@ func (r *Repository) Verify(ctx context.Context, files []task.File) error {
 
 // Remove deletes the copies of one operation. A root that was never made holds
 // none.
-func (r *Repository) Remove(_ context.Context, id string) error {
+func (r *Repo) Remove(_ context.Context, id string) error {
 	if !operation.Identifier(id) {
 		return task.ErrStaging
 	}
@@ -120,7 +120,7 @@ func (r *Repository) Remove(_ context.Context, id string) error {
 }
 
 // Sweep deletes the directory of every operation and nothing else.
-func (r *Repository) Sweep(context.Context) error {
+func (r *Repo) Sweep(context.Context) error {
 	if there, err := r.present(); err != nil || !there {
 		return err
 	}
@@ -139,7 +139,7 @@ func (r *Repository) Sweep(context.Context) error {
 
 // present reports that the root is there, and refuses one that is no directory
 // of this user.
-func (r *Repository) present() (bool, error) {
+func (r *Repo) present() (bool, error) {
 	info, err := os.Lstat(r.root)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):

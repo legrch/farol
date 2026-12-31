@@ -12,8 +12,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// Dependencies are what the capability needs. All are required.
-type Dependencies struct {
+// Deps are what the capability needs. All are required.
+type Deps struct {
 	Entry  client.MemberEntry
 	Tools  capability.ToolEntry
 	Timers client.Timers
@@ -22,10 +22,10 @@ type Dependencies struct {
 }
 
 // Capability opens sessions.
-type Capability struct{ dependencies Dependencies }
+type Capability struct{ dependencies Deps }
 
 // New checks every dependency before a session can start.
-func New(dependencies Dependencies) (*Capability, error) {
+func New(dependencies Deps) (*Capability, error) {
 	switch {
 	case dependencies.Entry == nil:
 		return nil, failure.New(failure.Unavailable, "dispatch_missing_Entry")

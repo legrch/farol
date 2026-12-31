@@ -78,27 +78,27 @@ type changes interface {
 	ClearRoute(context.Context) (*authority.ClearRouteResult, error)
 }
 
-// Contract is the saved Task route.
-type Contract struct {
+// Server is the saved Task route.
+type Server struct {
 	settings  reader
 	authority changes
 }
 
 // New publishes the route of these two owners. Without either it refuses.
-func New(owner reader, admits changes) *Contract {
+func New(owner reader, admits changes) *Server {
 	if owner == (*settingscap.Capability)(nil) || admits == (*authority.Capability)(nil) || owner == nil || admits == nil {
-		return &Contract{}
+		return &Server{}
 	}
-	return &Contract{settings: owner, authority: admits}
+	return &Server{settings: owner, authority: admits}
 }
 
-func (c *Contract) absent() bool {
+func (c *Server) absent() bool {
 	return c == nil || c.settings == nil
 }
 
 // Facts are the settings as they are saved and served now. Settings that may not
 // be the saved ones, or that grant what the owner took away, are none.
-func (c *Contract) Facts(ctx context.Context) (Facts, error) {
+func (c *Server) Facts(ctx context.Context) (Facts, error) {
 	if c.absent() {
 		return Facts{}, ErrUnavailable
 	}
@@ -111,7 +111,7 @@ func (c *Contract) Facts(ctx context.Context) (Facts, error) {
 
 // Admits is the code that would refuse an approval now, empty where none does. It
 // only spares the owner long checks for nothing: Record is judged by itself.
-func (c *Contract) Admits(ctx context.Context) (string, error) {
+func (c *Server) Admits(ctx context.Context) (string, error) {
 	if c.absent() {
 		return "", ErrUnavailable
 	}
@@ -123,7 +123,7 @@ func (c *Contract) Admits(ctx context.Context) (string, error) {
 }
 
 // Record saves an approved route over exactly its revision.
-func (c *Contract) Record(ctx context.Context, request Request) (Response, error) {
+func (c *Server) Record(ctx context.Context, request Request) (Response, error) {
 	if c.absent() {
 		return Response{}, ErrUnavailable
 	}
@@ -136,7 +136,7 @@ func (c *Contract) Record(ctx context.Context, request Request) (Response, error
 
 // Clear forgets the route. Where there is none it is done, and it still moves the
 // revision: an approval under way was made over the earlier one.
-func (c *Contract) Clear(ctx context.Context) (Response, error) {
+func (c *Server) Clear(ctx context.Context) (Response, error) {
 	if c.absent() {
 		return Response{}, ErrUnavailable
 	}

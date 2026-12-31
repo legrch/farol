@@ -566,7 +566,7 @@ func (u unansweredStart) Open(scope account.Scope, clock client.AccountClock) (c
 func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 	for _, step := range []string{"resolve", "open"} {
 		ports := unansweredStart{ModelResolver: selectioncap.New(), step: step}
-		f := newChatStartFixture(t, func(d *turncap.Dependencies) { d.Resolver, d.Owners = ports, ports })
+		f := newChatStartFixture(t, func(d *turncap.Deps) { d.Resolver, d.Owners = ports, ports })
 		out, err := f.call(t, "chat.conversation.start", "unanswered", chatStartInput())
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 			t.Fatal(step, out, err)
@@ -604,7 +604,7 @@ func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
 		"foreign":   func(c turncap.Consent) turncap.Consent { return otherConsent{c, "another capability"} },
 		"typed nil": func(c turncap.Consent) turncap.Consent { return nilConsent{c} },
 	} {
-		f := newChatStartFixture(t, func(d *turncap.Dependencies) { d.Consent = other(d.Consent) })
+		f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = other(d.Consent) })
 		out, err := f.start(context.Background(), "other-capture", chatStartInput())
 		if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 			t.Fatal(name, out, err)
@@ -621,7 +621,7 @@ func (silentConsent) Bind(capability.BindConversationCommand) (capability.SendGu
 }
 
 func TestChatStartRefusesAGuardItsConsentDidNotBuild(t *testing.T) {
-	f := newChatStartFixture(t, func(d *turncap.Dependencies) { d.Consent = silentConsent{d.Consent} })
+	f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = silentConsent{d.Consent} })
 	out, err := f.start(context.Background(), "silent-binder", chatStartInput())
 	if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 		t.Fatal("a conversation was admitted without a guard", out, err, len(f.records.entries))
@@ -636,7 +636,7 @@ func (speechlessConsent) Capture(context.Context, capability.CaptureModelCommand
 }
 
 func TestChatStartWithoutACaptureIsRefusedBeforeAdmission(t *testing.T) {
-	f := newChatStartFixture(t, func(d *turncap.Dependencies) { d.Consent = speechlessConsent{d.Consent} })
+	f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = speechlessConsent{d.Consent} })
 	out, err := f.call(t, "chat.conversation.start", "no-consent", chatStartInput())
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_model_capture_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 		t.Fatal(out, err)
@@ -768,7 +768,7 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	principal, chat := &heldGate{}, &waitingGate{}
-	f := newChatStartFixtureGate(t, ctx, chat, func(d *turncap.Dependencies) {
+	f := newChatStartFixtureGate(t, ctx, chat, func(d *turncap.Deps) {
 		d.Owners = approvalcap.Owners{Gate: func() owner.Gate { return principal }}
 	})
 	// Only the observation of this dispatch expires at 50; the approval and the
@@ -804,7 +804,7 @@ func (m *refusingModels) Correlate(capture selection.Capture, approved account.A
 	if m.refuse {
 		return nil, errors.New("controlled model refusal")
 	}
-	return model.Browser{}.Correlate(capture, approved, observed, now)
+	return model.Client{}.Correlate(capture, approved, observed, now)
 }
 
 // The start hands the captured model to the guard, and a follow-up turn keeps
@@ -813,7 +813,7 @@ func TestChatStartSendRechecksTheCapturedModelOnEveryTurn(t *testing.T) {
 	for running, sends := range map[string]int{"first": 0, "follow": 1} {
 		t.Run(running, func(t *testing.T) {
 			models := &refusingModels{}
-			f := newChatStartFixture(t, func(d *turncap.Dependencies) { d.Consent = consent.New(models) })
+			f := newChatStartFixture(t, func(d *turncap.Deps) { d.Consent = consent.New(models) })
 			started := f.startOrdinary(t, "recheck-start")
 			target := started.Handle
 			if running == "follow" {

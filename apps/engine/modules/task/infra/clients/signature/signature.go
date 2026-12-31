@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
-var _ client.Signatures = Codesign{}
+var _ client.Signatures = Client{}
 
 // The trust boundary: the signature chains to Apple's own root and the signing
 // certificate's unit is OpenAI's team. A plain verify accepts any signer.
@@ -21,16 +21,16 @@ const limit = 5 * time.Second
 
 var teamLine = regexp.MustCompile(`(?m)^TeamIdentifier=(.+)$`)
 
-// Codesign runs the system's signature tool. Each run that does not end with
+// Client runs the system's signature tool. Each run that does not end with
 // success proves nothing.
-type Codesign struct {
+type Client struct {
 	run func(ctx context.Context, arguments []string) (string, bool)
 }
 
 // Inspect asks three times: whether the signature is intact, whether it matches
 // the requirement, and which team it names. A tool that did not answer one in time
 // is asked nothing more, and what it said before proves nothing.
-func (c Codesign) Inspect(ctx context.Context, path string) codex.Inspection {
+func (c Client) Inspect(ctx context.Context, path string) codex.Inspection {
 	ask := func(arguments ...string) (output string, succeeded, late bool) {
 		bounded, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()

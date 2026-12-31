@@ -117,8 +117,8 @@ type Claims struct{ Handoff, Session, Mutations Step }
 // Profile is the qualified profile, the last to be released.
 type Profile struct{ Close Step }
 
-// Dependencies are the owners of one run.
-type Dependencies struct {
+// Deps are the owners of one run.
+type Deps struct {
 	// Once runs the release of a close one time, refuses new work from before its
 	// start, and gives every concurrent or later caller the error of that one run.
 	Once func(release func() error) error
@@ -151,9 +151,9 @@ type Dependencies struct {
 }
 
 // Capability ends one run.
-type Capability struct{ deps Dependencies }
+type Capability struct{ deps Deps }
 
-func New(deps Dependencies) *Capability {
+func New(deps Deps) *Capability {
 	return &Capability{deps: deps}
 }
 

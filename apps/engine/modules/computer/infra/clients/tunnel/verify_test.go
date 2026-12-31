@@ -30,7 +30,7 @@ func TestNamedIsTheFileBehindThePathAndItsDigest(t *testing.T) {
 		if err != nil || *named != (tunnel.Executable{Path: file, SHA256: digestOf(t, file)}) {
 			t.Error(path, named, err)
 		}
-		must(t, (&Supervisor{}).Verify(context.Background(), *named))
+		must(t, (&Client{}).Verify(context.Background(), *named))
 	}
 	for path, want := range map[string]error{
 		"tunnel-client": errSelectionInvalid, file + "\x00": errSelectionInvalid,
@@ -49,7 +49,7 @@ func TestVerifyAdmitsOnlyTheSelectedCanonicalFile(t *testing.T) {
 	file := filepath.Join(directory, "tunnel-client")
 	must(t, os.WriteFile(file, []byte("#!/bin/sh\n"), 0o755))
 	selected := tunnel.Executable{Path: file, SHA256: digestOf(t, file)}
-	s := &Supervisor{}
+	s := &Client{}
 	must(t, s.Verify(context.Background(), selected))
 
 	refuse := func(name string, selected tunnel.Executable, want error) {

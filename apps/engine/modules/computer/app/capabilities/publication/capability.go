@@ -70,7 +70,7 @@ type RWGate interface {
 	RUnlock()
 }
 
-// Dependencies are the Capability's ports. The four gates are the lock
+// Deps are the Capability's ports. The four gates are the lock
 // instances of the root. Claims builds the root's claim set over the State
 // gate and the root's revocation, which it may read only with State held;
 // New calls it once. Store is the access Store the root holds and Codec the
@@ -80,7 +80,7 @@ type RWGate interface {
 // Unavailable builds the one refusal and PublicationUnknown the outcome of a
 // publication whose Store effect may have happened. Native reports a native
 // workspace, which Approval asks for when it is called.
-type Dependencies struct {
+type Deps struct {
 	Effects    Gate
 	Projection RWGate
 	Fence      Gate
@@ -135,7 +135,7 @@ var errDependencies = errors.New("publication: missing dependency")
 
 // New returns the Capability over its ports, with a fresh fence at revision
 // zero and no publication, and builds its claim set.
-func New(d Dependencies) (*Capability, error) {
+func New(d Deps) (*Capability, error) {
 	if d.Effects == nil || d.Projection == nil || d.Fence == nil || d.State == nil || d.Claims == nil || d.Store == nil ||
 		d.Codec == nil || d.Identity == nil || d.Clock == nil || d.Timers == nil || d.NewID == nil || d.Unavailable == nil ||
 		d.PublicationUnknown == nil || d.Native == nil {

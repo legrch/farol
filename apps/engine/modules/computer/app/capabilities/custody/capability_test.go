@@ -139,7 +139,7 @@ func composed(t *testing.T) (*Capability, *fake) {
 
 // serve is the owner of one process over what the fake holds.
 func serve(f *fake) *Capability {
-	return New(Dependencies{Authority: f, Records: f, Keys: f, Process: f, Left: f.ended})
+	return New(Deps{Authority: f, Records: f, Keys: f, Process: f, Left: f.ended})
 }
 
 // recovery is what the owner can still settle, asked between two commands.

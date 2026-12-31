@@ -13,10 +13,10 @@ type workspaces interface {
 	Read(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error)
 }
 
-type Contract struct{ service workspaces }
+type Server struct{ service workspaces }
 
-func New(service workspaces) *Contract {
-	return &Contract{service: service}
+func New(service workspaces) *Server {
+	return &Server{service: service}
 }
 
 // Failure is safe to cross the module boundary. No raw native error is exposed.

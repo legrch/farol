@@ -482,7 +482,7 @@ func TestGitMetadataRefusesAChangeAfterTheReads(t *testing.T) {
 func TestProducersDiscoverGitAlike(t *testing.T) {
 	base, measured := row(t, "primary checkout with history approval")
 	want := authority.GitMetadata{GitDirectory: filepath.Join(base, "work", ".git"), CommonDirectory: filepath.Join(base, "work", ".git")}
-	for name, folders := range map[string]client.Folders{"one policy": &Workspace{}, "both policies": &Policies{}} {
+	for name, folders := range map[string]client.Folders{"one policy": &Client{}, "both policies": &Policies{}} {
 		got, err := folders.GitMetadata(context.Background(), measured, true)
 		if err != nil || got == nil || *got != want {
 			t.Fatal(name, got, err)

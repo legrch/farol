@@ -413,7 +413,7 @@ the existing `NewSupervisedPreparer`.
 Prepare on the SAME selected instance with the existing runtime/session/model/
 admission binding, and return that exact `client.Selected` plus
 `NewObservationWorkspace` for the original root to the
-`capability.ShellSelection` that boot wires as `Dependencies.Shell`.
+`capability.ShellSelection` that boot wires as `Deps.Shell`.
 Keep the existing reservation/result/reconnect owner and original deadline.
 No app/contract/schema DTO extension is needed for this source selection.
 The only additive trusted composition input is `SeatbeltSelection.GitRead`.
@@ -866,12 +866,28 @@ macOS route on Linux, not the Linux product route, which keeps the fence's own
 supervisor.
 
 **Current record.** `tooling/shell-platform.json` names
+`macos-26A434-arm64-engine-watchdog-v41`. Only names changed in the pinned files:
+imports, variables, `Deps`, and `NewPrepared` for the constructor of a prepared
+command. The launch, the profile and the watchdog are those of v40. On
+31 December 2026, on the owner's Mac outside any sandbox, each of these passed on
+its first run:
+
+- the first three commands below: 73, 276 and 2 tests;
+- `^TestNativeWorkspace` of `infra/clients/shell` with the tags of the third
+  command: 2 tests;
+- `^TestNative(Workspace.*|InstalledPythonGit.*)$` of the adapter with the same
+  tags: 8 tests;
+- `task dev:test:tools`, twice.
+
+The skipped tests are the helper entries that only another test starts, the
+probe of an installed bundle, which runs only with `FAROL_PROBE=1`, and two tests
+of the Linux fence.
+
+**Previous qualification.** The previous record was
 `macos-26A434-arm64-engine-watchdog-v40`. The adapter moved to
-`infra/clients/process` and one import of a pinned file changed with it; the
-launch, the profile and the watchdog are those of v39. The four commands below
-passed for it on 31 December 2026 on the owner's Mac outside any sandbox, and so
-did `^TestNativeWorkspace` of `infra/clients/shell`, which covers the Finder login
-and repeated builds through the scratch owner.
+`infra/clients/process` and one import of a pinned file changed with it. The four
+commands below and `^TestNativeWorkspace` of `infra/clients/shell` passed for it on
+31 December 2026.
 
 Two more checks failed once each and then passed on the same source, while the
 load average of the Mac was between 13 and 71:

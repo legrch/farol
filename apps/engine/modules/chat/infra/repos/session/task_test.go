@@ -41,16 +41,16 @@ func TestBoundsRetentionAndDeletesOnlyTheExactTask(t *testing.T) {
 // Three compactions under a retention of two, the third left in a state that
 // is not over.
 func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
-	third := func(t *testing.T, s *Store) *flight {
+	third := func(t *testing.T, s *Repo) *flight {
 		cycle(t, s, 1)
 		cycle(t, s, 2)
 		return admit(t, s, numbered(3))
 	}
 	for name, c := range map[string]struct {
-		leave func(*testing.T, *Store)
+		leave func(*testing.T, *Repo)
 		code  string
 	}{
-		"unknown": {func(t *testing.T, s *Store) {
+		"unknown": {func(t *testing.T, s *Repo) {
 			f := third(t, s)
 			f.save(retained.Begun(f.current, f.request), nil)
 			f.save(f.current.RequestCheckpoint())
@@ -58,8 +58,8 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 			f.save(retained.Unknown(f.current, "FIXTURE_UNKNOWN"), nil)
 			f.release()
 		}, ""},
-		"withheld": {func(t *testing.T, s *Store) { third(t, s).validated("checkpoint-3", 3000).offered().release() }, ""},
-		"unreleased": {func(t *testing.T, s *Store) {
+		"withheld": {func(t *testing.T, s *Repo) { third(t, s).validated("checkpoint-3", 3000).offered().release() }, ""},
+		"unreleased": {func(t *testing.T, s *Repo) {
 			cycle(t, s, 1)
 			cycle(t, s, 2)
 			cycle(t, s, 3)
@@ -69,7 +69,7 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 				t.Fatalf("%+v", got)
 			}
 		}, ""},
-		"fence changed": {func(t *testing.T, s *Store) {
+		"fence changed": {func(t *testing.T, s *Repo) {
 			for i := 1; i <= 3; i++ {
 				cycle(t, s, i)
 			}
@@ -78,7 +78,7 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 			current.Epoch++
 			check(t, s.Save(ctx, current, nil))
 		}, ""},
-		"admission changed": {func(t *testing.T, s *Store) {
+		"admission changed": {func(t *testing.T, s *Repo) {
 			for i := 1; i <= 3; i++ {
 				cycle(t, s, i)
 			}
@@ -88,7 +88,7 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 			check(t, err)
 			put(t, path, string(data), 0o600)
 		}, "CONTEXT_COMPLETION_ADMISSION_MISMATCH"},
-		"missing proof": {func(t *testing.T, s *Store) {
+		"missing proof": {func(t *testing.T, s *Repo) {
 			for i := 1; i <= 3; i++ {
 				cycle(t, s, i)
 			}

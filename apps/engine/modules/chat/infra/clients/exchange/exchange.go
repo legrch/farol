@@ -59,13 +59,13 @@ func (c Config) valid() bool {
 	return c.ValidID != nil && c.ValidID(c.ProfileID) && c.ValidID(c.BackendGeneration) && c.NewID != nil
 }
 
-// Exchange is transport correlation for one inherited host pipe, not a
+// Client is transport correlation for one inherited host pipe, not a
 // scheduler or turn owner. It retains at most eight one-shot reciprocal calls.
 // Memory is bounded by those live calls only: a settled call leaves the queue
 // and its random command ID is never reissued, so a late or repeated reply is
 // refused without a lifetime history. Chat owns all admission, intent, queue,
 // result and retry policy.
-type Exchange struct {
+type Client struct {
 	ctx    context.Context
 	config Config
 	queue  *exchange.Queue[bridge.Reply]
@@ -82,12 +82,12 @@ type Exchange struct {
 }
 
 var (
-	_ client.Exchange = (*Exchange)(nil)
-	_ client.Mailbox  = (*Exchange)(nil)
+	_ client.Exchange = (*Client)(nil)
+	_ client.Mailbox  = (*Client)(nil)
 )
 
 // New returns the exchange of one backend, which lives as long as ctx.
-func New(ctx context.Context, config Config) (*Exchange, error) {
+func New(ctx context.Context, config Config) (*Client, error) {
 	if ctx == nil || ctx.Err() != nil || !config.valid() {
 		return nil, errExchangeInvalid
 	}
@@ -97,21 +97,21 @@ func New(ctx context.Context, config Config) (*Exchange, error) {
 		end()
 		return nil, errExchangeInvalid
 	}
-	return &Exchange{ctx: ctx, config: config, queue: queue, pipe: pipe, end: end, attached: make(chan struct{})}, nil
+	return &Client{ctx: ctx, config: config, queue: queue, pipe: pipe, end: end, attached: make(chan struct{})}, nil
 }
 
 // Disconnect is the end of the pipe to the desktop. Every wait for the page ends
 // now, not at its deadline, and no later command is queued. It settles nothing:
 // each owner treats the call as one that was not answered. It cannot be
 // reversed.
-func (b *Exchange) Disconnect() {
+func (b *Client) Disconnect() {
 	b.ending.Lock()
 	defer b.ending.Unlock()
 	b.end()
 }
 
 // gone reports that the pipe ended while the runtime goes on.
-func (b *Exchange) gone() bool {
+func (b *Client) gone() bool {
 	return b.pipe.Err() != nil && b.ctx.Err() == nil
 }
 
@@ -119,7 +119,7 @@ func (b *Exchange) gone() bool {
 // It wakes an idle reciprocal poll without closing the pipe needed for the
 // retirement ACK. Outstanding effects must settle first; this supplies no
 // provider cleanup or retirement proof and cannot be reversed.
-func (b *Exchange) QuiescePolling() error {
+func (b *Client) QuiescePolling() error {
 	if b.queue.Quiesce() != nil {
 		return errExchangeNotQuiescent
 	}
@@ -127,14 +127,14 @@ func (b *Exchange) QuiescePolling() error {
 }
 
 // State observes the underlying queue. It grants no custody of any call.
-func (b *Exchange) State() exchange.State {
+func (b *Client) State() exchange.State {
 	return b.queue.State()
 }
 
 // Exchange hands command out at most once and waits for its answer. An error that
 // is client.ErrNotHandedOut proves that no poll was given the command; after any
 // other error it may have run.
-func (b *Exchange) Exchange(ctx context.Context, command bridge.Command) (bridge.Reply, error) {
+func (b *Client) Exchange(ctx context.Context, command bridge.Command) (bridge.Reply, error) {
 	call, err := b.submit(ctx, command)
 	if err != nil {
 		return nil, unsent{err}
@@ -159,7 +159,7 @@ func (b *Exchange) Exchange(ctx context.Context, command bridge.Command) (bridge
 
 // awaitPeer reports whether the call is to be waited for: a desktop has polled,
 // or the call ended first. It is false once the window passed without a poll.
-func (b *Exchange) awaitPeer(call *exchange.Call[bridge.Reply]) bool {
+func (b *Client) awaitPeer(call *exchange.Call[bridge.Reply]) bool {
 	window := time.NewTimer(attachWindow)
 	defer window.Stop()
 	select {
@@ -173,7 +173,7 @@ func (b *Exchange) awaitPeer(call *exchange.Call[bridge.Reply]) bool {
 }
 
 // submit queues command. Its every error precedes the queue.
-func (b *Exchange) submit(ctx context.Context, command bridge.Command) (*exchange.Call[bridge.Reply], error) {
+func (b *Client) submit(ctx context.Context, command bridge.Command) (*exchange.Call[bridge.Reply], error) {
 	if ctx == nil || ctx.Err() != nil || b.ctx.Err() != nil {
 		return nil, errExchangeUnavailable
 	}
@@ -217,7 +217,7 @@ func submitError(err error) error {
 
 // Next hands out the oldest command that still can run, once. The first call says
 // that a desktop drives the page.
-func (b *Exchange) Next(ctx context.Context, deadlineMillis uint64) (*client.Handout, error) {
+func (b *Client) Next(ctx context.Context, deadlineMillis uint64) (*client.Handout, error) {
 	until, err := instant(deadlineMillis)
 	if err != nil {
 		return nil, err
@@ -233,7 +233,7 @@ func (b *Exchange) Next(ctx context.Context, deadlineMillis uint64) (*client.Han
 // Complete brings the reply to a command. The queue consumes the call before this
 // reads the reply: a malformed or crossed one cannot be corrected by another Send,
 // another completion or a later request with the same call ID.
-func (b *Exchange) Complete(id, kind string, body []byte) error {
+func (b *Client) Complete(id, kind string, body []byte) error {
 	err := b.queue.Complete(id, func(sent exchange.Command) (bridge.Reply, error) {
 		if kind != sent.Kind {
 			return nil, errReplyKindMismatch
@@ -248,7 +248,7 @@ func (b *Exchange) Complete(id, kind string, body []byte) error {
 
 // Discard spends the delivered command an unreadable reply names, so that no
 // later reply can answer it. It reports whether there was such a command.
-func (b *Exchange) Discard(id string) bool {
+func (b *Client) Discard(id string) bool {
 	err := b.queue.Complete(id, func(exchange.Command) (bridge.Reply, error) {
 		return nil, errReplyInvalid
 	})

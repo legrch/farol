@@ -265,7 +265,7 @@ func running(t *testing.T) *engine {
 	e.shared = lifetime.New(nil, func() (capability.Profile, error) {
 		e.opens++
 		kept = journal(t)
-		made, err := profile.New(profile.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
+		made, err := profile.New(profile.Deps{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 			Bound: func() bool { return true }, Journal: kept, Clients: e.publication, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Turns: turns(t),
 			NewFlag: func() client.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
 		if err != nil {
@@ -279,7 +279,7 @@ func running(t *testing.T) *engine {
 			return e.lease, func(context.Context) error { return nil }, nil
 		}
 	}
-	e.run = handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Lifetime: e.shared.Retire,
+	e.run = handoffcap.New(handoffcap.Deps{Rights: task.HandoffRights{See: true, Control: true}, Lifetime: e.shared.Retire,
 		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
 		Clock: e.publication, WithDeadline: context.WithDeadline,
 		Open: func(launched func()) (none capability.HandoffParts, err error) {
@@ -287,21 +287,21 @@ func running(t *testing.T) *engine {
 			if err != nil {
 				return none, err
 			}
-			may, err := access.New(access.Dependencies{Origin: e.publication.grant.Origin, Work: e.publication, Agents: e.publication, Clock: e.publication})
+			may, err := access.New(access.Deps{Origin: e.publication.grant.Origin, Work: e.publication, Agents: e.publication, Clock: e.publication})
 			if err != nil {
 				return none, err
 			}
-			looks, err := observation.New(observation.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span, Access: may, Grants: e.publication, Clock: e.publication})
+			looks, err := observation.New(observation.Deps{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span, Access: may, Grants: e.publication, Clock: e.publication})
 			if err != nil {
 				return none, err
 			}
-			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span, Access: may, Observation: looks,
+			changes, err := effect.New(effect.Deps{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span, Access: may, Observation: looks,
 				Revisions: e.publication, IDs: id.Random{}, Clock: e.publication, Budget: deadlines(), Launched: launched,
 				Projects: e.publication})
 			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span,
 				Access: may, Observation: looks, Projects: e.publication, Effects: changes}, err
 		}})
-	e.methods = methods(handoff.New(handoff.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
+	e.methods = methods(handoff.New(handoff.Deps{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
 		Clock: e.publication, WithDeadline: context.WithDeadline,
 		Slot: capability.HandoffSlot{Project: func(context.Context, publication.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })

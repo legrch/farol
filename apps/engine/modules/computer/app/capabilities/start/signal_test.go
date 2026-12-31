@@ -40,7 +40,7 @@ func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 		t.Fatal("a new slot is held")
 	}
 	last := connector.Session{Binding: wire.Binding{RuntimeID: "r"}, Open: true}
-	s := New(Dependencies{Slot: targetSlot, Session: lastSession{last: last}, Tunnel: quietTunnel{state: tunnel.State{Running: true, RuntimeGeneration: "r"}}})
+	s := New(Deps{Slot: targetSlot, Session: lastSession{last: last}, Tunnel: quietTunnel{state: tunnel.State{Running: true, RuntimeGeneration: "r"}}})
 	if held := s.State(); held != (connector.Process{Running: true, Runtime: "r", Session: last}) {
 		t.Fatalf("%+v", held)
 	}

@@ -87,7 +87,7 @@ func pendEdit(t *testing.T, launch role.Launch) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved := settingscap.New(settingscap.Dependencies{Documents: file, NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
+	saved := settingscap.New(settingscap.Deps{Documents: file, NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
 	_ = saved.Initialize(context.Background(), false)
 	slot := saved.Slot(settings.Scope{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID})
 	before, err := slot.Load(context.Background())

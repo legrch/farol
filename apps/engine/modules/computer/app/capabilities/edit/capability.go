@@ -17,8 +17,8 @@ const pathBytes = 4096
 
 var errResultCrossed = errors.New("settings_mutation_result_crossed")
 
-// Dependencies are the edits' ports.
-type Dependencies struct {
+// Deps are the edits' ports.
+type Deps struct {
 	Ledger repo.SettingsLedger
 	// Renew refreshes the current approval.
 	Renew func(context.Context) error
@@ -36,12 +36,12 @@ type Dependencies struct {
 // Capability is the one owner of the Settings edits over one ledger. Production
 // reaches it only through the delivery, which saves the pending publication
 // first. It holds no state, and one without its ports refuses.
-type Capability struct{ d Dependencies }
+type Capability struct{ d Deps }
 
 var _ capability.SettingsEdits = (*Capability)(nil)
 
 // New returns the owner over d.
-func New(d Dependencies) *Capability {
+func New(d Deps) *Capability {
 	return &Capability{d: d}
 }
 

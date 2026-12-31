@@ -155,7 +155,7 @@ func (silent) Println(...any) {}
 // live is the owner of the live tasks under a state directory, without one a
 // registry that is never open.
 func live(directory string, contexts *continuity.Capability) (*registry.Service, error) {
-	parts := registry.Dependencies{Now: clock.System{}.Now, NewID: (&made{LeftTask, "session-left", "turn-left"}).New, Log: silent{},
+	parts := registry.Deps{Now: clock.System{}.Now, NewID: (&made{LeftTask, "session-left", "turn-left"}).New, Log: silent{},
 		Gate: &sync.Mutex{}, Contexts: contexts}
 	if directory == "" {
 		return registry.New(parts), nil

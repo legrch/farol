@@ -74,7 +74,7 @@ func walk(state string) (int, error) {
 var errUnsynced = errors.New("the saved conversation directory is not synced")
 
 // create makes the state directory and the record directory below it.
-func (r *Repository) create() error {
+func (r *Repo) create() error {
 	err := durable.Make(r.state)
 	if errors.Is(err, durable.ErrUnsynced) {
 		return errors.Join(errUnsynced, err)
@@ -100,7 +100,7 @@ func (r *Repository) create() error {
 // changing is directory for a call that answers for what it wrote. The name of
 // the record directory is synced into the state directory first. That is done
 // once in a process, because an earlier one may have ended before it.
-func (r *Repository) changing() (directory, error) {
+func (r *Repo) changing() (directory, error) {
 	records, err := r.directory()
 	if err != nil || r.proven.Load() {
 		return records, err
@@ -127,7 +127,7 @@ func unopened(err error) repo.SavedConversationWrite {
 // directory creates and opens the record directory. It must be a directory of
 // this user and no link; access by others is taken away. Both are decided on the
 // opened descriptor, which is also the only thing changed.
-func (r *Repository) directory() (directory, error) {
+func (r *Repo) directory() (directory, error) {
 	if err := r.create(); err != nil {
 		return directory{}, err
 	}
@@ -154,7 +154,7 @@ func (r *Repository) directory() (directory, error) {
 }
 
 // private reports whether an entry is a record file only its owner can reach.
-func (r *Repository) private(entry unix.Stat_t) bool {
+func (r *Repo) private(entry unix.Stat_t) bool {
 	return uint32(entry.Mode)&unix.S_IFMT == unix.S_IFREG && entry.Nlink == 1 &&
 		int(entry.Uid) == r.user && uint32(entry.Mode)&0o077 == 0
 }

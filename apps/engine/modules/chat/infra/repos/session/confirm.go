@@ -15,7 +15,7 @@ const (
 )
 
 // accepted reads the same proof when saving a transition and when recovering it.
-func (s *Store) accepted(current session.Session) (session.Envelope, bool, error) {
+func (s *Repo) accepted(current session.Session) (session.Envelope, bool, error) {
 	done, ok := current.Completed()
 	if !ok || current.LastCheckpointID == nil {
 		return session.Envelope{}, false, nil
@@ -28,7 +28,7 @@ func (s *Store) accepted(current session.Session) (session.Envelope, bool, error
 }
 
 // admitted requires both admission records of an operation.
-func (s *Store) admitted(asked session.Admission) error {
+func (s *Repo) admitted(asked session.Admission) error {
 	boundary, epoch := s.admissionFiles(asked)
 	for _, path := range []string{epoch, boundary} {
 		original, found, err := s.admission(path)
@@ -42,7 +42,7 @@ func (s *Store) admitted(asked session.Admission) error {
 	return nil
 }
 
-func (s *Store) completion(binding session.Binding, operationID string) (Completion, bool, error) {
+func (s *Repo) completion(binding session.Binding, operationID string) (Completion, bool, error) {
 	proof, found, err := record(s, s.layout.Completion(binding, operationID), s.limits.CompletionClass(),
 		func(value any) (Completion, error) { return DecodeCompletion(value, binding, operationID) })
 	if err != nil || !found {
@@ -53,7 +53,7 @@ func (s *Store) completion(binding session.Binding, operationID string) (Complet
 
 // confirmed reports whether the operation is proven completed: by the head
 // checkpoint of an active session, or by evidence of an earlier epoch.
-func (s *Store) confirmed(binding session.Binding, operationID string) (bool, error) {
+func (s *Repo) confirmed(binding session.Binding, operationID string) (bool, error) {
 	current, found, err := s.load(binding)
 	if err != nil {
 		return false, err
@@ -98,7 +98,7 @@ func (s *Store) confirmed(binding session.Binding, operationID string) (bool, er
 // says that the whole context is to go, and only then is the admission of a
 // session that was never stored no trace: until a compaction of it runs, it
 // still keeps the source of its operation.
-func (s *Store) operations(binding session.Binding, closing bool) (map[string]bool, error) {
+func (s *Repo) operations(binding session.Binding, closing bool) (map[string]bool, error) {
 	ids := map[string]bool{}
 	current, stored, err := s.load(binding)
 	if err != nil {
@@ -149,7 +149,7 @@ func (s *Store) operations(binding session.Binding, closing bool) (map[string]bo
 }
 
 // completed adds the operations that have completion evidence.
-func (s *Store) completed(binding session.Binding, ids map[string]bool) error {
+func (s *Repo) completed(binding session.Binding, ids map[string]bool) error {
 	entries, err := names(s.layout.Task(binding))
 	if err != nil {
 		return err
@@ -179,7 +179,7 @@ func (s *Store) completed(binding session.Binding, ids map[string]bool) error {
 
 // recorded adds the operations named by summaries and admissions. An abandoned
 // admission is no operation: there is nothing of it to prove.
-func (s *Store) recorded(binding session.Binding, ids map[string]bool, abandoned func(session.Admission) (bool, error)) error {
+func (s *Repo) recorded(binding session.Binding, ids map[string]bool, abandoned func(session.Admission) (bool, error)) error {
 	for _, directory := range []string{s.layout.Summaries(binding), s.layout.Epochs(binding), s.layout.Boundaries(binding)} {
 		entries, err := names(directory)
 		if err != nil {

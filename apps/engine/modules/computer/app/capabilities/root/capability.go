@@ -31,9 +31,9 @@ type Parts[M any] struct {
 	publication.Renewals
 }
 
-// Dependencies are what the root is made of. Journal, Clock, Edits and Sessions
+// Deps are what the root is made of. Journal, Clock, Edits and Sessions
 // are read when used: composition may have them only later.
-type Dependencies[M any] struct {
+type Deps[M any] struct {
 	Publications *publication.Capability
 	// Lifetime is the backend lifetime.
 	Lifetime context.Context
@@ -55,7 +55,7 @@ type Dependencies[M any] struct {
 // Capability is the root of the one connector session. A nil one was not
 // composed: its slot ports have no root and it has no session to end.
 type Capability[M any] struct {
-	d Dependencies[M]
+	d Deps[M]
 	// home answers the ports of the slots. New makes it once: ports compare it.
 	home *session.SlotHome[*Parts[M]]
 }
@@ -63,7 +63,7 @@ type Capability[M any] struct {
 var _ capability.ConnectorVerifier[*Parts[struct{}]] = (*Capability[struct{}])(nil)
 
 // New returns the root over its dependencies.
-func New[M any](d Dependencies[M]) *Capability[M] {
+func New[M any](d Deps[M]) *Capability[M] {
 	c := &Capability[M]{d: d}
 	c.home = &session.SlotHome[*Parts[M]]{
 		Composed: func() bool { return c.d.Publications != nil },

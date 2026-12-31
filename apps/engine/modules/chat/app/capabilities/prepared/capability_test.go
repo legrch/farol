@@ -90,7 +90,7 @@ func (e *effects) Println(...any)                           {}
 func started(t *testing.T) (*Capability, *effects) {
 	t.Helper()
 	e := &effects{fail: map[string]error{}, granted: true, now: time.Now()}
-	s, err := New(Dependencies{Gate: &sync.Mutex{}, Ledger: e, Saved: keeper{e}, Files: e, Clock: e, Log: e})
+	s, err := New(Deps{Gate: &sync.Mutex{}, Ledger: e, Saved: keeper{e}, Files: e, Clock: e, Log: e})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ var (
 )
 
 func TestEveryPortIsNeededAndNoneIsCalled(t *testing.T) {
-	if _, err := New(Dependencies{}); !errors.Is(err, errDependencies) {
+	if _, err := New(Deps{}); !errors.Is(err, errDependencies) {
 		t.Fatal(err)
 	}
 	_, e := started(t)

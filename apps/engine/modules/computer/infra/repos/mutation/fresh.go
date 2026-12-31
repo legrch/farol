@@ -13,7 +13,7 @@ var errProcessSafetyUnconfirmed = errors.New("FRESH_SESSION_PROCESS_SAFETY_UNCON
 // FreshHistory is what a fresh start learns from retained processes before any
 // method is exposed: whether an earlier write may still be running. A start that
 // is not fresh inspects nothing. An unreadable history refuses the start.
-func (r *Repository) FreshHistory(ctx context.Context, fresh bool, selection SettledSelection) (bool, error) {
+func (r *Repo) FreshHistory(ctx context.Context, fresh bool, selection SettledSelection) (bool, error) {
 	if !fresh {
 		return false, nil
 	}
@@ -23,7 +23,7 @@ func (r *Repository) FreshHistory(ctx context.Context, fresh bool, selection Set
 // UnsettledWrites names each write that the last inspection found still unsettled
 // by the key of its record, which stays the same for the life of the record, and
 // tells when it was recorded.
-func (r *Repository) UnsettledWrites() map[string]time.Time {
+func (r *Repo) UnsettledWrites() map[string]time.Time {
 	if r == nil {
 		return nil
 	}

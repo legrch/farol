@@ -22,7 +22,7 @@ import (
 
 // This consumer-owned fixture adapter maps published policy DTOs, with explicit
 // Codex selection. Neither selection nor source eligibility is mocked here.
-type modelResolver struct{ rules *policyapi.Contract }
+type modelResolver struct{ rules *policyapi.Server }
 
 func (r modelResolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capability.TaskSourceModelResolution, error) {
 	out, err := r.rules.Resolve(ctx, policyapi.Request{Config: raw, Selection: []byte(`{"harness":"codex"}`)})
@@ -36,7 +36,7 @@ func (r modelResolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (
 	}
 	return mapped, nil
 }
-func compose() *sourceapi.Contract {
+func compose() *sourceapi.Server {
 	rules := policyapi.New(policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"}))
 	return sourceapi.New(sourcesvc.New(settings.JSONDecoder{}, modelResolver{rules}))
 }

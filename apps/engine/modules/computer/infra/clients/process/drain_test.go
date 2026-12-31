@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Opt-in lower-boundary leaf test ONLY. No Seatbelt/Qualification, held role,
@@ -167,7 +167,7 @@ func nativeDrainLeaf(t *testing.T, mode string) {
 			}
 		}
 		receipt, err := child.Cancel(context.Background())
-		if err != nil || receipt.Status != processdomain.CancelStatusRequested {
+		if err != nil || receipt.Status != process.CancelStatusRequested {
 			t.Fatal("original stop refused/unknown; no retry", receipt, err)
 		}
 	}
@@ -190,7 +190,7 @@ func nativeDrainLeaf(t *testing.T, mode string) {
 	if !bytes.Equal(out.snapshot(), []byte{0, 255, 'O'}) || !bytes.Equal(diagnostic.snapshot(), []byte{0, 255, 'E'}) {
 		t.Fatal("binary leaf output differed from independently retained bytes")
 	}
-	if observed.GroupCleanup != processdomain.CleanupUnverified || observed.DescendantCleanup != processdomain.CleanupUnverified {
+	if observed.GroupCleanup != process.CleanupUnverified || observed.DescendantCleanup != process.CleanupUnverified {
 		t.Fatal("direct leaf invented process-tree containment")
 	}
 	t.Logf("one original Wait, stops=%d, both EOF/copies observed; group/descendants unverified; stdin acceptance unproven", owner.stops.Load())

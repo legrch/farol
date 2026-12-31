@@ -16,7 +16,7 @@ import (
 // Save replaces the record: a synced temporary file takes its name, and the
 // directory is synced. The context is observed only before the work starts: a
 // started write is finished, never abandoned.
-func (r *Repository) Save(ctx context.Context, record conversation.Record) repo.SavedConversationWrite {
+func (r *Repo) Save(ctx context.Context, record conversation.Record) repo.SavedConversationWrite {
 	if ctx.Err() != nil || !record.Valid() {
 		return repo.SavedConversationRefused
 	}
@@ -49,7 +49,7 @@ func (r *Repository) Save(ctx context.Context, record conversation.Record) repo.
 // stage writes the content to a temporary file of mode 0600 and syncs it. It
 // returns the name and a descriptor of the file, which the caller closes. On a
 // failure the file is removed; the record was never touched.
-func (r *Repository) stage(records directory, content []byte) (string, int, error) {
+func (r *Repo) stage(records directory, content []byte) (string, int, error) {
 	temporary, err := descriptor.Name("."+name+".", 16, ".tmp")
 	if err != nil {
 		return "", -1, err
@@ -82,7 +82,7 @@ func (r *Repository) stage(records directory, content []byte) (string, int, erro
 
 // discard removes the staged file if the temporary name still holds it, and says
 // whether it did. An entry that is not ours is left.
-func (r *Repository) discard(records directory, temporary string, staged int) bool {
+func (r *Repo) discard(records directory, temporary string, staged int) bool {
 	if _, ok := descriptor.Named(records.descriptor(), temporary, staged); !ok {
 		return false
 	}
@@ -92,7 +92,7 @@ func (r *Repository) discard(records directory, temporary string, staged int) bo
 
 // settle makes a changed directory durable. After the change, a failure here
 // proves nothing either way.
-func (r *Repository) settle(records directory) repo.SavedConversationWrite {
+func (r *Repo) settle(records directory) repo.SavedConversationWrite {
 	if r.system.sync(records.file) != nil || !records.current() {
 		return repo.SavedConversationUnproven
 	}

@@ -13,13 +13,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var _ client.Files = (*Workspace)(nil)
+var _ client.Files = (*Client)(nil)
 
 // Search is descriptor-bound, with the active helper's file/scan/result bounds.
 // It searches LF-delimited UTF-8 lines and returns workspace-relative paths.
 // Result flags are independent: neither an empty nor a partial result proves
 // absence. Like List/Read, this is not an atomic snapshot of the whole tree.
-func (w *Workspace) Search(ctx context.Context, request client.SearchRequest) (*client.SearchResponse, error) {
+func (w *Client) Search(ctx context.Context, request client.SearchRequest) (*client.SearchResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func (w *Workspace) Search(ctx context.Context, request client.SearchRequest) (*
 type searchScan struct {
 	ctx                                 context.Context
 	deadline                            time.Time
-	workspace                           *Workspace
+	workspace                           *Client
 	root                                int
 	policy                              policy
 	expression                          *regexp.Regexp

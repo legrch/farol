@@ -224,7 +224,7 @@ func TestDiscoveryAdmitsNoAuthorityFromItsBody(t *testing.T) {
 // In-memory access and workspace doubles only. No native filesystem, process,
 // provider, production owner or durable fixed lease is qualified by this fixture.
 type discoveryAccess struct {
-	*access.Repository
+	*access.Repo
 	binding authority.Binding
 }
 
@@ -276,7 +276,7 @@ func discoveryContract(t *testing.T) (workspaces, *discoveryWorkspace) {
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
 	native := &discoveryWorkspace{}
-	selected := discoveryAccess{Repository: store, binding: authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
+	selected := discoveryAccess{Repo: store, binding: authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
 	return contracted(t, selected, native, now), native
 }
 
@@ -427,7 +427,7 @@ func converse(t *testing.T, methods map[string]envelope.Method, requests ...wire
 
 // A service without a lease refuses: valid correlation on the wire makes none.
 func TestDiscoveryDoesNotCreateAnExecutionLease(t *testing.T) {
-	_, unleased := workspace.For(workspace.New(workspace.Dependencies{}), nil)
+	_, unleased := workspace.For(workspace.New(workspace.Deps{}), nil)
 	for _, found := range discoveries(t) {
 		calls := 0
 		out, err := found.serve(func(context.Context) (workspaces, error) { calls++; return nil, RouteFailure(unleased) }, testPeer).

@@ -63,9 +63,9 @@ func failure(err error) error {
 // read intents.
 type conversations interface{ capability.ReadTurns }
 
-// Facade is captured from trusted composition of one existing lifecycle owner.
+// Server is captured from trusted composition of one existing lifecycle owner.
 // Handle is created only by successful source admission; IDs/URLs cannot forge it.
-type Facade struct{ service conversations }
+type Server struct{ service conversations }
 type Handle struct {
 	current capability.StagedTurn
 	source  capability.ReadTurn
@@ -73,8 +73,8 @@ type Handle struct {
 
 // New captures the owner. An absent owner, also a nil pointer in the port,
 // refuses every operation itself.
-func New(service conversations) *Facade {
-	return &Facade{service: service}
+func New(service conversations) *Server {
+	return &Server{service: service}
 }
 
 func toInput(i Input) conversation.Input {

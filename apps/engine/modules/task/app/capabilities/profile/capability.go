@@ -20,8 +20,8 @@ const (
 	maxTasks  = 1024
 )
 
-// Dependencies are the lifetime's ports and the trusted identity it serves.
-type Dependencies struct {
+// Deps are the lifetime's ports and the trusted identity it serves.
+type Deps struct {
 	OwnerID, ProfileID, BackendGeneration string
 	// Bound reports that composition still joins this owner, backend and Chat.
 	Bound   func() bool
@@ -42,7 +42,7 @@ type Dependencies struct {
 // while holding the gate, and the gate is never held across authority, clock,
 // verifier, parent or provider calls.
 type Capability struct {
-	d         Dependencies
+	d         Deps
 	tasks     map[string]*owned
 	clients   map[client.ProfileClient]registration
 	routes    []repo.SelectedJournal
@@ -92,7 +92,7 @@ type turn struct {
 
 // New is inert: it opens no journal and no client. Without the turns or the flags
 // there is no lifetime.
-func New(d Dependencies) (*Capability, error) {
+func New(d Deps) (*Capability, error) {
 	if d.Turns == nil || d.NewFlag == nil {
 		return nil, task.ErrUnavailable
 	}

@@ -65,7 +65,7 @@ func publisher(t *testing.T) *publishing {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	ids := 0
-	root, err := publicationcap.New(publicationcap.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
+	root, err := publicationcap.New(publicationcap.Deps{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State: &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
@@ -91,7 +91,7 @@ var ticking = func() port.Clock { return access.Clock{} }
 func (p *publishing) browser() *browse.Capability { return reads(p.Capability, p) }
 
 func reads(folderPublication capability.FolderPublication, p *publishing) *browse.Capability {
-	return browse.New(browse.Dependencies{Publication: folderPublication, Native: func() client.Folders { return p.native }, Clock: ticking})
+	return browse.New(browse.Deps{Publication: folderPublication, Native: func() client.Folders { return p.native }, Clock: ticking})
 }
 
 // publish withdraws the fence and publishes the folder at generation, for life.
@@ -254,7 +254,7 @@ func TestWhatTheOwnerCannotSayStaysUnknown(t *testing.T) {
 	p := publisher(t)
 	p.publish(t, 7, time.Hour)
 	// No edit of this test reaches the other ports.
-	dispatched, err := delivery.New(delivery.DeliveryDependencies{Gate: &sync.Mutex{}, Store: struct{ repo.DeliveryStore }{},
+	dispatched, err := delivery.New(delivery.DeliveryDeps{Gate: &sync.Mutex{}, Store: struct{ repo.DeliveryStore }{},
 		Outcomes: struct{ capability.SettingsEdits }{}, Publication: p.Capability, Clock: struct{ port.Clock }{},
 		NewID: func() (string, error) { return "", nil }})
 	if err != nil {

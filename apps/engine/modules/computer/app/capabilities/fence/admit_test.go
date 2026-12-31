@@ -128,7 +128,7 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 	if err := owner.Prepare(ctx, digest, seen); err != nil {
 		t.Fatal(err)
 	}
-	member := lifecycle.New(lifecycle.Dependencies{Gate: &sync.Mutex{}, Root: owner, Fence: s, Timers: &fake.Timers{}})
+	member := lifecycle.New(lifecycle.Deps{Gate: &sync.Mutex{}, Root: owner, Fence: s, Timers: &fake.Timers{}})
 	t.Cleanup(func() { _, _ = member.End(ctx, lifecycle.EndCommand{}) })
 	if _, err := member.Admit(ctx, lifecycle.AdmitCommand{Digest: digest}); err != nil {
 		t.Fatal(err)

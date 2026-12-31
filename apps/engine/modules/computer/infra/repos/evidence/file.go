@@ -30,8 +30,8 @@ const (
 	codeUnknown = "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
 )
 
-// File writes the chosen file. The zero value is ready.
-type File struct {
+// Repo writes the chosen file. The zero value is ready.
+type Repo struct {
 	// step runs before the named step of a replacement and fails it with its
 	// error; nil outside tests.
 	step func(name string) error
@@ -39,7 +39,7 @@ type File struct {
 	system string
 }
 
-var _ repo.Evidence = File{}
+var _ repo.Evidence = Repo{}
 
 func unsafe() error {
 	return failure.New(failure.Refused, codeUnsafe)
@@ -55,7 +55,7 @@ func uncertain() error {
 	return failure.New(failure.Unknown, codeUnknown)
 }
 
-func (f File) at(name string) error {
+func (f Repo) at(name string) error {
 	if f.step == nil {
 		return nil
 	}
@@ -63,7 +63,7 @@ func (f File) at(name string) error {
 }
 
 // Replace puts content at target with mode 0600 and answers its name.
-func (f File) Replace(ctx context.Context, target string, content []byte, publish func() bool) (string, error) {
+func (f Repo) Replace(ctx context.Context, target string, content []byte, publish func() bool) (string, error) {
 	// The folder is taken as written, not cleaned: ".." after a link means the
 	// link's parent.
 	folder, name := filepath.Split(target)
@@ -145,7 +145,7 @@ func replaceable(folder int, name string) error {
 // file system may refuse; an ordinary fsync is then the durability there is, as
 // Node took it, and only its failure counts. Elsewhere File.Sync is that fsync,
 // and a failed one is not asked again.
-func (f File) sync(file *os.File) error {
+func (f Repo) sync(file *os.File) error {
 	err := errors.Join(f.at("sync"), file.Sync())
 	if err == nil || cmp.Or(f.system, runtime.GOOS) != "darwin" {
 		return err
@@ -156,7 +156,7 @@ func (f File) sync(file *os.File) error {
 // stage writes the synced private sibling the rename publishes, and leaves
 // nothing where it fails or where ctx has ended: a call into a folder that
 // does not answer may return long after its caller left.
-func (f File) stage(ctx context.Context, folder int, content []byte) (string, error) {
+func (f Repo) stage(ctx context.Context, folder int, content []byte) (string, error) {
 	staged, err := descriptor.Name(".farol-support-", 16, ".tmp")
 	if err != nil || f.at("create") != nil {
 		return "", unchanged()

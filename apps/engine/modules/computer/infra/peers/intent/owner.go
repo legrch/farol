@@ -13,7 +13,7 @@ import (
 
 // owner is the one captured read admission of the Facade that minted it.
 type owner struct {
-	chat    *Chat
+	chat    *Client
 	actual  *conversation.ReadIntent
 	binding conversation.Binding
 }

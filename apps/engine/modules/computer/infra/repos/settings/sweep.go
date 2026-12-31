@@ -16,7 +16,7 @@ var siblings = regexp.MustCompile(`^\.(?:config\.json|` + heldName + `)\.[0-9a-f
 // not there or cannot be read, everything stays: a leftover of either then may
 // be the only copy of the owner's settings. What cannot be removed stays too,
 // and nothing reads it.
-func (f *File) Sweep() {
+func (f *Repo) Sweep() {
 	if saved, err := f.Load(); err != nil || saved == nil {
 		return
 	}

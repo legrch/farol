@@ -21,7 +21,7 @@ func (r Root) identity() journal.Root {
 // with no historical Handle, result body, positive current state or replay.
 // Generic New still rejects every existing claim. Boot owns proof retention across
 // process exit and must never manufacture this port from stored journal bytes.
-func NewAfterRetirement(ctx context.Context, root Root, next journal.Scope, limits Limits, origin repo.CleanRetirement) (*Repository, error) {
+func NewAfterRetirement(ctx context.Context, root Root, next journal.Scope, limits Limits, origin repo.CleanRetirement) (*Repo, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, failure(Cancelled, false)
 	}
@@ -67,7 +67,7 @@ func captureProof(ctx context.Context, origin repo.CleanRetirement) (journal.Ret
 
 // Adapter-private entry also supports cheap protocol fixtures. Production always
 // opens the qualified native root first and never accepts injected storage.
-func qualifySuccessor(ctx context.Context, r *Repository, next journal.Scope, proof journal.RetirementReceipt) error {
+func qualifySuccessor(ctx context.Context, r *Repo, next journal.Scope, proof journal.RetirementReceipt) error {
 	s := r.owner
 	raw, err := s.disk.read(s.limits.Bytes)
 	if err != nil {
@@ -89,7 +89,7 @@ func qualifySuccessor(ctx context.Context, r *Repository, next journal.Scope, pr
 	return nil
 }
 
-func (r *Repository) Retire(ctx context.Context, write journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+func (r *Repo) Retire(ctx context.Context, write journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}

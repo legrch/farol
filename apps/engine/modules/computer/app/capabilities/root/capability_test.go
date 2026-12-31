@@ -73,7 +73,7 @@ func (timers) Ticker(time.Duration) (<-chan time.Time, func()) { return nil, fun
 func publications(t *testing.T) *publication.Capability {
 	t.Helper()
 	none := func() error { return nil }
-	s, err := publication.New(publication.Dependencies{Effects: &gate{}, Projection: &gate{}, Fence: &gate{}, State: &gate{},
+	s, err := publication.New(publication.Deps{Effects: &gate{}, Projection: &gate{}, Fence: &gate{}, State: &gate{},
 		Claims: func(publication.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
@@ -91,8 +91,8 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{publications: publications(t), journal: &journal{}}
 }
 
-func (f *fixture) dependencies() Dependencies[methods] {
-	return Dependencies[methods]{Publications: f.publications, Lifetime: context.Background(),
+func (f *fixture) dependencies() Deps[methods] {
+	return Deps[methods]{Publications: f.publications, Lifetime: context.Background(),
 		Journal: func() repo.ConnectorJournal { return f.journal },
 		Clock:   func() port.Clock { return clock{} },
 		Edits:   func() write.Writer { return f.writer },
@@ -105,7 +105,7 @@ func (f *fixture) dependencies() Dependencies[methods] {
 }
 
 func TestNewAsksNothingOfItsDependencies(t *testing.T) {
-	c := New(Dependencies[methods]{})
+	c := New(Deps[methods]{})
 	parts, _ := New(newFixture(t).dependencies()).Guard(connector.Host{}, wire.Publication{}, 1)
 	if c == nil || parts.Owner != nil || parts.Route != nil || parts.Methods != nil || parts.Built != nil || parts.Renewal != nil {
 		t.Fatal("parts written before their port", parts)

@@ -76,7 +76,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner, err := lifecycle.New(ctx, journal.Scope{ProfileID: profile, BackendGeneration: backend}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: repo})
+	owner, err := lifecycle.New(ctx, journal.Scope{ProfileID: profile, BackendGeneration: backend}, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: repo})
 	if err != nil {
 		t.Fatal(err)
 	}

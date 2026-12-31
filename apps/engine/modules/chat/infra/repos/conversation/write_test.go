@@ -17,7 +17,7 @@ var errInjected = errors.New("injected")
 
 // failing is every way one change can fail, each with the only answer it may
 // give. kept says that the earlier record is still the saved one.
-func failing(t *testing.T, r *Repository) []struct {
+func failing(t *testing.T, r *Repo) []struct {
 	name, answer string
 	kept         bool
 	inject       func()
@@ -168,7 +168,7 @@ func TestSaveRefusesWithoutTouching(t *testing.T) {
 }
 
 // foreign puts an entry that this process did not make under the name.
-func foreign(t *testing.T, r *Repository, name string) {
+func foreign(t *testing.T, r *Repo, name string) {
 	t.Helper()
 	target := filepath.Join(records(r), name)
 	if err := os.Remove(target); err != nil {
@@ -186,16 +186,16 @@ func TestSaveLeavesAForeignTemporaryEntry(t *testing.T) {
 	before, after := made(t, "https://chatgpt.com/c/before00"), made(t, "https://chatgpt.com/c/after000")
 	for _, tc := range []struct {
 		name, answer string
-		inject       func(r *Repository, temporary *string)
+		inject       func(r *Repo, temporary *string)
 	}{
-		{"after a failed rename", "unproven", func(r *Repository, temporary *string) {
+		{"after a failed rename", "unproven", func(r *Repo, temporary *string) {
 			r.system.renameat = func(_ int, from string, _ int, _ string) error {
 				*temporary = from
 				foreign(t, r, from)
 				return errInjected
 			}
 		}},
-		{"after a failed write", "refused", func(r *Repository, temporary *string) {
+		{"after a failed write", "refused", func(r *Repo, temporary *string) {
 			r.system.write = func(file *os.File, _ []byte) (int, error) {
 				*temporary = file.Name()
 				foreign(t, r, file.Name())

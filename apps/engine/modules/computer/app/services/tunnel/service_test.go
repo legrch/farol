@@ -130,7 +130,7 @@ type served struct {
 func serve(t *testing.T) *served {
 	t.Helper()
 	s := &served{t: t, owner: &owner{}, judge: &judge{}}
-	s.client = tunnelcap.New(tunnelcap.Dependencies{Build: func(got tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
+	s.client = tunnelcap.New(tunnelcap.Deps{Build: func(got tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
 		if got != host {
 			return nil, errors.New("another host")
 		}
@@ -138,7 +138,7 @@ func serve(t *testing.T) *served {
 		s.report = report
 		return s.owner, nil
 	}})
-	s.Service = New(Dependencies{Tunnel: s.client, Timers: clock.System{}})
+	s.Service = New(Deps{Tunnel: s.client, Timers: clock.System{}})
 	s.judgedBy(s.judge)
 	t.Cleanup(func() { _ = s.close() })
 	return s

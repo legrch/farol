@@ -17,9 +17,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
-// Dependencies are the publication the folder commands read under and the parts
+// Deps are the publication the folder commands read under and the parts
 // of the root a read needs.
-type Dependencies struct {
+type Deps struct {
 	Publication capability.FolderPublication
 	// Native is the workspace on the disk, nil where the root has none. It and
 	// Clock are asked at each call: the routes are composed once, and each of
@@ -31,7 +31,7 @@ type Dependencies struct {
 // Capability reads approved folders: for the folder commands under the approval
 // published at the asked generation, for the desktop's listing under the lease
 // its caller brings. It creates no Chat or Task admission.
-type Capability struct{ d Dependencies }
+type Capability struct{ d Deps }
 
 var (
 	_ capability.FolderBrowser    = (*Capability)(nil)
@@ -39,7 +39,7 @@ var (
 )
 
 // New returns the reading over d.
-func New(d Dependencies) *Capability {
+func New(d Deps) *Capability {
 	return &Capability{d: d}
 }
 

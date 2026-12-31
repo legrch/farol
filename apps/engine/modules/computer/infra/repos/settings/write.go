@@ -18,7 +18,7 @@ import (
 var errChanged = errors.New("SETTINGS_CONDITIONAL_SOURCE_CHANGED")
 
 // Save replaces the document.
-func (f *File) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+func (f *Repo) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
 	if f.unknown.Load() {
 		return false, settings.WriteUnknown
 	}
@@ -71,7 +71,7 @@ func (f *File) Save(next *document.Object, fence repo.DocumentFence) (bool, erro
 }
 
 // sibling creates a new private file beside the one of that name.
-func (f *File) sibling(name string) (*os.File, error) {
+func (f *Repo) sibling(name string) (*os.File, error) {
 	made, err := id.Random{}.New()
 	if err != nil {
 		return nil, err
@@ -81,7 +81,7 @@ func (f *File) sibling(name string) (*os.File, error) {
 }
 
 // stage writes the synced sibling the rename publishes under that name.
-func (f *File) stage(name string, raw []byte) (string, error) {
+func (f *Repo) stage(name string, raw []byte) (string, error) {
 	file, err := f.sibling(name)
 	if err != nil {
 		return "", err
@@ -97,7 +97,7 @@ func (f *File) stage(name string, raw []byte) (string, error) {
 const room = 1 << 20
 
 // Room writes and syncs a private sibling of that size.
-func (f *File) Room() error {
+func (f *Repo) Room() error {
 	if err := f.prepare(); err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (f *File) Room() error {
 
 // nameless is an open sibling that no name leads to any more, so a process that
 // ends while it is written leaves nothing behind.
-func (f *File) nameless() (*os.File, error) {
+func (f *Repo) nameless() (*os.File, error) {
 	file, err := f.sibling(name)
 	if err != nil {
 		return nil, err
@@ -122,7 +122,7 @@ func (f *File) nameless() (*os.File, error) {
 }
 
 // holds reports that the file is exactly the document.
-func (f *File) holds(expected *document.Object) error {
+func (f *Repo) holds(expected *document.Object) error {
 	saved, err := f.Load()
 	if err != nil {
 		return err
@@ -137,7 +137,7 @@ func (f *File) holds(expected *document.Object) error {
 // is a replacement under the one writer, not a compare-and-swap of the file
 // system against strangers. Once the replacement was submitted, a failure is
 // unknown and no later write of this store is admitted.
-func (f *File) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
+func (f *Repo) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
 	if f.unknown.Load() {
 		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
 	}

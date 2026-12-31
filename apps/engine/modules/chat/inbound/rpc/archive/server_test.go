@@ -78,7 +78,7 @@ func (s *archiveStoreFixture) ReadStoredReply(context.Context, repo.ArchiveReadS
 func TestArchiveIngressRejectsEffectsAuthorityFieldsAndInvalidSelections(t *testing.T) {
 	store := &archiveStoreFixture{}
 	a := &authority{}
-	s, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: store})
+	s, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Deps{Authority: a, Store: store})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestArchiveIngressRejectsEffectsAuthorityFieldsAndInvalidSelections(t *test
 
 func TestArchiveIngressMethodSetIsClosedAndConcurrent(t *testing.T) {
 	a := &authority{}
-	s, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: &archiveStoreFixture{}})
+	s, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Deps{Authority: a, Store: &archiveStoreFixture{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func (q query) run(t *testing.T) recorded {
 	t.Helper()
 	a := &authority{closed: q.closed}
 	held := &answering{query: q, authority: a}
-	service, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: held})
+	service, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Deps{Authority: a, Store: held})
 	if err != nil {
 		t.Fatal(err)
 	}

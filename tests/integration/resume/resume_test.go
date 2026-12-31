@@ -159,7 +159,7 @@ func compose(t *testing.T, held *document.Object, scripted script) *desktop {
 }
 
 func (d *desktop) begin() {
-	d.service = resume.New(resume.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Desktop: d, Changed: d.Changed,
+	d.service = resume.New(resume.Deps{Records: d, Checks: d, Connector: d, Folders: d, Desktop: d, Changed: d.Changed,
 		Authority: hold{d, "authority"}, Slot: hold{d, "slot"}, Timers: d, BuildID: build,
 		Now: func() time.Time { now, _ := time.Parse(time.RFC3339Nano, at); return now }})
 }

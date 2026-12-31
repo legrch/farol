@@ -88,9 +88,9 @@ type resultStorage interface {
 	close() error
 }
 
-// Native holds one exclusive lifetime claim. Loaded records are historical data;
+// Repo holds one exclusive lifetime claim. Loaded records are historical data;
 // only publications known successful in this live owner qualify duplicate Retain.
-type Native struct {
+type Repo struct {
 	mu                 sync.Mutex
 	lifetime           context.Context
 	root               Root
@@ -102,13 +102,13 @@ type Native struct {
 	fenceErr, closeErr error
 }
 
-var _ repo.DurableResults = (*Native)(nil)
+var _ repo.DurableResults = (*Repo)(nil)
 
 func validResultComposition(ctx, lifetime context.Context, root Root, scope journal.Scope, limits Limits, mode string) bool {
 	return !nilContext(ctx) && !nilContext(lifetime) && ctx.Err() == nil && lifetime.Err() == nil && opaque.Valid(root.ProfileID) && root.ProfileID == scope.ProfileID && opaque.Valid(scope.BackendGeneration) && root.Identity.Device != 0 && root.Identity.Inode != 0 && (mode == "create" || mode == "open") && limits.Results > 0 && limits.Results <= MaxResults && limits.ResultBytes > 0 && limits.ResultBytes <= MaxResultBytes && limits.TotalBytes >= limits.ResultBytes && limits.TotalBytes <= MaxTotalBytes
 }
-func newResultOwner(ctx, lifetime context.Context, root Root, scope journal.Scope, limits Limits, disk resultStorage) (*Native, error) {
-	n := &Native{lifetime: lifetime, root: root, scope: scope, limits: limits, disk: disk, known: make(map[string]journal.ResultPublication)}
+func newResultOwner(ctx, lifetime context.Context, root Root, scope journal.Scope, limits Limits, disk resultStorage) (*Repo, error) {
+	n := &Repo{lifetime: lifetime, root: root, scope: scope, limits: limits, disk: disk, known: make(map[string]journal.ResultPublication)}
 	_, _, err := n.scan(ctx)
 	if err != nil {
 		_ = n.Close()
@@ -116,7 +116,7 @@ func newResultOwner(ctx, lifetime context.Context, root Root, scope journal.Scop
 	}
 	return n, nil
 }
-func (n *Native) check(ctx context.Context) error {
+func (n *Repo) check(ctx context.Context) error {
 	if nilContext(ctx) {
 		return Invalid
 	}
@@ -128,7 +128,7 @@ func (n *Native) check(ctx context.Context) error {
 	}
 	return nil
 }
-func (n *Native) uncertain() error {
+func (n *Repo) uncertain() error {
 	if !n.poisoned {
 		n.poisoned = true
 		n.fenceErr = n.disk.poison()
@@ -138,7 +138,7 @@ func (n *Native) uncertain() error {
 
 // scan qualifies all retained bytes, including earlier backend generations.
 // Neither a valid commit nor this scan proves the caller saw Retain success.
-func (n *Native) scan(ctx context.Context) (map[string]resultRecord, int, error) {
+func (n *Repo) scan(ctx context.Context) (map[string]resultRecord, int, error) {
 	keys, err := n.disk.inventory(ctx)
 	if err != nil || len(keys) > MaxResults {
 		return nil, 0, n.uncertain()
@@ -188,7 +188,7 @@ func (n *Native) scan(ctx context.Context) (map[string]resultRecord, int, error)
 	}
 	return records, total, nil
 }
-func (n *Native) Retain(ctx context.Context, q repo.RetainRequest) (*repo.RetainReceipt, error) {
+func (n *Repo) Retain(ctx context.Context, q repo.RetainRequest) (*repo.RetainReceipt, error) {
 	if n == nil {
 		return nil, Invalid
 	}
@@ -260,7 +260,7 @@ func resultReceipt(r resultRecord, p journal.ResultPublication) *repo.RetainRece
 
 // Read matches one exact original publication. It grants no historical terminal
 // qualification or current read authority; both belong to the caller service.
-func (n *Native) Read(ctx context.Context, q repo.ResultRead) (*repo.RetainRequest, error) {
+func (n *Repo) Read(ctx context.Context, q repo.ResultRead) (*repo.RetainRequest, error) {
 	if n == nil {
 		return nil, Invalid
 	}
@@ -297,7 +297,7 @@ func (n *Native) Read(ctx context.Context, q repo.ResultRead) (*repo.RetainReque
 
 // Fence attempts a durable UNKNOWN marker once, even after known publication or
 // cancellation. A failed attempt stays sticky in this owner; it is never retried.
-func (n *Native) Fence(ctx context.Context) error {
+func (n *Repo) Fence(ctx context.Context) error {
 	if n == nil || nilContext(ctx) {
 		return Invalid
 	}
@@ -312,7 +312,7 @@ func (n *Native) Fence(ctx context.Context) error {
 	}
 	return n.fenceErr
 }
-func (n *Native) Close() error {
+func (n *Repo) Close() error {
 	if n == nil {
 		return Invalid
 	}

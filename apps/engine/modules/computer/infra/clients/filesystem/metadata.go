@@ -61,7 +61,7 @@ func GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) 
 }
 
 // GitMetadata reads Git the same way under either file policy.
-func (w *Workspace) GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
+func (w *Client) GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	return GitMetadata(ctx, measured, historyApproved)
 }
 

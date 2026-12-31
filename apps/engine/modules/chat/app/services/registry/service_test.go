@@ -265,8 +265,8 @@ func fresh(t *testing.T) *world {
 	return w
 }
 
-func (w *world) parts() Dependencies {
-	return Dependencies{
+func (w *world) parts() Deps {
+	return Deps{
 		Repository: w.disk, Lease: w.lease, Now: fixed{}.Now, NewID: w.ids.New, Log: w.log,
 		Gate: &sync.Mutex{},
 	}

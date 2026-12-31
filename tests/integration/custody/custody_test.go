@@ -105,7 +105,7 @@ func (d *desktop) path(parts ...string) string {
 
 // documents is the real store with the failures a row recorded.
 type documents struct {
-	*settingsrepo.File
+	*settingsrepo.Repo
 	d *desktop
 }
 
@@ -114,7 +114,7 @@ func (s documents) Save(next *document.Object, fence repo.DocumentFence) (bool, 
 		s.d.save = false
 		return false, errSynthetic
 	}
-	attempted, err := s.File.Save(next, fence)
+	attempted, err := s.Repo.Save(next, fence)
 	if s.d.readback && attempted && err == nil {
 		s.d.readback, s.d.unreadable = false, true
 	}
@@ -126,7 +126,7 @@ func (s documents) Load() (*document.Object, error) {
 		s.d.unreadable = false
 		return nil, errSynthetic
 	}
-	return s.File.Load()
+	return s.Repo.Load()
 }
 
 // records notes each change of the connector record and arms its fault.
@@ -155,18 +155,18 @@ func (r records) Record(ctx context.Context, change request.Change) connector.Re
 
 // keys is the real key file with what a row did beside its replacement.
 type keys struct {
-	*custodyrepo.File
+	*custodyrepo.Repo
 	d *desktop
 }
 
 func (k keys) Stored() (bool, error) {
 	k.d.events = append(k.d.events, "key:status")
-	return k.File.Stored()
+	return k.Repo.Stored()
 }
 
 func (k keys) Digest() (string, bool, error) {
 	k.d.events = append(k.d.events, "key:digest")
-	return k.File.Digest()
+	return k.Repo.Digest()
 }
 
 func (k keys) Store(value connector.Secret) error {
@@ -175,7 +175,7 @@ func (k keys) Store(value connector.Secret) error {
 	case "key-kept":
 		return fmt.Errorf("%w: synthetic", repo.CredentialKept)
 	case "key-unknown":
-		must(k.d.t, k.File.Store(value))
+		must(k.d.t, k.Repo.Store(value))
 		return errSynthetic
 	case "another-change":
 		k.d.write()
@@ -185,7 +185,7 @@ func (k keys) Store(value connector.Secret) error {
 		must(k.d.t, err)
 		must(k.d.t, os.WriteFile(path, []byte(strings.Replace(string(raw), `"sidebarDefault": "full"`, `"sidebarDefault": "rail"`, 1)), 0o600))
 	}
-	return k.File.Store(value)
+	return k.Repo.Store(value)
 }
 
 // ReserveKeyChange grants: what the authority refuses is recorded in the rows
@@ -247,10 +247,10 @@ func (d *desktop) start() {
 	must(d.t, err)
 	key, err := custodyrepo.Open(d.path("private"))
 	must(d.t, err)
-	d.owner = settingscap.New(settingscap.Dependencies{Documents: documents{file, d}, NewID: func() string { return attempt }})
+	d.owner = settingscap.New(settingscap.Deps{Documents: documents{file, d}, NewID: func() string { return attempt }})
 	_ = d.owner.Initialize(context.Background(), false)
 	must(d.t, err)
-	d.service = custody.New(custody.Dependencies{
+	d.service = custody.New(custody.Deps{
 		Authority: d,
 		Records:   records{d.owner, d}, Keys: keys{key, d},
 		Process: d, Left: d.left,

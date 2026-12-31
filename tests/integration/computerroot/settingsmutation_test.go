@@ -57,7 +57,7 @@ type SettingsMutationIngress struct {
 	writeOwner
 	*ledgercap.Capability[*write.Attempt, *command.Attempt]
 	computer     *ComputerIngress
-	held         *mutationcap.Dependencies
+	held         *mutationcap.Deps
 	dependencies *capability.MutationOwners
 }
 
@@ -489,7 +489,7 @@ func withLedger(s *SettingsMutationIngress) *SettingsMutationIngress {
 	if err != nil {
 		panic(err)
 	}
-	*owner.held = mutationcap.Dependencies{Fallback: access.Clock{}}
+	*owner.held = mutationcap.Deps{Fallback: access.Clock{}}
 	owner.computer = nil
 	*s = *owner
 	return s
@@ -927,7 +927,7 @@ func TestSettingsMutationLedgerRulesTakeNoRootLock(t *testing.T) {
 }
 
 func TestAnAbsentOwnerRefusesAllWriters(t *testing.T) {
-	absent, err := container.WriteOwner(mutationcap.Dependencies{}, nil, nil)
+	absent, err := container.WriteOwner(mutationcap.Deps{}, nil, nil)
 	if absent != nil || err == nil {
 		t.Fatal(absent, err)
 	}

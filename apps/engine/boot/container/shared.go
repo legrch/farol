@@ -86,7 +86,7 @@ func (l launchOwners) fences(string) (chatport.ContextFences, error) {
 // without a state directory has the owners of no root, which admit none.
 func (l launchOwners) members() socket.Sessions {
 	return lifecyclerpc.Sessions(func() *lifecycle.Service {
-		return lifecycle.New(lifecycle.Dependencies{
+		return lifecycle.New(lifecycle.Deps{
 			Gate: &sync.Mutex{}, Root: l.root, Fence: l.fence, Timers: systemclock.System{}})
 	}, bind.Member)
 }

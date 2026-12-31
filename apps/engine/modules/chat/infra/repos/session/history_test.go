@@ -42,7 +42,7 @@ func TestListsEveryAttemptAndRefusesPastAnUnreadableOne(t *testing.T) {
 
 // raced runs second while first stands between what it read and what it is
 // about to publish, and returns both answers.
-func raced(t *testing.T, dir string, first, second func(*Store) error) (error, error) {
+func raced(t *testing.T, dir string, first, second func(*Repo) error) (error, error) {
 	t.Helper()
 	a, b := opened(t, dir), opened(t, dir)
 	paused, resume, waiting := make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -73,10 +73,10 @@ func TestASecondWriterCannotRollEvidenceBack(t *testing.T) {
 	t.Run("deleted task", func(t *testing.T) {
 		dir := root(t)
 		var admitted session.Admitted
-		one, two := raced(t, dir, func(s *Store) (err error) {
+		one, two := raced(t, dir, func(s *Repo) (err error) {
 			admitted, err = s.Admit(ctx, binding, 1, asked)
 			return err
-		}, func(s *Store) error { return s.DeleteTask(ctx, binding) })
+		}, func(s *Repo) error { return s.DeleteTask(ctx, binding) })
 		check(t, one)
 		if admitted.Grant == nil {
 			t.Errorf("%+v", admitted)

@@ -12,7 +12,7 @@ import (
 type Opening struct {
 	Root    Root
 	Limits  Limits
-	Journal *Repository
+	Journal *Repo
 }
 
 var _ repo.JournalOpening = (*Opening)(nil)

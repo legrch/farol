@@ -10,7 +10,7 @@ import (
 
 func TestVersionsListsOneDirectory(t *testing.T) {
 	root, file := scratch(t)
-	var files Executables
+	var files Client
 	if got := files.Versions(root); !slices.Equal(got, []string{"codex"}) {
 		t.Fatal(got)
 	}

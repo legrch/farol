@@ -48,7 +48,7 @@ func (s *scripted) Kill() {
 func start(t *testing.T, engine *scripted) (*Session, *fake.Timers) {
 	t.Helper()
 	timers := &fake.Timers{}
-	started, err := For(New(Dependencies{Engines: engine, Timers: timers}), nil).Start(context.Background(), StartCommand{})
+	started, err := For(New(Deps{Engines: engine, Timers: timers}), nil).Start(context.Background(), StartCommand{})
 	if err != nil || started == nil || started.ProfileID != "p" || started.BuildID != "b" {
 		t.Fatal(started, err)
 	}

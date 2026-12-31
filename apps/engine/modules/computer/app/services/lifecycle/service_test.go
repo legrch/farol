@@ -134,7 +134,7 @@ func connected(t *testing.T) membership {
 		t.Fatal(err)
 	}
 	m := membership{owner: s, files: store, fence: &open{}, timers: &fake.Timers{}, root: root}
-	m.Service = New(Dependencies{Gate: &sync.Mutex{}, Root: s, Fence: m.fence, Timers: m.timers})
+	m.Service = New(Deps{Gate: &sync.Mutex{}, Root: s, Fence: m.fence, Timers: m.timers})
 	t.Cleanup(func() { end(t, m.Service) })
 	return m
 }

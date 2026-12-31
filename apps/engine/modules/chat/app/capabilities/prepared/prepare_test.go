@@ -240,7 +240,7 @@ func stalled(t *testing.T) (*Capability, *slow) {
 	t.Helper()
 	_, e := started(t)
 	held := &slow{effects: e, reading: make(chan struct{}, 1), release: make(chan struct{}), removal: make(chan struct{}, 8)}
-	s, err := New(Dependencies{Gate: &sync.Mutex{}, Ledger: held, Saved: keeper{held.effects}, Files: held, Clock: held, Log: held})
+	s, err := New(Deps{Gate: &sync.Mutex{}, Ledger: held, Saved: keeper{held.effects}, Files: held, Clock: held, Log: held})
 	if err != nil {
 		t.Fatal(err)
 	}

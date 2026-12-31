@@ -17,7 +17,7 @@ import (
 // write and the rename, after everything that takes time. A temporary file that
 // a killed process left stays: no reader looks at it. It is nil only when the
 // record is durable.
-func (r *Repository) Save(ctx context.Context, next operation.Record, hold repo.OperationHold) error {
+func (r *Repo) Save(ctx context.Context, next operation.Record, hold repo.OperationHold) error {
 	data, err := encode(next)
 	if err != nil {
 		return unsaved(err)

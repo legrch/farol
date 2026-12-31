@@ -31,7 +31,7 @@ func TestTaskChecksTheChosenFile(t *testing.T) {
 		Found: &probe.Found{ExecutablePath: "/c", ExecutableSHA256: "x", Version: "1", Protocol: "p", SchemaSHA256: "s", MessageLacking: true,
 			Capabilities: probe.Capabilities{Compaction: true}, Handoff: probe.Proof{BaseSchemaSHA256: "s", SchemaSHA256: "b"}, Followup: probe.Proof{Code: "LACKING"},
 			Interrupt: &probe.Control{Kind: "k", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "i"}}}}
-	found, refused, err := Codex{Task: said}.Check(t.Context(), pick)
+	found, refused, err := Client{Task: said}.Check(t.Context(), pick)
 	want := settings.Checked{Codex: chosen, Version: "1", Protocol: "p", SchemaSHA256: "s",
 		Capabilities: settings.Capabilities{Compaction: true}, Handoff: settings.Proof{BaseSchemaSHA256: "s", SchemaSHA256: "b"}, Followup: settings.Proof{Code: "LACKING"},
 		Controls: settings.Controls{ExecutableSHA256: "x", MessageLacking: true,
@@ -42,14 +42,14 @@ func TestTaskChecksTheChosenFile(t *testing.T) {
 	}
 	said.answer.Refused = nil
 	said.answer.Found.Message = &probe.Control{Kind: "m"}
-	if found, refused, err := (Codex{Task: said}).Check(t.Context(), pick); err != nil || refused != nil || found.Controls.Message == nil || found.Controls.Message.Kind != "m" {
+	if found, refused, err := (Client{Task: said}).Check(t.Context(), pick); err != nil || refused != nil || found.Controls.Message == nil || found.Controls.Message.Kind != "m" {
 		t.Fatal(found, refused, err)
 	}
 }
 
 func TestAFileIsPickedByItsNameAlone(t *testing.T) {
 	said := &task{answer: &probe.Response{Found: &probe.Found{}}}
-	if _, _, err := (Codex{Task: said}).Check(t.Context(), settings.CodexPick{Path: "/l"}); err != nil || said.asked != (probe.Request{ExecutablePath: "/l"}) {
+	if _, _, err := (Client{Task: said}).Check(t.Context(), settings.CodexPick{Path: "/l"}); err != nil || said.asked != (probe.Request{ExecutablePath: "/l"}) {
 		t.Fatal(err, said.asked)
 	}
 }
@@ -70,7 +70,7 @@ func TestACheckThatFoundNothingIsAClosedFailureBesideItsRefusal(t *testing.T) {
 		"failed":   {&task{fails: errors.New("/a/path")}, settings.CodexFailure{Code: settings.CodexFailed}},
 		"nothing":  {&task{}, settings.CodexFailure{Code: settings.CodexFailed}},
 	} {
-		found, refused, err := Codex{Task: row.said}.Check(t.Context(), pick)
+		found, refused, err := Client{Task: row.said}.Check(t.Context(), pick)
 		if settings.FailureOf(err) != row.want || err.Error() != string(row.want.Code) || !reflect.DeepEqual(found, settings.Checked{}) ||
 			(refused != nil) != (name == "refused") {
 			t.Error(name, found, refused, err)

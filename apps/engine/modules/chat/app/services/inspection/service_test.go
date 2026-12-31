@@ -41,7 +41,7 @@ func (h *harness) service() *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return New(Dependencies{Profiles: h, Stores: h, Recorders: h, BuildID: "build", Now: now})
+	return New(Deps{Profiles: h, Stores: h, Recorders: h, BuildID: "build", Now: now})
 }
 
 // Profiles and the qualified profile.

@@ -171,7 +171,7 @@ func (k *kept) Write(_ context.Context, own audit.Own) { k.rows = append(k.rows,
 // reporting is a service that only tells its rows.
 func reporting(now func() time.Time) (*Capability, *kept) {
 	log, next := &kept{}, 0
-	return New(Dependencies{Log: log, Now: now, RowID: func() string {
+	return New(Deps{Log: log, Now: now, RowID: func() string {
 		next++
 		return "00000000-0000-4000-8000-" + strconv.Itoa(100000000000+next)
 	}}), log

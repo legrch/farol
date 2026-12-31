@@ -326,7 +326,7 @@ func TestADeltaHoldsWhatTheReaderLacks(t *testing.T) {
 	}
 	// So is a revision of another backend over the same log.
 	window.read(t, s, false)
-	other := New(Dependencies{Repository: store, Clock: &clock{start}, Limits: audit.Kept, Generation: "other", Gate: &sync.Mutex{}})
+	other := New(Deps{Repository: store, Clock: &clock{start}, Limits: audit.Kept, Generation: "other", Gate: &sync.Mutex{}})
 	got, _ := other.Snapshot(ctx, writer, window.revision, "")
 	if got.Unchanged || got.Since != "" || len(got.Entries) != 7 || got.Revision == window.revision {
 		t.Fatal("another backend", got.Unchanged, got.Since)
@@ -495,7 +495,7 @@ func TestAReaderOfDeltasHoldsTheLog(t *testing.T) {
 			if pick(30) == 0 {
 				backend++
 				seen.restarted++
-				s = New(Dependencies{Repository: store, Clock: now, Limits: audit.Kept, Generation: "backend" + strconv.Itoa(backend), Gate: &sync.Mutex{}})
+				s = New(Deps{Repository: store, Clock: now, Limits: audit.Kept, Generation: "backend" + strconv.Itoa(backend), Gate: &sync.Mutex{}})
 			}
 			// Where the state is told it must move with the rows, which this
 			// log in memory does not do by itself.

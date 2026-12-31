@@ -116,7 +116,7 @@ func start(t *testing.T, part string) (client.Engine, *bytes.Buffer) {
 	t.Setenv(played, part)
 	t.Setenv("SSL_CERT_FILE", "/elsewhere")
 	said := &bytes.Buffer{}
-	engine, err := Entry{BuildID: build, Executable: os.Args[0]}.Start(client.EngineLaunch{StateDirectory: "/state", Home: "/home", Diagnostics: said})
+	engine, err := Client{BuildID: build, Executable: os.Args[0]}.Start(client.EngineLaunch{StateDirectory: "/state", Home: "/home", Diagnostics: said})
 	if err != nil {
 		t.Fatal(err)
 	}

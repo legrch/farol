@@ -13,11 +13,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
-// Dependencies are what one root supplies the owner of its writes.
-type Dependencies struct {
+// Deps are what one root supplies the owner of its writes.
+type Deps struct {
 	// Root is what the engines are made of. Its Gate gives a fresh lock at each
 	// call: the engines, the ledger and the delivery each hold their own.
-	Root mutation.Dependencies
+	Root mutation.Deps
 	// Claim consumes one operation ID in the root's one claim set, Claims.
 	Claim  func(string) error
 	Claims *claim.Capability
@@ -33,7 +33,7 @@ type Dependencies struct {
 // NativeRuntime owns this journal only in a qualified version 2 profile. The
 // host route and legacy writer cutover have separate acceptance gates.
 type Capability struct {
-	mutation.Dependencies
+	mutation.Deps
 	// The one ledger owns the records, their admission state and the one
 	// ledger lock.
 	*ledger.Capability[*write.Attempt, *command.Attempt]
@@ -44,11 +44,11 @@ type Capability struct {
 }
 
 // New joins the root to one ledger after checking the required engines.
-func New(d Dependencies) (*Capability, error) {
+func New(d Deps) (*Capability, error) {
 	if d.Valid == nil || d.NewID == nil || d.Root.Complete(d.Valid) != nil {
 		return nil, workspace.Unavailable()
 	}
-	o := &Capability{Dependencies: d.Root, locks: d.Root.Gate, valid: d.Valid, newID: d.NewID}
+	o := &Capability{Deps: d.Root, locks: d.Root.Gate, valid: d.Valid, newID: d.NewID}
 	if err := o.compose(d.Claim, d.Claims); err != nil {
 		return nil, workspace.Unavailable()
 	}
@@ -58,7 +58,7 @@ func New(d Dependencies) (*Capability, error) {
 // compose builds the owner's one ledger over its own lock and its root's claim
 // set.
 func (o *Capability) compose(verify func(string) error, claims *claim.Capability) (err error) {
-	o.Capability, err = ledger.New[*write.Attempt, *command.Attempt](ledger.Dependencies{Gate: o.locks(), Claims: claims,
+	o.Capability, err = ledger.New[*write.Attempt, *command.Attempt](ledger.Deps{Gate: o.locks(), Claims: claims,
 		Ready: o.Ready}, verify)
 	return err
 }
@@ -74,5 +74,5 @@ func (o *Capability) own() *Capability {
 
 // engine is the engine of one edit over this owner's root as it is now.
 func (o *Capability) engine() *mutation.Capability {
-	return mutation.New(o.Dependencies)
+	return mutation.New(o.Deps)
 }

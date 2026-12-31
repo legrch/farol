@@ -10,12 +10,12 @@ import (
 	"os/exec"
 	"testing"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func refusedNatively(t *testing.T, name string, err error) {
 	t.Helper()
-	var failure *processdomain.NativeFailure
+	var failure *process.NativeFailure
 	if !errors.As(err, &failure) {
 		t.Error(name, "was not refused as a native failure", err)
 	}

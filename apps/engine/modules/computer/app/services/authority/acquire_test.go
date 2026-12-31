@@ -32,7 +32,7 @@ func TestTheCheckHoldsTheSlot(t *testing.T) {
 	s, w := open(t)
 	targetSlot, ctx := s.deps.Slot.(*slot.Capability), context.Background()
 	// Beside the service, over its slot, as composition has it.
-	held := reservation.New(reservation.Dependencies{Desktop: w, Slot: targetSlot})
+	held := reservation.New(reservation.Deps{Desktop: w, Slot: targetSlot})
 	check := acquire(t, s, ctx)
 	if check.Status != connector.RecordDone || check.ID == "" || held.Changing() || !targetSlot.Busy() {
 		t.Fatalf("%+v", check)

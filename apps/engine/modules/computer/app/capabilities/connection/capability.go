@@ -64,8 +64,8 @@ type desktop interface {
 	Facts() host.Facts
 }
 
-// Dependencies are the owners around the connection.
-type Dependencies struct {
+// Deps are the owners around the connection.
+type Deps struct {
 	Records     Records
 	Discovery   capability.ConnectionDiscovery
 	Build       capability.ConnectionBuild
@@ -104,7 +104,7 @@ func (g gate) unlock() {
 
 // Capability is the one owner of the commands of the connection.
 type Capability struct {
-	deps Dependencies
+	deps Deps
 	// ctx ends at Close and bounds the checks.
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -154,7 +154,7 @@ type Capability struct {
 }
 
 // New composes the owner and begins its timer, which Close ends.
-func New(deps Dependencies) *Capability {
+func New(deps Deps) *Capability {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Capability{deps: deps, ctx: ctx, cancel: cancel, looking: make(gate, 1), mu: make(gate, 1), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
 	go s.supervise()

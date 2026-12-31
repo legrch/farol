@@ -51,7 +51,7 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	h := &harness{root: &probeGate{}}
 	var err error
-	h.claims, err = New(Dependencies{Gate: h.root, Revoked: func() bool {
+	h.claims, err = New(Deps{Gate: h.root, Revoked: func() bool {
 		if !h.root.held.Load() {
 			t.Error("revocation read without the claim gate")
 		}
@@ -124,8 +124,8 @@ func TestBlockedRequiresAnAttemptOnTheHeldGate(t *testing.T) {
 }
 
 func TestNewRequiresEveryPort(t *testing.T) {
-	full := Dependencies{Gate: &probeGate{}, Revoked: func() bool { return false }, Valid: func(string) bool { return true }, Unavailable: func() error { return errUnavailable }}
-	for name, d := range map[string]Dependencies{
+	full := Deps{Gate: &probeGate{}, Revoked: func() bool { return false }, Valid: func(string) bool { return true }, Unavailable: func() error { return errUnavailable }}
+	for name, d := range map[string]Deps{
 		"gate":        {Revoked: full.Revoked, Valid: full.Valid, Unavailable: full.Unavailable},
 		"revoked":     {Gate: full.Gate, Valid: full.Valid, Unavailable: full.Unavailable},
 		"valid":       {Gate: full.Gate, Revoked: full.Revoked, Unavailable: full.Unavailable},

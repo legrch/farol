@@ -16,8 +16,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// Dependencies are what every read of one route shares.
-type Dependencies struct {
+// Deps are what every read of one route shares.
+type Deps struct {
 	Workspace client.Workspace
 	Clock     port.Clock
 }
@@ -27,7 +27,7 @@ type Service struct {
 	clock     port.Clock
 }
 
-func New(dependencies Dependencies) *Service {
+func New(dependencies Deps) *Service {
 	return &Service{workspace: dependencies.Workspace, clock: dependencies.Clock}
 }
 

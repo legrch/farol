@@ -13,7 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // CPU control/binding tests ONLY. Fake native facts are explicit measurements,
@@ -716,7 +716,7 @@ func TestRootBindingsRefuseConflictingEffectiveOverlaps(t *testing.T) {
 					w[0], w[1] = w[1], w[0]
 				}
 				plan, err := compileSeatbelt(s, c)
-				var failure *processdomain.NativeFailure
+				var failure *process.NativeFailure
 				if plan != nil || !errors.As(err, &failure) || failure.Unknown {
 					t.Fatalf("conflict accepted: %s ownerRead=%v reverse=%v: %v", secondary, ownerRead, reverse, err)
 				}
@@ -755,7 +755,7 @@ func TestRootBindingsEverySecondaryIdentityAndAncestorAreSealed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := New(c, selected, &testClock{})
+	prepared, err := NewPrepared(c, selected, &testClock{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -792,7 +792,7 @@ func TestRootBindingsEverySecondaryIdentityAndAncestorAreSealed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			nextPrepared, err := New(c, next, &testClock{})
+			nextPrepared, err := NewPrepared(c, next, &testClock{})
 			if err != nil || nextPrepared.Seal().Digest == prepared.Seal().Digest {
 				t.Fatalf("secondary %d %s not sealed: %v", index, field, err)
 			}

@@ -12,7 +12,7 @@ import (
 
 func initialize(t *testing.T, w *world) (*Capability, Outcome) {
 	t.Helper()
-	s := New(Dependencies{Documents: w, History: w, NewID: func() string { return computerID }})
+	s := New(Deps{Documents: w, History: w, NewID: func() string { return computerID }})
 	result := s.Initialize(context.Background(), false)
 	return s, result
 }
@@ -88,7 +88,7 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 	// write finds the old file.
 	old = unbound(t)
 	w = &world{t: t, file: old, save: errPort}
-	s = New(Dependencies{Documents: w, History: w, Tasks: w, Models: w, Leases: w, Delivery: true,
+	s = New(Deps{Documents: w, History: w, Tasks: w, Models: w, Leases: w, Delivery: true,
 		NewID: func() string { return computerID }, WithTimeout: context.WithTimeout})
 	s.Initialize(ctx, false)
 	if !s.Attach(w) {
@@ -103,7 +103,7 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 
 func TestAnUnusableFileKeepsItsAnswer(t *testing.T) {
 	for _, state := range []error{settings.Corrupt, settings.Unsafe, settings.RenameRequired, errPort} {
-		s := New(Dependencies{Documents: failing{err: state}})
+		s := New(Deps{Documents: failing{err: state}})
 		result := s.Initialize(context.Background(), false)
 		want := state.Error()
 		if state == errPort {
@@ -164,7 +164,7 @@ func TestAFirstRunThatMayHaveWrittenIsUnknown(t *testing.T) {
 		"missing":          {&second{world: &world{}}, Unknown},
 		"different":        {&second{world: &world{}, document: another}, Unknown},
 	} {
-		s := New(Dependencies{Documents: row.file, History: &world{}, NewID: func() string { return computerID }})
+		s := New(Deps{Documents: row.file, History: &world{}, NewID: func() string { return computerID }})
 		result := s.Initialize(context.Background(), false)
 		if err != nil {
 			t.Fatal(err)

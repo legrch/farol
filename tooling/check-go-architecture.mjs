@@ -325,6 +325,13 @@ const scopes = [
   "tests",
   "transport",
 ];
+// What the constructor New of a package in each outer layer makes. GO_ROLE_FILE
+// asks the same of inbound/rpc.
+const layerTypes = [
+  [/\/infra\/repos\//u, "Repo"],
+  [/\/infra\/(?:clients|peers)\//u, "Client"],
+  [/\/inbound\/peers\//u, "Server"],
+];
 // The kits that move bytes between a peer and a module's adapter: the envelope of
 // a call, its framed server and the private socket. They know no application.
 const framedKits = new Set(["envelope", "server", "socket"]);
@@ -1151,7 +1158,7 @@ function assembled(files) {
       ) {
         structs.add(name);
         if (name.endsWith("Service")) built.add(name);
-        if (exported(name) && !name.endsWith("Dependencies"))
+        if (exported(name) && !name.endsWith("Deps"))
           carried.set(name, tokens.slice(start + 2, end));
       }
     }
@@ -2155,6 +2162,34 @@ function typeSpecs(tokens) {
     i = end;
   }
   return names;
+}
+
+// Where the type of a spec begins, past the type parameters of its name. The
+// bracket of an array or slice type is not a list of parameters.
+function afterTypeParameters(tokens, at) {
+  if (
+    tokens[at]?.value !== "[" ||
+    tokens[at + 1]?.kind !== "identifier" ||
+    tokens[at + 2]?.value === "]"
+  )
+    return at;
+  return closing(tokens, at) + 1;
+}
+
+// The exported type of this package that the constructor New answers first,
+// behind the name of the result and its pointer, or none.
+function madeByNew(tokens) {
+  const fn = declarations(tokens).functions.find(
+    ({ name, receiver }) => name === "New" && !receiver,
+  );
+  const first = fn && answered(tokens, ...fn.results, true)[0];
+  if (!first) return undefined;
+  let [at] = first;
+  if (tokens[at]?.value === "*") at++;
+  const name = tokens[at];
+  if (name?.kind !== "identifier" || !/^\p{Lu}/u.test(name.value))
+    return undefined;
+  return tokens[at + 1]?.value === "." ? undefined : name.value;
 }
 
 // The whole if header must be `err != nil`, optionally after one init
@@ -3751,6 +3786,23 @@ export function checkGoArchitecture(root, options = {}) {
       );
     if (["utils", "helpers", "manager", "info", "record"].includes(name?.stem))
       add("GO_GENERIC_NAME", file, "Name the concrete responsibility");
+    const { tokens } = lex(source);
+    if (
+      typeSpecs(tokens).some(
+        ({ name, at }) =>
+          name.endsWith("Dependencies") &&
+          tokens[afterTypeParameters(tokens, at + 1)]?.value === "struct",
+      )
+    )
+      add("GO_GENERIC_NAME", file, "What a constructor needs is named Deps");
+    const layer = layerTypes.find(([folder]) => folder.test(directory));
+    const made = layer && madeByNew(tokens);
+    if (made && made !== layer[1])
+      add(
+        "GO_GENERIC_NAME",
+        file,
+        `The type ${made} of its New is named ${layer[1]}`,
+      );
     if (zone.kind === "kernel" && !zone.layout)
       add(
         "GO_KERNEL_LAYOUT",

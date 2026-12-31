@@ -117,7 +117,7 @@ func compose(t *testing.T) *product {
 	}
 	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"}
 	sessions := lifecyclerpc.Sessions(func() *lifecycle.Service {
-		return lifecycle.New(lifecycle.Dependencies{Gate: &sync.Mutex{}, Root: lifetime, Fence: raised, Timers: clock.System{}, Patience: 20 * time.Millisecond})
+		return lifecycle.New(lifecycle.Deps{Gate: &sync.Mutex{}, Root: lifetime, Fence: raised, Timers: clock.System{}, Patience: 20 * time.Millisecond})
 	}, member)
 	serving, cancel := context.WithCancel(context.Background())
 	started, err := connectorrpc.Listen(connectorrpc.Published(), sessions)(serving, binding, methods)

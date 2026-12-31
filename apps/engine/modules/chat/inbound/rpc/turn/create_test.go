@@ -112,7 +112,7 @@ func (r refusing) Create(ctx context.Context, in conversation.Input) (capability
 func TestAFailedAdmissionStaysUnknownOnTheWire(t *testing.T) {
 	for name, cause := range map[string]error{"refusal": refused("chat_start_invalid"), "handle": capability.ErrHandleRefused} {
 		t.Run(name, func(t *testing.T) {
-			f := newChatFixture(t, func(parts *turn.Dependencies) {
+			f := newChatFixture(t, func(parts *turn.Deps) {
 				parts.Conversations = refusing{parts.Conversations, fmt.Errorf("wrapped: %w", cause)}
 			})
 			out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false))

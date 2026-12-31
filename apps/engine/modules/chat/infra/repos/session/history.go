@@ -17,7 +17,7 @@ const (
 
 // Attempt reads the summary request of an operation, or false when there is
 // none.
-func (s *Store) Attempt(ctx context.Context, binding session.Binding, operationID string) (Attempt, bool, error) {
+func (s *Repo) Attempt(ctx context.Context, binding session.Binding, operationID string) (Attempt, bool, error) {
 	if err := begin(ctx); err != nil {
 		return Attempt{}, false, err
 	}
@@ -31,7 +31,7 @@ func (s *Store) Attempt(ctx context.Context, binding session.Binding, operationI
 	return attempt, found, err
 }
 
-func (s *Store) attempt(path string, binding session.Binding) (Attempt, bool, error) {
+func (s *Repo) attempt(path string, binding session.Binding) (Attempt, bool, error) {
 	return record(s, path, s.limits.AttemptClass(), func(value any) (Attempt, error) {
 		return DecodeAttempt(value, binding)
 	})
@@ -39,14 +39,14 @@ func (s *Store) attempt(path string, binding session.Binding) (Attempt, bool, er
 
 // Attempts lists every summary request a context still holds. One that cannot
 // be read is an error, not a missing one.
-func (s *Store) Attempts(ctx context.Context, binding session.Binding) ([]Attempt, error) {
+func (s *Repo) Attempts(ctx context.Context, binding session.Binding) ([]Attempt, error) {
 	if err := begin(ctx); err != nil {
 		return nil, err
 	}
 	return s.attempts(binding)
 }
 
-func (s *Store) attempts(binding session.Binding) ([]Attempt, error) {
+func (s *Repo) attempts(binding session.Binding) ([]Attempt, error) {
 	directory := s.layout.Attempts(binding)
 	entries, err := names(directory)
 	if err != nil {
@@ -69,7 +69,7 @@ func (s *Store) attempts(binding session.Binding) ([]Attempt, error) {
 }
 
 // DeleteAttempt removes the trace of a summary request.
-func (s *Store) DeleteAttempt(ctx context.Context, binding session.Binding, operationID string) error {
+func (s *Repo) DeleteAttempt(ctx context.Context, binding session.Binding, operationID string) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
@@ -81,7 +81,7 @@ func (s *Store) DeleteAttempt(ctx context.Context, binding session.Binding, oper
 }
 
 // retirement reads the retirement of a context, or false when there is none.
-func (s *Store) retirement(binding session.Binding) (Retirement, bool, error) {
+func (s *Repo) retirement(binding session.Binding) (Retirement, bool, error) {
 	return record(s, s.layout.Retirement(binding), s.limits.RetirementClass(), func(value any) (Retirement, error) {
 		return DecodeRetirement(value, binding)
 	})

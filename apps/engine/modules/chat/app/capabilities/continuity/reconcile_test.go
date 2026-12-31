@@ -13,7 +13,7 @@ func TestRecover(t *testing.T) {
 	task := []session.TaskBinding{{Readable: true, Binding: binding}}
 	recover := func(s stored, f *fences) session.Fence {
 		t.Helper()
-		result, err := launch(Dependencies{Tasks: s, Fences: f}).reconcile(context.Background())
+		result, err := launch(Deps{Tasks: s, Fences: f}).reconcile(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -93,7 +93,7 @@ func TestRecoverConcludes(t *testing.T) {
 			if c.fails {
 				records.fail = "deleteSummary"
 			}
-			result, err := launch(Dependencies{Tasks: stored{tasks: task, attempts: attempts}, Store: store, Traces: records,
+			result, err := launch(Deps{Tasks: stored{tasks: task, attempts: attempts}, Store: store, Traces: records,
 				Fences: f}).reconcile(context.Background())
 			if err != nil || result.Unresolved != c.open || len(f.reconciled[0]) != c.open {
 				t.Fatal(result, err, f.reconciled)
@@ -112,7 +112,7 @@ func TestRecoverReadsEverythingFirst(t *testing.T) {
 	store, f := newMemory(), &fences{}
 	store.sessions[binding] = concludable
 	records := &traces{}
-	result, err := launch(Dependencies{
+	result, err := launch(Deps{
 		Tasks: stored{tasks: []session.TaskBinding{{Readable: true, Binding: binding}, {Key: "unreadable"}}, attempts: attempts},
 		Store: store, Traces: records, Fences: f,
 	}).reconcile(context.Background())

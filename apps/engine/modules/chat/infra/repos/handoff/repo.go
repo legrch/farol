@@ -94,7 +94,7 @@ type staged interface {
 	commit(context.Context) error
 	release() error
 }
-type Repository struct{ owner *holder }
+type Repo struct{ owner *holder }
 type holder struct {
 	mu               sync.Mutex
 	policyGuard      sync.Mutex
@@ -107,11 +107,11 @@ type holder struct {
 	provisional *preparation
 }
 
-var _ repo.HandoffStore = (*Repository)(nil)
+var _ repo.HandoffStore = (*Repo)(nil)
 
-var _ repo.HandoffHistoryStore = (*Repository)(nil)
+var _ repo.HandoffHistoryStore = (*Repo)(nil)
 
-func New(ctx context.Context, roots Roots) (*Repository, error) {
+func New(ctx context.Context, roots Roots) (*Repo, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, fail(Cancelled, false)
 	}
@@ -119,7 +119,7 @@ func New(ctx context.Context, roots Roots) (*Repository, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Repository{owner: &holder{roots: roots, disk: d}}, nil
+	return &Repo{owner: &holder{roots: roots, disk: d}}, nil
 }
 
 func (s *holder) check(ctx context.Context) error {
@@ -147,7 +147,7 @@ func (s *holder) uncertain() error {
 
 // Close releases only owned descriptors. It never removes a claim, attempt,
 // committed record or unknown fence, and can never discharge uncertainty.
-func (r *Repository) Close() error {
+func (r *Repo) Close() error {
 	if r == nil || r.owner == nil {
 		return fail(Invalid, false)
 	}
@@ -171,14 +171,14 @@ func (r *Repository) Close() error {
 
 // Guard is dedicated policy serialization; it is distinct from the repository
 // IO mutex and from the actual retiring lifecycle owner's gate.
-func (r *Repository) Guard() owner.Gate {
+func (r *Repo) Guard() owner.Gate {
 	if r == nil || r.owner == nil {
 		return nil
 	}
 	return &r.owner.policyGuard
 }
 
-func (r *Repository) Fence(ctx context.Context) error {
+func (r *Repo) Fence(ctx context.Context) error {
 	if r == nil || r.owner == nil || ctx == nil {
 		return fail(Invalid, false)
 	}

@@ -189,7 +189,7 @@ type drained struct{}
 // ordered is a run whose steps record their order, the context of each and fail
 // each with its own error.
 type ordered struct {
-	Dependencies
+	Deps
 	seen      []string
 	bound     time.Duration
 	cancelled bool
@@ -197,7 +197,7 @@ type ordered struct {
 }
 
 func ordering() *ordered {
-	o := &ordered{Dependencies: parts(), lost: map[string]error{}}
+	o := &ordered{Deps: parts(), lost: map[string]error{}}
 	o.WithTimeout = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 		o.bound = d
 		return context.WithValue(ctx, drained{}, true), func() { o.cancelled = true }
@@ -230,7 +230,7 @@ func ordering() *ordered {
 // seconds, and every failure is told while the next step still runs.
 func TestRetireEndsTheAgentsInOrderWithinTheirBoundAndThenTheLifetime(t *testing.T) {
 	o := ordering()
-	err := New(o.Dependencies).Retire(context.Background())
+	err := New(o.Deps).Retire(context.Background())
 	if want := []string{"agents", "daemon", "discovery", "lifetime"}; !slices.Equal(o.seen, want) {
 		t.Fatal("order", o.seen)
 	}
@@ -245,13 +245,13 @@ func TestRetireEndsTheAgentsInOrderWithinTheirBoundAndThenTheLifetime(t *testing
 }
 
 func TestRetireFailsAtAStepThatWasNotGivenAndRunsTheOthers(t *testing.T) {
-	for name, without := range map[string]func(*Dependencies){
-		"agents": func(d *Dependencies) { d.Agents = nil }, "daemon": func(d *Dependencies) { d.Daemon = nil },
-		"discovery": func(d *Dependencies) { d.Discovery = nil }, "lifetime": func(d *Dependencies) { d.Lifetime = nil },
+	for name, without := range map[string]func(*Deps){
+		"agents": func(d *Deps) { d.Agents = nil }, "daemon": func(d *Deps) { d.Daemon = nil },
+		"discovery": func(d *Deps) { d.Discovery = nil }, "lifetime": func(d *Deps) { d.Lifetime = nil },
 	} {
 		o := ordering()
-		without(&o.Dependencies)
-		err := New(o.Dependencies).Retire(context.Background())
+		without(&o.Deps)
+		err := New(o.Deps).Retire(context.Background())
 		if !errors.Is(err, errUnnamed) || len(o.seen) != 3 {
 			t.Fatal(name, err, o.seen)
 		}

@@ -29,8 +29,8 @@ const (
 	Unknown = task.RouteUnknown
 )
 
-// Dependencies are a Service's ports.
-type Dependencies struct {
+// Deps are a Service's ports.
+type Deps struct {
 	Settings    peer.RouteSettings
 	Decoder     client.TaskCurrentSettingsDecoder
 	Models      capability.TaskSourceModelResolver
@@ -48,12 +48,12 @@ type Dependencies struct {
 
 // Service makes one approval at a time. The end of the route waits for none.
 type Service struct {
-	d    Dependencies
+	d    Deps
 	lane chan struct{}
 }
 
 // New is inert.
-func New(d Dependencies) *Service {
+func New(d Deps) *Service {
 	return &Service{d: d, lane: make(chan struct{}, 1)}
 }
 

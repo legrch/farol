@@ -48,7 +48,7 @@ const (
 
 // unreadable is the real settings file with readings that a test makes fail.
 type unreadable struct {
-	*settingsrepo.File
+	*settingsrepo.Repo
 	fail int
 }
 
@@ -57,7 +57,7 @@ func (u *unreadable) Load() (*document.Object, error) {
 		u.fail--
 		return nil, errors.New("controlled read failure")
 	}
-	return u.File.Load()
+	return u.Repo.Load()
 }
 
 // checkedDocument approves reading one verified folder.
@@ -115,7 +115,7 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *access.Store, func(string) st
 
 // unconnected is the owner of the authority over a connector that neither runs
 // nor starts.
-var unconnected = reservation.New(reservation.Dependencies{Starts: idleConnector{}})
+var unconnected = reservation.New(reservation.Deps{Starts: idleConnector{}})
 
 type idleConnector struct{ capability.AuthorityStarts }
 
@@ -139,12 +139,12 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := &unreadable{File: opened}
+	files := &unreadable{Repo: opened}
 	if _, err := files.Save(checkedDocument(t), repo.DocumentFence{}); err != nil {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingscap.New(settingscap.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
+	writer := settingscap.New(settingscap.Deps{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}
@@ -262,7 +262,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingscap.New(settingscap.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
+	writer := settingscap.New(settingscap.Deps{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
 	if out := writer.Initialize(ctx, false); out.Status != settingscap.Done {
 		t.Fatal(out, err)
 	}

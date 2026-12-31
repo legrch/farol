@@ -156,7 +156,7 @@ func TestTheProcessIsWhatItsOwnersHold(t *testing.T) {
 		"an effect is unsure": {Unresolved: true},
 	} {
 		left := errors.New("a client was left")
-		s := &Capability{deps: Dependencies{Left: func(context.Context) error { return left }}}
+		s := &Capability{deps: Deps{Left: func(context.Context) error { return left }}}
 		if s.absent(context.Background(), state) || (&Capability{}).absent(context.Background(), state) {
 			t.Fatal(name, "says that no client was left")
 		}

@@ -292,7 +292,7 @@ func deliveryPendingFixture(store *deliveryStoreFixture, in wire.ComputerSetting
 func TestSettingsDeliveryRootRefusesIncompleteComposition(t *testing.T) {
 	s, store, j, n, _ := deliveryFixture(t)
 	rootless := withLedger(&SettingsMutationIngress{})
-	*rootless.held = mutation.Dependencies{}
+	*rootless.held = mutation.Deps{}
 	for name, attempt := range map[string]struct {
 		mutations   *SettingsMutationIngress
 		store       repo.DeliveryStore

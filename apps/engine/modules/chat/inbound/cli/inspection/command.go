@@ -14,7 +14,7 @@ import (
 type Record func(context.Context, inspection.RecordTerminalCommand, func(recovery.Acknowledgement) error) (*inspection.RecordTerminalResult, error)
 
 // Bind installs the service that records the command and confirms its reply.
-func (d *Dependencies) Bind(service *inspection.Service) {
+func (d *Deps) Bind(service *inspection.Service) {
 	d.Record = func(ctx context.Context, cmd inspection.RecordTerminalCommand, acknowledge func(recovery.Acknowledgement) error) (*inspection.RecordTerminalResult, error) {
 		return inspection.For(service, acknowledge).RecordTerminal(ctx, cmd)
 	}
@@ -28,8 +28,8 @@ type Confirmation interface {
 	Close() error
 }
 
-// Dependencies are what the command needs from its caller.
-type Dependencies struct {
+// Deps are what the command needs from its caller.
+type Deps struct {
 	Record Record
 	// Confirmation claims the terminal record's inherited confirmation
 	// channel; nil claims descriptor 3, which --receipt-fd names.
@@ -39,12 +39,12 @@ type Dependencies struct {
 }
 
 // deadline is the command's context, started at the moment it always has.
-func (d Dependencies) deadline(timeout time.Duration) (context.Context, context.CancelFunc) {
+func (d Deps) deadline(timeout time.Duration) (context.Context, context.CancelFunc) {
 	return context.WithDeadline(context.Background(), d.Now().Add(timeout))
 }
 
 // confirmation claims the channel before the command opens anything else.
-func (d Dependencies) confirmation() (Confirmation, error) {
+func (d Deps) confirmation() (Confirmation, error) {
 	if d.Confirmation != nil {
 		return d.Confirmation()
 	}

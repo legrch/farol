@@ -146,7 +146,7 @@ func stored() *conversation.Record {
 // started is one run of the app over the disk.
 func started(t *testing.T, d *disk) *Capability {
 	t.Helper()
-	service, err := New(Dependencies{Previews: &lane{}, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: d, Shared: &d.shared, Clock: stopped{}, Log: silent{}})
+	service, err := New(Deps{Previews: &lane{}, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: d, Shared: &d.shared, Clock: stopped{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,15 +158,15 @@ func written(record *conversation.Record) *disk {
 }
 
 func TestNewNeedsEveryPort(t *testing.T) {
-	whole := Dependencies{Previews: &lane{}, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: &disk{}, Shared: &ledger{}, Clock: stopped{}, Log: silent{}}
-	for name, without := range map[string]func(*Dependencies){
-		"reserve":  func(p *Dependencies) { p.Previews = nil },
-		"settings": func(p *Dependencies) { p.Settings = nil },
-		"gate":     func(p *Dependencies) { p.Gate = nil },
-		"records":  func(p *Dependencies) { p.Records = nil },
-		"shared":   func(p *Dependencies) { p.Shared = nil },
-		"clock":    func(p *Dependencies) { p.Clock = nil },
-		"log":      func(p *Dependencies) { p.Log = nil },
+	whole := Deps{Previews: &lane{}, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: &disk{}, Shared: &ledger{}, Clock: stopped{}, Log: silent{}}
+	for name, without := range map[string]func(*Deps){
+		"reserve":  func(p *Deps) { p.Previews = nil },
+		"settings": func(p *Deps) { p.Settings = nil },
+		"gate":     func(p *Deps) { p.Gate = nil },
+		"records":  func(p *Deps) { p.Records = nil },
+		"shared":   func(p *Deps) { p.Shared = nil },
+		"clock":    func(p *Deps) { p.Clock = nil },
+		"log":      func(p *Deps) { p.Log = nil },
 	} {
 		parts := whole
 		without(&parts)

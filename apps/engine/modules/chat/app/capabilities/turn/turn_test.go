@@ -189,7 +189,7 @@ func newRegistry(t *testing.T) *registry {
 	r := &registry{chats: &scriptedChats{live: &scriptedLive{name: "first"}}, consent: &scriptedConsent{}, gate: &triedGate{}}
 	minted := 0
 	var err error
-	r.Capability, err = New(Dependencies{
+	r.Capability, err = New(Deps{
 		Conversations: r.chats, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner",
 		Resolver: willing{}, Owners: willing{}, Consent: r.consent, Clock: &accountClock{now: 1}, Gate: r.gate, Pages: &triedGate{},
 		NewID: func() (string, error) { minted++; return fmt.Sprintf("id-%d", minted), nil },
@@ -383,7 +383,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate) *c
 		t.Fatal(err)
 	}
 	records := &chatJournal{}
-	service, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: holder, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	service, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: holder, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

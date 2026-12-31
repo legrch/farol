@@ -14,7 +14,7 @@ import (
 
 // Only verified objects may be discarded here. A failed verification leaves
 // the private directory intact, outside the legacy temporary-file sweep.
-func (f *File) stage(operation func(int, int) error) error {
+func (f *Repo) stage(operation func(int, int) error) error {
 	if err := f.verify(); err != nil {
 		return err
 	}
@@ -83,7 +83,7 @@ func candidate(stage int, text string, mode os.FileMode) (repo.ConfigFile, error
 	return snapshot(info, text), nil
 }
 
-func (f *File) replace(name string, before repo.ConfigFile, text string, mode os.FileMode) error {
+func (f *Repo) replace(name string, before repo.ConfigFile, text string, mode os.FileMode) error {
 	return f.stage(func(dir, stage int) error {
 		next, err := candidate(stage, text, mode)
 		if err != nil {
@@ -128,7 +128,7 @@ func (f *File) replace(name string, before repo.ConfigFile, text string, mode os
 
 // remove moves each name exclusively into staging. Restoration must never
 // overwrite a new file published into the vacated name.
-func (f *File) remove(name string, before, marker repo.ConfigFile) error {
+func (f *Repo) remove(name string, before, marker repo.ConfigFile) error {
 	return f.stage(func(dir, stage int) error {
 		if err := f.verify(); err != nil {
 			return err
@@ -158,7 +158,7 @@ func (f *File) remove(name string, before, marker repo.ConfigFile) error {
 	})
 }
 
-func (f *File) take(dir, stage int, name string, before repo.ConfigFile) error {
+func (f *Repo) take(dir, stage int, name string, before repo.ConfigFile) error {
 	if err := f.move(dir, name, stage, name); err != nil {
 		return err
 	}

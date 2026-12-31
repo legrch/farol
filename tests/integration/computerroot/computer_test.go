@@ -31,7 +31,7 @@ type ComputerRoute = execution.Capability
 // ComputerForChat takes the actual admitted handle's published facade and the
 // already qualified native state owner. The immutable seal comes from its
 // original admission, never decoded startup metadata or request correlation.
-func ComputerForChat(store *access.Store, current *admission.Current, seal connector.ExecutionCeiling, native *filesystem.Workspace) (*execution.Capability, error) {
+func ComputerForChat(store *access.Store, current *admission.Server, seal connector.ExecutionCeiling, native *filesystem.Client) (*execution.Capability, error) {
 	if err := connectorrpc.Owned(store != nil, current != nil, native != nil); err != nil {
 		return nil, err
 	}
@@ -95,12 +95,12 @@ func TestComputerRootListUsesCurrentSelectedOwner(t *testing.T) {
 	}
 }
 
-func computerFixture(t *testing.T, capabilities ...authority.Capability) (*ComputerRoute, *access.Repository, *computerCurrentFixture, *workspacefixture.Workspace, *computerClockFixture, wire.ComputerReadRequest) {
+func computerFixture(t *testing.T, capabilities ...authority.Capability) (*ComputerRoute, *access.Repo, *computerCurrentFixture, *workspacefixture.Workspace, *computerClockFixture, wire.ComputerReadRequest) {
 	t.Helper()
 	return computerFixtureWithScopes(t, false, capabilities...)
 }
 
-func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authority.Capability) (*ComputerRoute, *access.Repository, *computerCurrentFixture, *workspacefixture.Workspace, *computerClockFixture, wire.ComputerReadRequest) {
+func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authority.Capability) (*ComputerRoute, *access.Repo, *computerCurrentFixture, *workspacefixture.Workspace, *computerClockFixture, wire.ComputerReadRequest) {
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1700000000000)}
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
@@ -165,8 +165,8 @@ func TestComputerRootRequiresConcreteNativeAndSelectedOwners(t *testing.T) {
 		t.Fatal("missing Chat owner admitted")
 	}
 	// One missing owner beside complete ones is the unavailable refusal.
-	store, native := &access.Store{}, &filesystem.Workspace{}
-	chat := &admission.Current{}
+	store, native := &access.Store{}, &filesystem.Client{}
+	chat := &admission.Server{}
 	for name, compose := range map[string]func() (*execution.Capability, error){
 		"chat store": func() (*execution.Capability, error) {
 			return ComputerForChat(nil, chat, connector.ExecutionCeiling{}, native)

@@ -309,7 +309,7 @@ func TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault
 
 func TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline(t *testing.T) {
 	f := existingOwners(t)
-	var models client.BrowserModels = model.Browser{}
+	var models client.BrowserModels = model.Client{}
 	assistant, err := models.Correlate(f.capture, f.source.Approval, f.source.Observation, 100)
 	if err != nil || assistant.Resolved() != prepare(t, f).Resolved() {
 		t.Fatal(assistant, err)

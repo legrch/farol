@@ -269,7 +269,7 @@ type historyResults struct {
 func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing.T) {
 	ctx := context.Background()
 	a := &historyAuthority{active: true, scope: capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "fresh", OwnerID: "owner"}}
-	r, err := NewEmpty(Dependencies{Scope: journal.Scope{ProfileID: "profile", BackendGeneration: "fresh"}, Authority: a})
+	r, err := NewEmpty(Deps{Scope: journal.Scope{ProfileID: "profile", BackendGeneration: "fresh"}, Authority: a})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing
 	if p, err := r.List(ctx, ListQuery{}); err == nil || p != nil {
 		t.Fatal("replacement backend admitted")
 	}
-	if r, err := NewEmpty(Dependencies{Authority: a}); err == nil || r != nil {
+	if r, err := NewEmpty(Deps{Authority: a}); err == nil || r != nil {
 		t.Fatal("invalid scope admitted")
 	}
 }
@@ -334,7 +334,7 @@ func historyFixture(t *testing.T) (*Service, *historyStore, *historyAuthority, *
 	metadata := conversation.Retained{ProviderConversationID: "provider-conversation", ProviderUserTurnID: "provider-user", ProviderReplyID: "provider-reply", Requested: chosen, Observed: facts, Complete: true, Evidence: selection.Evidence{Requested: chosen, Admitted: chosen, Observed: facts, PinnedSource: "configured-pinned-scope", ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", EvidenceID: "verified"}}
 	v := store.match.Turn
 	results := &historyResults{want: repo.ResultRead{Binding: v.Binding, Result: v.Snapshot.Result, Publication: v.ResultPublication}, value: repo.RetainRequest{Binding: v.Binding, Result: v.Snapshot.Result, Conversation: metadata, Payload: []byte("Retained answer ☀")}}
-	r, err := New(Dependencies{Origin: next.origin, Authority: a, Results: results, ResultBytesLimit: 8192})
+	r, err := New(Deps{Origin: next.origin, Authority: a, Results: results, ResultBytesLimit: 8192})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,11 +348,11 @@ func historyKey() ReadQuery {
 func TestHistoryReadConstructorAndSelectionRefuseWithoutIO(t *testing.T) {
 	r, s, a, results, next := historyFixture(t)
 	for _, origin := range []capability.HandoffHistory{nil, (*handoffcap.Origin)(nil), &handoffcap.Origin{}} {
-		if got, err := New(Dependencies{Origin: origin, Authority: a, Results: results, ResultBytesLimit: 8192}); err == nil || got != nil {
+		if got, err := New(Deps{Origin: origin, Authority: a, Results: results, ResultBytesLimit: 8192}); err == nil || got != nil {
 			t.Fatal("unminted origin accepted")
 		}
 	}
-	if got, err := New(Dependencies{Origin: next.origin, Authority: a, Results: results}); err == nil || got != nil {
+	if got, err := New(Deps{Origin: next.origin, Authority: a, Results: results}); err == nil || got != nil {
 		t.Fatal("missing byte limit")
 	}
 	for _, key := range []ReadQuery{{}, {BackendGeneration: "generation-2", OperationID: "operation"}, {BackendGeneration: "bad id", OperationID: "operation"}} {

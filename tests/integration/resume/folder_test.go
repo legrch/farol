@@ -169,7 +169,7 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 		t.Fatal(err)
 	}
 	file := &memory{}
-	owner := settingscap.New(settingscap.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+	owner := settingscap.New(settingscap.Deps{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
 	owner.Initialize(ctx, false)
 	records := owner
 	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: workspaceID, Root: root, Label: "Work",
@@ -185,9 +185,9 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 
 // foldersOver is the real folder owner behind the real authority owner, over
 // the settings and the slot of a.
-func foldersOver(a *around, changes ...func(*foldercap.Dependencies)) (resumed, *authoritycap.Capability) {
+func foldersOver(a *around, changes ...func(*foldercap.Deps)) (resumed, *authoritycap.Capability) {
 	records := a.owner
-	deps := foldercap.Dependencies{Records: records, Roots: folderrepo.Roots{}, Browser: browser{a: a},
+	deps := foldercap.Deps{Records: records, Roots: folderrepo.Roots{}, Browser: browser{a: a},
 		Connector: unused{}, Slot: a.slot, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home",
 		Now:         func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		WithTimeout: context.WithTimeout}
@@ -195,9 +195,9 @@ func foldersOver(a *around, changes ...func(*foldercap.Dependencies)) (resumed, 
 		change(&deps)
 	}
 	folders := foldercap.New(deps)
-	a.reservation = reservation.New(reservation.Dependencies{Desktop: admissions{a: a}, Slot: connectorOwner{a: a},
+	a.reservation = reservation.New(reservation.Deps{Desktop: admissions{a: a}, Slot: connectorOwner{a: a},
 		Stops: a, Starts: connectorOwner{a: a}, Records: a})
-	admit := authoritycap.New(authoritycap.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a}, Reservation: a.reservation,
+	admit := authoritycap.New(authoritycap.Deps{Records: a, Stops: a, Lifecycle: lifecycle{a}, Reservation: a.reservation,
 		Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a}, Folders: folders})
 	return resumed{Capability: admit, Folders: folders}, admit
 }
@@ -245,7 +245,7 @@ func TestAFolderThatDoesNotAnswerIsToldApartFromOneThatFails(t *testing.T) {
 	_, a, _ := checking(t)
 	disk := unmounted{mounted: make(chan struct{})}
 	defer close(disk.mounted)
-	folders, _ := foldersOver(a, func(deps *foldercap.Dependencies) {
+	folders, _ := foldersOver(a, func(deps *foldercap.Deps) {
 		deps.Roots = disk
 		// The bound is spent as soon as the read has begun; a write keeps its own.
 		deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
@@ -364,7 +364,7 @@ func expiring(t *testing.T, a *around, generation uint64) (*browse.Capability, *
 	}
 	t.Cleanup(func() { _ = held.Close() })
 	store := &lossy{PublicationStore: access.NewPublication(func() access.Held { return held })}
-	root, err := publicationcap.New(publicationcap.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
+	root, err := publicationcap.New(publicationcap.Deps{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State: &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
@@ -394,7 +394,7 @@ func expiring(t *testing.T, a *around, generation uint64) (*browse.Capability, *
 		t.Fatal(err)
 	}
 	native := filesystem.New(a.root)
-	return browse.New(browse.Dependencies{Publication: root,
+	return browse.New(browse.Deps{Publication: root,
 		Native: func() client.Folders { return native }, Clock: func() port.Clock { return access.Clock{} }}), store
 }
 
@@ -449,12 +449,12 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 				t.Fatal(err)
 			}
 			browser, store := expiring(t, a, state.Computer.Generation)
-			folders, _ = foldersOver(a, func(deps *foldercap.Dependencies) {
-				*deps = foldercap.Dependencies{Records: records, Roots: folderrepo.Roots{}, Browser: browser,
+			folders, _ = foldersOver(a, func(deps *foldercap.Deps) {
+				*deps = foldercap.Deps{Records: records, Roots: folderrepo.Roots{}, Browser: browser,
 					Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			again := resume.New(resume.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
+			again := resume.New(resume.Deps{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
 			t.Cleanup(func() { _ = again.Close(context.Background()) })
 			before := a.Current(ctx).Count("revision")
@@ -528,11 +528,11 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			left := losses
-			folders, _ := foldersOver(a, func(deps *foldercap.Dependencies) {
+			folders, _ := foldersOver(a, func(deps *foldercap.Deps) {
 				deps.Browser = losing{browser{a: a}, &left}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			again := resume.New(resume.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
+			again := resume.New(resume.Deps{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
 			t.Cleanup(func() { _ = again.Close(context.Background()) })
 			launched, err := again.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
@@ -616,7 +616,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	disk := failing{hangs: &atomic.Bool{}, entered: make(chan struct{}, 1), mounted: make(chan struct{})}
 	defer close(disk.mounted)
 	bounds := make(chan context.CancelFunc, 16)
-	folders, _ := foldersOver(a, func(deps *foldercap.Dependencies) {
+	folders, _ := foldersOver(a, func(deps *foldercap.Deps) {
 		deps.Roots = disk
 		// The bound of a folder read ends when the test says so.
 		deps.WithTimeout = func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
@@ -628,7 +628,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 			return bounded, end
 		}
 	})
-	again := resume.New(resume.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
+	again := resume.New(resume.Deps{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 		Folders: unchecked{folders}, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: systemclock.System{},
 		BuildID: strings.Repeat("a", 64)})
 	within, stop := context.WithTimeout(ctx, 5*time.Second)

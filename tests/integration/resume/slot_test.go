@@ -192,7 +192,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		}
 	}
 	check := &counted{ResumeFolders: folders}
-	again := resume.New(resume.Dependencies{Records: a.owner, Now: time.Now,
+	again := resume.New(resume.Deps{Records: a.owner, Now: time.Now,
 		Checks: folderRecords, Connector: c, Folders: check, Desktop: a,
 		Authority: outer.reservation, Slot: outer.s,
 		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})

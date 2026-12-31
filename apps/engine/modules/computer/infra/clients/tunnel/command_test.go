@@ -37,7 +37,7 @@ func TestRunCommandMatchesTypeScript(t *testing.T) {
 		t.Fatal("no rows")
 	}
 	for _, row := range rows.Run {
-		s := &Supervisor{config: Config{Root: row.Root, Home: row.HomePath, Temp: row.TempPath}}
+		s := &Client{config: Config{Root: row.Root, Home: row.HomePath, Temp: row.TempPath}}
 		built := s.command(row.ExecutablePath, runArguments(profileRoot(row.Root), healthURLFile(row.Root), pidFile(row.Root)), 0)
 		if !slices.Equal(built.arguments, row.Arguments) {
 			t.Errorf("%s: arguments %q", row.Root, built.arguments)

@@ -13,38 +13,38 @@ import (
 
 var errUnsupported = errors.New("operations log unsupported")
 
-// Repository refuses every write here.
-type Repository struct{}
+// Repo refuses every write here.
+type Repo struct{}
 
-var _ repo.Audit = (*Repository)(nil)
+var _ repo.Audit = (*Repo)(nil)
 
 // New returns a repository that stores nothing.
-func New(string, audit.Limits, func() time.Time) *Repository {
-	return &Repository{}
+func New(string, audit.Limits, func() time.Time) *Repo {
+	return &Repo{}
 }
 
-func (*Repository) Append([]audit.Entry) error {
+func (*Repo) Append([]audit.Entry) error {
 	return errUnsupported
 }
 
-func (*Repository) Prune() error { return errUnsupported }
-func (*Repository) Read([]audit.Label, ...string) audit.Read {
+func (*Repo) Prune() error { return errUnsupported }
+func (*Repo) Read([]audit.Label, ...string) audit.Read {
 	return audit.Read{Incomplete: true}
 }
 
-func (*Repository) Mark(...string) (string, bool) {
+func (*Repo) Mark(...string) (string, bool) {
 	return "", false
 }
 
-func (*Repository) Labels() []audit.Label { return nil }
+func (*Repo) Labels() []audit.Label { return nil }
 
-func (*Repository) SaveLabels([]audit.Label) error {
+func (*Repo) SaveLabels([]audit.Label) error {
 	return errUnsupported
 }
 
-func (*Repository) SaveCounters(string, audit.Counters) error {
+func (*Repo) SaveCounters(string, audit.Counters) error {
 	return errUnsupported
 }
 
-func (*Repository) Writer() string { return "" }
-func (*Repository) NewID() string  { return "" }
+func (*Repo) Writer() string { return "" }
+func (*Repo) NewID() string  { return "" }

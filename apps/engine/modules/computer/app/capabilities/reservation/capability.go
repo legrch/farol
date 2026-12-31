@@ -47,8 +47,8 @@ func (g gate) unlock() {
 	<-g
 }
 
-// Dependencies are the owners around the reservation.
-type Dependencies struct {
+// Deps are the owners around the reservation.
+type Deps struct {
 	Desktop capability.Admissions
 	// Slot is the connector's one task, which a change of the key takes beside
 	// the reservation.
@@ -64,7 +64,7 @@ type Dependencies struct {
 // Capability is the one owner of the reservation. A nil one is no owner, and
 // everything is then refused: it is held for others, and no hold of it stands.
 type Capability struct {
-	deps Dependencies
+	deps Deps
 	// mu guards the reservation: the token of the hold that has it, zero where
 	// it is free, the tokens given out, and who holds it for what.
 	mu             gate
@@ -74,7 +74,7 @@ type Capability struct {
 }
 
 // New composes the owner. Nothing is read or written.
-func New(deps Dependencies) *Capability {
+func New(deps Deps) *Capability {
 	return &Capability{deps: deps, mu: make(gate, 1)}
 }
 

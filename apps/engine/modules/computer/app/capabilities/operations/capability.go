@@ -31,10 +31,10 @@ const callBound = 10 * time.Second
 // tick is how often the ends of started processes are looked at.
 const tick = 1500 * time.Millisecond
 
-// Dependencies are the log, the timers that bound every wait for it, and the
+// Deps are the log, the timers that bound every wait for it, and the
 // gate of the count of its calls. That gate is not the log's: a write that is
 // stuck holds the log's.
-type Dependencies struct {
+type Deps struct {
 	Log    capability.AuditLog
 	Timers client.Timers
 	// Gate orders the count of the calls.
@@ -50,7 +50,7 @@ var _ capability.OperationsLog = (*Capability)(nil)
 
 // Capability serves the log of one running backend.
 type Capability struct {
-	Dependencies
+	Deps
 
 	runner *runner
 	calls  *calls
@@ -60,8 +60,8 @@ type Capability struct {
 
 // New starts the background work, which ends with ctx or with the capability. A
 // launch with no log has no work to start, and its calls are refused.
-func New(ctx context.Context, d Dependencies) *Capability {
-	c := &Capability{Dependencies: d, calls: &calls{gate: d.Gate, timers: d.Timers}, turn: make(chan struct{}, 1)}
+func New(ctx context.Context, d Deps) *Capability {
+	c := &Capability{Deps: d, calls: &calls{gate: d.Gate, timers: d.Timers}, turn: make(chan struct{}, 1)}
 	if d.Stored {
 		// A turn that fails changes nothing and the next one starts afresh.
 		c.runner = run(ctx, d.Timers, func(ctx context.Context) {

@@ -169,7 +169,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 		t.Fatal(err)
 	}
 	records := &chatComputerJournal{}
-	service, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	service, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +351,7 @@ func (f *chatComputerFixture) finish(t *testing.T, h heldTurn) *conversation.Res
 // Only native publication/Store persistence is doubled. Derive/Create, the
 // actual repository snapshot, execution lease and workspace service all run.
 type chatComputerStore struct {
-	*access.Repository
+	*access.Repo
 	approval   authority.Approval
 	clock      *computerClockFixture
 	revision   uint64
@@ -448,7 +448,7 @@ func (f *chatComputerFixture) unpublished(t *testing.T) (*ComputerIngress, *chat
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	store := &chatComputerStore{Repository: access.New(), approval: approval, clock: clock, revision: 1}
+	store := &chatComputerStore{Repo: access.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
 	native := &computerWorkspaceFixture{}
 	ingress := withClaims(&ComputerIngress{store: store, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"})

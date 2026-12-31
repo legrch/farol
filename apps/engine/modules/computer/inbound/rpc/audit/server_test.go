@@ -65,7 +65,7 @@ type clock struct{}
 func (clock) Now() time.Time { return time.UnixMilli(1_790_000_000_000) }
 
 func composed(store repo.Audit) *auditcap.Capability {
-	return auditcap.New(auditcap.Dependencies{Repository: store, Clock: clock{}, Limits: audit.Kept, Gate: &sync.Mutex{}})
+	return auditcap.New(auditcap.Deps{Repository: store, Clock: clock{}, Limits: audit.Kept, Gate: &sync.Mutex{}})
 }
 
 // hurried are the timers of the system with other lengths for some waits.
@@ -121,7 +121,7 @@ func bound(t *testing.T, served *Server, procedures ...string) map[string]rpc.Me
 func openedWith(t *testing.T, log *auditcap.Capability) opened {
 	t.Helper()
 	timers := &hurried{ticks: make(chan time.Time)}
-	lifetime := operations.New(t.Context(), operations.Dependencies{Log: log, Timers: timers, Gate: &sync.Mutex{}, Now: clock{}.Now, Stored: true})
+	lifetime := operations.New(t.Context(), operations.Deps{Log: log, Timers: timers, Gate: &sync.Mutex{}, Now: clock{}.Now, Stored: true})
 	return opened{Pipes: Pipes{Owner: lifetime,
 		Desktop: bound(t, New(lifetime, true), computerv1connect.AuditServiceAppendProcedure, computerv1connect.AuditServiceLabelProcedure,
 			computerv1connect.AuditServiceSnapshotProcedure, computerv1connect.AuditServiceNoticeProcedure, computerv1connect.AuditServiceFlushProcedure),

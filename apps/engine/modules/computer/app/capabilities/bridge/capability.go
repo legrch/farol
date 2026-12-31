@@ -48,8 +48,8 @@ var errCloseUnconfirmed = errors.New("connector_close_unconfirmed")
 // open: nothing is sent.
 var errStopAbsent = errors.New("connector_original_stop_absent")
 
-// Dependencies are what the bridge is composed of.
-type Dependencies struct {
+// Deps are what the bridge is composed of.
+type Deps struct {
 	Sessions capability.StartSessions
 	// Home supplies the identity and ledger a close records.
 	Home client.ConnectorHome
@@ -77,7 +77,7 @@ type Dependencies struct {
 
 // Capability is one bridge over the session of this backend.
 type Capability struct {
-	Dependencies
+	Deps
 
 	// pending: an open is being asked. blocked: an open or a close ended unknown,
 	// which the owner's Stop alone can settle.
@@ -91,8 +91,8 @@ type Capability struct {
 }
 
 // New composes the bridge. Nothing is asked.
-func New(d Dependencies) *Capability {
-	return &Capability{Dependencies: d}
+func New(d Deps) *Capability {
+	return &Capability{Deps: d}
 }
 
 var _ capability.StartSession = (*Capability)(nil)

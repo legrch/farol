@@ -15,7 +15,7 @@ func TestSearchesOfBothPoliciesShareTheEnginesPlaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy, root := policies.LegacyRead.(*Workspace), policies.RootRead.(*Workspace)
+	legacy, root := policies.LegacyRead.(*Client), policies.RootRead.(*Client)
 	if legacy.searches == nil || legacy.searches != root.searches || cap(legacy.searches.places) != 8 {
 		t.Fatalf("the policies' searches have places of their own: %p %p", legacy.searches, root.searches)
 	}
@@ -64,7 +64,7 @@ func TestASearchWithoutAPlaceWaitsAsLongAsItsCallAndItsLease(t *testing.T) {
 // A search that cannot run is refused before it would take a place.
 func TestARefusedSearchTakesNoPlace(t *testing.T) {
 	gate := &searchGate{places: make(chan struct{}), lease: time.Hour}
-	workspace := &Workspace{homeDirectory: t.TempDir(), searches: gate}
+	workspace := &Client{homeDirectory: t.TempDir(), searches: gate}
 	_, err := workspace.Search(context.Background(), client.SearchRequest{Pattern: "(?<name>a)"})
 	expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
 }

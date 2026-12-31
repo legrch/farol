@@ -296,7 +296,7 @@ func TestConcurrentClaimHasOneWinner(t *testing.T) {
 // route was selected from.
 type driven struct {
 	*turn
-	owner *taskrepo.Owner
+	owner *taskrepo.Repo
 }
 
 // The commands name what each action takes of the effect.
@@ -631,7 +631,7 @@ func ownedService(t *testing.T, r *taskrepo.Route, a *fakeAuthority, f *fakeProv
 	return s
 }
 
-func ownerRoute(t *testing.T, j repo.AdmissionJournal) (*taskrepo.Owner, *taskrepo.Route) {
+func ownerRoute(t *testing.T, j repo.AdmissionJournal) (*taskrepo.Repo, *taskrepo.Route) {
 	t.Helper()
 	o, err := taskrepo.New(j, "task-1")
 	if err != nil {

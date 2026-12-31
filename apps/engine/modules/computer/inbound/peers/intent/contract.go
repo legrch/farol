@@ -33,15 +33,15 @@ type owner interface {
 	Withdraw(context.Context, intentsvc.WithdrawCommand) (*intentsvc.WithdrawResult, error)
 }
 
-// Contract is the read intents of one launch root.
-type Contract struct{ owner owner }
+// Server is the read intents of one launch root.
+type Server struct{ owner owner }
 
 // New publishes the service that also admits every other preview of the root.
-func New(service owner) *Contract {
+func New(service owner) *Server {
 	if service == nil || !service.Available() {
-		return &Contract{}
+		return &Server{}
 	}
-	return &Contract{owner: service}
+	return &Server{owner: service}
 }
 
 // Receipt names one admitted preview exactly as it was admitted.
@@ -67,7 +67,7 @@ type AdmitRequest struct {
 type AdmitResponse struct{ Receipt Receipt }
 
 // Admit admits one preview.
-func (c *Contract) Admit(ctx context.Context, request AdmitRequest) (*AdmitResponse, error) {
+func (c *Server) Admit(ctx context.Context, request AdmitRequest) (*AdmitResponse, error) {
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
@@ -91,7 +91,7 @@ type ApproveRequest struct {
 type ApproveResponse struct{}
 
 // Approve records the confirmation for this preview only.
-func (c *Contract) Approve(ctx context.Context, request ApproveRequest) (*ApproveResponse, error) {
+func (c *Server) Approve(ctx context.Context, request ApproveRequest) (*ApproveResponse, error) {
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
@@ -114,7 +114,7 @@ type WithdrawResponse struct{}
 // Withdraw closes a preview that was never promoted. A failure says nothing of
 // an earlier withdrawal, so none of them is named a refusal. A repeat with a new
 // operation ID withdraws nothing twice: a known withdrawal is answered as done.
-func (c *Contract) Withdraw(ctx context.Context, request WithdrawRequest) (*WithdrawResponse, error) {
+func (c *Server) Withdraw(ctx context.Context, request WithdrawRequest) (*WithdrawResponse, error) {
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}

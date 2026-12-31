@@ -83,7 +83,7 @@ func boot(t *testing.T, root string, fences func(string) (client.ContextFences, 
 		t.Fatal(err)
 	}
 	ids := &made{[]string{openTask, "session-1", "turn-1", closedTask, "session-2", "turn-2"}}
-	tasks := registry.New(registry.Dependencies{Repository: repository, Lease: admission, Now: wallClock{}.Now, NewID: ids.New,
+	tasks := registry.New(registry.Deps{Repository: repository, Lease: admission, Now: wallClock{}.Now, NewID: ids.New,
 		Log: log.New(io.Discard, "", 0), Gate: &sync.Mutex{}, Contexts: contexts})
 	l := launched{root, contexts, tasks}
 	t.Cleanup(func() { l.end(t) })
@@ -192,7 +192,7 @@ func tree(t *testing.T, root string) map[string]string {
 }
 
 // contextStore is the store where the product looks for it.
-func contextStore(t *testing.T, root string) *sessionrepo.Store {
+func contextStore(t *testing.T, root string) *sessionrepo.Repo {
 	t.Helper()
 	opened, err := sessionrepo.New(filepath.Join(root, storeName), sessionrepo.Defaults())
 	if err != nil {

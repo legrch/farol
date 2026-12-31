@@ -10,18 +10,18 @@ import (
 	"github.com/legrch/farol/pkg/lease"
 )
 
-// Admission is the lease in the role of the running app's work admission.
-type Admission struct{ lease *lease.Lease }
+// Client is the lease in the role of the running app's work admission.
+type Client struct{ lease *lease.Lease }
 
-var _ client.Lease = Admission{}
+var _ client.Lease = Client{}
 
 // NewAdmission takes the state directory and the build that holds the lease.
-func NewAdmission(directory, generation string) (Admission, error) {
+func NewAdmission(directory, generation string) (Client, error) {
 	l, err := lease.New(directory, generation, "admission")
-	return Admission{l}, err
+	return Client{l}, err
 }
 
-func (a Admission) Acquire(ctx context.Context) (client.Hold, bool, error) {
+func (a Client) Acquire(ctx context.Context) (client.Hold, bool, error) {
 	held, busy, err := a.lease.Acquire(ctx)
 	if held == nil {
 		return nil, busy, published(err)

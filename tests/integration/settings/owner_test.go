@@ -37,19 +37,19 @@ func ownerWrites() capability.MutationOwners {
 
 // ownerInputs is one complete root, its claim set and the write owners.
 type ownerInputs struct {
-	mutationcap.Dependencies
+	mutationcap.Deps
 	Claim  func(string) error
 	Claims *claim.Capability
 }
 
 func ownerDependencies(t *testing.T) ownerInputs {
 	t.Helper()
-	claims, err := claim.New(claim.Dependencies{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
+	claims, err := claim.New(claim.Deps{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
 		Valid: func(string) bool { return true }, Unavailable: workspace.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ownerInputs{Dependencies: mutationcap.Dependencies{ID: mutationcap.RootOf(&ownerRoot{"root"}),
+	return ownerInputs{Deps: mutationcap.Deps{ID: mutationcap.RootOf(&ownerRoot{"root"}),
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},
@@ -87,12 +87,12 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 	} {
 		d := ownerDependencies(t)
 		edit(&d)
-		if owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims); owner != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
+		if owner, err := container.WriteOwner(d.Deps, d.Claim, d.Claims); owner != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
 			t.Error(name, owner, err)
 		}
 	}
 	d := ownerDependencies(t)
-	owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
+	owner, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 // A runtime without a mutation owner is a nil owner: every surface is the zero
 // one, which refuses, and retirement has nothing to do.
 func TestAbsentOwnerHasNoSurface(t *testing.T) {
-	absent, err := container.WriteOwner(mutationcap.Dependencies{}, nil, nil)
+	absent, err := container.WriteOwner(mutationcap.Deps{}, nil, nil)
 	if absent != nil || err == nil {
 		t.Fatal("expected a nil owner", err)
 	}
@@ -135,7 +135,7 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 // never writes through this owner.
 func TestOwnerJoinsOnlyItsOwnRoot(t *testing.T) {
 	d := ownerDependencies(t)
-	owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
+	owner, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 		requested = publication
 		return nil, nil
 	}
-	owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
+	owner, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,11 +184,11 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 	renewed, claimed := 0, 0
 	d.Renew = func(context.Context) error { renewed++; return nil }
 	d.Claim = func(string) error { claimed++; return nil }
-	owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
+	owner, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner.Dependencies = mutationcap.Dependencies{Writes: owner.Writes}
+	owner.Deps = mutationcap.Deps{Writes: owner.Writes}
 	if out, err := owner.Delivery(&exchangeStore{}, &exchangePublication{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("rootless delivery", out, err)
 	}
@@ -212,7 +212,7 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 	renewed, claimed := 0, 0
 	d.Renew = func(context.Context) error { renewed++; return nil }
 	d.Claim = func(string) error { claimed++; return nil }
-	owner, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
+	owner, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,12 +229,12 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 
 func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	d := ownerDependencies(t)
-	retired, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
+	retired, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
 	d = ownerDependencies(t)
-	active, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
+	active, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	d.Identity = func() authority.PublicationIdentity {
 		return authority.PublicationIdentity{ProfileID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ComputerID: "00000000-0000-4000-8000-000000000002"}
 	}
-	complete, err := container.WriteOwner(d.Dependencies, d.Claim, d.Claims)
+	complete, err := container.WriteOwner(d.Deps, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)
 	}

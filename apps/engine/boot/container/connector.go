@@ -139,13 +139,13 @@ func ComputerConnector(ctx context.Context, held access.Root, base *publication.
 		connectorPublications: connectorPublications{publication.Session[*root.Parts[map[string]envelope.Method]]{Publications: base, Authority: base.Approval,
 			Slot: func(p *root.Parts[map[string]envelope.Method]) *publication.Renewals { return &p.Renewals }}},
 		connectorOwners: connectorOwners{connectorcap.Session[*root.Parts[map[string]envelope.Method]]{Owner: func(p *root.Parts[map[string]envelope.Method]) *connectorcap.Capability { return p.Owner }, Unavailable: workspace.Unavailable}}}
-	c.Capability = root.New(root.Dependencies[map[string]envelope.Method]{Publications: base, Lifetime: lifetime,
+	c.Capability = root.New(root.Deps[map[string]envelope.Method]{Publications: base, Lifetime: lifetime,
 		Journal: func() repo.ConnectorJournal { return c.Journal }, Clock: func() port.Clock { return c.Clock },
 		Claim: func(operation string) error { return c.claims(operation) }, Edits: edits,
 		Gate:        func() publication.Gate { return &sync.Mutex{} },
 		Sessions:    func() *session.Capability[*root.Parts[map[string]envelope.Method]] { return c.Service },
 		WithTimeout: context.WithTimeout})
-	c.Service, err = session.New(session.Dependencies[*root.Parts[map[string]envelope.Method]]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
+	c.Service, err = session.New(session.Deps[*root.Parts[map[string]envelope.Method]]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
 		Timers: timers, Root: c, OriginalStop: originalStop, Restriction: restriction, Unavailable: workspace.Unavailable,
 		Settings: c, Gate: c, Home: c.Edits(), IDs: connectorrpc.IDs{}, Codec: connectorclient.Codec{LifecycleRoot: profile.ValidPath},
 		Parts: c, Journal: c, Observer: c, Verifier: c, Confirmations: &c.confirmations})
@@ -159,7 +159,7 @@ func ComputerConnector(ctx context.Context, held access.Root, base *publication.
 // Edits are the attempts of the edits over this root, and the home of its
 // session. Without a writer it has none.
 func (c *Connector) Edits() *write.Capability {
-	return write.New(write.Dependencies{Writer: c.edits, Identity: c.identify,
+	return write.New(write.Deps{Writer: c.edits, Identity: c.identify,
 		Shell: func() (computercapabilityport.ShellSelection, process.NativeRefusalReason) {
 			return c.shell(), c.shellRefusal
 		}})
@@ -168,7 +168,7 @@ func (c *Connector) Edits() *write.Capability {
 // Commands are the attempts of the commands over this root. Without a writer it
 // has none.
 func (c *Connector) Commands() *command.Capability {
-	return command.New(command.Dependencies{Writer: c.commands, Identity: c.identify,
+	return command.New(command.Deps{Writer: c.commands, Identity: c.identify,
 		Clock: func() port.Clock { return c.Clock }, Timers: systemclock.System{}, Lifetime: c.Lifetime,
 		Filter: c.AuditFilter, Codec: connectorclient.AuditCodec{}, Slots: c.auditSlots, Valid: envelope.ValidID,
 		Retirement: mutationrpc.ProcessRetirement})
@@ -177,15 +177,15 @@ func (c *Connector) Commands() *command.Capability {
 // Writes and Runs are the operations of the edits and of the commands over the
 // root as it is when they are asked for.
 func (c *Connector) Writes() *mutation.Service {
-	return mutation.New(mutation.Dependencies{Writes: c.Edits(), Identity: c.identify,
+	return mutation.New(mutation.Deps{Writes: c.Edits(), Identity: c.identify,
 		Engine:   func() computercapabilityport.MutationEngine { return c.edits().Engine },
 		Digester: func() client.MutationDigester { return c.edits().Digester },
 		Clock:    func() port.Clock { return c.Clock }, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 }
 
 func (c *Connector) Runs() *processsvc.Service {
-	return processsvc.New(processsvc.Dependencies{Commands: c.Commands(),
-		Engine: processcap.New(processcap.Dependencies{Gate: func() gate.Gate { return &sync.Mutex{} },
+	return processsvc.New(processsvc.Deps{Commands: c.Commands(),
+		Engine: processcap.New(processcap.Deps{Gate: func() gate.Gate { return &sync.Mutex{} },
 			Clock: func() port.Clock { return c.Clock }}),
 		Identity: c.identify, Claim: c.claims, Observe: c.Observe, Filter: c.AuditFilter,
 		Timers: systemclock.System{}, Slots: c.auditSlots, Valid: envelope.ValidID})

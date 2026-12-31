@@ -34,7 +34,7 @@ type physicalFixture struct {
 }
 type fixtureStorage struct{ root *physicalFixture }
 
-func claimFixture(t *testing.T, p *physicalFixture) (*Repository, error) {
+func claimFixture(t *testing.T, p *physicalFixture) (*Repo, error) {
 	t.Helper()
 	if p.claim {
 		return nil, failure(Refused, false)
@@ -104,7 +104,7 @@ func admissionWrite(t *testing.T) repo.JournalWrite {
 	}
 	return repo.JournalWrite{Scope: scope, Revision: 1, Entry: repo.JournalEntry{Binding: b, Kind: "admit", IntentDigest: digest, After: s}}
 }
-func initial(t *testing.T) (*Repository, *physicalFixture) {
+func initial(t *testing.T) (*Repo, *physicalFixture) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
@@ -238,7 +238,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r})
+		s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -351,7 +351,7 @@ func exactPublication() journal.ResultPublication {
 // Earlier journals can contain Computer requests and resumptions that the
 // live browser no longer issues. Build them with domain transitions, without
 // exposing a second way to drive a live turn.
-func storedCall(t *testing.T, unresolved bool) (*Repository, *physicalFixture) {
+func storedCall(t *testing.T, unresolved bool) (*Repo, *physicalFixture) {
 	t.Helper()
 	r, p := initial(t)
 	q, err := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)

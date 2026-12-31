@@ -55,7 +55,7 @@ func (c *clock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
 
 type fixture struct {
 	issuer  *Capability
-	access  *access.Repository
+	access  *access.Repo
 	tasks   *taskOwner
 	clock   *clock
 	ceiling connector.ExecutionCeiling
@@ -410,7 +410,7 @@ func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 			f := newFixture(t)
 			l := lease(t, f, authority.Read)
 			n := &native{hook: func() { test.change(f) }}
-			s, err := workspace.For(workspace.New(workspace.Dependencies{Workspace: n, Clock: f.clock}), l)
+			s, err := workspace.For(workspace.New(workspace.Deps{Workspace: n, Clock: f.clock}), l)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -456,7 +456,7 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 	l := lease(t, f, authority.Read)
 	f.clock.advance(15 * time.Second)
 	n := &native{}
-	s, err := workspace.For(workspace.New(workspace.Dependencies{Workspace: n, Clock: f.clock}), l)
+	s, err := workspace.For(workspace.New(workspace.Deps{Workspace: n, Clock: f.clock}), l)
 	if err != nil {
 		t.Fatal(err)
 	}

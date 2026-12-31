@@ -29,8 +29,8 @@ type Consent interface {
 	capability.ConversationConsent
 }
 
-// Dependencies are chosen by composition; all are required.
-type Dependencies struct {
+// Deps are chosen by composition; all are required.
+type Deps struct {
 	Conversations capability.Conversations
 	// The facts every admitted turn is bound to. Composition has validated them.
 	ProfileID, BackendGeneration, OwnerID string
@@ -53,7 +53,7 @@ type Dependencies struct {
 // Capability holds live conversations only and drives them to their Send and their
 // end: no queue, output, retry policy, provider state or restored admission.
 type Capability struct {
-	parts   Dependencies
+	parts   Deps
 	entries map[string]*entry
 	// used holds every operation ID claimed in this backend lifetime. Nothing is
 	// evicted and no count bounds it.
@@ -70,7 +70,7 @@ type Capability struct {
 }
 
 // New is inert: it calls no dependency.
-func New(parts Dependencies) (*Capability, error) {
+func New(parts Deps) (*Capability, error) {
 	if parts.Conversations == nil || parts.ProfileID == "" || parts.BackendGeneration == "" || parts.OwnerID == "" ||
 		parts.Resolver == nil || parts.Owners == nil || parts.Consent == nil || parts.Clock == nil || parts.NewID == nil || parts.Gate == nil || parts.Pages == nil {
 		return nil, errDependencies

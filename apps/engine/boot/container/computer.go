@@ -71,7 +71,7 @@ type computerOwners struct {
 	folderAdmissions         folderrpc.Admissions
 	tunnel                   *tunnelcap.Capability
 	desktopTunnel            *tunnel.Service // the desktop's use cases over tunnel
-	mutationStore            *mutation.Repository
+	mutationStore            *mutation.Repo
 	historicalProcessUnknown bool
 	support                  func() *evidence.Server // the support report over the connector's log
 	connectionOwners
@@ -118,7 +118,7 @@ type ComputerIngress struct {
 	held access.Root
 	root *publicationcap.Capability
 	// published is the one contract a neighbor reads root through.
-	published *publicationapi.Contract
+	published *publicationapi.Server
 	// browsing reads the approved folders of this root.
 	browsing *browse.Capability
 	// The interface keeps the root joins testable at the native storage
@@ -141,7 +141,7 @@ type ComputerIngress struct {
 	// built, and the connector reads them when it calls.
 	mutations *owner.Capability
 	processes capability.ShellSelection
-	handoff   handoff.Dependencies
+	handoff   handoff.Deps
 }
 
 func newComputer(lifetime context.Context, stores *storageArea) *computerArea {
@@ -281,9 +281,9 @@ func (s *ComputerIngress) compose() (err error) {
 // activation fence. The one claim set is gated by the state lock, so a poison
 // and a claim stay one serialized decision.
 func ComputerPublication(held access.Root) (root *publicationcap.Capability, claimSet *claim.Capability, err error) {
-	root, err = publicationcap.New(publicationcap.Dependencies{Effects: held.Effects, Projection: held.Projection, Fence: held.Fence, State: held.State,
+	root, err = publicationcap.New(publicationcap.Deps{Effects: held.Effects, Projection: held.Projection, Fence: held.Fence, State: held.State,
 		Claims: func(state publicationcap.Gate, revoked func() bool) (_ func(string) error, err error) {
-			claimSet, err = claim.New(claim.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
+			claimSet, err = claim.New(claim.Deps{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 			return held.Claim, err
 		},
 		Store: heldStore(held), Codec: connectorclient.Digest{}, Identity: held.Identity,
@@ -329,7 +329,7 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // the route that an admission installs inside its commit.
 func ComputerIntents(held access.Root, root *publicationcap.Capability, claims func() *claim.Capability) (*intent.Service, *execution.Holder, error) {
 	holder := execution.NewHolder(held.State, root.Unknown)
-	intents, err := intent.New(intent.Dependencies{Effects: held.Effects, State: held.State, Root: root, Claim: held.Claim,
+	intents, err := intent.New(intent.Deps{Effects: held.Effects, State: held.State, Root: root, Claim: held.Claim,
 		ClaimAdmission: claim.AdmissionClaim(claims, root.AdmissionBarred),
 		Store:          heldStore(held), Identity: held.Identity, Clock: access.Clock{}, Approvals: held.Approvals,
 		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspace.Unavailable, Issue: execution.Issue,

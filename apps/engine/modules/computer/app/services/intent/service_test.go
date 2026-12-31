@@ -316,14 +316,14 @@ func (c clockFake) Now() time.Time { return c.w.now }
 
 func (c clockFake) NowMillis() uint64 { return uint64(c.w.now.UnixMilli()) }
 
-func (w *world) dependencies() Dependencies {
+func (w *world) dependencies() Deps {
 	claim := func(string) error {
 		if w.state.held {
 			return errors.New("claim under the state gate")
 		}
 		return w.at("claim")
 	}
-	return Dependencies{
+	return Deps{
 		Effects: &w.effects, State: &w.state, Root: w, Store: w,
 		Claim: claim, ClaimAdmission: func(id string) (bool, error) { return true, claim(id) },
 		Identity: func() authority.PublicationIdentity {
@@ -437,15 +437,15 @@ func TestNewOwnerHoldsNoChatAndNoConsumedID(t *testing.T) {
 
 func TestNewRefusesAMissingDependency(t *testing.T) {
 	w := &world{}
-	strip := []func(*Dependencies){
-		func(d *Dependencies) { d.Effects = nil }, func(d *Dependencies) { d.State = nil },
-		func(d *Dependencies) { d.Root = nil }, func(d *Dependencies) { d.Claim = nil },
-		func(d *Dependencies) { d.ClaimAdmission = nil },
-		func(d *Dependencies) { d.Store = nil }, func(d *Dependencies) { d.Identity = nil },
-		func(d *Dependencies) { d.Clock = nil }, func(d *Dependencies) { d.Approvals = nil },
-		func(d *Dependencies) { d.NewID = nil }, func(d *Dependencies) { d.ValidID = nil },
-		func(d *Dependencies) { d.Unavailable = nil }, func(d *Dependencies) { d.Issue = nil },
-		func(d *Dependencies) { d.Route = nil },
+	strip := []func(*Deps){
+		func(d *Deps) { d.Effects = nil }, func(d *Deps) { d.State = nil },
+		func(d *Deps) { d.Root = nil }, func(d *Deps) { d.Claim = nil },
+		func(d *Deps) { d.ClaimAdmission = nil },
+		func(d *Deps) { d.Store = nil }, func(d *Deps) { d.Identity = nil },
+		func(d *Deps) { d.Clock = nil }, func(d *Deps) { d.Approvals = nil },
+		func(d *Deps) { d.NewID = nil }, func(d *Deps) { d.ValidID = nil },
+		func(d *Deps) { d.Unavailable = nil }, func(d *Deps) { d.Issue = nil },
+		func(d *Deps) { d.Route = nil },
 	}
 	for i, drop := range strip {
 		d := w.dependencies()

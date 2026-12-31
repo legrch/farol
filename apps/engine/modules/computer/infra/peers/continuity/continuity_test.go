@@ -22,11 +22,11 @@ func (c concluded) Conclusion(context.Context, continuity.ConclusionRequest) (*c
 func TestTheFenceIsWhatChatConcluded(t *testing.T) {
 	kept := continuity.ConclusionResponse{Concluded: true, Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED", Held: true}
 	want := connector.FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED", Held: true}
-	if got := (&Peer{chat: concluded{answer: kept}}).Fence(); got == nil || *got != want {
+	if got := (&Client{chat: concluded{answer: kept}}).Fence(); got == nil || *got != want {
 		t.Fatal(got)
 	}
 	for name, outcome := range map[string]concluded{"nothing concluded": {}, "no answer": {answer: kept, err: errors.New("gone")}} {
-		if got := (&Peer{chat: outcome}).Fence(); got != nil {
+		if got := (&Client{chat: outcome}).Fence(); got != nil {
 			t.Fatal(name, got)
 		}
 	}

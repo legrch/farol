@@ -255,7 +255,7 @@ func TestNeverDispatchedRegistryCannotExceedLiveQueueCapacity(t *testing.T) {
 func TestActualLiveRetireCopiesBeforePersistence(t *testing.T) {
 	b := binding()
 	g := &trackingGate{}
-	actual, err := lifecyclecap.New(context.Background(), journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecyclecap.Dependencies{Gate: g, Journal: liveJournal{root: b.ChatRoot}})
+	actual, err := lifecyclecap.New(context.Background(), journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecyclecap.Deps{Gate: g, Journal: liveJournal{root: b.ChatRoot}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +470,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	j := &withdrawalJournal{liveJournal: liveJournal{root: bound.ChatRoot}}
 	b := &completedBrowser{}
 	results := &completedResults{root: bound.ChatRoot, records: make(map[string]repo.RetainRequest), publications: make(map[string]journal.ResultPublication)}
-	s, err := lifecyclecap.New(ctx, receipt(bound).Write.Scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := lifecyclecap.New(ctx, receipt(bound).Write.Scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -563,7 +563,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			b := binding()
 			g := &trackingGate{}
 			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}}
-			deps := lifecyclecap.Dependencies{Gate: g, Journal: j}
+			deps := lifecyclecap.Deps{Gate: g, Journal: j}
 			if name == "queued-cancel" {
 				deps.Browser, deps.Results = &completedBrowser{}, &completedResults{}
 				deps.Codec, deps.ResultBytesLimit = lifecyclerepo.Codec{}, lifecyclecap.OutputBytesLimit
@@ -681,7 +681,7 @@ func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
 			ctx := context.Background()
 			b := binding()
 			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}, failRevision: revision}
-			actual, err := lifecyclecap.New(ctx, receipt(b).Write.Scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: j})
+			actual, err := lifecyclecap.New(ctx, receipt(b).Write.Scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: j})
 			if err != nil {
 				t.Fatal(err)
 			}

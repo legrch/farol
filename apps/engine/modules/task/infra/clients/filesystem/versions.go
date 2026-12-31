@@ -7,7 +7,7 @@ import (
 )
 
 // Versions lists one directory, one level.
-func (Executables) Versions(directory string) []string {
+func (Client) Versions(directory string) []string {
 	entries, err := os.ReadDir(directory)
 	if err != nil {
 		return nil

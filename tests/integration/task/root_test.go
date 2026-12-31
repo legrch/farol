@@ -57,7 +57,7 @@ type ComputerIngress struct {
 	guard              struct{ mu sync.Mutex }
 
 	root       *publicationcap.Capability
-	published  *publicationapi.Contract
+	published  *publicationapi.Server
 	intents    *intent.Service
 	operations *claim.Capability
 	claimLog   claimLog
@@ -178,7 +178,7 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 }
 
 // contract is this root's publication as Task reads it; no root has none.
-func (s *ComputerIngress) contract() *publicationapi.Contract {
+func (s *ComputerIngress) contract() *publicationapi.Server {
 	if s == nil {
 		return nil
 	}
@@ -256,7 +256,7 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 		panic(err)
 	}
 	p.build = turns.Build
-	p.Profile, err = profile.New(profile.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
+	p.Profile, err = profile.New(profile.Deps{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return parent.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
 		Journal: observedJournal{p.journal, p}, Clients: observedClients{p}, Gate: &p.gate, Closed: &p.closed,
 		Turns: handoffBuild(func(route repo.SelectedJournal, over taskclientport.ProfileClient, auth taskpeerport.Authority, effects bool) (capability.HandoffTurn, error) {

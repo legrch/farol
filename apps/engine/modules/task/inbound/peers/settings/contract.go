@@ -18,17 +18,17 @@ type comparer interface {
 	Compare(context.Context, settings.CompareQuery) (*settings.CompareResult, error)
 }
 
-type Contract struct{ service comparer }
+type Server struct{ service comparer }
 
-func New(service comparer) *Contract {
+func New(service comparer) *Server {
 	// A nil service must stay absent so that Compare refuses it.
 	if service == (*settings.Service)(nil) {
-		return &Contract{}
+		return &Server{}
 	}
-	return &Contract{service: service}
+	return &Server{service: service}
 }
 
-func (c *Contract) Compare(ctx context.Context, in Request) (*Response, error) {
+func (c *Server) Compare(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: settings.Unavailable}
 	}

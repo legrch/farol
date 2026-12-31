@@ -90,7 +90,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	must(t, err)
 	file, err := settingsrepo.Open(state)
 	must(t, err)
-	saved := settingscap.New(settingscap.Dependencies{Documents: file, History: first{},
+	saved := settingscap.New(settingscap.Deps{Documents: file, History: first{},
 		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
@@ -107,7 +107,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	s := slot.New(&sync.Mutex{})
 	// The bound of the folder reads ends when the test says so.
 	bounds := make(chan context.CancelFunc, 1)
-	folders := folder.New(folder.Dependencies{Records: records, Roots: disk, Connector: quiet{s: s}, Slot: s,
+	folders := folder.New(folder.Deps{Records: records, Roots: disk, Connector: quiet{s: s}, Slot: s,
 		BuildID: buildID, Home: home, Now: func() time.Time { return start }, NewID: profile.NewID,
 		WithTimeout: func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 			if limit != 20*time.Second {
@@ -118,10 +118,10 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			return bounded, end
 		}})
 	beside := quiet{Capability: records, s: s}
-	route, err := invocation.Open(bind.Authority(authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
+	route, err := invocation.Open(bind.Authority(authoritycap.New(authoritycap.Deps{Records: beside, Stops: beside, Lifecycle: beside,
 		Starts: beside, Session: beside, Slot: s,
-		Reservation: reservation.New(reservation.Dependencies{Desktop: beside, Slot: s, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Folders: folders,
-		Commanded: func(context.Context, bool) {}}), authoritysvc.New(authoritysvc.Dependencies{Desktop: beside, Slot: s}), settingsrpc.New(saved).Shown, invocation.Claims()))
+		Reservation: reservation.New(reservation.Deps{Desktop: beside, Slot: s, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Folders: folders,
+		Commanded: func(context.Context, bool) {}}), authoritysvc.New(authoritysvc.Deps{Desktop: beside, Slot: s}), settingsrpc.New(saved).Shown, invocation.Claims()))
 	must(t, err)
 	operations := 0
 	change := func(command map[string]any, rest map[string]any) <-chan wire.ComputerAuthorityChanged {

@@ -29,7 +29,7 @@ var _ repo.HandoffPreparation = (*preparation)(nil)
 func after(head *handoff.Head, r handoff.Record, raw []byte) *handoff.Head {
 	return &handoff.Head{Record: &r, Digest: sha256.Sum256(raw), EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
 }
-func (r *Repository) Publish(ctx context.Context, expected [32]byte, next handoff.Record) (*handoff.Head, error) {
+func (r *Repo) Publish(ctx context.Context, expected [32]byte, next handoff.Record) (*handoff.Head, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}
@@ -68,7 +68,7 @@ func (r *Repository) Publish(ctx context.Context, expected [32]byte, next handof
 // Prepare writes a Terminated step's attempt and keeps it open; its commit is
 // written only by Finalize. Until then the repository's own reads, like every
 // other reader, refuse the step as UNKNOWN.
-func (r *Repository) Prepare(ctx context.Context, expected [32]byte, next handoff.Record) (repo.HandoffPreparation, error) {
+func (r *Repo) Prepare(ctx context.Context, expected [32]byte, next handoff.Record) (repo.HandoffPreparation, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}

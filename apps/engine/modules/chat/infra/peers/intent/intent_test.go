@@ -57,7 +57,7 @@ func (r *recorded) Withdraw(_ context.Context, in intent.WithdrawRequest) (*inte
 	return &intent.WithdrawResponse{}, r.err
 }
 
-func calls(p *Peer) map[string]func() error {
+func calls(p *Client) map[string]func() error {
 	choose := func(account string) (selection.Capture, error) {
 		if account != "key" {
 			return selection.Capture{}, errLost
@@ -142,7 +142,7 @@ func TestOnlyABusyChatIsBusy(t *testing.T) {
 func TestAFileIsReadAsTheAdmittedTurn(t *testing.T) {
 	var asked workspace.ReadRequest
 	mint := func() (string, error) { return "call", nil }
-	fetched := func(change func(*workspace.ReadResponse), err error) *Peer {
+	fetched := func(change func(*workspace.ReadResponse), err error) *Client {
 		return New(&recorded{}, func(_ context.Context, in workspace.ReadRequest) (*workspace.ReadResponse, error) {
 			asked = in
 			out := &workspace.ReadResponse{TaskID: in.TaskID, TurnID: in.TurnID, CallID: in.CallID, WorkspaceID: in.WorkspaceID, RelativePath: in.RelativePath, Text: "text", Bytes: 4}

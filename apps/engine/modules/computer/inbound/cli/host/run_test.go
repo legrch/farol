@@ -88,7 +88,7 @@ func (o *output) Write(data []byte) (int, error) {
 func (*output) Close() error { panic("stdout was closed") }
 
 func execute(e *engine, out *output, args ...string) (int, string) {
-	command := New(run.New(run.Dependencies{Engines: e, Programs: programs{}, Timers: clock.System{}, Now: time.Now}))
+	command := New(run.New(run.Deps{Engines: e, Programs: programs{}, Timers: clock.System{}, Now: time.Now}))
 	var diagnostics bytes.Buffer
 	code := command.Run(args, nil, out, &diagnostics)
 	return code, diagnostics.String()
@@ -229,7 +229,7 @@ func TestAStuckReaderHoldsBackNoEnd(t *testing.T) {
 	out := stuck{make(chan struct{})}
 	defer close(out.released)
 	fail := func(code int, word string) int { t.Log(word); return code }
-	service := func(e *engine) *run.Service { return run.New(run.Dependencies{Engines: e, Timers: clock.System{}}) }
+	service := func(e *engine) *run.Service { return run.New(run.Deps{Engines: e, Timers: clock.System{}}) }
 	if code := host(run.For(service(&engine{gone: true}), nil), run.StartCommand{}, context.Background(), out, fail); code != 1 {
 		t.Fatal("an engine that left:", code)
 	}

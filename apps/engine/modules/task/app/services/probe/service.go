@@ -4,13 +4,13 @@ package probe
 
 import "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 
-// Dependencies are a Service's ports.
-type Dependencies struct{ Probe client.CodexPick }
+// Deps are a Service's ports.
+type Deps struct{ Probe client.CodexPick }
 
 // Service holds nothing of a check.
-type Service struct{ d Dependencies }
+type Service struct{ d Deps }
 
 // New is inert.
-func New(d Dependencies) *Service {
+func New(d Deps) *Service {
 	return &Service{d}
 }

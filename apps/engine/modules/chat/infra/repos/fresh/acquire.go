@@ -58,12 +58,12 @@ func list(ctx context.Context, root int, visit func(string) error) error {
 // Acquire claims root for one new session and creates its Chat root. Either
 // every claim is held on return or none is. The caller holds generation to the
 // wire "id" rule; the check here is only the floor of an opaque identifier.
-func Acquire(ctx context.Context, original profile.Root, generation string) (*Session, error) {
+func Acquire(ctx context.Context, original profile.Root, generation string) (*Repo, error) {
 	if ctx == nil || ctx.Err() != nil || !id.Valid(generation) {
 		return nil, errInputInvalid
 	}
-	s := &Session{}
-	fail := func() (*Session, error) {
+	s := &Repo{}
+	fail := func() (*Repo, error) {
 		return nil, errors.Join(errClaimUnconfirmed, s.Close())
 	}
 	// open opens leaf under the pinned directory at, so that nothing is reached

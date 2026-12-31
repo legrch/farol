@@ -33,7 +33,7 @@ var (
 // product is one process of the product over the store, ending itself after the
 // write it was told to, or never.
 type product struct {
-	*sessionrepo.Store
+	*sessionrepo.Repo
 	t         *testing.T
 	root      string
 	remaining int
@@ -48,42 +48,42 @@ func (p *product) passed() {
 
 func (p *product) Save(ctx context.Context, next session.Session, grant *session.Grant) error {
 	defer p.passed()
-	return p.Store.Save(ctx, next, grant)
+	return p.Repo.Save(ctx, next, grant)
 }
 
 func (p *product) Admit(ctx context.Context, b session.Binding, epoch int64, r session.Request) (session.Admitted, error) {
 	defer p.passed()
-	return p.Store.Admit(ctx, b, epoch, r)
+	return p.Repo.Admit(ctx, b, epoch, r)
 }
 
 func (p *product) Release(ctx context.Context, grant session.Grant) error {
 	defer p.passed()
-	return p.Store.Release(ctx, grant)
+	return p.Repo.Release(ctx, grant)
 }
 
 func (p *product) PutCheckpoint(ctx context.Context, c session.Envelope) error {
 	defer p.passed()
-	return p.Store.PutCheckpoint(ctx, c)
+	return p.Repo.PutCheckpoint(ctx, c)
 }
 
 func (p *product) DeleteCheckpoint(ctx context.Context, b session.Binding, id string) error {
 	defer p.passed()
-	return p.Store.DeleteCheckpoint(ctx, b, id)
+	return p.Repo.DeleteCheckpoint(ctx, b, id)
 }
 
 func (p *product) DeleteAttempt(ctx context.Context, b session.Binding, operation string) error {
 	defer p.passed()
-	return p.Store.DeleteAttempt(ctx, b, operation)
+	return p.Repo.DeleteAttempt(ctx, b, operation)
 }
 
 func (p *product) DeleteSummary(ctx context.Context, b session.Binding, operation string) error {
 	defer p.passed()
-	return p.Store.DeleteSummary(ctx, b, operation)
+	return p.Repo.DeleteSummary(ctx, b, operation)
 }
 
 func (p *product) DeleteTask(ctx context.Context, b session.Binding) error {
 	defer p.passed()
-	return p.Store.DeleteTask(ctx, b)
+	return p.Repo.DeleteTask(ctx, b)
 }
 
 func (*product) Now() time.Time { return time.UnixMilli(1_790_000_000_000) }
@@ -166,7 +166,7 @@ func private(t *testing.T) string {
 	return root
 }
 
-func kept(t *testing.T, root string) *sessionrepo.Store {
+func kept(t *testing.T, root string) *sessionrepo.Repo {
 	t.Helper()
 	opened, err := sessionrepo.New(filepath.Join(root, "context"), sessionrepo.Defaults())
 	if err != nil {
@@ -178,8 +178,8 @@ func kept(t *testing.T, root string) *sessionrepo.Store {
 // begun is one process of the product over what root holds.
 func begun(t *testing.T, root string, remaining int) (*product, *continuity.Capability) {
 	t.Helper()
-	p := &product{Store: kept(t, root), t: t, root: root, remaining: remaining}
-	c := continuity.New(continuity.Dependencies{Store: p, Tasks: p, Traces: p, Fences: fences{p}, Clock: p, IDs: ids{},
+	p := &product{Repo: kept(t, root), t: t, root: root, remaining: remaining}
+	c := continuity.New(continuity.Deps{Store: p, Tasks: p, Traces: p, Fences: fences{p}, Clock: p, IDs: ids{},
 		Records: sessionrepo.NewRecovery(root)})
 	return p, c
 }

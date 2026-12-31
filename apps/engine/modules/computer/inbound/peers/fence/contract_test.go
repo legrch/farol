@@ -44,7 +44,7 @@ func TestEveryCallReachesTheOwnerAndKeepsItsError(t *testing.T) {
 	ctx := context.Background()
 	for _, failed := range []error{nil, fence.ErrBusy} {
 		owner := &recorded{err: failed}
-		c := &Contract{owner: owner}
+		c := &Server{owner: owner}
 		phase := Phase{OperationID: "op", TaskID: "task"}
 		_, raised := c.Raise(ctx, RaiseRequest{Phase: phase})
 		_, lowered := c.Lower(ctx, LowerRequest{OperationID: "op"})

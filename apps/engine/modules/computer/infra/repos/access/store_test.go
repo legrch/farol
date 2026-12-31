@@ -581,7 +581,7 @@ func (storeLease) Binding() authority.Binding {
 }
 func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Store, native client.Workspace) (*workspace.ReadResult, error) {
 	t.Helper()
-	svc, err := workspace.For(workspace.New(workspace.Dependencies{Workspace: native, Clock: f.clock}), storeLease{s})
+	svc, err := workspace.For(workspace.New(workspace.Deps{Workspace: native, Clock: f.clock}), storeLease{s})
 	if err != nil {
 		t.Fatal(err)
 	}

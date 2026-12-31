@@ -9,7 +9,7 @@ import (
 
 func TestAStartHoldsTheOneReservation(t *testing.T) {
 	ctx := context.Background()
-	owner := New(Dependencies{})
+	owner := New(Deps{})
 	reservation := owner
 	if reservation.Held(ctx) || reservation.Stands(ctx) {
 		t.Fatal("a fresh owner holds nothing")

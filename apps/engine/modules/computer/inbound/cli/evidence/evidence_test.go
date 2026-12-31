@@ -23,8 +23,8 @@ func (broken) Write([]byte) (int, error) { return 0, errors.New("gone") }
 func (broken) Close() error              { return nil }
 
 // owners reads "target" bodies as a publication to that target and answers it.
-func owners(err error, seen *[]string) Dependencies {
-	return Dependencies{
+func owners(err error, seen *[]string) Deps {
+	return Deps{
 		Export: func(_ context.Context, raw []byte) (wire.SupportExportResponse, bool, error) {
 			if string(raw) == "invalid" {
 				return wire.SupportExportResponse{}, false, nil
@@ -38,7 +38,7 @@ func owners(err error, seen *[]string) Dependencies {
 	}
 }
 
-func run(d Dependencies, body string) (int, string) {
+func run(d Deps, body string) (int, string) {
 	out := &closer{}
 	code := New(d).Run(nil, io.NopCloser(strings.NewReader(body)), out, io.Discard)
 	return code, out.String()
@@ -82,7 +82,7 @@ func TestAnArgumentOrALostReceipt(t *testing.T) {
 	if exit := New(d).Run(nil, io.NopCloser(strings.NewReader("request")), broken{}, io.Discard); exit != 3 || len(seen) != 1 {
 		t.Fatal(exit, seen)
 	}
-	if New(Dependencies{}).Name != Name {
+	if New(Deps{}).Name != Name {
 		t.Fatal(Name)
 	}
 }

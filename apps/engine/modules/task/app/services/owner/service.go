@@ -13,8 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Dependencies are what one engine run composes the service from.
-type Dependencies struct {
+// Deps are what one engine run composes the service from.
+type Deps struct {
 	Run capability.HandoffRun
 	// Ways are for the owner's own operations over the same lifetime.
 	Ways   capability.HandoffOwners
@@ -24,10 +24,10 @@ type Dependencies struct {
 
 // Service are the operations of the owner over the lifetime of one engine run,
 // the same as the connector's.
-type Service struct{ d Dependencies }
+type Service struct{ d Deps }
 
 // New is nil without a part, and a nil service is not served.
-func New(d Dependencies) *Service {
+func New(d Deps) *Service {
 	if d.Run == nil || d.Ways == nil || d.Budget == nil || d.Clock == nil {
 		return nil
 	}

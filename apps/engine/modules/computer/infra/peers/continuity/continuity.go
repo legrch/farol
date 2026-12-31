@@ -14,14 +14,14 @@ type contract interface {
 	Conclusion(context.Context, continuity.ConclusionRequest) (*continuity.ConclusionResponse, error)
 }
 
-type Peer struct{ chat contract }
+type Client struct{ chat contract }
 
-func New(owner *continuity.Contract) *Peer {
-	return &Peer{chat: owner}
+func New(owner *continuity.Server) *Client {
+	return &Client{chat: owner}
 }
 
 // Fence is nil while nothing is concluded, which refuses a start.
-func (p *Peer) Fence() *connector.FenceRecovery {
+func (p *Client) Fence() *connector.FenceRecovery {
 	concluded, err := p.chat.Conclusion(context.Background(), continuity.ConclusionRequest{})
 	if err != nil || !concluded.Concluded {
 		return nil

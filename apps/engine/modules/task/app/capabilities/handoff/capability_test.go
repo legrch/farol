@@ -11,9 +11,9 @@ func TestNewNeedsWhatOpensAndEndsTheLifetime(t *testing.T) {
 	if New(parts()) == nil {
 		t.Fatal("not composed")
 	}
-	for name, without := range map[string]func(*Dependencies){
-		"opening": func(d *Dependencies) { d.Open = nil }, "timeout": func(d *Dependencies) { d.WithTimeout = nil },
-		"clock": func(d *Dependencies) { d.Clock = nil }, "deadline": func(d *Dependencies) { d.WithDeadline = nil },
+	for name, without := range map[string]func(*Deps){
+		"opening": func(d *Deps) { d.Open = nil }, "timeout": func(d *Deps) { d.WithTimeout = nil },
+		"clock": func(d *Deps) { d.Clock = nil }, "deadline": func(d *Deps) { d.WithDeadline = nil },
 	} {
 		d := parts()
 		without(&d)

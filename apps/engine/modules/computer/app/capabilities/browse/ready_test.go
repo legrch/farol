@@ -8,8 +8,8 @@ import (
 
 func TestReadyAsksTheRootForItsWorkspace(t *testing.T) {
 	var native client.Folders
-	c := New(Dependencies{Native: func() client.Folders { return native }})
-	if c.Ready() || New(Dependencies{}).Ready() {
+	c := New(Deps{Native: func() client.Folders { return native }})
+	if c.Ready() || New(Deps{}).Ready() {
 		t.Fatal("ready without a workspace")
 	}
 	native = disk{}

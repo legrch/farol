@@ -425,7 +425,7 @@ func TestAFailedCheckIsRecordedOnlyOfTheSavedCodex(t *testing.T) {
 		"no saved Codex":           {handedOver(t).With("nativeHosts.codex", nil), "/y/codex", "/y/codex", false},
 		"no document":              {nil, "/y/codex", "/y/codex", false},
 	} {
-		s := New(Dependencies{WithTimeout: context.WithTimeout, Now: time.Now, CodexFiles: &places{links: map[string]string{row.path: row.canonical}},
+		s := New(Deps{WithTimeout: context.WithTimeout, Now: time.Now, CodexFiles: &places{links: map[string]string{row.path: row.canonical}},
 			Codex: &program{fails: &settings.CodexFailure{Code: settings.CodexIncompatible, Version: "1.2.3"}, let: closed()}})
 		s.held = row.saved
 		s.mark()

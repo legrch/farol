@@ -19,18 +19,18 @@ func TestClearAnswers(t *testing.T) {
 		name, answer string
 		kept         bool
 		ctx          context.Context
-		inject       func(r *Repository)
+		inject       func(r *Repo)
 	}{
-		{"cancelled", "refused", true, stopped, func(*Repository) {}},
-		{"unlink that did nothing", "refused", true, ctx, func(r *Repository) {
+		{"cancelled", "refused", true, stopped, func(*Repo) {}},
+		{"unlink that did nothing", "refused", true, ctx, func(r *Repo) {
 			r.system.unlinkat = func(int, string, int) error { return errInjected }
 		}},
-		{"unlink that reports a failure after the removal", "unproven", false, ctx, func(r *Repository) {
+		{"unlink that reports a failure after the removal", "unproven", false, ctx, func(r *Repo) {
 			r.system.unlinkat = func(directory int, name string, flags int) error {
 				return errors.Join(real.unlinkat(directory, name, flags), errInjected)
 			}
 		}},
-		{"directory sync", "unproven", false, ctx, func(r *Repository) {
+		{"directory sync", "unproven", false, ctx, func(r *Repo) {
 			r.system.sync = func(*os.File) error { return errInjected }
 		}},
 	} {

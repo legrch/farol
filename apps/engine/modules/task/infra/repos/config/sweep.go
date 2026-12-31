@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func (f *File) Sweep() error {
+func (f *Repo) Sweep() error {
 	if err := f.pin(); err != nil || f.missing {
 		return err
 	}
@@ -52,7 +52,7 @@ func (f *File) Sweep() error {
 	return first
 }
 
-func (f *File) sweep(name string) error {
+func (f *Repo) sweep(name string) error {
 	dir := int(f.dir.Fd())
 	var info unix.Stat_t
 	err := unix.Fstatat(dir, name, &info, unix.AT_SYMLINK_NOFOLLOW)
@@ -79,7 +79,7 @@ func (f *File) sweep(name string) error {
 }
 
 // Never unlink a staged file. The kernel will only retire an empty directory.
-func (f *File) retire(name string) error {
+func (f *Repo) retire(name string) error {
 	dir := int(f.dir.Fd())
 	fd, err := directory(dir, name)
 	if err != nil {

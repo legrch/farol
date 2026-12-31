@@ -25,7 +25,7 @@ func (e *edited) Rest() (*edited, bool) { return nil, false }
 func newEditedLedger(t *testing.T) (*harness, *book[*edited]) {
 	t.Helper()
 	h := newHarness(t)
-	l, err := newBook[*edited](Dependencies{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()})
+	l, err := newBook[*edited](Deps{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()})
 	if err != nil {
 		t.Fatal(err)
 	}

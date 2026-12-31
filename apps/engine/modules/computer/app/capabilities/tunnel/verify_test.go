@@ -15,7 +15,7 @@ func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
 	ctx := context.Background()
 	private := t.TempDir()
 	built, known := 0, false
-	late := New(Dependencies{Build: func(host tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
+	late := New(Deps{Build: func(host tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
 		built++
 		return tunnelclient.New(tunnelclient.Config{Root: host.Root, Home: host.Home, Temp: host.Temp, Anchor: []string{"/no/anchor"}, Report: report})
 	}})

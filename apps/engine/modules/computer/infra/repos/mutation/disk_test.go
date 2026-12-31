@@ -52,7 +52,7 @@ func nativeTerminalHash(raw []byte) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func requireNativeTerminal(t *testing.T, r *mutationrepo.Repository, want process.Completion) {
+func requireNativeTerminal(t *testing.T, r *mutationrepo.Repo, want process.Completion) {
 	t.Helper()
 	got, err := r.LoadProcessTerminal(context.Background(), nativeTerminalIdentity(want))
 	if err != nil || got == nil {
@@ -369,7 +369,7 @@ func nativeProcessFixture(t *testing.T) (mutationrepo.Root, process.ConnectorSco
 	return binding, scope, intent
 }
 
-func openProcessRepository(t *testing.T, root mutationrepo.Root) *mutationrepo.Repository {
+func openProcessRepository(t *testing.T, root mutationrepo.Root) *mutationrepo.Repo {
 	t.Helper()
 	r, err := mutationrepo.New(context.Background(), root)
 	if err != nil {
@@ -383,7 +383,7 @@ func openProcessRepository(t *testing.T, root mutationrepo.Root) *mutationrepo.R
 	return r
 }
 
-func reserveProcess(t *testing.T, r *mutationrepo.Repository, scope process.ConnectorScope, intent process.Intent, want repo.ReservationStatus) {
+func reserveProcess(t *testing.T, r *mutationrepo.Repo, scope process.ConnectorScope, intent process.Intent, want repo.ReservationStatus) {
 	t.Helper()
 	selected, err := r.ConnectorProcessReservation(scope)
 	if err != nil {

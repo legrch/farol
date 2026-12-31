@@ -85,7 +85,7 @@ func (correlated) Resolved() selection.Resolved { return selection.Resolved{} }
 func (correlated) Recheck(uint64) error         { return nil }
 
 // build is the service whose every port is s, and its one admission the last step.
-func build(t *testing.T, s *steps, change ...func(*Dependencies)) *registry {
+func build(t *testing.T, s *steps, change ...func(*Deps)) *registry {
 	t.Helper()
 	r := newRegistry(t)
 	r.chats.admitting = func() { r.chats.err = s.enter("admit") }
@@ -187,7 +187,7 @@ func (s *silent) Capture(_ context.Context, cmd capability.CaptureModelCommand) 
 
 func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 	s, consents := &steps{}, &silent{}
-	r := build(t, s, func(d *Dependencies) { d.Consent = consents })
+	r := build(t, s, func(d *Deps) { d.Consent = consents })
 	cmd := started("operation")
 	out, err := r.Start(context.Background(), cmd)
 	var refused *turn.Refusal

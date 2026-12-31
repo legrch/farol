@@ -123,7 +123,7 @@ func (h holder) Verify() error {
 	return nil
 }
 
-func inject(r *Repository, log *[]string, before, after map[string]func(int) error) {
+func inject(r *Repo, log *[]string, before, after map[string]func(int) error) {
 	r.open = func(directory string) (folder, error) {
 		held, err := openFolder(directory)
 		if err != nil {

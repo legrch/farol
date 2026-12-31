@@ -52,7 +52,7 @@ func (o *owners) Replace(_ context.Context, target string, content []byte, publi
 
 func publish(t *testing.T, o *owners, cmd PublishCommand) (map[string]any, *PublishResult, error) {
 	t.Helper()
-	result, err := New(Dependencies{Log: o, Settings: o, Files: o, Timers: &fake.Timers{}}).Publish(context.Background(), cmd)
+	result, err := New(Deps{Log: o, Settings: o, Files: o, Timers: &fake.Timers{}}).Publish(context.Background(), cmd)
 	var report map[string]any
 	if o.written != nil && json.Unmarshal(o.written, &report) != nil {
 		t.Fatal(string(o.written))
@@ -144,7 +144,7 @@ func TestPublishKeepsTheClassOfAFailure(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	o = &owners{}
-	if result, err := New(Dependencies{Log: o, Settings: o, Files: o, Timers: &fake.Timers{}}).Publish(ended, PublishCommand{}); result != nil || err == nil || o.writes != 0 {
+	if result, err := New(Deps{Log: o, Settings: o, Files: o, Timers: &fake.Timers{}}).Publish(ended, PublishCommand{}); result != nil || err == nil || o.writes != 0 {
 		t.Fatal(result, err, o.writes)
 	}
 }
@@ -211,7 +211,7 @@ func TestPublishAnswersForAFolderThatDoesNot(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			o, files, timers := &owners{}, hangs(c.after), &fake.Timers{}
-			service := New(Dependencies{Log: o, Settings: o, Files: files, Timers: timers})
+			service := New(Deps{Log: o, Settings: o, Files: files, Timers: timers})
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			answer := start(service, ctx)
@@ -238,7 +238,7 @@ func TestPublishAnswersForAFolderThatDoesNot(t *testing.T) {
 // refused before anything is read, and a place is free again when one returns.
 func TestPublishHoldsAtMostFourStalledWrites(t *testing.T) {
 	o, files, timers := &owners{}, hangs(true), &fake.Timers{}
-	service := New(Dependencies{Log: o, Settings: o, Files: files, Timers: timers})
+	service := New(Deps{Log: o, Settings: o, Files: files, Timers: timers})
 	for i := range 4 {
 		answer := start(service, context.Background())
 		<-files.entered
@@ -266,7 +266,7 @@ func TestPublishHoldsAtMostFourStalledWrites(t *testing.T) {
 // read, and carries what the desktop counted.
 func TestPublishOverOwnersThatAreNotThere(t *testing.T) {
 	o := &owners{}
-	if _, err := New(Dependencies{Log: Unread{}, Settings: Unread{}, Files: o, Timers: &fake.Timers{}}).Publish(context.Background(),
+	if _, err := New(Deps{Log: Unread{}, Settings: Unread{}, Files: o, Timers: &fake.Timers{}}).Publish(context.Background(),
 		PublishCommand{Counters: audit.Counters{DroppedEntries: 3}, Active: []string{"running"}}); err != nil {
 		t.Fatal(err)
 	}

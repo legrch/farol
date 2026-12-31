@@ -68,7 +68,7 @@ const (
 
 // unreadable is the real file with the readings that follow one write failing.
 type unreadable struct {
-	*settingsrepo.File
+	*settingsrepo.Repo
 	// mu guards the rest: the writer restores beside the test.
 	mu sync.Mutex
 	// armed readings fail after the next write; failing are those still to fail.
@@ -109,7 +109,7 @@ func (u *unreadable) Load() (*document.Object, error) {
 	if u.fails() {
 		return nil, errSynthetic
 	}
-	return u.File.Load()
+	return u.Repo.Load()
 }
 
 func (u *unreadable) Room() error {
@@ -117,7 +117,7 @@ func (u *unreadable) Room() error {
 	if u.isFull() {
 		return errSynthetic
 	}
-	return u.File.Room()
+	return u.Repo.Room()
 }
 
 func (u *unreadable) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
@@ -125,7 +125,7 @@ func (u *unreadable) Save(next *document.Object, fence repo.DocumentFence) (bool
 	if u.isFull() {
 		return false, errSynthetic
 	}
-	attempted, err := u.File.Save(next, fence)
+	attempted, err := u.Repo.Save(next, fence)
 	if attempted && err == nil {
 		u.set(func() { u.failing, u.armed = u.armed, 0 })
 	}
@@ -226,15 +226,15 @@ func compose(t *testing.T) *composed {
 	}
 	file, err := settingsrepo.Open(config)
 	must(t, err)
-	c := &composed{t: t, base: base, file: &unreadable{File: file}, slot: slot.New(&sync.Mutex{})}
+	c := &composed{t: t, base: base, file: &unreadable{Repo: file}, slot: slot.New(&sync.Mutex{})}
 	held, err := access.Create(grant, access.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
 		ComputerID: composedComputer}, access.Clock{})
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
-	claims, err := claim.New(claim.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false },
+	claims, err := claim.New(claim.Deps{Gate: new(sync.Mutex), Revoked: func() bool { return false },
 		Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 	must(t, err)
-	c.root, err = publicationcap.New(publicationcap.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{},
+	c.root, err = publicationcap.New(publicationcap.Deps{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{},
 		Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(operation string) error {
@@ -253,13 +253,13 @@ func compose(t *testing.T) *composed {
 	must(t, err)
 	d := &desktop{t: t}
 	var booking struct{ *reservation.Capability }
-	c.owner = settingscap.New(settingscap.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
+	c.owner = settingscap.New(settingscap.Deps{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
 		Hold:        func(ctx context.Context) (func(), bool) { return booking.HoldSettled(ctx) },
 		Publication: func(ctx context.Context) (func(), string) { return booking.HoldPublication(ctx) },
 		Now:         func() time.Time { return time.Now().Add(c.later) }})
 	c.owner.Initialize(ctx, false)
-	c.owner.Attach(documentcap.New(documentcap.Dependencies{Root: c.root,
+	c.owner.Attach(documentcap.New(documentcap.Deps{Root: c.root,
 		Gate: &sync.Mutex{}, Tasks: noTasks{c.file}, NewID: envelope.NewID, Now: time.Now}))
 
 	records := c.owner
@@ -287,23 +287,23 @@ func compose(t *testing.T) *composed {
 	native, err := filesystem.NewWithFilePolicy(house, authority.RootScopedFiles)
 	must(t, err)
 	beside := around{slot: c.slot, unconfirmed: &c.unconfirmed}
-	c.browser = browse.New(browse.Dependencies{Publication: c.root,
+	c.browser = browse.New(browse.Deps{Publication: c.root,
 		Native: func() client.Folders { return native }, Clock: func() port.Clock { return access.Clock{} }})
-	c.folders = folder.New(folder.Dependencies{Records: records, Roots: folderrepo.Roots{},
+	c.folders = folder.New(folder.Deps{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &booking, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
 	beside.AuthorityRecords = c.owner
-	booking.Capability = reservation.New(reservation.Dependencies{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
+	booking.Capability = reservation.New(reservation.Deps{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
 	c.reservation = booking.Capability
-	c.authority = authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: booking.Capability,
+	c.authority = authoritycap.New(authoritycap.Deps{Records: beside, Stops: beside, Continuity: beside, Reservation: booking.Capability,
 		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside,
 		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
 	lease := invocation.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, lease))
 	must(t, err)
-	c.change, err = invocation.Open(bind.Authority(c.authority, authoritysvc.New(authoritysvc.Dependencies{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, lease))
+	c.change, err = invocation.Open(bind.Authority(c.authority, authoritysvc.New(authoritysvc.Deps{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, lease))
 	must(t, err)
-	c.resume = resume.New(resume.Dependencies{
+	c.resume = resume.New(resume.Deps{
 		Records: c.owner, Now: time.Now, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
 		Folders:   c.authority,
@@ -359,7 +359,7 @@ func (c *composed) restored() wire.SettingsDocumentState {
 
 func (c *composed) saved() *document.Object {
 	c.t.Helper()
-	held, err := c.file.File.Load()
+	held, err := c.file.Repo.Load()
 	must(c.t, err)
 	return held
 }
@@ -719,7 +719,7 @@ func TestCommandConsentOrder(t *testing.T) {
 				pause := &pausedGrant{GuideAuthority: c.authority, entered: make(chan struct{}), release: make(chan struct{})}
 				release := sync.OnceFunc(func() { close(pause.release) })
 				defer release()
-				owner := guide.New(guide.Dependencies{Settings: c.owner, Authority: pause, Connection: pause, Resume: pause, BuildID: composedBuild, NewID: profile.NewID})
+				owner := guide.New(guide.Deps{Settings: c.owner, Authority: pause, Connection: pause, Resume: pause, BuildID: composedBuild, NewID: profile.NewID})
 				started, err := owner.Guide(t.Context(), guide.GuideCommand{Request: choice})
 				must(t, err)
 				if started.State != "running" {

@@ -51,11 +51,11 @@ type reader interface {
 	Agent(context.Context, execution.AgentQuery) (*execution.AgentResult, error)
 }
 
-// Contract is bound to the connector participant by composition.
-type Contract struct{ reader reader }
+// Server is bound to the connector participant by composition.
+type Server struct{ reader reader }
 
-func New(r reader) Contract {
-	return Contract{reader: r}
+func New(r reader) Server {
+	return Server{reader: r}
 }
 
 type Request struct{ OwnerID, WorkspaceID, Root string }
@@ -68,7 +68,7 @@ type Decision struct {
 	Stored bool
 }
 
-func (c Contract) Current(ctx context.Context, q Request) (Decision, error) {
+func (c Server) Current(ctx context.Context, q Request) (Decision, error) {
 	if c.reader == nil || q.OwnerID == "" || q.WorkspaceID == "" || q.Root == "" {
 		return Decision{}, authority.Fail("AUTHORITY_PATH_DENIED", "computer-policy")
 	}

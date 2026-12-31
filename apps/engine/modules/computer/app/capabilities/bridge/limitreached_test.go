@@ -15,7 +15,7 @@ func TestTheLimitQuestionIsBounded(t *testing.T) {
 			<-ctx.Done()
 			return time.Time{}, false, ctx.Err()
 		}}
-		s := New(Dependencies{Sessions: sessions, WithTimeout: context.WithTimeout})
+		s := New(Deps{Sessions: sessions, WithTimeout: context.WithTimeout})
 		began := time.Now()
 		if _, reached := s.LimitReached(context.Background()); reached || time.Since(began) != limitBound {
 			t.Fatal(time.Since(began))

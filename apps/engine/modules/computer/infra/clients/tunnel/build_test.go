@@ -22,7 +22,7 @@ func TestBuildConfiguresTheOwnerOfTheNamedHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config := owner.(*Supervisor).config
+	config := owner.(*Client).config
 	if config.Root != host.Root || config.Home != host.Home || config.Temp != host.Temp || !slices.Equal(config.Anchor, []string{self, AnchorCommand}) {
 		t.Fatalf("%+v", config)
 	}

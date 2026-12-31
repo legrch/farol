@@ -103,7 +103,7 @@ func newWorld(t *testing.T, name string) (*world, *Capability) {
 
 // service is one process's owner over the world.
 func (w *world) service() *Capability {
-	return New(Dependencies{
+	return New(Deps{
 		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
 		Samples: w, Keys: w, Desktop: w, Recovery: w, Log: w,
 		MCP:     client.TunnelMCP{Program: "/farol", Command: "computer-mcp"},
@@ -596,7 +596,7 @@ func (c concluded) Fence() *connector.FenceRecovery { return c.fence }
 
 func TestTheFenceIsWhatTheLaunchConcluded(t *testing.T) {
 	fence := &connector.FenceRecovery{Status: "reconciled"}
-	if New(Dependencies{}).fence() != nil || New(Dependencies{Recovery: concluded{fence}}).fence() != fence {
+	if New(Deps{}).fence() != nil || New(Deps{Recovery: concluded{fence}}).fence() != fence {
 		t.Fatal("not the concluded fence")
 	}
 }

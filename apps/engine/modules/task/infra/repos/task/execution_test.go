@@ -92,7 +92,7 @@ func (p sinkProvider) DispatchObserved(ctx context.Context, d client.Dispatch, p
 	return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
 }
 
-func executionOwner(t *testing.T, store repo.AdmissionJournal, sink *executionSink) (*Owner, *Route, capability.HandoffTurn) {
+func executionOwner(t *testing.T, store repo.AdmissionJournal, sink *executionSink) (*Repo, *Route, capability.HandoffTurn) {
 	t.Helper()
 	o, err := New(store, "task")
 	if err != nil {

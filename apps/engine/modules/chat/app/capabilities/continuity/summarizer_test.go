@@ -65,7 +65,7 @@ func recorded(phase session.Progress, summary bool) (*traces, *fence, *Capabilit
 			ProviderOperationID: "provider-1", SourceCursor: "cursor-1",
 			Content: session.Content{Goal: "goal", NextSafeStep: "continue"}}
 	}
-	c := launch(Dependencies{Traces: kept, Fences: up})
+	c := launch(Deps{Traces: kept, Fences: up})
 	c.follow = true // as after a recovery
 	return kept, up, c
 }

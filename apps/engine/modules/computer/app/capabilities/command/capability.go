@@ -60,9 +60,9 @@ func (w Writer) view() (repo.Ledger[*Attempt], error) {
 	return view, err
 }
 
-// Dependencies are what the attempts of one root's commands are made of. A
+// Deps are what the attempts of one root's commands are made of. A
 // function is read when it is called.
-type Dependencies struct {
+type Deps struct {
 	Writer func() Writer
 	// Identity is the root's, asked only where a ledger is there.
 	Identity func() client.ConnectorIdentity
@@ -85,7 +85,7 @@ type Dependencies struct {
 }
 
 // Capability is the attempts of the commands over what one root holds.
-type Capability struct{ d Dependencies }
+type Capability struct{ d Deps }
 
 var (
 	_ capability.Commands = (*Capability)(nil)
@@ -93,7 +93,7 @@ var (
 )
 
 // New returns the attempts over d.
-func New(d Dependencies) *Capability {
+func New(d Deps) *Capability {
 	return &Capability{d: d}
 }
 
@@ -104,7 +104,7 @@ type call struct{ d bound }
 // bound is the dependencies with that ledger, its journal and the clock. Without
 // a ledger all three are absent.
 type bound struct {
-	Dependencies
+	Deps
 	Ledger  repo.Ledger[*Attempt]
 	Journal repo.ProcessJournal
 	Clock   port.Clock
@@ -119,9 +119,9 @@ func (r *Capability) read() (*call, error) {
 	}
 	view, err := w.view()
 	if err != nil || view == nil {
-		return &call{bound{Dependencies: r.d}}, err
+		return &call{bound{Deps: r.d}}, err
 	}
-	return &call{bound{Dependencies: r.d, Ledger: view, Journal: w.Repository, Clock: r.d.Clock()}}, nil
+	return &call{bound{Deps: r.d, Ledger: view, Journal: w.Repository, Clock: r.d.Clock()}}, nil
 }
 
 // ready reports that the call holds a ledger and a journal.

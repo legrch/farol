@@ -319,7 +319,7 @@ func (e *Engine) Run(g capability.HandoffGrant) *Engine {
 	}
 	next := &Engine{T: e.T, Root: e.Root, Store: store, Codex: e.Codex, Grant: g, Revision: Head, origin: g.Origin}
 	journal := &taskrepo.Profile{Journal: store, Retire: store.Close}
-	next.Lifetime, err = profile.New(profile.Dependencies{OwnerID: g.Origin.OwnerID, ProfileID: g.Origin.ProfileID, BackendGeneration: g.Origin.BackendGeneration,
+	next.Lifetime, err = profile.New(profile.Deps{OwnerID: g.Origin.OwnerID, ProfileID: g.Origin.ProfileID, BackendGeneration: g.Origin.BackendGeneration,
 		Bound: func() bool { return true }, Journal: journal, Clients: next, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Turns: Turns(e.T),
 		NewFlag: func() client.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
 	if err != nil {
@@ -328,7 +328,7 @@ func (e *Engine) Run(g capability.HandoffGrant) *Engine {
 	next.Records, next.Served = &Records{journal}, &Served{next.Lifetime}
 	next.Saved, next.Agency = &Saved{next}, &Agency{next, next, next}
 	next.Project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }
-	if next.Access, err = access.New(access.Dependencies{Origin: g.Origin, Work: next.Agency, Agents: next.Agency, Clock: next}); err != nil {
+	if next.Access, err = access.New(access.Deps{Origin: g.Origin, Work: next.Agency, Agents: next.Agency, Clock: next}); err != nil {
 		e.T.Fatal(err)
 	}
 	next.Observation = next.Observing(next.Saved)
@@ -340,7 +340,7 @@ func (e *Engine) Run(g capability.HandoffGrant) *Engine {
 // Observing is the look of this run with another saved route.
 func (e *Engine) Observing(route capability.HandoffGrants) *observation.Capability {
 	e.T.Helper()
-	made, err := observation.New(observation.Dependencies{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Grants: route, Clock: e})
+	made, err := observation.New(observation.Deps{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Grants: route, Clock: e})
 	if err != nil {
 		e.T.Fatal(err)
 	}
@@ -351,7 +351,7 @@ func (e *Engine) Observing(route capability.HandoffGrants) *observation.Capabili
 // of every launch.
 func (e *Engine) Changing(looks capability.HandoffObservation, launched func()) *effect.Capability {
 	e.T.Helper()
-	made, err := effect.New(effect.Dependencies{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: looks,
+	made, err := effect.New(effect.Deps{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: looks,
 		Revisions: e, IDs: id.Random{}, Clock: e, Budget: Deadlines(), Launched: launched,
 		Projects: e.Agency})
 	if err != nil {

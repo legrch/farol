@@ -34,7 +34,7 @@ func otherBinding(task string) session.Binding {
 }
 
 // opened is a store under dir, as a new process would open it.
-func opened(t *testing.T, dir string, change ...func(*Limits)) *Store {
+func opened(t *testing.T, dir string, change ...func(*Limits)) *Repo {
 	t.Helper()
 	limits := Defaults()
 	for _, c := range change {
@@ -46,7 +46,7 @@ func opened(t *testing.T, dir string, change ...func(*Limits)) *Store {
 }
 
 // as makes a store another process with its own view of who is alive.
-func as(s *Store, pid int64, instance byte, alive bool) *Store {
+func as(s *Repo, pid int64, instance byte, alive bool) *Repo {
 	s.processID, s.instance = pid, strings.Repeat(string(instance), 32)
 	s.alive = func(int64) bool { return alive }
 	return s
@@ -113,7 +113,7 @@ func original(request session.Request) session.Original {
 // flight is one compaction driven through the store as the use case drives it.
 type flight struct {
 	t          *testing.T
-	s          *Store
+	s          *Repo
 	grant      session.Grant
 	current    session.Session
 	request    session.Request
@@ -121,7 +121,7 @@ type flight struct {
 }
 
 // admit takes the lease and keeps the original of the next compaction.
-func admit(t *testing.T, s *Store, request session.Request) *flight {
+func admit(t *testing.T, s *Repo, request session.Request) *flight {
 	t.Helper()
 	current, found, err := s.Load(ctx, binding)
 	check(t, err)
@@ -182,7 +182,7 @@ func numbered(index int) session.Request {
 }
 
 // cycle completes one whole compaction.
-func cycle(t *testing.T, s *Store, index int) *flight {
+func cycle(t *testing.T, s *Repo, index int) *flight {
 	t.Helper()
 	f := admit(t, s, numbered(index)).validated("checkpoint-"+string(rune('0'+index)), float64(index*1000)).offered().retired()
 	f.save(f.current.ActivateNextEpoch())
@@ -366,7 +366,7 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 }
 
 // The store is the one the use case asks for.
-var _ repo.ContextStore = (*Store)(nil)
+var _ repo.ContextStore = (*Repo)(nil)
 
 // The folder the product keeps its state in may be a link: only what is under
 // the root is private to the store.

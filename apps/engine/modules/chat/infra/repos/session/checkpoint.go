@@ -23,14 +23,14 @@ func same(a, b envelopeValue) bool {
 }
 
 // Checkpoint reads a stored checkpoint, or false when there is none.
-func (s *Store) Checkpoint(ctx context.Context, binding session.Binding, id string) (session.Envelope, bool, error) {
+func (s *Repo) Checkpoint(ctx context.Context, binding session.Binding, id string) (session.Envelope, bool, error) {
 	if err := begin(ctx); err != nil {
 		return session.Envelope{}, false, err
 	}
 	return s.checkpoint(binding, id)
 }
 
-func (s *Store) checkpoint(binding session.Binding, id string) (session.Envelope, bool, error) {
+func (s *Repo) checkpoint(binding session.Binding, id string) (session.Envelope, bool, error) {
 	if !session.Named(id) {
 		return session.Envelope{}, false, refused(checkpointIDInvalid)
 	}
@@ -41,7 +41,7 @@ func (s *Store) checkpoint(binding session.Binding, id string) (session.Envelope
 	return envelope, found, err
 }
 
-func (s *Store) checkpointFile(path string, binding session.Binding) (session.Envelope, bool, error) {
+func (s *Repo) checkpointFile(path string, binding session.Binding) (session.Envelope, bool, error) {
 	return record(s, path, s.limits.CheckpointClass(), func(value any) (session.Envelope, error) {
 		return DecodeCheckpoint(value, binding, s.limits.Content)
 	})
@@ -53,7 +53,7 @@ type storedCheckpoint struct {
 }
 
 // checkpoints reads every checkpoint of a context, in the order of their names.
-func (s *Store) checkpoints(binding session.Binding) ([]storedCheckpoint, error) {
+func (s *Repo) checkpoints(binding session.Binding) ([]storedCheckpoint, error) {
 	directory := s.layout.Checkpoints(binding)
 	entries, err := names(directory)
 	if err != nil {
@@ -78,7 +78,7 @@ func (s *Store) checkpoints(binding session.Binding) ([]storedCheckpoint, error)
 
 // PutCheckpoint stores a checkpoint once under its id, then removes the ones
 // past retention. A repeat makes the same one durable.
-func (s *Store) PutCheckpoint(ctx context.Context, envelope session.Envelope) error {
+func (s *Repo) PutCheckpoint(ctx context.Context, envelope session.Envelope) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
@@ -110,7 +110,7 @@ func (s *Store) PutCheckpoint(ctx context.Context, envelope session.Envelope) er
 
 // DeleteCheckpoint removes a checkpoint that no publication names. There being
 // none is done.
-func (s *Store) DeleteCheckpoint(ctx context.Context, binding session.Binding, id string) error {
+func (s *Repo) DeleteCheckpoint(ctx context.Context, binding session.Binding, id string) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
@@ -133,7 +133,7 @@ func (s *Store) DeleteCheckpoint(ctx context.Context, binding session.Binding, i
 
 // createCheckpoint writes a checkpoint, and accepts the same one written by
 // another.
-func (s *Store) createCheckpoint(path string, envelope session.Envelope, check func() error) error {
+func (s *Repo) createCheckpoint(path string, envelope session.Envelope, check func() error) error {
 	data, err := EncodeCheckpoint(envelope, s.limits.Content)
 	if err != nil {
 		return refused(err)

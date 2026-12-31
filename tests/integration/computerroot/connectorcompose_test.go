@@ -190,7 +190,7 @@ func (l *carriedLog) Stopped(confirmed bool) { l.stopped = append(l.stopped, con
 func TestConnectorCarriesTheOperationsLog(t *testing.T) {
 	c := connectorComposition(t).composed(t)
 	// The methods are those boot opens; the test only watches how the log ends.
-	pipes, err := bind.OperationsLog(operations.New(t.Context(), operations.Dependencies{Log: auditcap.New(auditcap.Dependencies{}), Timers: systemclock.System{}, Gate: &sync.Mutex{}}))
+	pipes, err := bind.OperationsLog(operations.New(t.Context(), operations.Deps{Log: auditcap.New(auditcap.Deps{}), Timers: systemclock.System{}, Gate: &sync.Mutex{}}))
 	if err != nil {
 		t.Fatal(err)
 	}

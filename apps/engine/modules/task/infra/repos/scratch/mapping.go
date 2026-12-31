@@ -7,7 +7,7 @@ import (
 )
 
 // Selected serves the Task scratch port over one original Resource.
-type Selected struct{ Resource *Resource }
+type Selected struct{ Resource *Repo }
 
 var _ repo.ScratchDirectory = Selected{}
 

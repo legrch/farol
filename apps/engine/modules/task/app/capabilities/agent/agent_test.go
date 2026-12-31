@@ -24,7 +24,7 @@ func (refusing) Stopping(context.Context, codex.Expected) (codex.Probed, error) 
 // Close waits only for the flight it finds in a slot, so one that has left its
 // slot has to be finished by then.
 func TestAFlightThatLeftItsSlotIsFinished(t *testing.T) {
-	c := &Capability{d: Dependencies{Hosts: refusing{}, WithTimeout: context.WithTimeout}, life: context.Background(), mu: make(gate, 1)}
+	c := &Capability{d: Deps{Hosts: refusing{}, WithTimeout: context.WithTimeout}, life: context.Background(), mu: make(gate, 1)}
 	for name, slot := range map[string]**flight{"preparation": &c.flight, "reach": &c.reaching} {
 		for range 20000 {
 			f := &flight{reach: name == "reach", budget: time.Minute, done: make(chan struct{})}

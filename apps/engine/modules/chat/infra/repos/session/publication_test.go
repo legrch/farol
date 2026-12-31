@@ -13,7 +13,7 @@ import (
 )
 
 // pending is a validated compaction ready to publish.
-func pending(t *testing.T, s *Store) (*flight, Publication) {
+func pending(t *testing.T, s *Repo) (*flight, Publication) {
 	t.Helper()
 	f := admit(t, s, asked).validated("checkpoint-1", 1000)
 	source := original(asked)
@@ -22,7 +22,7 @@ func pending(t *testing.T, s *Store) (*flight, Publication) {
 	}}
 }
 
-func observed(t *testing.T, s *Store, want Standing) Observation {
+func observed(t *testing.T, s *Repo, want Standing) Observation {
 	t.Helper()
 	got, err := s.Observe(ctx, binding, asked.OperationID)
 	check(t, err)

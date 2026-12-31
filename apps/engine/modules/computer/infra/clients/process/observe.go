@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
 
@@ -38,7 +38,7 @@ func newObservationWorkspace(original client.ObservedWorkspace, observe func(con
 	}
 	if observe == nil || !bindingID(original.WorkspaceID) || !absolutePolicyPath(original.Root) ||
 		!decimal(original.RootIdentity.Device) || !decimal(original.RootIdentity.Inode) {
-		return nil, &processdomain.NativeFailure{}
+		return nil, &process.NativeFailure{}
 	}
 	return &WorkspaceObservation{selected: original, observe: observe}, nil
 }
@@ -49,14 +49,14 @@ func newObservationWorkspace(original client.ObservedWorkspace, observe func(con
 // positive observation and causes no automatic retry, alternate path or effect.
 func (w *WorkspaceObservation) ObserveWorkspace(ctx context.Context) (*client.ObservedWorkspace, error) {
 	if w == nil || w.observe == nil || ctx == nil || ctx.Err() != nil {
-		return nil, &processdomain.NativeFailure{}
+		return nil, &process.NativeFailure{}
 	}
 	selected := port.Root{Path: w.selected.Root, Device: w.selected.RootIdentity.Device, Inode: w.selected.RootIdentity.Inode}
 	measured, err := w.observe(ctx, selected)
 	if err != nil || measured != selected || ctx.Err() != nil {
 		// Native errors/paths remain private. Observation refusal cannot be
 		// interpreted as a process outcome or permission to execute again.
-		return nil, &processdomain.NativeFailure{}
+		return nil, &process.NativeFailure{}
 	}
 	out := w.selected
 	return &out, nil

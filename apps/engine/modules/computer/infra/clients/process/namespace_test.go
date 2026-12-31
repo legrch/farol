@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestRootScopedPlatformNestedMountAliases(t *testing.T) {
@@ -163,7 +163,7 @@ func TestMountBoundaryPolicyIsFrozenAndDoesNotAcceptCallerDenials(t *testing.T) 
 }
 func TestNativeFailureFilesystemReasonDoesNotEraseUnknown(t *testing.T) {
 	for _, unknown := range []bool{false, true} {
-		f := &processdomain.NativeFailure{Unknown: unknown, FilesystemUnsupported: true}
+		f := &process.NativeFailure{Unknown: unknown, FilesystemUnsupported: true}
 		if f.Error() != "PROCESS_NATIVE_UNAVAILABLE" {
 			t.Fatal("native details leaked")
 		}
@@ -221,7 +221,7 @@ func TestMountBoundaryPreservesUnverifiedWorkspaceRefusal(t *testing.T) {
 	addRootScope(&f.policy, "unchecked-sibling", "/approved/unchecked", authority.WriteAccess)
 	f.policy.Snapshot.Approval.Workspaces[len(f.policy.Snapshot.Approval.Workspaces)-1].ShellVerified = false
 	paths, err := f.strategy(t).mountBoundaryPaths(context.Background(), f.policy, f.original)
-	var failure *processdomain.Failure
+	var failure *process.Failure
 	if paths != nil || !errors.As(err, &failure) || failure.Code != "PROCESS_PREPARATION_WORKSPACE_STALE" {
 		t.Fatalf("unverified scope lost its refusal classification: %T", err)
 	}
@@ -237,7 +237,7 @@ func TestMountBoundaryStillRefusesNonAPFSFacts(t *testing.T) {
 	facts.filesystem = "hfs"
 	f.facts.directories[root] = facts
 	paths, err := f.strategy(t).mountBoundaryPaths(context.Background(), f.policy, f.original)
-	var failure *processdomain.NativeFailure
+	var failure *process.NativeFailure
 	if paths != nil || !errors.As(err, &failure) || !failure.FilesystemUnsupported {
 		t.Fatalf("unsupported filesystem was not refused: %T", err)
 	}

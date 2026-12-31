@@ -12,7 +12,7 @@ import (
 // asks about it and builds nothing.
 func TestAStopWithoutAnOwnerAsksAboutAClientThatWasLeft(t *testing.T) {
 	left := errors.New("held")
-	stopping := New(Dependencies{Build: func(tunnel.Host, func(tunnel.Report)) (client.Tunnel, error) {
+	stopping := New(Deps{Build: func(tunnel.Host, func(tunnel.Report)) (client.Tunnel, error) {
 		t.Error("an owner was built")
 		return nil, errors.New("built")
 	}, UnownedAt: func(string) error { return left }})

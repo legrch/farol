@@ -86,7 +86,7 @@ func TestALostAnchorEndsItsGroupAsUnknown(t *testing.T) {
 
 // scripted answers the host's questions about one group without a process.
 type scripted struct {
-	supervisor *Supervisor
+	supervisor *Client
 	run        *run
 	ended      chan struct{}
 	now        time.Time

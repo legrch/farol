@@ -33,8 +33,8 @@ func (g gate) unlock() {
 	<-g
 }
 
-// Dependencies are the owners around a hold.
-type Dependencies struct {
+// Deps are the owners around a hold.
+type Deps struct {
 	Desktop capability.Admissions
 	// Slot is the connector's one task as a check holds it.
 	Slot capability.CheckSlot
@@ -47,14 +47,14 @@ type Dependencies struct {
 
 // Service is the one owner of the holds by name.
 type Service struct {
-	deps Dependencies
+	deps Deps
 	// names guards the holds given out by name.
 	names gate
 	named map[string]*named
 }
 
 // New composes the owner. Nothing is read or written.
-func New(deps Dependencies) *Service {
+func New(deps Deps) *Service {
 	return &Service{deps: deps, names: make(gate, 1), named: map[string]*named{}}
 }
 

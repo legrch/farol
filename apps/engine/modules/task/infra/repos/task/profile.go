@@ -58,7 +58,7 @@ func (p *Profile) Close() error {
 }
 
 // profileOwner is comparable, so its identity is that of the original Owner.
-type profileOwner struct{ owner *Owner }
+type profileOwner struct{ owner *Repo }
 
 func (o profileOwner) Select(b task.CurrentBinding) (repo.SelectedJournal, error) {
 	route, err := o.owner.Select(b)
