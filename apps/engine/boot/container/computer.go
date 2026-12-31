@@ -260,7 +260,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 func (s *ComputerIngress) compose() (err error) {
 	s.held = rootinfra.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Files { return s.native },
-		Clock: func() computerport.Clock { return rootinfra.PublicationClock(nil) }, Identity: s.publicationIdentity, Claim: s.claim}
+		Clock: func() computerport.Clock { return accessrepo.Clock{} }, Identity: s.publicationIdentity, Claim: s.claim}
 	s.root, s.operations, err = ComputerPublication(s.held)
 	if err != nil {
 		return err

@@ -133,7 +133,6 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 	return methods
 }
 
-// mutations is the root's mutation owner as the connector reads it now.
 // Which shared methods a connector's socket may serve, name for name: the
 // modules' lists add up to exactly this and require exactly this, and the socket
 // that DialConnector starts serves that and no more. A connection's own
@@ -236,6 +235,7 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 	}
 }
 
+// mutations is the root's mutation owner as the connector reads it now.
 func (s *computerConnector) mutations() *SettingsMutationIngress {
 	return s.root.mutations
 }
