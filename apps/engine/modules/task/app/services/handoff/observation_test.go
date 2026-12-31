@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -309,7 +310,7 @@ func TestALookLeavesTheCallerTimeToAnswer(t *testing.T) {
 }
 
 func TestALaunchThatMayOnlySeeStartsNoServer(t *testing.T) {
-	for rights, begin := range map[Rights]bool{{See: true}: false, {See: true, Create: true}: true, {See: true, Control: true}: true} {
+	for rights, begin := range map[task.HandoffRights]bool{{See: true}: false, {See: true, Create: true}: true, {See: true, Control: true}: true} {
 		e := start(t)
 		id := e.created("op")
 		w := e.Ways()
@@ -318,5 +319,16 @@ func TestALaunchThatMayOnlySeeStartsNoServer(t *testing.T) {
 		if !slices.Equal(w.Begins, []bool{begin}) {
 			t.Fatal(rights, w.Begins)
 		}
+	}
+}
+
+type stagedGrants chan capability.HandoffGrant
+
+func (g stagedGrants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
+	select {
+	case grant := <-g:
+		return &grant, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
 }

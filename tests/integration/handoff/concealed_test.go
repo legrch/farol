@@ -33,6 +33,7 @@ import (
 	accesscap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
+	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
 	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -298,13 +299,13 @@ func hosted(t *testing.T) *host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	open := func(launched func()) (handoffsvc.Dependencies, error) {
+	open := func(launched func()) (capability.HandoffParts, error) {
 		changes, err := effect.New(effect.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: served, Access: may, Observation: looks,
 			Revisions: h, IDs: id.Random{}, Clock: h, Budget: limits, Launched: launched})
-		return handoffsvc.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: served, Grants: h,
-			Access: may, Observation: looks, Effects: changes, Revisions: h, Clock: h}, err
+		return capability.HandoffParts{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: served,
+			Access: may, Observation: looks, Effects: changes}, err
 	}
-	run := handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true, Create: true}, Grants: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
+	run := handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Clock: h, WithDeadline: context.WithDeadline,
 		Retire: func(ctx context.Context, join func(context.Context) bool) error {
 			_, err := lifetime.Close(ctx, profile.CloseCommand{})
 			join(ctx)
@@ -314,7 +315,8 @@ func hosted(t *testing.T) *host {
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil
 	}
-	connector := run.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(h)), Read: lease, Write: lease,
+	front := handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: h, Revisions: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline})
+	connector := front.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(h)), Read: lease, Write: lease,
 		Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })
 	for _, project := range []string{"one", "two"} {

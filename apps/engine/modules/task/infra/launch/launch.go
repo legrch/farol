@@ -5,6 +5,7 @@ package launch
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -30,14 +31,8 @@ type Read struct {
 	HostID      string
 	TrustedTemp string
 	// Handoff selects methods. Each call needs the live participant grant.
-	Handoff HandoffRights
+	Handoff task.HandoffRights
 }
-
-// HandoffRights select connector methods. Create alone adds no other controls.
-type HandoffRights struct{ See, Create, Control bool }
-
-// Starts selects the measurements needed to qualify a start.
-func (r HandoffRights) Starts() bool { return r.See && (r.Create || r.Control) }
 
 func (r Read) Valid() bool { return r.HostID == "codex" && profile.ValidPath(r.TrustedTemp) }
 
@@ -52,7 +47,7 @@ func Decode(host, temp Flag, native bool) (*Read, error) {
 	if !native || host.Count != 1 || temp.Count != 1 || !selected.Valid() {
 		return nil, errLaunchInvalid
 	}
-	selected.Handoff = HandoffRights{See: true, Create: true}
+	selected.Handoff = task.HandoffRights{See: true, Create: true}
 	return &selected, nil
 }
 

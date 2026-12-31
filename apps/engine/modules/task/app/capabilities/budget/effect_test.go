@@ -40,7 +40,7 @@ func TestTaskSurfaceDeadlineIsAbsoluteAndEarlierParentKeepsReserve(t *testing.T)
 	}
 	parent, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := taskBudgetAt(now).Effect(parent, strconv.FormatInt(now.Add(29*time.Second).UnixMilli(), 10)); !errors.Is(err, context.Canceled) {
+	if _, _, err := taskBudgetAt(now).Effect(parent, strconv.FormatInt(now.Add(29*time.Second).UnixMilli(), 10)); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal("cancellation was reclassified as input refusal", err)
 	}
 }

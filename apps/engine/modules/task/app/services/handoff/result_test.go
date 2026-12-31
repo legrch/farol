@@ -70,3 +70,39 @@ func TestThreeRunsKeepTheirOwnAnswersAcrossRestart(t *testing.T) {
 		t.Fatal("unexpected launch count", e.Codex.Sent())
 	}
 }
+
+func unfinished(t *testing.T, e *engine) bool {
+	t.Helper()
+	out, err := e.Observation.Sweep(context.Background(), "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.Unfinished
+}
+
+func TestCollectWaitsForHistoryAndKeepsTheAnswer(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	ctx := context.Background()
+	if err := e.Codex.Report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
+		t.Fatal(err)
+	}
+	if !unfinished(t, e) {
+		t.Fatal("terminal event was treated as the answer")
+	}
+	e.Codex.End("op", task.Completed, "answer")
+	e.Codex.Down = true
+	if !unfinished(t, e) {
+		t.Fatal("lost the final read")
+	}
+	e.Codex.Down = false
+	if unfinished(t, e) {
+		t.Fatal("kept observing a finished run")
+	}
+	e = e.restart()
+	e.Codex.Down = true
+	out, err := e.call(handofffixture.Allowed).Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"})
+	if err != nil || !out.Retained || out.Text != "answer" || len(e.Clients) != 0 || e.Codex.Sent() != 1 {
+		t.Fatal(out, err, len(e.Clients), e.Codex.Sent())
+	}
+}

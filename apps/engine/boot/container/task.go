@@ -19,9 +19,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
+	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
 	publicationapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
@@ -57,7 +59,8 @@ import (
 
 // taskOwners are the owners of Task.
 type taskOwners struct {
-	handoff       *handoffsvc.Run
+	handoff       *handoffcap.Capability
+	front         *handoffsvc.Run
 	modelRollback *modelsvc.Service
 	codexRoute    *routesvc.Service
 }
@@ -122,8 +125,8 @@ type taskArea struct {
 // compose wires the handoff of a launch over its one lifetime.
 func (a *taskArea) compose(r *container, read tasklaunch.Read) {
 	a.read = read
-	r.task().handoff = a.handoff(documentpeer.Measured(settingssvc.Measurements{Settings: r.computer().settings}.Last))
-	r.computer().ingress.handoff = r.task().handoff
+	r.task().handoff, r.task().front = a.handoff(documentpeer.Measured(settingssvc.Measurements{Settings: r.computer().settings}.Last))
+	r.computer().ingress.handoff = r.task().front
 	// Only a launch that may start tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
 	settingssvc.Measures(r.computer().settings, read.Handoff.Starts(), taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
@@ -164,7 +167,7 @@ func TaskCarrier(profileID string, source publicationpeer.Resolver) documentpeer
 // them on, and the owner's own methods of the host pipe with or without that.
 // Nothing opens until the first call. measured is what the desktop proved last of
 // its Codex, which the owner's stop asks in every launch.
-func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
+func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capability, *handoffsvc.Run) {
 	shared, current, chats := a.sharedLifetime(), a.owned.computer().ingress, a.owned.chat().conversations
 	grants := taskPublication(current.published).Handoff(a.read, shared.Scratch, a.codexOf().verifier, a.codexOf().now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
@@ -185,10 +188,9 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 	})
 	granting := &publicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch,
 		Verifier: a.codexOf().verifier, Now: a.codexOf().now, Retained: grants.Retained}
-	return handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: retireAgents(agents, daemon, discovery, shared.Retire),
+	run := handoffcap.New(handoffcap.Dependencies{Rights: a.read.Handoff, Retire: retireAgents(agents, daemon, discovery, shared.Retire),
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
-		Ways: grants.Owners(measured),
-		Open: func(launched func()) (none handoffsvc.Dependencies, err error) {
+		Open: func(launched func()) (none capability.HandoffParts, err error) {
 			p, err := shared.Open()
 			err = cmp.Or(unbuilt, err)
 			if err != nil {
@@ -214,11 +216,12 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 			}
 			changes, err := effect.New(effect.Dependencies{Origin: origin, Journal: journal, Lifetime: served, Access: may, Observation: looks,
 				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}, Budget: deadlines, Launched: launched})
-			return handoffsvc.Dependencies{
+			return capability.HandoffParts{
 				Origin:  origin,
-				Journal: journal, Lifetime: served, Grants: grants, Access: may, Observation: looks, Effects: changes,
-				Revisions: codexclient.Revisions{}, Clock: systemclock.System{}}, err
+				Journal: journal, Lifetime: served, Access: may, Observation: looks, Effects: changes}, err
 		}})
+	return run, handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: a.read.Handoff, Run: run, Grants: grants, Revisions: codexclient.Revisions{}, Budget: deadlines,
+		Clock: systemclock.System{}, WithDeadline: context.WithDeadline, Ways: grants.Owners(measured)})
 }
 
 // agentDrain bounds the wait for the end of the agents' side: the handoff's

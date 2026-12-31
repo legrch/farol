@@ -84,7 +84,7 @@ func (o *ownerCalls) Stop(ctx context.Context, c OwnerStop) (*StopResult, error)
 
 // Stop is bounded by its deadline; nothing else of it can end.
 func (d *Desktop) Stop(ctx context.Context, c OwnerStop) (*StopResult, error) {
-	bounded, cancel, err := d.run.bounded(ctx, c.DeadlineMillis)
+	bounded, cancel, err := d.run.budget.Effect(ctx, c.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}

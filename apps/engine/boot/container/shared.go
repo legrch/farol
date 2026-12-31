@@ -148,7 +148,7 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		bind.Route(r.task().codexRoute, claim),
 		bind.Model(r.task().modelRollback, claim),
 		bind.Registry(r.chat().tabs),
-		bind.HandoffOwner(r.task().handoff.Owner()),
+		bind.HandoffOwner(r.task().front.Owner()),
 		bind.Launch(r.launch.lifetime, r.launch.fence),
 		bind.Browse(SettingsReads(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.browsing)),
 		bind.Host(r.computer().desktopFacts),

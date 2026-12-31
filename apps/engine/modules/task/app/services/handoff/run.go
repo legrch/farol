@@ -2,26 +2,15 @@ package handoff
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// The run of the handoff in one engine: the rights of its launch, the calls under
-// way over every slot of it and from the owner, and the end of the lifetime that
-// serves them.
-
-const (
-	// retireBudget is all that the end of the handoff takes. The release of the
-	// scratch after it has two seconds of its own, and the desktop gives the
-	// whole of a retirement 16 s.
-	retireBudget = 9 * time.Second
-	// changeBudget is how long of that a change under way is waited for.
-	changeBudget = 5 * time.Second
-)
+// What one engine run composes the fronts of the handoff from, over its run.
 
 // tasks is one lifetime for the participants of its connectors.
 type tasks func(capability.HandoffCaller, capability.ProjectAccess) calls
@@ -46,143 +35,66 @@ type ownedTasks interface {
 	Stop(context.Context, OwnerStop) (*StopResult, error)
 }
 
-// Rights select methods for this launch. The live slot authorizes each call.
-type Rights struct{ See, Create, Control bool }
-
-// RunDependencies are what one engine run composes the handoff from.
+// RunDependencies are what one engine run composes the fronts from.
 type RunDependencies struct {
-	Rights Rights
+	Rights task.HandoffRights
+	Run    capability.HandoffRun
 	Grants capability.HandoffGrants
-	// Open opens the lifetime on the first call and answers its ports. launched is
-	// what every launch over them is told to.
-	Open func(launched func()) (Dependencies, error)
 	// Ways are for the owner's own operations over the same lifetime, nil without
 	// them.
-	Ways   capability.HandoffOwners
-	Budget capability.Budget
-	Clock  clock.Clock
+	Ways      capability.HandoffOwners
+	Revisions clientport.Revisions
+	Budget    capability.Budget
+	Clock     clock.Clock
 	// WithDeadline is context.WithDeadline, injected because this layer may not
 	// reach it.
 	WithDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
-	// Retire ends the lifetime that was opened, if one was, and then asks join
-	// whether every call has returned.
-	Retire func(ctx context.Context, join func(context.Context) bool) error
 }
 
-// Run serves the handoff calls of one engine run. A nil one serves nothing and
-// ends nothing.
+// Run serves the handoff calls of one engine run. A nil one serves nothing.
 type Run struct {
-	rights Rights
+	rights task.HandoffRights
+	run    capability.HandoffRun
 	grants capability.HandoffGrants
 	tasks  func() (tasks, error)
 	owned  func() (ownedTasks, error)
 	budget capability.Budget
-	clock  clock.Clock
 	within func(context.Context, time.Time) (context.Context, context.CancelFunc)
-	retire func(context.Context, func(context.Context) bool) error
-
-	total, patience time.Duration
-
-	// mu guards the calls under way.
-	mu     gate
-	closed bool
-	// ownerCalled says that an owner's call was taken.
-	ownerCalled bool
-	// calls are all under way, changes those of them that may change something.
-	calls, changes underWay
-	wake           chan struct{}
-	stopReading    context.CancelFunc
-
-	settling once
-	settled  bool          // every change ended within its wait
-	left     time.Duration // what the wait left of total
-
-	ending once
-	told   error // what the one end of the handoff told
 }
 
 // NewRun is nil without the right to see and without the owner's operations.
 func NewRun(d RunDependencies) *Run {
-	if !d.Rights.See && d.Ways == nil || d.Grants == nil || d.Open == nil || d.Budget == nil || d.Clock == nil || d.WithDeadline == nil || d.Retire == nil {
+	if !d.Rights.See && d.Ways == nil || d.Run == nil || d.Grants == nil || d.Revisions == nil || d.Budget == nil || d.Clock == nil || d.WithDeadline == nil {
 		return nil
 	}
-	r := &Run{rights: d.Rights, grants: d.Grants, budget: d.Budget, clock: d.Clock, within: d.WithDeadline, retire: d.Retire,
-		total: retireBudget, patience: changeBudget, mu: make(gate, 1), settling: once{gate: make(gate, 1)}, ending: once{gate: make(gate, 1)}}
-	r.tasks = opened(func() (tasks, error) {
-		parts, err := d.Open(r.Wake)
+	r := &Run{rights: d.Rights, run: d.Run, grants: d.Grants, budget: d.Budget, within: d.WithDeadline}
+	r.tasks = func() (tasks, error) {
+		parts, err := d.Run.Open()
 		if err != nil {
 			return nil, err
 		}
-		s, err := New(parts)
+		s, err := New(d.dependencies(parts))
 		if err != nil {
 			return nil, err
 		}
 		s.rights, s.within = r.rights, r.within
-		r.watch(s)
 		return func(caller capability.HandoffCaller, project capability.ProjectAccess) calls {
 			return forCaller(s, capability.HandoffParty{Caller: caller, Project: project, Grants: s.d.Grants})
 		}, nil
-	})
+	}
 	if d.Ways != nil {
-		r.owned = opened(func() (ownedTasks, error) {
-			parts, err := d.Open(r.Wake)
+		r.owned = func() (ownedTasks, error) {
+			parts, err := d.Run.Open()
 			if err != nil {
 				return nil, err
 			}
-			o, err := newOwner(parts, d.Ways)
-			if err != nil {
-				return nil, err
-			}
-			if s, err := New(parts); err == nil {
-				r.watch(s)
-			}
-			return o, nil
-		})
+			return newOwner(d.dependencies(parts), d.Ways)
+		}
 	}
 	return r
 }
 
-// enter counts a call in, unless the end of the handoff began.
-func (r *Run) enter(effect, owner bool) bool {
-	r.mu.lock()
-	defer r.mu.unlock()
-	if r.closed {
-		return false
-	}
-	r.ownerCalled = r.ownerCalled || owner
-	r.calls.add()
-	if effect {
-		r.changes.add()
-	}
-	return true
-}
-
-func (r *Run) leave(effect bool) {
-	r.mu.lock()
-	defer r.mu.unlock()
-	if effect {
-		r.changes.done()
-	}
-	r.calls.done()
-}
-
-// failed is why an opening gives a call nothing to run on, nil where it does.
-func failed(err error, missing bool) error {
-	switch {
-	case task.Unproved(err):
-		// The journal may hold the change this call repeats.
-		return task.ErrUnknown
-	case err != nil || missing:
-		return task.ErrUnavailable
-	}
-	return nil
-}
-
-// bounded keeps a change inside the deadline its caller fixed.
-func (r *Run) bounded(ctx context.Context, millis string) (context.Context, context.CancelFunc, error) {
-	bounded, cancel, err := r.budget.Effect(ctx, millis)
-	if err != nil && !errors.Is(err, task.ErrInvalid) {
-		err = task.ErrUnavailable
-	}
-	return bounded, cancel, err
+func (d RunDependencies) dependencies(p *capability.HandoffParts) bound {
+	return bound{Origin: p.Origin, Journal: p.Journal, Lifetime: p.Lifetime, Grants: d.Grants, Access: p.Access, Observation: p.Observation,
+		Effects: p.Effects, Revisions: d.Revisions, Clock: d.Clock}
 }

@@ -8,16 +8,16 @@ import (
 
 func TestNewNeedsEveryPort(t *testing.T) {
 	whole := start(t).d
-	for name, missing := range map[string]func(*Dependencies){
-		"origin":      func(d *Dependencies) { d.Origin.OwnerID, d.Origin.ProfileID, d.Origin.BackendGeneration = "", "", "" },
-		"journal":     func(d *Dependencies) { d.Journal = nil },
-		"lifetime":    func(d *Dependencies) { d.Lifetime = nil },
-		"grants":      func(d *Dependencies) { d.Grants = nil },
-		"access":      func(d *Dependencies) { d.Access = nil },
-		"observation": func(d *Dependencies) { d.Observation = nil },
-		"revisions":   func(d *Dependencies) { d.Revisions = nil },
-		"effects":     func(d *Dependencies) { d.Effects = nil },
-		"clock":       func(d *Dependencies) { d.Clock = nil },
+	for name, missing := range map[string]func(*bound){
+		"origin":      func(d *bound) { d.Origin.OwnerID, d.Origin.ProfileID, d.Origin.BackendGeneration = "", "", "" },
+		"journal":     func(d *bound) { d.Journal = nil },
+		"lifetime":    func(d *bound) { d.Lifetime = nil },
+		"grants":      func(d *bound) { d.Grants = nil },
+		"access":      func(d *bound) { d.Access = nil },
+		"observation": func(d *bound) { d.Observation = nil },
+		"revisions":   func(d *bound) { d.Revisions = nil },
+		"effects":     func(d *bound) { d.Effects = nil },
+		"clock":       func(d *bound) { d.Clock = nil },
 	} {
 		d := whole
 		missing(&d)

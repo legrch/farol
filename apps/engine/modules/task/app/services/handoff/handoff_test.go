@@ -7,7 +7,6 @@ import (
 	"context"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,11 +26,11 @@ type engine struct {
 // composed puts the service over a run of the fixture.
 func composed(run *handofffixture.Engine) *engine {
 	run.T.Helper()
-	s, err := New(Dependencies{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Grants: run.Saved, Access: run.Access, Observation: run.Observation, Effects: run.Effects, Revisions: run, Clock: run})
+	s, err := New(bound{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Grants: run.Saved, Access: run.Access, Observation: run.Observation, Effects: run.Effects, Revisions: run, Clock: run})
 	if err != nil {
 		run.T.Fatal(err)
 	}
-	s.rights = Rights{See: true, Create: true, Control: true}
+	s.rights = task.HandoffRights{See: true, Create: true, Control: true}
 	// The engine's clock stands still, so a look ends after its share of it.
 	s.within = run.Within
 	return &engine{run, s}
@@ -84,41 +83,6 @@ func (e *engine) rows() []Row {
 
 func following(taskID, dispatchID, operation string) MessageCommand {
 	return MessageCommand{OperationID: operation, TaskID: taskID, DispatchID: dispatchID, Message: "and this"}
-}
-
-// held is a run whose next operation waits until the test lets it go.
-func held(t *testing.T, s *serving, call func() error) (release func(), answered <-chan error) {
-	t.Helper()
-	inside, resume := make(chan struct{}), make(chan struct{})
-	s.scripted.during = func(capability.HandoffCaller) { close(inside); <-resume }
-	out := make(chan error, 1)
-	go func() { out <- call() }()
-	<-inside
-	release = sync.OnceFunc(func() { close(resume) })
-	t.Cleanup(release)
-	return release, out
-}
-
-// retiring runs Retire aside and waits until it takes no more calls.
-func retiring(t *testing.T, run *Run) <-chan error {
-	t.Helper()
-	done := make(chan error, 1)
-	go func() { done <- run.Retire(context.Background()) }()
-	for deadline := time.Now().Add(5 * time.Second); !run.retiring(); time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("never closed")
-		}
-	}
-	return done
-}
-
-func pending(t *testing.T, what string, done <-chan error) {
-	t.Helper()
-	select {
-	case err := <-done:
-		t.Fatal(what, err)
-	case <-time.After(20 * time.Millisecond):
-	}
 }
 
 // switchedOff takes everything from the connector: no right and no route.
@@ -333,41 +297,41 @@ func (s *slotted) slot() capability.HandoffSlot {
 	}}
 }
 
-// serving is a run over scripted operations.
+// serving is the fronts over a scripted run and scripted operations.
 type serving struct {
 	*Run
+	ran      *handofffixture.Run
 	scripted *scripted
 	owner    *ownerScript
 	grants   *granting
 	slotted  *slotted
-	opens    int
-	opening  error
-	retired  atomic.Int32
 }
-
-// unopened opens a lifetime without ports, over which nothing is served.
-func unopened(func()) (Dependencies, error) { return Dependencies{}, nil }
 
 func parts() RunDependencies {
-	return RunDependencies{Rights: Rights{See: true}, Grants: &granting{}, Open: unopened, Budget: handofffixture.Deadlines(), Clock: wall{}, WithDeadline: context.WithDeadline,
-		Retire: func(context.Context, func(context.Context) bool) error { return nil }}
+	return RunDependencies{Rights: task.HandoffRights{See: true}, Run: &handofffixture.Run{Parts: &capability.HandoffParts{}}, Grants: &granting{}, Revisions: revisions{},
+		Budget: handofffixture.Deadlines(), Clock: wall{}, WithDeadline: context.WithDeadline}
 }
 
-func served(rights Rights, ways capability.HandoffOwners) *serving {
-	s := &serving{scripted: &scripted{}, owner: &ownerScript{}, grants: &granting{sandbox: "workspace-write"}, slotted: &slotted{}}
+type revisions struct{}
+
+func (revisions) Head(context.Context, task.Root) (string, error) { return handofffixture.Head, nil }
+
+func served(rights task.HandoffRights, ways capability.HandoffOwners) *serving {
+	s := &serving{ran: &handofffixture.Run{Parts: &capability.HandoffParts{}}, scripted: &scripted{}, owner: &ownerScript{}, grants: &granting{sandbox: "workspace-write"}, slotted: &slotted{}}
 	d := parts()
-	d.Rights, d.Grants, d.Ways = rights, s.grants, ways
-	d.Retire = func(ctx context.Context, join func(context.Context) bool) error {
-		s.retired.Add(1)
-		join(ctx)
-		return nil
-	}
+	d.Rights, d.Grants, d.Ways, d.Run = rights, s.grants, ways, s.ran
 	if s.Run = NewRun(d); s.Run == nil {
 		return s
 	}
-	s.tasks = opened(func() (tasks, error) { s.opens++; return s.scripted.For, s.opening })
+	s.tasks = func() (tasks, error) {
+		_, err := s.ran.Open()
+		return s.scripted.For, err
+	}
 	if ways != nil {
-		s.owned = opened(func() (ownedTasks, error) { s.opens++; return s.owner, s.opening })
+		s.owned = func() (ownedTasks, error) {
+			_, err := s.ran.Open()
+			return s.owner, err
+		}
 	}
 	return s
 }

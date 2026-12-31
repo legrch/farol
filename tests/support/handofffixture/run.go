@@ -1,0 +1,96 @@
+package handofffixture
+
+import (
+	"context"
+	"sync/atomic"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+// Run is a scripted run of the handoff, for the tests of its services. It takes
+// calls until it is ended and hears one opening.
+type Run struct {
+	Parts   *capability.HandoffParts
+	Opening error
+	// Opens counts the lifetimes it opened, at most one.
+	Opens int
+	Ended atomic.Bool
+}
+
+func (r *Run) Enter(bool) (func(), error) {
+	if r.Ended.Load() {
+		return nil, task.ErrUnavailable
+	}
+	return func() {}, nil
+}
+
+func (r *Run) Open() (*capability.HandoffParts, error) {
+	r.Opens = 1
+	if r.Opening != nil {
+		return nil, r.Opening
+	}
+	return r.Parts, nil
+}
+
+func (r *Run) Ending() bool { return r.Ended.Load() }
+
+// Ports are those of this run over the given saved route, with a look of its
+// own and a change told of every launch.
+func (e *Engine) Ports(route capability.HandoffGrants, launched func()) capability.HandoffParts {
+	e.T.Helper()
+	looks := e.Observing(route)
+	return capability.HandoffParts{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: looks, Effects: e.Changing(looks, launched)}
+}
+
+// Fixed is a publication without a mutable read counter. The provider and the
+// filesystem journal are the same ones the foreground calls see.
+type Fixed struct{ Grant capability.HandoffGrant }
+
+func (g Fixed) Current(context.Context) (*capability.HandoffGrant, error) { return &g.Grant, nil }
+
+// Compressed is context.WithDeadline for a reader over the engine's still clock:
+// the pause between two of its observations takes a millisecond.
+func (e *Engine) Compressed(pause time.Duration) func(context.Context, time.Time) (context.Context, context.CancelFunc) {
+	return func(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+		if end.Equal(e.Now().Add(pause)) {
+			return context.WithTimeout(ctx, time.Millisecond)
+		}
+		if end.Before(time.Now()) {
+			return context.WithTimeout(ctx, end.Sub(e.Now()))
+		}
+		return context.WithDeadline(ctx, end)
+	}
+}
+
+// Retire ends the lifetime of this run and joins the calls over it.
+func (e *Engine) Retire(ctx context.Context, join func(context.Context) bool) error {
+	_, err := e.Lifetime.Close(ctx, profile.CloseCommand{})
+	if !join(ctx) {
+		return task.ErrUnknown
+	}
+	return err
+}
+
+// Answered waits for the journal to have the answer of the operation "op". It
+// reads only the journal: Status or Result would themselves collect.
+func (e *Engine) Answered(answer string) {
+	e.T.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for {
+		op, err := e.Store.Lookup(ctx, "op")
+		if err != nil {
+			e.T.Fatal(err)
+		}
+		if op != nil && op.Settled && op.Receipt.Lifecycle == task.Completed {
+			if op.Receipt.Result != answer || e.Codex.Sent() != 1 {
+				e.T.Fatal(op.Receipt, e.Codex.Sent())
+			}
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+}

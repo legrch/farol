@@ -1,0 +1,28 @@
+package handoff
+
+import "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+
+// Enter counts a call in, unless the end of the handoff began. leave counts it
+// out again.
+func (c *Capability) Enter(effect bool) (leave func(), err error) {
+	c.mu.lock()
+	defer c.mu.unlock()
+	if c.closed {
+		return nil, task.ErrUnavailable
+	}
+	c.used = true
+	c.calls.add()
+	if effect {
+		c.changes.add()
+	}
+	return func() { c.leave(effect) }, nil
+}
+
+func (c *Capability) leave(effect bool) {
+	c.mu.lock()
+	defer c.mu.unlock()
+	if effect {
+		c.changes.done()
+	}
+	c.calls.done()
+}

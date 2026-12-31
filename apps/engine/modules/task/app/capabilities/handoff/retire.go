@@ -13,39 +13,32 @@ import (
 // wait leaves the outcome unknown; the lifetime ends all the same, and its end
 // fences what that call can still write. The handoff is ended once: every later
 // Retire tells what the first did.
-func (r *Run) Retire(ctx context.Context) error {
-	if r == nil {
+func (c *Capability) Retire(ctx context.Context) error {
+	if c == nil {
 		return nil
 	}
-	r.ending.do(func() { r.told = r.end(ctx) })
-	return r.told
+	c.ending.do(func() { c.told = c.end(ctx) })
+	return c.told
 }
 
-func (r *Run) end(ctx context.Context) error {
-	r.Settle(ctx)
-	r.mu.lock()
+func (c *Capability) end(ctx context.Context) error {
+	c.Settle(ctx)
+	c.mu.lock()
 	// Without the connector's operations only an owner's call opens a lifetime.
 	// Where there was none, the end of the lifetime is not the handoff's to bring
 	// on.
-	used := r.rights.See || r.ownerCalled
-	calls := r.calls.drained()
-	r.mu.unlock()
+	used := c.rights.See || c.used
+	calls := c.calls.drained()
+	c.mu.unlock()
 	if !used {
 		return nil
 	}
 	// The end of the lifetime is not cut short by the wait for the changes.
-	bounded, stop := r.within(context.WithoutCancel(ctx), r.clock.Now().Add(r.left))
+	bounded, stop := c.within(context.WithoutCancel(ctx), c.clock.Now().Add(c.left))
 	defer stop()
 	var unfinished error
-	if !r.settled {
+	if !c.settled {
 		unfinished = task.ErrUnknown
 	}
-	return errors.Join(unfinished, r.retire(bounded, func(ctx context.Context) bool { return await(ctx, calls) }))
-}
-
-// retiring says that the end of the handoff began.
-func (r *Run) retiring() bool {
-	r.mu.lock()
-	defer r.mu.unlock()
-	return r.closed
+	return errors.Join(unfinished, c.retire(bounded, func(ctx context.Context) bool { return await(ctx, calls) }))
 }

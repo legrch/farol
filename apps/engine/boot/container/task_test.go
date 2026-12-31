@@ -170,7 +170,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	if r.task().handoff != nil || r.computer().ingress.handoff != nil {
 		t.Fatal("composed without a selection")
 	}
-	if r.task().handoff.Owner() != nil {
+	if r.task().front.Owner() != nil {
 		t.Fatal("host pipe")
 	}
 	used := func(context.Context) (time.Time, func(context.Context) error, error) {
@@ -355,21 +355,21 @@ func handoffTransport(t *testing.T, endpoint *connectorEndpointFixture) func(str
 func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.operation", "task.handoff.result", "task.handoff.status"}
 	for name, c := range map[string]struct {
-		rights tasklaunch.HandoffRights
+		rights task.HandoffRights
 		want   []string
 	}{
 		"off":           {},
-		"create alone":  {rights: tasklaunch.HandoffRights{Create: true}},
-		"start":         {tasklaunch.HandoffRights{See: true, Create: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create"}, reads...)))},
-		"control alone": {rights: tasklaunch.HandoffRights{Control: true}},
-		"see":           {tasklaunch.HandoffRights{See: true}, reads},
-		"control":       {tasklaunch.HandoffRights{See: true, Control: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)))},
+		"create alone":  {rights: task.HandoffRights{Create: true}},
+		"start":         {task.HandoffRights{See: true, Create: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create"}, reads...)))},
+		"control alone": {rights: task.HandoffRights{Control: true}},
+		"see":           {task.HandoffRights{See: true}, reads},
+		"control":       {task.HandoffRights{See: true, Control: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, endpoint, _ := handoffConnectorWith(t, func(s *computerConnector, _ *taskReadSourceFixture) {
 				tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: s.root}},
 					read: tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: c.rights}}
-				s.root.handoff = tasks.handoff(nil)
+				_, s.root.handoff = tasks.handoff(nil)
 			})
 			handoff := func(methods map[string]envelope.Method) (named []string) {
 				for _, method := range slices.Sorted(maps.Keys(methods)) {
@@ -399,10 +399,10 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 // connector, the connector has neither method, and the end of the run ends what
 // only the owner opened.
 func TestTaskOwnerMethodsNeedNoRightOfTheConnector(t *testing.T) {
-	for name, rights := range map[string]tasklaunch.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
+	for name, rights := range map[string]task.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
 		t.Run(name, func(t *testing.T) {
 			h := composeHandoff(t, func(h *handoffRun) { h.rights = &rights })
-			methods, err := invocation.Open(bind.HandoffOwner(h.run.task().handoff.Owner()))
+			methods, err := invocation.Open(bind.HandoffOwner(h.run.task().front.Owner()))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -520,7 +520,7 @@ type handoffRun struct {
 	opening error
 	// rights are the launch's; nil is both.
 	launch           *tasklaunch.Read
-	rights           *tasklaunch.HandoffRights
+	rights           *task.HandoffRights
 	commandsOff      bool
 	withoutMutations bool
 }
@@ -590,7 +590,7 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 		if err := publishTaskReadMetadata(t, p, &p.metadata); err != nil {
 			t.Fatal(err)
 		}
-		rights := tasklaunch.HandoffRights{See: true, Control: true}
+		rights := task.HandoffRights{See: true, Control: true}
 		if h.rights != nil {
 			rights = *h.rights
 		}
@@ -847,7 +847,7 @@ func TestOrdinaryHandoffWithoutCommandsShowsOnlySavedWork(t *testing.T) {
 }
 
 func TestWithdrawalWhileTheJournalIsOpenWithholdsThePage(t *testing.T) {
-	h := composeHandoff(t, func(h *handoffRun) { h.rights = &tasklaunch.HandoffRights{See: true} })
+	h := composeHandoff(t, func(h *handoffRun) { h.rights = &task.HandoffRights{See: true} })
 	h.journal.entered, h.journal.release = make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	release := func() { once.Do(func() { close(h.journal.release) }) }
@@ -876,8 +876,8 @@ func TestWithdrawalWhileTheJournalIsOpenWithholdsThePage(t *testing.T) {
 func TestComposingTheHandoffStartsNothing(t *testing.T) {
 	home, directory, temporary := t.TempDir(), t.TempDir(), t.TempDir()
 	tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: &ComputerIngress{}}},
-		home: home, directory: directory, read: tasklaunch.Read{HostID: "codex", TrustedTemp: temporary, Handoff: tasklaunch.HandoffRights{See: true, Create: true}}}
-	if tasks.handoff(nil) == nil {
+		home: home, directory: directory, read: tasklaunch.Read{HostID: "codex", TrustedTemp: temporary, Handoff: task.HandoffRights{See: true, Create: true}}}
+	if run, front := tasks.handoff(nil); run == nil || front == nil {
 		t.Fatal("no handoff")
 	}
 	for _, folder := range []string{home, directory, temporary} {

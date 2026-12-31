@@ -3,8 +3,11 @@ package handoff
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 
+	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -15,20 +18,20 @@ func press() OwnerStop {
 
 // The owner has their operations whatever the connector is granted.
 func TestTheOwnerNeedsNoRight(t *testing.T) {
-	for name, rights := range map[string]Rights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
+	for name, rights := range map[string]task.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
 		s := served(rights, &handofffixture.OwnerWay{})
 		if s.Owner() == nil || s.connector().Sees() != rights.See || s.connector().Controls() != rights.Control {
 			t.Fatal(name)
 		}
 	}
 	// Without the owner nothing changes: no right, no run.
-	if served(Rights{}, nil).Run != nil || served(Rights{See: true}, nil).Owner() != nil {
+	if served(task.HandoffRights{}, nil).Run != nil || served(task.HandoffRights{See: true}, nil).Owner() != nil {
 		t.Fatal("the owner's operations without an owner")
 	}
 }
 
 func TestAnOwnersCallIsBoundedAndTellsWhatItsOperationDid(t *testing.T) {
-	s := served(Rights{}, &handofffixture.OwnerWay{})
+	s := ownedOver(t, task.HandoffRights{}, &handofffixture.OwnerWay{})
 	s.owner.rows = []OwnedRow{{Folder: "/fixture/project"}}
 	if rows, err := s.Owner().List(context.Background()); err != nil || len(rows) != 1 || rows[0].Folder != "/fixture/project" {
 		t.Fatal(rows, err)
@@ -55,14 +58,14 @@ func TestAnOwnersCallIsBoundedAndTellsWhatItsOperationDid(t *testing.T) {
 }
 
 func TestAnOwnersStopOutOfTimeOpensNothing(t *testing.T) {
-	s := served(Rights{}, &handofffixture.OwnerWay{})
+	s := ownedOver(t, task.HandoffRights{}, &handofffixture.OwnerWay{})
 	late := press()
 	late.DeadlineMillis = "1"
 	if out, err := s.Owner().Stop(context.Background(), late); out != nil || !errors.Is(err, task.ErrInvalid) || s.opens != 0 {
 		t.Fatal(out, err, s.opens)
 	}
 	// Nothing was called, so the end of the run has no lifetime to end.
-	if err := s.Retire(context.Background()); err != nil || s.retired.Load() != 0 {
+	if err := s.lifetime.Retire(context.Background()); err != nil || s.retired.Load() != 0 {
 		t.Fatal(err, s.retired.Load())
 	}
 	if rows, err := s.Owner().List(context.Background()); rows != nil || err != task.ErrUnavailable || s.opens != 0 {
@@ -71,20 +74,59 @@ func TestAnOwnersStopOutOfTimeOpensNothing(t *testing.T) {
 }
 
 func TestTheEndOfTheRunEndsWhatTheOwnerOpened(t *testing.T) {
-	s := served(Rights{}, &handofffixture.OwnerWay{})
+	s := ownedOver(t, task.HandoffRights{}, &handofffixture.OwnerWay{})
 	if _, err := s.Owner().List(context.Background()); err != nil || s.opens != 1 {
 		t.Fatal(err, s.opens)
 	}
-	if err := s.Retire(context.Background()); err != nil || s.retired.Load() != 1 {
+	if err := s.lifetime.Retire(context.Background()); err != nil || s.retired.Load() != 1 {
 		t.Fatal(err, s.retired.Load())
 	}
 }
 
 // An opening that was not plainly refused may hide what this call repeats.
 func TestAnOwnersCallOverAnUnprovedOpeningIsUnknown(t *testing.T) {
-	s := served(Rights{}, &handofffixture.OwnerWay{})
+	s := ownedOver(t, task.HandoffRights{}, &handofffixture.OwnerWay{})
 	s.opening = errors.New("journal said nothing")
 	if out, err := s.Owner().Stop(context.Background(), press()); out != nil || err != task.ErrUnknown || len(s.owner.stops) != 0 {
 		t.Fatal(out, err)
 	}
+}
+
+// running is the owner's front over the real run, whose lifetime a test counts.
+type running struct {
+	*Run
+	lifetime *handoffcap.Capability
+	owner    *ownerScript
+	grants   *granting
+	slotted  *slotted
+	opens    int
+	opening  error
+	retired  atomic.Int32
+}
+
+func ownedOver(t *testing.T, rights task.HandoffRights, ways capability.HandoffOwners) *running {
+	t.Helper()
+	e := handofffixture.Start(t)
+	s := &running{owner: &ownerScript{}, grants: &granting{sandbox: "workspace-write"}, slotted: &slotted{}}
+	s.lifetime = handoffcap.New(handoffcap.Dependencies{Rights: rights, Clock: wall{}, WithDeadline: context.WithDeadline,
+		Open: func(func()) (capability.HandoffParts, error) {
+			s.opens++
+			if s.opening != nil {
+				return capability.HandoffParts{}, s.opening
+			}
+			return e.Ports(e.Saved, func() {}), nil
+		},
+		Retire: func(ctx context.Context, join func(context.Context) bool) error {
+			s.retired.Add(1)
+			join(ctx)
+			return nil
+		}})
+	d := parts()
+	d.Rights, d.Grants, d.Ways, d.Run = rights, s.grants, ways, s.lifetime
+	s.Run = NewRun(d)
+	s.owned = func() (ownedTasks, error) {
+		_, err := s.lifetime.Open()
+		return s.owner, err
+	}
+	return s
 }

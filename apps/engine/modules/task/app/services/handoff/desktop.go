@@ -1,9 +1,5 @@
 package handoff
 
-import (
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-)
-
 // Desktop are the owner's own operations as the desktop asks for them, over the
 // same lifetime as the connector's. They ask no right, lease or publication of a
 // slot.
@@ -19,12 +15,13 @@ func (r *Run) Owner() *Desktop {
 
 // own runs one owner's call over the lifetime.
 func own[Out any](r *Run, effect bool, ask func(ownedTasks) (Out, error)) (none Out, err error) {
-	if !r.enter(effect, true) {
-		return none, task.ErrUnavailable
+	leave, err := r.run.Enter(effect)
+	if err != nil {
+		return none, err
 	}
-	defer r.leave(effect)
+	defer leave()
 	owned, err := r.owned()
-	if err := failed(err, owned == nil); err != nil {
+	if err != nil {
 		return none, err
 	}
 	out, err := ask(owned)

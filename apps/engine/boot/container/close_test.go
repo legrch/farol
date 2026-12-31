@@ -504,7 +504,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = runtime.Close() })
 			o := &owners{launch: launch, runtime: runtime, handoff: composeHandoff(t, nil), store: currentDeliveryStore(launch)}
-			runtime.task().handoff = o.handoff.run.task().handoff
+			runtime.task().handoff, runtime.task().front = o.handoff.run.task().handoff, o.handoff.run.task().front
 			withDeliveryStore(t, runtime, o.store)
 			journal := chatJournalBytes(t, launch)
 			if row.fault != nil {

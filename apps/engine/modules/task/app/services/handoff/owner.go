@@ -15,14 +15,14 @@ import (
 
 // ownerCalls serves the owner of one profile lifetime.
 type ownerCalls struct {
-	d    Dependencies
+	d    bound
 	ways capability.HandoffOwners
 }
 
 // newOwner needs of d the Origin, Journal, Lifetime, Access, Observation,
 // Effects and Clock. Grants are
 // never asked.
-func newOwner(d Dependencies, ways capability.HandoffOwners) (*ownerCalls, error) {
+func newOwner(d bound, ways capability.HandoffOwners) (*ownerCalls, error) {
 	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Effects == nil || d.Clock == nil || ways == nil {
 		return nil, task.ErrUnavailable
 	}

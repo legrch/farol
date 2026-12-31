@@ -11,8 +11,8 @@ import (
 // Effect bounds parent by the canonical decimal deadline, in Unix milliseconds,
 // that the caller fixed before queueing the request.
 func (b *Capability) Effect(parent context.Context, millis string) (context.Context, context.CancelFunc, error) {
-	if err := parent.Err(); err != nil {
-		return nil, nil, err
+	if parent.Err() != nil {
+		return nil, nil, task.ErrUnavailable
 	}
 	now := b.now()
 	value, err := strconv.ParseInt(millis, 10, 64)

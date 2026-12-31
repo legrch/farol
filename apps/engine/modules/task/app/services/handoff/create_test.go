@@ -6,7 +6,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -227,5 +229,65 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 	e.Grant.Selection = chosen
 	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 1 || len(e.rows()) != 0 {
 		t.Fatal(err)
+	}
+}
+
+// collected is one connector slot over a real run whose reader collects.
+type collected struct {
+	*Connector
+	run  *handoffcap.Capability
+	over func(capability.HandoffSlot) *Connector
+}
+
+func collecting(t *testing.T, e *engine, slot *slotted) collected {
+	t.Helper()
+	grant, err := e.Current(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants := handofffixture.Fixed{Grant: *grant}
+	run := handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Clock: e,
+		// The pause is that of the reader.
+		WithDeadline: e.Compressed(10 * time.Second), Retire: e.Retire,
+		Open: func(launched func()) (capability.HandoffParts, error) { return e.Ports(grants, launched), nil }})
+	t.Cleanup(func() {
+		if err := run.Retire(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	d := parts()
+	d.Rights.Create = true
+	d.Run, d.Grants, d.Clock, d.WithDeadline = run, grants, e, e.Compressed(10*time.Second)
+	front := NewRun(d)
+	return collected{front.Over(slot.slot()), run, front.Over}
+}
+
+func TestCollectAfterCallerLeaves(t *testing.T) {
+	for _, when := range []string{"before acknowledgement", "after acknowledgement"} {
+		t.Run(when, func(t *testing.T) {
+			e, slot := start(t), &slotted{}
+			c := collecting(t, e, slot)
+			ctx := context.Background()
+			if when == "before acknowledgement" {
+				e.Codex.Lost = "turn"
+				e.Codex.Began = func() { slot.withdrawn.Store(true) }
+			} else {
+				slot.asked = func() {
+					if op, err := e.Store.Lookup(ctx, "op"); err == nil && op != nil && op.Settled {
+						slot.withdrawn.Store(true)
+					}
+				}
+			}
+			cmd := creating("op")
+			cmd.DeadlineMillis = deadline()
+			if out, err := c.Create(ctx, cmd); out != nil || !errors.Is(err, task.ErrUnknown) {
+				t.Fatal(out, err)
+			}
+			e.Codex.End("op", task.Completed, "saved")
+			e.Answered("saved")
+			if out, err := c.Result(ctx, ResultQuery{TaskID: e.TaskID("op"), DispatchID: "op"}); err == nil || out != nil {
+				t.Fatal("withdrawn slot read a saved answer", out, err)
+			}
+		})
 	}
 }

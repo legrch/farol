@@ -19,8 +19,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Dependencies are the ports of one profile lifetime. Origin is that lifetime's.
-type Dependencies struct {
+// bound are the ports of one profile lifetime. Origin is that lifetime's.
+type bound struct {
 	Origin   codexdomain.ProfileOrigin
 	Journal  repo.ProfileJournal
 	Lifetime capability.HandoffLifetime
@@ -36,15 +36,15 @@ type Dependencies struct {
 }
 
 type Service struct {
-	d Dependencies
+	d bound
 	// rights are those of the run: they say what a status may offer and whether
 	// a read may start a server.
-	rights Rights
+	rights task.HandoffRights
 	// within is the run's WithDeadline, under which a read looks.
 	within func(context.Context, time.Time) (context.Context, context.CancelFunc)
 }
 
-func New(d Dependencies) (*Service, error) {
+func New(d bound) (*Service, error) {
 	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Access == nil || d.Observation == nil || d.Effects == nil || d.Revisions == nil || d.Clock == nil {
 		return nil, task.ErrUnavailable
 	}

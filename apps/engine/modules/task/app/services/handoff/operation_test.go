@@ -105,3 +105,27 @@ func TestReadOnlyProgressNeverOpensAProvider(t *testing.T) {
 		t.Fatal(e.Codex.Sent(), len(e.Clients))
 	}
 }
+
+func TestCollectDistinguishesNeverKnownFromAnUnreadableAnswer(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.Codex.Lost = "start"
+	ctx := context.Background()
+	if _, err := e.call(handofffixture.Allowed).Message(ctx, following(id, "op", "steer")); err != nil {
+		t.Fatal(err)
+	}
+	e.Codex.End("op", task.Completed, "")
+	if unfinished(t, e) {
+		t.Fatal("kept polling a completed turn")
+	}
+	e = e.restart()
+	call := e.call(handofffixture.Allowed)
+	op, err := call.Operation(ctx, OperationQuery{OperationID: "steer"})
+	if err != nil || op.Receipt != neverKnown {
+		t.Fatal(op, err)
+	}
+	out, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"})
+	if err != nil || out.Retained || !out.Observed || out.Lifecycle != task.Completed || e.Codex.Sent() != 2 || len(e.Clients) != 0 {
+		t.Fatal(out, err, e.Codex.Sent())
+	}
+}

@@ -557,3 +557,46 @@ func TestTheEventsOfARunningTurnDoNotCostItsControl(t *testing.T) {
 		t.Fatal("an event ended the control of its turn", s)
 	}
 }
+
+func TestCollectStopsWithTheProfileAndReopensWithoutSending(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.Codex.Hang = make(chan struct{}, 1)
+	c := collecting(t, e, &slotted{})
+	ctx := context.Background()
+	if _, err := c.List(ctx, ListQuery{}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-e.Codex.Hang:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no observation on opening")
+	}
+	answers := make(chan *StatusResult, 2)
+	for range cap(answers) {
+		go func() {
+			reader := c.over((&slotted{}).slot())
+			s, err := reader.Status(ctx, StatusQuery{TaskID: id})
+			if err != nil {
+				t.Error(err)
+			}
+			answers <- s
+		}()
+	}
+	for range cap(answers) {
+		if s := <-answers; s == nil || s.Observed || s.Row.Lifecycle != task.Running {
+			t.Error("status competed with the collector", s)
+		}
+	}
+	if err := c.run.Retire(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.Codex.Hang = nil
+	e.Codex.End("op", task.Completed, "while stopped")
+	e = e.restart()
+	c = collecting(t, e, &slotted{})
+	if _, err := c.List(ctx, ListQuery{}); err != nil {
+		t.Fatal(err)
+	}
+	e.Answered("while stopped")
+}

@@ -21,6 +21,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
+	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -223,7 +224,7 @@ type engine struct {
 	codex       *server
 	publication *approved
 	shared      *profile.Shared[*owned]
-	run         *handoffsvc.Run
+	run         *handoffcap.Capability
 	methods     map[string]envelope.Method
 	opens       int
 	// writes has the kind of each lease a call took, and lease the end of the last.
@@ -265,9 +266,9 @@ func running(t *testing.T) *engine {
 			return e.lease, func(context.Context) error { return nil }, nil
 		}
 	}
-	e.run = handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true, Control: true}, Grants: e.publication, Budget: deadlines(), Retire: e.shared.Retire,
+	e.run = handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Retire: e.shared.Retire,
 		Clock: e.publication, WithDeadline: context.WithDeadline,
-		Open: func(launched func()) (none handoffsvc.Dependencies, err error) {
+		Open: func(launched func()) (none capability.HandoffParts, err error) {
 			lifetime, err := e.shared.Open()
 			if err != nil {
 				return none, err
@@ -286,10 +287,12 @@ func running(t *testing.T) *engine {
 			}
 			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served, Access: may, Observation: looks,
 				Revisions: e.publication, IDs: id.Random{}, Clock: e.publication, Budget: deadlines(), Launched: launched})
-			return handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
-				Grants: e.publication, Access: may, Observation: looks, Effects: changes, Revisions: e.publication, Clock: e.publication}, err
+			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
+				Access: may, Observation: looks, Effects: changes}, err
 		}})
-	e.methods = methods(e.run.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
+	front := handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
+		Clock: e.publication, WithDeadline: context.WithDeadline})
+	e.methods = methods(front.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })
 	return e
 }

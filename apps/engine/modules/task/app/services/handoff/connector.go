@@ -32,20 +32,21 @@ func (r *Run) Over(slot capability.HandoffSlot) *Connector {
 func (c *Connector) Sees() bool { return c != nil }
 
 // Creates selects the start method independently of later controls.
-func (c *Connector) Creates() bool { return c != nil && (c.run.rights.Create || c.run.rights.Control) }
+func (c *Connector) Creates() bool { return c != nil && c.run.rights.Creates() }
 
 // Controls selects message, continue and stop as well.
-func (c *Connector) Controls() bool { return c != nil && c.run.rights.Control }
+func (c *Connector) Controls() bool { return c != nil && c.run.rights.Controls() }
 
 // operation asks one operation of the lifetime, bound to its caller.
 type operation[Out any] func(context.Context, calls) (*Out, error)
 
 // seen admits one read.
 func seen[Out any](ctx context.Context, c *Connector, ask operation[Out]) (*Out, error) {
-	if !c.run.enter(false, false) {
-		return nil, task.ErrUnavailable
+	leave, err := c.run.run.Enter(false)
+	if err != nil {
+		return nil, err
 	}
-	defer c.run.leave(false)
+	defer leave()
 	// A read leaves nothing to settle, so an owner's Stop ends all of it.
 	reading, cancel := c.run.budget.Execution(ctx)
 	defer cancel()
@@ -58,11 +59,12 @@ func changed[Out any](ctx context.Context, c *Connector, millis string, action t
 	if !c.Controls() && !(action == task.Create && c.Creates()) {
 		return nil, task.ErrUnsupported
 	}
-	if !c.run.enter(true, false) {
-		return nil, task.ErrUnavailable
+	leave, err := c.run.run.Enter(true)
+	if err != nil {
+		return nil, err
 	}
-	defer c.run.leave(true)
-	ctx, cancel, err := c.run.bounded(ctx, millis)
+	defer leave()
+	ctx, cancel, err := c.run.budget.Effect(ctx, millis)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +109,7 @@ func leased[Out any](ctx context.Context, c *Connector, lease capability.Handoff
 	}
 	// The end of the run does so too, and it comes before that of the connector: a
 	// change that still waits starts no work after it.
-	over := func(ctx context.Context) bool { return stopped(ctx) || starts && c.run.retiring() }
+	over := func(ctx context.Context) bool { return stopped(ctx) || starts && c.run.run.Ending() }
 	caller := func(ctx context.Context) error {
 		if over(ctx) {
 			return task.ErrUnavailable
@@ -126,7 +128,7 @@ func leased[Out any](ctx context.Context, c *Connector, lease capability.Handoff
 		return nil, task.ErrUnavailable
 	}
 	tasks, err := c.run.tasks()
-	if err := failed(err, tasks == nil); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	out, err := ask(bounded, tasks(caller, c.slot.Project))
