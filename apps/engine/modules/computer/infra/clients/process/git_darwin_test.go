@@ -187,7 +187,7 @@ Path(proof).write_text('hook-ran\n')
 		s.GitRuntimeResources = nil
 		s.HostRuntime = hostRuntime
 		s.Login = Login{User: "fixture", Shell: "/bin/bash", Path: os.Getenv("PATH")}
-		raw, e := os.ReadFile("../../../../../../tooling/shell-platform.json")
+		raw, e := os.ReadFile("../../../../../../../tooling/shell-platform.json")
 		must(e)
 		var base struct{ Executables []ExecutablePin }
 		must(json.Unmarshal(raw, &base))

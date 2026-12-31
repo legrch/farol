@@ -450,7 +450,7 @@ func TestNativeBrainLikeLauncher(t *testing.T) {
 	launcher := filepath.Join(root, "brain-like")
 	must(os.WriteFile(launcher, []byte("#!/usr/bin/env bash\nset -eu\nsource=$0\nif [[ -L $source ]]; then source=$(/usr/bin/readlink \"$source\"); fi\ndir=$(/usr/bin/dirname \"$source\")\ncd \"$dir\"\n/bin/pwd\n/usr/bin/printf 'discovery-complete\\n'\n"), 0700))
 	must(os.Symlink("brain-like", filepath.Join(root, "brain-link")))
-	raw, err := os.ReadFile("../../../../../../tooling/shell-platform.json")
+	raw, err := os.ReadFile("../../../../../../../tooling/shell-platform.json")
 	must(err)
 	var declaration struct{ Executables []ExecutablePin }
 	must(json.Unmarshal(raw, &declaration))

@@ -111,7 +111,7 @@ func nativeRootScopedSupervisorBash(t *testing.T, cancelSleep bool) {
 	s.MechanismSHA256 = hash(seatbeltExecutable)
 	s.Executables = []ExecutablePin{{Path: "/bin/bash", SHA256: hash("/bin/bash")}}
 	if cancelSleep {
-		raw, err := os.ReadFile("../../../../../../tooling/shell-platform.json")
+		raw, err := os.ReadFile("../../../../../../../tooling/shell-platform.json")
 		must(t, err)
 		var declaration struct{ Executables []ExecutablePin }
 		must(t, json.Unmarshal(raw, &declaration))

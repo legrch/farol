@@ -67,7 +67,10 @@ describe("independent build Shell support", () => {
     const { root, core, identity } = await fixture();
     await fs.copyFile(
       path.join(repository, "tests/fixtures/shell-qualified-process.go.txt"),
-      path.join(root, "apps/engine/modules/computer/infra/clients/process/process.go"),
+      path.join(
+        root,
+        "apps/engine/modules/computer/infra/clients/process/process.go",
+      ),
     );
     await expect(declareShellSupport(root, core, identity)).rejects.toThrow(
       "SHELL_SUPPORT_INPUT_CHANGED",
@@ -99,7 +102,8 @@ describe("independent build Shell support", () => {
     const { core, identity } = values();
     const input = SHELL_PLATFORM.compilerInputs.find(
       (entry) =>
-        entry.path === "apps/engine/modules/computer/infra/clients/process/process.go",
+        entry.path ===
+        "apps/engine/modules/computer/infra/clients/process/process.go",
     );
     const actual = createHash("sha256")
       .update(await fs.readFile(path.join(repository, input.path)))
