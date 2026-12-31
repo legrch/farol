@@ -1,0 +1,123 @@
+package codex
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+)
+
+// The codes of the shared server that Codex runs for one account.
+const (
+	DaemonUnavailable      = "CODEX_DAEMON_UNAVAILABLE"
+	DaemonIdentityMismatch = "CODEX_DAEMON_IDENTITY_MISMATCH"
+	DaemonStartUnknown     = "CODEX_DAEMON_START_UNKNOWN"
+)
+
+// Server is the shared server as it was just observed. It is never stored.
+type Server struct {
+	Socket, ManagedPath, ManagedDigest, Version string
+	// PID is zero where Codex named none.
+	PID           int
+	Device, Inode uint64
+}
+
+// DaemonOutput is how much one daemon command may say.
+const DaemonOutput = 64 << 10
+
+// DaemonPackage is the folder of that home in which Codex keeps the server it
+// runs.
+func DaemonPackage(home string) string { return home + "/packages/app-server-daemon" }
+
+// DaemonAnswer is what a daemon command said of the server, not yet judged.
+type DaemonAnswer struct{ members map[string]json.RawMessage }
+
+// ReadDaemon takes from the output of a daemon command the one object that has a
+// status. The command also prints log lines, which are passed over. There is no
+// answer in output that is too long, has no such object or two of them, or has
+// an object that names a member twice.
+func ReadDaemon(output []byte) (DaemonAnswer, bool) {
+	var answer DaemonAnswer
+	if len(output) > DaemonOutput {
+		return answer, false
+	}
+	for rest := output; len(rest) > 0; {
+		rest = bytes.TrimLeft(rest, " \t\r\n")
+		if bytes.HasPrefix(rest, []byte("{")) {
+			members, length, twice := daemonObject(rest)
+			if twice {
+				return DaemonAnswer{}, false
+			}
+			if length > 0 {
+				if _, said := members["status"]; said {
+					if answer.members != nil {
+						return DaemonAnswer{}, false
+					}
+					answer.members = members
+				}
+				rest = rest[length:]
+				continue
+			}
+		}
+		_, rest, _ = bytes.Cut(rest, []byte("\n"))
+	}
+	return answer, answer.text("status") != ""
+}
+
+// daemonObject reads the object that raw begins with. Its length is zero where
+// there is no whole object.
+func daemonObject(raw []byte) (members map[string]json.RawMessage, length int, twice bool) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if _, err := decoder.Token(); err != nil {
+		return nil, 0, false
+	}
+	members = map[string]json.RawMessage{}
+	for decoder.More() {
+		token, err := decoder.Token()
+		key, named := token.(string)
+		var value json.RawMessage
+		if err != nil || !named || decoder.Decode(&value) != nil {
+			return nil, 0, false
+		}
+		if _, known := members[key]; known {
+			return nil, 0, true
+		}
+		members[key] = value
+	}
+	if _, err := decoder.Token(); err != nil {
+		return nil, 0, false
+	}
+	return members, int(decoder.InputOffset()), false
+}
+
+func (a DaemonAnswer) text(key string) string {
+	var text string
+	if json.Unmarshal(a.members[key], &text) != nil {
+		return ""
+	}
+	return text
+}
+
+// Running reports a status that says the server runs.
+func (a DaemonAnswer) Running() bool {
+	switch a.text("status") {
+	case "started", "alreadyRunning", "running":
+		return true
+	}
+	return false
+}
+
+// Judge is the server that a running answer names, as far as words can show it:
+// the one of this home, kept by its own process, whose server and managed
+// executable have one version. ManagedPath is as it was said.
+func (a DaemonAnswer) Judge(home string) (Server, bool) {
+	server := Server{Socket: a.text("socketPath"), ManagedPath: a.text("managedCodexPath"), Version: a.text("appServerVersion")}
+	if raw, said := a.members["pid"]; said && (json.Unmarshal(raw, &server.PID) != nil || server.PID <= 0) {
+		return Server{}, false
+	}
+	if !a.Running() || a.text("backend") != "pid" || server.Socket != ControlSocket(home) ||
+		strings.Contains(server.ManagedPath, "/../") || !strings.HasPrefix(server.ManagedPath, DaemonPackage(home)+"/") ||
+		server.Version == "" || server.Version != a.text("managedCodexVersion") {
+		return Server{}, false
+	}
+	return server, true
+}

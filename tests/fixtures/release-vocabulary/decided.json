@@ -236,6 +236,14 @@
   ],
   "operations-log": [
     {
+      "why": "Codes of the shared server, which nothing calls yet. An earlier release skips and counts a row with a code it does not know, and cannot start or repeat anything from it.",
+      "added": [
+        "CODEX_DAEMON_IDENTITY_MISMATCH",
+        "CODEX_DAEMON_START_UNKNOWN",
+        "CODEX_DAEMON_UNAVAILABLE"
+      ]
+    },
+    {
       "why": "Terminal execution facts name the command mode. The previous release skips and counts a row with an unknown facts member. This log cannot start or replay a command.",
       "added": ["full"]
     },

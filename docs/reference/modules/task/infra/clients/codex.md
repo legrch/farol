@@ -2,8 +2,9 @@
 
 This package implements the Task-owned Go `client.Provider` producer. It attaches
 to the explicitly selected existing Codex App Server through the selected CLI's
-`app-server proxy --sock` pipes. It never launches a server, discovers a socket,
-reads authentication, or reconnects a lost client.
+`app-server proxy --sock` pipes. That client never launches a server, discovers a
+socket, reads authentication, or reconnects a lost client. Only `Daemon`, below,
+asks Codex to start its own shared server.
 
 Trusted boot supplies an immutable selection, qualified executable/schema
 digests, saved project and physical writer identities, execution policy, resolved
@@ -520,11 +521,46 @@ This lane qualifies only exact owned proxy lifetime and physical selection.
 It does not qualify provider/schema/live T0, account/authentication, process
 groups/descendants, packaging, installed Farol, Dev or live outputs.
 
+## The shared server of an account
+
+`Daemon` implements `client.CodexDaemon`: `Ensure` makes sure that Codex's own
+shared app-server of one home runs and says which one it is. Farol never owns,
+stops or kills that server, and nothing is connected to it yet.
+
+It measures the proven executable in full, as a launch does, and then runs
+`app-server daemon version` without a shell, in the private scratch folder, with
+a closed standard input and exactly `HOME` (the account), `CODEX_HOME`, `PATH`,
+`NO_COLOR=1` and `TERM=dumb`. Only where that command exits with a failure, or
+answers a status other than a running one, does it run `daemon start`. So after
+a start whose end was not seen, the next call asks first. An answer that cannot
+be read is unknown and starts nothing.
+
+The output of both streams is read together: the one JSON object with `status`,
+among log lines, within 64 KiB. The rule in `domain/codex` admits only the
+`pid` backend, the control socket of this home, a managed executable below its
+`packages/app-server-daemon` and one version for both. The adapter then proves
+the socket of this user, resolves the managed `current` link inside the package
+folder, requires a signature of OpenAI and measures the digest, which is kept
+only for an unchanged file identity. No answer is kept between calls.
+
+One observation runs at a time and its callers share it. A caller that leaves
+ends only its own waiting. The observation is bounded to one minute, `version`
+to ten seconds and `start` to thirty; `Close` ends it. Only the command that
+Farol ran is killed, never its process group, and pipes that a child of it still
+holds are closed one second after its exit.
+
+`CODEX_DAEMON_UNAVAILABLE` says that the command could not be run or failed,
+`CODEX_DAEMON_IDENTITY_MISMATCH` that the executable, the answer or a measured
+file is not what it must be, and `CODEX_DAEMON_START_UNKNOWN` that it is not
+known whether the server runs. The tests use script stand-ins and qualify no
+installed Codex.
+
 ## Source layout
 
 Files carry one admitted word each. `selection.go` owns the trusted `Selection`
 and its validators, `boundary.go` the consumer-owned `Boundary` and `Process`
 ports, `qualification.go` the follow-up and interrupt schema witnesses,
+`daemon.go` the shared server of an account,
 `message.go` the shared control of a running turn, `cancel.go` its interrupt,
 `evidence.go` the read of an ended turn's commands and changes,
 `client.go` the `Options`, limits and `Client`, `event.go` observed dispatch and notifications,

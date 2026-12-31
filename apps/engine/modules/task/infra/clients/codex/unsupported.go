@@ -38,3 +38,14 @@ func NewConnections(string) *Connections { return &Connections{} }
 func (*Connections) Attach(context.Context, client.CodexHost) (client.CodexConnection, error) {
 	return nil, &domain.Failure{Code: domain.RouteUnavailable}
 }
+
+// Daemon asks nothing here.
+type Daemon struct{}
+
+func NewDaemon(string, string, client.Signatures) *Daemon { return &Daemon{} }
+
+func (*Daemon) Ensure(context.Context, client.CodexHost) (domain.Server, error) {
+	return domain.Server{}, &domain.Failure{Code: domain.DaemonUnavailable}
+}
+
+func (*Daemon) Close() {}

@@ -166,17 +166,26 @@ func (c *Connections) Attach(ctx context.Context, host client.CodexHost) (client
 // folder is private and new. Its name is one that the probe sweeps from the same
 // scratch root, should this engine be killed before it removes it.
 func (c *Connections) folder() (string, error) {
-	if !canonical(c.scratch) {
-		return "", task.ErrIdentity
-	}
-	if err := os.MkdirAll(c.scratch, 0o700); err != nil {
+	if err := private(c.scratch); err != nil {
 		return "", err
 	}
-	info, native, err := metadata(c.scratch)
-	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || native.Uid != uint32(os.Getuid()) {
-		return "", task.ErrIdentity
-	}
 	return os.MkdirTemp(c.scratch, "probe-route-")
+}
+
+// private makes a folder of this account that no other may enter, or refuses the
+// one that is there.
+func private(folder string) error {
+	if !canonical(folder) {
+		return task.ErrIdentity
+	}
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
+	}
+	info, native, err := metadata(folder)
+	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || native.Uid != uint32(os.Getuid()) {
+		return task.ErrIdentity
+	}
+	return nil
 }
 
 func (c *connection) initialize(ctx context.Context) error {
