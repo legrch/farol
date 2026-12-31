@@ -841,20 +841,6 @@
   },
   {
     "tool": "computer_workspace_list",
-    "engine": { "code": "PROCESS_INVOCATION_CONFLICT" },
-    "status": "refused",
-    "code": "PROCESS_INVOCATION_CONFLICT",
-    "message": "This operationId belongs to another command: read that one before you start anything."
-  },
-  {
-    "tool": "computer_workspace_write",
-    "engine": { "code": "PROCESS_INVOCATION_CONFLICT" },
-    "status": "refused",
-    "code": "PROCESS_INVOCATION_CONFLICT",
-    "message": "This call changed nothing. This operationId belongs to another command: read that one before you start anything. A new attempt needs a new operationId."
-  },
-  {
-    "tool": "computer_workspace_list",
     "engine": { "code": "PROCESS_HANDLE_MISMATCH" },
     "status": "refused",
     "code": "PROCESS_HANDLE_MISMATCH",

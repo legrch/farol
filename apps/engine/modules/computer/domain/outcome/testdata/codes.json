@@ -44,7 +44,7 @@
     [
       "computer_workspace_list",
       "correct them",
-      "invalid_computer_request invalid_computer_call invalid_connector_mutation_request invalid_connector_process_request invalid_bootstrap_request invalid_catalogue_request invalid_list_request invalid_read_request invalid_search_request invalid_ingress_request invalid_request invalid_request_frame oversized_request invalid_deadline duplicate_request_id reserved_request_id selected_codex_read_input_invalid invalid_connector_status_check_id COMPUTER_INVALID_REQUEST COMPUTER_PATH_INVALID COMPUTER_CONTRACT_INVALID WORKSPACE_INVALID_REQUEST PROCESS_INPUT_INVALID TASK_INPUT_INVALID TASK_RUNTIME_INPUT_INVALID TASK_INVALID"
+      "invalid_computer_request invalid_computer_call invalid_connector_mutation_request invalid_connector_process_request invalid_bootstrap_request invalid_catalogue_request invalid_list_request invalid_read_request invalid_search_request invalid_ingress_request invalid_request invalid_request_frame oversized_request invalid_deadline duplicate_request_id reserved_request_id invalid_connector_status_check_id COMPUTER_INVALID_REQUEST COMPUTER_PATH_INVALID COMPUTER_CONTRACT_INVALID WORKSPACE_INVALID_REQUEST PROCESS_INPUT_INVALID TASK_INPUT_INVALID TASK_RUNTIME_INPUT_INVALID TASK_INVALID"
     ],
     [
       "computer_workspace_read",
@@ -175,17 +175,12 @@
     [
       "computer_shell_start",
       "ask the owner",
-      "PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_PENDING PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_NOT_PREPARED PROCESS_PREPARATION_SCOPE_REFUSED"
+      "PROCESS_UNAVAILABLE PROCESS_ADMISSION_UNAVAILABLE PROCESS_PREPARATION_DEADLINE PROCESS_START_PENDING PROCESS_PREPARATION_SCOPE_REFUSED"
     ],
     [
       "computer_shell_start",
       "workspace and relativeCwd are still there",
       "PROCESS_PREPARATION_UNAVAILABLE"
-    ],
-    [
-      "computer_shell_start",
-      "read that one before you start anything",
-      "PROCESS_INVOCATION_CONFLICT PROCESS_INVOCATION_MISMATCH PROCESS_OPERATION_MISMATCH"
     ],
     [
       "computer_shell_read",

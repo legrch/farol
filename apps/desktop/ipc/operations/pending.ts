@@ -30,7 +30,6 @@ export const pendingCodes = [
   "PRESERVED_RECOVERY_WORK_PENDING",
   "PROCESS_CANCEL_PENDING",
   "PROCESS_COMPLETION_PENDING",
-  "PROCESS_PREPARATION_PENDING",
   // The process result publication has not settled yet.
   "PROCESS_PUBLICATION_PENDING",
   "PROCESS_START_PENDING",
