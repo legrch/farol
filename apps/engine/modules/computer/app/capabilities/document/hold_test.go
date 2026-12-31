@@ -14,10 +14,10 @@ func TestDocumentsHoldWithoutTheStore(t *testing.T) {
 		t.Fatal(done, err)
 	}
 	statuses, claimed := d.statuses, len(d.claimed)
-	if err := d.Hold(t.Context()); err != nil || d.Served().Kind != settings.ServedNone || d.fence().Revision != 2 || d.statuses != statuses || len(d.claimed) != claimed {
-		t.Fatal(err, d.Served().Kind, d.fence().Revision)
+	if err := d.Hold(t.Context()); err != nil || d.Served().Kind != settings.ServedNone || d.state(t).Revision != 2 || d.statuses != statuses || len(d.claimed) != claimed {
+		t.Fatal(err, d.Served().Kind, d.state(t).Revision)
 	}
-	d.seam.SetExhausted(true)
+	d.dependencies.Root = stuckRoot{d.dependencies.Root}
 	if err := d.Hold(t.Context()); err == nil {
 		t.Fatal("a failed hold reads as proven")
 	}

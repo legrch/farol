@@ -31,7 +31,7 @@ func TestDocumentsPublishTheSavedApproval(t *testing.T) {
 		got.Publication.PublishOperationID != "operation-2" || strings.Join(d.claimed, " ") != "operation-1 operation-2" {
 		t.Fatalf("an empty selection: %+v %v", got.Publication, d.claimed)
 	}
-	if known := d.seam.Known(); !known.Renewable || known.Publication != *got.Publication || known.Task.(*selection).name != "task 1" {
+	if known := d.state(t).Known; !known.Renewable || known.Publication != *got.Publication || known.Task.(*selection).name != "task 1" {
 		t.Fatalf("the record: %+v", known)
 	}
 	if said := d.facts[0]; said.NowMillis != 1000 || !strings.HasPrefix(string(said.Snapshot), `{"status":"parsed"`) || said.Controls != nil {

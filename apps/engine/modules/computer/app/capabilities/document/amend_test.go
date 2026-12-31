@@ -31,11 +31,13 @@ func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
 		t.Fatal("an amendment", amended, err)
 	}
 	last := d.facts[len(d.facts)-1]
-	if *d.Served().Publication != *before.Publication || d.fence().Revision != 1 || len(d.claimed) != claimed || len(d.updates) != 1 ||
-		d.seam.Known().Task.(*selection).name != "task 3" || last.NowMillis != 2000 || last.Controls != measured || !strings.HasPrefix(string(last.Snapshot), `{"status":"parsed"`) {
+	if *d.Served().Publication != *before.Publication || d.state(t).Revision != 1 || len(d.claimed) != claimed || len(d.updates) != 1 ||
+		d.state(t).Known.Task.(*selection).name != "task 3" || last.NowMillis != 2000 || last.Controls != measured || !strings.HasPrefix(string(last.Snapshot), `{"status":"parsed"`) {
 		t.Fatalf("told %+v", last)
 	}
-	d.seam.SetKnown(nil)
+	if _, err := d.owner.Withdraw(); err != nil {
+		t.Fatal(err)
+	}
 	if amended, err := d.Amend(t.Context(), saved, measured); err != nil || amended {
 		t.Fatal("a publication that is gone", err)
 	}

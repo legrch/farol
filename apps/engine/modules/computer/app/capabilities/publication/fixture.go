@@ -19,9 +19,6 @@ func FixtureOf(s *Capability) Fixture { return Fixture{s: s} }
 // GuardGate is the gate of one slot's guard.
 func (f Fixture) GuardGate(g *Guard) Gate { return g.gate }
 
-// Fence is the fence as it stands.
-func (f Fixture) Fence() rules.Fence { return f.s.activation }
-
 // SetRevision sets the fence revision.
 func (f Fixture) SetRevision(revision uint64) { f.s.activation.Revision = revision }
 

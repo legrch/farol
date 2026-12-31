@@ -21,7 +21,7 @@ func TestFixtureReadsAndSetsWithoutTheGates(t *testing.T) {
 	f.SetExhausted(true)
 	f.SetUnknown(true)
 	h.svc.retiring = true
-	if f.Fence() != h.svc.activation || f.Revision() != 3 || !f.Active() || !f.Exhausted() || !f.Unknown() || !f.Retiring() || !f.Revoked() {
+	if f.Revision() != 3 || !f.Active() || !f.Exhausted() || !f.Unknown() || !f.Retiring() || !f.Revoked() {
 		t.Fatal("fixture reads")
 	}
 	h.state.Unlock()

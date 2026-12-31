@@ -248,8 +248,9 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 					t.Fatal("unsupported restriction published", e)
 				}
 			case "crossed":
+				next := p.ingress.rootState().Revision() + 1
 				p.ingress.guard.mu.Lock()
-				p.ingress.rootState().SetRevision(p.ingress.rootState().Revision() + 1)
+				p.ingress.rootState().SetRevision(next)
 				p.ingress.guard.mu.Unlock()
 			case "same-fence":
 				_, e := p.ingress.Publish(context.Background(), "second-publish", publishing{withdrawn: withdrawn{Fence: receipt.Fence, StoreRevision: receipt.StoreRevision}, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata)})

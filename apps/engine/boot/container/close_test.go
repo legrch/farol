@@ -57,17 +57,15 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	out := connectorOpen(t, s, "open", in)
 	s.root.held.Fence.Lock()
 	s.root.rootState().SetActive(true)
-	previous := s.root.rootState().Revision()
 	s.root.held.Fence.Unlock()
+	previous := s.root.rootState().Revision()
 	endpoint.closing = make(chan struct{})
 	endpoint.release = make(chan struct{})
 	runtime := &container{computers: computerOwners{ingress: s.root, connector: s.Connector}}
 	done := make(chan error, 1)
 	go func() { done <- runtime.Close() }()
 	<-endpoint.closing
-	s.root.held.Fence.Lock()
 	negative := !s.root.rootState().Active() && s.root.rootState().Revision() > previous
-	s.root.held.Fence.Unlock()
 	if !negative {
 		close(endpoint.release)
 		<-done

@@ -11,6 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -100,7 +101,7 @@ func (r *root) claim(operation string) error {
 type documented struct {
 	*root
 	*Capability
-	seam      publication.Fixture
+	owner     *publication.Capability
 	at        time.Time
 	facts     []*peer.DocumentFacts
 	approvals []authority.Approval
@@ -109,7 +110,22 @@ type documented struct {
 	noID      error
 }
 
-func (d *documented) fence() rules.Fence { return d.seam.Fence() }
+// state is the root's state as a currentness check reads it.
+func (d *documented) state(t *testing.T) (state rules.Current) {
+	t.Helper()
+	if err := d.owner.WithCurrent(t.Context(), func(held rules.Current) error {
+		state = held
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
+// stuckRoot is a root whose fence cannot move.
+type stuckRoot struct{ capability.DocumentPublication }
+
+func (stuckRoot) Withdraw() (uint64, error) { return 0, errUnavailable }
 
 func (d *documented) Carry(_ context.Context, facts *peer.DocumentFacts, approval authority.Approval) (any, error) {
 	d.facts, d.approvals = append(d.facts, facts), append(d.approvals, approval)
@@ -137,7 +153,7 @@ func newDocumented(t *testing.T) *documented {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.seam = publication.FixtureOf(owner)
+	d.owner = owner
 	operations := 0
 	d.Capability = New(Dependencies{Root: owner, Gate: &sync.Mutex{}, Tasks: d, Now: func() time.Time { return d.at },
 		NewID: func() (string, error) { operations++; return fmt.Sprint("operation-", operations), d.noID }})
@@ -150,7 +166,7 @@ func (d *documented) publish(t *testing.T, saved *document.Object, measured *set
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Served().Kind != settings.ServedNone || d.fence().Active {
+	if d.Served().Kind != settings.ServedNone || d.state(t).Active {
 		t.Fatal("a withdrawn approval is still served")
 	}
 	return publisher.Publish(t.Context(), saved, measured)

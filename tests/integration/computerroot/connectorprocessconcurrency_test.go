@@ -81,8 +81,9 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			child.cancelIO = func() {
 				switch change {
 				case "revision":
+					next := s.root.rootState().Revision() + 1
 					s.root.guard.mu.Lock()
-					s.root.rootState().SetRevision(s.root.rootState().Revision() + 1)
+					s.root.rootState().SetRevision(next)
 					s.root.guard.mu.Unlock()
 				case "root-unknown":
 					s.root.mu.Lock()
