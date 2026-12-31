@@ -16,7 +16,7 @@ type Checker interface {
 	Check(context.Context, probe.Request) (*probe.Response, error)
 }
 
-// Client checks one Client file.
+// Client checks one Codex file.
 type Client struct{ Task Checker }
 
 var _ peer.CodexProbe = Client{}

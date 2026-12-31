@@ -879,8 +879,9 @@ its first run:
   tags: 8 tests;
 - `task dev:test:tools`, twice.
 
-The skipped tests are the helper entries that only another test starts, and two
-tests of the Linux fence.
+The skipped tests are the helper entries that only another test starts, the
+probe of an installed bundle, which runs only with `FAROL_PROBE=1`, and two tests
+of the Linux fence.
 
 **Previous qualification.** The previous record was
 `macos-26A434-arm64-engine-watchdog-v40`. The adapter moved to

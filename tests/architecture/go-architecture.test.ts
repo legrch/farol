@@ -2965,9 +2965,22 @@ describe("ADR-0002 migration rules", () => {
       "GO_GENERIC_NAME",
       file,
     );
-    expect(
-      check({ [file]: "package turn\n\ntype Deps struct{}\n" }).status,
-    ).toBe(0);
+    for (const other of [
+      "type Dependencies[A any, B ~[]int] struct{}",
+      "type (\n\tPart struct{}\n\tpartDependencies struct{}\n)",
+    ])
+      denied(
+        check({ [file]: `package turn\n\n${other}\n` }),
+        "GO_GENERIC_NAME",
+        file,
+      );
+    for (const admitted of [
+      "type Deps struct{}",
+      "type Deps[A any] struct{}",
+      "type Deps struct {\n\tDependencies struct{}\n}",
+      "const text = `\ntype Dependencies struct{}\n`",
+    ])
+      expect(check({ [file]: `package turn\n\n${admitted}\n` }).status).toBe(0);
   });
 
   it.each([
@@ -2981,6 +2994,27 @@ describe("ADR-0002 migration rules", () => {
       `package turn\n\ntype ${type} struct{}\n\nfunc New() (*${type}, error) { return nil, nil }\n`;
     denied(check({ [file]: made(other) }), "GO_GENERIC_NAME", file);
     expect(check({ [file]: made(name) }).status).toBe(0);
+    const signed = (signature: string) =>
+      check({
+        [file]: `package turn\n\ntype ${other} struct{}\n\nfunc New${signature} {\n\treturn\n}\n`,
+      }).report.violations.filter(
+        (violation: { code: string }) => violation.code === "GO_GENERIC_NAME",
+      ).length;
+    for (const refused of [
+      `() (out *${other}, err error)`,
+      `(\n\tone string,\n\ttwo string,\n) *${other}`,
+      `[A any](a A) (*${other}, error)`,
+      `() (\n\t*${other},\n\terror,\n)`,
+    ])
+      expect(signed(refused), refused).toBe(1);
+    for (const admitted of [
+      `() (out *${name}, err error)`,
+      `() (client.${other}, error)`,
+      `() (error, *${other})`,
+      `(a ${other}) *${name}`,
+      `() func() *${other}`,
+    ])
+      expect(signed(admitted), admitted).toBe(0);
   });
 
   it("GO_TEST_ORPHAN pairs tests with sources, platform suffix included", () => {

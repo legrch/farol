@@ -2164,6 +2164,34 @@ function typeSpecs(tokens) {
   return names;
 }
 
+// Where the type of a spec begins, past the type parameters of its name. The
+// bracket of an array or slice type is not a list of parameters.
+function afterTypeParameters(tokens, at) {
+  if (
+    tokens[at]?.value !== "[" ||
+    tokens[at + 1]?.kind !== "identifier" ||
+    tokens[at + 2]?.value === "]"
+  )
+    return at;
+  return closing(tokens, at) + 1;
+}
+
+// The exported type of this package that the constructor New answers first,
+// behind the name of the result and its pointer, or none.
+function madeByNew(tokens) {
+  const fn = declarations(tokens).functions.find(
+    ({ name, receiver }) => name === "New" && !receiver,
+  );
+  const first = fn && answered(tokens, ...fn.results, true)[0];
+  if (!first) return undefined;
+  let [at] = first;
+  if (tokens[at]?.value === "*") at++;
+  const name = tokens[at];
+  if (name?.kind !== "identifier" || !/^\p{Lu}/u.test(name.value))
+    return undefined;
+  return tokens[at + 1]?.value === "." ? undefined : name.value;
+}
+
 // The whole if header must be `err != nil`, optionally after one init
 // statement that assigns a single call to a list ending in err
 // (`v, err := pkg.Open(a, b)`): the callee is a plain selector chain and its
@@ -3758,13 +3786,18 @@ export function checkGoArchitecture(root, options = {}) {
       );
     if (["utils", "helpers", "manager", "info", "record"].includes(name?.stem))
       add("GO_GENERIC_NAME", file, "Name the concrete responsibility");
-    if (/^\s*(?:type\s+)?\w*Dependencies\s+struct\b/mu.test(source))
+    const { tokens } = lex(source);
+    if (
+      typeSpecs(tokens).some(
+        ({ name, at }) =>
+          name.endsWith("Dependencies") &&
+          tokens[afterTypeParameters(tokens, at + 1)]?.value === "struct",
+      )
+    )
       add("GO_GENERIC_NAME", file, "What a constructor needs is named Deps");
-    const made = /^func New(?:\[.*?\])?\(.*\)\s*\(?\*?([A-Z]\w*)[^.\w]/mu.exec(
-      source,
-    )?.[1];
     const layer = layerTypes.find(([folder]) => folder.test(directory));
-    if (made && layer && made !== layer[1])
+    const made = layer && madeByNew(tokens);
+    if (made && made !== layer[1])
       add(
         "GO_GENERIC_NAME",
         file,

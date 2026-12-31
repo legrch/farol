@@ -188,7 +188,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     launch(
       "computer.go-host-engine",
       "apps/engine/modules/computer/infra/clients/child/child.go",
-      "Entry.Start",
+      "Client.Start",
       "go.Command",
       "executable",
       "app-owned-go-executable",
