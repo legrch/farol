@@ -370,9 +370,11 @@ current route gives that, because none names the task or the one that does ran
 out, is refused or carries no interrupt proof, it is a selection that can only
 stop:
 
-- it is of the binding stored with the task, with the Codex file, socket and
+- it is of the binding stored with the task, with the Codex file, socket path and
   private folder that a grant of this run was read with while its route was live;
   a late read of an older route replaces nothing;
+- the server is the one that listens at that path when the grant or its recheck
+  asks, so a replaced Codex server does not end the way;
 - it proves Codex and the turn, not the folder: the file, the socket and the
   private folder at every use, and with Codex exactly this thread and this turn.
   A folder that moved, a branch or HEAD Farol does not follow, and a model or

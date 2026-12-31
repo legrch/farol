@@ -18,8 +18,9 @@ type Grants struct {
 	HostID      string
 	// Scratch opens the private directory the clients of the lifetime work in.
 	// It answers the same one on every call.
-	Scratch  store.SelectedDirectory
-	Verifier codexclient.SelectionVerifier
+	Scratch store.SelectedDirectory
+	// Verifier makes the check of one sealed authority.
+	Verifier func() codexclient.SelectionVerifier
 	Now      func() time.Time
 	// See, Create and Control select the methods of this run. The slot separately
 	// checks the live participant for the selected workspace.
@@ -53,7 +54,9 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 		if g.Publication.Origin() != origin {
 			return codexclient.AuthoritySnapshot{}, task.ErrIdentity
 		}
-		return snapshot.WithScratchIdentity(root.Device, root.Inode), nil
+		// Codex's server is replaced while Farol runs, so every read asks which one
+		// listens now.
+		return snapshot.WithScratchIdentity(root.Device, root.Inode).WithServer(codexclient.ServerOf(snapshot.Selection.SocketPath)), nil
 	}
 	snapshot, err := read(ctx)
 	if err != nil {
@@ -63,7 +66,7 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	if selected.ApprovalPolicy != "untrusted" && selected.ApprovalPolicy != "on-request" {
 		return nil, task.ErrUnavailable
 	}
-	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: g.Verifier, Now: g.Now})
+	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: g.Verifier(), Now: g.Now})
 	if err != nil {
 		return nil, task.ErrUnavailable
 	}

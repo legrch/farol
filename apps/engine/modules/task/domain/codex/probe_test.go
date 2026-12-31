@@ -51,6 +51,35 @@ func TestProvesOnlyTheSavedExecutable(t *testing.T) {
 	}
 }
 
+func TestDelegableAsksForEveryProofButTheFollowUp(t *testing.T) {
+	proven := func() Probed {
+		p := probed()
+		p.Interrupt, p.Unattended = p.Message, p.Message
+		p.Followup = Witness{Code: FollowupLacking}
+		return p
+	}
+	if refused := proven().Delegable(); refused != nil {
+		t.Fatal(refused)
+	}
+	for name, change := range map[string]func(*Probed){
+		"handoff":    func(p *Probed) { p.Handoff = Witness{Code: HandoffLacking} },
+		"message":    func(p *Probed) { p.Message = Witness{Code: MessageLacking} },
+		"interrupt":  func(p *Probed) { p.Interrupt = Witness{Code: InterruptLacking} },
+		"unattended": func(p *Probed) { p.Unattended = Witness{} },
+	} {
+		p := proven()
+		change(&p)
+		if refused := p.Delegable(); refused == nil || refused.Code == "" || refused.Version != p.Version {
+			t.Error(name, refused)
+		}
+	}
+	moved := proven()
+	moved.Unattended.BaseSchemaSHA256 = "x"
+	if got := moved.Joined().Unattended; got != (Witness{Code: TaskSourceChanged}) {
+		t.Fatal(got)
+	}
+}
+
 // The row of the operations log names one proof: the first that refused.
 func TestRefusedNamesTheFirstProofThatRefused(t *testing.T) {
 	lacks := func(code string) Witness { return Witness{Code: code} }

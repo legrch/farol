@@ -4,6 +4,7 @@ package codex
 
 import (
 	"context"
+	"path/filepath"
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -43,4 +44,39 @@ func (f Folders) Shares(ctx context.Context, root task.Root) error {
 		return task.ErrIdentity
 	}
 	return nil
+}
+
+// Repository is a folder that Git keeps in its own .git directory and whose HEAD
+// names a commit: no linked worktree, submodule or bare repository. That the
+// commit's object is there is not read; a Codex turn fails by itself where it is
+// missing. Both directories are measured before and after the reading of Git,
+// and have to be the same.
+func (f Folders) Repository(ctx context.Context, path string) (task.Root, error) {
+	root, history, err := f.ordinary(path)
+	if err != nil {
+		return task.Root{}, task.ErrAgentProject
+	}
+	// The reading names no commit unless the common directory is that .git.
+	if _, err := gitHead(ctx, root); err != nil {
+		if ended := ctx.Err(); ended != nil {
+			return task.Root{}, ended
+		}
+		return task.Root{}, task.ErrAgentProject
+	}
+	if after, kept, err := f.ordinary(path); err != nil || after != root || kept != history {
+		return task.Root{}, task.ErrAgentProject
+	}
+	return root, nil
+}
+
+// ordinary measures a folder and the .git directory inside it.
+func (f Folders) ordinary(path string) (root, history task.Root, err error) {
+	if root, err = f.Measure(path); err != nil {
+		return task.Root{}, task.Root{}, err
+	}
+	root.GitCommonDirectory = filepath.Join(root.Path, ".git")
+	if history, err = f.Measure(root.GitCommonDirectory); err != nil {
+		return task.Root{}, task.Root{}, err
+	}
+	return root, history, nil
 }

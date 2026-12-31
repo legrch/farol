@@ -9,10 +9,8 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -30,7 +28,7 @@ import (
 type Connections struct {
 	scratch string
 	bounds  connectionBounds
-	owner   uint32
+	sockets controlSockets
 }
 
 type connectionBounds struct{ call, exited, ended, killed time.Duration }
@@ -40,37 +38,24 @@ var _ client.CodexConnections = (*Connections)(nil)
 // NewConnections is inert. Each connection has a private folder of its own below
 // the scratch root while it lasts.
 func NewConnections(scratchRoot string) *Connections {
-	return &Connections{scratch: scratchRoot, owner: uint32(os.Getuid()),
+	return &Connections{scratch: scratchRoot, sockets: socketsOf(uint32(os.Getuid())),
 		bounds: connectionBounds{call: callBudget, exited: 250 * time.Millisecond, ended: 1500 * time.Millisecond, killed: time.Second}}
 }
 
 func failure(code string) error { return &domain.Failure{Code: code} }
 
-// socket admits a control socket of this account, by its canonical name, that no
-// other account may write to.
-func (c *Connections) socket(path string) (string, error) {
-	if !canonical(path) {
-		return "", failure(domain.SocketInvalid)
+// socket is the verified control socket of that path, or why there is none.
+func (c *Connections) socket(path string) (controlSocket, error) {
+	found, err := c.sockets.find(path)
+	switch {
+	case err == nil:
+		return found, nil
+	case errors.Is(err, errAlias):
+		return controlSocket{}, failure(domain.SocketAlias)
+	case errors.Is(err, errSocket):
+		return controlSocket{}, failure(domain.SocketInvalid)
 	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return "", failure(unreachable(err))
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return "", failure(domain.SocketAlias)
-	}
-	native, known := info.Sys().(*syscall.Stat_t)
-	if !known || info.Mode()&os.ModeSocket == 0 || native.Uid != c.owner || info.Mode().Perm()&0o022 != 0 {
-		return "", failure(domain.SocketInvalid)
-	}
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", failure(unreachable(err))
-	}
-	if real != path {
-		return "", failure(domain.SocketInvalid)
-	}
-	return identity(native), nil
+	return controlSocket{}, failure(unreachable(err))
 }
 
 func unreachable(err error) string {
@@ -118,7 +103,7 @@ func stamped(path string) (gitMetadataStamp, error) {
 type connection struct {
 	owner   *Connections
 	host    client.CodexHost
-	socket  string
+	socket  controlSocket
 	stamp   gitMetadataStamp
 	folder  string
 	command *exec.Cmd
@@ -166,17 +151,26 @@ func (c *Connections) Attach(ctx context.Context, host client.CodexHost) (client
 // folder is private and new. Its name is one that the probe sweeps from the same
 // scratch root, should this engine be killed before it removes it.
 func (c *Connections) folder() (string, error) {
-	if !canonical(c.scratch) {
-		return "", task.ErrIdentity
-	}
-	if err := os.MkdirAll(c.scratch, 0o700); err != nil {
+	if err := private(c.scratch); err != nil {
 		return "", err
 	}
-	info, native, err := metadata(c.scratch)
-	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || native.Uid != uint32(os.Getuid()) {
-		return "", task.ErrIdentity
-	}
 	return os.MkdirTemp(c.scratch, "probe-route-")
+}
+
+// private makes a folder of this account that no other may enter, or refuses the
+// one that is there.
+func private(folder string) error {
+	if !canonical(folder) {
+		return task.ErrIdentity
+	}
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
+	}
+	info, native, err := metadata(folder)
+	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 || native.Uid != uint32(os.Getuid()) {
+		return task.ErrIdentity
+	}
+	return nil
 }
 
 func (c *connection) initialize(ctx context.Context) error {
@@ -237,8 +231,8 @@ func (c *connection) tell(message map[string]any) error {
 	return c.ws.send(1, raw)
 }
 
-// ask sends one of the three calls that approving a route needs, and none of them
-// starts, steers or names work.
+// ask sends one of the calls that only read, and none of them starts, steers or
+// names work.
 func (c *connection) ask(method string, params map[string]any) (map[string]json.RawMessage, error) {
 	id := c.next
 	c.next++
@@ -317,6 +311,36 @@ func (c *connection) Projects(ctx context.Context) ([]domain.Project, error) {
 		asked[following], cursor = true, following
 	}
 	return nil, domain.RefuseRoute(domain.ProjectCatalogue)
+}
+
+// Models are all models, hidden ones included. A list that is not one, does not
+// end or is asked for twice is refused.
+func (c *connection) Models(ctx context.Context) ([]domain.RuntimeModel, error) {
+	var models []domain.RuntimeModel
+	cursor := ""
+	asked, ids, names := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for range maxModelPages {
+		var page map[string]json.RawMessage
+		if err := c.within(ctx, func() (err error) {
+			page, err = c.ask("model/list", modelParams(cursor))
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		found, following, done, err := modelPage(page, ids, names)
+		if err != nil {
+			break
+		}
+		models = append(models, found...)
+		if done {
+			return models, nil
+		}
+		if asked[following] {
+			break
+		}
+		asked[following], cursor = true, following
+	}
+	return nil, failure(domain.ProxyProtocolError)
 }
 
 // Thread reads where one thread works, without its turns.

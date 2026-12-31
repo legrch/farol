@@ -20,6 +20,8 @@ var desktop = codex.Probed{
 	Followup:  codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "d69ef2375ec8ce20e17c3c5bb0096951a26adf1ea6781a425dfba578ea93812e"},
 	Message:   codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "93619cc3112d25dd3957bfbfa8805f220129a987b51c71ebd848aa44473d7872"},
 	Interrupt: codex.Witness{BaseSchemaSHA256: "5a0441f0dd116e65cce4e1cfc1e4a4b17a852bd6351386a3e8c7dcc4df293b4c", SchemaSHA256: "2caa57150d6a9a669fece147ca06fa1b9006406cb5f8be035610a7c159eba59b"},
+	// The recorded schema knows no unattended turn.
+	Unattended: codex.Witness{Code: codex.HandoffLacking},
 }
 
 // generated is a schema in memory: every file of testdata/schema.json, which
@@ -249,5 +251,59 @@ func TestDigestsMoveWithBytesAndVersion(t *testing.T) {
 	version := witness(g.source().control("codex-cli 0.153.5\n", followup))
 	if before.BaseSchemaSHA256 == after.BaseSchemaSHA256 || before.SchemaSHA256 == after.SchemaSHA256 || after.SchemaSHA256 == version.SchemaSHA256 {
 		t.Error(before, after, version)
+	}
+}
+
+// unattendable lets every file that names them say that nobody is asked and that
+// both temporary directories stay closed.
+func unattendable(t *testing.T) generated {
+	t.Helper()
+	g := compatible(t)
+	for _, schema := range g {
+		if policy := record(child(schema, "definitions", "AskForApproval")); policy != nil {
+			policy["enum"] = append(list(policy["enum"]), "never")
+		}
+		for _, variant := range list(child(schema, "definitions", "SandboxPolicy", "oneOf")) {
+			if includes(child(variant, "properties", "type", "enum"), "workspaceWrite") {
+				properties := record(child(variant, "properties"))
+				properties["excludeTmpdirEnvVar"] = map[string]any{"type": "boolean", "default": false}
+				properties["excludeSlashTmp"] = map[string]any{"type": "boolean", "default": false}
+			}
+		}
+	}
+	return g
+}
+
+func TestUnattendedAsksForNeverAndBothTemporaryDirectories(t *testing.T) {
+	read := unattendable(t).source()
+	for name, proof := range map[string]codex.Witness{"handoff": witness(read.handoff(output)), "follow-up": witness(read.control(output, followup)),
+		"unattended": witness(read.control(output, unattended))} {
+		if !proof.Supported() {
+			t.Fatal(name, proof)
+		}
+	}
+	for _, file := range []string{"ClientRequest.json", "v2/ThreadStartResponse.json"} {
+		for name, change := range map[string]func(map[string]any){
+			"never": func(defined map[string]any) {
+				record(defined["AskForApproval"])["enum"] = []any{"untrusted", "on-request"}
+			},
+			"excludeTmpdirEnvVar": nil,
+			"excludeSlashTmp":     nil,
+		} {
+			g := unattendable(t)
+			defined := record(child(g[file], "definitions"))
+			if change != nil {
+				change(defined)
+			} else {
+				for _, variant := range list(child(defined["SandboxPolicy"], "oneOf")) {
+					delete(record(child(variant, "properties")), name)
+				}
+			}
+			// The request's own files stay those of the client schema.
+			got := witness(g.source().control(output, unattended))
+			if got != (codex.Witness{Code: codex.HandoffLacking}) {
+				t.Error(file, " without ", name, " answered ", got)
+			}
+		}
 	}
 }

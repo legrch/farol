@@ -34,7 +34,7 @@ func (c *connection) start() error {
 		return err
 	}
 	defer output.Close()
-	c.command = exec.Command(c.host.Executable, "app-server", "proxy", "--sock", c.host.Socket)
+	c.command = exec.Command(c.host.Executable, "app-server", "proxy", "--sock", c.socket.path)
 	c.command.Dir = c.folder
 	c.command.Env = []string{"HOME=" + c.folder, "PATH=" + childPath, "NO_COLOR=1", "TERM=dumb"}
 	// What it complains of goes nowhere: it may name the owner's work.

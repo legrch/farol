@@ -73,7 +73,8 @@ const (
 var ranks = map[Verdict]int{Offer: 0, OwnerChoice: 1, Refused: 2}
 
 // Candidate is one found file and what was proven about it. Bytes is negative
-// when the size is not known.
+// when the size is not known. Identity is the reading that was judged, zero for
+// a refused file.
 type Candidate struct {
 	Requested string
 	Path      string
@@ -83,6 +84,7 @@ type Candidate struct {
 	Origin    Origin
 	Verdict   Verdict
 	Refusal   Refusal
+	Identity  Identity
 }
 
 // Refuse is the candidate that is not offered at all.
@@ -98,7 +100,7 @@ func Judge(place Place, path string, identity Identity, inspection Inspection) C
 	if origin == SignedByOpenAI {
 		verdict = Offer
 	}
-	return Candidate{Requested: place.Path, Path: path, Source: place.Source, Bytes: identity.Size, Digest: identity.Digest, Origin: origin, Verdict: verdict}
+	return Candidate{Requested: place.Path, Path: path, Source: place.Source, Bytes: identity.Size, Digest: identity.Digest, Origin: origin, Verdict: verdict, Identity: identity}
 }
 
 // Choose shows one candidate for each distinct file, keeps the strongest proof

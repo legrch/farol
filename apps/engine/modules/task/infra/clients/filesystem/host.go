@@ -29,6 +29,7 @@ func Places(architecture string) codex.Places {
 func placesOf(home, architecture string) codex.Places {
 	places := codex.Places{Fixed: []codex.Place{
 		{Path: "/Applications/ChatGPT.app/Contents/Resources/codex", Source: codex.SourceChatGPTApp},
+		{Path: "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex", Source: codex.SourceChatGPTApp},
 		{Path: "/Applications/Codex.app/Contents/Resources/codex", Source: codex.SourceCodexApp},
 		{Path: "/opt/homebrew/bin/codex", Source: codex.SourceHomebrew},
 		{Path: "/usr/local/bin/codex", Source: codex.SourceHomebrew},

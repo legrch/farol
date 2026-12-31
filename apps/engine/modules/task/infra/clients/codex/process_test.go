@@ -875,3 +875,24 @@ func TestNativeBoundaryVerifiesAStopWithoutItsFolder(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeBoundaryHoldsToTheMeasuredServer(t *testing.T) {
+	s, _ := pinnedScratchSelection(t)
+	ctx := context.Background()
+	s.Server = ServerOf(s.SocketPath)
+	if s.Server == (ServerIdentity{}) {
+		t.Fatal("no server was measured")
+	}
+	if err := NativeBoundary().Verify(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	other := s
+	other.Server.Inode++
+	// A boundary that has seen nothing refuses another server than the selected.
+	if err := NativeBoundary().Verify(ctx, other); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("another server than the measured one passed", err)
+	}
+	if p, err := NativeBoundary().Launch(ctx, other); p != nil || !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("a proxy was started for another server", err)
+	}
+}

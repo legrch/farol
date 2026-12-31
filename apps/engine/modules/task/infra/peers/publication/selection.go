@@ -3,6 +3,7 @@ package publication
 import (
 	"cmp"
 	"context"
+	"slices"
 
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -21,6 +22,15 @@ type Selection struct {
 	Codex   *codexclient.AuthoritySnapshot
 	Journal *codexclient.AuthoritySnapshot
 	Read    *publication.Read
+	// Agent is what the publication says to agents, nil where its facts say
+	// nothing of Task.
+	Agent *agentSaved
+}
+
+// agentSaved is the saved settings and the grant one publication was made of.
+type agentSaved struct {
+	settings []byte
+	grant    publication.Grant
 }
 
 // Selected is the selection held in what a publication carries, empty without
@@ -42,10 +52,14 @@ func (c Carrier) Carry(ctx context.Context, facts *sourcect.Facts, approval appr
 	if err != nil {
 		return nil, err
 	}
-	if joined != nil && joined.JournalOnly {
-		return &Selection{Journal: codexclient.Published(joined)}, nil
+	var agent *agentSaved
+	if facts != nil {
+		agent = &agentSaved{settings: slices.Clone(facts.Settings), grant: approvalpeer.Grant(approval)}
 	}
-	return &Selection{Codex: codexclient.Published(joined), Read: read}, nil
+	if joined != nil && joined.JournalOnly {
+		return &Selection{Journal: codexclient.Published(joined), Agent: agent}, nil
+	}
+	return &Selection{Codex: codexclient.Published(joined), Read: read, Agent: agent}, nil
 }
 
 func said(facts *sourcect.Facts) *publication.Facts {

@@ -73,7 +73,6 @@ var handoffFields = [][4]string{
 	{"ThreadItemsListParams", "", "threadId", "string"},
 	{"ThreadItemsListParams", "", "turnId", "string|null"},
 	{"ThreadItemsListParams", "", "limit", "integer|null"},
-	{"ThreadItemsListResponse", "", "data", "array:ThreadItemEntry"},
 	{"ThreadItemsListResponse", "", "nextCursor", "string|null"},
 	{"ProjectListResponse", "Project", "id", "string"},
 	{"ProjectListResponse", "Project", "roots", "array:ProjectRoot"},
@@ -88,8 +87,6 @@ var handoffFields = [][4]string{
 	{"ThreadReadResponse", "Thread", "cwd", "ref:AbsolutePathBuf"},
 	{"ThreadReadResponse", "Thread", "model", "string|null"},
 	{"ThreadReadResponse", "Thread", "name", "string|null"},
-	{"ThreadItemsListResponse", "ThreadItemEntry", "turnId", "string"},
-	{"ThreadItemsListResponse", "ThreadItemEntry", "item", "ref:ThreadItem"},
 }
 
 // handoffRequired are the objects that always carry the named members.
@@ -114,7 +111,6 @@ var handoffRequired = []struct {
 	{"ThreadTurnsListResponse", "", []string{"data"}},
 	{"ThreadItemsListParams", "", []string{"threadId"}},
 	{"ThreadItemsListResponse", "", []string{"data"}},
-	{"ThreadItemsListResponse", "ThreadItemEntry", []string{"item", "turnId"}},
 }
 
 // schemas are the read files by name.
@@ -151,7 +147,8 @@ func handsOff(client any, read schemas) bool {
 			return false
 		}
 	}
-	return itemsCursor(read.of("ThreadItemsListParams", "")) && turnRows(read.of("ThreadTurnsListResponse", "")) && values(client, read)
+	return itemsCursor(read.of("ThreadItemsListParams", "")) && turnRows(read.of("ThreadTurnsListResponse", "")) &&
+		itemRows(read.of("ThreadItemsListResponse", "")) && values(client, read)
 }
 
 // itemsCursor: the consumer sends only null and the texts it was given. A newer
@@ -191,24 +188,114 @@ func turnRows(schema any) bool {
 		shaped(child(row, "properties", "id"), "string") && shaped(child(row, "properties", "status"), "ref:TurnStatus")
 }
 
-func sandboxes(schema any) bool {
-	variant := func(name string) any {
-		for _, candidate := range list(child(schema, "oneOf")) {
-			if child(candidate, "type") == any("object") && includes(child(candidate, "properties", "type", "enum"), name) &&
-				child(candidate, "properties", "type", "type") == any("string") && required(candidate, "type") {
-				return candidate
-			}
-		}
-		return missing{}
+// itemRows: as turnRows does, the entries are proven by the definition their
+// reference names, and what an entry holds by itemVariants.
+func itemRows(schema any) bool {
+	data := child(schema, "properties", "data")
+	name := referred(child(data, "items", "$ref"))
+	row := child(schema, "definitions", name)
+	_, known := itemVariants(schema)
+	return known && name != "" && shaped(data, "array:"+name) && child(row, "type") == any("object") && required(row, "item", "turnId") &&
+		shaped(child(row, "properties", "turnId"), "string")
+}
+
+// itemVariants are all that the item of an entry may be. An entry holds a
+// ThreadItem, or a definition that is any of exactly ThreadItem and objects
+// whose variants each name their type, as ThreadItem's own do. False for an item
+// that could be anything else.
+func itemVariants(schema any) (variants []any, known bool) {
+	row := child(schema, "definitions", referred(child(schema, "properties", "data", "items", "$ref")))
+	item := child(row, "properties", "item")
+	variants = slices.Clone(list(child(schema, "definitions", "ThreadItem", "oneOf")))
+	if slices.ContainsFunc(variants, func(variant any) bool { return !itemVariant(variant) }) {
+		return nil, false
 	}
-	reading, writing := variant("readOnly"), variant("workspaceWrite")
-	return shaped(child(reading, "properties", "networkAccess"), "boolean") &&
+	if shaped(item, "ref:ThreadItem") {
+		return variants, true
+	}
+	items := 0
+	for _, member := range list(child(schema, "definitions", referred(child(item, "$ref")), "anyOf")) {
+		if child(member, "$ref") == any(definitions+"ThreadItem") && len(record(member)) == 1 {
+			items++
+			continue
+		}
+		if child(member, "type") != any("object") || present(child(member, "$ref")) || present(child(member, "allOf")) || present(child(member, "anyOf")) {
+			return nil, false
+		}
+		beside := []any{member}
+		if present(child(member, "oneOf")) {
+			beside = list(child(member, "oneOf"))
+		}
+		for _, variant := range beside {
+			if !itemVariant(variant) {
+				return nil, false
+			}
+			variants = append(variants, variant)
+		}
+	}
+	return variants, items == 1
+}
+
+// itemVariant is an object that names its type, always carries it and takes
+// nothing from elsewhere. The one composition it may have is an anyOf that asks
+// for more of the same object, as the image of an imageGeneration item does.
+func itemVariant(variant any) bool {
+	composed := func(value any, keywords ...string) bool {
+		return slices.ContainsFunc(keywords, func(keyword string) bool { return present(child(value, keyword)) })
+	}
+	return child(variant, "type") == any("object") && len(list(child(variant, "properties", "type", "enum"))) != 0 && required(variant, "type") &&
+		!composed(variant, "$ref", "allOf", "oneOf") &&
+		!slices.ContainsFunc(list(child(variant, "anyOf")), func(part any) bool {
+			return child(part, "type") != any("object") || present(child(part, "properties", "type")) || composed(part, "$ref", "allOf", "anyOf", "oneOf")
+		})
+}
+
+// everyItem reports that every variant of this type holds, wherever it stands.
+func everyItem(variants []any, name string, holds func(any) bool) bool {
+	return !slices.ContainsFunc(variants, func(variant any) bool {
+		return includes(child(variant, "properties", "type", "enum"), name) && !holds(variant)
+	})
+}
+
+// identified reports an item that always carries a text ID and its type.
+func identified(item any) bool {
+	return required(item, "id", "type") && shaped(child(item, "properties", "id"), "string")
+}
+
+func sandboxes(schema any) bool {
+	writing := writingSandbox(schema)
+	return slices.ContainsFunc(list(child(schema, "oneOf")), func(variant any) bool {
+		return sandboxVariant(variant, "readOnly") && shaped(child(variant, "properties", "networkAccess"), "boolean")
+	}) &&
 		shaped(child(writing, "properties", "networkAccess"), "boolean") &&
 		shaped(child(writing, "properties", "writableRoots"), "array:AbsolutePathBuf")
 }
 
+// sandboxVariant is an object that is typed by that mode.
+func sandboxVariant(variant any, mode string) bool {
+	return child(variant, "type") == any("object") && includes(child(variant, "properties", "type", "enum"), mode) &&
+		child(variant, "properties", "type", "type") == any("string") && required(variant, "type")
+}
+
+// writingSandbox is the one variant that names workspaceWrite, which everything
+// asked of that mode is read from. It is missing where two name it.
+func writingSandbox(schema any) any {
+	named := slices.DeleteFunc(slices.Clone(list(child(schema, "oneOf"))), func(variant any) bool {
+		return !includes(child(variant, "properties", "type", "enum"), "workspaceWrite")
+	})
+	if len(named) != 1 || !sandboxVariant(named[0], "workspaceWrite") {
+		return missing{}
+	}
+	return named[0]
+}
+
 func values(client any, read schemas) bool {
 	defined := child(client, "definitions")
+	items, _ := itemVariants(read.of("ThreadItemsListResponse", ""))
+	answers := func(item any) bool {
+		return identified(item) && required(item, "text") && shaped(child(item, "properties", "text"), "string") &&
+			shaped(child(item, "properties", "phase"), "nullable-ref:MessagePhase")
+	}
 	for _, source := range []any{defined, child(read.of("ThreadStartResponse", ""), "definitions"),
 		child(read.of("ProjectListResponse", ""), "definitions"), child(read.of("ThreadReadResponse", ""), "definitions")} {
 		if child(source, "AbsolutePathBuf", "type") != any("string") {
@@ -222,11 +309,16 @@ func values(client any, read schemas) bool {
 		ofType(child(defined, "UserInput", "oneOf"), "text", func(input any) bool {
 			return child(input, "type") == any("object") && child(input, "properties", "text", "type") == any("string") && required(input, "type", "text")
 		}) &&
-		ofType(child(read.of("ThreadItemsListResponse", "ThreadItem"), "oneOf"), "agentMessage", func(item any) bool {
-			return required(item, "id", "text", "type") && shaped(child(item, "properties", "id"), "string") &&
-				shaped(child(item, "properties", "text"), "string") && shaped(child(item, "properties", "phase"), "nullable-ref:MessagePhase")
-		}) &&
+		ofType(items, "agentMessage", answers) && everyItem(items, "agentMessage", answers) && everyItem(items, "userMessage", identified) &&
 		admits(read.of("ThreadItemsListResponse", "MessagePhase"), "final_answer") &&
 		sandboxes(child(defined, "SandboxPolicy")) && sandboxes(read.of("ThreadStartResponse", "SandboxPolicy")) &&
 		admits(read.of("ThreadTurnsListResponse", "TurnStatus"), "completed", "interrupted", "failed", "inProgress")
+}
+
+// closes reports a workspace-write sandbox that can be told to leave both
+// temporary directories closed.
+func closes(schema any) bool {
+	writing := writingSandbox(schema)
+	return shaped(child(writing, "properties", "excludeTmpdirEnvVar"), "boolean") &&
+		shaped(child(writing, "properties", "excludeSlashTmp"), "boolean")
 }

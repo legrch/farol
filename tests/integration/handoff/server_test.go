@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,6 +32,8 @@ type appServer struct {
 
 	listener net.Listener
 	serving  sync.WaitGroup
+	released chan struct{}
+	gone     int // listeners that gave up the socket's name
 
 	mu      sync.Mutex
 	open    map[net.Conn]*peer
@@ -84,14 +87,28 @@ type delayed struct{ arrived, release, applied chan struct{} }
 
 func serve(t *testing.T, socket string, s *appServer) {
 	t.Helper()
+	s.open = map[net.Conn]*peer{}
+	s.seen = map[string]int{}
+	s.counts, s.drops, s.holds, s.delays = map[string]int{}, map[string]bool{}, map[string]*hold{}, map[string]*delayed{}
+	s.released = make(chan struct{})
+	s.listen(t, socket)
+	t.Cleanup(func() {
+		close(s.released)
+		_ = s.listener.Close()
+		s.disconnect()
+		s.serving.Wait()
+	})
+}
+
+// listen takes the socket's name and serves what connects there.
+func (s *appServer) listen(t *testing.T, socket string) {
+	t.Helper()
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.listener, s.open = listener, map[net.Conn]*peer{}
-	s.seen = map[string]int{}
-	s.counts, s.drops, s.holds, s.delays = map[string]int{}, map[string]bool{}, map[string]*hold{}, map[string]*delayed{}
-	released := make(chan struct{})
+	s.listener = listener
+	released := s.released
 	s.serving.Add(1)
 	go func() {
 		defer s.serving.Done()
@@ -113,12 +130,36 @@ func serve(t *testing.T, socket string, s *appServer) {
 			}()
 		}
 	}()
-	t.Cleanup(func() {
-		close(released)
-		_ = listener.Close()
-		s.disconnect()
-		s.serving.Wait()
-	})
+}
+
+// leave gives up the socket's name. The connections stay, and the old socket
+// keeps its inode, so that the next one cannot be given it again.
+func (s *appServer) leave(t *testing.T, socket string) {
+	t.Helper()
+	s.gone++
+	must(t, os.Rename(socket, socket+"."+strconv.Itoa(s.gone)))
+	must(t, s.listener.Close())
+}
+
+// replace is another server under the same name, over the same threads.
+func (s *appServer) replace(t *testing.T, socket string) {
+	t.Helper()
+	s.leave(t, socket)
+	s.listen(t, socket)
+}
+
+// peers are the connections open now.
+func (s *appServer) peers() []net.Conn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Collect(maps.Keys(s.open))
+}
+
+// left reports that none of those connections is open any more.
+func (s *appServer) left(connections []net.Conn) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !slices.ContainsFunc(connections, func(c net.Conn) bool { return s.open[c] != nil })
 }
 
 func (s *appServer) forget(p *peer) {

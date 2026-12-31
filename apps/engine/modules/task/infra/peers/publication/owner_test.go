@@ -2,6 +2,7 @@ package publication
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -83,5 +84,28 @@ func TestTheWayThatOnlyStopsStandsBesideACurrentRoute(t *testing.T) {
 	other.Model = "other"
 	if got, err := s.way.Stopping(ctx, other); got != nil || err != task.ErrUnavailable {
 		t.Fatal("another task's way", got, err)
+	}
+}
+
+// The retained grant of the owner's stop measures the server each time it is
+// asked, as a live one does.
+func TestAStopIsOfTheServerThatListensNow(t *testing.T) {
+	ctx := context.Background()
+	socket, replace := listening(t)
+	s := approved(t, true)
+	s.carried.Codex.Selection.SocketPath = socket
+	s.carried.Codex.Interrupt = codexclient.InterruptQualification{Selection: s.carried.Codex.Selection, Witness: interrupt(s.carried.Codex.Selection)}
+	s.seen(t).withdrawn()
+	first := s.only(t, s.binding)
+	replace(true)
+	next := s.only(t, s.binding)
+	if got := codexclient.SelectedProfile(next.Selection).Selection.Server; got != codexclient.ServerOf(socket) || next.Selection == first.Selection {
+		t.Fatal("not the server that listens", got)
+	}
+	if err := next.Authority.Recheck(ctx, s.binding); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Authority.Recheck(ctx, s.binding); !errors.Is(err, task.ErrIdentity) {
+		t.Fatal("the stop of the former server still writes", err)
 	}
 }

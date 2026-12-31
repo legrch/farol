@@ -115,7 +115,8 @@ func (c *Client) examine(ctx context.Context, name string, before pinned, replac
 	}
 	found := codex.Probed{Path: before.path, SHA256: before.sha256, Version: versionOf(output), Protocol: codex.Protocol, SchemaSHA256: base,
 		Handoff: witness(files.handoff(output)), Followup: witness(files.control(output, followup)),
-		Message: witness(files.control(output, message)), Interrupt: witness(files.control(output, interrupt))}
+		Message: witness(files.control(output, message)), Interrupt: witness(files.control(output, interrupt)),
+		Unattended: witness(files.control(output, unattended))}
 	// One generated schema is read by every proof, and one file ran. Either that
 	// is another now proves nothing.
 	again, err := files.inspect(schema, output)

@@ -1,0 +1,80 @@
+package publication
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+
+	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+// Agents reads what a publication says to agents. It asks for no route, host
+// name or scratch directory.
+type Agents struct {
+	Publication Publication
+	Settings    client.TaskCurrentSettingsDecoder
+}
+
+var _ capability.AgentPublication = Agents{}
+
+// Facts copies what the current publication says to agents in one visit and
+// decodes its settings after the gates are released.
+func (a Agents) Facts(ctx context.Context) (publication.AgentFacts, error) {
+	var none publication.AgentFacts
+	p := a.Publication
+	origin := p.Origin()
+	if origin == (codex.ProfileOrigin{}) || a.Settings == nil || ctx == nil || ctx.Err() != nil {
+		return none, task.ErrUnavailable
+	}
+	var saved agentSaved
+	err := p.published.WithCurrent(ctx, func(held publicationct.Current) error {
+		agent := Selected(held.Carried).Agent
+		if err := readable(held, agent != nil); err != nil {
+			return err
+		}
+		saved = agent.copied()
+		return nil
+	})
+	if errors.Is(err, publicationct.ErrUnavailable) {
+		err = task.ErrUnavailable
+	}
+	if err != nil {
+		return none, err
+	}
+	if p.Origin() != origin {
+		return none, task.ErrIdentity
+	}
+	return a.decoded(saved)
+}
+
+func (in *agentSaved) copied() agentSaved {
+	grant := in.grant
+	grant.Workspaces, grant.Excluded = slices.Clone(grant.Workspaces), slices.Clone(grant.Excluded)
+	return agentSaved{settings: slices.Clone(in.settings), grant: grant}
+}
+
+// decoded takes the host and the model policy out of the published settings.
+func (a Agents) decoded(saved agentSaved) (publication.AgentFacts, error) {
+	var none publication.AgentFacts
+	facts, err := a.Settings.Decode(saved.settings)
+	if err != nil || facts.Status != "parsed" {
+		return none, task.ErrUnavailable
+	}
+	generation, err := strconv.ParseUint(facts.NativeHosts.Generation, 10, 64)
+	if err != nil {
+		return none, task.ErrUnavailable
+	}
+	out := publication.AgentFacts{Grant: saved.grant, HostGeneration: generation}
+	out.Host.Path, _ = facts.NativeHosts.Host["executablePath"].(string)
+	out.Host.SHA256, _ = facts.NativeHosts.Host["executableSha256"].(string)
+	if string(facts.Tasks) != "null" {
+		out.Policy = facts.Tasks
+	}
+	return out, nil
+}

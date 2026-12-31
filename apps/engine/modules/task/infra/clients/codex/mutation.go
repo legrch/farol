@@ -66,6 +66,11 @@ func (c *Client) mutationRPC(ctx context.Context, method string, params any, int
 				return err
 			}
 		}
+		// The guards may have waited, and the connection outlives a server that was
+		// replaced meanwhile. The one at the socket's path has to be the selected one.
+		if server := c.selection.Server; server != (ServerIdentity{}) && ServerOf(c.selection.SocketPath) != server {
+			return task.ErrIdentity
+		}
 		if err := qualified.check(c); err != nil {
 			return err
 		}

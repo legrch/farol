@@ -158,7 +158,7 @@ func cloneString(s *string) *string {
 func cloneCatalogue(c codex.RuntimeCatalogue) codex.RuntimeCatalogue {
 	out := codex.RuntimeCatalogue{Status: strings.Clone(c.Status), Source: strings.Clone(c.Source), Scope: strings.Clone(c.Scope), ObservedAt: c.ObservedAt, Code: strings.Clone(c.Code), Models: make([]codex.RuntimeModel, 0, len(c.Models))}
 	for _, m := range c.Models {
-		model := codex.RuntimeModel{ID: strings.Clone(m.ID), Model: strings.Clone(m.Model), DisplayName: strings.Clone(m.DisplayName), Hidden: m.Hidden, DefaultEffort: cloneString(m.DefaultEffort), SupportedEfforts: make([]string, 0, len(m.SupportedEfforts))}
+		model := codex.RuntimeModel{ID: strings.Clone(m.ID), Model: strings.Clone(m.Model), DisplayName: strings.Clone(m.DisplayName), Hidden: m.Hidden, Default: m.Default, DefaultEffort: cloneString(m.DefaultEffort), SupportedEfforts: make([]string, 0, len(m.SupportedEfforts))}
 		for _, effort := range m.SupportedEfforts {
 			model.SupportedEfforts = append(model.SupportedEfforts, strings.Clone(effort))
 		}

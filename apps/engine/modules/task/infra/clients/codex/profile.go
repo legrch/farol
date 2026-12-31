@@ -43,12 +43,14 @@ type ProfileClients struct {
 	New func(ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*Client, error)
 }
 
-// Native is what one composition takes from the Codex of its host: the check
-// behind its grant and the clients that grant covers. An executable that one of
+// Native is what one composition takes from the Codex of its host: the checks
+// behind its grants and the clients those grants cover. An executable that one of
 // them has read in full is not read again by another while it stays unchanged;
 // every start still reads it.
 type Native struct {
-	Verifier SelectionVerifier
+	// Verifier makes the check of one sealed authority, which keeps what it first
+	// saw for as long as it lives.
+	Verifier func() SelectionVerifier
 	// Clients are inert, each over a boundary of its own.
 	Clients *ProfileClients
 	// Reads counts the full reads of an executable so far.
@@ -58,7 +60,7 @@ type Native struct {
 // NewNative is inert.
 func NewNative() *Native {
 	boundary, reads := nativeBoundaries()
-	return &Native{Verifier: boundary(), Reads: reads, Clients: &ProfileClients{New: func(s ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
+	return &Native{Verifier: func() SelectionVerifier { return boundary() }, Reads: reads, Clients: &ProfileClients{New: func(s ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*Client, error) {
 		return New(Options{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Measured: s.Measured, Boundary: boundary(), Now: time.Now, Recheck: grant, RecheckDispatch: dispatch})
 	}}}
 }
@@ -139,8 +141,9 @@ type ProfileRead struct {
 	// The identity the scratch owner qualified for ScratchRoot.
 	ScratchDevice, ScratchInode uint64
 	Current                     func(ctx context.Context, hostID, scratch string) (AuthoritySnapshot, controlct.Reference, error)
-	Verifier                    SelectionVerifier
-	Now                         func() time.Time
+	// Verifier makes the check of one sealed authority.
+	Verifier func() SelectionVerifier
+	Now      func() time.Time
 }
 
 // Over binds the read to the qualified scratch it was given, identity included.
@@ -182,7 +185,11 @@ func (r ProfileRead) Seal(ctx context.Context) (clientport.ProfileSeal, error) {
 				}
 				return current.WithScratchIdentity(r.ScratchDevice, r.ScratchInode).sealed(), nil
 			}
-			authority, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: held, ReadCurrent: read, Verifier: r.Verifier, Now: r.Now})
+			var verifier SelectionVerifier
+			if r.Verifier != nil {
+				verifier = r.Verifier()
+			}
+			authority, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: held, ReadCurrent: read, Verifier: verifier, Now: r.Now})
 			if err != nil {
 				return nil, err
 			}

@@ -105,6 +105,9 @@ type fixture struct {
 	followup  codex.FollowupQualification
 	interrupt codex.InterruptQualification
 	message   codex.MessageQualification
+	// stall, where it is set, is waited in by the last check of the caller, once
+	// that has passed.
+	stall func(task.Intent)
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -193,13 +196,19 @@ func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 		VerifiedWorkspaceID: s.Binding.WorkspaceID, VerifiedComputerGeneration: 1, Followup: f.followup, Interrupt: f.interrupt, Message: f.message,
 		Handoff: codex.HandoffQualification{ExecutablePath: s.ExecutablePath, ExecutableSHA256: s.ExecutableSHA256,
 			Protocol: s.Protocol, SchemaSHA256: s.SchemaSHA256, HostGeneration: 1, ProjectBoundCreateStatus: true}}
-	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: read.Verifier, Now: read.Now,
+	authority, err := codex.NewSelectionAuthority(codex.SelectionAuthorityOptions{Selected: published, Verifier: read.Verifier(), Now: read.Now,
 		ReadCurrent: func(context.Context) (codex.AuthoritySnapshot, error) { return published, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	handle, err := native.Clients.Open(codex.ProfileSelection{Selection: s, Followup: f.followup, Interrupt: f.interrupt, Message: f.message}, authority.Recheck,
-		func(ctx context.Context, intent task.Intent) error { return authority.Recheck(ctx, intent.Binding) })
+		func(ctx context.Context, intent task.Intent) error {
+			err := authority.Recheck(ctx, intent.Binding)
+			if f.stall != nil {
+				f.stall(intent)
+			}
+			return err
+		})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -163,6 +163,11 @@ var ErrNotFound = errors.New("TASK_NOT_FOUND")
 var ErrState = errors.New("TASK_STATE_REFUSED")
 var ErrIdentity = errors.New("TASK_IDENTITY_MISMATCH")
 
+// ErrAgentProject refuses a folder that is no repository an agent may work in,
+// ErrAgentModel a policy or a model list that names no model for one.
+var ErrAgentProject = errors.New("TASK_AGENT_PROJECT_UNAVAILABLE")
+var ErrAgentModel = errors.New("TASK_AGENT_MODEL_UNAVAILABLE")
+
 func New(id string, binding Binding, parent Parent) (Task, error) {
 	if !ID(id) || !binding.Valid() || !parent.Valid() {
 		return Task{}, ErrInvalid

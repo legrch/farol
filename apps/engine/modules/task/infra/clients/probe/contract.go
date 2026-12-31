@@ -186,13 +186,29 @@ var message = control{kind: codex.MessageKind, lacking: codex.MessageLacking,
 	files: []string{"v2/TurnStartParams.json", "v2/TurnSteerParams.json", "v2/ThreadItemsListParams.json", "v2/ThreadItemsListResponse.json"},
 	proves: func(read schemas) bool {
 		items := read.of("ThreadItemsListParams", "")
-		return ofType(child(read.of("ThreadItemsListResponse", "ThreadItem"), "oneOf"), "userMessage", func(item any) bool {
+		given, known := itemVariants(read.of("ThreadItemsListResponse", ""))
+		named := func(item any) bool {
 			return required(item, "id", "type") && shaped(child(item, "properties", "clientId"), "string|null")
-		}) &&
+		}
+		return known && ofType(given, "userMessage", named) && everyItem(given, "userMessage", named) &&
 			shaped(child(items, "properties", "sortDirection"), "nullable-ref:SortDirection") &&
 			admits(child(items, "definitions", "SortDirection"), "asc") &&
 			shaped(child(read.of("TurnStartParams", ""), "properties", "clientUserMessageId"), "string|null") &&
 			shaped(child(read.of("TurnSteerParams", ""), "properties", "clientUserMessageId"), "string|null")
+	}}
+
+// unattended: what a turn sends and a started thread answers can say that nobody
+// is asked and that both temporary directories stay closed. A handoff without it
+// is one that cannot be left alone.
+var unattended = control{kind: "codex-unattended-schema/v1", lacking: codex.HandoffLacking,
+	files: []string{"ClientRequest.json", "v2/ThreadStartResponse.json"},
+	proves: func(read schemas) bool {
+		for _, source := range []any{read["ClientRequest.json"], read.of("ThreadStartResponse", "")} {
+			if !admits(child(source, "definitions", "AskForApproval"), "never") || !closes(child(source, "definitions", "SandboxPolicy")) {
+				return false
+			}
+		}
+		return true
 	}}
 
 // witness keeps the proof or the closed code of why there is none. A code of the

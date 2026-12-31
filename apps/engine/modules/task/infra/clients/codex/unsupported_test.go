@@ -28,4 +28,7 @@ func TestNativeBoundaryIsUnavailableOffDarwinAndLinux(t *testing.T) {
 	if _, err := NewConnections("").Attach(context.Background(), client.CodexHost{}); err == nil {
 		t.Fatal("attached")
 	}
+	if server := ServerOf("/"); server != (ServerIdentity{}) {
+		t.Fatal("measured", server)
+	}
 }

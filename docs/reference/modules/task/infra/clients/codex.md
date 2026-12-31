@@ -2,8 +2,9 @@
 
 This package implements the Task-owned Go `client.Provider` producer. It attaches
 to the explicitly selected existing Codex App Server through the selected CLI's
-`app-server proxy --sock` pipes. It never launches a server, discovers a socket,
-reads authentication, or reconnects a lost client.
+`app-server proxy --sock` pipes. That client never launches a server, discovers a
+socket, reads authentication, or reconnects a lost client. Only `Daemon`, below,
+asks Codex to start its own shared server.
 
 Trusted boot supplies an immutable selection, qualified executable/schema
 digests, saved project and physical writer identities, execution policy, resolved
@@ -128,7 +129,15 @@ them says so.
 
 No path, command or file change field is part of what the handoff proof of
 `infra/clients/probe` asks of a host, which covers of items only
-`thread/items/list`, its entries (`turnId`, `item`) and the `agentMessage` item.
+`thread/items/list`, its entries (`turnId`, `item`) and the `agentMessage` and
+`userMessage` items. The entry is proven by the definition that the list's rows
+refer to, whatever its name. Its `item` is a `ThreadItem`, or any of a
+`ThreadItem` and flat variants that each name their type, as Codex 0.180.0 lists
+them; every `agentMessage` and `userMessage` among them must carry what the one in
+`ThreadItem` does, and the message proof asks every `userMessage` for its
+`clientId`. An entry that says `outputDeferred` left a saved output out. Farol
+asks for no deferral; an `agentMessage` entry that says so gives no final answer,
+so the turn is unreadable, and command and file change counts are unchanged.
 The shapes above are those of the
 schema that CLI 0.177.4 generates, and no check holds a host to them: a changed
 exit code field gives no code, and a changed file change shape gives no answer.
@@ -208,10 +217,11 @@ unseen until then or until the next start. It starts nothing: the running proxy
 was started before, from bytes read in full, and the next start reads them in
 full again.
 
-One composition takes its grant check and its clients from the same
-`NewNative`. Their boundaries share the latest measurement and nothing else: each
-keeps its own account of the socket, scratch and executable it has seen. So the
-first operation of a client reads an unchanged executable twice, once for the
+One composition takes its grant checks and its clients from the same
+`NewNative`, and `Native.Verifier` makes a new check for every sealed authority.
+Their boundaries share the latest measurement and nothing else: each keeps its
+own account of the socket, scratch and executable it has seen. So the first
+operation of a client reads an unchanged executable twice, once for the
 grant and once before the start. The measurement lives in memory only and is
 never stored or restored.
 
@@ -520,11 +530,105 @@ This lane qualifies only exact owned proxy lifetime and physical selection.
 It does not qualify provider/schema/live T0, account/authentication, process
 groups/descendants, packaging, installed Farol, Dev or live outputs.
 
+## The control socket
+
+The boundary of a route, the connection that approves one and `Daemon` find the
+socket through one rule, and admit two forms of its canonical path:
+
+- the path is itself a socket of this user, not writable by group or others,
+  reached through no link;
+- the path is the link that Codex's daemon leaves: its text is exactly
+  `<temp>/codex-daemon-<uid>/<SHA-256 of the path>`, with `<temp>` `/private/tmp`
+  on macOS and `/tmp` on Linux. The folder of the link belongs to the user and
+  others cannot write to it; the daemon folder is a real directory of the user
+  with mode 0700, reached through no link; the target is a socket as above. The
+  link is read again after the target was verified, and a difference refuses.
+
+The pinned identity is the device and inode of the socket that is connected to,
+so a replaced target is another server. The proxy gets the verified path, which
+for Codex's link is the target; the route and the daemon's answer go on naming
+the outer path. A dangling link of Codex's form, which may stay after
+`daemon stop`, is a socket that is not found.
+
+Codex's update, a restart and `daemon stop` replace the server while Farol runs.
+`ServerIdentity`, the device and inode that `ServerOf` measures, is part of a
+`Selection` as live authority: it is never saved, and zero means that none was
+measured. A grant of the handoff measures it at every read, so a grant, its
+authority and its clients are of one server, and the next grant takes the one
+that listens then. With a non-zero identity the boundary admits that socket
+alone. A client never changes the server it has seen. `RecheckJournal` compares
+the reads without the identity, since stored work does not depend on a server.
+
+## The shared server of an account
+
+`Daemon` implements `client.CodexDaemon`: `Ensure` makes sure that Codex's own
+shared app-server of one home runs and says which one it is. Farol never owns,
+stops or kills that server, and nothing is connected to it yet.
+
+It measures the proven executable in full, as a launch does, and then runs
+`app-server daemon version` without a shell, in the private scratch folder, with
+a closed standard input and exactly `HOME` (the account), `CODEX_HOME`, `PATH`,
+`NO_COLOR=1` and `TERM=dumb`. Only where that command exits with a failure, or
+answers a status other than a running one, does it run `daemon start`. So after
+a start whose end was not seen, the next call asks first. An answer that cannot
+be read is unknown and starts nothing.
+
+The output of both streams is read together: the one JSON object with `status`,
+among log lines, within 64 KiB. The rule in `domain/codex` admits only the
+`pid` backend, the control socket of this home, a managed executable below its
+`packages/app-server-daemon` and one version for both. The adapter then proves
+the [control socket](#the-control-socket), resolves the managed `current` link
+inside the package folder, requires a signature of OpenAI and measures the
+digest.
+
+A release of the Codex inside ChatGPT.app has at `bin/codex` not the program but
+a shell script that runs `../CodexCLI.app/Contents/MacOS/codex`. The adapter
+takes that program instead only where the resolved managed file is
+`releases/<name>/bin/codex`, is at most 4 KiB and has exactly the known digest of
+that script; it reads nothing of the script's meaning. The program passes every
+check of a managed file, and the script keeps its checks of owner, mode and
+unchanged identity. `Server.ManagedPath` and `ManagedDigest` then name the
+program. Any other script is refused for want of a signature. The version of the
+server may differ from that of the asking Codex, since a start from another
+Codex does not replace an installed release.
+
+The verdict and the digest are kept only for the unchanged identity of a
+file that had settled. No answer is kept between calls.
+
+One observation runs at a time and its callers share it. A caller that leaves
+ends only its own waiting. The observation is bounded to one minute, `version`
+to ten seconds and `start` to thirty; `Close` ends it. Only the command that
+Farol ran is killed, never its process group, and pipes that a child of it still
+holds are closed one second after its exit.
+
+`CODEX_DAEMON_UNAVAILABLE` says that the command could not be run or failed,
+`CODEX_DAEMON_IDENTITY_MISMATCH` that the executable, the answer or a measured
+file is not what it must be, and `CODEX_DAEMON_START_UNKNOWN` that it is not
+known whether the server runs. The tests use script stand-ins and qualify no
+installed Codex.
+
+## Models and repositories of an agent
+
+A route's connection also lists the models of its Codex (`model/list`, hidden
+ones included) by the page reading that the client uses, and refuses a list with
+a repeated cursor, a model named twice or a default effort that is not listed.
+
+`Folders.Repository` proves a folder that an agent may work in: a canonical path
+reached through no link, with an ordinary `.git` directory that is its own common
+directory and a `HEAD` that names a commit. Linked worktrees, submodules, bare
+repositories and an unborn `HEAD` are refused with
+`TASK_AGENT_PROJECT_UNAVAILABLE`. Both directories are measured before and after
+the reading of Git. Neither operation decides a permission or starts work.
+Computer's answer for such a repository below the approved folder names no Git
+common directory; `infra/peers/approval` admits that only with full commands.
+
 ## Source layout
 
 Files carry one admitted word each. `selection.go` owns the trusted `Selection`
 and its validators, `boundary.go` the consumer-owned `Boundary` and `Process`
 ports, `qualification.go` the follow-up and interrupt schema witnesses,
+`daemon.go` the shared server of an account,
+`socket.go` the control socket as every reader of it sees it,
 `message.go` the shared control of a running turn, `cancel.go` its interrupt,
 `evidence.go` the read of an ended turn's commands and changes,
 `client.go` the `Options`, limits and `Client`, `event.go` observed dispatch and notifications,

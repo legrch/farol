@@ -14,8 +14,8 @@ import (
 func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
 	// A completed turn that gives no one final answer within the client's bounds
 	// has ended all the same.
-	unreadable := map[string]bool{"no-final": true, "duplicate-final": true, "non-final": true, "oversized-result": true, "oversized-page": true, "unending-items": true}
-	for _, mode := range []string{"running", "failed", "interrupted", "wrong-thread", "wrong-model", "missing-turn", "duplicate-turn-across-pages", "unknown-turn-status", "no-final", "duplicate-final", "wrong-item-turn", "non-final", "cursor-cycle", "trailing-json", "text-not-a-string", "oversized-result", "oversized-page", "unending-items"} {
+	unreadable := map[string]bool{"no-final": true, "duplicate-final": true, "non-final": true, "oversized-result": true, "oversized-page": true, "unending-items": true, "deferred-final": true}
+	for _, mode := range []string{"running", "failed", "interrupted", "wrong-thread", "wrong-model", "missing-turn", "duplicate-turn-across-pages", "unknown-turn-status", "no-final", "duplicate-final", "wrong-item-turn", "non-final", "cursor-cycle", "trailing-json", "text-not-a-string", "oversized-result", "oversized-page", "unending-items", "deferred-final"} {
 		t.Run(mode, func(t *testing.T) {
 			c, f := newFixture(t)
 			// As a handed off task reads: few items at a time.
@@ -74,6 +74,8 @@ func TestSourceOnlyObserveExactAndUniqueTerminal(t *testing.T) {
 						return json.RawMessage(`{} {}`), false
 					case "oversized-result":
 						item["text"] = strings.Repeat("x", maxResultBytes+1)
+					case "deferred-final":
+						row["outputDeferred"] = true
 					case "text-not-a-string":
 						item["text"] = 7
 					case "oversized-page":

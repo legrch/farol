@@ -149,8 +149,10 @@ func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
 			reads++
 			return current, exact, currentErr
 		},
-		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }),
-		Now:      func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) },
+		Verifier: func() SelectionVerifier {
+			return authorityVerifier(func(context.Context, Selection) error { return nil })
+		},
+		Now: func() time.Time { return snapshot.Selection.GrantedAt.Add(time.Minute) },
 	}
 	for _, unqualified := range []ProfileRead{{ScratchInode: 5}, {ScratchDevice: 4}} {
 		unqualified.Current = read.Current
@@ -269,8 +271,10 @@ func TestASealedReadHoldsWhenProofsJoin(t *testing.T) {
 		Current: func(context.Context, string, string) (AuthoritySnapshot, control.Reference, error) {
 			return current.WithScratchIdentity(4, 5), ref, nil
 		},
-		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }),
-		Now:      func() time.Time { return plain.Selection.GrantedAt.Add(time.Minute) }}
+		Verifier: func() SelectionVerifier {
+			return authorityVerifier(func(context.Context, Selection) error { return nil })
+		},
+		Now: func() time.Time { return plain.Selection.GrantedAt.Add(time.Minute) }}
 	open := func() (clientport.ProfileSeal, func() error) {
 		seal, err := read.Seal(ctx)
 		if err != nil {
@@ -419,5 +423,14 @@ func TestChatCodexOffersNoStop(t *testing.T) {
 	}
 	if !child.Missing(ForChat(nil)) || !child.Missing(ForChat((*Client)(nil))) {
 		t.Fatal("an absent provider was wrapped into a present one")
+	}
+}
+
+// Each sealed authority keeps what its own verifier saw.
+func TestNativeMakesAVerifierForEveryAuthority(t *testing.T) {
+	native := NewNative()
+	first, second := native.Verifier(), native.Verifier()
+	if first == nil || second == nil || first == second {
+		t.Fatal("verifiers are shared", first, second)
 	}
 }
