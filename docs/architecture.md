@@ -209,9 +209,10 @@ composition is separate: `ChatGptRoute` owns the isolated Farol partition and bo
 submission lifecycle, while Computer's filesystem client
 (`apps/engine/modules/computer/infra/clients/filesystem`) supplies descriptor-relative
 list/read/search and guarded edit operations under persisted Computer approval.
-Generic file tools deny `.git`. Enabling or disabling command authority advances the
-Computer generation, invalidates stale verification and native-Agent proof, and
-requires a fresh workspace verification. A regular repository and an exact linked
+Under the old protected-files policy the file tools deny `.git`; under the root-scoped
+policy the owner's folders alone decide. Enabling or disabling command authority
+advances the Computer generation and withdraws the verification made before; Farol
+then checks the folders and connects again. A regular repository and an exact linked
 worktree are supported; only the resolved worktree/common metadata roots are
 admitted. Arbitrary, symlinked or writable external metadata is refused, and metadata
 access never grants the parent directory to generic file tools. The
@@ -243,13 +244,9 @@ directory, which can substitute what is published or deleted. No isolation from
 same-user or root processes is claimed.
 
 The N2 authority core is implemented as a runtime-derived task-applicable grant
-(`authority.Grant`). Permitted delegation from a main Turn through Agent and
-Critic preserves that authority for ordinary relevant discovery inside its approved
-workspace, without treating the assignment packet's initial filenames as the
-security boundary. Explicit owner narrowing, including do-not-inspect paths, is
-carried into the native read-only deny list. A delegate still cannot exceed the
-TaskGrant, underlying Computer approval, native host-task authority, or an explicit
-narrower owner instruction. Prompt text is never authority. Farol starts no native
+(`authority.Grant`). It covers the approved workspaces and cannot exceed the
+underlying Computer approval. Paths that the owner excludes are carried into the
+deny list of the file tools. Prompt text is never authority. Farol starts no native
 Codex Agent: the Product Agent and its setup lineage check were removed. What a task
 that an earlier version gave one still means is in the
 [Task module](reference/modules/task/README.md).
