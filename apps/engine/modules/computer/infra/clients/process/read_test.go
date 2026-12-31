@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // These tests construct only Child/done in memory. They never spawn, wait an OS
@@ -52,7 +52,7 @@ func TestChildCompletionContextCancellation(t *testing.T) {
 
 func TestChildCompletionMissingNotificationFailsClosed(t *testing.T) {
 	for _, c := range []*Child{nil, {}} {
-		var failure *processdomain.NativeFailure
+		var failure *process.NativeFailure
 		if err := c.WaitForCompletion(context.Background()); !errors.As(err, &failure) || !failure.Unknown {
 			t.Fatal("missing notification did not remain unknown", err)
 		}
@@ -88,7 +88,7 @@ func TestFullOutputKeepsBothTailsAcrossWraps(t *testing.T) {
 	c := &Child{full: true}
 	out, diag := streamWriter{child: c}, streamWriter{child: c, stderr: true}
 	diag.Write([]byte("diagnostic"))
-	block := make([]byte, processdomain.MaximumOutput+9)
+	block := make([]byte, process.MaximumOutput+9)
 	for i := range block {
 		block[i] = byte(i % 251)
 	}
@@ -96,14 +96,14 @@ func TestFullOutputKeepsBothTailsAcrossWraps(t *testing.T) {
 	out.Write([]byte("end"))
 	for _, tail := range []bool{false, true} {
 		o, err := c.Read(t.Context(), client.Window{Tail: tail})
-		if err != nil || o.OutputLimitReached || o.StdoutDropped != processdomain.MaximumOutput/2+12 || string(o.Stderr) != "diagnostic" || len(o.Stdout) != processdomain.WindowBytes {
+		if err != nil || o.OutputLimitReached || o.StdoutDropped != process.MaximumOutput/2+12 || string(o.Stderr) != "diagnostic" || len(o.Stdout) != process.WindowBytes {
 			t.Fatal("wrong bounds", err)
 		}
 		start := int(o.StdoutDropped)
 		if tail {
-			start = len(block) + 3 - processdomain.WindowBytes
+			start = len(block) + 3 - process.WindowBytes
 		}
-		if string(o.Stdout) != string(append(block, []byte("end")...)[start:start+processdomain.WindowBytes]) {
+		if string(o.Stdout) != string(append(block, []byte("end")...)[start:start+process.WindowBytes]) {
 			t.Fatal("wrong retained window")
 		}
 	}
@@ -115,7 +115,7 @@ func TestCacheReleaseNeedsKnownSettlement(t *testing.T) {
 			code := 1
 			root := &ownedDouble{result: make(chan waited, 1)}
 			releases := 0
-			child := &Child{process: root, supervisor: processdomain.SupervisorRunning, root: processdomain.RootRunning, done: make(chan struct{}),
+			child := &Child{process: root, supervisor: process.SupervisorRunning, root: process.RootRunning, done: make(chan struct{}),
 				signalUnknown: mode == "unknown-control", releaseCaches: func() { releases++ }}
 			root.result <- waited{result: exit{Code: &code, Waited: mode != "unknown-wait", Drained: mode != "undrained", supervisorExited: mode != "unknown-supervisor", groupGone: mode != "missing-group"}}
 			child.wait()
@@ -245,10 +245,10 @@ func TestDirectLeafDrainDoesNotConfirmDescendants(t *testing.T) {
 		child := &Child{handle: "synthetic-leaf", process: root, done: make(chan struct{})}
 		child.wait()
 		observed, err := child.Read(context.Background(), client.Window{})
-		if err != nil || !observed.Waited || !observed.OutputDrained || observed.GroupCleanup != processdomain.CleanupUnverified || observed.DescendantCleanup != processdomain.CleanupUnverified {
+		if err != nil || !observed.Waited || !observed.OutputDrained || observed.GroupCleanup != process.CleanupUnverified || observed.DescendantCleanup != process.CleanupUnverified {
 			t.Fatal("direct leaf drain promoted cohort cleanup", observed, err)
 		}
-		if receipt, err := child.Cancel(context.Background()); err != nil || receipt.Status != processdomain.CancelStatusAlreadyTerminal || root.killCount() != 0 {
+		if receipt, err := child.Cancel(context.Background()); err != nil || receipt.Status != process.CancelStatusAlreadyTerminal || root.killCount() != 0 {
 			t.Fatal("post-wait cancellation signalled a replacement identity", receipt, err)
 		}
 	}

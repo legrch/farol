@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -570,7 +570,7 @@ func retainedMeasurementFixture(t *testing.T, ctx context.Context) (*retainedLau
 }
 func assertMeasurementRefused(t *testing.T, err error) {
 	t.Helper()
-	var failure *processdomain.NativeFailure
+	var failure *process.NativeFailure
 	if !errors.As(err, &failure) || failure.Unknown {
 		t.Fatalf("expected known pre-dispatch refusal, got %v", err)
 	}

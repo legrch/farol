@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // All Git witnesses here are deterministic compiler/handle doubles. No Git,
@@ -277,7 +277,7 @@ func TestGitReadMeasurementsRetainExactMetadataAndRefuseReplacement(t *testing.T
 			}
 			dispatch := &measurementDispatchDouble{before: func() { fs.assertCloses(t, 0) }}
 			err := measureThenDispatch(t, selected, c, fs, func(context.Context) error { return nil }, dispatch)
-			var failure *processdomain.NativeFailure
+			var failure *process.NativeFailure
 			if !errors.As(err, &failure) {
 				t.Fatal("missing classified failure", err)
 			}
@@ -319,7 +319,7 @@ func TestGitReadUsesExistingPreparerWithoutNativeQualification(t *testing.T) {
 		t.Fatal("empty trusted template cannot pass current guard")
 	}
 	args, _ := GitReadArguments(*s.GitRead, GitReadDiff)
-	prepared, err := p.Prepare(context.Background(), processdomain.Invocation{RuntimeID: s.RuntimeID, SessionID: "session", ModelID: "model", AdmissionID: "authority", Arguments: args})
+	prepared, err := p.Prepare(context.Background(), process.Invocation{RuntimeID: s.RuntimeID, SessionID: "session", ModelID: "model", AdmissionID: "authority", Arguments: args})
 	if err != nil || prepared.Seal().Write || evidence.calls != 0 {
 		t.Fatal("preparation dispatched or widened scope", err)
 	}
@@ -389,8 +389,8 @@ func TestGitReadExistingOwnerRetainsBinaryResultWithoutReplayOrTerminalClaim(t *
 	for i := 0; i < 2; i++ {
 		out, err := f.read(start)
 		if err != nil || string(out.Observation.Stdout) != "M\x00path\x00" || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 0 ||
-			out.State != processdomain.Unknown || !out.Observation.Waited || !out.Observation.OutputDrained ||
-			out.Observation.GroupCleanup != processdomain.CleanupUnverified || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
+			out.State != process.Unknown || !out.Observation.Waited || !out.Observation.OutputDrained ||
+			out.Observation.GroupCleanup != process.CleanupUnverified || out.Observation.DescendantCleanup != process.CleanupUnverified {
 			t.Fatal("retained facts lost or promoted to qualified terminal", out, err)
 		}
 	}

@@ -20,7 +20,7 @@ import (
 	"syscall"
 	"time"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 const (
@@ -396,7 +396,7 @@ func (a *watchdogAnchor) forward(part watchdogPart) int {
 		return a.refuse(watchdogCommandError)
 	}
 	a.written += len(part.data)
-	if !a.order.full && a.written > processdomain.MaximumOutput {
+	if !a.order.full && a.written > process.MaximumOutput {
 		if status := a.emit("output-limit", nil); status != watchdogGoesOn {
 			return status
 		}

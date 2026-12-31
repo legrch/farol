@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func prepareFull(t *testing.T, home, cwd, script string) client.Prepared {
@@ -24,7 +24,7 @@ func prepareFull(t *testing.T, home, cwd, script string) client.Prepared {
 	p := &authority.Participant{}
 	p.Grant.Commands = authority.FullCommands
 	snapshot := port.AccessSnapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
-	prepared, err := Full(t.Context(), anchorClock{}, snapshot, processdomain.ShellInput{Command: script}, cwd, "/bin/bash", []string{"HOME=" + home, "PATH=/bin:/usr/bin"})
+	prepared, err := Full(t.Context(), anchorClock{}, snapshot, process.ShellInput{Command: script}, cwd, "/bin/bash", []string{"HOME=" + home, "PATH=/bin:/usr/bin"})
 	if err != nil || !prepared.Seal().Full || !prepared.Seal().Write || !prepared.MatchesPolicy(snapshot) {
 		t.Fatal("full preparation", err)
 	}
@@ -51,7 +51,7 @@ func TestFullRefusesWithdrawalBeforeStart(t *testing.T) {
 	}
 }
 
-func waitFull(t *testing.T, child client.Child) *processdomain.Observation {
+func waitFull(t *testing.T, child client.Child) *process.Observation {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -59,7 +59,7 @@ func waitFull(t *testing.T, child client.Child) *processdomain.Observation {
 		t.Fatal(err)
 	}
 	observed, err := child.Read(ctx, client.Window{})
-	if err != nil || !observed.Waited || observed.Supervisor != processdomain.SupervisorExited || observed.DescendantCleanup != processdomain.CleanupUnverified {
+	if err != nil || !observed.Waited || observed.Supervisor != process.SupervisorExited || observed.DescendantCleanup != process.CleanupUnverified {
 		t.Fatal("missing or overstated supervision", err)
 	}
 	return observed
@@ -131,8 +131,8 @@ func TestFullMissingDirectoryBeforeSpawn(t *testing.T) {
 	checks := 0
 	request := client.Spawn{Deadline: time.Now().Add(time.Hour), Check: func(context.Context) error { checks++; return nil }}
 	child, err := launch.Spawn(t.Context(), request)
-	var failure *processdomain.NativeFailure
-	if child != nil || !errors.As(err, &failure) || failure.Unknown || failure.Reason != processdomain.RefusalHelperPreflight || checks == 0 {
+	var failure *process.NativeFailure
+	if child != nil || !errors.As(err, &failure) || failure.Unknown || failure.Reason != process.RefusalHelperPreflight || checks == 0 {
 		t.Fatal("missing directory did not fail before start", err)
 	}
 	first := checks
@@ -146,7 +146,7 @@ func TestFullWatchdogDigestMatchesReservation(t *testing.T) {
 	p := &authority.Participant{}
 	p.Grant.Commands = authority.FullCommands
 	snapshot := port.AccessSnapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
-	for _, input := range []processdomain.ShellInput{{Command: "true"}, {Command: "true", Stdin: ""}, {Command: "true", Stdin: "hello"}} {
+	for _, input := range []process.ShellInput{{Command: "true"}, {Command: "true", Stdin: ""}, {Command: "true", Stdin: "hello"}} {
 		prepared, err := Full(t.Context(), anchorClock{}, snapshot, input, home, "/bin/bash", []string{"HOME=" + home})
 		must(t, err)
 		id, err := fullDigest(copyCommand(prepared.(*fullLaunch).command))
@@ -162,7 +162,7 @@ func TestFullInteractiveWritesAndClosesOriginalPipe(t *testing.T) {
 	p := &authority.Participant{}
 	p.Grant.Commands = authority.FullCommands
 	snapshot := port.AccessSnapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
-	in := processdomain.ShellInput{Command: "exec /bin/cat", KeepStdinOpen: true}
+	in := process.ShellInput{Command: "exec /bin/cat", KeepStdinOpen: true}
 	launch, err := Full(t.Context(), anchorClock{}, snapshot, in, home, "/bin/bash", []string{"HOME=" + home})
 	must(t, err)
 	child, err := launch.Spawn(t.Context(), client.Spawn{Deadline: time.Now().Add(10 * time.Second), Check: func(context.Context) error { return nil }})

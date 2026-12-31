@@ -26,7 +26,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/fence"
 )
 
@@ -71,11 +71,11 @@ func TestChildGroupWitnessNeverPromotesDescendantsOrUnknownWait(t *testing.T) {
 	for _, bad := range []bool{false, true} {
 		code := 0
 		root := &ownedDouble{result: make(chan waited, 1)}
-		child := &Child{handle: "group-observation", process: root, supervisor: processdomain.SupervisorRunning, root: processdomain.RootRunning, done: make(chan struct{}), signalUnknown: bad}
+		child := &Child{handle: "group-observation", process: root, supervisor: process.SupervisorRunning, root: process.RootRunning, done: make(chan struct{}), signalUnknown: bad}
 		root.result <- waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true, groupGone: true}}
 		child.wait()
 		out, err := child.Read(context.Background(), client.Window{})
-		if err != nil || (out.GroupCleanup == processdomain.CleanupConfirmed) == bad || out.DescendantCleanup != processdomain.CleanupUnverified {
+		if err != nil || (out.GroupCleanup == process.CleanupConfirmed) == bad || out.DescendantCleanup != process.CleanupUnverified {
 			t.Fatal("group proof repaired unknown control or became arbitrary descendant proof", out, err)
 		}
 	}
@@ -133,8 +133,8 @@ func newWatchdogTransport(t *testing.T, start watchdogStart) *watchdogTransport 
 
 func watchTransport(ctx context.Context, t *testing.T, helper *nativeWatchdogProcess, channel watchdogChannel, directory string) *watchdogTransport {
 	f := &watchdogTransport{T: t, nativeWatchdogProcess: helper, ctx: ctx, directory: directory}
-	f.observed = &Child{handle: "transport", supervisor: processdomain.SupervisorRunning, root: processdomain.RootRunning,
-		group: processdomain.CleanupPending, descendants: processdomain.CleanupPending, done: make(chan struct{})}
+	f.observed = &Child{handle: "transport", supervisor: process.SupervisorRunning, root: process.RootRunning,
+		group: process.CleanupPending, descendants: process.CleanupPending, done: make(chan struct{})}
 	deadline, _ := ctx.Deadline()
 	f.witness = &witness{watchdogChannel: channel, group: helper.command.Process.Pid, over: make(chan struct{})}
 	f.child = newWatchdogChild(f, f.witness, deadline, anchorClock{}, streamWriter{f.observed, false}, streamWriter{f.observed, true})
@@ -276,7 +276,7 @@ func (f *watchdogTransport) run(prepare watchdogPrepare) {
 	must(f.T, f.child.await(f.ctx, f.child.ready))
 }
 
-func (f *watchdogTransport) read(window client.Window) *processdomain.Observation {
+func (f *watchdogTransport) read(window client.Window) *process.Observation {
 	f.Helper()
 	out, err := f.observed.Read(f.ctx, window)
 	must(f.T, err)
@@ -289,7 +289,7 @@ func (f *watchdogTransport) printed(text string) {
 	if !eventually(func() bool { return string(f.read(client.Window{}).Stdout) == text }) {
 		f.Fatalf("not %q", f.read(client.Window{}).Stdout)
 	}
-	if out := f.read(client.Window{}); out.Root != processdomain.RootRunning || out.Supervisor != processdomain.SupervisorRunning || out.OutputDrained || out.CancelRequested {
+	if out := f.read(client.Window{}); out.Root != process.RootRunning || out.Supervisor != process.SupervisorRunning || out.OutputDrained || out.CancelRequested {
 		f.Fatalf("not running: %+v", out)
 	}
 }
@@ -297,21 +297,21 @@ func (f *watchdogTransport) printed(text string) {
 func (f *watchdogTransport) cancel() {
 	f.Helper()
 	receipt, err := f.observed.Cancel(f.ctx)
-	if err != nil || receipt.Status != processdomain.CancelStatusRequested || receipt.Handle != f.observed.Handle() {
+	if err != nil || receipt.Status != process.CancelStatusRequested || receipt.Handle != f.observed.Handle() {
 		f.Fatal(receipt, err)
 	}
 }
 
 // ended is what the engine knows after a command that ran: the watchdog killed
 // its group and itself, once, and nothing is claimed of an escaped descendant.
-func (f *watchdogTransport) ended() *processdomain.Observation {
+func (f *watchdogTransport) ended() *process.Observation {
 	f.Helper()
 	f.settle()
 	out := f.read(client.Window{})
 	status := f.command.ProcessState.Sys().(syscall.WaitStatus)
-	if !status.Signaled() || status.Signal() != syscall.SIGKILL || out.Supervisor != processdomain.SupervisorExited || out.Root != processdomain.RootExited ||
+	if !status.Signaled() || status.Signal() != syscall.SIGKILL || out.Supervisor != process.SupervisorExited || out.Root != process.RootExited ||
 		!out.Waited || !out.OutputDrained || out.OutputLimitReached || out.TimedOut || out.AuthorityLost ||
-		out.GroupCleanup != processdomain.CleanupConfirmed || out.DescendantCleanup != processdomain.CleanupUnverified {
+		out.GroupCleanup != process.CleanupConfirmed || out.DescendantCleanup != process.CleanupUnverified {
 		f.Fatalf("watchdog %v, %+v", f.command.ProcessState, out)
 	}
 	if _, err := f.child.Wait(); err == nil || f.waits.Load() != 1 {
@@ -352,7 +352,7 @@ func TestStartedWatchdogClaimsNothingOfACommandThatNeverRan(t *testing.T) {
 		f.prepare(f.shell(": > started"))
 		if stop {
 			// The end of the channel may overtake the answer to the stop.
-			var failure *processdomain.NativeFailure
+			var failure *process.NativeFailure
 			if err := f.child.Kill(); err != nil && (!errors.As(err, &failure) || !failure.Unknown) {
 				t.Fatal(err)
 			}
@@ -365,7 +365,7 @@ func TestStartedWatchdogClaimsNothingOfACommandThatNeverRan(t *testing.T) {
 		started, uncertain, answered := f.child.startSent || f.child.readySeen || f.child.rootExited, f.child.uncertain, f.child.stopSeen
 		f.child.mutex.Unlock()
 		if started || !uncertain || answered != stop || out.Waited || out.OutputDrained || out.ExitCode != nil || out.ExitSignal != 0 ||
-			out.StdoutBytes+out.StderrBytes != 0 || out.GroupCleanup != processdomain.CleanupUnverified || out.DescendantCleanup != processdomain.CleanupUnverified {
+			out.StdoutBytes+out.StderrBytes != 0 || out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified {
 			t.Fatalf("stop %v: %v %v %+v", stop, uncertain, answered, out)
 		}
 		if status := f.command.ProcessState; !status.Exited() || status.ExitCode() != watchdogUnused {
@@ -452,12 +452,12 @@ func TestWatchdogClaimsNoCloseOverALateHolder(t *testing.T) {
 	if !status.Signaled() || status.Signal() != syscall.SIGKILL || closed || !uncertain || !answered {
 		t.Errorf("watchdog %v: %v %v %v", f.command.ProcessState, closed, uncertain, answered)
 	}
-	if out.Root != processdomain.RootExited || !out.Waited || out.ExitCode != nil || out.ExitSignal != int(syscall.SIGKILL) || !out.CancelRequested ||
+	if out.Root != process.RootExited || !out.Waited || out.ExitCode != nil || out.ExitSignal != int(syscall.SIGKILL) || !out.CancelRequested ||
 		string(out.Stdout) != "ready\nfinal\n" || string(out.Stderr) != "ready\nfinal\n" {
 		t.Errorf("the told exit or output is lost: %+v", out)
 	}
-	if out.Supervisor != processdomain.SupervisorUnknown || out.OutputDrained || out.OutputLimitReached || out.TimedOut || out.AuthorityLost ||
-		out.GroupCleanup != processdomain.CleanupUnverified || out.DescendantCleanup != processdomain.CleanupUnverified {
+	if out.Supervisor != process.SupervisorUnknown || out.OutputDrained || out.OutputLimitReached || out.TimedOut || out.AuthorityLost ||
+		out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified {
 		t.Errorf("claimed without a close: %+v", out)
 	}
 	raw, err := os.ReadFile(filepath.Join(f.directory, "late"))
@@ -520,7 +520,7 @@ func TestWatchdogStatusOfARefusedSignalIsUnknown(t *testing.T) {
 		command := exec.Command("/bin/sh", "-c", script)
 		must(t, command.Start())
 		err := (&nativeWatchdogProcess{command, syscall.Kill}).Wait()
-		var failure *processdomain.NativeFailure
+		var failure *process.NativeFailure
 		if (err != nil) != unknown || unknown && (!errors.As(err, &failure) || !failure.Unknown) {
 			t.Errorf("%s: %v", script, err)
 		}
@@ -569,11 +569,11 @@ func TestWatchdogRefusalKeepsTheToldResultWhenItsReportIsLost(t *testing.T) {
 	if !channel.lost || f.command.ProcessState.ExitCode() != watchdogSignalRefused {
 		t.Fatalf("no lost refusal: %v", f.command.ProcessState)
 	}
-	if out.Root != processdomain.RootExited || !out.Waited || !out.OutputDrained || out.ExitCode == nil || *out.ExitCode != 7 || out.ExitSignal != 0 ||
+	if out.Root != process.RootExited || !out.Waited || !out.OutputDrained || out.ExitCode == nil || *out.ExitCode != 7 || out.ExitSignal != 0 ||
 		string(out.Stdout) != "done\n" || string(out.Stderr) != "done\n" {
 		t.Fatalf("the told result changed: %+v", out)
 	}
-	if out.Supervisor != processdomain.SupervisorUnknown || out.GroupCleanup != processdomain.CleanupUnverified || out.DescendantCleanup != processdomain.CleanupUnverified {
+	if out.Supervisor != process.SupervisorUnknown || out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified {
 		t.Fatalf("a cleanup was claimed: %+v", out)
 	}
 }
@@ -629,8 +629,8 @@ func TestEngineEndsWhoTheWatchdogsKillMissed(t *testing.T) {
 		f.run(f.shell(lasting + "head -c 4194305 /dev/zero; sleep 600"))
 		f.settle()
 		out := f.read(client.Window{})
-		if signals.Load() == 0 || !out.OutputLimitReached || out.Supervisor != processdomain.SupervisorUnknown || out.OutputDrained ||
-			out.GroupCleanup != processdomain.CleanupUnverified || out.DescendantCleanup != processdomain.CleanupUnverified {
+		if signals.Load() == 0 || !out.OutputLimitReached || out.Supervisor != process.SupervisorUnknown || out.OutputDrained ||
+			out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified {
 			t.Errorf("%d signals, %+v", signals.Load(), out)
 		}
 		if !eventually(func() bool { return errors.Is(syscall.Kill(-f.command.Process.Pid, 0), syscall.ESRCH) }) {
@@ -658,10 +658,10 @@ func TestEngineClaimsNoCleanupOfAMemberThatStays(t *testing.T) {
 				t.Errorf("%d signals in %v", signals.Load(), waited)
 			}
 			out := f.read(client.Window{})
-			if out.Root != processdomain.RootExited || !out.Waited || !out.OutputDrained || out.ExitCode == nil || *out.ExitCode != 7 || string(out.Stdout) != "done\n" {
+			if out.Root != process.RootExited || !out.Waited || !out.OutputDrained || out.ExitCode == nil || *out.ExitCode != 7 || string(out.Stdout) != "done\n" {
 				t.Errorf("the told result changed: %+v", out)
 			}
-			if out.GroupCleanup != processdomain.CleanupUnverified || out.DescendantCleanup != processdomain.CleanupUnverified {
+			if out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified {
 				t.Errorf("a cleanup was claimed: %+v", out)
 			}
 		})
@@ -685,7 +685,7 @@ func TestEngineSignalsNothingAfterAWatchdogsRefusal(t *testing.T) {
 			if err != nil || living == 0 || signals.Load() != 0 || f.command.ProcessState.ExitCode() != watchdogSignalRefused {
 				t.Errorf("%d signals, %d left, %v, watchdog %v", signals.Load(), living, err, f.command.ProcessState)
 			}
-			if out := f.read(client.Window{}); out.Supervisor != processdomain.SupervisorUnknown || out.GroupCleanup != processdomain.CleanupUnverified {
+			if out := f.read(client.Window{}); out.Supervisor != process.SupervisorUnknown || out.GroupCleanup != process.CleanupUnverified {
 				t.Errorf("claimed after a refusal: %+v", out)
 			}
 		})
@@ -729,7 +729,7 @@ func TestWatchdogIsNotStartedWithoutItsOwner(t *testing.T) {
 	cancel()
 	for _, ctx := range []context.Context{context.Background(), ended} {
 		helper, channel, err := startWatchdog(ctx, "/bin/sh", t.TempDir(), func() error { return refusal })
-		var failure *processdomain.NativeFailure
+		var failure *process.NativeFailure
 		if helper != nil || channel != nil || !errors.As(err, &failure) || failure.Unknown {
 			t.Fatal(helper, channel, err)
 		}
@@ -865,7 +865,7 @@ func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, s
 	return f, started, root
 }
 
-func readFenced(t *testing.T, f *watchdogFixture, handle string) *processdomain.Reading {
+func readFenced(t *testing.T, f *watchdogFixture, handle string) *process.Reading {
 	t.Helper()
 	out, err := f.read(handle)
 	must(t, err)
@@ -890,8 +890,8 @@ if echo changed 2>/dev/null > "$1"; then exit 93; fi
 printf out; printf err >&2; exit 7`, input)
 	settleFenced(t, f)
 	out := readFenced(t, f, started)
-	if out.State != processdomain.Exited || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 || string(out.Observation.Stdout) != "out" || string(out.Observation.Stderr) != "err" ||
-		!out.Observation.Waited || !out.Observation.OutputDrained || out.Observation.GroupCleanup != processdomain.CleanupConfirmed || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
+	if out.State != process.Exited || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 || string(out.Observation.Stdout) != "out" || string(out.Observation.Stderr) != "err" ||
+		!out.Observation.Waited || !out.Observation.OutputDrained || out.Observation.GroupCleanup != process.CleanupConfirmed || out.Observation.DescendantCleanup != process.CleanupUnverified {
 		t.Fatalf("%+v", out)
 	}
 	if made, err := os.ReadFile(filepath.Join(root, "made")); err != nil || !bytes.Equal(made, input) {
@@ -920,7 +920,7 @@ func TestWatchdogCancelsAFencedCommandForTheEngine(t *testing.T) {
 	settleFenced(t, f)
 	out := readFenced(t, f, started)
 	if out.Observation.ExitCode != nil || out.Observation.ExitSignal != int(syscall.SIGKILL) || !out.Observation.Waited || !out.Observation.OutputDrained ||
-		out.Observation.GroupCleanup != processdomain.CleanupConfirmed || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
+		out.Observation.GroupCleanup != process.CleanupConfirmed || out.Observation.DescendantCleanup != process.CleanupUnverified {
 		t.Fatalf("%+v", out)
 	}
 	// The command is no member of the watchdog's group on Linux: the fence's
@@ -932,7 +932,7 @@ func TestWatchdogCancelsAFencedCommandForTheEngine(t *testing.T) {
 
 func TestWatchdogMissingProcess(t *testing.T) {
 	for _, p := range []*nativeWatchdogProcess{nil, {}, {command: &exec.Cmd{}}} {
-		var failure *processdomain.NativeFailure
+		var failure *process.NativeFailure
 		if p.killed() || !errors.As(p.Wait(), &failure) || !failure.Unknown {
 			t.Fatal("missing handle reported a known exit")
 		}

@@ -21,7 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Command is a trusted composition input, NOT a request DTO. Its caller owns
@@ -72,7 +72,7 @@ type leaseBoundary interface {
 type Prepared struct {
 	mutex     sync.Mutex
 	command   Command
-	seal      processdomain.Seal
+	seal      process.Seal
 	boundary  boundary
 	clock     port.Clock
 	schedule  schedule
@@ -87,11 +87,11 @@ var _ client.Prepared = (*Prepared)(nil)
 // its required native qualification remains fail closed when unavailable.
 func New(command Command, qualification Qualification, clock port.Clock) (*Prepared, error) {
 	if qualification == nil {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 	}
 	if selected, ok := qualification.(*Seatbelt); ok {
 		if selected == nil {
-			return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
+			return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 		}
 		var err error
 		command, err = selected.bind(command)
@@ -125,22 +125,22 @@ func nativeCommandDigest(command Command) (string, error) {
 }
 func newPrepared(command Command, native boundary, clock port.Clock, scheduler schedule) (*Prepared, error) {
 	if native == nil || clock == nil || scheduler == nil || !validCommand(command) {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 	}
 	command = copyCommand(command)
 	encoded, err := json.Marshal(command)
 	if err != nil {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 	}
 	digest := sha256.Sum256(encoded)
-	seal := processdomain.Seal{Digest: hex.EncodeToString(digest[:]), WorkspaceID: command.WorkspaceID, Root: command.Root, Cwd: command.Cwd, RootIdentity: command.RootIdentity, Write: command.Write}
+	seal := process.Seal{Digest: hex.EncodeToString(digest[:]), WorkspaceID: command.WorkspaceID, Root: command.Root, Cwd: command.Cwd, RootIdentity: command.RootIdentity, Write: command.Write}
 	return &Prepared{command: command, seal: seal, boundary: native, clock: clock, schedule: scheduler}, nil
 }
 
 // The limits of a caller's own command.
 const (
-	commandArguments = processdomain.MaximumArguments
-	commandTextBytes = processdomain.MaximumArgumentBytes
+	commandArguments = process.MaximumArguments
+	commandTextBytes = process.MaximumArgumentBytes
 )
 
 // The limits of the same command inside sandbox-exec. The profile and its path
@@ -166,7 +166,7 @@ func boundedCommand(c Command, wrapped bool) bool {
 	arguments, text := commandArguments, watchdogVariableBytes
 	if wrapped {
 		arguments, text = wrappedArguments, wrappedTextBytes
-	} else if !processdomain.ValidArguments(c.Args) {
+	} else if !process.ValidArguments(c.Args) {
 		return false
 	}
 	plain := func(v string) bool {
@@ -207,23 +207,23 @@ func boundedCommand(c Command, wrapped bool) bool {
 	}
 	return bytes <= text
 }
-func (p *Prepared) Seal() processdomain.Seal { return p.seal }
+func (p *Prepared) Seal() process.Seal { return p.seal }
 func (p *Prepared) Spawn(ctx context.Context, request client.Spawn) (client.Child, error) {
 	p.mutex.Lock()
 	if p.attempted {
 		p.mutex.Unlock()
-		return nil, &processdomain.NativeFailure{Unknown: true}
+		return nil, &process.NativeFailure{Unknown: true}
 	}
 	p.attempted = true
 	p.mutex.Unlock()
 	if ctx == nil || ctx.Err() != nil || request.Check == nil || !p.clock.Now().Before(request.Deadline) {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 	}
 	var raw [16]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalAdmissionPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 	}
-	child := &Child{full: p.seal.Full, handle: "process-" + hex.EncodeToString(raw[:]), root: processdomain.RootRunning, group: processdomain.CleanupPending, descendants: processdomain.CleanupPending, done: make(chan struct{})}
+	child := &Child{full: p.seal.Full, handle: "process-" + hex.EncodeToString(raw[:]), root: process.RootRunning, group: process.CleanupPending, descendants: process.CleanupPending, done: make(chan struct{})}
 	execution := ctx
 	if p.execution != nil {
 		execution = p.execution
@@ -241,11 +241,11 @@ func (p *Prepared) Spawn(ctx context.Context, request client.Spawn) (client.Chil
 		p.mutex.Unlock()
 	}
 	if root == nil {
-		var native *processdomain.NativeFailure
+		var native *process.NativeFailure
 		if errors.As(err, &native) {
 			return nil, native
 		}
-		return nil, &processdomain.NativeFailure{Unknown: true}
+		return nil, &process.NativeFailure{Unknown: true}
 	}
 	startErr := err
 	child.mutex.Lock()
@@ -278,7 +278,7 @@ func (p *Prepared) Spawn(ctx context.Context, request client.Spawn) (client.Chil
 		// The exact possible-start resource remains retained and owns wait/stop.
 		// It cannot become a successful Start or another spawn on observation.
 		child.stop(false)
-		return nil, &processdomain.NativeFailure{Unknown: true}
+		return nil, &process.NativeFailure{Unknown: true}
 	}
 	return child, nil
 }
@@ -323,18 +323,18 @@ func (c *Child) watchCurrent(ctx context.Context, check func(context.Context) er
 // Preserve that public code even for a nested filesystem mismatch; direct
 // FilesystemUnsupported results still retain their separate code at boundary().
 // Unknown effects dominate. A future nonempty reason is never guessed.
-func refusalAt(err error, stage processdomain.NativeRefusalReason) error {
-	var native *processdomain.NativeFailure
+func refusalAt(err error, stage process.NativeRefusalReason) error {
+	var native *process.NativeFailure
 	if errors.As(err, &native) && native != nil {
 		if native.Unknown {
 			return native
 		}
 		if native.FilesystemUnsupported {
-			return &processdomain.NativeFailure{Reason: processdomain.RefusalFilesystemPolicy}
+			return &process.NativeFailure{Reason: process.RefusalFilesystemPolicy}
 		}
 		if native.Reason != "" {
-			return &processdomain.NativeFailure{Reason: processdomain.ParseNativeRefusalReason(string(native.Reason))}
+			return &process.NativeFailure{Reason: process.ParseNativeRefusalReason(string(native.Reason))}
 		}
 	}
-	return &processdomain.NativeFailure{Reason: processdomain.ParseNativeRefusalReason(string(stage))}
+	return &process.NativeFailure{Reason: process.ParseNativeRefusalReason(string(stage))}
 }

@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // QualifiedGitRead is an opt-in strict, read-only selection, not a native
@@ -37,7 +37,7 @@ const (
 // pager suppression bounds output transport and optional index locks stay off.
 func GitReadArguments(s GitReadSelection, view GitReadView) ([]string, error) {
 	if !validGitReadSelection(s) {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
 	}
 	args := []string{"--no-pager", "--git-dir=" + s.GitDirectory, "--work-tree=" + s.Worktree}
 	switch view {
@@ -48,7 +48,7 @@ func GitReadArguments(s GitReadSelection, view GitReadView) ([]string, error) {
 	case GitReadStagedDiff:
 		return append(args, "diff", "--cached", "--no-color", "--"), nil
 	default:
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
 	}
 }
 
@@ -76,7 +76,7 @@ type gitReadDirectory struct {
 
 func gitReadBindings(s SeatbeltSelection, command Command, roots []rootScopeBinding) ([]gitReadDirectory, error) {
 	refuse := func() ([]gitReadDirectory, error) {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalConfinementPolicy}
+		return nil, &process.NativeFailure{Reason: process.RefusalConfinementPolicy}
 	}
 	g := s.GitRead
 	if g == nil || !validGitReadSelection(*g) || command.Write || len(command.Input) != 0 ||
@@ -270,7 +270,7 @@ func sameGitRuntimeObservation(a, b *gitRuntimeObservation) bool {
 }
 func (s *RootScopedPlatformStrategy) observeGitRuntime(ctx context.Context) (*gitRuntimeObservation, error) {
 	refuse := func() (*gitRuntimeObservation, error) {
-		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalRuntimeIntegrity}
+		return nil, &process.NativeFailure{Reason: process.RefusalRuntimeIntegrity}
 	}
 	if s == nil || s.frozen == nil || ctx == nil || ctx.Err() != nil {
 		return refuse()

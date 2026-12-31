@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Existing Wait/Kill gates model OS reap before the Child waiter can publish.
@@ -37,15 +37,15 @@ func TestCancelReapedRootWaitsForOriginalPublication(t *testing.T) {
 			code := 0
 			root.waitResult <- waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true, groupGone: true}}
 			got := settlementReceive(t, result)
-			if got.err != nil || got.receipt == nil || got.receipt.Status != processdomain.CancelStatusAlreadyTerminal {
+			if got.err != nil || got.receipt == nil || got.receipt.Status != process.CancelStatusAlreadyTerminal {
 				t.Fatal("reaped root poisoned by no-effect Kill", got)
 			}
 			out, err := child.Read(context.Background(), client.Window{})
-			if err != nil || out.Supervisor != processdomain.SupervisorExited || out.GroupCleanup != processdomain.CleanupConfirmed || out.DescendantCleanup != processdomain.CleanupUnverified {
+			if err != nil || out.Supervisor != process.SupervisorExited || out.GroupCleanup != process.CleanupConfirmed || out.DescendantCleanup != process.CleanupUnverified {
 				t.Fatal("wait/group facts lost or descendants promoted", out, err)
 			}
 			again, err := child.Cancel(context.Background())
-			if err != nil || again.Status != processdomain.CancelStatusAlreadyTerminal || root.kills.Load() != 1 || root.waits.Load() != 1 {
+			if err != nil || again.Status != process.CancelStatusAlreadyTerminal || root.kills.Load() != 1 || root.waits.Load() != 1 {
 				t.Fatal("original terminal control was replayed", again, err)
 			}
 		})
@@ -73,11 +73,11 @@ func TestCancelReapedSignalCannotRepairUnknownWaitOrPriorControl(t *testing.T) {
 			}
 			root.waitResult <- result
 			got := settlementReceive(t, pending)
-			if got.err != nil || got.receipt == nil || got.receipt.Status != processdomain.CancelStatusUnknown {
+			if got.err != nil || got.receipt == nil || got.receipt.Status != process.CancelStatusUnknown {
 				t.Fatal("no-effect stop repaired missing/prior-unknown facts", got)
 			}
 			out, err := child.Read(context.Background(), client.Window{})
-			if err != nil || out.Supervisor != processdomain.SupervisorUnknown || out.GroupCleanup != processdomain.CleanupUnverified || out.DescendantCleanup != processdomain.CleanupUnverified {
+			if err != nil || out.Supervisor != process.SupervisorUnknown || out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified {
 				t.Fatal("uncertain original evidence promoted", out, err)
 			}
 		})
@@ -109,7 +109,7 @@ func TestCancelPublishedRootWaitsForWatchdogGroupPublication(t *testing.T) {
 			var once sync.Once
 			release := func() { once.Do(func() { close(helper.release) }) }
 			defer release()
-			child := &Child{handle: "held-cleanup", supervisor: processdomain.SupervisorRunning, root: processdomain.RootRunning, done: make(chan struct{})}
+			child := &Child{handle: "held-cleanup", supervisor: process.SupervisorRunning, root: process.RootRunning, done: make(chan struct{})}
 			watchdog := newWatchdogChild(helper, closedCleanupControl{}, time.Now().Add(time.Minute), &testClock{value: time.Now()}, streamWriter{child, false}, streamWriter{child, true})
 			watchdog.id = "held-cleanup"
 			watchdog.readySeen = true
@@ -128,7 +128,7 @@ func TestCancelPublishedRootWaitsForWatchdogGroupPublication(t *testing.T) {
 			if mode == "observer-expired" {
 				cancel()
 				got := settlementReceive(t, pending)
-				var failure *processdomain.NativeFailure
+				var failure *process.NativeFailure
 				if !errors.As(got.err, &failure) || !failure.Unknown {
 					t.Fatal("expired observation claimed a terminal receipt", got)
 				}
@@ -136,13 +136,13 @@ func TestCancelPublishedRootWaitsForWatchdogGroupPublication(t *testing.T) {
 			release()
 			if mode != "observer-expired" {
 				got := settlementReceive(t, pending)
-				if got.err != nil || got.receipt == nil || got.receipt.Status != processdomain.CancelStatusAlreadyTerminal {
+				if got.err != nil || got.receipt == nil || got.receipt.Status != process.CancelStatusAlreadyTerminal {
 					t.Fatal("published root caused a new stop", got)
 				}
 			}
 			settlementReceive(t, child.done)
 			out, err := child.Read(context.Background(), client.Window{})
-			if err != nil || out.Supervisor != processdomain.SupervisorExited || (out.GroupCleanup == processdomain.CleanupConfirmed) != helper.gone || out.DescendantCleanup != processdomain.CleanupUnverified {
+			if err != nil || out.Supervisor != process.SupervisorExited || (out.GroupCleanup == process.CleanupConfirmed) != helper.gone || out.DescendantCleanup != process.CleanupUnverified {
 				t.Fatal("observer poisoned late cleanup or invented group proof", out, err)
 			}
 			if watchdog.stopSent {
@@ -177,8 +177,8 @@ func (o *settlementOwner) Kill() error {
 func settlementFixture(t *testing.T) (*Child, *settlementOwner) {
 	t.Helper()
 	root := &settlementOwner{waitResult: make(chan waited, 1), killResult: make(chan error, 1), killStarted: make(chan struct{})}
-	c := &Child{handle: "cpu-settlement", process: root, supervisor: processdomain.SupervisorRunning,
-		root: processdomain.RootRunning, group: processdomain.CleanupPending, descendants: processdomain.CleanupPending, done: make(chan struct{})}
+	c := &Child{handle: "cpu-settlement", process: root, supervisor: process.SupervisorRunning,
+		root: process.RootRunning, group: process.CleanupPending, descendants: process.CleanupPending, done: make(chan struct{})}
 	go c.wait()
 	// Release outstanding doubles even when a regression assertion fails.
 	t.Cleanup(func() {
@@ -228,7 +228,7 @@ func settlementRootWait(t *testing.T, c *Child, root *settlementOwner) {
 			t.Fatal(err)
 		}
 		if out.Waited {
-			if out.Root != processdomain.RootExited || !out.OutputDrained || out.ExitCode == nil || *out.ExitCode != 7 {
+			if out.Root != process.RootExited || !out.OutputDrained || out.ExitCode == nil || *out.ExitCode != 7 {
 				t.Fatal("original root facts lost", out)
 			}
 			return
@@ -241,12 +241,12 @@ func settlementRootWait(t *testing.T, c *Child, root *settlementOwner) {
 	}
 }
 
-func requireSettlement(t *testing.T, c *Child, root *settlementOwner, want processdomain.SupervisorState) {
+func requireSettlement(t *testing.T, c *Child, root *settlementOwner, want process.SupervisorState) {
 	t.Helper()
 	settlementReceive(t, c.done)
 	out, err := c.Read(context.Background(), client.Window{})
-	if err != nil || out == nil || out.Supervisor != want || out.Root != processdomain.RootExited || !out.Waited || !out.OutputDrained ||
-		!out.CancelRequested || out.GroupCleanup != processdomain.CleanupUnverified || out.DescendantCleanup != processdomain.CleanupUnverified ||
+	if err != nil || out == nil || out.Supervisor != want || out.Root != process.RootExited || !out.Waited || !out.OutputDrained ||
+		!out.CancelRequested || out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified ||
 		root.waits.Load() != 1 || root.kills.Load() != 1 {
 		t.Fatal("settlement lost facts, replayed control or promoted cleanup", out, err)
 	}
@@ -270,10 +270,10 @@ func TestChildCancellationSettlementWaitBeforeKillResolution(t *testing.T) {
 			default:
 			}
 			var stopErr error
-			wantStatus, wantSupervisor := processdomain.CancelStatusRequested, processdomain.SupervisorExited
+			wantStatus, wantSupervisor := process.CancelStatusRequested, process.SupervisorExited
 			if name != "acknowledged" {
-				stopErr = &processdomain.NativeFailure{Unknown: name == "unknown"}
-				wantStatus, wantSupervisor = processdomain.CancelStatusUnknown, processdomain.SupervisorUnknown
+				stopErr = &process.NativeFailure{Unknown: name == "unknown"}
+				wantStatus, wantSupervisor = process.CancelStatusUnknown, process.SupervisorUnknown
 			}
 			root.killResult <- stopErr
 			result := settlementReceive(t, cancel)
@@ -330,10 +330,10 @@ func TestChildCancellationSettlementConcurrentRequests(t *testing.T) {
 				}
 				settlementRootWait(t, c, root)
 				var stopErr error
-				status, supervisor := processdomain.CancelStatusRequested, processdomain.SupervisorExited
+				status, supervisor := process.CancelStatusRequested, process.SupervisorExited
 				if name != "acknowledged" {
-					stopErr = &processdomain.NativeFailure{Unknown: name == "unknown"}
-					status, supervisor = processdomain.CancelStatusUnknown, processdomain.SupervisorUnknown
+					stopErr = &process.NativeFailure{Unknown: name == "unknown"}
+					status, supervisor = process.CancelStatusUnknown, process.SupervisorUnknown
 				}
 				root.killResult <- stopErr
 				if first != nil {
@@ -375,7 +375,7 @@ func TestChildCancellationSettlementContextLossStaysUnknown(t *testing.T) {
 			settlementRootWait(t, c, root)
 			cancel()
 			result := settlementReceive(t, request)
-			var failure *processdomain.NativeFailure
+			var failure *process.NativeFailure
 			if result.receipt != nil || !errors.As(result.err, &failure) || !failure.Unknown {
 				t.Fatal("context loss acknowledged unresolved control", result)
 			}
@@ -388,9 +388,9 @@ func TestChildCancellationSettlementContextLossStaysUnknown(t *testing.T) {
 			if origin == "automatic" {
 				settlementReceive(t, automatic)
 			}
-			requireSettlement(t, c, root, processdomain.SupervisorUnknown)
+			requireSettlement(t, c, root, process.SupervisorUnknown)
 			receipt, err := c.Cancel(context.Background())
-			if err != nil || receipt == nil || receipt.Status != processdomain.CancelStatusUnknown || root.kills.Load() != 1 {
+			if err != nil || receipt == nil || receipt.Status != process.CancelStatusUnknown || root.kills.Load() != 1 {
 				t.Fatal("lost acknowledgement cleared or replayed", receipt, err)
 			}
 		})
@@ -402,19 +402,19 @@ func TestChildCancellationSettlementLateContextLoss(t *testing.T) {
 	root.killResult <- nil
 	// Err passes at admission and fails after the completed Kill select.
 	result := settlementReceive(t, settlementCancel(c, &completionLateContext{Context: context.Background()}))
-	var failure *processdomain.NativeFailure
+	var failure *process.NativeFailure
 	if result.receipt != nil || !errors.As(result.err, &failure) || !failure.Unknown {
 		t.Fatal("late caller loss was acknowledged", result)
 	}
 	settlementRootWait(t, c, root)
-	requireSettlement(t, c, root, processdomain.SupervisorUnknown)
+	requireSettlement(t, c, root, process.SupervisorUnknown)
 }
 
 func TestChildCancellationSettlementAcknowledgementAloneIsNotCompletion(t *testing.T) {
 	c, root := settlementFixture(t)
 	root.killResult <- nil
 	result := settlementReceive(t, settlementCancel(c, context.Background()))
-	if result.err != nil || result.receipt == nil || result.receipt.Status != processdomain.CancelStatusRequested {
+	if result.err != nil || result.receipt == nil || result.receipt.Status != process.CancelStatusRequested {
 		t.Fatal(result)
 	}
 	select {
@@ -423,12 +423,12 @@ func TestChildCancellationSettlementAcknowledgementAloneIsNotCompletion(t *testi
 	default:
 	}
 	out, err := c.Read(context.Background(), client.Window{})
-	if err != nil || out.Supervisor != processdomain.SupervisorRunning || out.Waited || out.OutputDrained || out.Root != processdomain.RootRunning ||
-		out.GroupCleanup != processdomain.CleanupPending || out.DescendantCleanup != processdomain.CleanupPending {
+	if err != nil || out.Supervisor != process.SupervisorRunning || out.Waited || out.OutputDrained || out.Root != process.RootRunning ||
+		out.GroupCleanup != process.CleanupPending || out.DescendantCleanup != process.CleanupPending {
 		t.Fatal("stop intent invented completion or cleanup", out, err)
 	}
 	settlementRootWait(t, c, root)
-	requireSettlement(t, c, root, processdomain.SupervisorExited)
+	requireSettlement(t, c, root, process.SupervisorExited)
 }
 
 func TestChildCancellationSettlementLegacyCleanupRemainsUnverified(t *testing.T) {
@@ -438,7 +438,7 @@ func TestChildCancellationSettlementLegacyCleanupRemainsUnverified(t *testing.T)
 	c.mutex.Unlock()
 	root.killResult <- nil
 	result := settlementReceive(t, settlementCancel(c, context.Background()))
-	if result.err != nil || result.receipt == nil || result.receipt.Status != processdomain.CancelStatusRequested {
+	if result.err != nil || result.receipt == nil || result.receipt.Status != process.CancelStatusRequested {
 		t.Fatal(result)
 	}
 	settlementRootWait(t, c, root)
@@ -454,7 +454,7 @@ func TestChildCancellationSettlementAcknowledgementCannotRepairIncompleteWait(t 
 			switch name {
 			case "prior-unknown":
 				c.mutex.Lock()
-				c.supervisor = processdomain.SupervisorUnknown
+				c.supervisor = process.SupervisorUnknown
 				c.mutex.Unlock()
 			case "helper-unverified":
 				result.result.supervisorExited = false
@@ -467,14 +467,14 @@ func TestChildCancellationSettlementAcknowledgementCannotRepairIncompleteWait(t 
 			}
 			root.killResult <- nil
 			cancel := settlementReceive(t, settlementCancel(c, context.Background()))
-			if cancel.err != nil || cancel.receipt == nil || cancel.receipt.Status != processdomain.CancelStatusRequested {
+			if cancel.err != nil || cancel.receipt == nil || cancel.receipt.Status != process.CancelStatusRequested {
 				t.Fatal("original acknowledged control changed", cancel)
 			}
 			root.waitResult <- result
 			settlementReceive(t, c.done)
 			out, err := c.Read(context.Background(), client.Window{})
-			if err != nil || out == nil || out.Supervisor != processdomain.SupervisorUnknown ||
-				out.GroupCleanup != processdomain.CleanupUnverified || out.DescendantCleanup != processdomain.CleanupUnverified ||
+			if err != nil || out == nil || out.Supervisor != process.SupervisorUnknown ||
+				out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified ||
 				root.waits.Load() != 1 || root.kills.Load() != 1 {
 				t.Fatal("acknowledgement repaired incomplete Wait or uncertainty", out, err)
 			}
@@ -489,12 +489,12 @@ func TestChildCancellationSettlementFenceWhileControlPendingStaysUnknown(t *test
 	settlementRootWait(t, c, root)
 	// Simulate the existing IPC fence after positive Wait, before delayed ACK.
 	c.mutex.Lock()
-	c.supervisor = processdomain.SupervisorUnknown
+	c.supervisor = process.SupervisorUnknown
 	c.mutex.Unlock()
 	root.killResult <- nil
 	result := settlementReceive(t, cancel)
-	if result.err != nil || result.receipt == nil || result.receipt.Status != processdomain.CancelStatusRequested {
+	if result.err != nil || result.receipt == nil || result.receipt.Status != process.CancelStatusRequested {
 		t.Fatal("original control result changed", result)
 	}
-	requireSettlement(t, c, root, processdomain.SupervisorUnknown)
+	requireSettlement(t, c, root, process.SupervisorUnknown)
 }

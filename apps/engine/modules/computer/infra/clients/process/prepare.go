@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Binding is exact provider correlation, not native permission/entitlement.
@@ -23,16 +23,16 @@ type Preparer struct {
 
 func NewPreparer(runtimeID string, template Command, qualification Qualification, clock port.Clock) (*Preparer, error) {
 	if !bindingID(runtimeID) || qualification == nil || clock == nil || !validCommand(template) || len(template.Args) != 0 || len(template.Input) != 0 || template.Binding != nil {
-		return nil, &processdomain.NativeFailure{}
+		return nil, &process.NativeFailure{}
 	}
 	return &Preparer{runtimeID: runtimeID, template: copyCommand(template), qualification: qualification, clock: clock}, nil
 }
 func (p *Preparer) Scope() client.Scope {
 	return client.Scope{RuntimeID: p.runtimeID, WorkspaceID: p.template.WorkspaceID, Root: p.template.Root, Cwd: p.template.Cwd, RootIdentity: p.template.RootIdentity, Write: p.template.Write}
 }
-func (p *Preparer) Prepare(ctx context.Context, invocation processdomain.Invocation) (client.Selected, error) {
+func (p *Preparer) Prepare(ctx context.Context, invocation process.Invocation) (client.Selected, error) {
 	if ctx == nil || ctx.Err() != nil || invocation.RuntimeID != p.runtimeID {
-		return nil, &processdomain.NativeFailure{}
+		return nil, &process.NativeFailure{}
 	}
 	invocation = invocation.Clone()
 	command := copyCommand(p.template)
@@ -45,12 +45,12 @@ func (p *Preparer) Prepare(ctx context.Context, invocation processdomain.Invocat
 	}
 	return prepared, nil
 }
-func (p *Prepared) Invocation() processdomain.Invocation {
+func (p *Prepared) Invocation() process.Invocation {
 	if p.command.Binding == nil {
-		return processdomain.Invocation{}
+		return process.Invocation{}
 	}
 	v := p.command.Binding
-	return processdomain.Invocation{RuntimeID: v.RuntimeID, SessionID: v.SessionID, ModelID: v.ModelID, AdmissionID: v.AdmissionID, Arguments: append([]string(nil), p.command.Args...), Input: append([]byte(nil), p.command.Input...)}
+	return process.Invocation{RuntimeID: v.RuntimeID, SessionID: v.SessionID, ModelID: v.ModelID, AdmissionID: v.AdmissionID, Arguments: append([]string(nil), p.command.Args...), Input: append([]byte(nil), p.command.Input...)}
 }
 
 var _ client.InvocationPreparer = (*Preparer)(nil)

@@ -13,7 +13,7 @@ import (
 	"time"
 	"unsafe"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"golang.org/x/sys/unix"
 )
 
@@ -36,7 +36,7 @@ func startWatchdog(ctx context.Context, path, cwd string, check func() error) (w
 // writer cannot block the watchdog control channel or the output reader.
 func startWithInput(ctx context.Context, path, cwd string, check func() error, interactive bool) (watchdogProcess, watchdogChannel, error) {
 	refuse := func() (watchdogProcess, watchdogChannel, error) {
-		return nil, nil, &processdomain.NativeFailure{Reason: processdomain.RefusalHelperPreflight}
+		return nil, nil, &process.NativeFailure{Reason: process.RefusalHelperPreflight}
 	}
 	// The engine starts other processes too. One that starts between the two
 	// calls would inherit the engine's end and keep a watchdog alive without it.
@@ -101,27 +101,27 @@ func startWithInput(ctx context.Context, path, cwd string, check func() error, i
 // the command before stays known.
 func (p *nativeWatchdogProcess) Wait() error {
 	if p == nil || p.command == nil || p.command.Process == nil {
-		return &processdomain.NativeFailure{Unknown: true}
+		return &process.NativeFailure{Unknown: true}
 	}
 	if p.killed() {
 		p.endGroup()
 	}
 	err := p.command.Wait()
 	if p.command.ProcessState == nil {
-		return &processdomain.NativeFailure{Unknown: true}
+		return &process.NativeFailure{Unknown: true}
 	}
 	if err == nil {
 		return nil
 	}
 	if p.command.ProcessState.ExitCode() == watchdogSignalRefused {
-		return &processdomain.NativeFailure{Unknown: true}
+		return &process.NativeFailure{Unknown: true}
 	}
 	// The helper normally kills its OWN group after reporting root close. Its
 	// exact observed exit is known; it certifies neither command exit nor cleanup.
 	if _, ok := err.(*exec.ExitError); ok {
 		return nil
 	}
-	return &processdomain.NativeFailure{Unknown: true}
+	return &process.NativeFailure{Unknown: true}
 }
 
 // killed waits for the watchdog's end without reaping it and tells whether a
@@ -243,7 +243,7 @@ func (p *interactiveProcess) Wait() error {
 func (c *Child) Input(ctx context.Context, text string, eof bool) error {
 	c.mutex.Lock()
 	helper, ok := c.process.(*watchdogChild)
-	ready := ok && c.full && !c.finished && !c.signalAttempted && c.root == processdomain.RootRunning
+	ready := ok && c.full && !c.finished && !c.signalAttempted && c.root == process.RootRunning
 	c.mutex.Unlock()
 	if !ready || ctx.Err() != nil {
 		return io.ErrClosedPipe

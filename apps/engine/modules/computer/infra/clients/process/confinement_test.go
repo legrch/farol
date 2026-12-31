@@ -14,7 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // These tests inspect policy values, sealed launch construction and a labelled
@@ -189,7 +189,7 @@ func TestSeatbeltRefusesUnqualifiedPolicyBeforeNativeEvidence(t *testing.T) {
 			if err == nil {
 				_, err = selected.bind(command)
 			}
-			var failure *processdomain.NativeFailure
+			var failure *process.NativeFailure
 			if !errors.As(err, &failure) || failure.Unknown || evidence.calls != 0 {
 				t.Fatal("unqualified policy reached native evidence or was accepted", err)
 			}
@@ -320,11 +320,11 @@ func TestSeatbeltRefusesAProfileBeyondTheWrappedLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	bound.Confinement.ProfileSHA256 = plan.digest
-	var failure *processdomain.NativeFailure
-	if _, err := selected.bind(command); !errors.As(err, &failure) || failure.Reason != processdomain.RefusalConfinementPolicy {
+	var failure *process.NativeFailure
+	if _, err := selected.bind(command); !errors.As(err, &failure) || failure.Reason != process.RefusalConfinementPolicy {
 		t.Fatal("bind", err)
 	}
-	if _, err := selectedLaunch(selected, bound); !errors.As(err, &failure) || failure.Reason != processdomain.RefusalConfinementPolicy {
+	if _, err := selectedLaunch(selected, bound); !errors.As(err, &failure) || failure.Reason != process.RefusalConfinementPolicy {
 		t.Fatal("launch", err)
 	}
 	if err := selected.Qualify(context.Background(), bound); err == nil || evidence.calls != 0 {
@@ -461,7 +461,7 @@ func TestSeatbeltRefusesHomeCoveringAndPrivateStoreScopesBeforeNative(t *testing
 			if err == nil {
 				_, err = New(command, selected, &testClock{})
 			}
-			var failure *processdomain.NativeFailure
+			var failure *process.NativeFailure
 			if !errors.As(err, &failure) || failure.Unknown || evidence.calls != 0 {
 				t.Fatal("private scope accepted or reached native boundary", err)
 			}
@@ -528,7 +528,7 @@ func TestSeatbeltAgentScopesFollowOrdinaryAccess(t *testing.T) {
 						command.Environment = seatbeltEnvironment(selection, write)
 						plan, err := compileSeatbelt(selection, command)
 						if access == authority.ReadAccess && write {
-							var failure *processdomain.NativeFailure
+							var failure *process.NativeFailure
 							if !errors.As(err, &failure) || failure.Unknown || plan != nil {
 								t.Fatal("read-only agent scope accepted write", err)
 							}
@@ -635,7 +635,7 @@ func TestSeatbeltAgentScopesRetainRefusalsAndExclusions(t *testing.T) {
 				command.Environment = seatbeltEnvironment(selection, true)
 				change(&selection, &command)
 				plan, err := compileSeatbelt(selection, command)
-				var failure *processdomain.NativeFailure
+				var failure *process.NativeFailure
 				if !errors.As(err, &failure) || failure.Unknown || plan != nil || evidence.calls != 0 {
 					t.Fatal("agent scope bypassed refusal or reached native evidence", err)
 				}
@@ -1417,8 +1417,8 @@ func (d *driftingFacts) file(ctx context.Context, path string) (platformFileFact
 func TestTheSecondMeasurementKeepsItsOwnReason(t *testing.T) {
 	f := bundleFixtureCPU(t)
 	_, err := newRootScopedPlatformStrategy(context.Background(), f.descriptor, f.clock, &driftingFacts{platformFactPort: f.facts, path: f.descriptor.Backend.Path})
-	var refused *processdomain.NativeFailure
-	if !errors.As(err, &refused) || refused.Reason != processdomain.RefusalExecutableIntegrity {
+	var refused *process.NativeFailure
+	if !errors.As(err, &refused) || refused.Reason != process.RefusalExecutableIntegrity {
 		t.Fatalf("a changed image is refused as %v", err)
 	}
 }

@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // The qualified profile consumes the kernel pathname, not an alternative APFS,
@@ -31,5 +31,5 @@ func platformDescriptorPath(fd uintptr) (string, error) {
 			}
 		}
 	}
-	return "", &processdomain.NativeFailure{}
+	return "", &process.NativeFailure{}
 }
