@@ -186,7 +186,6 @@ func TestTaskHandoffParticipantWithdrawalBetweenCreateWritesRetainsOriginalThrea
 	f.keptBack(t, "create")
 	f.withdrawn.Store(false)
 	again, err := f.send(t, context.Background(), task.Create, "create")
-	_, _ = f.send(t, context.Background(), task.Create, "changed-id")
 	f.wrote(t, 1, 0)
 	if err != nil || again != op.Receipt {
 		t.Fatal("replacement effect", again, err)
@@ -468,11 +467,18 @@ func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 type taskHandoffProvider struct {
 	clientport.ProfileClient
 	// support runs first and names the context the concrete client qualifies in.
-	support  func(context.Context) (context.Context, error)
+	support func(context.Context) (context.Context, error)
+	// qualify is told of each entry of Supports, and returns what is told of its
+	// completion.
+	qualify  func() func(task.Capabilities, error)
 	dispatch func(context.Context, func(task.Reference) error) (task.Receipt, error)
 }
 
-func (p taskHandoffProvider) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
+func (p taskHandoffProvider) Supports(ctx context.Context, b task.Binding) (capabilities task.Capabilities, err error) {
+	if p.qualify != nil {
+		completed := p.qualify()
+		defer func() { completed(capabilities, err) }()
+	}
 	if p.support != nil {
 		var err error
 		if ctx, err = p.support(ctx); err != nil {
@@ -511,6 +517,48 @@ func taskHandoffBudget(t *testing.T) (context.Context, time.Time, <-chan struct{
 	execution, end := budgets.Execution(ctx)
 	t.Cleanup(end)
 	return ctx, deadline.Add(-2 * time.Second), execution.Done()
+}
+
+// taskHandoffExpiry is the clock of a budget whose execution is over only once
+// expire is called, so that no window of real time decides a case. Its total
+// deadline is far off.
+type taskHandoffExpiry struct {
+	context.Context
+	end     time.Time
+	over    chan struct{}
+	expired atomic.Bool
+}
+
+func (x *taskHandoffExpiry) expire() {
+	x.expired.Store(true)
+	close(x.over)
+}
+
+func (x *taskHandoffExpiry) now() time.Time {
+	if x.expired.Load() {
+		return x.end
+	}
+	return time.Now()
+}
+
+// within answers the execution itself for its deadline, and a real context for
+// every other one.
+func (x *taskHandoffExpiry) within(parent context.Context, at time.Time) (context.Context, context.CancelFunc) {
+	if !at.Equal(x.end) {
+		return context.WithDeadline(parent, at)
+	}
+	return &taskHandoffExpiry{Context: parent, end: x.end, over: x.over}, func() {}
+}
+
+func (x *taskHandoffExpiry) Deadline() (time.Time, bool) { return x.end, true }
+func (x *taskHandoffExpiry) Done() <-chan struct{}       { return x.over }
+func (x *taskHandoffExpiry) Err() error {
+	select {
+	case <-x.over:
+		return context.DeadlineExceeded
+	default:
+		return x.Context.Err()
+	}
 }
 
 type taskHandoffSettlement struct {
@@ -604,28 +652,44 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			writes := len(f.task.Pipe.Methods())
-			bounded, _, over := taskHandoffBudget(t)
-			if strings.HasPrefix(mode, "queued") {
-				<-over
-			} else {
-				f.provider(taskHandoffProvider{support: func(execution context.Context) (context.Context, error) {
-					select {
-					case <-execution.Done():
-					case <-time.After(3 * time.Second):
-						t.Error("the execution of the qualification does not end")
-					}
+			// The execution ends 2 s, the part kept for settlement, before the total.
+			settlement := time.Now().Add(20 * time.Second).Truncate(time.Millisecond)
+			expiry := &taskHandoffExpiry{end: settlement.Add(-2 * time.Second), over: make(chan struct{})}
+			budgets := budget.New(expiry.now, expiry.within)
+			f.build = tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: budgets}.Build
+			bounded, cancel, err := budgets.Effect(ctx, strconv.FormatInt(settlement.UnixMilli(), 10))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer cancel()
+			entered, completed := 0, []error{}
+			var qualified task.Capabilities
+			hook := taskHandoffProvider{qualify: func() func(task.Capabilities, error) {
+				entered++
+				return func(capabilities task.Capabilities, err error) {
+					qualified, completed = capabilities, append(completed, err)
+				}
+			}}
+			queued := strings.HasPrefix(mode, "queued")
+			if !queued {
+				hook.support = func(execution context.Context) (context.Context, error) {
+					expiry.expire()
 					if mode == "qualification-ends" {
 						return execution, execution.Err()
 					}
 					// The provider succeeds although its deadline has passed.
 					return context.WithoutCancel(execution), nil
-				}})
+				}
+			}
+			f.provider(hook)
+			writes := len(f.task.Pipe.Methods())
+			if queued {
+				expiry.expire()
 			}
 			receipt, err := f.send(t, bounded, action, operation)
 			after, readErr := f.task.Store.Read(ctx, "task")
 			admitted, lookup := f.task.Store.Lookup(ctx, operation)
-			if readErr != nil || lookup != nil || receipt.State == task.Known || err == nil {
+			if readErr != nil || lookup != nil || receipt != (task.Receipt{}) || !errors.Is(err, task.ErrUnavailable) {
 				t.Fatal("expired change was not refused", receipt, err, readErr, lookup)
 			}
 			if admitted != nil {
@@ -636,6 +700,20 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 			}
 			if f.task.Pipe.Count("turn/steer") != 0 || mode != "queued-message" && f.task.Pipe.Count("thread/start") != 0 {
 				t.Fatal("expired change reached the provider", f.task.Pipe.Methods()[writes:])
+			}
+			switch mode {
+			case "queued-create", "queued-message":
+				if entered != 0 || len(f.task.Pipe.Methods()) != writes {
+					t.Fatal("a queued change that had expired was qualified or sent", entered, f.task.Pipe.Methods()[writes:])
+				}
+			case "qualification-ends":
+				if entered != 1 || len(completed) != 1 || !errors.Is(completed[0], context.DeadlineExceeded) {
+					t.Fatal("the qualification did not end with the execution", entered, completed)
+				}
+			case "qualification-answers-late":
+				if entered != 1 || len(completed) != 1 || completed[0] != nil || !qualified.Create {
+					t.Fatal("the late qualification did not succeed", entered, completed, qualified)
+				}
 			}
 		})
 	}

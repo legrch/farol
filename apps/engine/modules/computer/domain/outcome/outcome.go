@@ -127,7 +127,7 @@ func limits(tool string, data *document.Object) []string {
 	_, unread := data.Member("resultUnavailable")
 	note(unread, "The result text was not read; the status beside it holds, and calling again is safe.")
 	_, none := data.Member("reason")
-	note(tool == "coding_project_list" && none, "Farol has no Codex project it can start an agent in now. Nothing was started. Do the work with the file and command tools instead, and do not call this again to wait for a project.")
+	note(tool == "coding_project_list" && none, "No coding project is available for a new agent now, so do not call this again to wait for one. If an agent you started earlier has no known outcome, read it with coding_task_operation_read and do not repeat its work. Otherwise do the work with the file and command tools.")
 	_, more := data.Member("next")
 	note(tool == "coding_task_list" && more, "Partial: more tasks follow: pass next as cursor.")
 	note(tool == "coding_task_stop" && !data.Flag("ended"), "The stop was requested, not confirmed: read coding_task_status until the lifecycle ends.")

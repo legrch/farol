@@ -30,7 +30,7 @@ func TestExplain(t *testing.T) {
 		"some left out":  {"computer_workspace_list", `{"status":"ok","data":{"unshown":{"links":1,"special":2,"unnamed":1}}}`, "1 link, 2 special files and 1 entry with a name Farol does not take are not shown."},
 		"already ended":  {"computer_shell_cancel", `{"status":"ok","data":{"status":"already_terminal"}}`, "The command had already ended, so nothing was cancelled: read its result with computer_shell_read."},
 		"more tasks":     {"coding_task_list", `{"status":"ok","data":{"rows":[],"next":"n"}}`, "Partial: more tasks follow: pass next as cursor."},
-		"no project":     {"coding_project_list", `{"status":"ok","data":{"projects":[],"reason":"TASK_CAPABILITY_UNAVAILABLE"}}`, "Farol has no Codex project it can start an agent in now. Nothing was started. Do the work with the file and command tools instead, and do not call this again to wait for a project."},
+		"no project":     {"coding_project_list", `{"status":"ok","data":{"projects":[],"reason":"TASK_CAPABILITY_UNAVAILABLE"}}`, "No coding project is available for a new agent now, so do not call this again to wait for one. If an agent you started earlier has no known outcome, read it with coding_task_operation_read and do not repeat its work. Otherwise do the work with the file and command tools."},
 		"a project":      {"coding_project_list", `{"status":"ok","data":{"projects":[{"projectId":"p"}]}}`, ""},
 		"stored state":   {"coding_task_status", `{"status":"ok","data":{"result":{"observed":false}}}`, "This is the state Farol stored last, not one seen just now."},
 		"unknown, asked": {"coding_task_operation_read", `{"status":"ok","data":{"receipt":{"state":"outcome_unknown"}}}`, "What became of this request is not known: do not send it again. The owner can look in the provider's own app."},
@@ -43,6 +43,16 @@ func TestExplain(t *testing.T) {
 	lost := Explain("computer_workspace_write", catalogue.Change, decoded(t, `{"status":"unknown","code":"X"}`), false, false)
 	if lost.Text("message") != maybe[catalogue.Change] || lost.Text("code") != "X" {
 		t.Errorf("%s", document.Compact(lost))
+	}
+}
+
+// The catalogue knows no operation history, so after a create whose outcome is
+// unknown an empty one must not say that nothing was started.
+func TestExplainAnEmptyCatalogueAfterAnUnknownCreate(t *testing.T) {
+	Explain("coding_task_create", catalogue.Change, decoded(t, `{"status":"unknown","code":"TASK_OUTCOME_UNKNOWN"}`), false, false)
+	got := Explain("coding_project_list", catalogue.Read, decoded(t, `{"status":"ok","data":{"projects":[],"reason":"TASK_CAPABILITY_UNAVAILABLE"}}`), false, false).Text("message")
+	if !strings.Contains(got, "read it with coding_task_operation_read and do not repeat its work") || strings.Contains(got, "Nothing was started") {
+		t.Error(got)
 	}
 }
 

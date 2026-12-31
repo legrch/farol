@@ -8925,5 +8925,12 @@ export function validate(name: string, value: unknown, depth = 0): boolean {
     if (Object.hasOwn(object, "result") && !Object.hasOwn(object, "id"))
       return false;
   }
+  // The reason says why there is no project, so it is there exactly then.
+  if (
+    name === "TaskHandoffCatalogue" &&
+    ((object.projects as readonly unknown[]).length === 0) !==
+      Object.hasOwn(object, "reason")
+  )
+    return false;
   return true;
 }
