@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -207,14 +208,14 @@ func TestAFailedCommandIsNoRefusal(t *testing.T) {
 
 // still is a desktop that is open and at rest, beside a connector that never runs.
 type still struct {
-	capability.AuthorityDesktop
+	capability.Admissions
 	capability.ExecutionConnector
 	capability.OriginalStops
 }
 
-func (still) Closed() bool   { return false }
-func (still) Running() bool  { return false }
-func (still) Starting() bool { return false }
+func (still) Facts() host.Facts { return host.Facts{} }
+func (still) Running() bool     { return false }
+func (still) Starting() bool    { return false }
 
 // holds is the owner of the authority over slot, beside a desktop at rest.
 func holds(slot *admission.Slot) *service.Service {

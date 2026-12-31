@@ -11,14 +11,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
@@ -61,9 +61,8 @@ type quiet struct {
 	slot *slots.Slot
 }
 
-func (quiet) Facts() capability.ResumeFacts  { return capability.ResumeFacts{} }
+func (quiet) Facts() host.Facts              { return host.Facts{} }
 func (quiet) QuietForUpdate() (func(), bool) { return func() {}, true }
-func (quiet) Closed() bool                   { return false }
 func (quiet) Running() bool                  { return false }
 func (quiet) Starting() bool                 { return false }
 func (quiet) Unresolved() bool               { return false }

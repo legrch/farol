@@ -154,7 +154,7 @@ func (d *drain) withdrawn(ctx context.Context) Outcome {
 // connector effect, and the generations it was admitted over, none unknown.
 func (d *drain) holds(ctx context.Context) bool {
 	deps := d.s.deps
-	if deps.Desktop.Closed() || deps.Connector.Unresolved() {
+	if deps.Desktop.Facts().Closed || deps.Connector.Unresolved() {
 		return false
 	}
 	shown := deps.Records.Current(ctx)

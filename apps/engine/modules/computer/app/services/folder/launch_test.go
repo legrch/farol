@@ -5,10 +5,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
 
 // A launch is told all that the withdrawal found, and only what is settled as
@@ -32,7 +31,7 @@ func TestALaunchIsToldWhatTheWithdrawalFound(t *testing.T) {
 
 func TestAdmissionsReadCurrentFactsBeforeTheSlot(t *testing.T) {
 	seen := false
-	ask := Admissions(func() capability.ResumeFacts { seen = true; return capability.ResumeFacts{Closed: true} }, func() bool { return seen })
+	ask := Admissions(func() host.Facts { seen = true; return host.Facts{Closed: true} }, func() bool { return seen })
 	if seen || ask() != (Facts{Closed: true, Connecting: true}) {
 		t.Fatal("stale admissions")
 	}

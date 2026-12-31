@@ -3,10 +3,10 @@ package folder
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
 
 // Launches is the withdrawal of the saved folders that are gone as a launch of
@@ -30,7 +30,7 @@ func (l Launches) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 }
 
 // Admissions samples the desktop before the connector reservation.
-func Admissions(facts func() capability.ResumeFacts, busy func() bool) func() Facts {
+func Admissions(facts func() host.Facts, busy func() bool) func() Facts {
 	return func() Facts {
 		held := facts()
 		return Facts{Closed: held.Closed, Connecting: busy()}

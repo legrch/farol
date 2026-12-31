@@ -8,6 +8,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -204,20 +205,13 @@ type ChangeReservation interface {
 }
 
 // Admissions is what the desktop's own admissions say, as this process holds
-// it. Closed answers from memory, without a lock: a drain asks it inside the
-// settings turn. The facts are pushed by computer.desktop.facts,
-// served in the order it was sent. A change runs as long as a stop takes, so the
-// transport serves change, hold and release as Concurrent methods: none waits
-// behind another, and none holds a push back.
+// it, and the desktop as a command of the computer's owner asks it. The facts
+// are pushed by computer.desktop.facts, served in the order it was sent. A
+// change runs as long as a stop takes, so the transport serves change, hold and
+// release as Concurrent methods: none waits behind another, and none holds a
+// push back.
 type Admissions interface {
-	// Closed reports a Quit. It is set before Quit goes
-	// on.
-	Closed() bool
-}
-
-// AuthorityDesktop is the desktop as a command of the computer's owner
-type AuthorityDesktop interface {
-	Admissions
-	// Facts answers from memory.
-	Facts() ResumeFacts
+	// Facts answers from memory, without a lock of another owner: a drain asks
+	// it inside the settings turn. A Quit is set in it before Quit goes on.
+	Facts() host.Facts
 }

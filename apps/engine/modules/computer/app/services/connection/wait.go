@@ -81,7 +81,7 @@ func (s *Service) askAgain() {
 	owed := s.owed
 	due := owed != nil && owed.asked < maxAsks && !s.closed && s.stopping == 0 && len(s.starts) == 0
 	s.mu.unlock()
-	if !due || s.deps.Desktop.Closed() {
+	if !due || s.deps.Desktop.Facts().Closed {
 		return
 	}
 	if s.deps.Earlier() {

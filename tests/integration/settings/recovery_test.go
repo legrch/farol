@@ -17,8 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
@@ -35,7 +33,9 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
@@ -164,11 +164,9 @@ type around struct {
 	unconfirmed *bool
 }
 
-func (around) Facts() capability.ResumeFacts                      { return capability.ResumeFacts{} }
-func (around) Changed()                                           {}
+func (around) Facts() host.Facts                                  { return host.Facts{} }
 func (around) Quiet() (func(), bool)                              { return func() {}, true }
 func (around) QuietForUpdate() (func(), bool)                     { return func() {}, true }
-func (around) Closed() bool                                       { return false }
 func (around) Running() bool                                      { return false }
 func (around) Starting() bool                                     { return false }
 func (around) Unresolved() bool                                   { return false }

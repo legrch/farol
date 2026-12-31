@@ -19,6 +19,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -126,9 +127,7 @@ func (o *outside) Close(context.Context, capability.CloseOrder) (connector.Closu
 func (o *outside) Write(context.Context, audit.Own)                         {}
 func (o *outside) Sample(context.Context, string) (connector.Verdict, bool) { return "", false }
 func (o *outside) Reference(context.Context) (string, bool, error)          { return "file:/key", true, nil }
-func (o *outside) Closed() bool                                             { return false }
-func (o *outside) Configuring() bool                                        { return false }
-func (o *outside) Fresh() bool                                              { return false }
+func (o *outside) Facts() host.Facts                                        { return host.Facts{} }
 func (o *outside) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
@@ -213,7 +212,7 @@ func startsOver(records app.Starts, holder *authorityapp.Service, slot *admissio
 	around := &outside{reservation: authorityapp.Reservation{Authority: holder}, slot: slot}
 	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
-		Keys: around, Desktop: around, Log: around, RowID: func() string { return "row" }, BuildID: strings.Repeat("a", 64),
+		Keys: around, Desktop: around, Recovery: around, Log: around, RowID: func() string { return "row" }, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		NewID: func() string { return workspace },
 		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})

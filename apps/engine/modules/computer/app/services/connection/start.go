@@ -39,7 +39,7 @@ func (s *Service) start(mine *begun, command StartCommand, done func()) Outcome 
 	}
 	s.overtake()
 	ctx := mine.ctx
-	if s.deps.Desktop.Closed() {
+	if s.deps.Desktop.Facts().Closed {
 		return refused(connector.RefusedAuthority)
 	}
 	if command.Resume {
@@ -74,7 +74,7 @@ func (s *Service) withheld(ctx context.Context) *Outcome {
 		held = Outcome{Status: folders.Status, Code: folders.Code}
 	case !folders.Settled:
 		held = Outcome{Status: Unknown}
-	case ctx.Err() != nil || s.deps.Desktop.Closed():
+	case ctx.Err() != nil || s.deps.Desktop.Facts().Closed:
 		held = refused(connector.RefusedAuthority)
 	default:
 		return nil

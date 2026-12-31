@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
@@ -13,7 +14,7 @@ import (
 type free struct {
 	capability.ExecutionConnector
 	capability.OriginalStops
-	capability.AuthorityDesktop
+	capability.Admissions
 }
 
 func (free) Claim() (func(), bool) { return func() {}, true }
@@ -22,7 +23,7 @@ func (free) Running() bool { return false }
 
 func (free) Starting() bool { return false }
 
-func (free) Closed() bool { return false }
+func (free) Facts() host.Facts { return host.Facts{} }
 
 func (free) Status(context.Context) (journal.StopLedger, error) { return journal.StopLedger{}, nil }
 

@@ -12,7 +12,7 @@ func (a *attempt) checkStops(intent connector.StartIntent) (bool, Outcome) {
 	if !a.recovered() || !deps.Slot.Claimed() || !deps.Reservation.Stands(a.kept) {
 		return false, a.end(connector.RefusedAuthority)
 	}
-	if deps.Desktop.Closed() {
+	if deps.Desktop.Facts().Closed {
 		return false, a.end(connector.RefusedStart)
 	}
 	// An original stop can be pending before any record of a change: no start
@@ -53,7 +53,7 @@ func (a *attempt) admit(intent connector.StartIntent) Outcome {
 	}
 	held, _, _ := s.held(a.kept)
 	refusal := connector.AdmitStart(held, connector.StartGate{
-		OriginalStopClear: true, Unresolved: s.unresolved(), Withheld: deps.Records.Withheld(a.kept), Fence: deps.Desktop.Fence(),
+		OriginalStopClear: true, Unresolved: s.unresolved(), Withheld: deps.Records.Withheld(a.kept), Fence: s.fence(),
 		Running: deps.Tunnel.State().Running, Repair: intent.Repairs(),
 	})
 	if refusal != nil {

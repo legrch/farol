@@ -32,7 +32,7 @@ type LaunchResult struct {
 // refused, and not spent, while the desktop has not pushed its facts or closed
 // admission, also where that began during the withdrawal.
 func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchResult, error) {
-	if s.deps.Desktop.Closed() {
+	if s.deps.Desktop.Facts().Closed {
 		return &LaunchResult{Outcome: refused(connector.RefusedAuthority)}, nil
 	}
 	s.mu.lock()
@@ -43,7 +43,7 @@ func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchRes
 		return &LaunchResult{Outcome: ran(runSkipped), Run: runSkipped}, nil
 	}
 	folders := s.deps.Folders.Withdraw(ctx)
-	closed := s.deps.Desktop.Closed()
+	closed := s.deps.Desktop.Facts().Closed
 	s.mu.lock()
 	s.spent, s.looks = !closed, false
 	s.mu.unlock()

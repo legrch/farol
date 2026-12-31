@@ -13,25 +13,18 @@
 // included, and never waits behind an effect.
 package host
 
-import "context"
+import (
+	"context"
 
-// Snapshot is the whole of what the desktop pushes.
-type Snapshot struct {
-	// Quit: Quit has closed admission. It never opens again.
-	Quit bool
-	// Configuring: a configuration request is being served.
-	Configuring bool
-	// Fresh: this session never owned a tunnel an earlier run left.
-	Fresh bool
-	// Resources names the app's execution resources, nil where none is told.
-	Resources *Resources
-}
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+)
 
-// Dependencies are the owners around the facts.
-type Dependencies struct {
-	// Recheck confirms the running bundle before a connector start.
-	Recheck func(context.Context, string, string) error
-}
+var (
+	_ capability.Admissions    = (*Capability)(nil)
+	_ capability.StartDesktop  = (*Capability)(nil)
+	_ capability.ResumeDesktop = (*Capability)(nil)
+)
 
 // gate is a lock held by filling it.
 type gate chan struct{}
@@ -40,24 +33,42 @@ func (g gate) lock() { g <- struct{}{} }
 
 func (g gate) unlock() { <-g }
 
-// Service is the one owner of the desktop's facts.
-type Service struct {
-	deps Dependencies
+// Capability is the one owner of the desktop's facts.
+type Capability struct {
+	// recheck confirms the running bundle before a connector start.
+	recheck func(context.Context, string, string) error
 	// mu guards the rest.
 	mu gate
 	// pushed: a first push was taken. counter is that of the newest one.
 	pushed  bool
 	counter uint64
-	held    Snapshot
+	held    host.Snapshot
 	// quit stays once any push said so.
 	quit bool
 	// entries are the tasks and edits under way, by the desktop's operation.
-	entries map[string]Kind
+	entries map[string]host.Kind
 	// quiet counts the drains that hold every task and edit off.
 	quiet int
 }
 
-// New composes the owner. Nothing is known until the first push.
-func New(deps Dependencies) *Service {
-	return &Service{deps: deps, mu: make(gate, 1), entries: map[string]Kind{}}
+// New composes the owner. Nothing is known until the first push. recheck may be
+// nil, which confirms nothing further.
+func New(recheck func(context.Context, string, string) error) *Capability {
+	return &Capability{recheck: recheck, mu: make(gate, 1), entries: map[string]host.Kind{}}
+}
+
+// closed reports that nothing is admitted. The caller holds mu.
+func (c *Capability) closed() bool { return !c.pushed || c.quit }
+
+// once is a release that counts at its first call only.
+func (c *Capability) once(release func()) func() {
+	released := false
+	return func() {
+		c.mu.lock()
+		defer c.mu.unlock()
+		if !released {
+			released = true
+			release()
+		}
+	}
 }

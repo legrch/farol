@@ -10,6 +10,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -25,8 +26,8 @@ type helper struct {
 	judge func()
 }
 
-func (helper) Shipped() *tunnel.Executable {
-	return &tunnel.Executable{Path: "/fixture"}
+func (helper) Facts() host.Facts {
+	return host.Facts{Told: &host.Resources{Client: &tunnel.Executable{Path: "/fixture"}}}
 }
 
 func (h helper) Probe(context.Context, tunnel.Selection) (*tunnel.Probed, error) {

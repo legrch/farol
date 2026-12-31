@@ -68,7 +68,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 	if !known {
 		return s.refused(ctx, codeInput)
 	}
-	if s.deps.Desktop.Closed() {
+	if s.deps.Desktop.Facts().Closed {
 		return s.refused(ctx, codeTransition)
 	}
 	// A check that lasts between its calls would refuse every change until it
@@ -127,7 +127,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 	// The first look named the refusal without the reservation. A start may have
 	// run whole since, and a Quit begun, so the facts are judged again now that
 	// no other holder can move them.
-	if s.deps.Desktop.Closed() {
+	if s.deps.Desktop.Facts().Closed {
 		return s.refused(ctx, codeTransition)
 	}
 	if code := rule.Refusal(s.facts()); code != "" {

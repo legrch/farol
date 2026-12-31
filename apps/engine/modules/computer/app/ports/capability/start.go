@@ -4,13 +4,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // The owners around one start of the connector and its recovery, as their owner
@@ -171,13 +171,7 @@ type LaunchRecovery interface {
 // StartDesktop is what only the desktop knows. All but Resources answer from
 // memory.
 type StartDesktop interface {
-	// Closed reports a Quit.
-	Closed() bool
-	// Configuring reports a configuration request being served.
-	Configuring() bool
-	// Fresh reports a session that never owned a tunnel an earlier run left.
-	Fresh() bool
-	LaunchRecovery
+	Facts() host.Facts
 	// Resources confirms the current execution resources before a start.
 	Resources(context.Context) (client.TunnelResources, error)
 }

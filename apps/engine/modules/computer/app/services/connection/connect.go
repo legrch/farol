@@ -134,7 +134,7 @@ func (s *Service) discover(ctx context.Context, held connector.Settings, fixture
 	}
 	// The fixture is a path the desktop already selected for an isolated test.
 	// It cannot override the executable pinned by this build.
-	selection := tunnel.Selection{Expected: s.deps.Build.Shipped(), Path: fixture}
+	selection := tunnel.Selection{Expected: s.deps.Build.Facts().Shipped(), Path: fixture}
 	if selection.Expected != nil {
 		selection.Path = selection.Expected.Path
 	}

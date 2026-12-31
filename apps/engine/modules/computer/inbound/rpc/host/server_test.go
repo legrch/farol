@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -18,13 +18,13 @@ import (
 
 type served struct {
 	t       *testing.T
-	owner   *app.Service
+	owner   *app.Capability
 	methods map[string]envelope.Method
 	calls   int
 }
 
 // methodsOf are the desktop methods over owner, opened as boot does.
-func methodsOf(t *testing.T, owner *app.Service) map[string]envelope.Method {
+func methodsOf(t *testing.T, owner *app.Capability) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(owner).Register(server)
@@ -37,7 +37,7 @@ func methodsOf(t *testing.T, owner *app.Service) map[string]envelope.Method {
 }
 
 func serve(t *testing.T) *served {
-	owner := app.New(app.Dependencies{})
+	owner := app.New(nil)
 	return &served{t: t, owner: owner, methods: methodsOf(t, owner)}
 }
 
@@ -71,9 +71,8 @@ func TestThePushAndTheEntriesOverTheWire(t *testing.T) {
 	s.ok("computer.desktop.enter", `{"kind":"chatgpt-task","operationId":"task"}`, `{"admission":"closed"}`)
 	s.ok("computer.desktop.facts", `{"counter":"7",`+quiet+`,"resources":{"executable":"/app/run","directory":"/app/code"}}`, `{"applied":true}`)
 	s.ok("computer.desktop.facts", `{"counter":"7",`+quiet+`}`, `{"applied":false}`)
-	held, err := s.owner.Facts(context.Background(), app.FactsQuery{})
-	if err != nil || held.Closed {
-		t.Fatalf("%+v %v", held, err)
+	if held := s.owner.Facts(); held.Closed {
+		t.Fatalf("%+v", held)
 	}
 	s.ok("computer.desktop.enter", `{"kind":"chatgpt-task","operationId":"task"}`, `{"admission":"entered"}`)
 	s.ok("computer.desktop.enter", `{"kind":"chatgpt-task","operationId":"task"}`, `{"admission":"entered"}`)
@@ -82,7 +81,7 @@ func TestThePushAndTheEntriesOverTheWire(t *testing.T) {
 	}
 	s.ok("computer.desktop.leave", `{"operationId":"task"}`, `{}`)
 	s.ok("computer.desktop.leave", `{"operationId":"task"}`, `{}`)
-	release, ok := (app.Desktop{Owner: s.owner}).Quiet()
+	release, ok := s.owner.Quiet()
 	if !ok || release == nil {
 		t.Fatal("still entered")
 	}
@@ -119,7 +118,7 @@ func TestAMalformedOrRepeatedRequestHasNoEffect(t *testing.T) {
 
 // Served in the order they were sent, none behind another.
 func TestTheMethodsAreOrderedAndTheirBodiesClosed(t *testing.T) {
-	methods := methodsOf(t, app.New(app.Dependencies{}))
+	methods := methodsOf(t, app.New(nil))
 	if len(methods) != 3 {
 		t.Fatal(methods)
 	}
@@ -133,7 +132,7 @@ func TestTheMethodsAreOrderedAndTheirBodiesClosed(t *testing.T) {
 // The operation ID is spent by the call that carried it, though no owner was
 // asked.
 func TestACallerThatLeftReachesNoOwner(t *testing.T) {
-	owner := app.New(app.Dependencies{})
+	owner := app.New(nil)
 	s := &served{t: t, owner: owner, methods: methodsOf(t, owner)}
 	gone, leave := context.WithCancel(t.Context())
 	leave()
@@ -152,9 +151,8 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	}
 	// The counter of the push that left is still newer, and no task was entered.
 	s.ok("computer.desktop.facts", `{"counter":"1",`+quiet+`}`, `{"applied":true}`)
-	held, err := owner.Facts(context.Background(), app.FactsQuery{})
-	if err != nil || held.Task {
-		t.Fatalf("an owner was reached: %+v %v", held, err)
+	if held := owner.Facts(); held.Task {
+		t.Fatalf("an owner was reached: %+v", held)
 	}
 }
 

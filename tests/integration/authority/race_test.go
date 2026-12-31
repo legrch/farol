@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -26,8 +24,10 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -126,11 +126,8 @@ func (r racingTunnel) State() tunneldomain.State {
 }
 
 // The facts of a desktop with nothing under way, a key and an empty journal.
-func (*racing) Closed() bool                   { return false }
-func (*racing) Facts() capability.ResumeFacts  { return capability.ResumeFacts{} }
+func (*racing) Facts() host.Facts              { return host.Facts{} }
 func (*racing) QuietForUpdate() (func(), bool) { return func() {}, true }
-func (*racing) Configuring() bool              { return false }
-func (*racing) Fresh() bool                    { return false }
 func (*racing) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
@@ -197,7 +194,7 @@ func composed(t *testing.T) *around {
 		Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
 	a.records = owner.Starts{Settings: a.saved}
 	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: service.Reservation{Authority: a.changes}, Slot: slot,
-		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Desktop: world,
+		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Desktop: world, Recovery: world,
 		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name, RowID: name})
 	return a
 }

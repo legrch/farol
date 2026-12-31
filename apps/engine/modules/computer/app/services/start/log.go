@@ -207,7 +207,7 @@ func (s *Service) endLeftOnClose() {
 	if nothing {
 		return
 	}
-	quitting := s.deps.Desktop.Closed()
+	quitting := s.deps.Desktop.Facts().Closed
 	s.mu.lock()
 	var left []func(halting)
 	if s.closes > 1 || s.closes == 1 && !quitting {

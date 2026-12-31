@@ -20,6 +20,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -103,7 +104,7 @@ func newWorld(t *testing.T, name string) (*world, *Service) {
 func (w *world) service() *Service {
 	return New(Dependencies{
 		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
-		Samples: w, Keys: w, Desktop: w, Log: w,
+		Samples: w, Keys: w, Desktop: w, Recovery: w, Log: w,
 		MCP:     client.TunnelMCP{Program: "/farol", Command: "computer-mcp"},
 		Root:    func() (string, bool) { return "root", true },
 		Held:    func(string) bool { w.mu.Lock(); defer w.mu.Unlock(); return w.held },
@@ -567,9 +568,12 @@ func (w *world) Reference(context.Context) (string, bool, error) {
 	}
 	return "", false, errors.New("synthetic")
 }
-func (w *world) Closed() bool      { w.mu.Lock(); defer w.mu.Unlock(); return w.closed }
-func (w *world) Configuring() bool { return w.configuring }
-func (w *world) Fresh() bool       { return w.fresh }
+func (w *world) Facts() host.Facts {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return host.Facts{Closed: w.closed, Configuring: w.configuring, Fresh: w.fresh}
+}
+
 func (w *world) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
@@ -665,5 +669,17 @@ func TestAWithdrawalEndsAWaitingLimitQuestion(t *testing.T) {
 	if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedStart) ||
 		!w.running || len(w.orders) != 0 || len(w.opened) != 0 {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
+	}
+}
+
+// concluded is a labelled double of what the launch concluded.
+type concluded struct{ fence *connector.FenceRecovery }
+
+func (c concluded) Fence() *connector.FenceRecovery { return c.fence }
+
+func TestTheFenceIsWhatTheLaunchConcluded(t *testing.T) {
+	fence := &connector.FenceRecovery{Status: "reconciled"}
+	if New(Dependencies{}).fence() != nil || New(Dependencies{Recovery: concluded{fence}}).fence() != fence {
+		t.Fatal("not the concluded fence")
 	}
 }

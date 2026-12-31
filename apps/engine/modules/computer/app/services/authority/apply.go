@@ -3,11 +3,10 @@ package authority
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -46,7 +45,7 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 		return result, nil
 	}
 	// A desktop that quits, or has not said what it knows, admits no command.
-	if s.deps.Desktop.Closed() {
+	if s.deps.Desktop.Facts().Closed {
 		result.Status, result.Code = Refused, codeTransition
 		return result, nil
 	}

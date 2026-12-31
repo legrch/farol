@@ -10,6 +10,7 @@ import (
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -22,7 +23,6 @@ import (
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
@@ -81,7 +81,7 @@ func (r *container) computer() *computerOwners { return &r.computers }
 // the facts alone.
 type connectionOwners struct {
 	// desktopFacts is what only the desktop knows, as it last pushed it.
-	desktopFacts *hostservice.Service
+	desktopFacts *hostcap.Capability
 	// slot is the connector's one task: a start, a stop for a change and every
 	// check claim this one.
 	slot *admission.Slot

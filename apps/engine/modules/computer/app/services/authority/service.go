@@ -80,7 +80,7 @@ type Dependencies struct {
 	Continuity repo.ContinuityCustody
 	Lifecycle  capability.ExecutionLifecycle
 	Connector  capability.ExecutionConnector
-	Desktop    capability.AuthorityDesktop
+	Desktop    capability.Admissions
 	// Changes and Folders make what an admitted command of the owner asks for.
 	Changes capability.AuthorityChanges
 	Folders capability.AuthorityFolders

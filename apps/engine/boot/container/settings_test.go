@@ -19,12 +19,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -205,7 +205,7 @@ func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
 	ingress, store, directory, _ := writtenRoot(t)
 	runtime := &container{computers: computerOwners{connector: &Connector{}}}
 	runtime.computer().ingress, runtime.computer().store, runtime.computer().reserving = ingress, store, unconnected
-	runtime.computer().desktopFacts = hostservice.New(hostservice.Dependencies{})
+	runtime.computer().desktopFacts = hostcap.New(nil)
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
 	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
 		t.Fatal(err)

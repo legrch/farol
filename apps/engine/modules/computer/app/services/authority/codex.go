@@ -24,7 +24,7 @@ func (s *Service) choose(ctx context.Context, command ApplyCommand, result *Appl
 	if s.deps.Records == nil {
 		return refuse(codeUnavailable)
 	}
-	if s.deps.Desktop.Closed() {
+	if s.deps.Desktop.Facts().Closed {
 		return refuse(codeTransition)
 	}
 	rule, _ := admission.Of(kind)
@@ -39,7 +39,7 @@ func (s *Service) choose(ctx context.Context, command ApplyCommand, result *Appl
 		return refuse(checked.Refused)
 	}
 	// Farol may have begun to quit meanwhile: then nothing is told or saved.
-	if s.deps.Desktop.Closed() {
+	if s.deps.Desktop.Facts().Closed {
 		return refuse(codeTransition)
 	}
 	checked.Report(ctx)

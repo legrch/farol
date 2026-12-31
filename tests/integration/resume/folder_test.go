@@ -26,6 +26,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -45,7 +46,7 @@ type around struct {
 	owner            *app.Service
 	file             *memory
 	root             string
-	facts            capability.ResumeFacts
+	facts            host.Facts
 	running, pending bool
 	slot             *admission.Slot
 	lifecycle        error
@@ -56,9 +57,8 @@ type around struct {
 	reading func()
 }
 
-func (a *around) Facts() capability.ResumeFacts { return a.facts }
-func (a *around) Changed()                      {}
-func (a *around) Quiet() (func(), bool)         { panic("a check takes no quiet") }
+func (a *around) Facts() host.Facts     { return a.facts }
+func (a *around) Quiet() (func(), bool) { panic("a check takes no quiet") }
 
 // The authority's ports.
 func (a *around) Current(ctx context.Context) *document.Object {
@@ -108,12 +108,11 @@ func (c connectorOwner) StopIdle(context.Context) (bool, error) {
 }
 
 type admissions struct {
-	capability.AuthorityDesktop
+	capability.Admissions
 	a *around
 }
 
-func (d admissions) Facts() capability.ResumeFacts { return d.a.facts }
-func (d admissions) Closed() bool                  { return false }
+func (d admissions) Facts() host.Facts { return d.a.facts }
 
 // The folder owner's ports.
 type browser struct {

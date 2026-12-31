@@ -12,6 +12,7 @@ import (
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
 
 // world is every owner around the connection, in memory. It notes each effect in
@@ -96,9 +97,11 @@ func (w *world) set(change func()) {
 	change()
 }
 
-func (w *world) Closed() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.closed }
-
-func (w *world) Configuring() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.configuring }
+func (w *world) Facts() host.Facts {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return host.Facts{Closed: w.closed, Configuring: w.configuring}
+}
 
 func (w *world) Current(context.Context) *document.Object {
 	w.mu.Lock()

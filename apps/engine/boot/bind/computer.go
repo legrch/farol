@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
@@ -12,7 +13,6 @@ import (
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	hostapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -168,7 +168,7 @@ func Browse(folders *browsesvc.Service) invocation.Group {
 }
 
 // Host is the facts the desktop pushes, where this launch has their owner.
-func Host(facts *hostapp.Service) invocation.Group {
+func Host(facts *hostcap.Capability) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { hostrpc.New(facts).Register(server) },
 		Procedures: []string{

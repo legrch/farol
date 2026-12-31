@@ -23,6 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -157,7 +158,7 @@ func compose(t *testing.T, held *document.Object, scripted script) *desktop {
 }
 
 func (d *desktop) begin() {
-	d.service = service.New(service.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Desktop: d,
+	d.service = service.New(service.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Desktop: d, Changed: d.Changed,
 		Authority: hold{d, "authority"}, Slot: hold{d, "slot"}, Timers: d, BuildID: build})
 }
 
@@ -492,8 +493,8 @@ func (d *desktop) Identify(context.Context, string) (authority.RootIdentity, boo
 	return *d.inode, false, nil
 }
 
-func (d *desktop) Facts() capability.ResumeFacts {
-	return capability.ResumeFacts{Closed: d.flag("closed"), Editing: d.flag("editing"), Task: d.flag("task")}
+func (d *desktop) Facts() host.Facts {
+	return host.Facts{Closed: d.flag("closed"), Editing: d.flag("editing"), Task: d.flag("task")}
 }
 
 func (d *desktop) Changed() { d.note("changed") }

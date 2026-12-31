@@ -3,10 +3,10 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -87,25 +87,12 @@ type ResumeVerification struct {
 	Confirms    *authority.RootIdentity
 }
 
-// ResumeDesktop is what only the desktop knows, and the one thing it is told.
+// ResumeDesktop is what only the desktop knows.
 type ResumeDesktop interface {
 	// Facts answers from memory.
-	Facts() ResumeFacts
+	Facts() host.Facts
 	// Quiet holds every task and edit off until release, in the one step they
 	// are taken in; false where a task, an edit or a configuration request is
 	// under way, or nothing is admitted. It never waits.
 	Quiet() (release func(), ok bool)
-	// Changed says that what the window shows about a file mark moved. It never
-	// blocks and never calls back.
-	Changed()
-}
-
-// ResumeFacts are the desktop's admissions at one moment.
-type ResumeFacts struct {
-	// Closed: Quit has closed admission.
-	Closed bool
-	// Editing: a workspace change is reserved.
-	Editing bool
-	// Task: a ChatGPT or Codex host task may be using a running connector.
-	Task bool
 }

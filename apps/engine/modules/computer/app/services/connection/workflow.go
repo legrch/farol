@@ -69,7 +69,7 @@ func (w *workflow) enter(step Step) bool {
 	switch {
 	case w.ctx.Err() != nil:
 		w.result.Outcome = refused(connector.RefusedDisconnected)
-	case w.service.deps.Desktop.Closed():
+	case w.service.deps.Desktop.Facts().Closed:
 		w.result.Outcome = refused(connector.RefusedAuthority)
 	default:
 		return true

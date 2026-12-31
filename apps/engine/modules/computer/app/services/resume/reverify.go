@@ -53,7 +53,7 @@ func (s *Service) show(check connector.FolderCheck) {
 	}
 	s.mark.Check = check
 	s.remember(check)
-	s.deps.Desktop.Changed()
+	s.changed()
 }
 
 // marking reports a connection that the check of the present mark keeps back
@@ -217,7 +217,7 @@ func (s *Service) reverify() reverified {
 	if passed {
 		restore := s.mark.Restore
 		s.drop()
-		s.deps.Desktop.Changed()
+		s.changed()
 		return reverified{passed: true, restore: restore}
 	}
 	after := s.current()
@@ -292,4 +292,11 @@ func (s *Service) giveUp(decided *document.Object) reverified {
 	}
 	s.show(connector.FailedFolder)
 	return reverified{outcome: checkFailed}
+}
+
+// changed tells the listener, where there is one.
+func (s *Service) changed() {
+	if s.deps.Changed != nil {
+		s.deps.Changed()
+	}
 }

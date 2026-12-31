@@ -27,8 +27,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
@@ -38,8 +36,10 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -191,7 +191,11 @@ func (s documents) SaveConditional(expected, next *document.Object, fence repo.D
 // Closed answers the drain's questions as the rows recorded them. The admission
 // asks before a drain begins, which no row knows: there the desktop is open, and
 // the service's own tests close it.
-func (d *bench) Closed() bool {
+func (d *bench) Facts() host.Facts {
+	return host.Facts{Closed: d.closed()}
+}
+
+func (d *bench) closed() bool {
 	if !slices.Contains(d.events, "continuity") {
 		return false
 	}
@@ -200,8 +204,7 @@ func (d *bench) Closed() bool {
 	return d.plan.Closed || d.plan.Stale > 0 && d.asked >= d.plan.Stale
 }
 
-// No recorded command asks a folder or a hold of the desktop.
-func (d *bench) Facts() capability.ResumeFacts  { panic("no folder command") }
+// No recorded command asks a hold of the desktop.
 func (d *bench) QuietForUpdate() (func(), bool) { panic("no update") }
 
 func (d *bench) TransitionStatus(context.Context) (journal.Custody, error) {
@@ -316,7 +319,7 @@ func (s session) Close(context.Context, capability.CloseOrder) (connector.Closur
 // onDesktop is what the owner of the stops asks the desktop.
 type onDesktop struct{ capability.StartDesktop }
 
-func (onDesktop) Fresh() bool { return false }
+func (onDesktop) Facts() host.Facts { return host.Facts{} }
 
 // starts is the real owner of the connector's stops. A start under way and an
 // effect of unknown outcome are the row's.

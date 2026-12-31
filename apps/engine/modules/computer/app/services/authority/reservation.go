@@ -85,7 +85,7 @@ func (r Reservation) ReserveKeyChange(ctx context.Context) (func(), connector.Re
 			release()
 		}
 	}()
-	if s.deps.Desktop.Closed() {
+	if s.deps.Desktop.Facts().Closed {
 		return nil, recorded(s.refused(ctx, codeTransition))
 	}
 	free, claimed := s.deps.Connector.Claim()

@@ -113,6 +113,9 @@ type Dependencies struct {
 	Samples     capability.StartSamples
 	Keys        capability.StartKeys
 	Desktop     capability.StartDesktop
+	// Recovery is what this launch concluded of the execution fence; nil
+	// concludes nothing.
+	Recovery capability.LaunchRecovery
 	// MCP is the server the tunnel client is configured to run. Each start names
 	// its own launch contract.
 	MCP client.TunnelMCP
@@ -303,4 +306,12 @@ func (s *Service) answer(ctx context.Context, status Status, code string) Outcom
 
 func (s *Service) refused(ctx context.Context, code connector.Refusal) Outcome {
 	return s.answer(ctx, connector.RecordRefused, string(code))
+}
+
+// fence is what the launch recovery of the execution fence left.
+func (s *Service) fence() *connector.FenceRecovery {
+	if s.deps.Recovery == nil {
+		return nil
+	}
+	return s.deps.Recovery.Fence()
 }

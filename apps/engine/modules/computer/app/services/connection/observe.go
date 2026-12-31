@@ -42,7 +42,7 @@ func (s *Service) failed() {
 // finds nothing meanwhile: the check stays owed until the word that a command was
 // answered, or the timer where that word is lost.
 func (s *Service) followUp() bool {
-	if s.deps.Busy() || s.deps.Desktop.Configuring() {
+	if s.deps.Busy() || s.deps.Desktop.Facts().Configuring {
 		return false
 	}
 	s.mu.lock()

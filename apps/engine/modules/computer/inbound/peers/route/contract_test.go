@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -21,7 +22,7 @@ import (
 // owners stand in for the two owners: what each was asked, and what it says.
 type owners struct {
 	capability.AuthorityChanges
-	capability.AuthorityDesktop
+	capability.Admissions
 	capability.AuthorityRecords
 	capability.OriginalStops
 	capability.ExecutionConnector
@@ -96,7 +97,7 @@ func (o *owners) AnnouncedRoute(route *document.Object) func(context.Context) fu
 	}
 }
 func (o *owners) ByOwner(ctx context.Context) context.Context { return settings.Changes{}.ByOwner(ctx) }
-func (o *owners) Closed() bool                                { return false }
+func (o *owners) Facts() host.Facts                           { return host.Facts{} }
 func (o *owners) Running() bool                               { return false }
 func (o *owners) Busy() bool                                  { return false }
 func (o *owners) Starting() bool                              { return false }

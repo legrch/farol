@@ -544,3 +544,12 @@ func TestAnUnknownCheckOfThePlainResumeIsSettledByTheFile(t *testing.T) {
 		})
 	}
 }
+
+func TestAMovedMarkIsToldWhereSomeoneListens(t *testing.T) {
+	told := 0
+	(&Service{deps: Dependencies{Changed: func() { told++ }}}).changed()
+	(&Service{}).changed()
+	if told != 1 {
+		t.Fatal(told)
+	}
+}

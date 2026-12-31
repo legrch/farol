@@ -32,7 +32,7 @@ func (s *Service) Acquire(_ context.Context, command AcquireCommand) (*AcquireRe
 // refused. The owner's Stop or removal ends it, and then its release gives nothing
 // back.
 func (s *Service) check(result *AcquireResult) func() {
-	if s.deps.Desktop.Closed() {
+	if s.deps.Desktop.Facts().Closed {
 		return nil
 	}
 	release, claimed := s.deps.Slot.Hold(func() {})

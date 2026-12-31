@@ -41,7 +41,7 @@ func (a *attempt) recovered() bool {
 // the start. It is what the tunnel owner asks while it waits for the client:
 // neither a cancellation nor an expiry is in it, so that what was dispatched is
 // waited for and recorded.
-func (a *attempt) alive() bool { return !a.s.deps.Desktop.Closed() && !a.s.unheard() }
+func (a *attempt) alive() bool { return !a.s.deps.Desktop.Facts().Closed && !a.s.unheard() }
 
 // permitted is asked right before each effect.
 func (a *attempt) permitted() bool { return a.ctx.Err() == nil && a.alive() && a.recovered() }

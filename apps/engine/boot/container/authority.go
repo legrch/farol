@@ -9,13 +9,13 @@ import (
 	"time"
 
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
+	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
@@ -58,7 +58,7 @@ type authorityArea struct {
 	// slot is the runtime's.
 	slot      *admission.Slot
 	tunnel    tunnelsvc.Client
-	facts     hostservice.Desktop
+	facts     *hostcap.Capability
 	starts    *lateStarts
 	authority *authoritysvc.Service
 	// resume is told what a change ended, once it is composed.
@@ -99,12 +99,13 @@ func (a *authorityArea) compose() {
 		Records: settingssvc.Starts{Settings: a.settings}, Reservation: authoritysvc.Reservation{Authority: a.authority},
 		Slot: a.slot, Stops: r.computer().ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: custodysvc.Keys{Custody: r.computer().custody}, Desktop: a.facts,
-		MCP:     connectorMCP(),
-		Log:     r.computer().log,
-		RowID:   profile.NewID,
-		Root:    a.environment().Root,
-		Held:    tunnelinfra.Held,
-		Shipped: a.facts.Shipped, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID, Wait: systemclock.System{}.Wait,
+		Recovery: recoverypeer.New(contextct.New(r.chat().contexts)),
+		MCP:      connectorMCP(),
+		Log:      r.computer().log,
+		RowID:    profile.NewID,
+		Root:     a.environment().Root,
+		Held:     tunnelinfra.Held,
+		Shipped:  func() *tunnel.Executable { return a.facts.Facts().Shipped() }, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID, Wait: systemclock.System{}.Wait,
 	})
 }
 
@@ -131,7 +132,7 @@ func Tunnel() *tunnelsvc.Service {
 }
 
 func (a *authorityArea) environment() tunnelsvc.Environment {
-	return tunnelsvc.Environment{Directory: filepath.Join(a.directory, "secure-mcp-connector"), Directories: a.facts.Directories, Held: tunnelinfra.Held, UnownedAt: tunnelinfra.Unowned}
+	return tunnelsvc.Environment{Directory: filepath.Join(a.directory, "secure-mcp-connector"), Directories: func() (string, string, bool) { return a.facts.Facts().Directories() }, Held: tunnelinfra.Held, UnownedAt: tunnelinfra.Unowned}
 }
 
 // folderAdmissions is what the folder commands ask around their owner.
@@ -153,7 +154,7 @@ func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *rout
 	policy := modelPolicy()
 	work := filepath.Join(a.directory, "codex-route")
 	return routesvc.New(routesvc.Dependencies{
-		Settings: routepeer.Settings{Contract: routect.New(a.settings, a.authority), Closed: a.facts.Closed, Commanded: commanded}, Decoder: settingsnative.JSONDecoder{}, Models: modelapp.Models{Policy: policy},
+		Settings: routepeer.Settings{Contract: routect.New(a.settings, a.authority), Closed: func() bool { return a.facts.Facts().Closed }, Commanded: commanded}, Decoder: settingsnative.JSONDecoder{}, Models: modelapp.Models{Policy: policy},
 		Folders: codexclient.Folders{}, Probe: probe.New(work), Connections: codexclient.NewConnections(work),
 		Home: filepath.Join(a.home, ".codex"), Now: time.Now, WithTimeout: context.WithTimeout,
 	})
@@ -161,15 +162,15 @@ func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *rout
 
 // newAdmissions is what the desktop alone knows and the connector's one slot.
 // Until the facts were pushed, admission is closed.
-func newAdmissions() (*hostservice.Service, *admission.Slot) {
-	return hostservice.New(hostservice.Dependencies{Recheck: tunnelinfra.Bundle(connectorMCP().Program)}), new(admission.Slot)
+func newAdmissions() (*hostcap.Capability, *admission.Slot) {
+	return hostcap.New(tunnelinfra.Bundle(connectorMCP().Program)), new(admission.Slot)
 }
 
 // startConnection composes the change of the authority and the life of the
 // connection over the composed area. It starts the timer that checks a running
 // transport; nothing else runs until the desktop asks.
 func (r *container) startConnection(area *authorityArea) error {
-	area.facts = hostservice.Desktop{Owner: r.computer().desktopFacts, Notify: r.window().NotifyMoved, Recovered: recoverypeer.New(contextct.New(r.chat().contexts))}
+	area.facts = r.computer().desktopFacts
 	area.compose()
 	r.computer().reserving.Authority, r.computer().client = area.authority, area.tunnel
 	r.computer().folders, r.computer().folderAdmissions = area.folders, area.folderAdmissions()
@@ -178,8 +179,8 @@ func (r *container) startConnection(area *authorityArea) error {
 	resume := resumesvc.New(resumesvc.Dependencies{
 		Records: settingssvc.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingssvc.Folders{Settings: area.settings},
 		Connector: startsvc.Resumes{Owner: owner},
-		Folders:   authoritysvc.Resumes{Authority: area.authority, Slot: area.slot, Runtime: area.facts.Runtime},
-		Desktop:   area.facts, Authority: reservation, Slot: area.slot,
+		Folders:   authoritysvc.Resumes{Authority: area.authority, Slot: area.slot, Runtime: func() string { return area.facts.Facts().Runtime() }},
+		Desktop:   area.facts, Changed: r.window().NotifyMoved, Authority: reservation, Slot: area.slot,
 		Timers: systemclock.System{}, BuildID: r.buildID,
 	})
 	area.resume = resumesvc.Connection{Owner: resume}

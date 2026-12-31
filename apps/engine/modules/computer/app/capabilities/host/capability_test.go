@@ -1,25 +1,26 @@
 package host
 
 import (
-	"context"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
 
 // open is an owner the desktop has pushed to, with nothing under way.
-func open(t *testing.T) *Service {
+func open(t *testing.T) *Capability {
 	t.Helper()
-	s := New(Dependencies{})
-	push(t, s, 1, Snapshot{})
-	return s
+	c := New(nil)
+	c.Push(1, host.Snapshot{})
+	return c
 }
 
 func TestQuitStaysClosed(t *testing.T) {
-	s := open(t)
-	push(t, s, 4, Snapshot{Quit: true})
-	push(t, s, 5, Snapshot{})
-	if !facts(t, s).Closed {
+	c := open(t)
+	c.Push(4, host.Snapshot{Quit: true})
+	c.Push(5, host.Snapshot{})
+	if !c.Facts().Closed {
 		t.Fatal("Quit never opens")
 	}
 }
@@ -27,19 +28,18 @@ func TestQuitStaysClosed(t *testing.T) {
 // Whoever holds the settings turn asks Closed there while the push of a Quit
 // arrives: neither waits for the other, whatever else is under way.
 func TestAQuitIsPushedWhileADrainAsksInsideItsTurn(t *testing.T) {
-	s := open(t)
-	release := quiet(t, s)
+	c := open(t)
+	release, _ := c.Quiet()
 	var turn sync.Mutex
 	turn.Lock()
 	defer turn.Unlock()
 	done := make(chan bool)
 	go func() {
-		result, err := s.Push(context.Background(), PushCommand{Counter: 2, Snapshot: Snapshot{Quit: true}})
-		done <- err == nil && result.Applied
+		done <- c.Push(2, host.Snapshot{Quit: true})
 	}()
 	select {
 	case applied := <-done:
-		if !applied || !facts(t, s).Closed {
+		if !applied || !c.Facts().Closed {
 			t.Fatal("not taken")
 		}
 	case <-time.After(5 * time.Second):

@@ -3,6 +3,7 @@ package capability
 import (
 	"context"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"time"
 
@@ -189,7 +190,7 @@ type TunnelJudge interface {
 
 // ConnectionBuild names the client pinned to the desktop build, if any.
 type ConnectionBuild interface {
-	Shipped() *tunnel.Executable
+	Facts() host.Facts
 }
 
 // ConnectionDiscovery probes the bundled client or an isolated host fixture.

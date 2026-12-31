@@ -115,7 +115,7 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 	*disposition = closure.Recovery
 	// Sleep does not stop this record; any other change does.
 	held, _, shown := s.held(a.kept)
-	if deps.Desktop.Closed() || !shown || held.Revision != revision ||
+	if deps.Desktop.Facts().Closed || !shown || held.Revision != revision ||
 		held.Computer.Generation != original.ComputerGeneration ||
 		held.Connector.Generation != original.ConnectorGeneration {
 		return a.end(connector.RefusedAuthority)
@@ -162,13 +162,13 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 // closed or changing, nothing of unknown outcome, a saved key and a held fence.
 func (s *Service) steady(ctx context.Context) (connector.Settings, *document.Object, bool) {
 	desktop := s.deps.Desktop
-	if desktop.Closed() || desktop.Configuring() || s.unresolved() {
+	if desktop.Facts().Closed || desktop.Facts().Configuring || s.unresolved() {
 		return connector.Settings{}, nil, false
 	}
 	held, shown, known := s.held(ctx)
 	if !known || shown.Get("computer.pendingEdit") != nil || shown.Flag("setup.computer.outcomeUnknown") ||
 		held.Uncertain() || held.Connector.Credential != connector.CredentialStored ||
-		connector.AdmitStart(connector.Settings{}, connector.StartGate{OriginalStopClear: true, Fence: desktop.Fence()}) != nil {
+		connector.AdmitStart(connector.Settings{}, connector.StartGate{OriginalStopClear: true, Fence: s.fence()}) != nil {
 		return connector.Settings{}, nil, false
 	}
 	return held, shown, true

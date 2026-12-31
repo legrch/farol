@@ -22,7 +22,7 @@ func (s *Service) Admit(_ context.Context, query AdmitQuery) (*AdmitResult, erro
 		return &AdmitResult{Code: codeUnavailable}, nil
 	case !known:
 		return &AdmitResult{Code: codeInput}, nil
-	case s.deps.Desktop.Closed():
+	case s.deps.Desktop.Facts().Closed:
 		return &AdmitResult{Code: codeTransition}, nil
 	}
 	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {

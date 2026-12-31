@@ -274,9 +274,9 @@ Go, and a restart reads the stop from the same journal.
 
 ## The desktop's facts
 
-`app/services/host` holds, in memory, what only the desktop knows,
-`inbound/rpc/host` serves it, and `Desktop` of that package answers `Admissions`, `StartDesktop`
-and `ResumeDesktop` from it. `serve` composes it. `host/computer/facts.ts` of the desktop is the
+`app/capabilities/host` holds, in memory, what only the desktop knows, with its values and pure
+rules in `domain/host`. `inbound/rpc/host` calls it, and it answers `Admissions`, `StartDesktop`
+and `ResumeDesktop` itself. `serve` composes it. `host/computer/facts.ts` of the desktop is the
 one place that measures and pushes: before the first owner's command, on each
 change, and at Quit, where it waits for the answer. Quit waits at most two seconds and then stops the connector all the
 same.

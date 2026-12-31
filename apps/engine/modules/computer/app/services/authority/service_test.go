@@ -17,6 +17,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -220,18 +221,14 @@ func (w *world) Halt(ctx context.Context, halt capability.OriginalHalt) (capabil
 
 // Closed is the question whether a drain is still current: each one is noted
 // once a drain began. Before that it is the admission's own look.
-func (w *world) Closed() bool {
+func (w *world) Facts() host.Facts {
 	if slices.Contains(w.asked, "continuity") {
 		w.asked = append(w.asked, "current")
 	}
 	if run := w.on["desktop asked"]; run != nil {
 		run()
 	}
-	return w.closed
-}
-
-func (w *world) Facts() capability.ResumeFacts {
-	return capability.ResumeFacts{Closed: w.closed, Editing: w.editing}
+	return host.Facts{Closed: w.closed, Editing: w.editing}
 }
 
 // wishes are the owners of the settings and of the folders, which note what they

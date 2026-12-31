@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
 
 // When Farol may stop the connector for work of its own, and that stop: nothing
@@ -28,7 +29,7 @@ const (
 )
 
 // work is what runs or is pending over this document, the holds aside.
-func work(held *document.Object, state capability.ResumeState, facts capability.ResumeFacts) connector.Work {
+func work(held *document.Object, state capability.ResumeState, facts host.Facts) connector.Work {
 	return connector.Work{
 		PendingEdit: held.Get("computer.pendingEdit") != nil,
 		Editing:     facts.Editing, Task: facts.Task,
@@ -98,7 +99,7 @@ func (s *Service) drain(decided *document.Object, returns bool) (drain, *documen
 	state, held = s.deps.Connector.State(), s.present(decided)
 	// Before a Stop the desktop's admissions are not only read: the quiet is
 	// taken, so that nothing begins until the stop and its record have ended.
-	facts, quiet := capability.ResumeFacts{}, true
+	facts, quiet := host.Facts{}, true
 	if state.Running {
 		release, taken := s.deps.Desktop.Quiet()
 		if quiet = taken; taken {

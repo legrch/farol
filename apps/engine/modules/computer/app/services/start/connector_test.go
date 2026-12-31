@@ -6,14 +6,14 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
@@ -142,7 +142,7 @@ func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 // around is what else a change over an idle connector asks.
 type around struct {
 	capability.OriginalStops
-	capability.AuthorityDesktop
+	capability.Admissions
 	capability.ExecutionLifecycle
 	capability.AuthorityRecords
 }
@@ -150,7 +150,7 @@ type around struct {
 func (around) Status(context.Context) (journal.StopLedger, error) { return journal.StopLedger{}, nil }
 func (around) HasUnconfirmedStop(context.Context) (bool, error)   { return false, nil }
 func (around) Current(context.Context) *document.Object           { return nil }
-func (around) Closed() bool                                       { return false }
+func (around) Facts() host.Facts                                  { return host.Facts{} }
 
 // Over the real slot no check begins from the Stop of an idle connector to the
 // end of the change, but for the one that a verification of a folder is.

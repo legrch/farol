@@ -27,6 +27,7 @@ import (
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -71,9 +72,9 @@ type slot interface{ Stop() (release func()) }
 
 // desktop is what only the desktop knows, from memory.
 type desktop interface {
-	Closed() bool
-	// Configuring reports a command of the window that was not answered yet.
-	Configuring() bool
+	// Facts.Configuring reports a command of the window that was not answered
+	// yet.
+	Facts() host.Facts
 }
 
 // Dependencies are the owners around the connection.

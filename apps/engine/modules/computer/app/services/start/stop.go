@@ -414,7 +414,7 @@ func (s *Service) ordered(until context.Context, asked order, seen *connector.St
 	// takes the whole way: the journal waits for its close. A client that run left
 	// may live, so the Stop itself asks the tunnel's owner all the same; what
 	// follows another halt is a start, which takes the client's lock first.
-	if asked.parent == "" && s.deps.Desktop.Fresh() && !asked.under && !s.deps.Tunnel.State().Running && s.confirmed(kept) {
+	if asked.parent == "" && s.deps.Desktop.Facts().Fresh && !asked.under && !s.deps.Tunnel.State().Running && s.confirmed(kept) {
 		var left error
 		if asked.ordinary != nil {
 			left = s.deps.Tunnel.Stop()

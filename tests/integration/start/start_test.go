@@ -31,6 +31,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -469,10 +470,10 @@ func (d *desktop) Reference(context.Context) (string, bool, error) {
 	return "", false, errors.New("SYNTHETIC_KEY_FAILURE")
 }
 
-func (d *desktop) Closed() bool      { return d.closed }
-func (d *desktop) Quitting() bool    { return false }
-func (d *desktop) Configuring() bool { return false }
-func (d *desktop) Fresh() bool       { return d.row.Setup.Fresh }
+func (d *desktop) Quitting() bool { return false }
+func (d *desktop) Facts() host.Facts {
+	return host.Facts{Closed: d.closed, Fresh: d.row.Setup.Fresh}
+}
 func (d *desktop) Fence() *connector.FenceRecovery {
 	if d.row.Setup.Unheld {
 		return &connector.FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED"}
@@ -510,7 +511,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 	d.service = service.New(service.Dependencies{
 		Records:     records{owner.Starts{Settings: d.owner}, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
-		Keys: d, Desktop: d, Log: unlogged{}, RowID: func() string { return "row" },
+		Keys: d, Desktop: d, Recovery: d, Log: unlogged{}, RowID: func() string { return "row" },
 		Shipped: func() *tunneldomain.Executable {
 			return &tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}
 		},
