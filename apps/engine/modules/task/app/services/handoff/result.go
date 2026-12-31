@@ -28,11 +28,13 @@ func (call oneCall) Result(ctx context.Context, q ResultQuery) (*ResultResult, e
 		return nil, err
 	}
 	// A result offers nothing, so an ended row asks no Codex.
+	looking, end := s.looking(ctx)
+	defer end()
 	var observing *capability.HandoffGrant
 	if unsettled(found) {
-		observing = s.witnessing(ctx, found.Task.Binding)
+		observing = s.witnessing(looking, found.Task.Binding)
 	}
-	_, observed, err := s.observe(ctx, observing, found)
+	_, _, observed, err := s.observe(ctx, looking, observing, found)
 	if err != nil {
 		return nil, err
 	}

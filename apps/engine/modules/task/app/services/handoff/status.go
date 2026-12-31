@@ -40,11 +40,13 @@ func (call oneCall) Status(ctx context.Context, q StatusQuery) (*StatusResult, e
 	if err != nil {
 		return nil, err
 	}
+	looking, end := s.looking(ctx)
+	defer end()
 	var observing *capability.HandoffGrant
 	if unsettled(found) || q.IncludeEvidence || s.rights.Control {
-		observing = s.witnessing(ctx, found.Task.Binding)
+		observing = s.witnessing(looking, found.Task.Binding)
 	}
-	found, observed, err := s.observe(ctx, observing, found)
+	found, observing, observed, err := s.observe(ctx, looking, observing, found)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +74,7 @@ func (call oneCall) Status(ctx context.Context, q StatusQuery) (*StatusResult, e
 			// A turn whose work cannot be read is still a turn that ended.
 			out.EvidenceState = evidenceUnreadable
 			if observing != nil {
-				if read, err := s.d.Lifetime.Evidence(ctx, scope(observing, found.Task.Admission.Binding), found.Task.Reference); err == nil && observing.Authority.Recheck(ctx, observing.Selection.Binding()) == nil {
+				if read, err := s.d.Lifetime.Evidence(looking, scope(observing, found.Task.Admission.Binding), found.Task.Reference); err == nil && observing.Authority.Recheck(looking, observing.Selection.Binding()) == nil {
 					out.Evidence, out.EvidenceState = &read, evidenceRead
 				}
 			}

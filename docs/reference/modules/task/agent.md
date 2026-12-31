@@ -71,7 +71,9 @@ that listens. A change refuses the grant; nothing is adopted.
 `Journal` needs no full access. The workspace that holds the repository may give
 read access alone, but carries no excluded path. It grants no control and no
 capability, and its authority refuses everything but the reading of stored work,
-which checks the publication and the folders of the binding.
+which checks the publication and the folders of the binding. A folder is bound by
+its path and Git common directory: the device and inode are measured anew, since a
+reboot may renumber the volume. A linked worktree of a saved route is read too.
 
 A grant lives 12 hours from the start of one window that all grants share and
 that moves an hour before it ends. The expiry of the published approval judges

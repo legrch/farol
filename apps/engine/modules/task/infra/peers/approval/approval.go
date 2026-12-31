@@ -24,15 +24,19 @@ func Grant(in approvalct.Response) publication.Grant {
 // Project asks the issuer of this slot, never a participant named by the request.
 // Computer names no Git common directory for a repository below the approved
 // folder. It is admitted for reading under any command mode, since the asker has
-// proven the repository itself; control over it needs full commands.
+// proven the repository itself; control over it needs full commands. A folder
+// that the participant may not read is refused as that folder alone.
 func Project(c approvalct.Contract) capability.ProjectAccess {
 	return func(ctx context.Context, q publication.AgentProject) (bool, error) {
 		d, err := c.Current(ctx, approvalct.Request{OwnerID: q.OwnerID, WorkspaceID: q.WorkspaceID, Root: q.Root})
 		access := publication.AgentAccess{Commands: d.Commands, Allowed: d.Allowed, Read: d.Read, Write: d.Write, Excluded: d.Excluded}
 		unnamed := d.GitCommonDirectory == ""
 		if err != nil || q.Generation == 0 || q.Generation != d.Generation ||
-			q.GitCommonDirectory == "" || d.GitCommonDirectory != q.GitCommonDirectory && !unnamed || !access.CanRead() {
+			q.GitCommonDirectory == "" || d.GitCommonDirectory != q.GitCommonDirectory && !unnamed {
 			return false, task.ErrUnavailable
+		}
+		if !access.CanRead() {
+			return false, task.ErrAgentWorkspace
 		}
 		return access.Covers(q.Sandbox) && (!unnamed || d.Commands == "full"), nil
 	}

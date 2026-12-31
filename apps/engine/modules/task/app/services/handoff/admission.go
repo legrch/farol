@@ -2,6 +2,7 @@ package handoff
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -19,6 +20,11 @@ func (s *Service) enter(ctx context.Context, caller capability.HandoffCaller) (*
 		return nil, err
 	}
 	control, err := s.checkProject(ctx, grant)
+	// The saved route is the only folder here, so one that may not be read is
+	// no handoff at all.
+	if errors.Is(err, task.ErrAgentWorkspace) {
+		err = task.ErrUnavailable
+	}
 	if err != nil {
 		return nil, err
 	}

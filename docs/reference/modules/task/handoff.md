@@ -80,8 +80,10 @@ check of a Codex executable, each under its own code, also where
 `TASK_UNAVAILABLE` wraps it. `CODEX_DAEMON_START_UNKNOWN` is about the shared
 server, not about a task. Only the code is told. Every other Codex code
 (task source, socket, proxy, route, observation) can come after a native effect
-and answers `TASK_OUTCOME_UNKNOWN`, as does anything joined with it. Nothing
-prepares agent work for these operations yet.
+and answers `TASK_OUTCOME_UNKNOWN`, as does anything joined with it. Create,
+message, continue and stop prepare no agent work yet. Status, result and the
+background reader prepare it to observe a stored task and tell none of its
+refusals: the stored row answers.
 
 ## Words
 
@@ -104,8 +106,10 @@ never existed.
 Status, result, operation and list read a Codex task by the journal grant of the
 binding stored with it, from
 [the agent grants](agent.md#grants): its folder has to be readable under its
-workspace ID, whatever project, model or policy is selected now. A folder that is
-gone, replaced or withdrawn hides its rows alone. A publication that cannot be
+workspace ID, whatever project, model or policy is selected now. The folder is
+bound by its path and Git common directory, so a renumbered volume hides nothing.
+A folder that is gone, that has another Git common directory, or that is withdrawn
+or excluded for the participant hides its rows alone. A publication that cannot be
 asked fails the call, a whole list too. A list asks once for each binding, and
 every grant whose rows it tells is checked again before the answer.
 
@@ -146,12 +150,20 @@ where the row is running or pending, or, for a status, where evidence is asked
 for or the launch may control tasks. An ended row asks no Codex for a result.
 
 That grant is the saved route while it covers the binding of the row and gives
-control. Otherwise the [agent service](agent.md) prepares the Codex, which may
-start the shared server, and the agent grants make the grant of work on it. The
+control. Otherwise the [agent service](agent.md) prepares the Codex, and the
+agent grants make the grant of work on it. The preparation may start the shared
+server only in a launch that may create or control tasks; a launch that may only
+see starts none. The
 project of the row has to be one the participant may control. It is asked for
 before the call takes the turnstile. Without it, or while another call holds the
 turn, the response gives saved progress with `Observed` false and no unverified
 evidence; a running or pending row has `Observed` false then.
+
+The whole look, from the grant to the evidence, has 12 seconds, and ends two
+seconds before the caller's deadline where that comes first. A look that runs out
+answers the row as the journal has it then, offers nothing and reads no evidence,
+and so does one whose preparation is still under way. A caller that has left is
+told nothing.
 
 A status offers actions only in a launch that may control tasks, and only over
 that grant. `MayNeedApproval` follows its approval policy.
@@ -190,7 +202,7 @@ only when asked, and then says in `evidenceState` what became of it:
 - `turn_not_seen_ended`: nothing was read, for no end of the turn is seen.
 
 One evidence read runs at a time, and another is told `unreadable` at once. The
-read takes at most three quarters of the call's time that the close of its
+read takes at most three quarters of the look's time that the close of its
 connection leaves, and is not started with less than a second, so that the status
 itself is still answered. A connection that does not close ends evidence reads
 until Farol restarts. It needs the Codex message witness. The rules of what is

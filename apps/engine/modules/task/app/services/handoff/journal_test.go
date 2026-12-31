@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -24,6 +25,9 @@ type ways struct {
 	missing func(task.Binding) error
 	// stale is what the recheck of an execute grant answers.
 	stale error
+	// slow has the look for a Codex last until its context ends, and outlived
+	// says that it did not end in time.
+	slow, outlived bool
 	// journals counts the reading grants asked, begins has what each look for a
 	// Codex may start and free whether the turnstile was free then.
 	journals int
@@ -60,6 +64,14 @@ func (w *ways) Stored(ctx context.Context, binding task.Binding, begin bool) (pu
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.begins = append(w.begins, begin)
+	if w.slow {
+		select {
+		case <-ctx.Done():
+			return publication.Candidate{}, &codexdomain.Failure{Code: codexdomain.AgentPreparing}
+		case <-time.After(5 * time.Second):
+			w.outlived = true
+		}
+	}
 	release := w.e.d.Lifetime.TryHold(ctx)
 	w.free = append(w.free, release != nil)
 	if release != nil {
@@ -236,6 +248,33 @@ func TestAReadingGrantOfAnotherLifetimeTellsNothing(t *testing.T) {
 	e.agents()
 	e.grant.Origin = codexdomain.ProfileOrigin{ProfileID: "other", BackendGeneration: "generation", OwnerID: "owner"}
 	if _, err := forCaller(e.Service, allowed).Status(context.Background(), StatusQuery{TaskID: id}); err != task.ErrUnavailable {
+		t.Fatal(err)
+	}
+}
+
+// A folder that the participant may not read hides its own rows. For the saved
+// route it is the only folder, so there is no handoff.
+func TestAFolderTheParticipantMayNotReadHidesItsRowsAlone(t *testing.T) {
+	e, first, second := elsewhere(t, true)
+	e.agents()
+	e.project = func(_ context.Context, project publication.AgentProject) (bool, error) {
+		if project.Root == "/fixture/other" {
+			return false, task.ErrAgentWorkspace
+		}
+		return true, nil
+	}
+	if ids := listedIDs(t, e); len(ids) != 1 || ids[0] != first {
+		t.Fatal(ids)
+	}
+	if _, err := forCaller(e.Service, allowed).Status(context.Background(), StatusQuery{TaskID: second}); err != task.ErrNotFound {
+		t.Fatal(err)
+	}
+}
+
+func TestTheSavedRouteOfAFolderThatMayNotBeReadIsUnavailable(t *testing.T) {
+	e := start(t)
+	e.project = func(context.Context, publication.AgentProject) (bool, error) { return false, task.ErrAgentWorkspace }
+	if _, err := forCaller(e.Service, allowed).Create(context.Background(), creating("op")); err != task.ErrUnavailable {
 		t.Fatal(err)
 	}
 }

@@ -356,3 +356,58 @@ func TestEachChangedFactEndsAJournalGrant(t *testing.T) {
 		}
 	}
 }
+
+// A folder is bound by its path and Git common directory. A linked worktree of a
+// saved route is read too, under the repository it belongs to.
+func TestJournalGrantBindsAFolderByPathAndGitDirectory(t *testing.T) {
+	ctx := context.Background()
+	c, binding := stored(t)
+	told := func(b task.Binding) error {
+		grant, err := c.grants.Journal(ctx, b)
+		if err != nil {
+			return err
+		}
+		return grant.RecheckJournal(ctx, b)
+	}
+	renumbered := binding
+	renumbered.Project.Device, renumbered.Project.Inode, renumbered.Writer = "9", "9", renumbered.Project
+	renumbered.Writer.Device, renumbered.Writer.Inode = "9", "9"
+	if err := told(renumbered); err != nil {
+		t.Fatal("renumbered", err)
+	}
+	// Another repository takes the path: a linked worktree of its own history.
+	repository := binding.Writer.Path
+	other := filepath.Join(filepath.Dir(repository), "other")
+	if err := os.Rename(repository, other); err != nil {
+		t.Fatal(err)
+	}
+	admin := other + "/.git/worktrees/repo"
+	for path, content := range map[string]string{
+		repository + "/.git": "gitdir: " + admin + "\n",
+		admin + "/HEAD":      "ref: refs/heads/main\n",
+		admin + "/commondir": "../..\n",
+		admin + "/gitdir":    repository + "/.git\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := told(binding); err != task.ErrIdentity {
+		t.Fatal("another repository", err)
+	}
+	linked := binding
+	linked.Project.Path, linked.Project.GitCommonDirectory = other, other+"/.git"
+	linked.Writer.GitCommonDirectory = other + "/.git"
+	if err := told(linked); err != nil {
+		t.Fatal("a linked worktree", err)
+	}
+	if err := os.RemoveAll(repository); err != nil {
+		t.Fatal(err)
+	}
+	if err := told(linked); err != task.ErrIdentity {
+		t.Fatal("a missing folder", err)
+	}
+}

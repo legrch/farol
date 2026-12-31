@@ -8,6 +8,9 @@
 package handoff
 
 import (
+	"context"
+	"time"
+
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -33,8 +36,11 @@ type Service struct {
 	d       Dependencies
 	project capability.ProjectAccess
 	watch   func()
-	// rights are those of the run: they say what a status may offer.
+	// rights are those of the run: they say what a status may offer and whether
+	// a read may start a server.
 	rights Rights
+	// within is the run's WithDeadline, under which a read looks.
+	within func(context.Context, time.Time) (context.Context, context.CancelFunc)
 }
 
 func New(d Dependencies) (*Service, error) {

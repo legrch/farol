@@ -480,6 +480,10 @@ func (e *engine) run(g capability.HandoffGrant) *engine {
 		e.t.Fatal(err)
 	}
 	next.rights = Rights{See: true, Create: true, Control: true}
+	// The engine's clock stands still, so a look ends after its share of it.
+	next.within = func(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(ctx, end.Sub(next.Now()))
+	}
 	next.project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }
 	e.t.Cleanup(next.stop)
 	return next

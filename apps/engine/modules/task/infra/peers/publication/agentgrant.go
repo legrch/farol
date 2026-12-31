@@ -176,9 +176,17 @@ func (g *AgentGrants) Journal(ctx context.Context, binding task.Binding) (*capab
 			return classified(err)
 		}
 		// The boundary's VerifyJournal asks for a whole selection; these are
-		// the folders it checks.
+		// the folders it checks. A folder is bound by its path and Git common
+		// directory: a reboot may renumber the volume, so the device and inode
+		// are those of today. A linked worktree of a saved route stays readable.
+		folders := codexclient.Folders{}
 		for _, folder := range []task.Root{binding.Project, binding.Writer} {
-			if err := (codexclient.Folders{}).Shares(ctx, folder); err != nil {
+			now, err := folders.Measure(folder.Path)
+			if err != nil {
+				return task.ErrIdentity
+			}
+			now.GitCommonDirectory = folder.GitCommonDirectory
+			if err := folders.Shares(ctx, now); err != nil {
 				return classified(err)
 			}
 		}

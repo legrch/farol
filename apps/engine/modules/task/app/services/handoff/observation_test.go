@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -77,5 +78,112 @@ func TestTheSavedRouteIsAskedFirst(t *testing.T) {
 	e.published = nil
 	if s := e.status(id); !s.Observed || !s.MayNeedApproval || w.looks() != 0 {
 		t.Fatal(s, w.looks())
+	}
+}
+
+// shared gives every look a context that the test ends, and keeps the time it
+// was asked to end at.
+func (e *engine) shared() (end *time.Time, over *context.CancelFunc) {
+	end, over = new(time.Time), new(context.CancelFunc)
+	e.within = func(ctx context.Context, at time.Time) (context.Context, context.CancelFunc) {
+		looking, cancel := context.WithCancel(ctx)
+		*end, *over = at, cancel
+		return looking, cancel
+	}
+	return end, over
+}
+
+func TestAPreparationThatOutlivesItsShareGivesTheStoredRow(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	w := e.agents()
+	w.slow = true
+	// The share of the look is shortened, and what it was asked for is kept.
+	var end time.Time
+	e.within = func(ctx context.Context, at time.Time) (context.Context, context.CancelFunc) {
+		end = at
+		return context.WithTimeout(ctx, 50*time.Millisecond)
+	}
+	s := e.status(id)
+	if w.outlived || s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !end.Equal(e.Now().Add(12*time.Second)) {
+		t.Fatal(w.outlived, s, end)
+	}
+	if out, err := forCaller(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || w.outlived || out.Observed || out.Lifecycle != task.Running {
+		t.Fatal(out, err, w.outlived)
+	}
+}
+
+// An offer made after the time of the look is none, though the grant came in it.
+func TestAGrantThatComesAfterTheLookOffersNothing(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	w := e.agents()
+	_, over := e.shared()
+	w.missing = func(task.Binding) error {
+		(*over)()
+		return nil
+	}
+	if s := e.status(id); s.Observed || s.Capabilities != (task.Capabilities{}) {
+		t.Fatal(s)
+	}
+}
+
+// What the look stored before its time was over is told.
+func TestALookThatEndsBehindTheTurnstileAnswersTheRowAsStoredThen(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	e.codex.end("op", task.Completed, "done")
+	e.agents()
+	_, over := e.shared()
+	e.codex.seen = func() { (*over)() }
+	s := e.status(id)
+	if s.Row.Lifecycle != task.Completed || !s.Observed || s.Capabilities != (task.Capabilities{}) {
+		t.Fatal(s)
+	}
+}
+
+func TestACallerThatLeftDuringTheLookIsToldNothing(t *testing.T) {
+	e := start(t)
+	id := e.created("op")
+	w := e.agents()
+	ctx, leave := context.WithCancel(context.Background())
+	w.missing = func(task.Binding) error {
+		leave()
+		return task.ErrUnavailable
+	}
+	if out, err := forCaller(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id}); out != nil || err != task.ErrUnavailable {
+		t.Fatal(out, err)
+	}
+}
+
+type due struct {
+	context.Context
+	at time.Time
+}
+
+func (d due) Deadline() (time.Time, bool) { return d.at, true }
+
+func TestALookLeavesTheCallerTimeToAnswer(t *testing.T) {
+	e := start(t)
+	end, _ := e.shared()
+	for given, want := range map[time.Duration]time.Duration{time.Minute: 12 * time.Second, 5 * time.Second: 3 * time.Second} {
+		_, cancel := e.looking(due{context.Background(), e.Now().Add(given)})
+		cancel()
+		if !end.Equal(e.Now().Add(want)) {
+			t.Fatal(given, *end)
+		}
+	}
+}
+
+func TestALaunchThatMayOnlySeeStartsNoServer(t *testing.T) {
+	for rights, begin := range map[Rights]bool{{See: true}: false, {See: true, Create: true}: true, {See: true, Control: true}: true} {
+		e := start(t)
+		id := e.created("op")
+		w := e.agents()
+		e.rights = rights
+		e.status(id)
+		if !slices.Equal(w.begins, []bool{begin}) {
+			t.Fatal(rights, w.begins)
+		}
 	}
 }
