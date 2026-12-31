@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -28,7 +30,6 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/tests/support/role"
 	"github.com/legrch/farol/tests/support/temporary"
-	"golang.org/x/sys/unix"
 )
 
 type renewalNativeClock struct {

@@ -58,7 +58,7 @@ func TestRetainedObserverCopiedBoundedWindows(t *testing.T) {
 				var gotOut, gotErr []byte
 				for {
 					out, err := o.Read(context.Background(), request)
-					if err != nil || out == nil || out.State != processdomain.Terminal || !validObservation(&out.Observation, request.Handle, client.Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}) || !sameTerminalFacts(before.Observation, out.Observation) {
+					if err != nil || out == nil || out.State != processdomain.Terminal || !out.Observation.Answers(request.Handle, processdomain.Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}) || !before.Observation.SameEnd(out.Observation) {
 						t.Fatal("invalid retained window", out, err)
 					}
 					gotOut, gotErr = append(gotOut, out.Observation.Stdout...), append(gotErr, out.Observation.Stderr...)

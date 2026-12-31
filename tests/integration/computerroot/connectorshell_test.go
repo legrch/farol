@@ -134,7 +134,7 @@ type shellTestFactory struct{ seam shellinfra.Fixture }
 func (f *shellTestFactory) selectShell(ctx context.Context, lease computercapability.Execution, request connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 	prepared, workspace, err := f.seam.Factory().Select(ctx, lease, request)
 	if err != nil {
-		return nil, nil, processsvc.Preparation(err)
+		return nil, nil, processdomain.Preparation(err)
 	}
 	return prepared, workspace, nil
 }

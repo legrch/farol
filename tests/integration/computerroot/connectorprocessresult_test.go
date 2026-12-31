@@ -72,7 +72,7 @@ func storedProcessFixture(t *testing.T) (*computerConnector, *storedProcessDoubl
 	return s, reader, physical, selected, processsvc.OutputCommand{Handle: start.Handle}
 }
 
-func readStoredFixture(s *computerConnector, current *connectorProcessObservation, physical *connectorProcessNativeDouble, request processsvc.OutputCommand) (*processsvc.OutputResult, error) {
+func readStoredFixture(s *computerConnector, current *connectorProcessObservation, physical *connectorProcessNativeDouble, request processsvc.OutputCommand) (*processdomain.Reading, error) {
 	return s.observeStoredProcess(context.Background(), current, "process-operation", request, func(seal processdomain.Seal) (client.ObservationWorkspace, error) {
 		if seal.WorkspaceID != physical.seal.WorkspaceID || seal.Root != physical.seal.Root || seal.Cwd != physical.seal.Cwd {
 			return nil, errors.New("selected a replacement workspace")
@@ -244,7 +244,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				access.clock.now = selected.lease.Deadline().Add(-20 * time.Millisecond)
 			}
 			type result struct {
-				out *processsvc.OutputResult
+				out *processdomain.Reading
 				err error
 			}
 			read := make(chan result, 1)

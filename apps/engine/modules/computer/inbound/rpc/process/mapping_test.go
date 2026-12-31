@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -19,9 +18,9 @@ func TestOffsetIsCanonicalAndBounded(t *testing.T) {
 	}
 }
 
-func window() (*computerv1.ConnectorProcessRead, *service.OutputResult) {
+func window() (*computerv1.ConnectorProcessRead, *domain.Reading) {
 	return &computerv1.ConnectorProcessRead{CallId: "call", OperationId: "operation", Handle: "h", StdoutOffset: "0", StderrOffset: "0"},
-		&service.OutputResult{State: domain.Running, Observation: domain.Observation{Handle: "h", Root: domain.RootRunning, Supervisor: domain.SupervisorRunning,
+		&domain.Reading{State: domain.Running, Observation: domain.Observation{Handle: "h", Root: domain.RootRunning, Supervisor: domain.SupervisorRunning,
 			GroupCleanup: domain.CleanupPending, DescendantCleanup: domain.CleanupPending, Stdout: []byte("out"), StdoutNext: 3, StdoutBytes: 3}}
 }
 
@@ -34,18 +33,18 @@ func TestProcessResultRefusesAMismatchedWindow(t *testing.T) {
 	}
 	for name, tc := range map[string]struct {
 		request func(*computerv1.ConnectorProcessRead)
-		out     func(*service.OutputResult) *service.OutputResult
+		out     func(*domain.Reading) *domain.Reading
 	}{
-		"empty":         {out: func(*service.OutputResult) *service.OutputResult { return nil }},
-		"handle":        {out: func(o *service.OutputResult) *service.OutputResult { o.Observation.Handle = "other"; return o }},
+		"empty":         {out: func(*domain.Reading) *domain.Reading { return nil }},
+		"handle":        {out: func(o *domain.Reading) *domain.Reading { o.Observation.Handle = "other"; return o }},
 		"stdout-offset": {request: func(in *computerv1.ConnectorProcessRead) { in.StdoutOffset = "1" }},
 		"stderr-offset": {request: func(in *computerv1.ConnectorProcessRead) { in.StderrOffset = "1" }},
-		"exit-code": {out: func(o *service.OutputResult) *service.OutputResult {
+		"exit-code": {out: func(o *domain.Reading) *domain.Reading {
 			code := 256
 			o.Observation.ExitCode = &code
 			return o
 		}},
-		"exit-signal": {out: func(o *service.OutputResult) *service.OutputResult { o.Observation.ExitSignal = 129; return o }},
+		"exit-signal": {out: func(o *domain.Reading) *domain.Reading { o.Observation.ExitSignal = 129; return o }},
 	} {
 		in, out := window()
 		if tc.request != nil {

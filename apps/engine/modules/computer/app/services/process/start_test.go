@@ -15,37 +15,6 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-func TestPreparationKeepsOnlyClosedFactsOnce(t *testing.T) {
-	for name, tc := range map[string]struct {
-		err     error
-		code    string
-		unknown bool
-	}{
-		"wrapped-policy": {fmt.Errorf("token /private: %w", &processdomain.Failure{Code: "PROCESS_PREPARATION_POLICY_MISMATCH"}), "PROCESS_PREPARATION_POLICY_MISMATCH", false},
-		"deadline":       {fmt.Errorf("x: %w", context.DeadlineExceeded), "PROCESS_PREPARATION_DEADLINE", false},
-		"cancelled":      {context.Canceled, "PROCESS_CANCELLED", false},
-		"authority":      {authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "/private"), "AUTHORITY_COMPUTER_MISMATCH", false},
-		"native-unknown": {&processdomain.NativeFailure{Unknown: true, FilesystemUnsupported: true}, "PROCESS_OUTCOME_UNKNOWN", true},
-		"native-fs":      {&processdomain.NativeFailure{FilesystemUnsupported: true}, "PROCESS_FILESYSTEM_UNSUPPORTED", false},
-		"raw":            {errors.New("command=private"), "PROCESS_PREPARATION_UNAVAILABLE", false},
-		"secret-code":    {&processdomain.Failure{Code: "SECRET_TOKEN"}, "PROCESS_PREPARATION_UNAVAILABLE", false},
-		"secret-unknown": {&processdomain.Failure{Code: "SECRET_TOKEN", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", true},
-	} {
-		once := Preparation(tc.err)
-		f := failureOf(t, once)
-		if f.Code != tc.code || f.Unknown != tc.unknown {
-			t.Fatal(name, f)
-		}
-		if twice := failureOf(t, Preparation(once)); *twice != *f {
-			t.Fatal(name, "classifying twice changed the failure")
-		}
-	}
-	reason := failureOf(t, Preparation(&processdomain.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "cwd_fence"}))
-	if reason.NativeRefusalReason != "cwd_fence" {
-		t.Fatal("native refusal reason lost")
-	}
-}
-
 func selection(prepared client.Prepared, workspace client.ObservationWorkspace, err error) Selection {
 	return func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		return prepared, workspace, err

@@ -34,7 +34,7 @@ func readAuthority(c *clock, original *execution) *execution {
 func connected(s *Service, current observationAuthority) *connectorReadDouble {
 	scope := connectorScopeDouble()
 	s.connector = &scope
-	return &connectorReadDouble{observationAuthority: current, selected: ConnectorReadScope{scope.ConnectionID, scope.Host, scope.OwnerID, scope.ComputerID, scope.ComputerGeneration}}
+	return &connectorReadDouble{observationAuthority: current, selected: processdomain.ReadScope{ConnectionID: scope.ConnectionID, Host: scope.Host, OwnerID: scope.OwnerID, ComputerID: scope.ComputerID, ComputerGeneration: scope.ComputerGeneration}}
 }
 
 func observer(t *testing.T, s *Service, e *execution) *liveObserver {

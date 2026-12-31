@@ -14,6 +14,7 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
@@ -138,7 +139,7 @@ func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *te
 func TestConnectorProcessWireRetainsOnlyPreFilteredAuditCommand(t *testing.T) {
 	for _, test := range []struct {
 		name        string
-		filter      processsvc.AuditScalarFilter
+		filter      outputdomain.Filter
 		state, text string
 	}{
 		{"unavailable", nil, "unavailable", ""},
@@ -362,8 +363,8 @@ func TestConnectorProcessWireRepeatedHostMetadataCannotRestoreControl(t *testing
 }
 
 func TestConnectorProcessWireRejectsCrossedReadData(t *testing.T) {
-	for _, change := range []func(*processsvc.OutputResult){
-		func(v *processsvc.OutputResult) { v.Observation.Handle = "other" }, func(v *processsvc.OutputResult) { v.Observation.StdoutNext++ }, func(v *processsvc.OutputResult) { v.Observation.Stdout = nil }, func(v *processsvc.OutputResult) { v.Observation.Stdout = append(v.Observation.Stdout, '\n') }, func(v *processsvc.OutputResult) { v.Observation.StdoutBytes = processsvc.MaximumOutput }, func(v *processsvc.OutputResult) { v.Observation.ExitSignal = 129 },
+	for _, change := range []func(*processdomain.Reading){
+		func(v *processdomain.Reading) { v.Observation.Handle = "other" }, func(v *processdomain.Reading) { v.Observation.StdoutNext++ }, func(v *processdomain.Reading) { v.Observation.Stdout = nil }, func(v *processdomain.Reading) { v.Observation.Stdout = append(v.Observation.Stdout, '\n') }, func(v *processdomain.Reading) { v.Observation.StdoutBytes = processsvc.MaximumOutput }, func(v *processdomain.Reading) { v.Observation.ExitSignal = 129 },
 	} {
 		s, _, n, _ := processWireFixture(t)
 		processWireStarted(t, s)
@@ -383,8 +384,8 @@ func TestConnectorProcessWireRejectsCrossedReadData(t *testing.T) {
 	if err != nil || !factsAllowState(*out) {
 		t.Fatal(out, err)
 	}
-	for _, change := range []func(*processsvc.OutputResult){
-		func(v *processsvc.OutputResult) { v.State = processdomain.Terminal }, func(v *processsvc.OutputResult) { v.Observation.ExitSignal = 1 },
+	for _, change := range []func(*processdomain.Reading){
+		func(v *processdomain.Reading) { v.State = processdomain.Terminal }, func(v *processdomain.Reading) { v.Observation.ExitSignal = 1 },
 	} {
 		bad := *out
 		change(&bad)

@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -45,14 +46,14 @@ func (r ShellRunner) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult,
 	}
 	in := request.Input()
 	// Full commands can print the entire login environment. Keep only the mode.
-	var audit AuditCommand
+	var audit output.CommandExcerpt
 	if !cmd.Full {
 		audit = c.filter(ctx, in.Command)
 	}
 	choose := func(ctx context.Context, lease capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		prepared, workspace, err := on.selected(ctx, lease, in)
 		if err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full {
-			return nil, nil, Preparation(err)
+			return nil, nil, process.Preparation(err)
 		}
 		if !request.Matches(prepared.Seal()) {
 			return nil, nil, refuse("PROCESS_PREPARATION_SCOPE_REFUSED")
@@ -84,20 +85,20 @@ func (on Slotted) ForShell(confirm func(context.Context) error) ShellRunner {
 // filter filters the audit command. Audit is best effort: a slow filter
 // must not hold a process start or Quit. Worker capacity is shared with
 // terminal projection and stays bounded even if a filter never returns.
-func (c *Connector) filter(ctx context.Context, value string) AuditCommand {
+func (c *Connector) filter(ctx context.Context, value string) output.CommandExcerpt {
 	filter := c.d.Filter
 	if filter == nil {
-		return ProjectAuditCommand(value, nil)
+		return output.ProjectCommand(value, nil)
 	}
 	select {
 	case c.d.Slots <- struct{}{}:
 	default:
-		return AuditCommand{}
+		return output.CommandExcerpt{}
 	}
-	done := make(chan AuditCommand, 1)
+	done := make(chan output.CommandExcerpt, 1)
 	go func() {
 		defer func() { <-c.d.Slots }()
-		done <- ProjectAuditCommand(value, filter)
+		done <- output.ProjectCommand(value, filter)
 	}()
 	timer, stop := c.d.Timers.Timer(100 * time.Millisecond)
 	defer stop()
@@ -105,8 +106,8 @@ func (c *Connector) filter(ctx context.Context, value string) AuditCommand {
 	case command := <-done:
 		return command
 	case <-ctx.Done():
-		return AuditCommand{}
+		return output.CommandExcerpt{}
 	case <-timer:
-		return AuditCommand{}
+		return output.CommandExcerpt{}
 	}
 }

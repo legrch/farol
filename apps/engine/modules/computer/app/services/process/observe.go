@@ -12,7 +12,7 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-func (o *liveObserver) Read(ctx context.Context, request OutputCommand) (*OutputResult, error) {
+func (o *liveObserver) Read(ctx context.Context, request OutputCommand) (*processdomain.Reading, error) {
 	if o == nil || o.service == nil || o.current == nil || o.workspace == nil && !o.service.intent.Seal.Full || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -44,7 +44,7 @@ type liveObserver struct {
 	workspace client.ObservationWorkspace
 	binding   authority.Binding
 	deadline  time.Time
-	connector *ConnectorReadScope
+	connector *processdomain.ReadScope
 }
 
 // observationGuard shares current READ policy between live and retained readers.
@@ -53,7 +53,7 @@ type observationGuard struct {
 	current   observationAuthority
 	binding   authority.Binding
 	deadline  time.Time
-	connector *ConnectorReadScope
+	connector *processdomain.ReadScope
 	clock     port.Clock
 }
 

@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
@@ -59,10 +60,10 @@ func connectorProcessUnknown() error {
 }
 
 func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection) (*processsvc.DispatchResult, error) {
-	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, processsvc.AuditCommand{})
+	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, outputdomain.CommandExcerpt{})
 }
 
-func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command processsvc.AuditCommand) (*processsvc.DispatchResult, error) {
+func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command outputdomain.CommandExcerpt) (*processsvc.DispatchResult, error) {
 	var selected processsvc.Selection
 	if selectLaunch != nil {
 		selected = selectLaunch
@@ -74,7 +75,7 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 	return out.Response, nil
 }
 
-func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) processsvc.AuditCommand {
+func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) outputdomain.CommandExcerpt {
 	out, _ := s.Commands().Connector().Project(ctx, processsvc.ProjectQuery{Command: value})
 	return out.Command
 }
@@ -99,7 +100,7 @@ func (s *computerConnector) processObservation(ctx context.Context, slot *connec
 }
 
 func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processsvc.OutputCommand,
-	selectWorkspace func(process.Seal) (client.ObservationWorkspace, error)) (*processsvc.OutputResult, error) {
+	selectWorkspace func(process.Seal) (client.ObservationWorkspace, error)) (*process.Reading, error) {
 	observing := *s.Connector
 	observing.Observe = selectWorkspace
 	on := processsvc.For(observing.Commands().Connector(), selected, nil)
@@ -110,7 +111,7 @@ func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *
 	return out.Response, nil
 }
 
-func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, out *processsvc.OutputResult) (*wire.ComputerConnectorProcessResult, error) {
+func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, out *process.Reading) (*wire.ComputerConnectorProcessResult, error) {
 	if slot == nil {
 		return nil, connectorProcessUnknown()
 	}
@@ -781,7 +782,7 @@ func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
 
 // observeProcess and cancelProcess read and cancel one connector process
 // operation through the process service.
-func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processsvc.OutputCommand) (*processsvc.OutputResult, error) {
+func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processsvc.OutputCommand) (*process.Reading, error) {
 	out, err := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Read(ctx, processsvc.ReadQuery{OperationID: operation, Request: request})
 	if err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -41,7 +42,7 @@ type ConnectorDependencies struct {
 	// original child outlive every request.
 	Lifetime context.Context
 	// Filter projects audit text; nil makes audit text unavailable.
-	Filter AuditScalarFilter
+	Filter output.Filter
 	// Codec measures audit details; nil withholds every text.
 	Codec client.AuditCodec
 	// Slots bounds the audit workers shared by command and terminal

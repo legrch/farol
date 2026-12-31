@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
@@ -68,7 +69,7 @@ type Connector struct {
 	Dial     func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error)
 	// AuditFilter is selected by trusted composition only; nil makes audit
 	// text unavailable.
-	AuditFilter processsvc.AuditScalarFilter
+	AuditFilter outputdomain.Filter
 	// Observe selects the physical workspace observer of one original seal.
 	Observe func(processdomain.Seal) (computerclient.ObservationWorkspace, error)
 	// Log is the root's operations log: on the host pipe, and to the process

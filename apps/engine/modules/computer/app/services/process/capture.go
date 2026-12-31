@@ -55,7 +55,7 @@ func (s *Service) captureOwnedTerminal(ctx context.Context, _ captureOwnedTermin
 		if err := s.ownedCaptureCurrent(ctx, selected); err != nil {
 			return nil, err
 		}
-		if !validObservation(observed, selected.handle, w) || observed.Root != processdomain.RootExited ||
+		if observed == nil || !observed.Answers(selected.handle, processdomain.Window(w)) || observed.Root != processdomain.RootExited ||
 			observed.Completed() == processdomain.Unknown {
 			return nil, s.terminalCaptureUnknown()
 		}
@@ -67,7 +67,7 @@ func (s *Service) captureOwnedTerminal(ctx context.Context, _ captureOwnedTermin
 				copy.ExitCode = &code
 			}
 			captured = &copy
-		} else if !sameTerminalFacts(*captured, *observed) {
+		} else if !captured.SameEnd(*observed) {
 			return nil, s.terminalCaptureUnknown()
 		}
 		stdout = append(stdout, observed.Stdout...)
@@ -131,12 +131,4 @@ func (s *Service) terminalCaptureUnknown() error {
 	s.uncertain = true
 	s.gate.Unlock()
 	return fail("PROCESS_OBSERVATION_UNKNOWN", true)
-}
-
-func sameTerminalFacts(a, b processdomain.Observation) bool {
-	sameCode := a.ExitCode == nil && b.ExitCode == nil || a.ExitCode != nil && b.ExitCode != nil && *a.ExitCode == *b.ExitCode
-	return a.Supervisor == b.Supervisor && a.Handle == b.Handle && a.Root == b.Root && a.Waited == b.Waited && sameCode && a.ExitSignal == b.ExitSignal &&
-		a.GroupCleanup == b.GroupCleanup && a.DescendantCleanup == b.DescendantCleanup && a.OutputDrained == b.OutputDrained &&
-		a.StdoutDropped == b.StdoutDropped && a.StderrDropped == b.StderrDropped && a.StdoutBytes == b.StdoutBytes && a.StderrBytes == b.StderrBytes && a.OutputLimitReached == b.OutputLimitReached &&
-		a.CancelRequested == b.CancelRequested && a.TimedOut == b.TimedOut && a.AuthorityLost == b.AuthorityLost && a.EndedLeftRunning == b.EndedLeftRunning
 }

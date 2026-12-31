@@ -2,7 +2,7 @@ package process
 
 import (
 	"context"
-	"errors"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -18,7 +18,7 @@ type StartCommand struct {
 	KeepStdinOpen       bool
 	OperationID, CallID string
 	// Audit is the already filtered command the ledger may keep.
-	Audit AuditCommand
+	Audit output.CommandExcerpt
 }
 
 // StartResult is the started original child.
@@ -108,7 +108,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	}
 	prepared, workspace, err := s.choose(ctx, lease)
 	if err != nil || prepared == nil || prepared.Seal().Full != full || workspace == nil && !full {
-		err = Preparation(err)
+		err = processdomain.Preparation(err)
 		finish(err, true)
 		return nil, err
 	}
@@ -145,7 +145,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	}
 	out, err := service.Dispatch(ctx, DispatchCommand{OperationID: operation})
 	if err != nil {
-		out, err = nil, engine(err)
+		out, err = nil, processdomain.Refused(err)
 	} else if out == nil {
 		err = uncertain()
 	}
@@ -187,52 +187,4 @@ type starter struct {
 
 func (on Slotted) ForStart(choose Selection) starter {
 	return starter{on: on, choose: choose}
-}
-
-// Preparation classifies a refused preparation. It never discloses an
-// underlying message, command, path or source: only these closed facts cross
-// the selection wrappers. Uncertain outcomes stay uncertain, and no
-// classification grants permission to retry. Classifying twice changes
-// nothing.
-func Preparation(err error) error {
-	code, unsure := "PROCESS_PREPARATION_UNAVAILABLE", false
-	var reason processdomain.NativeRefusalReason
-	var service *processdomain.Failure
-	var denied *authority.Failure
-	var native *processdomain.NativeFailure
-	switch {
-	case errors.As(err, &service) && service != nil:
-		code, unsure, reason = service.Code, service.Unknown, service.NativeRefusalReason
-	case errors.As(err, &denied) && denied != nil:
-		code = denied.Code
-	case errors.As(err, &native) && native != nil:
-		unsure = native.Unknown
-		if native.FilesystemUnsupported {
-			code = "PROCESS_FILESYSTEM_UNSUPPORTED"
-		}
-		if unsure {
-			code = "PROCESS_OUTCOME_UNKNOWN"
-		}
-	case errors.Is(err, context.DeadlineExceeded):
-		code = "PROCESS_PREPARATION_DEADLINE"
-	case errors.Is(err, context.Canceled):
-		code = "PROCESS_CANCELLED"
-	}
-	switch code {
-	case "PROCESS_PREPARATION_UNAVAILABLE", "PROCESS_PREPARATION_POLICY_MISMATCH", "PROCESS_FILESYSTEM_UNSUPPORTED",
-		"PROCESS_PREPARATION_WORKSPACE_STALE", "PROCESS_PREPARATION_SCOPE_REFUSED",
-		"PROCESS_PREPARATION_DEADLINE", "PROCESS_PREPARATION_AUTHORIZATION_CHANGED",
-		"PROCESS_CANCELLED", "PROCESS_NATIVE_REFUSED", "PROCESS_PREPARATION_UNKNOWN", "PROCESS_OUTCOME_UNKNOWN",
-		"AUTHORITY_EXPIRED", "AUTHORITY_OWNER_MISMATCH", "AUTHORITY_TASK_MISMATCH",
-		"AUTHORITY_COMPUTER_MISMATCH", "AUTHORITY_INFLATION_DENIED", "AUTHORITY_NETWORK_DENIED",
-		"AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_COMMAND_DENIED", "AUTHORITY_PATH_DENIED",
-		"AUTHORITY_MUTATION_OWNERSHIP_DENIED", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
-		"COMPUTER_PARTICIPANT_NOT_FOUND", "COMPUTER_APPROVAL_NOT_FOUND", "WORKSPACE_REQUEST_CANCELLED":
-	default:
-		code = "PROCESS_PREPARATION_UNAVAILABLE"
-		if unsure {
-			code = "PROCESS_OUTCOME_UNKNOWN"
-		}
-	}
-	return &processdomain.Failure{Code: code, Unknown: unsure, NativeRefusalReason: reason}
 }

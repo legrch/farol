@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 )
 
@@ -87,7 +87,7 @@ func TestProductionAuditFilterSyntheticCorpus(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := []byte(test.value)
-			result := processsvc.ProjectAuditWithCommand(processsvc.AuditInput{Stdout: data, OutputDrained: true, StdoutNext: uint64(len(data)), StdoutBytes: uint64(len(data))}, processsvc.ProjectAuditCommand("", filter), filter, connectorinfra.AuditCodec{}).Stdout
+			result := outputdomain.Project(outputdomain.Capture{Stdout: data, OutputDrained: true, StdoutNext: uint64(len(data)), StdoutBytes: uint64(len(data))}, outputdomain.ProjectCommand("", filter), filter, connectorinfra.AuditCodec{}.Size).Stdout
 			if result.State != test.state || result.Text != test.want {
 				t.Fatalf("unexpected projection: %#v", result)
 			}

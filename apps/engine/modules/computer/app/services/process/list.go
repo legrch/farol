@@ -73,7 +73,7 @@ func (on Slotted) fullAccess(ctx context.Context, inspect func() error) error {
 		return err
 	}
 	scope, binding := lease.ConnectorScope(), lease.Binding()
-	if on.slot.Commands() != authority.FullCommands || binding.OwnerID != scope.OwnerID || !validConnectorReadScope(scope) ||
+	if on.slot.Commands() != authority.FullCommands || binding.OwnerID != scope.OwnerID || !scope.Valid() ||
 		lease.Deadline().After(on.c.d.Clock.Now().Add(authority.OrdinaryExecutionLifetime)) {
 		return refuse("PROCESS_UNAVAILABLE")
 	}

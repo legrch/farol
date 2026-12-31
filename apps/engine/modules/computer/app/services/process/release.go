@@ -79,12 +79,12 @@ func (c *Connector) stored(ctx context.Context, lease *readLease, operation stri
 	}
 	// A request that names no part of this result does not reach the store.
 	if err := reader.selects(request); err != nil {
-		return nil, engine(err)
+		return nil, processdomain.Refused(err)
 	}
 	published := facts.Observation
-	request = request.relative(published)
-	stdout := processdomain.WindowChunks("stdout", kept.stdout, published.StdoutBytes, request.StdoutOffset)
-	stderr := processdomain.WindowChunks("stderr", kept.stderr, published.StderrBytes, request.StderrOffset)
+	window := request.window().Relative(published)
+	stdout := processdomain.WindowChunks("stdout", kept.stdout, published.StdoutBytes, window.StdoutOffset)
+	stderr := processdomain.WindowChunks("stderr", kept.stderr, published.StderrBytes, window.StderrOffset)
 	chosen := slices.Concat(stdout, stderr)
 	loaded, err := c.d.Journal.LoadProcessOutput(ctx, mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
 		OwnerID: facts.Scope.OwnerID, ProfileID: facts.Scope.Host.ProfileID, ComputerID: facts.Scope.ComputerID}, kept.publication, chosen)
@@ -94,10 +94,10 @@ func (c *Connector) stored(ctx context.Context, lease *readLease, operation stri
 	if err != nil || len(loaded) != len(chosen) {
 		return nil, uncertain()
 	}
-	out, outHeld := processdomain.WindowOf(stdout, loaded[:len(stdout)], published.StdoutBytes, request.StdoutOffset)
-	errs, errsHeld := processdomain.WindowOf(stderr, loaded[len(stdout):], published.StderrBytes, request.StderrOffset)
+	out, outHeld := processdomain.WindowOf(stdout, loaded[:len(stdout)], published.StdoutBytes, window.StdoutOffset)
+	errs, errsHeld := processdomain.WindowOf(stderr, loaded[len(stdout):], published.StderrBytes, window.StderrOffset)
 	if !outHeld || !errsHeld {
 		return nil, uncertain()
 	}
-	return observed(reader.answer(ctx, request, out, errs))
+	return observed(reader.answer(ctx, window, out, errs))
 }

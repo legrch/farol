@@ -3,49 +3,7 @@ package process
 import (
 	"context"
 	"testing"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
-
-func TestSupervisorObservationValidation(t *testing.T) {
-	code := 0
-	base := processdomain.Observation{Handle: "child", Supervisor: processdomain.SupervisorExited, Root: processdomain.RootExited, Waited: true,
-		ExitCode: &code, OutputDrained: true, GroupCleanup: processdomain.CleanupUnverified, DescendantCleanup: processdomain.CleanupUnverified}
-	if !validObservation(&base, "child", client.Window{}) || base.Completed() != processdomain.Exited {
-		t.Fatal("valid supervised result rejected")
-	}
-	for _, change := range []func(*processdomain.Observation){
-		func(o *processdomain.Observation) { o.Supervisor = "other" },
-		func(o *processdomain.Observation) {
-			o.Root, o.Waited, o.ExitCode = processdomain.RootRunning, false, nil
-		},
-		func(o *processdomain.Observation) { o.OutputDrained = false },
-		func(o *processdomain.Observation) { o.Waited = false },
-		func(o *processdomain.Observation) { o.ExitSignal = 9 },
-	} {
-		bad := base
-		change(&bad)
-		if validObservation(&bad, "child", client.Window{}) {
-			t.Fatal("contradictory supervisor facts accepted", bad)
-		}
-	}
-}
-
-// Between the end of a command and the end of its supervisor the cleanup is not
-// proven, but it is not pending either.
-func TestAnEndedCommandUnderItsSupervisor(t *testing.T) {
-	code := 0
-	out := processdomain.Observation{Handle: "child", Supervisor: processdomain.SupervisorRunning, Root: processdomain.RootExited, Waited: true,
-		ExitCode: &code, OutputDrained: true, GroupCleanup: processdomain.CleanupUnverified, DescendantCleanup: processdomain.CleanupUnverified}
-	if !validObservation(&out, "child", client.Window{}) {
-		t.Fatal("a known end rejected")
-	}
-	out.GroupCleanup, out.DescendantCleanup = processdomain.CleanupPending, processdomain.CleanupPending
-	if validObservation(&out, "child", client.Window{}) {
-		t.Fatal("an ended command with a cleanup pending accepted")
-	}
-}
 
 func TestFinalDisclosureRevocationAndMalformedOffsets(t *testing.T) {
 	s, _, e, _, p := setup(t)

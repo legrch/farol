@@ -14,7 +14,7 @@ func TestObservedRefusesFactsThatContradictTheState(t *testing.T) {
 	waited.Waited = true
 	ended := processdomain.Observation{Supervisor: processdomain.SupervisorExited, Root: processdomain.RootExited, Waited: true, ExitCode: &code, OutputDrained: true,
 		GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupUnverified}
-	for name, out := range map[string]OutputResult{
+	for name, out := range map[string]processdomain.Reading{
 		"waited while running":         {State: processdomain.Running, Observation: waited},
 		"terminal while running":       {State: processdomain.Terminal, Observation: running},
 		"running after the end":        {State: processdomain.Running, Observation: ended},
@@ -26,7 +26,7 @@ func TestObservedRefusesFactsThatContradictTheState(t *testing.T) {
 			t.Error(name, result, f)
 		}
 	}
-	if _, err := observed(&OutputResult{State: processdomain.Exited, Observation: ended}, nil); err != nil {
+	if _, err := observed(&processdomain.Reading{State: processdomain.Exited, Observation: ended}, nil); err != nil {
 		t.Fatal(err)
 	}
 }

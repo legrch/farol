@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -38,12 +38,12 @@ func keepAudit(value string) (string, error) { return value, nil }
 
 // projectAudit filters the command and then projects it with the streams, as a
 // start and then an end do.
-func projectAudit(command string, in processsvc.AuditInput) process.AuditDetails {
-	return processsvc.ProjectAuditWithCommand(in, processsvc.ProjectAuditCommand(command, keepAudit), keepAudit, AuditCodec{})
+func projectAudit(command string, in output.Capture) process.AuditDetails {
+	return output.Project(in, output.ProjectCommand(command, keepAudit), keepAudit, AuditCodec{}.Size)
 }
 
-func completeAudit(stdout, stderr string) processsvc.AuditInput {
-	return processsvc.AuditInput{Stdout: []byte(stdout), Stderr: []byte(stderr), OutputDrained: true, StdoutNext: uint64(len(stdout)), StdoutBytes: uint64(len(stdout)), StderrNext: uint64(len(stderr)), StderrBytes: uint64(len(stderr))}
+func completeAudit(stdout, stderr string) output.Capture {
+	return output.Capture{Stdout: []byte(stdout), Stderr: []byte(stderr), OutputDrained: true, StdoutNext: uint64(len(stdout)), StdoutBytes: uint64(len(stdout)), StderrNext: uint64(len(stderr)), StderrBytes: uint64(len(stderr))}
 }
 
 // The application's excerpt and entry limits.

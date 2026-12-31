@@ -50,3 +50,28 @@ func TestReleasedWindowRefusesOtherBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowNamesAPartOutputCanHave(t *testing.T) {
+	for _, test := range []struct {
+		window      Window
+		bounded     bool
+		withoutRoof bool
+	}{
+		{Window{Tail: true}, true, true},
+		{Window{Tail: true, StdoutOffset: 1}, false, false},
+		{Window{StdoutOffset: MaximumOutput}, true, true},
+		{Window{StderrOffset: MaximumOutput + 1}, false, true},
+		{Window{StdoutOffset: MaximumPosition + 1}, false, false},
+	} {
+		if test.window.Valid(false) != test.bounded || test.window.Valid(true) != test.withoutRoof {
+			t.Error(test.window)
+		}
+	}
+	o := Observation{StdoutDropped: 10, StdoutBytes: 5, StderrBytes: WindowBytes + 3}
+	if got := (Window{StdoutOffset: 12, StderrOffset: 7}).Relative(o); got != (Window{StdoutOffset: 2, StderrOffset: 7}) {
+		t.Error(got)
+	}
+	if got := (Window{Tail: true}).Relative(o); got != (Window{StderrOffset: 3}) {
+		t.Error(got)
+	}
+}

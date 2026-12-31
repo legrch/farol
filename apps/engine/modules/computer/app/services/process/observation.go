@@ -8,9 +8,9 @@ var _ connectorObservationAuthority = (*readLease)(nil)
 
 // observed maps one engine read to its answer. Facts that do not
 // allow the state they are answered with are an unknown outcome.
-func observed(out *OutputResult, err error) (*ReadResult, error) {
+func observed(out *processdomain.Reading, err error) (*ReadResult, error) {
 	if err != nil {
-		return nil, engine(err)
+		return nil, processdomain.Refused(err)
 	}
 	if out == nil {
 		return nil, &processdomain.Failure{Code: "PROCESS_OBSERVATION_UNKNOWN", Unknown: true}

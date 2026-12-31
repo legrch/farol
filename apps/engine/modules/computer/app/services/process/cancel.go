@@ -112,7 +112,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	// dispatches work.
 	out, err := p.service.Stop(ctx, StopCommand{Handle: handle})
 	if err != nil {
-		if failure, ok := engine(err).(*processdomain.Failure); ok && !failure.Unknown {
+		if failure, ok := processdomain.Refused(err).(*processdomain.Failure); ok && !failure.Unknown {
 			finish(false)
 			return nil, failure
 		}

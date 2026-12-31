@@ -2,6 +2,30 @@ package process
 
 import "crypto/sha256"
 
+// Window is the part of a command's two outputs that one read asks for.
+type Window struct {
+	StdoutOffset, StderrOffset uint64
+	Tail                       bool
+}
+
+// Valid reports that the window asks for a part that output can have. A tail
+// names no offset, and only a command with full access reads past the retained
+// bytes.
+func (w Window) Valid(full bool) bool {
+	if w.Tail {
+		return w.StdoutOffset == 0 && w.StderrOffset == 0
+	}
+	if full {
+		return max(w.StdoutOffset, w.StderrOffset) <= MaximumPosition
+	}
+	return max(w.StdoutOffset, w.StderrOffset) <= MaximumOutput
+}
+
+// Relative is the window in the positions of the bytes the observation retains.
+func (w Window) Relative(o Observation) Window {
+	return Window{StdoutOffset: Position(w.StdoutOffset, o.StdoutDropped, o.StdoutBytes, w.Tail), StderrOffset: Position(w.StderrOffset, o.StderrDropped, o.StderrBytes, w.Tail)}
+}
+
 // ChunkDigests are the digests of the chunks a stream is stored in.
 func ChunkDigests(data []byte) [][32]byte {
 	var out [][32]byte

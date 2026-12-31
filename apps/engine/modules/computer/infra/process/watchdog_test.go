@@ -1082,7 +1082,7 @@ func finishSupervisorWatchdog(t *testing.T, f *watchdogFixture, helperErr error)
 	}
 }
 
-func readSupervisorWatchdog(t *testing.T, f *watchdogFixture, handle string) *processsvc.OutputResult {
+func readSupervisorWatchdog(t *testing.T, f *watchdogFixture, handle string) *processdomain.Reading {
 	t.Helper()
 	out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: handle})
 	if err != nil || out == nil {
@@ -1091,7 +1091,7 @@ func readSupervisorWatchdog(t *testing.T, f *watchdogFixture, handle string) *pr
 	return out
 }
 
-func requireSupervisorRootFacts(t *testing.T, out *processsvc.OutputResult, drained bool) {
+func requireSupervisorRootFacts(t *testing.T, out *processdomain.Reading, drained bool) {
 	t.Helper()
 	if out.Observation.Root != processdomain.RootExited || !out.Observation.Waited || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 ||
 		out.Observation.ExitSignal != 0 || out.Observation.OutputDrained != drained || string(out.Observation.Stdout) != "\x00\xff" ||

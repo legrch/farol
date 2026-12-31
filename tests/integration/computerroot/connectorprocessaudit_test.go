@@ -11,6 +11,7 @@ import (
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -84,7 +85,7 @@ func TestProcessAuditProjectsOriginalDetailsOnce(t *testing.T) {
 	s.mutations().dependencies.Repository = publisher
 	calls := 0
 	s.AuditFilter = func(value string) (string, error) { calls++; return value, nil }
-	command := processsvc.ProjectAuditCommand("git status", s.AuditFilter)
+	command := outputdomain.ProjectCommand("git status", s.AuditFilter)
 	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-process", "call", child.selectLaunch, command)
 	if err != nil || start == nil {
 		t.Fatal("process did not start")
@@ -164,7 +165,7 @@ func TestProcessEndNeverCarriesRawProcessSecrets(t *testing.T) {
 		if !filterAvailable {
 			s.AuditFilter = nil
 		}
-		command := processsvc.ProjectAuditCommand("password=PRIVATE-COMMAND", s.AuditFilter)
+		command := outputdomain.ProjectCommand("password=PRIVATE-COMMAND", s.AuditFilter)
 		start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "secret-audit", "call", child.selectLaunch, command)
 		if err != nil || start == nil {
 			t.Fatal("process did not start")
@@ -261,7 +262,7 @@ func TestProcessEndExactBytesPerOperation(t *testing.T) {
 	s.mutations().dependencies.Repository = publisher
 	s.AuditFilter = func(value string) (string, error) { return value, nil }
 	child.stdoutData, child.stderrData = []byte("alpha-out"), []byte("alpha-err")
-	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-a", "call", child.selectLaunch, processsvc.ProjectAuditCommand("git status", s.AuditFilter))
+	start, err := s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-a", "call", child.selectLaunch, outputdomain.ProjectCommand("git status", s.AuditFilter))
 	if err != nil || start == nil {
 		t.Fatal("process did not start", err)
 	}
@@ -277,7 +278,7 @@ func TestProcessEndExactBytesPerOperation(t *testing.T) {
 	child.completed, child.waiting, child.waitingOnce = make(chan struct{}), make(chan struct{}), sync.Once{}
 	child.terminal, child.terminalCode = false, &code
 	child.stdoutData, child.stderrData = []byte("beta-out"), []byte("beta-err")
-	start, err = s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-b", "call", child.selectLaunch, processsvc.ProjectAuditCommand("ls -la", s.AuditFilter))
+	start, err = s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-b", "call", child.selectLaunch, outputdomain.ProjectCommand("ls -la", s.AuditFilter))
 	if err != nil || start == nil {
 		t.Fatal("process did not start", err)
 	}

@@ -15,7 +15,7 @@ import (
 func (c *Connector) cold(ctx context.Context, lease *readLease, query ReadQuery) (*ReadResult, error) {
 	request := query.Request
 	if !c.ready() || lease == nil || ctx == nil || c.d.Observe == nil ||
-		!c.valid(query.OperationID) || !c.valid(request.Handle) || !request.valid(true) {
+		!c.valid(query.OperationID) || !c.valid(request.Handle) || !request.window().Valid(true) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	operation := query.OperationID

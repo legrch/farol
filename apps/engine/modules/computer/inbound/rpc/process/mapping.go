@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strconv"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -34,7 +33,7 @@ func mustOffset(value string) uint64 { n, _ := offset(value); return n }
 // wire's offsets and totals count the bytes the output dropped too. A
 // window that does not match the request, or a value outside the wire's bounds, is
 // an unknown outcome. Whether the facts allow the state is the service's answer.
-func ProcessResult(current connectorwire.Execution, in *computerv1.ConnectorProcessRead, out *service.OutputResult) (*computerv1.ConnectorProcessResult, error) {
+func ProcessResult(current connectorwire.Execution, in *computerv1.ConnectorProcessRead, out *domain.Reading) (*computerv1.ConnectorProcessResult, error) {
 	invalid := func() (*computerv1.ConnectorProcessResult, error) { return nil, unknown() }
 	if out == nil {
 		return invalid()

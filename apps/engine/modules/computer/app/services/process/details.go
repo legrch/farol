@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -64,10 +64,14 @@ func (c *Connector) project(p *Attempt, result processdomain.Completion) {
 
 // projectInSlot runs the projection on the audit worker the caller took.
 func (c *Connector) projectInSlot(p *Attempt, result processdomain.Completion) {
-	filter, codec := c.d.Filter, c.d.Codec
+	filter := c.d.Filter
+	var size output.Size
+	if c.d.Codec != nil {
+		size = c.d.Codec.Size
+	}
 	go func() {
 		defer func() { <-c.d.Slots; close(p.auditDone) }()
-		details, available := projectTerminalDetails(result, p.auditCommand, filter, codec)
+		details, available := output.Details(result, p.auditCommand, filter, size)
 		p.audit(func(p *Attempt) {
 			if !p.auditFinal {
 				p.auditDetails, p.auditAvailable, p.auditFinal = details, available, true
@@ -84,25 +88,4 @@ func (p *Attempt) audit(change func(*Attempt)) (processdomain.AuditDetails, bool
 	details, available, final := p.auditDetails, p.auditAvailable, p.auditFinal
 	change(p)
 	return details, available, final
-}
-
-// projectTerminalDetails accepts only the original validated terminal result.
-// The caller supplies a command filtered before it entered any audit queue or store.
-// A missing filter is deliberately unavailable, never an unfiltered fallback.
-func projectTerminalDetails(result processdomain.Completion, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) (processdomain.AuditDetails, bool) {
-	if !result.Valid() {
-		return processdomain.AuditDetails{}, false
-	}
-	if result.Intent.Seal.Full {
-		unavailable := empty("unavailable", "filter_unavailable")
-		return processdomain.AuditDetails{Command: unavailable, Stdout: unavailable, Stderr: unavailable}, true
-	}
-	o := result.Observation
-	return ProjectAuditWithCommand(AuditInput{
-		Stdout: o.Stdout, Stderr: o.Stderr,
-		OutputDrained: o.OutputDrained, OutputLimited: o.OutputLimitReached,
-		StdoutOffset: o.StdoutOffset, StderrOffset: o.StderrOffset,
-		StdoutNext: o.StdoutNext, StderrNext: o.StderrNext,
-		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes,
-	}, command, filter, codec), true
 }

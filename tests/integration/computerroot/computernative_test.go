@@ -15,6 +15,7 @@ import (
 	"time"
 
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"golang.org/x/sys/unix"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
@@ -31,7 +32,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
-	"golang.org/x/sys/unix"
 )
 
 // Actual native stores, Chat owner/gate/known journal receipt, Computer policy,

@@ -29,7 +29,7 @@ func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 	}
 	// Finish the record as Start does: the mapped failure, never settled.
 	h.l.With(func(held repo.LedgerHeld[*Attempt]) {
-		held.Finish("operation", ledger.Outcome{Failure: engine(started), Settled: false})
+		held.Finish("operation", ledger.Outcome{Failure: processdomain.Refused(started), Settled: false})
 	})
 	if r := h.l.records["operation"]; r.pending || r.settled || failureOf(t, r.failure).Code != "PROCESS_RESERVATION_UNKNOWN" {
 		t.Fatal("record was not finished with the uncertain start", r)

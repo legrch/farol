@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -36,7 +37,7 @@ type Attempt struct {
 	cancelDone              chan struct{}
 	collectionDone          chan struct{}
 	collectionErr           error
-	auditCommand            AuditCommand
+	auditCommand            output.CommandExcerpt
 	// released: the output is in the store only. The result then holds the facts
 	// without it, and service is gone.
 	released *released
@@ -54,7 +55,7 @@ type Attempt struct {
 	auditAvailable bool
 }
 
-func newAttempt(owner capability.Slot, generation uint64, participant string, command AuditCommand) *Attempt {
+func newAttempt(owner capability.Slot, generation uint64, participant string, command output.CommandExcerpt) *Attempt {
 	return &Attempt{owner: owner, generation: generation, participant: participant, collectionDone: make(chan struct{}), auditCommand: command,
 		auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1), auditDone: make(chan struct{})}
 }

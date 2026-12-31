@@ -4,25 +4,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
-
-// ConnectorReadScope is current constructor-only correlation. It contains no
-// original operation identity. Different host/admission lifetimes are allowed;
-// owner/profile/computer and the original physical workspace must still match.
-type ConnectorReadScope struct {
-	ConnectionID        string
-	Host                connector.Host
-	OwnerID, ComputerID string
-	ComputerGeneration  uint64
-}
 
 // connectorObservationAuthority must bind this immutable scope to its existing
 // READ lease and current connector owner. WithSnapshot serializes the existing
@@ -36,20 +24,11 @@ type ConnectorReadScope struct {
 // connector owner INSIDE WithSnapshot, not inferred from ConnectorScope equality.
 type connectorObservationAuthority interface {
 	observationAuthority
-	ConnectorScope() ConnectorReadScope
-}
-
-func validConnectorReadScope(s ConnectorReadScope) bool {
-	h := s.Host
-	return (s.ConnectionID == "" || identifier(s.ConnectionID)) && identifier(s.OwnerID) && identifier(s.ComputerID) && identifier(h.ProfileID) &&
-		identifier(h.BackendGeneration) && len(h.BackendGeneration) <= 120 &&
-		identifier(h.BuildID) && len(h.BuildID) <= 120 && identifier(h.RuntimeID) && len(h.RuntimeID) <= 120 &&
-		digest.Valid(h.LaunchDigest) && h.ConnectorGeneration > 0 && s.ComputerGeneration <= 9007199254740991
+	ConnectorScope() processdomain.ReadScope
 }
 
 func connectorLease(selected processdomain.ConnectorScope, lease capability.Execution) (*connectorExecution, error) {
-	if lease == nil || !validConnectorReadScope(ConnectorReadScope{ConnectionID: selected.ConnectionID, Host: selected.Host, OwnerID: selected.OwnerID, ComputerID: selected.ComputerID, ComputerGeneration: selected.ComputerGeneration}) ||
-		!identifier(selected.CallID) || len(selected.CallID) > 120 {
+	if lease == nil || !selected.Valid() {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	b := lease.Binding()
@@ -117,22 +96,13 @@ func (s *Service) newConnectorObserver(current connectorObservationAuthority, wo
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	selected := current.ConnectorScope()
-	if !validConnectorReadScope(selected) {
+	if !selected.Valid() {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	original := *s.connector
 	binding, deadline := current.Binding(), current.Deadline()
-	if selected.OwnerID != original.OwnerID || binding.OwnerID != original.OwnerID {
-		return nil, authority.Fail("AUTHORITY_OWNER_MISMATCH", "task-grant")
-	}
-	if !original.BelongsTo(selected.ConnectionID) {
-		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
-	}
-	if selected.Host.ProfileID != original.Host.ProfileID || selected.ComputerID != original.ComputerID {
-		return nil, authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
-	}
-	if !identifier(binding.SessionID) || !identifier(binding.TaskID) || !identifier(binding.ParticipantID) || !identifier(binding.TurnID) || binding.TaskEpoch > 9007199254740991 {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
+	if err := original.Readable(selected, binding); err != nil {
+		return nil, err
 	}
 	now := s.clock.Now()
 	if now.UnixMilli() <= 0 || now.UnixMilli() > 9007199254740991 || deadline.UnixMilli() <= 0 || deadline.UnixMilli() > 9007199254740991 ||

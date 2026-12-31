@@ -1,5 +1,7 @@
 package process
 
+import "bytes"
+
 // MaximumOutput bounds the captured bytes of one process.
 const MaximumOutput = 4 * 1024 * 1024
 
@@ -95,6 +97,73 @@ type Observation struct {
 	// running, which its supervisor ended. Only a supervisor that saw it says
 	// so; it is not stored, so false proves nothing.
 	EndedLeftRunning bool
+}
+
+// Reading is what one read of a command answers.
+type Reading struct {
+	State       State
+	Observation Observation
+}
+
+// Answers reports that the observation is a possible answer to a read of the
+// window w of the child handle.
+func (o Observation) Answers(handle string, w Window) bool {
+	if o.Handle != handle || o.StdoutDropped > MaximumPosition-MaximumOutput || o.StderrDropped > MaximumPosition-MaximumOutput ||
+		o.StdoutOffset != Position(w.StdoutOffset, o.StdoutDropped, o.StdoutBytes, w.Tail) ||
+		o.StderrOffset != Position(w.StderrOffset, o.StderrDropped, o.StderrBytes, w.Tail) ||
+		o.StdoutBytes > MaximumOutput || o.StderrBytes > MaximumOutput || o.StdoutBytes+o.StderrBytes > MaximumOutput ||
+		len(o.Stdout) > WindowBytes || len(o.Stderr) > WindowBytes || o.StdoutNext != o.StdoutOffset+uint64(len(o.Stdout)) || o.StderrNext != o.StderrOffset+uint64(len(o.Stderr)) ||
+		o.StdoutNext > o.StdoutBytes || o.StderrNext > o.StderrBytes {
+		return false
+	}
+	return o.Coherent() && (!o.EndedLeftRunning || o.Supervisor == SupervisorExited)
+}
+
+// Slice is the copied window of the whole streams the observation holds. The
+// window is in the positions of those bytes and names a part of them.
+func (o Observation) Slice(w Window) (stdout, stderr []byte) {
+	window := func(data []byte, offset uint64) []byte {
+		return bytes.Clone(data[offset:min(offset+WindowBytes, uint64(len(data)))])
+	}
+	return window(o.Stdout, w.StdoutOffset), window(o.Stderr, w.StderrOffset)
+}
+
+// Doubtful reports facts that leave the command's outcome uncertain.
+// Missing descendant proof on an explicitly selected live supervisor is
+// not an unknown dispatch. Its final Wait may still establish root result
+// preservation. Legacy and actual unknown observations retain sticky fences.
+func (o Observation) Doubtful() bool {
+	return o.Supervisor == SupervisorUnknown ||
+		o.Supervisor == "" && (o.GroupCleanup == CleanupUnverified || o.DescendantCleanup == CleanupUnverified) ||
+		o.Root == RootExited && !o.OutputDrained && o.Supervisor != SupervisorRunning
+}
+
+// Live is the state a read of a live command answers; uncertain is what its
+// owner already holds against it.
+func (o Observation) Live(uncertain bool) State {
+	switch {
+	case uncertain:
+		return Unknown
+	case o.Root == RootExited && o.Supervisor == SupervisorRunning:
+		// Running describes the original execution lifecycle. A known root
+		// exit can precede supervisor Wait/output drain; keep it observable
+		// without claiming completion or converting progress into UNKNOWN.
+		return Running
+	case o.Completed() != Unknown:
+		return o.Completed()
+	case o.Root == RootExited || o.GroupCleanup == CleanupUnverified || o.DescendantCleanup == CleanupUnverified:
+		return Unknown
+	}
+	return Running
+}
+
+// SameEnd reports that two observations tell of one and the same end.
+func (o Observation) SameEnd(b Observation) bool {
+	sameCode := o.ExitCode == nil && b.ExitCode == nil || o.ExitCode != nil && b.ExitCode != nil && *o.ExitCode == *b.ExitCode
+	return o.Supervisor == b.Supervisor && o.Handle == b.Handle && o.Root == b.Root && o.Waited == b.Waited && sameCode && o.ExitSignal == b.ExitSignal &&
+		o.GroupCleanup == b.GroupCleanup && o.DescendantCleanup == b.DescendantCleanup && o.OutputDrained == b.OutputDrained &&
+		o.StdoutDropped == b.StdoutDropped && o.StderrDropped == b.StderrDropped && o.StdoutBytes == b.StdoutBytes && o.StderrBytes == b.StderrBytes && o.OutputLimitReached == b.OutputLimitReached &&
+		o.CancelRequested == b.CancelRequested && o.TimedOut == b.TimedOut && o.AuthorityLost == b.AuthorityLost && o.EndedLeftRunning == b.EndedLeftRunning
 }
 
 // Completion of the execution owner and cleanup of descendants are independent.

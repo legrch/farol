@@ -866,7 +866,7 @@ func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, *
 	return f, started, root
 }
 
-func readFenced(t *testing.T, f *watchdogFixture, handle string) *processsvc.OutputResult {
+func readFenced(t *testing.T, f *watchdogFixture, handle string) *processdomain.Reading {
 	t.Helper()
 	out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: handle})
 	must(t, err)

@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -23,7 +24,7 @@ type staged struct {
 	Publication                                 string
 	PublicationDone, CancelDone, CollectionDone chan struct{}
 	CollectionErr                               error
-	AuditCommand                                AuditCommand
+	AuditCommand                                output.CommandExcerpt
 	AuditDone                                   chan struct{}
 }
 

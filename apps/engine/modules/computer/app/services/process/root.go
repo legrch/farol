@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -69,7 +70,7 @@ type Root struct {
 	Gate    func() Gate
 	// Lifetime is the backend lifetime. No end is read after it.
 	Lifetime context.Context
-	Filter   AuditScalarFilter
+	Filter   output.Filter
 	Codec    client.AuditCodec
 	Slots    chan struct{}
 	Valid    func(string) bool
@@ -154,7 +155,7 @@ func factOf(end processdomain.TerminalAudit, found DetailsResult) audit.Fact {
 	}
 	details := found.Details
 	if !found.Available {
-		unavailable := empty("unavailable", "filter_unavailable")
+		unavailable := processdomain.AuditExcerpt{State: "unavailable", Reason: "filter_unavailable"}
 		details = processdomain.AuditDetails{Command: unavailable, Stdout: unavailable, Stderr: unavailable}
 	}
 	read, ok := audit.ParseDetails(audit.Marshal(audit.Details{Command: excerptOf(details.Command), Stdout: excerptOf(details.Stdout), Stderr: excerptOf(details.Stderr)}))

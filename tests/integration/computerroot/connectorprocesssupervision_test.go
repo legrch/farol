@@ -88,7 +88,7 @@ func TestConnectorSupervisedResultColdReadPreservesCleanupAndCurrentAuthority(t 
 
 // factsAllowState puts one answer to the rule that the service applies before it
 // answers. The wire adapter only translates, so it no longer judges the facts.
-func factsAllowState(r processsvc.OutputResult) bool {
+func factsAllowState(r processdomain.Reading) bool {
 	return r.Observation.Consistent(r.State)
 }
 
@@ -109,13 +109,13 @@ func TestConnectorSupervisedResultWireKeepsIndependentStates(t *testing.T) {
 	if !factsAllowState(*read) {
 		t.Fatal("the unchanged read is refused", read)
 	}
-	for _, change := range []func(*processsvc.OutputResult){
-		func(r *processsvc.OutputResult) { r.Observation.Supervisor = "" },
-		func(r *processsvc.OutputResult) { r.Observation.Supervisor = processdomain.SupervisorUnknown },
-		func(r *processsvc.OutputResult) { r.Observation.Supervisor = processdomain.SupervisorRunning },
-		func(r *processsvc.OutputResult) { r.Observation.OutputDrained = false },
-		func(r *processsvc.OutputResult) { r.State = processdomain.Terminal },
-		func(r *processsvc.OutputResult) {
+	for _, change := range []func(*processdomain.Reading){
+		func(r *processdomain.Reading) { r.Observation.Supervisor = "" },
+		func(r *processdomain.Reading) { r.Observation.Supervisor = processdomain.SupervisorUnknown },
+		func(r *processdomain.Reading) { r.Observation.Supervisor = processdomain.SupervisorRunning },
+		func(r *processdomain.Reading) { r.Observation.OutputDrained = false },
+		func(r *processdomain.Reading) { r.State = processdomain.Terminal },
+		func(r *processdomain.Reading) {
 			r.Observation.GroupCleanup, r.Observation.DescendantCleanup = processdomain.CleanupConfirmed, processdomain.CleanupConfirmed
 		},
 	} {
@@ -149,16 +149,16 @@ func TestConnectorSupervisedProgressStillRejectsContradictions(t *testing.T) {
 	if !factsAllowState(*read) {
 		t.Fatal("the unchanged read is refused", read)
 	}
-	for _, change := range []func(*processsvc.OutputResult){
-		func(r *processsvc.OutputResult) { r.Observation.Supervisor = "" },
-		func(r *processsvc.OutputResult) { r.Observation.Supervisor = processdomain.SupervisorUnknown },
-		func(r *processsvc.OutputResult) { r.Observation.Supervisor = processdomain.SupervisorExited },
-		func(r *processsvc.OutputResult) { r.Observation.Waited = false },
-		func(r *processsvc.OutputResult) { r.Observation.ExitCode = nil },
-		func(r *processsvc.OutputResult) { r.Observation.ExitSignal = 9 },
-		func(r *processsvc.OutputResult) { r.Observation.GroupCleanup = processdomain.CleanupPending },
-		func(r *processsvc.OutputResult) { r.Observation.DescendantCleanup = processdomain.CleanupPending },
-		func(r *processsvc.OutputResult) {
+	for _, change := range []func(*processdomain.Reading){
+		func(r *processdomain.Reading) { r.Observation.Supervisor = "" },
+		func(r *processdomain.Reading) { r.Observation.Supervisor = processdomain.SupervisorUnknown },
+		func(r *processdomain.Reading) { r.Observation.Supervisor = processdomain.SupervisorExited },
+		func(r *processdomain.Reading) { r.Observation.Waited = false },
+		func(r *processdomain.Reading) { r.Observation.ExitCode = nil },
+		func(r *processdomain.Reading) { r.Observation.ExitSignal = 9 },
+		func(r *processdomain.Reading) { r.Observation.GroupCleanup = processdomain.CleanupPending },
+		func(r *processdomain.Reading) { r.Observation.DescendantCleanup = processdomain.CleanupPending },
+		func(r *processdomain.Reading) {
 			r.Observation.Root = processdomain.RootRunning
 			r.Observation.Waited = false
 			r.Observation.ExitCode = nil

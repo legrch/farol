@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // lease admits one READ lease on the slot's route.
@@ -29,7 +30,7 @@ func (on Slotted) lease(ctx context.Context) (*readLease, error) {
 	if lease == nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	return &readLease{Execution: lease, scope: ConnectorReadScope{
+	return &readLease{Execution: lease, scope: processdomain.ReadScope{
 		ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID, ComputerGeneration: generation}}, nil
 }
 
@@ -39,8 +40,8 @@ func (on Slotted) lease(ctx context.Context) (*readLease, error) {
 // deadlock.
 type readLease struct {
 	capability.Execution
-	scope ConnectorReadScope
+	scope processdomain.ReadScope
 }
 
 // ConnectorScope is the lease's immutable read scope.
-func (l *readLease) ConnectorScope() ConnectorReadScope { return l.scope }
+func (l *readLease) ConnectorScope() processdomain.ReadScope { return l.scope }

@@ -1,7 +1,6 @@
 package process
 
 import (
-	"bytes"
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -13,19 +12,17 @@ import (
 // Read returns only the existing bounded windows and completion metadata, after
 // current READ preflight, fresh physical observation outside owner gates, and
 // current-authority recheck before disclosure. It never consults native state.
-func (o *retainedObserver) Read(ctx context.Context, request OutputCommand) (*OutputResult, error) {
+func (o *retainedObserver) Read(ctx context.Context, request OutputCommand) (*processdomain.Reading, error) {
 	if o == nil || o.current.current == nil || o.workspace == nil && !o.result.Intent.Seal.Full || ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	if err := o.selects(request); err != nil {
 		return nil, err
 	}
-	window := func(data []byte, offset uint64) []byte {
-		return bytes.Clone(data[offset:min(offset+windowBytes, uint64(len(data)))])
-	}
 	observed := o.result.Observation
-	request = request.relative(observed)
-	return o.answer(ctx, request, window(observed.Stdout, request.StdoutOffset), window(observed.Stderr, request.StderrOffset))
+	window := request.window().Relative(observed)
+	stdout, stderr := observed.Slice(window)
+	return o.answer(ctx, window, stdout, stderr)
 }
 
 // retainedObserver reads one immutable, complete bounded execution VALUE. It has
@@ -66,21 +63,12 @@ func newRetained(result processdomain.Completion, state processdomain.State, cur
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	selected := current.ConnectorScope()
-	if !validConnectorReadScope(selected) {
+	if !selected.Valid() {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	binding, deadline := current.Binding(), current.Deadline()
-	if selected.OwnerID != result.Scope.OwnerID || binding.OwnerID != result.Scope.OwnerID {
-		return nil, authority.Fail("AUTHORITY_OWNER_MISMATCH", "task-grant")
-	}
-	if !result.Scope.BelongsTo(selected.ConnectionID) {
-		return nil, refuse("PROCESS_RESULT_UNAVAILABLE")
-	}
-	if selected.Host.ProfileID != result.Scope.Host.ProfileID || selected.ComputerID != result.Scope.ComputerID {
-		return nil, authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
-	}
-	if !identifier(binding.SessionID) || !identifier(binding.TaskID) || !identifier(binding.ParticipantID) || !identifier(binding.TurnID) || binding.TaskEpoch > 9007199254740991 {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
+	if err := result.Scope.Readable(selected, binding); err != nil {
+		return nil, err
 	}
 	now := clock.Now()
 	guard := observationGuard{current: current, binding: binding, deadline: deadline, connector: &selected, clock: clock}
@@ -99,11 +87,11 @@ func (o *retainedObserver) selects(request OutputCommand) error {
 	if request.Handle == "" || request.Handle != observed.Handle {
 		return fail("PROCESS_HANDLE_MISMATCH", false)
 	}
-	if !request.valid(o.result.Intent.Seal.Full) {
+	if !request.window().Valid(o.result.Intent.Seal.Full) {
 		return fail("PROCESS_INPUT_INVALID", false)
 	}
-	request = request.relative(observed)
-	if request.StdoutOffset > observed.StdoutBytes || request.StderrOffset > observed.StderrBytes {
+	window := request.window().Relative(observed)
+	if window.StdoutOffset > observed.StdoutBytes || window.StderrOffset > observed.StderrBytes {
 		return fail("PROCESS_INPUT_INVALID", false)
 	}
 	return nil
@@ -111,18 +99,18 @@ func (o *retainedObserver) selects(request OutputCommand) error {
 
 // answer discloses one selected window of each stream under the current
 // authority.
-func (o *retainedObserver) answer(ctx context.Context, request OutputCommand, stdout, stderr []byte) (*OutputResult, error) {
-	var response *OutputResult
+func (o *retainedObserver) answer(ctx context.Context, window processdomain.Window, stdout, stderr []byte) (*processdomain.Reading, error) {
+	var response *processdomain.Reading
 	err := withObservedWorkspace(ctx, o.workspace, o.result.Intent.Seal, o.withAuthority, func() error {
 		out := o.result.Observation
 		out.Stdout, out.Stderr = stdout, stderr
-		out.StdoutOffset, out.StderrOffset = request.StdoutOffset, request.StderrOffset
-		out.StdoutNext, out.StderrNext = request.StdoutOffset+uint64(len(stdout)), request.StderrOffset+uint64(len(stderr))
+		out.StdoutOffset, out.StderrOffset = window.StdoutOffset, window.StderrOffset
+		out.StdoutNext, out.StderrNext = window.StdoutOffset+uint64(len(stdout)), window.StderrOffset+uint64(len(stderr))
 		if out.ExitCode != nil {
 			code := *out.ExitCode
 			out.ExitCode = &code
 		}
-		response = &OutputResult{State: o.state, Observation: out}
+		response = &processdomain.Reading{State: o.state, Observation: out}
 		return nil
 	})
 	if err != nil {

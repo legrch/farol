@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -236,4 +237,12 @@ type storedDouble struct {
 func (s *storedDouble) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*processdomain.Completion, error) {
 	s.loads = append(s.loads, id)
 	return s.result, s.err
+}
+
+// measured stands for the adapter's codec where only an ordinary size matters.
+type measured struct{}
+
+func (measured) Size(details processdomain.AuditDetails) (int, error) {
+	encoded, err := json.Marshal(details)
+	return len(encoded), err
 }

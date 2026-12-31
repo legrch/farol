@@ -12,6 +12,10 @@ const MaximumOutput = processdomain.MaximumOutput
 
 const windowBytes = processdomain.WindowBytes
 
+func refuse(code string) error { return &processdomain.Failure{Code: code} }
+
+func uncertain() error { return &processdomain.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true} }
+
 func fail(code string, unknown bool) error {
 	return &processdomain.Failure{Code: code, Unknown: unknown}
 }

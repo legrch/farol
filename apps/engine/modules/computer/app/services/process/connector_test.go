@@ -22,10 +22,10 @@ import (
 // process, signals, provider or durable repository is exercised.
 type connectorReadDouble struct {
 	observationAuthority
-	selected ConnectorReadScope
+	selected processdomain.ReadScope
 }
 
-func (d *connectorReadDouble) ConnectorScope() ConnectorReadScope { return d.selected }
+func (d *connectorReadDouble) ConnectorScope() processdomain.ReadScope { return d.selected }
 
 func connectorScopeDouble() processdomain.ConnectorScope {
 	return processdomain.ConnectorScope{ConnectionID: "configured", Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
@@ -67,7 +67,7 @@ func connectorReadSelectionDouble(c *clock, original *execution) (*connectorRead
 	host.RuntimeID = "later-runtime"
 	host.LaunchDigest = strings.Repeat("c", 64)
 	host.ConnectorGeneration = 12
-	return &connectorReadDouble{observationAuthority: read, selected: ConnectorReadScope{"configured", host, "owner", "computer", 9}}, read
+	return &connectorReadDouble{observationAuthority: read, selected: processdomain.ReadScope{ConnectionID: "configured", Host: host, OwnerID: "owner", ComputerID: "computer", ComputerGeneration: 9}}, read
 }
 
 func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *testing.T) {

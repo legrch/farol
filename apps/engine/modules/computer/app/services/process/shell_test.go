@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -113,7 +114,7 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 				}
 				return
 			}
-			if f.launch.calls != 1 || f.r.calls != 1 || publisher.publishes != 1 || f.child.waits.Load() != 1 || p.auditCommand.excerpt.Text != "" {
+			if f.launch.calls != 1 || f.r.calls != 1 || publisher.publishes != 1 || f.child.waits.Load() != 1 || p.auditCommand != (output.CommandExcerpt{}) {
 				t.Fatal("lost ownership or exposed private command", p.collectionErr)
 			}
 		})
@@ -138,7 +139,7 @@ func TestFullRetainedReadAndAuditAfterWithdrawal(t *testing.T) {
 		t.Fatal("read after withdrawal")
 	}
 	audit, ok := process.ProjectTerminalAudit(result)
-	details, found := projectTerminalDetails(result, AuditCommand{}, func(string) (string, error) { t.Fatal("full output reached filter"); return "", nil }, measured{})
+	details, found := output.Details(result, output.CommandExcerpt{}, func(string) (string, error) { t.Fatal("full output reached filter"); return "", nil }, measured{}.Size)
 	if !ok || !found || audit.Mode != "full" || details.Stdout.Text != "" || details.Stderr.Text != "" {
 		t.Fatal("unsafe audit")
 	}

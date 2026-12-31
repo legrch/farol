@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	outputdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 )
@@ -285,11 +286,11 @@ func awaitProcessReleased(t *testing.T, s *computerConnector, operation string) 
 func TestConnectorProcessReleasesPublishedOutput(t *testing.T) {
 	s, store, child := connectorProcessStoreFixture(t)
 	ctx := context.Background()
-	start, err := s.startProcessWithAudit(ctx, connectorSlotHandle(t, s), "released", "call", child.selectLaunch, processsvc.ProjectAuditCommand("git status", s.AuditFilter))
+	start, err := s.startProcessWithAudit(ctx, connectorSlotHandle(t, s), "released", "call", child.selectLaunch, outputdomain.ProjectCommand("git status", s.AuditFilter))
 	if err != nil || start == nil {
 		t.Fatal("process did not start", err)
 	}
-	read := func() (*processsvc.OutputResult, error) {
+	read := func() (*processdomain.Reading, error) {
 		return s.observeProcess(ctx, connectorSlotHandle(t, s), "released", processsvc.OutputCommand{Handle: start.Handle})
 	}
 	child.terminal = true
@@ -481,7 +482,7 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
 	slot := connectorSlotHandle(t, s)
-	read := func(out, errs uint64) (*processsvc.OutputResult, error) {
+	read := func(out, errs uint64) (*processdomain.Reading, error) {
 		window, err := s.observeProcess(ctx, slot, "journaled", processsvc.OutputCommand{Handle: start.Handle, StdoutOffset: out, StderrOffset: errs})
 		if window != nil {
 			// The wire spells an empty stream and an absent one alike.
@@ -491,7 +492,7 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 		return window, err
 	}
 	offsets := [][2]uint64{{0, 0}, {1, 1}, {32_767, 32_767}, {32_768, 32_768}, {65_535, 59_999}, {65_536, 32_767}, {100_000, 60_000}, {149_999, 0}, {150_000, 60_000}}
-	before := make([]*processsvc.OutputResult, len(offsets))
+	before := make([]*processdomain.Reading, len(offsets))
 	for i, at := range offsets {
 		if before[i], err = read(at[0], at[1]); err != nil {
 			t.Fatal("read before release", at, err)

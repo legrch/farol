@@ -16,7 +16,7 @@ type ReadQuery struct {
 }
 
 // ReadResult is one output window.
-type ReadResult struct{ Response *OutputResult }
+type ReadResult struct{ Response *processdomain.Reading }
 
 // Read observes the original attempt through a fresh READ lease, or the
 // stored original result when this root holds no record of the operation.
@@ -70,7 +70,7 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	}
 	observer, err := service.newConnectorObserver(c.guard(lease, operation, retained), workspace)
 	if err != nil {
-		return nil, engine(err)
+		return nil, processdomain.Refused(err)
 	}
 	return observed(observer.Read(ctx, query.Request))
 }
