@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
 )
@@ -185,7 +186,7 @@ func TestReleaseAndReplacementWaitForAPublication(t *testing.T) {
 			s.disk.around = nil
 			next := retained.Unknown(f.current, "LATE")
 			go func() { done <- s.Release(ctx, f.grant) }()
-			go func() { done <- s.Save(ctx, next, &f.grant) }()
+			go func() { done <- s.Save(ctx, repo.ContextSaveParams{Next: next, Grant: &f.grant}) }()
 		}
 		return do()
 	}

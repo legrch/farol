@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -29,38 +30,38 @@ func (s *Repo) load(binding session.Binding) (session.Session, bool, error) {
 // Save replaces the session of a context. It needs the grant while a lease
 // stands, and one that completes an epoch under it also writes the proof of the
 // completed operation.
-func (s *Repo) Save(ctx context.Context, next session.Session, grant *session.Grant) error {
+func (s *Repo) Save(ctx context.Context, p repo.ContextSaveParams) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
-	defer s.owner(next.Binding)()
-	data, err := EncodeSession(next)
+	defer s.owner(p.Next.Binding)()
+	data, err := EncodeSession(p.Next)
 	if err != nil {
 		return refused(err)
 	}
-	if err := s.assert(next.Binding, grant); err != nil {
+	if err := s.assert(p.Next.Binding, p.Grant); err != nil {
 		return err
 	}
-	existing, found, err := s.load(next.Binding)
+	existing, found, err := s.load(p.Next.Binding)
 	if err != nil {
 		return err
 	}
-	if found && existing.Binding != next.Binding {
+	if found && existing.Binding != p.Next.Binding {
 		return refused(stateBindingMismatch)
 	}
-	if err := s.directory(s.layout.Task(next.Binding)); err != nil {
+	if err := s.directory(s.layout.Task(p.Next.Binding)); err != nil {
 		return err
 	}
-	if err := s.disk.Replace(s.layout.Session(next.Binding), s.limits.SessionClass(), data, func() error {
-		return s.assert(next.Binding, grant)
+	if err := s.disk.Replace(s.layout.Session(p.Next.Binding), s.limits.SessionClass(), data, func() error {
+		return s.assert(p.Next.Binding, p.Grant)
 	}); err != nil {
 		return err
 	}
-	if grant == nil || !found || !existing.RetiredBy(next) {
+	if p.Grant == nil || !found || !existing.RetiredBy(p.Next) {
 		return nil
 	}
 	// The session is written: what fails from here leaves it unproven.
-	return unproven(s.complete(next, grant))
+	return unproven(s.complete(p.Next, p.Grant))
 }
 
 func (s *Repo) complete(next session.Session, grant *session.Grant) error {

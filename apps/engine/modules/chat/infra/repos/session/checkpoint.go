@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -110,17 +111,17 @@ func (s *Repo) PutCheckpoint(ctx context.Context, envelope session.Envelope) err
 
 // DeleteCheckpoint removes a checkpoint that no publication names. There being
 // none is done.
-func (s *Repo) DeleteCheckpoint(ctx context.Context, binding session.Binding, id string) error {
+func (s *Repo) DeleteCheckpoint(ctx context.Context, p repo.DeleteCheckpointParams) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
-	defer s.owner(binding)()
-	stored, found, err := s.checkpoint(binding, id)
+	defer s.owner(p.Binding)()
+	stored, found, err := s.checkpoint(p.Binding, p.ID)
 	if err != nil {
 		return err
 	}
 	if found {
-		_, published, err := s.intent(s.layout.Publication(binding, stored.OperationID), binding)
+		_, published, err := s.intent(s.layout.Publication(p.Binding, stored.OperationID), p.Binding)
 		if err != nil {
 			return err
 		}
@@ -128,7 +129,7 @@ func (s *Repo) DeleteCheckpoint(ctx context.Context, binding session.Binding, id
 			return refused(checkpointPublished)
 		}
 	}
-	return s.remove(Keyed(s.layout.Checkpoints(binding), id))
+	return s.remove(Keyed(s.layout.Checkpoints(p.Binding), p.ID))
 }
 
 // createCheckpoint writes a checkpoint, and accepts the same one written by

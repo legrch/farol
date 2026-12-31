@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -18,9 +19,9 @@ func swept(t *testing.T) (*Repo, map[string]session.Binding) {
 	bound := map[string]session.Binding{}
 	for _, task := range []string{"live", "closed", "foreign", "held"} {
 		bound[task] = otherBinding(task)
-		check(t, s.Save(ctx, session.New(bound[task]), nil))
+		check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(bound[task]), Grant: nil}))
 	}
-	got, err := s.Admit(ctx, bound["held"], 1, asked)
+	got, err := s.Admit(ctx, repo.AdmitParams{Binding: bound["held"], SourceEpoch: 1, Request: asked})
 	check(t, err)
 	if got.Grant == nil {
 		t.Fatal(got)

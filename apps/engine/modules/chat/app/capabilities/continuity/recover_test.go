@@ -196,8 +196,8 @@ func (d *disk) Attempts(_ context.Context, b session.Binding) ([]session.Attempt
 	return kept, d.attemptsErr
 }
 
-func (d *disk) DeleteAttempt(ctx context.Context, b session.Binding, op string) error {
-	if err := d.traces.DeleteAttempt(ctx, b, op); err != nil {
+func (d *disk) DeleteAttempt(ctx context.Context, p repo.TraceParams) error {
+	if err := d.traces.DeleteAttempt(ctx, p); err != nil {
 		return err
 	}
 	d.after("the attempt deleted")

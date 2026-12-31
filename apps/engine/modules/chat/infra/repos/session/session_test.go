@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -14,32 +15,32 @@ func TestRejectsAPreviousOwnerAfterTheLeaseChanges(t *testing.T) {
 	dir := root(t)
 	stale, current := opened(t, dir), opened(t, dir)
 	first := granted(t, stale)
-	check(t, stale.Save(ctx, session.New(binding), &first))
+	check(t, stale.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: &first}))
 	check(t, stale.Release(ctx, first))
 	second := granted(t, current)
 	requested := requestedSession(t, session.New(binding), asked)
-	refusal(t, current.Save(ctx, requested, nil), "CONTEXT_ADMISSION_LEASE_REQUIRED")
+	refusal(t, current.Save(ctx, repo.ContextSaveParams{Next: requested, Grant: nil}), "CONTEXT_ADMISSION_LEASE_REQUIRED")
 	foreign := requested
 	foreign.Binding.SessionID = "session-foreign"
-	refusal(t, current.Save(ctx, foreign, &second), "CONTEXT_ADMISSION_LEASE_MISMATCH")
-	check(t, current.Save(ctx, requested, &second))
-	refusal(t, stale.Save(ctx, session.New(binding), &first), "CONTEXT_ADMISSION_LEASE_MISMATCH")
+	refusal(t, current.Save(ctx, repo.ContextSaveParams{Next: foreign, Grant: &second}), "CONTEXT_ADMISSION_LEASE_MISMATCH")
+	check(t, current.Save(ctx, repo.ContextSaveParams{Next: requested, Grant: &second}))
+	refusal(t, stale.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: &first}), "CONTEXT_ADMISSION_LEASE_MISMATCH")
 	check(t, current.Release(ctx, second))
-	refusal(t, current.Save(ctx, requested, &second), "CONTEXT_ADMISSION_LEASE_MISSING")
+	refusal(t, current.Save(ctx, repo.ContextSaveParams{Next: requested, Grant: &second}), "CONTEXT_ADMISSION_LEASE_MISSING")
 }
 
 func TestKeepsTheSessionBindingImmutable(t *testing.T) {
 	s := opened(t, root(t))
-	check(t, s.Save(ctx, session.New(binding), nil))
+	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
 	changed := binding
 	changed.ModelID = "model-2"
-	refusal(t, s.Save(ctx, session.New(changed), nil), "CONTEXT_STATE_BINDING_MISMATCH")
-	refusal(t, s.Save(ctx, session.Session{Binding: binding}, nil), "CONTEXT_STATE_INVALID")
+	refusal(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(changed), Grant: nil}), "CONTEXT_STATE_BINDING_MISMATCH")
+	refusal(t, s.Save(ctx, repo.ContextSaveParams{Next: session.Session{Binding: binding}, Grant: nil}), "CONTEXT_STATE_INVALID")
 }
 
 func TestKeepsThePreviousSessionWhenReplacementIsInterrupted(t *testing.T) {
 	s := opened(t, root(t))
-	check(t, s.Save(ctx, session.New(binding), nil))
+	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
 	before := files(t, s.layout.Root)
 	s.disk.around = func(step string, do func() error) error {
 		if step == "sync" {
@@ -47,7 +48,7 @@ func TestKeepsThePreviousSessionWhenReplacementIsInterrupted(t *testing.T) {
 		}
 		return do()
 	}
-	refusal(t, s.Save(ctx, requestedSession(t, session.New(binding), asked), nil), "CONTEXT_WRITE_REFUSED")
+	refusal(t, s.Save(ctx, repo.ContextSaveParams{Next: requestedSession(t, session.New(binding), asked), Grant: nil}), "CONTEXT_WRITE_REFUSED")
 	for path, text := range files(t, s.layout.Root) {
 		if before[path] != text {
 			t.Errorf("%s changed", path)
@@ -57,14 +58,14 @@ func TestKeepsThePreviousSessionWhenReplacementIsInterrupted(t *testing.T) {
 
 func TestRejectsCorruptAndUnsupportedState(t *testing.T) {
 	s := opened(t, root(t))
-	check(t, s.Save(ctx, session.New(binding), nil))
+	check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}))
 	for text, code := range map[string]string{
 		"{not-json": "CONTEXT_STATE_CORRUPT", `{"schemaVersion":99,"kind":"context_session"}`: "CONTEXT_STATE_UNSUPPORTED",
 	} {
 		put(t, s.layout.Session(binding), text, 0o600)
 		_, _, err := s.Load(ctx, binding)
 		refusal(t, err, code)
-		refusal(t, s.Save(ctx, session.New(binding), nil), code)
+		refusal(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}), code)
 	}
 }
 
@@ -85,10 +86,10 @@ func TestCompletingAnEpochRecordsItsProof(t *testing.T) {
 	retired := admit(t, s, numbered(2)).validated("checkpoint-2", 2000).offered().retired()
 	next, err := retired.current.ActivateNextEpoch()
 	check(t, err)
-	check(t, s.Save(ctx, next, &retired.grant))
+	check(t, s.Save(ctx, repo.ContextSaveParams{Next: next, Grant: &retired.grant}))
 	before := retired.current
-	check(t, s.Save(ctx, before, &retired.grant))
-	check(t, s.Save(ctx, next, &retired.grant))
+	check(t, s.Save(ctx, repo.ContextSaveParams{Next: before, Grant: &retired.grant}))
+	check(t, s.Save(ctx, repo.ContextSaveParams{Next: next, Grant: &retired.grant}))
 }
 
 // The session is written before its proof: whatever fails after it is
@@ -124,7 +125,7 @@ func TestAFailureAfterTheSessionIsUnproven(t *testing.T) {
 			next, err := f.current.ActivateNextEpoch()
 			check(t, err)
 			c.damage(f)
-			doubt(t, s.Save(ctx, next, &f.grant), c.code)
+			doubt(t, s.Save(ctx, repo.ContextSaveParams{Next: next, Grant: &f.grant}), c.code)
 			s.disk.around = nil
 			loaded, _, err := s.Load(ctx, binding)
 			check(t, err)

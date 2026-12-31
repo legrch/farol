@@ -16,6 +16,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 )
@@ -46,14 +47,14 @@ func (p *product) passed() {
 	}
 }
 
-func (p *product) Save(ctx context.Context, next session.Session, grant *session.Grant) error {
+func (p *product) Save(ctx context.Context, in repo.ContextSaveParams) error {
 	defer p.passed()
-	return p.Repo.Save(ctx, next, grant)
+	return p.Repo.Save(ctx, in)
 }
 
-func (p *product) Admit(ctx context.Context, b session.Binding, epoch int64, r session.Request) (session.Admitted, error) {
+func (p *product) Admit(ctx context.Context, in repo.AdmitParams) (session.Admitted, error) {
 	defer p.passed()
-	return p.Repo.Admit(ctx, b, epoch, r)
+	return p.Repo.Admit(ctx, in)
 }
 
 func (p *product) Release(ctx context.Context, grant session.Grant) error {
@@ -66,19 +67,19 @@ func (p *product) PutCheckpoint(ctx context.Context, c session.Envelope) error {
 	return p.Repo.PutCheckpoint(ctx, c)
 }
 
-func (p *product) DeleteCheckpoint(ctx context.Context, b session.Binding, id string) error {
+func (p *product) DeleteCheckpoint(ctx context.Context, in repo.DeleteCheckpointParams) error {
 	defer p.passed()
-	return p.Repo.DeleteCheckpoint(ctx, b, id)
+	return p.Repo.DeleteCheckpoint(ctx, in)
 }
 
-func (p *product) DeleteAttempt(ctx context.Context, b session.Binding, operation string) error {
+func (p *product) DeleteAttempt(ctx context.Context, in repo.TraceParams) error {
 	defer p.passed()
-	return p.Repo.DeleteAttempt(ctx, b, operation)
+	return p.Repo.DeleteAttempt(ctx, in)
 }
 
-func (p *product) DeleteSummary(ctx context.Context, b session.Binding, operation string) error {
+func (p *product) DeleteSummary(ctx context.Context, in repo.TraceParams) error {
 	defer p.passed()
-	return p.Repo.DeleteSummary(ctx, b, operation)
+	return p.Repo.DeleteSummary(ctx, in)
 }
 
 func (p *product) DeleteTask(ctx context.Context, b session.Binding) error {

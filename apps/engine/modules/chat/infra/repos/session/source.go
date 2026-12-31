@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -15,11 +16,11 @@ const (
 
 // Source reads the original history of an operation, or false when there is
 // none.
-func (s *Repo) Source(ctx context.Context, binding session.Binding, operationID string) (session.Original, bool, error) {
+func (s *Repo) Source(ctx context.Context, p repo.TraceParams) (session.Original, bool, error) {
 	if err := begin(ctx); err != nil {
 		return session.Original{}, false, err
 	}
-	return s.original(binding, operationID)
+	return s.original(p.Binding, p.OperationID)
 }
 
 func (s *Repo) original(binding session.Binding, operationID string) (session.Original, bool, error) {
@@ -40,15 +41,15 @@ func (s *Repo) originalFile(path string, binding session.Binding) (session.Origi
 }
 
 // Summary reads the content kept for an operation, or false when there is none.
-func (s *Repo) Summary(ctx context.Context, binding session.Binding, operationID string) (Summary, bool, error) {
+func (s *Repo) Summary(ctx context.Context, p repo.TraceParams) (Summary, bool, error) {
 	if err := begin(ctx); err != nil {
 		return Summary{}, false, err
 	}
-	if !session.Named(operationID) {
+	if !session.Named(p.OperationID) {
 		return Summary{}, false, refused(summaryIDInvalid)
 	}
-	summary, found, err := s.summary(Keyed(s.layout.Summaries(binding), operationID), binding)
-	if err == nil && found && summary.OperationID != operationID {
+	summary, found, err := s.summary(Keyed(s.layout.Summaries(p.Binding), p.OperationID), p.Binding)
+	if err == nil && found && summary.OperationID != p.OperationID {
 		return Summary{}, false, refused(summaryIDMismatch)
 	}
 	return summary, found, err
@@ -61,13 +62,13 @@ func (s *Repo) summary(path string, binding session.Binding) (Summary, bool, err
 }
 
 // DeleteSummary removes the kept content of an operation.
-func (s *Repo) DeleteSummary(ctx context.Context, binding session.Binding, operationID string) error {
+func (s *Repo) DeleteSummary(ctx context.Context, p repo.TraceParams) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
-	if !session.Named(operationID) {
+	if !session.Named(p.OperationID) {
 		return refused(summaryIDInvalid)
 	}
-	defer s.owner(binding)()
-	return s.remove(Keyed(s.layout.Summaries(binding), operationID))
+	defer s.owner(p.Binding)()
+	return s.remove(Keyed(s.layout.Summaries(p.Binding), p.OperationID))
 }
