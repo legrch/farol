@@ -157,6 +157,13 @@ func TestNativeRuntimeStartStopsAtTheFailedStepAndReleasesEarlierOwners(t *testi
 		"profile-recheck-after-settings": {fault: func(t *testing.T, launch *role.Launch, probe *role.Probe) {
 			probe.On, probe.Act = "mutation store", func() { chmod(t, *launch, "task") }
 		}, want: "PROFILE_ROOT_REFUSED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim", "results", "chat/chat-results/chat-results.claim", "chat lifecycle", "chat/chat-lifecycle.json", "mutation store", "computer/.mutation-writer.lock"}},
+		// The history of the launch verifies the roots as it is composed, without
+		// a Settings step to recheck them and before the Codex read.
+		"profile-recheck-by-history": {fault: func(t *testing.T, launch *role.Launch, probe *role.Probe) {
+			launch.SettingsMutations = false
+			launch.CodexRead = &tasklaunch.Read{HostID: "codex", TrustedTemp: filepath.Join(launch.Profile.Root, "tmp")}
+			probe.On, probe.Act = "chat lifecycle", func() { chmod(t, *launch, "task") }
+		}, want: "PROFILE_ROOT_REFUSED", trace: []string{"computer/computer-access.json", "computer/computer-access.lock", "handoff store", "chat/chat-handoff.claim", "handoff open", "journal", "chat/chat-lifecycle.claim", "results", "chat/chat-results/chat-results.claim", "chat lifecycle", "chat/chat-lifecycle.json"}},
 		"claim-lost-during-settings": {fault: func(t *testing.T, launch *role.Launch, probe *role.Probe) {
 			fresh(launch)
 			probe.On, probe.Act = "mutation history", loseClaim(t, *launch)
