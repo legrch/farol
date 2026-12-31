@@ -50,7 +50,7 @@ func TestOneOfTwoConcurrentAdmissionsOfAnOperationAdmits(t *testing.T) {
 				both.Go(func() { errs[i] = admit(r) })
 			}
 			both.Wait()
-			if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(errors.Join(errs[:]...), ErrOperationRefused) || len(r.chats.calls) != 1 || r.counts(t) != (CountResult{Retained: 1, Claimed: 1}) {
+			if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(errors.Join(errs[:]...), ErrOperationRefused) || len(r.chats.calls) != 1 || r.counts(t) != (retained{Retained: 1, Claimed: 1}) {
 				t.Fatal(errs, r.chats.calls, r.counts(t))
 			}
 		})
@@ -74,7 +74,7 @@ func TestACallerThatLeftSpendsNoOperation(t *testing.T) {
 	gone, leave := context.WithCancel(context.Background())
 	leave()
 	for _, ctx := range []context.Context{nil, gone} {
-		if _, err := r.Create(ctx, CreateCommand{OperationID: "operation"}); err != ErrOperationRefused || r.counts(t) != (CountResult{}) {
+		if _, err := r.Create(ctx, CreateCommand{OperationID: "operation"}); err != ErrOperationRefused || r.counts(t) != (retained{}) {
 			t.Fatal(err, r.counts(t))
 		}
 	}
@@ -111,11 +111,11 @@ func TestAConversationReturnedWithAnErrorIsRetained(t *testing.T) {
 			}
 			// Its page still finds it, and so does its Send.
 			r.chats.prepared = &r.chats.inputs[0].Binding
-			next, err := r.Next(ctx, NextCommand{})
+			handle, _, err := r.next(ctx, 0)
 			if err != nil {
 				t.Fatal("the admitted turn is unreachable", err)
 			}
-			if _, err := r.Send(ctx, SendCommand{Handle: next.Handle}); err != nil || live.sent != 1 {
+			if err := r.sendPage(ctx, handle, 0); err != nil || live.sent != 1 {
 				t.Fatal(err, live.sent)
 			}
 		})
@@ -125,7 +125,7 @@ func TestAConversationReturnedWithAnErrorIsRetained(t *testing.T) {
 func TestAnAdmissionWithoutAConversationIsUnknown(t *testing.T) {
 	r := newRegistry(t)
 	r.chats.live = nil
-	if out, err := r.Create(context.Background(), CreateCommand{OperationID: "operation"}); out != nil || err != errAdmissionUnknown || r.counts(t) != (CountResult{Claimed: 1}) {
+	if out, err := r.Create(context.Background(), CreateCommand{OperationID: "operation"}); out != nil || err != errAdmissionUnknown || r.counts(t) != (retained{Claimed: 1}) {
 		t.Fatal(out, err, r.counts(t))
 	}
 }

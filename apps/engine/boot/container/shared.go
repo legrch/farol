@@ -142,7 +142,7 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 	return invocation.Open(
 		bind.Chat(bind.ChatServices{
 			Archive: r.chat().retiredArchive, History: r.chat().history, Operations: r.chat().operations, Saved: r.chat().savedChat,
-			Sender: r.chat().conversations.Sender, Tasks: r.chat().prepared, Retirement: r.chat().retirement,
+			Tasks: r.chat().prepared, Retirement: r.chat().retirement,
 			Turns: r.chat().conversations.Service, Reads: r.chat().reads, Browser: r.chat().browser,
 		}),
 		bind.Session(r.fresh != nil, r.chat().session),

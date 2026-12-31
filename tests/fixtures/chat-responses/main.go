@@ -189,7 +189,7 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	if err != nil {
 		return nil, nil, err
 	}
-	services := bind.ChatServices{Turns: ingress.Service, Sender: ingress.Sender}
+	services := bind.ChatServices{Turns: ingress.Service}
 	if scenario == "reciprocal" {
 		services.Browser = exchange
 	}

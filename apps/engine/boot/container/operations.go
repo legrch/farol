@@ -40,7 +40,7 @@ func readOnlyTask(state func(func(string) error) error, previews *chatpreview.Ca
 			Intents: readintents.New(intentct.New(intentsvc.Previews{Service: computer.intents}), workspacerpc.ReadOver(computer.route.Selected), envelope.NewID),
 			Clock:   systemclock.System{}, NewID: envelope.NewID,
 		}
-		operationrpc.ConnectRead(&deps, prepared, chat.Sender)
+		operationrpc.ConnectRead(&deps, prepared, chat.Service)
 		owned, err = chatread.New(deps)
 		return err
 	})

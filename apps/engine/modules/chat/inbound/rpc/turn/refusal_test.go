@@ -9,7 +9,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -29,7 +28,7 @@ func TestARefusalRefusesOnlyItsOwn(t *testing.T) {
 func TestAnUnknownHandleAndABusyReadHaveTheirOwnAnswers(t *testing.T) {
 	want, _ := envelope.InvalidRequest()
 	for _, answer := range []func(error) (*envelope.Outcome, error){refusal, unread} {
-		for _, cause := range []error{turnsvc.ErrHandleRefused, dispatch.ErrNoTime} {
+		for _, cause := range []error{turnsvc.ErrHandleRefused, turnsvc.ErrNoTime} {
 			if got, err := answer(cause); err != nil || !reflect.DeepEqual(got, want) {
 				t.Fatal(got, err)
 			}

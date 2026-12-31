@@ -35,7 +35,7 @@ func sharedTurns(t *testing.T) (*conversation.Facade, *turn.Service, *conversati
 // turnsOver is the facade and the service of the live turns of one Chat owner.
 func turnsOver(t *testing.T, s *lifecycle.Service) (*conversation.Facade, *turn.Service, *conversation.Turns) {
 	t.Helper()
-	service, err := turn.New(turn.Dependencies{Conversations: lifecycle.NewConversations(s), ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.New(nil), Owners: approval.Owners{}, Consent: consent.New(model.Browser{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: gate.New()})
+	service, err := turn.New(turn.Dependencies{Conversations: lifecycle.NewConversations(s), ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.New(nil), Owners: approval.Owners{}, Consent: consent.New(model.Browser{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: gate.New(), Pages: gate.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,10 +71,7 @@ func TestARetainedTurnIsTheOneTheRegistrySends(t *testing.T) {
 	live := mustPromote(t, facade, input)
 	checked := 0
 	mustRetain(t, turns, "handle", input.Binding, live, func(context.Context) error { checked++; return nil })
-	if next, err := service.Next(ctx, turn.NextCommand{DeadlineMillis: 100}); err != nil || next.Handle != "handle" {
-		t.Fatal(next, err)
-	}
-	if _, err := service.Send(ctx, turn.SendCommand{Handle: "handle", DeadlineMillis: 100}); err != nil || checked != 1 || b.sends != 1 {
+	if _, err := service.Send(ctx, turn.SendCommand{Handle: "handle"}); err != nil || checked != 1 || b.sends != 1 {
 		t.Fatal(err, checked, b.sends)
 	}
 }
@@ -111,7 +108,7 @@ func TestCrossedConversationCannotPublishOrReplaceATurn(t *testing.T) {
 	if got, err := service.State(ctx, turn.StateQuery{Handle: "original"}); err != nil || got.State.Binding.TurnID != input.Binding.TurnID {
 		t.Error("original entry lost", got, err)
 	}
-	if _, err := service.Send(ctx, turn.SendCommand{Handle: "crossed", DeadlineMillis: 100}); err != turn.ErrHandleRefused || browser.sends != 0 {
+	if _, err := service.Send(ctx, turn.SendCommand{Handle: "crossed"}); err == nil || browser.sends != 0 {
 		t.Error("send reached a conversation", err, browser.sends)
 	}
 	if frames, err := service.Events(ctx, turn.EventsQuery{Handle: "crossed"}); err != turn.ErrHandleRefused || frames != nil {

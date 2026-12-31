@@ -5,17 +5,17 @@ import (
 	"time"
 
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	preparedtask "github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
 // ConnectRead gives the read owner its preparation and turn commands.
-func ConnectRead(parts *chatread.Dependencies, prepared *chattask.Service, sender *dispatch.Service) {
+func ConnectRead(parts *chatread.Dependencies, prepared *chattask.Service, sender *turnsvc.Service) {
 	parts.Tasks = readTasks{Prepared: prepared}
 	parts.Sender = turnSender{Sender: sender}
 }
@@ -116,9 +116,9 @@ func (t readTasks) Forget(ctx context.Context, id string) error {
 }
 
 // turnSender is the one sender of queued turns as an operation asks it.
-type turnSender struct{ Sender *dispatch.Service }
+type turnSender struct{ Sender *turnsvc.Service }
 
 func (s turnSender) Send(ctx context.Context, handle string) error {
-	_, err := s.Sender.Send(ctx, dispatch.SendCommand{Handle: handle})
+	_, err := s.Sender.Send(ctx, turnsvc.SendCommand{Handle: handle})
 	return err
 }

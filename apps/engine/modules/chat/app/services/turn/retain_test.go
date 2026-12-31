@@ -17,15 +17,15 @@ func TestARetainedTurnIsReachedLikeAnAdmittedOne(t *testing.T) {
 	if got, err := r.State(ctx, StateQuery{Handle: "outside"}); err != nil || got.Binding != binding {
 		t.Fatal(got, err)
 	}
-	if _, err := r.Send(ctx, SendCommand{Handle: "outside"}); err != nil || outside.sent != 1 {
+	if err := r.sendPage(ctx, "outside", 0); err != nil || outside.sent != 1 {
 		t.Fatal(err, outside.sent)
 	}
 	r.chats.prepared = &binding
-	if next, err := r.Next(ctx, NextCommand{}); err != nil || next.Handle != "outside" {
-		t.Fatal(next, err)
+	if handle, _, err := r.next(ctx, 0); err != nil || handle != "outside" {
+		t.Fatal(handle, err)
 	}
 	r.create(t, "operation")
-	if r.counts(t) != (CountResult{Retained: 2, Claimed: 1}) {
+	if r.counts(t) != (retained{Retained: 2, Claimed: 1}) {
 		t.Fatal(r.counts(t))
 	}
 }

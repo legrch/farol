@@ -189,15 +189,6 @@ func chatComputerInput(tools bool) wire.ChatCreate {
 	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: selection, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: selection}}
 }
 
-// countTurns counts the retained turns and the operations spent.
-func countTurns(chat *container.ChatIngress) turnsvc.CountResult {
-	out, err := chat.Service.Count(context.Background(), turnsvc.CountQuery{})
-	if err != nil {
-		panic(err)
-	}
-	return *out
-}
-
 // createTurn admits one turn of input, as chat.conversation.create does, and
 // answers its handle as the desktop sees it.
 func createTurn(ctx context.Context, chat *container.ChatIngress, operation string, input wire.ChatCreate) (*wire.ChatHandle, error) {
@@ -227,8 +218,8 @@ type heldTurn struct {
 	turns *turnsvc.Service
 }
 
-func (h heldTurn) Send(ctx context.Context, deadline uint64) error {
-	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.id, DeadlineMillis: deadline})
+func (h heldTurn) Send(ctx context.Context) error {
+	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.id})
 	return err
 }
 
@@ -266,13 +257,30 @@ func (h heldTurn) Acknowledge(ctx context.Context, resultID string) error {
 	return err
 }
 
-// prepare gives the oldest queued turn its page, which is the given one's.
+// prepare gives the oldest queued turn its page, which is the given one's: a Send
+// of a turn nobody holds asks for the page and sends nothing.
 func (f *chatComputerFixture) prepare(t *testing.T, id string) {
 	t.Helper()
-	out, err := f.ingress.Service.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: 10000})
-	if err != nil || out.Handle != id {
+	ctx := context.Background()
+	other, err := envelope.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := len(f.journal.entries)
+	out, err := f.ingress.Service.Send(ctx, turnsvc.SendCommand{Handle: other})
+	if err != nil || out.Sent {
 		t.Fatal("prepare", out, err)
 	}
+	state, err := (heldTurn{id, f.ingress.Service}).State(ctx)
+	if err != nil {
+		t.Fatal("prepare", err)
+	}
+	for _, entry := range f.journal.entries[written:] {
+		if entry.Kind == "prepared" && entry.Binding == state.Binding {
+			return
+		}
+	}
+	t.Fatal("prepare: the page went elsewhere", f.journal.entries[written:])
 }
 
 func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) heldTurn {
@@ -284,7 +292,7 @@ func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.C
 	}
 	f.prepare(t, h.HandleId)
 	actual := heldTurn{h.HandleId, f.ingress.Service}
-	if err = actual.Send(ctx, 10000); err != nil {
+	if err = actual.Send(ctx); err != nil {
 		t.Fatal("send", err)
 	}
 	for n := 0; n < 2; n++ {
@@ -545,7 +553,7 @@ func TestChatComputerAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
 // boot does.
 func chatMethods(t *testing.T, ingress *container.ChatIngress) map[string]envelope.Method {
 	t.Helper()
-	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Turns: ingress.Service, Sender: ingress.Sender}))
+	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Turns: ingress.Service}))
 	if err != nil {
 		t.Fatal(err)
 	}

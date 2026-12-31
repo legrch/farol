@@ -61,10 +61,7 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 		t.Fatal("duplicate promotion", err)
 	}
 	mustRetain(t, turns, "handle", i.Binding, h, nil)
-	if next, err := service.Next(ctx, turn.NextCommand{DeadlineMillis: 100}); err != nil || next.Handle != "handle" {
-		t.Fatal(next, err)
-	}
-	if _, err := service.Send(ctx, turn.SendCommand{Handle: "handle", DeadlineMillis: 100}); err != nil {
+	if _, err := service.Send(ctx, turn.SendCommand{Handle: "handle"}); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 3; n++ {

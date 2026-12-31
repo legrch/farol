@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/pkg/envelope"
@@ -20,7 +19,7 @@ func refusal(err error) (*envelope.Outcome, error) {
 	switch {
 	case errors.As(err, &refused):
 		return &envelope.Outcome{Status: "refused", Code: refused.Code}, nil
-	case errors.Is(err, dispatch.ErrNoTime), errors.Is(err, turnsvc.ErrHandleRefused):
+	case errors.Is(err, turnsvc.ErrNoTime), errors.Is(err, turnsvc.ErrHandleRefused):
 		return envelope.InvalidRequest()
 	}
 	return nil, err

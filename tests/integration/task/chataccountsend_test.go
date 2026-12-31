@@ -144,7 +144,7 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 			}
 			// The turn was retained without a check: the actual Chat handle keeps this
 			// final authorization, so no caller can omit account checking.
-			if err := actual.Send(ctx, 10000); err != nil {
+			if err := actual.Send(ctx); err != nil {
 				t.Fatal(err)
 			}
 			if !verified {
@@ -164,7 +164,8 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 				t.Fatal("known refusal lost", result, err)
 			}
 			entries := len(f.journal.entries)
-			if err := actual.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != entries {
+			// A repeat answers the first Send and asks nothing.
+			if err := actual.Send(ctx); err != nil || f.physical.sends != 0 || len(f.journal.entries) != entries {
 				t.Fatal("refused account dispatch replayed", err)
 			}
 		})
@@ -182,7 +183,7 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 			}
 			f.prepare(t, h.HandleId)
 			actual := heldTurn{h.HandleId, f.ingress.Service}
-			if err = actual.Send(ctx, 10000); err != nil {
+			if err = actual.Send(ctx); err != nil {
 				t.Fatal(err)
 			}
 			for n := 0; n < 2; n++ {
@@ -217,7 +218,7 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 					}
 				}
 			}
-			if err = second.Send(ctx, 10000); err != nil {
+			if err = second.Send(ctx); err != nil {
 				t.Fatal(err)
 			}
 			if variant == "matching" {

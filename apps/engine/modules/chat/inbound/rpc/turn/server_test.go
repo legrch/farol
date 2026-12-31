@@ -23,7 +23,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
@@ -64,7 +63,7 @@ func newTurns(service *chatlifecycle.Service, peer wire.Context, owner string, c
 		Resolver: selection.New(intent.SHA256{}),
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
 		Consent:  consent.New(model.Browser{}),
-		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: gate.New(),
+		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: gate.New(), Pages: gate.New(),
 	}
 	for _, change := range choose {
 		change(&parts)
@@ -74,10 +73,10 @@ func newTurns(service *chatlifecycle.Service, peer wire.Context, owner string, c
 
 // served are the methods over turns and their steps, and what they were opened from, as boot opens
 // them.
-func served(t *testing.T, turns *turnsvc.Service, steps Steps) (map[string]rpc.Method, map[string]envelope.Method) {
+func served(t *testing.T, turns *turnsvc.Service) (map[string]rpc.Method, map[string]envelope.Method) {
 	t.Helper()
 	server := connect.NewServer()
-	New(turns, steps).Register(server)
+	New(turns).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		chatv1connect.TurnServiceStartProcedure, chatv1connect.TurnServiceCreateProcedure, chatv1connect.TurnServiceObserveProcedure,
 		chatv1connect.TurnServiceStateProcedure, chatv1connect.TurnServiceResultProcedure, chatv1connect.TurnServiceEventsProcedure,
@@ -219,11 +218,12 @@ type chatFixture struct {
 	opened   map[string]rpc.Method
 	methods  map[string]envelope.Method
 	turns    *turnsvc.Service
-	sender   *dispatch.Service
 	facade   *conversation.Facade
 	shared   *conversation.Turns
 	journal  *chatJournal
 	physical *chatPhysical
+	// minted holds every identity the service asked for.
+	minted *[]string
 }
 
 // held is one retained turn as a test drives it: its handle and the service of
@@ -234,8 +234,8 @@ type held struct {
 	turns   *turnsvc.Service
 }
 
-func (h held) Send(ctx context.Context, deadline uint64) error {
-	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.ID, DeadlineMillis: deadline})
+func (h held) Send(ctx context.Context) error {
+	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.ID})
 	return err
 }
 
@@ -304,12 +304,22 @@ func (f *chatFixture) staged(t *testing.T, input conversation.Input) *conversati
 	return live
 }
 
-// next gives the oldest queued turn its page.
-func (f *chatFixture) next(t *testing.T, id string) {
+// page gives the turn its page and does not send it: its caller leaves once the
+// page is there, so the message still waits.
+func (f *chatFixture) page(t *testing.T, id string) {
 	t.Helper()
-	out, err := f.turns.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: 10000})
-	if err != nil || out.Handle != id {
-		t.Fatal("prepare", out, err)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	after, prepares := f.journal.after, f.physical.prepares
+	defer func() { f.journal.after = after }()
+	f.journal.after = func(kind string) {
+		if kind == "prepared" {
+			leave()
+		}
+	}
+	out, err := f.turns.Send(ctx, turnsvc.SendCommand{Handle: id})
+	if err != nil || out.Sent || f.physical.prepares != prepares+1 {
+		t.Fatal("prepare", out, err, f.physical.prepares)
 	}
 }
 
@@ -337,17 +347,22 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	if err != nil {
 		t.Fatal(err)
 	}
+	minted := &[]string{}
+	choose = append(choose, func(parts *turnsvc.Dependencies) {
+		newID := parts.NewID
+		parts.NewID = func() (string, error) {
+			id, err := newID()
+			*minted = append(*minted, id)
+			return id, err
+		}
+	})
 	turns, err := newTurns(service, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner", choose...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	facade := conversation.New(chatlifecycle.For(service))
-	sender, err := dispatch.New(dispatch.Dependencies{Gate: gate.New(), Turns: turnsvc.Dispatched{Turns: turns}, Clock: chatClock{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	opened, methods := served(t, turns, sender)
-	return &chatFixture{opened: opened, methods: methods, turns: turns, sender: sender, facade: facade, shared: conversation.NewTurns(turnsvc.Registry{Turns: turns}), journal: journal, physical: physical}
+	opened, methods := served(t, turns)
+	return &chatFixture{opened: opened, methods: methods, turns: turns, minted: minted, facade: facade, shared: conversation.NewTurns(turnsvc.Registry{Turns: turns}), journal: journal, physical: physical}
 }
 
 func chatInput(tools bool) wire.ChatCreate {
@@ -368,12 +383,12 @@ func (f *chatFixture) admitted(t *testing.T, operation string, input wire.ChatCr
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.next(t, h.HandleId)
+	f.page(t, h.HandleId)
 	actual, err := f.get(h.HandleId)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = actual.Send(ctx, 10000); err != nil {
+	if err = actual.Send(ctx); err != nil {
 		t.Fatal("send", err)
 	}
 	for n := 0; n < 2; n++ {
@@ -421,17 +436,17 @@ func (f *chatFixture) finish(t *testing.T, h held) *domainconversation.Result {
 	return result
 }
 
-func (f *chatFixture) counted() *turnsvc.CountResult {
-	out, err := f.turns.Count(context.Background(), turnsvc.CountQuery{})
-	if err != nil {
-		panic(err)
+// retained counts the turns a caller can reach: an identity that was never
+// retained as a handle is refused.
+func (f *chatFixture) retained() int {
+	n := 0
+	for _, id := range *f.minted {
+		if _, err := f.turns.State(context.Background(), turnsvc.StateQuery{Handle: id}); !errors.Is(err, turnsvc.ErrHandleRefused) {
+			n++
+		}
 	}
-	return out
+	return n
 }
-
-func (f *chatFixture) retained() int { return f.counted().Retained }
-
-func (f *chatFixture) claimed() int { return f.counted().Claimed }
 
 func (f *chatFixture) count(kind string) int {
 	n := 0
@@ -544,7 +559,7 @@ func (f *chatStartFixture) owned(t *testing.T, h wire.ChatHandle) held {
 func (f *chatStartFixture) prepare(t *testing.T, h wire.ChatHandle) held {
 	t.Helper()
 	actual := f.owned(t, h)
-	f.next(t, h.HandleId)
+	f.page(t, h.HandleId)
 	return actual
 }
 
@@ -732,11 +747,10 @@ func assertRefusedSend(t *testing.T, f *chatFixture, h held, binding domainturn.
 		t.Fatal("never-sent result invented provider output", r)
 	}
 	entries, prepares, observes := len(f.journal.entries), f.physical.prepares, f.physical.observes
-	// This explicit prohibited replay probe must refuse locally, with no new
+	// This explicit prohibited replay probe is answered locally, with no new
 	// verification, journal write or Exchange Send. It is not a provider retry.
-	err = h.Send(ctx, 10000)
-	var code domainturn.Code
-	if !errors.As(err, &code) || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.journal.entries) != entries {
+	err = h.Send(ctx)
+	if err != nil || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.journal.entries) != entries {
 		t.Fatal("known refusal admitted a replay", err)
 	}
 }
@@ -766,18 +780,7 @@ func wired(t *testing.T) (*chatFixture, wire.ChatHandle) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Its caller leaves once the page is there, so the message still waits.
-	ctx, leave := context.WithCancel(context.Background())
-	defer leave()
-	f.journal.after = func(kind string) {
-		if kind == "prepared" {
-			leave()
-		}
-	}
-	defer func() { f.journal.after = nil }()
-	if out, err := f.sender.Send(ctx, dispatch.SendCommand{Handle: h.HandleId}); err != nil || out.Sent || f.physical.prepares != 1 {
-		t.Fatal(out, err, f.physical.prepares)
-	}
+	f.page(t, h.HandleId)
 	return f, *h
 }
 
@@ -785,7 +788,7 @@ func soon() string { return envelope.Decimal(uint64(time.Now().Add(10 * time.Sec
 
 func send(t *testing.T, f *chatFixture, h wire.ChatHandle) {
 	t.Helper()
-	if out, err := f.sender.Send(context.Background(), dispatch.SendCommand{Handle: h.HandleId}); err != nil || !out.Sent {
+	if out, err := f.turns.Send(context.Background(), turnsvc.SendCommand{Handle: h.HandleId}); err != nil || !out.Sent {
 		t.Fatal(out, err)
 	}
 }
@@ -883,7 +886,7 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	f, h := wired(t)
 	ctx, leave := context.WithCancel(context.Background())
 	leave()
-	writes, claims := len(f.journal.entries), f.claimed()
+	writes := len(f.journal.entries)
 	all := bodies()
 	all["create"] = func(string) any { return chatInput(false) }
 	for method, body := range all {
@@ -900,7 +903,11 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_invalid" {
 		t.Fatal(out, err)
 	}
-	if len(f.journal.entries) != writes || f.claimed() != claims || f.physical.sends != 0 || f.physical.observes != 0 {
+	if len(f.journal.entries) != writes || f.physical.sends != 0 || f.physical.observes != 0 {
 		t.Fatal("a caller that left reached an owner")
+	}
+	// No call spent the operation it named.
+	if _, err := f.create(context.Background(), "left", chatInput(false)); err != nil {
+		t.Fatal("a caller that left spent the operation", err)
 	}
 }

@@ -78,11 +78,8 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 				t.Fatal(err)
 			}
 			mustRetain(t, turns, "handle", i.Binding, h, nil)
-			if _, err := service.Next(ctx, turn.NextCommand{DeadlineMillis: 100}); err != nil {
-				t.Fatal(err)
-			}
 			send := func() error {
-				_, err := service.Send(ctx, turn.SendCommand{Handle: "handle", DeadlineMillis: 100})
+				_, err := service.Send(ctx, turn.SendCommand{Handle: "handle"})
 				return err
 			}
 			if err := send(); err != nil || calls != 1 {
@@ -104,7 +101,7 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 			if err != nil || read.Result.Code != "SEND_NOT_SENT" || read.Result.Outcome != "failed" || read.Result.Binding != toRetainBinding(i.Binding) || b.sends != 0 {
 				t.Fatal("refusal lost classification", read, err)
 			}
-			if err := send(); err == nil || calls != 1 || b.sends != 0 {
+			if err := send(); err != nil || calls != 1 || b.sends != 0 {
 				t.Fatal("refused Send retried", err)
 			}
 		})

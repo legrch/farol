@@ -17,7 +17,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	historysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
@@ -84,15 +83,14 @@ type chatOwners struct {
 func (r *container) chat() *chatOwners { return &r.chats }
 
 // ChatIngress is one Chat owner's live turns as composition reaches them: the one
-// service of them, the published turns over it and the one sender of them. Peer,
-// Owner and Facade are what they were built with.
+// service of them and the published turns over it. Peer, Owner and Facade are what
+// they were built with.
 type ChatIngress struct {
 	*conversation.Turns
 	peer    wire.Context
 	owner   string
 	Facade  *conversation.Facade
 	Service *turn.Service
-	Sender  *dispatch.Service
 }
 
 func newChat(lifetime context.Context, r *container, stores *storageArea) *chatArea {
@@ -243,17 +241,13 @@ func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string
 		Resolver: selection.New(intent.SHA256{}),
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
 		Consent:  consent.New(model.Browser{}),
-		Clock:    systemclock.System{}, NewID: envelope.NewID, Gate: gate.New(),
+		Clock:    systemclock.System{}, NewID: envelope.NewID, Gate: gate.New(), Pages: gate.New(),
 	})
 	if err != nil {
 		return nil, err
 	}
-	sender, err := dispatch.New(dispatch.Dependencies{Gate: gate.New(), Turns: turn.Dispatched{Turns: turns}, Clock: systemclock.System{}})
-	if err != nil {
-		return nil, err
-	}
 	facade := conversation.New(chatlifecycle.For(chat))
-	return &ChatIngress{Turns: conversation.NewTurns(turn.Registry{Turns: turns}), peer: peer, owner: owner, Facade: facade, Service: turns, Sender: sender}, nil
+	return &ChatIngress{Turns: conversation.NewTurns(turn.Registry{Turns: turns}), peer: peer, owner: owner, Facade: facade, Service: turns}, nil
 }
 
 // IntentChat is one Chat facade as the read intents promote into it.

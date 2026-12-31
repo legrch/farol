@@ -79,10 +79,7 @@ func runningHandle(t *testing.T) (*conversation.Handle, *turn.Service, *runningB
 	ctx := context.Background()
 	h := mustPromote(t, f, i)
 	mustRetain(t, turns, "handle", i.Binding, h, nil)
-	if _, err := service.Next(ctx, turn.NextCommand{DeadlineMillis: 100}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := service.Send(ctx, turn.SendCommand{Handle: "handle", DeadlineMillis: 100}); err != nil {
+	if _, err := service.Send(ctx, turn.SendCommand{Handle: "handle"}); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {

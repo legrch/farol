@@ -17,6 +17,7 @@ import (
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
@@ -219,8 +220,8 @@ type heldTurn struct {
 	turns *turnsvc.Service
 }
 
-func (h heldTurn) Send(ctx context.Context, deadline uint64) error {
-	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.id, DeadlineMillis: deadline})
+func (h heldTurn) Send(ctx context.Context) error {
+	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.id})
 	return err
 }
 
@@ -237,13 +238,38 @@ func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
 	return out.Frames, nil
 }
 
-// prepare gives the oldest queued turn its page, which is the given one's.
+func (h heldTurn) State(ctx context.Context) (domainconversation.State, error) {
+	out, err := h.turns.State(ctx, turnsvc.StateQuery{Handle: h.id})
+	if err != nil {
+		return domainconversation.State{}, err
+	}
+	return out.State, nil
+}
+
+// prepare gives the oldest queued turn its page, which is the given one's: a Send
+// of a turn nobody holds asks for the page and sends nothing.
 func (f *chatComputerFixture) prepare(t *testing.T, id string) {
 	t.Helper()
-	out, err := f.ingress.Service.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: 10000})
-	if err != nil || out.Handle != id {
+	ctx := context.Background()
+	other, err := envelope.NewID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := len(f.journal.entries)
+	out, err := f.ingress.Service.Send(ctx, turnsvc.SendCommand{Handle: other})
+	if err != nil || out.Sent {
 		t.Fatal("prepare", out, err)
 	}
+	state, err := (heldTurn{id, f.ingress.Service}).State(ctx)
+	if err != nil {
+		t.Fatal("prepare", err)
+	}
+	for _, entry := range f.journal.entries[written:] {
+		if entry.Kind == "prepared" && entry.Binding == state.Binding {
+			return
+		}
+	}
+	t.Fatal("prepare: the page went elsewhere", f.journal.entries[written:])
 }
 
 func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) heldTurn {
@@ -255,7 +281,7 @@ func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.C
 	}
 	f.prepare(t, h.HandleId)
 	actual := heldTurn{h.HandleId, f.ingress.Service}
-	if err = actual.Send(ctx, 10000); err != nil {
+	if err = actual.Send(ctx); err != nil {
 		t.Fatal("send", err)
 	}
 	for n := 0; n < 2; n++ {

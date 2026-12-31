@@ -126,7 +126,7 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 	}
 	f.prepare(t, h.HandleId)
 	actual := heldTurn{h.HandleId, f.ingress.Service}
-	if err := actual.Send(ctx, 10000); err != nil {
+	if err := actual.Send(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
@@ -165,7 +165,7 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 	if state, err := second.State(ctx); err != nil || state.ProviderConversationID != result.ProviderConversationID {
 		t.Fatal("follow-up changed provider conversation", state, err)
 	}
-	if err := second.Send(ctx, 10000); err != nil {
+	if err := second.Send(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
@@ -192,7 +192,7 @@ func TestReadIntentRechecksAuthorityAfterQueueBeforeSend(t *testing.T) {
 	}
 	actual := heldTurn{h.HandleId, f.ingress.Service}
 	before := len(f.journal.entries)
-	if err := actual.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != before {
+	if err := actual.Send(ctx); err == nil || f.physical.sends != 0 || len(f.journal.entries) != before {
 		t.Fatal("revoked queued intent reached Send", err)
 	}
 }
@@ -288,7 +288,7 @@ func TestReadIntentRevokedDuringVerifyNeverPhysicallySends(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			err = actual.Send(ctx, 10000)
+			err = actual.Send(ctx)
 			if err != nil || !verified || f.physical.sends != 0 || f.count("dispatch") != 1 || f.count("send-settled") != 1 {
 				t.Fatal("revoked disclosure sent or failed to settle", err, verified, f.physical.sends)
 			}
@@ -297,7 +297,8 @@ func TestReadIntentRevokedDuringVerifyNeverPhysicallySends(t *testing.T) {
 				t.Fatal("known not-sent result not retained", result, err)
 			}
 			before := len(f.journal.entries)
-			if err := actual.Send(ctx, 10000); err == nil || f.physical.sends != 0 || len(f.journal.entries) != before {
+			// A repeat answers the first Send and asks nothing.
+			if err := actual.Send(ctx); err != nil || f.physical.sends != 0 || len(f.journal.entries) != before {
 				t.Fatal("refused disclosure retried", err)
 			}
 			retained, err := actual.Result(ctx)
@@ -344,7 +345,7 @@ func TestReadIntentHandleCollisionLeavesThePromotionStaged(t *testing.T) {
 	}
 	occupied = earlier.HandleId
 	original, err := heldTurn{occupied, f.ingress.Service}.State(ctx)
-	if err != nil || readIntentPrepared(t, f) != occupied {
+	if err != nil || readIntentPrepared(t, f) != original.Binding.OperationID {
 		t.Fatal(original, err)
 	}
 	prepares := f.physical.prepares
@@ -444,7 +445,7 @@ func TestChatStateProjectsReleasedOriginalAndLatestSuccessor(t *testing.T) {
 	}
 	f.prepare(t, h.HandleId)
 	owned := heldTurn{h.HandleId, f.ingress.Service}
-	if err = owned.Send(ctx, 10000); err != nil {
+	if err = owned.Send(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
@@ -883,26 +884,33 @@ func (t askedTurn) Confirm(ctx context.Context, live func() bool) error {
 var errNoPage = errors.New("no page was given")
 
 // readIntentPrepare gives the oldest queued turn its page, which is the first
-// half of the Send of a turn.
+// half of the Send of a turn: a Send of a turn nobody holds asks for the page and
+// sends nothing. It names the operation whose turn got the page.
 func readIntentPrepare(f *chatComputerFixture) (string, error) {
-	out, err := f.ingress.Service.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())})
+	other, err := envelope.NewID()
 	if err != nil {
 		return "", err
 	}
-	if out.Full {
-		return "", errNoPage
+	written := len(f.journal.entries)
+	if _, err := f.ingress.Service.Send(context.Background(), turnsvc.SendCommand{Handle: other}); err != nil {
+		return "", err
 	}
-	return out.Handle, nil
+	for _, entry := range f.journal.entries[written:] {
+		if entry.Kind == "prepared" {
+			return entry.Binding.OperationID, nil
+		}
+	}
+	return "", errNoPage
 }
 
-// readIntentPrepared is the turn that the next preparation went to.
+// readIntentPrepared is the operation that the next preparation went to.
 func readIntentPrepared(t *testing.T, f *chatComputerFixture) string {
 	t.Helper()
-	handle, err := readIntentPrepare(f)
+	operation, err := readIntentPrepare(f)
 	if err != nil {
 		t.Fatal("prepare", err)
 	}
-	return handle
+	return operation
 }
 
 func readIntentNothingQueued(t *testing.T, f *chatComputerFixture) {
@@ -981,7 +989,7 @@ func TestReadIntentPromotionWaitsOutAnotherConversationsWrite(t *testing.T) {
 			if err != nil || h == nil || computer.rootState().Unknown() || len(f.journal.entries) != held+1 || f.journal.entries[held].Kind != "promote-conversation" {
 				t.Fatal("promotion spoiled", h, err, len(f.journal.entries), held)
 			}
-			if first, second := readIntentPrepared(t, f), readIntentPrepared(t, f); first != other.HandleId || second != h.HandleId {
+			if first, second := readIntentPrepared(t, f), readIntentPrepared(t, f); first != other.Binding.OperationId || second != h.Binding.OperationId {
 				t.Fatal("preparation order", first, second)
 			}
 		})
@@ -1031,13 +1039,13 @@ func TestReadIntentPromotionGivesUpOnAWriteThatNeverFinishes(t *testing.T) {
 			if got := readIntentClass(r.handle, r.err); got != want || computer.rootState().Unknown() != unknown || f.count("promote-conversation") != 0 {
 				t.Fatal("outcome", got, f.count("promote-conversation"))
 			}
-			if got := readIntentPrepared(t, f); got != other.HandleId {
+			if got := readIntentPrepared(t, f); got != other.Binding.OperationId {
 				t.Fatal("preparation", got, other)
 			}
 			readIntentNothingQueued(t, f)
 			if step == "stage" {
 				h, err := computer.promoteRead(context.Background(), "promote-again", in)
-				if err != nil || h == nil || readIntentPrepared(t, f) != h.HandleId {
+				if err != nil || h == nil || readIntentPrepared(t, f) != h.Binding.OperationId {
 					t.Fatal("refused promotion not repeatable", h, err)
 				}
 			}
@@ -1116,13 +1124,14 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 					t.Fatal(err)
 				}
 				for n, own := range []*wire.ChatHandle{earlier, later} {
-					if got := readIntentPrepared(t, f); got != own.HandleId {
+					if got := readIntentPrepared(t, f); got != own.Binding.OperationId {
 						t.Fatal("preparation taken by another turn", n, got, own.HandleId)
 					}
 				}
 				readIntentNothingQueued(t, f)
 				if wait == "registry" {
-					if err := actual.Send(ctx, 10000); err == nil || err.Error() != "CHAT_TRANSITION" {
+					// Nothing is queued, so the question for its page finds no turn.
+					if err := actual.Send(ctx); !errors.Is(err, chatturn.NotFound) {
 						t.Fatal("staged turn sent", err)
 					}
 				} else if result, err := actual.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" || result.Outcome != "cancelled" {

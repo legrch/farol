@@ -1,13 +1,9 @@
 // Package turn is the typed inbound adapter of the live conversation turns: the
-// chat.conversation.* methods over their one owner and the one sender of its queued
-// turns. It keeps no turn itself.
+// chat.conversation.* methods over their one owner. It keeps no turn itself.
 package turn
 
 import (
-	"context"
-
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -15,19 +11,11 @@ import (
 	"github.com/legrch/netgex/rpc"
 )
 
-// Steps takes the next page step of a turn.
-type Steps interface {
-	Observe(context.Context, dispatch.ObserveCommand) (*dispatch.ObserveResult, error)
-}
+// Server holds the one owner of the live turns.
+type Server struct{ turns *turnsvc.Service }
 
-// Server holds the one owner of the live turns and what takes their page steps.
-type Server struct {
-	turns *turnsvc.Service
-	steps Steps
-}
-
-// New returns the server over turns and their steps.
-func New(turns *turnsvc.Service, steps Steps) *Server { return &Server{turns, steps} }
+// New returns the server over turns.
+func New(turns *turnsvc.Service) *Server { return &Server{turns} }
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.

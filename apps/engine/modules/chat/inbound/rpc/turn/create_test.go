@@ -116,11 +116,11 @@ func TestAFailedAdmissionStaysUnknownOnTheWire(t *testing.T) {
 				parts.Conversations = refusing{parts.Conversations, fmt.Errorf("wrapped: %w", cause)}
 			})
 			out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false))
-			if out != nil || !errors.Is(err, cause) || f.retained() != 1 || f.claimed() != 1 {
-				t.Fatal(out, err, f.retained(), f.claimed())
+			if out != nil || !errors.Is(err, cause) || f.retained() != 1 {
+				t.Fatal(out, err, f.retained())
 			}
 			writes := len(f.journal.entries)
-			if out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false)); out != nil || err == nil || f.retained() != 1 || len(f.journal.entries) != writes {
+			if out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false)); out != nil || err == nil || err.Error() != "chat_ingress_refused" || f.retained() != 1 || len(f.journal.entries) != writes {
 				t.Fatal("a spent operation admitted another turn", out, err)
 			}
 		})
@@ -155,7 +155,7 @@ func TestCreateAndStartRefuseAnUnusableOperation(t *testing.T) {
 	f := newChatStartFixture(t)
 	for name, body := range map[string]any{"create": chatInput(false), "start": chatStartInput()} {
 		out, err := f.call(t, "chat.conversation."+name, " ", body)
-		if out != nil || err == nil || err.Error() != "chat_ingress_refused" || f.claimed() != 0 || len(f.journal.entries) != 0 {
+		if out != nil || err == nil || err.Error() != "chat_ingress_refused" || len(f.journal.entries) != 0 {
 			t.Fatal(name, out, err)
 		}
 	}

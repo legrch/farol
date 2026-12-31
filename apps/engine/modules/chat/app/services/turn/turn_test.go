@@ -194,7 +194,7 @@ func newRegistry(t *testing.T) *registry {
 	var err error
 	r.Service, err = New(Dependencies{
 		Conversations: r.chats, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner",
-		Resolver: willing{}, Owners: willing{}, Consent: r.consent, Clock: &accountClock{now: 1}, Gate: r.gate,
+		Resolver: willing{}, Owners: willing{}, Consent: r.consent, Clock: &accountClock{now: 1}, Gate: r.gate, Pages: &triedGate{},
 		NewID: func() (string, error) { minted++; return fmt.Sprintf("id-%d", minted), nil },
 	})
 	if err != nil {
