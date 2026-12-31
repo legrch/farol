@@ -10,12 +10,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
 func TestNativeHandoffExclusiveCompareAndPublication(t *testing.T) {
 	roots := nativeRoots(t)
-	repo := openRepo(t, roots)
+	repository := openRepo(t, roots)
 	if second, err := New(context.Background(), roots); err == nil {
 		second.Close()
 		t.Fatal("concurrent owner acquired claim")
@@ -23,14 +24,14 @@ func TestNativeHandoffExclusiveCompareAndPublication(t *testing.T) {
 	r := recordFixture()
 	r.Publication.Binding = nativeBinding(roots)
 	r.Receipt.Write.Root = roots.Chat.Identity
-	head, err := repo.Publish(context.Background(), [32]byte{}, r)
+	head, err := repository.Publish(context.Background(), repo.HandoffParams{PriorDigest: [32]byte{}, Record: r})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = repo.Publish(context.Background(), [32]byte{}, r); !errors.Is(err, Refused) {
+	if _, err = repository.Publish(context.Background(), repo.HandoffParams{PriorDigest: [32]byte{}, Record: r}); !errors.Is(err, Refused) {
 		t.Fatal("CAS replay accepted", err)
 	}
-	if err = repo.Close(); err != nil {
+	if err = repository.Close(); err != nil {
 		t.Fatal(err)
 	}
 	reopened := openRepo(t, roots)
@@ -95,7 +96,7 @@ func TestNativeHandoffFinalizedTerminalReopens(t *testing.T) {
 	if err != nil || loaded.Digest != head.Digest {
 		t.Fatal("finalized terminal not reopened", err)
 	}
-	if _, err := next.Publish(ctx, head.Digest, nextRecord(t, terminated)); err != nil {
+	if _, err := next.Publish(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: nextRecord(t, terminated)}); err != nil {
 		t.Fatal("finalized terminal not consumable", err)
 	}
 }

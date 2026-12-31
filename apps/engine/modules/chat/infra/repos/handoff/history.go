@@ -85,26 +85,26 @@ func (s *holder) historyScan(ctx context.Context, a repo.HistoryAnchor, ownerID 
 
 // HistoryPage returns independent value projections in immutable consumed-chain
 // order, then the operation order already required by Record.Validate.
-func (r *Repo) HistoryPage(ctx context.Context, a repo.HistoryAnchor, ownerID string, offset uint32) (*repo.HistoryPage, error) {
-	if err := r.historyInput(ctx, a, ownerID); err != nil {
+func (r *Repo) HistoryPage(ctx context.Context, p repo.HistoryPageParams) (*repo.HistoryPage, error) {
+	if err := r.historyInput(ctx, p.Anchor, p.OwnerID); err != nil {
 		return nil, err
 	}
-	if offset > journal.MaxRetainedResults {
+	if p.Offset > journal.MaxRetainedResults {
 		return nil, fail(Refused, false)
 	}
 	s := r.owner
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	page := &repo.HistoryPage{Anchor: a, Offset: offset, Entries: make([]repo.HistoryMatch, 0, repo.HistoryPageSize)}
-	total, err := s.historyScan(ctx, a, ownerID, func(m repo.HistoryMatch, index uint32) {
-		if index >= offset && len(page.Entries) < repo.HistoryPageSize {
+	page := &repo.HistoryPage{Anchor: p.Anchor, Offset: p.Offset, Entries: make([]repo.HistoryMatch, 0, repo.HistoryPageSize)}
+	total, err := s.historyScan(ctx, p.Anchor, p.OwnerID, func(m repo.HistoryMatch, index uint32) {
+		if index >= p.Offset && len(page.Entries) < repo.HistoryPageSize {
 			page.Entries = append(page.Entries, m)
 		}
 	})
 	if err != nil {
 		return nil, err
 	}
-	if offset > total {
+	if p.Offset > total {
 		return nil, fail(Refused, false)
 	}
 	page.Total = total
@@ -113,19 +113,19 @@ func (r *Repo) HistoryPage(ctx context.Context, a repo.HistoryAnchor, ownerID st
 
 // HistoryFind must validate even records after a match, and the exact current
 // anchor, before returning it. A missing owner/key pair returns nil,nil.
-func (r *Repo) HistoryFind(ctx context.Context, a repo.HistoryAnchor, ownerID string, key handoff.HistoryKey) (*repo.HistoryMatch, error) {
-	if err := r.historyInput(ctx, a, ownerID); err != nil {
+func (r *Repo) HistoryFind(ctx context.Context, p repo.HistoryFindParams) (*repo.HistoryMatch, error) {
+	if err := r.historyInput(ctx, p.Anchor, p.OwnerID); err != nil {
 		return nil, err
 	}
-	if !opaque.Valid(key.BackendGeneration) || !opaque.Valid(key.OperationID) {
+	if !opaque.Valid(p.Key.BackendGeneration) || !opaque.Valid(p.Key.OperationID) {
 		return nil, fail(Invalid, false)
 	}
 	s := r.owner
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var match *repo.HistoryMatch
-	_, err := s.historyScan(ctx, a, ownerID, func(m repo.HistoryMatch, _ uint32) {
-		if m.Turn.Binding.BackendGeneration == key.BackendGeneration && m.Turn.Binding.OperationID == key.OperationID {
+	_, err := s.historyScan(ctx, p.Anchor, p.OwnerID, func(m repo.HistoryMatch, _ uint32) {
+		if m.Turn.Binding.BackendGeneration == p.Key.BackendGeneration && m.Turn.Binding.OperationID == p.Key.OperationID {
 			match = &m
 		}
 	})

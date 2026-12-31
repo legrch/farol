@@ -34,11 +34,11 @@ type memoryStore struct {
 }
 
 // Only historyStore answers history.
-func (*memoryStore) HistoryPage(context.Context, repo.HistoryAnchor, string, uint32) (*repo.HistoryPage, error) {
+func (*memoryStore) HistoryPage(context.Context, repo.HistoryPageParams) (*repo.HistoryPage, error) {
 	return nil, domain.ErrHandoffRefused
 }
 
-func (*memoryStore) HistoryFind(context.Context, repo.HistoryAnchor, string, handoff.HistoryKey) (*repo.HistoryMatch, error) {
+func (*memoryStore) HistoryFind(context.Context, repo.HistoryFindParams) (*repo.HistoryMatch, error) {
 	return nil, domain.ErrHandoffRefused
 }
 
@@ -56,18 +56,18 @@ func (m *memoryStore) Load(context.Context) (*handoff.Head, error) {
 	return &handoff.Head{Record: &r, Digest: m.head.Digest, EmptyRetirementChain: m.head.EmptyRetirementChain}, nil
 }
 
-func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r handoff.Record) (*handoff.Head, error) {
+func (m *memoryStore) Publish(ctx context.Context, p repo.HandoffParams) (*handoff.Head, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
 	m.calls++
-	if expected != m.head.Digest {
+	if p.PriorDigest != m.head.Digest {
 		return nil, domain.ErrHandoffRefused
 	}
-	if err := r.ValidateTransition(m.head.Record, m.head.Digest); err != nil {
+	if err := p.Record.ValidateTransition(m.head.Record, m.head.Digest); err != nil {
 		return nil, err
 	}
-	return m.commit(ctx, r)
+	return m.commit(ctx, p.Record)
 }
 
 // commit makes r the head and answers with the configured reply fault.
@@ -100,18 +100,18 @@ func (m *memoryStore) commit(ctx context.Context, r handoff.Record) (*handoff.He
 
 // Prepare holds the Terminated step back until Finalize publishes it; the
 // "prepare-" faults are its own reply, the others that of Finalize.
-func (m *memoryStore) Prepare(ctx context.Context, expected [32]byte, r handoff.Record) (repo.HandoffPreparation, error) {
+func (m *memoryStore) Prepare(ctx context.Context, p repo.HandoffParams) (repo.HandoffPreparation, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
 	m.calls++
-	if expected != m.head.Digest || r.Stage != handoff.Terminated {
+	if p.PriorDigest != m.head.Digest || p.Record.Stage != handoff.Terminated {
 		return nil, domain.ErrHandoffRefused
 	}
-	if err := r.ValidateTransition(m.head.Record, m.head.Digest); err != nil {
+	if err := p.Record.ValidateTransition(m.head.Record, m.head.Digest); err != nil {
 		return nil, err
 	}
-	step := &memoryStep{store: m, expected: expected, record: handoff.CopyRecord(r)}
+	step := &memoryStep{store: m, expected: p.PriorDigest, record: handoff.CopyRecord(p.Record)}
 	switch m.fault {
 	case "prepare-error":
 		return step, errors.New("lost preparation")

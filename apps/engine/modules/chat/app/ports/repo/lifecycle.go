@@ -12,5 +12,11 @@ type LifecycleCodec interface {
 	// Frame writes one Responses frame.
 	Frame(stream.ResponseEvent) ([]byte, error)
 	// TurnIntent writes the intent of one new or followed turn.
-	TurnIntent(turn.TurnBinding, conversation.Target, string) ([]byte, error)
+	TurnIntent(TurnIntentParams) ([]byte, error)
+}
+
+type TurnIntentParams struct {
+	Binding turn.TurnBinding
+	Target  conversation.Target
+	Prompt  string
 }

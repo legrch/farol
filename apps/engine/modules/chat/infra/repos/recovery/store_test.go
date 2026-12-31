@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
@@ -21,7 +22,7 @@ import (
 func TestStoresReturnNoOwnerOnFailure(t *testing.T) {
 	absent := recovery.RecoveryRoot{Path: filepath.Join(t.TempDir(), "absent"), ProfileID: "p1", Device: 1, Inode: 2, OwnerUID: 501, Mode: 0700}
 	ctx := context.Background()
-	if h, err := (Stores{}).Handoffs(ctx, recovery.RecoveryProfile{ProfileID: "p1", Root: filepath.Dir(absent.Path), Device: 1, Inode: 1}, absent); h != nil || err == nil {
+	if h, err := (Stores{}).Handoffs(ctx, repo.HandoffsParams{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: filepath.Dir(absent.Path), Device: 1, Inode: 1}, Chat: absent}); h != nil || err == nil {
 		t.Fatalf("Handoffs = %v, %v", h, err)
 	}
 }
@@ -55,7 +56,7 @@ func TestAdaptersPassQualifiedRootsToTheStore(t *testing.T) {
 	crossed.Inode++
 
 	open := func(c recovery.RecoveryRoot) (interface{ Close() error }, error) {
-		return (Stores{}).Handoffs(ctx, p, c)
+		return (Stores{}).Handoffs(ctx, repo.HandoffsParams{Profile: p, Chat: c})
 	}
 	owner, err := open(c)
 	if err != nil {

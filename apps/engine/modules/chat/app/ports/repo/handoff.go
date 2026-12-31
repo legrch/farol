@@ -29,10 +29,17 @@ type HandoffStore interface {
 	// It is one-shot; failure grants no retry or alternate storage.
 	Fence(context.Context) error
 	Load(context.Context) (*handoff.Head, error)
-	Publish(context.Context, [32]byte, handoff.Record) (*handoff.Head, error)
+	Publish(context.Context, HandoffParams) (*handoff.Head, error)
 	// Prepare compares exact prior bytes as Publish does and durably writes a
 	// Terminated transition as a provisional step, without completing it.
-	Prepare(context.Context, [32]byte, handoff.Record) (HandoffPreparation, error)
+	Prepare(context.Context, HandoffParams) (HandoffPreparation, error)
+}
+
+type HandoffParams struct {
+	// PriorDigest is the digest the record must follow: that of the head it was
+	// derived from.
+	PriorDigest [32]byte
+	Record      handoff.Record
 }
 
 // HandoffPreparation is one provisional Terminated step. Until it is finalized

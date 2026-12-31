@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
@@ -81,22 +82,22 @@ func TestRepositoryCrossBuildRefusesNonemptyAncestorBeforeAppendAndOnRead(t *tes
 			d := &memoryDisk{}
 			original := historyRecord(recordFixture().Publication.Binding, "handoff-1", historyTurnSpec{"operation", "owner", cancelled})
 			anchor := historyCycle(t, d, original, historyNextBinding(original.Publication.Binding, 2))
-			repo := repoFixture(d)
-			head := publishRetirementHead(t, repo, historyRecord(anchor.Consumption.NextBinding, "handoff-2"))
+			repository := repoFixture(d)
+			head := publishRetirementHead(t, repository, historyRecord(anchor.Consumption.NextBinding, "handoff-2"))
 			if head.EmptyRetirementChain || len(head.Record.Receipt.Write.Turns) != 0 {
 				t.Fatal("latest empty retirement hid ancestor")
 			}
 			next := nextBuildRecord(t, *head.Record, 3, "new-build")
 			calls, count, digest := d.calls, len(d.records), head.Digest
-			service, _ := handoffcap.New(repo)
+			service, _ := handoffcap.New(repository)
 			if got, err := consumeOnce(service, ctx, *next.Consumption); got != nil || !errors.Is(err, domain.ErrHandoffRefused) || d.calls != calls || d.fenced {
 				t.Fatal("nonempty ancestor reached consume publication", err)
 			}
 			// Direct append has to enforce the same rule without the service.
-			if got, err := repo.Publish(ctx, digest, next); got != nil || !errors.Is(err, Refused) || d.calls != calls || len(d.records) != count || d.fenced {
+			if got, err := repository.Publish(ctx, repo.HandoffParams{PriorDigest: digest, Record: next}); got != nil || !errors.Is(err, Refused) || d.calls != calls || len(d.records) != count || d.fenced {
 				t.Fatal("direct append bypassed ancestor refusal", err)
 			}
-			if got, err := repo.Load(ctx); err != nil || got.Digest != digest || got.EmptyRetirementChain {
+			if got, err := repository.Load(ctx); err != nil || got.Digest != digest || got.EmptyRetirementChain {
 				t.Fatal("known refusal changed retained head", err)
 			}
 			// A canonical individually valid record is not a valid retained chain.

@@ -7,25 +7,26 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
 func TestRepositoryComparePublishAndReplay(t *testing.T) {
 	ctx := context.Background()
 	d := &memoryDisk{}
-	repo := repoFixture(d)
+	repository := repoFixture(d)
 	r := recordFixture()
-	head, err := repo.Load(ctx)
+	head, err := repository.Load(ctx)
 	if err != nil || head.Record != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 4; i++ {
 		prior := head.Digest
-		head, err = advance(ctx, repo, prior, r)
+		head, err = advance(ctx, repository, prior, r)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = repo.Publish(ctx, prior, r); !errors.Is(err, Refused) {
+		if _, err = repository.Publish(ctx, repo.HandoffParams{PriorDigest: prior, Record: r}); !errors.Is(err, Refused) {
 			t.Fatal("replayed transition", err)
 		}
 		if i < 3 {
@@ -69,11 +70,11 @@ func TestRepositoryPublicationFailureFencesReopen(t *testing.T) {
 	for _, fault := range []string{"partial", "lost"} {
 		t.Run(fault, func(t *testing.T) {
 			d := &memoryDisk{fault: fault}
-			repo := repoFixture(d)
-			if h, err := repo.Publish(context.Background(), [32]byte{}, recordFixture()); !errors.Is(err, Unknown) || h != nil {
+			repository := repoFixture(d)
+			if h, err := repository.Publish(context.Background(), repo.HandoffParams{PriorDigest: [32]byte{}, Record: recordFixture()}); !errors.Is(err, Unknown) || h != nil {
 				t.Fatal("unknown minted receipt", err)
 			}
-			if _, err := repo.Load(context.Background()); !errors.Is(err, Unknown) {
+			if _, err := repository.Load(context.Background()); !errors.Is(err, Unknown) {
 				t.Fatal("sticky failure lost", err)
 			}
 			if _, err := repoFixture(d).Load(context.Background()); !errors.Is(err, Unknown) {
@@ -91,13 +92,13 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 		t.Run(identity, func(t *testing.T) {
 			ctx := context.Background()
 			disk := &memoryDisk{}
-			repo := repoFixture(disk)
+			repository := repoFixture(disk)
 			var head *handoff.Head
 			var err error
 			r := recordFixture()
-			head, _ = repo.Load(ctx)
+			head, _ = repository.Load(ctx)
 			for step := 0; step < 4; step++ {
-				head, err = advance(ctx, repo, head.Digest, r)
+				head, err = advance(ctx, repository, head.Digest, r)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -111,7 +112,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 			r.Publication.HandoffID = "handoff-2"
 			r.Receipt.Write.Scope = successor.Next
 			for step := 0; step < 3; step++ {
-				head, err = advance(ctx, repo, head.Digest, r)
+				head, err = advance(ctx, repository, head.Digest, r)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -131,7 +132,7 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 			if err := r.Validate(); err != nil {
 				t.Fatal(err)
 			}
-			if got, err := repo.Publish(ctx, head.Digest, r); got != nil || !errors.Is(err, Refused) {
+			if got, err := repository.Publish(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: r}); got != nil || !errors.Is(err, Refused) {
 				t.Fatal("historical identity minted successor", err)
 			}
 			if disk.calls != 7 {
@@ -144,25 +145,25 @@ func TestRepositoryRefusesHistoricalHostAndChildBeforeSuccessor(t *testing.T) {
 func TestRepositoryCrossBuildEmptyChainReopenAndCAS(t *testing.T) {
 	ctx := context.Background()
 	d := &memoryDisk{}
-	repo := repoFixture(d)
+	repository := repoFixture(d)
 	r := recordFixture()
 	for cycle := 1; cycle <= 2; cycle++ {
-		head := publishRetirementHead(t, repo, r)
+		head := publishRetirementHead(t, repository, r)
 		if !head.EmptyRetirementChain {
 			t.Fatal("empty prefix was not qualified")
 		}
 		before, calls := head.Digest, d.calls
 		head.EmptyRetirementChain = false
-		repo = repoFixture(d)
-		head, err := repo.Load(ctx)
+		repository = repoFixture(d)
+		head, err := repository.Load(ctx)
 		if err != nil || !head.EmptyRetirementChain || head.Digest != before {
 			t.Fatal("derived fact was lost or caller mutation escaped", err)
 		}
 		next := nextBuildRecord(t, *head.Record, cycle+1, fmt.Sprintf("build-%d", cycle+1))
-		if got, err := repo.Publish(ctx, [32]byte{55}, next); got != nil || !errors.Is(err, Refused) || d.calls != calls || d.fenced {
+		if got, err := repository.Publish(ctx, repo.HandoffParams{PriorDigest: [32]byte{55}, Record: next}); got != nil || !errors.Is(err, Refused) || d.calls != calls || d.fenced {
 			t.Fatal("cross-build stale CAS appended or fenced", err)
 		}
-		published, err := repo.Publish(ctx, before, next)
+		published, err := repository.Publish(ctx, repo.HandoffParams{PriorDigest: before, Record: next})
 		if err != nil || !published.EmptyRetirementChain || published.Record.Publication != r.Publication || published.Record.Consumption.NextBinding != next.Consumption.NextBinding {
 			t.Fatal("cross-build publication changed build provenance", err)
 		}
@@ -183,8 +184,8 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 	for _, fault := range []string{"partial", "lost", "late"} {
 		t.Run(fault, func(t *testing.T) {
 			d := &memoryDisk{}
-			repo := repoFixture(d)
-			head := publishRetirementHead(t, repo, recordFixture())
+			repository := repoFixture(d)
+			head := publishRetirementHead(t, repository, recordFixture())
 			next := nextBuildRecord(t, *head.Record, 2, "new-build")
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -192,7 +193,7 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 			if fault == "late" {
 				d.afterAppend = cancel
 			}
-			if got, err := repo.Publish(ctx, head.Digest, next); got != nil || !errors.Is(err, Unknown) || !d.fenced {
+			if got, err := repository.Publish(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: next}); got != nil || !errors.Is(err, Unknown) || !d.fenced {
 				t.Fatal("uncertain cross-build publication admitted", err)
 			}
 			calls := d.calls
@@ -202,7 +203,7 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 				t.Fatal("new repository forgot unknown", err)
 			}
 			next.Consumption.NextBinding.BuildID = "another-build"
-			if got, err := fresh.Publish(context.Background(), head.Digest, next); got != nil || !errors.Is(err, Unknown) || d.calls != calls {
+			if got, err := fresh.Publish(context.Background(), repo.HandoffParams{PriorDigest: head.Digest, Record: next}); got != nil || !errors.Is(err, Unknown) || d.calls != calls {
 				t.Fatal("new build retried unknown publication", err)
 			}
 		})
@@ -211,16 +212,16 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 
 // memoryTerminal publishes Captured and Acknowledged and returns the
 // Terminated record that may follow them.
-func memoryTerminal(t *testing.T, repo *Repo) (*handoff.Head, handoff.Record) {
+func memoryTerminal(t *testing.T, repository *Repo) (*handoff.Head, handoff.Record) {
 	t.Helper()
 	ctx := context.Background()
 	r := recordFixture()
-	head, err := repo.Load(ctx)
+	head, err := repository.Load(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for step := 0; step < 2; step++ {
-		if head, err = repo.Publish(ctx, head.Digest, r); err != nil {
+		if head, err = repository.Publish(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: r}); err != nil {
 			t.Fatal(err)
 		}
 		r = nextRecord(t, r)
@@ -233,20 +234,20 @@ func memoryTerminal(t *testing.T, repo *Repo) (*handoff.Head, handoff.Record) {
 func TestRepositoryTerminatedStageIsOnlyPrepared(t *testing.T) {
 	ctx := context.Background()
 	d := &memoryDisk{}
-	repo := repoFixture(d)
-	head, terminated := memoryTerminal(t, repo)
-	if got, err := repo.Publish(ctx, head.Digest, terminated); got != nil || !errors.Is(err, Refused) {
+	repository := repoFixture(d)
+	head, terminated := memoryTerminal(t, repository)
+	if got, err := repository.Publish(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: terminated}); got != nil || !errors.Is(err, Refused) {
 		t.Fatal("a terminal was published complete", err)
 	}
-	if got, err := repo.Prepare(ctx, head.Digest, *head.Record); got != nil || !errors.Is(err, Invalid) {
+	if got, err := repository.Prepare(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: *head.Record}); got != nil || !errors.Is(err, Invalid) {
 		t.Fatal("another stage was prepared", err)
 	}
-	if got, err := repo.Prepare(ctx, [32]byte{5}, terminated); got != nil || !errors.Is(err, Refused) {
+	if got, err := repository.Prepare(ctx, repo.HandoffParams{PriorDigest: [32]byte{5}, Record: terminated}); got != nil || !errors.Is(err, Refused) {
 		t.Fatal("a terminal was prepared over another head", err)
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if got, err := repo.Prepare(cancelled, head.Digest, terminated); got != nil || !errors.Is(err, Cancelled) {
+	if got, err := repository.Prepare(cancelled, repo.HandoffParams{PriorDigest: head.Digest, Record: terminated}); got != nil || !errors.Is(err, Cancelled) {
 		t.Fatal("a cancelled preparation ran", err)
 	}
 	if d.calls != 2 || len(d.records) != 2 || d.fenced {
@@ -259,9 +260,9 @@ func TestRepositoryTerminatedStageIsOnlyPrepared(t *testing.T) {
 func TestRepositoryFinalizeCompletesThePreparedStage(t *testing.T) {
 	ctx := context.Background()
 	d := &memoryDisk{}
-	repo := repoFixture(d)
-	head, terminated := memoryTerminal(t, repo)
-	step, err := repo.Prepare(ctx, head.Digest, terminated)
+	repository := repoFixture(d)
+	head, terminated := memoryTerminal(t, repository)
+	step, err := repository.Prepare(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: terminated})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +276,7 @@ func TestRepositoryFinalizeCompletesThePreparedStage(t *testing.T) {
 	if strings.Join(d.events, ",") != "prepare,verify,commit" || d.released != 1 {
 		t.Fatal("the commit was not after the verification", d.events, d.released)
 	}
-	loaded, err := repo.Load(ctx)
+	loaded, err := repository.Load(ctx)
 	if err != nil || loaded.Digest != done.Digest {
 		t.Fatal("the completed head differs from the stored one", err)
 	}
@@ -285,7 +286,7 @@ func TestRepositoryFinalizeCompletesThePreparedStage(t *testing.T) {
 	if err := step.Abandon(ctx); !errors.Is(err, Invalid) || d.fenced || d.released != 1 {
 		t.Fatal("a completed stage was abandoned", err, d.fenced)
 	}
-	if _, err := repo.Publish(ctx, done.Digest, nextRecord(t, terminated)); err != nil {
+	if _, err := repository.Publish(ctx, repo.HandoffParams{PriorDigest: done.Digest, Record: nextRecord(t, terminated)}); err != nil {
 		t.Fatal("the finalized terminal was not consumable", err)
 	}
 }
@@ -298,16 +299,16 @@ func TestRepositoryUnfinishedTerminalStaysUnknown(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			d := &memoryDisk{}
-			repo := repoFixture(d)
-			head, terminated := memoryTerminal(t, repo)
+			repository := repoFixture(d)
+			head, terminated := memoryTerminal(t, repository)
 			if fault == "prepare" {
 				d.fault = fault
-				if step, err := repo.Prepare(ctx, head.Digest, terminated); step != nil || !errors.Is(err, Unknown) || !d.fenced {
+				if step, err := repository.Prepare(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: terminated}); step != nil || !errors.Is(err, Unknown) || !d.fenced {
 					t.Fatal("a failed preparation was not unknown", err)
 				}
 				return
 			}
-			step, err := repo.Prepare(ctx, head.Digest, terminated)
+			step, err := repository.Prepare(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: terminated})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -323,11 +324,11 @@ func TestRepositoryUnfinishedTerminalStaysUnknown(t *testing.T) {
 			case "prefix-gone":
 				d.records = d.records[:1]
 			case "loaded":
-				if got, err := repo.Load(ctx); got != nil || !errors.Is(err, Unknown) {
+				if got, err := repository.Load(ctx); got != nil || !errors.Is(err, Unknown) {
 					t.Fatal("a provisional stage was readable", err)
 				}
 			case "published":
-				if got, err := repo.Publish(ctx, head.Digest, terminated); got != nil || !errors.Is(err, Unknown) {
+				if got, err := repository.Publish(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: terminated}); got != nil || !errors.Is(err, Unknown) {
 					t.Fatal("a stage passed the provisional one", err)
 				}
 			}
@@ -339,7 +340,7 @@ func TestRepositoryUnfinishedTerminalStaysUnknown(t *testing.T) {
 			if fault != "readback" && fault != "release" && fault != "late" && len(d.records) != records {
 				t.Fatal("a commit was written", records, len(d.records))
 			}
-			_ = repo.Close()
+			_ = repository.Close()
 			if d.released != 1 {
 				t.Fatal("the attempt was not released once", d.released)
 			}
@@ -355,14 +356,14 @@ func TestRepositoryUnfinishedTerminalStaysUnknown(t *testing.T) {
 func TestRepositoryFinalizeRefusesARewrittenOlderCycle(t *testing.T) {
 	ctx := context.Background()
 	d := &memoryDisk{}
-	repo := repoFixture(d)
-	head, err := repo.Load(ctx)
+	repository := repoFixture(d)
+	head, err := repository.Load(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := recordFixture()
 	for step := 0; step < 4; step++ {
-		if head, err = advance(ctx, repo, head.Digest, r); err != nil {
+		if head, err = advance(ctx, repository, head.Digest, r); err != nil {
 			t.Fatal(step, err)
 		}
 		if step < 3 {
@@ -375,12 +376,12 @@ func TestRepositoryFinalizeRefusesARewrittenOlderCycle(t *testing.T) {
 	r.Publication.HandoffID = "handoff-2"
 	r.Receipt.Write.Scope = consumed.Consumption.Next
 	for step := 0; step < 2; step++ {
-		if head, err = repo.Publish(ctx, head.Digest, r); err != nil {
+		if head, err = repository.Publish(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: r}); err != nil {
 			t.Fatal(step, err)
 		}
 		r = nextRecord(t, r)
 	}
-	step, err := repo.Prepare(ctx, head.Digest, r)
+	step, err := repository.Prepare(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: r})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,9 +403,9 @@ func TestRepositoryAbandonAndCloseNeverComplete(t *testing.T) {
 		t.Run(c, func(t *testing.T) {
 			ctx := context.Background()
 			d := &memoryDisk{}
-			repo := repoFixture(d)
-			head, terminated := memoryTerminal(t, repo)
-			step, err := repo.Prepare(ctx, head.Digest, terminated)
+			repository := repoFixture(d)
+			head, terminated := memoryTerminal(t, repository)
+			step, err := repository.Prepare(ctx, repo.HandoffParams{PriorDigest: head.Digest, Record: terminated})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -413,11 +414,11 @@ func TestRepositoryAbandonAndCloseNeverComplete(t *testing.T) {
 				if err := step.Abandon(ctx); err != nil || !d.fenced || d.released != 1 {
 					t.Fatal("abandonment did not fence and release", err, d.fenced, d.released)
 				}
-				if err := repo.Close(); err != nil {
+				if err := repository.Close(); err != nil {
 					t.Fatal(err)
 				}
 			case "close":
-				if err := repo.Close(); err != nil {
+				if err := repository.Close(); err != nil {
 					t.Fatal(err)
 				}
 				if err := step.Abandon(ctx); !errors.Is(err, Unknown) {
@@ -425,7 +426,7 @@ func TestRepositoryAbandonAndCloseNeverComplete(t *testing.T) {
 				}
 			case "close-fails":
 				d.fault = "release"
-				if err := repo.Close(); !errors.Is(err, Unknown) {
+				if err := repository.Close(); !errors.Is(err, Unknown) {
 					t.Fatal("a failed release was not reported", err)
 				}
 			}

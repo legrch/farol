@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -63,7 +64,7 @@ func (s Recorder) record(ctx context.Context, cmd RecordTerminalCommand) (result
 	if err != nil {
 		return err
 	}
-	store, err := s.service.deps.Stores.Handoffs(ctx, cmd.Profile, chat)
+	store, err := s.service.deps.Stores.Handoffs(ctx, repo.HandoffsParams{Profile: cmd.Profile, Chat: chat})
 	if err != nil {
 		return err
 	}

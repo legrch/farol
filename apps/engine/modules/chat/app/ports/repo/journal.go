@@ -17,7 +17,12 @@ import (
 // falls back to the other.
 type JournalOpening interface {
 	Create(context.Context) error
-	Succeed(context.Context, journal.Scope, CleanRetirement) error
+	Succeed(context.Context, SucceedParams) error
+}
+
+type SucceedParams struct {
+	Next   journal.Scope
+	Origin CleanRetirement
 }
 
 type JournalHead struct {

@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"encoding/json"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -16,6 +17,6 @@ type turnRecord struct {
 	Prompt  string
 }
 
-func (Codec) TurnIntent(binding turn.TurnBinding, target conversation.Target, prompt string) ([]byte, error) {
-	return json.Marshal(turnRecord{1, binding, target, prompt})
+func (Codec) TurnIntent(p repo.TurnIntentParams) ([]byte, error) {
+	return json.Marshal(turnRecord{1, p.Binding, p.Target, p.Prompt})
 }

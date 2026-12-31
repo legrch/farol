@@ -589,7 +589,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 					}
 					// An exact repeat of the admission answers the turn's handle.
 					target := conversation.Target{Mode: conversation.NewSaved, Required: i.Required, Selection: i.Selection, Resolution: i.Resolution}
-					intended, err := lifecyclerepo.Codec{}.TurnIntent(fixed, target, i.Prompt)
+					intended, err := lifecyclerepo.Codec{}.TurnIntent(repo.TurnIntentParams{Binding: fixed, Target: target, Prompt: i.Prompt})
 					if err != nil || c == nil {
 						t.Fatal(err)
 					}

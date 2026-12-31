@@ -61,7 +61,7 @@ func (s *Capability) prepare(ctx context.Context, t handoff.Terminal) (*preparat
 	if err != nil {
 		return nil, err
 	}
-	step, err := s.store.Prepare(ctx, h.Digest, handoff.CopyRecord(r))
+	step, err := s.store.Prepare(ctx, repo.HandoffParams{PriorDigest: h.Digest, Record: handoff.CopyRecord(r)})
 	if err != nil || ctx.Err() != nil || step == nil {
 		s.markUnknown(ctx)
 		if step != nil {

@@ -5,6 +5,7 @@ package handoff
 import (
 	"context"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,25 +14,25 @@ import (
 func TestNativeHandoffUncertainKnownPublicationFencesReopen(t *testing.T) {
 	ctx := context.Background()
 	roots := nativeRoots(t)
-	repo := openRepo(t, roots)
+	repository := openRepo(t, roots)
 	r := recordFixture()
 	r.Publication.Binding = nativeBinding(roots)
 	r.Receipt.Write.Root = roots.Chat.Identity
-	if _, err := repo.Publish(ctx, [32]byte{}, r); err != nil {
+	if _, err := repository.Publish(ctx, repo.HandoffParams{PriorDigest: [32]byte{}, Record: r}); err != nil {
 		t.Fatal(err)
 	}
 	// Simulate caller learning a late/lost reply after the adapter returned known
 	// bytes. The distinct one-shot uncertainty fence must survive a new lifetime.
-	if err := repo.Fence(ctx); err != nil {
+	if err := repository.Fence(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Fence(ctx); err != nil {
+	if err := repository.Fence(ctx); err != nil {
 		t.Fatal("cached fence outcome changed", err)
 	}
-	if _, err := repo.Load(ctx); !errors.Is(err, Unknown) {
+	if _, err := repository.Load(ctx); !errors.Is(err, Unknown) {
 		t.Fatal("fenced repository usable", err)
 	}
-	if err := repo.Close(); err != nil {
+	if err := repository.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if next, err := New(ctx, roots); err == nil {

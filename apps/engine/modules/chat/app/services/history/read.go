@@ -31,7 +31,7 @@ func (r *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	}
 	var match *repo.HistoryMatch
 	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repo.HandoffHistoryStore) (err error) {
-		match, err = history.HistoryFind(ctx, r.deps.Origin.Anchor(), scope.OwnerID, key)
+		match, err = history.HistoryFind(ctx, repo.HistoryFindParams{Anchor: r.deps.Origin.Anchor(), OwnerID: scope.OwnerID, Key: key})
 		return err
 	})
 	if err != nil {

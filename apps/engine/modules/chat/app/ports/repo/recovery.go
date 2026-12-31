@@ -15,5 +15,10 @@ type RecoveryHandoffStore interface {
 
 // RecoveryStores opens the terminal recorder store.
 type RecoveryStores interface {
-	Handoffs(ctx context.Context, profile recovery.RecoveryProfile, chat recovery.RecoveryRoot) (RecoveryHandoffStore, error)
+	Handoffs(context.Context, HandoffsParams) (RecoveryHandoffStore, error)
+}
+
+type HandoffsParams struct {
+	Profile recovery.RecoveryProfile
+	Chat    recovery.RecoveryRoot
 }

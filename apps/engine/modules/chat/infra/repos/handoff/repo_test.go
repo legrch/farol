@@ -116,9 +116,9 @@ func (a *memoryAttempt) release() error {
 // prepared and, its reply confirmed, finalized at once.
 func advance(ctx context.Context, store *Repo, expected [32]byte, r handoff.Record) (*handoff.Head, error) {
 	if r.Stage != handoff.Terminated {
-		return store.Publish(ctx, expected, r)
+		return store.Publish(ctx, repo.HandoffParams{PriorDigest: expected, Record: r})
 	}
-	step, err := store.Prepare(ctx, expected, r)
+	step, err := store.Prepare(ctx, repo.HandoffParams{PriorDigest: expected, Record: r})
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +206,7 @@ func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) 
 		if err != nil || loaded.Digest != head.Digest || !journal.SameRetirement(loaded.Record.Receipt.Write, original) {
 			t.Fatal("cancelled receipt changed in persisted chain", err)
 		}
-		if _, err := store.Publish(ctx, previous, r); !errors.Is(err, Refused) {
+		if _, err := store.Publish(ctx, repo.HandoffParams{PriorDigest: previous, Record: r}); !errors.Is(err, Refused) {
 			t.Fatal("cancelled transition replayed", err)
 		}
 		if step < 3 {
@@ -306,8 +306,8 @@ func (c *consumption) Scope() journal.Scope { return c.scope }
 
 func (c *consumption) Create(context.Context) error { panic("a consumption creates no journal") }
 
-func (c *consumption) Succeed(_ context.Context, scope journal.Scope, proof repo.CleanRetirement) error {
-	c.scope, c.CleanRetirement = scope, proof
+func (c *consumption) Succeed(_ context.Context, p repo.SucceedParams) error {
+	c.scope, c.CleanRetirement = p.Next, p.Origin
 	return nil
 }
 

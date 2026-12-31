@@ -15,8 +15,8 @@ type Stores struct{}
 var _ repo.RecoveryStores = Stores{}
 
 // Handoffs opens the handoff journal for a terminal record.
-func (Stores) Handoffs(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot) (repo.RecoveryHandoffStore, error) {
-	handoffRepo, err := handoff.New(ctx, handoffRoots(p, chat))
+func (Stores) Handoffs(ctx context.Context, in repo.HandoffsParams) (repo.RecoveryHandoffStore, error) {
+	handoffRepo, err := handoff.New(ctx, handoffRoots(in.Profile, in.Chat))
 	if err != nil {
 		return nil, err
 	}

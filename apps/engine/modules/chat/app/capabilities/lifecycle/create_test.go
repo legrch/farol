@@ -408,7 +408,7 @@ func TestIntentDigestInputBytes(t *testing.T) {
 	binding, target := goldenIntent()
 	s := &Capability{deps: Deps{Codec: lifecycle.Codec{}}}
 	got, err := s.intentDigest(binding, target, "say <&> \u2028 проверка")
-	encoded, encodeErr := lifecycle.Codec{}.TurnIntent(binding, target, "say <&> \u2028 проверка")
+	encoded, encodeErr := lifecycle.Codec{}.TurnIntent(repo.TurnIntentParams{Binding: binding, Target: target, Prompt: "say <&> \u2028 проверка"})
 	if err != nil || encodeErr != nil || string(encoded) != want || got != hexdigest.Of([]byte(want)) {
 		t.Fatalf("changed bytes: Intent %s %v %v", encoded, err, encodeErr)
 	}

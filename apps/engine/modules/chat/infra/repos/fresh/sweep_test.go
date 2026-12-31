@@ -357,8 +357,8 @@ func TestStartsKeepWhatTheOwnersOfASessionWrote(t *testing.T) {
 		"a handoff step": func(t *testing.T, s stores) {
 			receipt := retire(t, s)
 			binding := handoff.Binding{ProfileID: s.scope.ProfileID, BackendGeneration: s.scope.BackendGeneration, BuildID: "build", HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: s.roots.Parent.Identity, ChatRoot: s.roots.Chat.Identity}
-			_, err := s.handoff.Publish(context.Background(), [32]byte{}, handoff.Record{Version: 1, Stage: handoff.Captured, Origin: handoff.LiveOwner,
-				Publication: handoff.Publication{Binding: binding, HandoffID: "handoff", ReceiptDigest: receipt.PublicationDigest}, Receipt: *receipt})
+			_, err := s.handoff.Publish(context.Background(), repo.HandoffParams{PriorDigest: [32]byte{}, Record: handoff.Record{Version: 1, Stage: handoff.Captured, Origin: handoff.LiveOwner,
+				Publication: handoff.Publication{Binding: binding, HandoffID: "handoff", ReceiptDigest: receipt.PublicationDigest}, Receipt: *receipt}})
 			must(t, err)
 		},
 	} {
