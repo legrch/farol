@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
@@ -19,7 +20,7 @@ func TestRetireKeepsAnUnknownOutcomeUnderItsCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, open, _ := newRecords(t)
-	if _, _, err := open.AdmitEdit(context.Background(), "edit", settingsEdit); err != nil {
+	if _, _, err := open.AdmitEdit(context.Background(), repo.EditParams{Operation: "edit", Edit: settingsEdit}); err != nil {
 		t.Fatal(err)
 	}
 	var failure *domain.AuthorityFailure

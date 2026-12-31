@@ -121,12 +121,12 @@ func (h editHeld) Entry(id string) ledger.Entry {
 
 func (h editHeld) Failure(id string) error { return h.ledger.records[id].failure }
 
-func (h editHeld) Finish(id string, o ledger.Outcome) {
-	r := h.ledger.records[id]
-	r.failure, r.pending, r.settled = o.Failure, false, o.Settled
+func (h editHeld) Finish(p repo.LedgerFinishParams) {
+	r := h.ledger.records[p.ID]
+	r.failure, r.pending, r.settled = p.Outcome.Failure, false, p.Outcome.Settled
 }
 
-func (h editHeld) Settle(id string, settled bool) { h.ledger.records[id].settled = settled }
+func (h editHeld) Settle(p repo.SettleParams) { h.ledger.records[p.ID].settled = p.Settled }
 
 func (h editHeld) State() *ledger.State { return &h.ledger.state }
 

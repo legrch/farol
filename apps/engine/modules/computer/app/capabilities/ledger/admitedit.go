@@ -9,9 +9,9 @@ import (
 )
 
 // AdmitEdit inserts the pending record of one Settings edit and claims it.
-func (r *Capability[M, P]) AdmitEdit(ctx context.Context, operation string, edit ledger.Edit) (ledger.Refusal, repo.SettingsAdmission, error) {
-	pending := &row[M, P]{Workspace: edit.Workspace, Path: edit.Path, Generation: edit.Generation, Pending: true}
-	refusal, admission, err := r.ledger.admitSettingsEdit(ctx, operation, pending)
+func (r *Capability[M, P]) AdmitEdit(ctx context.Context, p repo.EditParams) (ledger.Refusal, repo.SettingsAdmission, error) {
+	pending := &row[M, P]{Workspace: p.Edit.Workspace, Path: p.Edit.Path, Generation: p.Edit.Generation, Pending: true}
+	refusal, admission, err := r.ledger.admitSettingsEdit(ctx, p.Operation, pending)
 	if err != nil || refusal != ledger.Admitted {
 		return refusal, nil, err
 	}
@@ -24,8 +24,8 @@ type admitted[M mutating, P supervised] struct {
 }
 
 // Finish implements repo.SettingsAdmission. A second Finish changes nothing.
-func (a admitted[M, P]) Finish(_ context.Context, outcome ledger.Outcome, observer repo.SettingsObserver) {
-	_ = a.admission.finish(outcome, func(r *row[M, P]) { r.Observer = observer })
+func (a admitted[M, P]) Finish(_ context.Context, p repo.SettingsFinishParams) {
+	_ = a.admission.finish(p.Outcome, func(r *row[M, P]) { r.Observer = p.Observer })
 }
 
 // admitSettingsEdit rechecks recovery admission and inserts the

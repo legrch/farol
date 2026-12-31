@@ -83,11 +83,11 @@ func (original *Attempt) retain(ctx context.Context, c *call, operation string) 
 			original.cancelling || original.cancelUnknown || original.collectionErr != nil || !original.execution.Acknowledge(digest) {
 			err = uncertain()
 			if current == original {
-				held.Fail(operation, err)
+				held.Fail(repo.FailParams{ID: operation, Err: err})
 			}
 			return
 		}
-		held.Settle(operation, !original.inputUnknown && result.Observation.GroupCleanup == process.CleanupConfirmed)
+		held.Settle(repo.SettleParams{ID: operation, Settled: !original.inputUnknown && result.Observation.GroupCleanup == process.CleanupConfirmed})
 	})
 	if err != nil {
 		return err
@@ -108,7 +108,7 @@ func (c *call) collect(p *Attempt, service capability.Process, operation string)
 		if err != nil && (current != p || held.Entry(operation).Phase != ledger.Settled) {
 			p.collectionErr = uncertain()
 			if current == p {
-				held.Fail(operation, p.collectionErr)
+				held.Fail(repo.FailParams{ID: operation, Err: p.collectionErr})
 			}
 		}
 		close(p.collectionDone)

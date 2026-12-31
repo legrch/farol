@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -53,7 +54,7 @@ func (e *Capability) Execute(ctx context.Context, selected capability.EditSelect
 	}
 	// One ledger critical section rechecks every exclusion, the ceiling
 	// included, and inserts the pending record; the claim follows outside it.
-	refusal, admission, err := e.d.Ledger.AdmitEdit(ctx, operation, ledger.Edit{Workspace: in.WorkspaceID, Path: path, Generation: generation})
+	refusal, admission, err := e.d.Ledger.AdmitEdit(ctx, repo.EditParams{Operation: operation, Edit: ledger.Edit{Workspace: in.WorkspaceID, Path: path, Generation: generation}})
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +62,7 @@ func (e *Capability) Execute(ctx context.Context, selected capability.EditSelect
 		return nil, errAttemptConsumed
 	}
 	refuse := func(err error) (*mutation.Outcome, error) {
-		admission.Finish(ctx, ledger.Outcome{Failure: err, Settled: true}, nil)
+		admission.Finish(ctx, repo.SettingsFinishParams{Outcome: ledger.Outcome{Failure: err, Settled: true}, Observer: nil})
 		return nil, err
 	}
 	if err := validate(in); err != nil {
@@ -75,7 +76,7 @@ func (e *Capability) Execute(ctx context.Context, selected capability.EditSelect
 	// observer, never the edit, and only a durable terminal settles it.
 	out, err := execution.Execute(ctx, in.WorkspaceID, in.Operation)
 	out, err = disclosed(mutation.Asked{OperationID: operation, WorkspaceID: in.WorkspaceID, RelativePath: path, ComputerGeneration: generation}, out, err)
-	admission.Finish(ctx, ledger.Outcome{Failure: err, Settled: out.Settled()}, execution.Observer())
+	admission.Finish(ctx, repo.SettingsFinishParams{Outcome: ledger.Outcome{Failure: err, Settled: out.Settled()}, Observer: execution.Observer()})
 	return out, err
 }
 

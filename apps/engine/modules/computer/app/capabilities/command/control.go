@@ -61,7 +61,7 @@ func (r *Capability) Control(operation, handle string, slot capability.Slot) (ca
 			p.cancelling = true
 			p.cancelDone = make(chan struct{})
 			settled = entry.Phase == ledger.Settled
-			held.Settle(operation, false) // Retirement cannot pass while control is in flight.
+			held.Settle(repo.SettleParams{ID: operation, Settled: false}) // Retirement cannot pass while control is in flight.
 		}
 	})
 	if err != nil {
@@ -90,7 +90,7 @@ func (x *control) End(unknown bool) {
 		close(p.cancelDone)
 		p.cancelUnknown = p.cancelUnknown || unknown
 		if attempt, _ := held.Attempt(operation); attempt == p {
-			held.Settle(operation, settled && !p.cancelUnknown)
+			held.Settle(repo.SettleParams{ID: operation, Settled: settled && !p.cancelUnknown})
 		}
 	})
 }

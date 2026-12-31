@@ -589,7 +589,7 @@ var settled = ledger.Outcome{Settled: true}
 // pendEdit admits a Settings edit of operation, which is pending until its
 // admission finishes.
 func pendEdit(s *SettingsMutationIngress, operation string) repo.SettingsAdmission {
-	refusal, admission, err := s.AdmitEdit(context.Background(), operation, ledger.Edit{Workspace: "work", Path: "note.md"})
+	refusal, admission, err := s.AdmitEdit(context.Background(), repo.EditParams{Operation: operation, Edit: ledger.Edit{Workspace: "work", Path: "note.md"}})
 	if err != nil || refusal != ledger.Admitted {
 		panic(fmt.Sprint("edit not admitted: ", operation, refusal, err))
 	}
@@ -598,7 +598,7 @@ func pendEdit(s *SettingsMutationIngress, operation string) repo.SettingsAdmissi
 
 // endEdit admits a Settings edit of operation and ends it with outcome.
 func endEdit(s *SettingsMutationIngress, operation string, outcome ledger.Outcome) {
-	pendEdit(s, operation).Finish(context.Background(), outcome, nil)
+	pendEdit(s, operation).Finish(context.Background(), repo.SettingsFinishParams{Outcome: outcome, Observer: nil})
 }
 
 // admitAttempt admits attempt under operation through the view of its kind,
@@ -615,7 +615,7 @@ func admitAttempt[A comparable](view repo.Ledger[A], operation string, attempt A
 // endAttempt admits attempt under operation and ends it with outcome.
 func endAttempt[A comparable](view repo.Ledger[A], operation string, attempt A, outcome ledger.Outcome) {
 	admitAttempt(view, operation, attempt)
-	view.With(func(held repo.LedgerHeld[A]) { held.Finish(operation, outcome) })
+	view.With(func(held repo.LedgerHeld[A]) { held.Finish(repo.LedgerFinishParams{ID: operation, Outcome: outcome}) })
 }
 
 func commandsLedger(s *SettingsMutationIngress) repo.Ledger[*command.Attempt] {
@@ -739,7 +739,7 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 	if !ok || record.Pending || !record.Settled || record.Failure != err || record.Edit == nil || *record.Edit != change {
 		t.Fatalf("preclaimed edit left the wrong record %#v", record)
 	}
-	if kept, readErr := s.ReadEdit(context.Background(), "preclaimed", change); readErr != nil || kept.Observer != nil {
+	if kept, readErr := s.ReadEdit(context.Background(), repo.EditParams{Operation: "preclaimed", Edit: change}); readErr != nil || kept.Observer != nil {
 		t.Fatalf("preclaimed edit kept an observer %#v %v", kept, readErr)
 	}
 	if journal.admits != 0 || journal.saves != 0 || native.calls != 0 {

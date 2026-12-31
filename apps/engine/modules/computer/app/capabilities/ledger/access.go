@@ -135,21 +135,21 @@ func (h *held[P, A]) Failure(id string) error {
 	return h.v.a.Failure(r)
 }
 
-func (h *held[P, A]) Finish(id string, outcome ledger.Outcome) {
-	if r, ok := h.record(id); ok {
-		r.Finish(outcome)
+func (h *held[P, A]) Finish(p repo.LedgerFinishParams) {
+	if r, ok := h.record(p.ID); ok {
+		r.Finish(p.Outcome)
 	}
 }
 
-func (h *held[P, A]) Fail(id string, err error) {
-	if r, ok := h.record(id); ok {
-		h.v.a.Fail(r, err)
+func (h *held[P, A]) Fail(p repo.FailParams) {
+	if r, ok := h.record(p.ID); ok {
+		h.v.a.Fail(r, p.Err)
 	}
 }
 
-func (h *held[P, A]) Settle(id string, settled bool) {
-	if r, ok := h.record(id); ok {
-		h.v.a.Settle(r, settled)
+func (h *held[P, A]) Settle(p repo.SettleParams) {
+	if r, ok := h.record(p.ID); ok {
+		h.v.a.Settle(r, p.Settled)
 	}
 }
 

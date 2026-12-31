@@ -153,7 +153,7 @@ func (emptyProcessJournal) LoadProcessTerminal(context.Context, mutation.Identit
 	return nil, nil
 }
 
-func (emptyProcessJournal) LoadProcessOutput(context.Context, mutation.Identity, string, []process.OutputChunk) ([][]byte, error) {
+func (emptyProcessJournal) LoadProcessOutput(context.Context, repo.LoadProcessOutputParams) ([][]byte, error) {
 	return nil, errors.New("no such output")
 }
 

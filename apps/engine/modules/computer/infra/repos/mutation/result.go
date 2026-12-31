@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -154,11 +155,11 @@ func (r *Repo) readProcessTerminal(ctx context.Context, key string, id mutation.
 // the digest of every chunk, which prove what it returns: it writes nothing and
 // confirms no publication, so a writer fenced by an unrelated uncertain write
 // still answers, and the fence stays. A cold read is LoadProcessTerminal.
-func (r *Repo) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []process.OutputChunk) ([][]byte, error) {
-	if id.Scope != mutation.ScopeConnector {
+func (r *Repo) LoadProcessOutput(ctx context.Context, p repo.LoadProcessOutputParams) ([][]byte, error) {
+	if p.Identity.Scope != mutation.ScopeConnector {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
-	key, err := recordKey(id)
+	key, err := recordKey(p.Identity)
 	if err != nil {
 		return nil, err
 	}
@@ -174,11 +175,11 @@ func (r *Repo) LoadProcessOutput(ctx context.Context, id mutation.Identity, publ
 	if err != nil {
 		return nil, unavailable()
 	}
-	if digest.Of(raw) != publication {
+	if digest.Of(raw) != p.Digest {
 		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
 	}
-	out := make([][]byte, len(chunks))
-	for i, c := range chunks {
+	out := make([][]byte, len(p.Chunks))
+	for i, c := range p.Chunks {
 		if err = r.readable(ctx); err != nil {
 			return nil, err
 		}

@@ -469,14 +469,14 @@ func (h Held[A]) Entry(id string) ledger.Entry {
 
 func (h Held[A]) Failure(id string) error { return h.L.Records[id].Failure }
 
-func (h Held[A]) Finish(id string, o ledger.Outcome) {
-	r := h.L.Records[id]
-	r.Failure, r.Pending, r.Settled = o.Failure, false, o.Settled
+func (h Held[A]) Finish(p repo.LedgerFinishParams) {
+	r := h.L.Records[p.ID]
+	r.Failure, r.Pending, r.Settled = p.Outcome.Failure, false, p.Outcome.Settled
 }
 
-func (h Held[A]) Fail(id string, err error) { h.L.Records[id].Failure = err }
+func (h Held[A]) Fail(p repo.FailParams) { h.L.Records[p.ID].Failure = p.Err }
 
-func (h Held[A]) Settle(id string, settled bool) { h.L.Records[id].Settled = settled }
+func (h Held[A]) Settle(p repo.SettleParams) { h.L.Records[p.ID].Settled = p.Settled }
 
 func (h Held[A]) State() *ledger.State { return &h.L.State }
 
@@ -585,7 +585,7 @@ func (j *Journal) LoadProcessTerminal(context.Context, mutation.Identity) (*proc
 	return nil, nil
 }
 
-func (j *Journal) LoadProcessOutput(context.Context, mutation.Identity, string, []process.OutputChunk) ([][]byte, error) {
+func (j *Journal) LoadProcessOutput(context.Context, repo.LoadProcessOutputParams) ([][]byte, error) {
 	return nil, errors.New("no such output")
 }
 

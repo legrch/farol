@@ -46,11 +46,11 @@ type LedgerHeld[A comparable] interface {
 	// Failure is the error the operation's record keeps, if any.
 	Failure(id string) error
 	// Finish ends the operation's pending attempt with its outcome.
-	Finish(id string, outcome ledger.Outcome)
+	Finish(LedgerFinishParams)
 	// Fail keeps a later error on the record without changing its phase.
-	Fail(id string, err error)
+	Fail(FailParams)
 	// Settle sets only whether the record is settled.
-	Settle(id string, settled bool)
+	Settle(SettleParams)
 	// State is the ledger's admission state, valid while the Gate is held.
 	State() *ledger.State
 	// Len is the number of records.
@@ -60,4 +60,19 @@ type LedgerHeld[A comparable] interface {
 	// Attempts yields every operation ID with an attempt of this kind, in no
 	// fixed order.
 	Attempts() func(yield func(string, A) bool)
+}
+
+type LedgerFinishParams struct {
+	ID      string
+	Outcome ledger.Outcome
+}
+
+type FailParams struct {
+	ID  string
+	Err error
+}
+
+type SettleParams struct {
+	ID      string
+	Settled bool
 }

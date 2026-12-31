@@ -77,14 +77,14 @@ func (h mutationHeld) Entry(id string) ledger.Entry {
 
 func (h mutationHeld) Failure(id string) error { return h.l.records[id].failure }
 
-func (h mutationHeld) Finish(id string, o ledger.Outcome) {
-	r := h.l.records[id]
-	r.failure, r.pending, r.settled = o.Failure, false, o.Settled
+func (h mutationHeld) Finish(p repo.LedgerFinishParams) {
+	r := h.l.records[p.ID]
+	r.failure, r.pending, r.settled = p.Outcome.Failure, false, p.Outcome.Settled
 }
 
-func (h mutationHeld) Fail(id string, err error) { h.l.records[id].failure = err }
+func (h mutationHeld) Fail(p repo.FailParams) { h.l.records[p.ID].failure = p.Err }
 
-func (h mutationHeld) Settle(id string, settled bool) { h.l.records[id].settled = settled }
+func (h mutationHeld) Settle(p repo.SettleParams) { h.l.records[p.ID].settled = p.Settled }
 
 func (h mutationHeld) State() *ledger.State { return &h.l.state }
 

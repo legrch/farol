@@ -29,7 +29,7 @@ func (s *started) finish(err error, beforeStart bool) {
 			attempt.handle = attempt.service.Handle()
 		}
 		s.draining = held.State().Draining
-		held.Finish(operation, ledger.Outcome{Failure: err, Settled: beforeStart})
+		held.Finish(repo.LedgerFinishParams{ID: operation, Outcome: ledger.Outcome{Failure: err, Settled: beforeStart}})
 		if beforeStart {
 			close(attempt.collectionDone)
 		}

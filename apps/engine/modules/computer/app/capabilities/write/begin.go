@@ -48,6 +48,6 @@ func (s *started) Finish(engine capability.MutationAttempt, err error, settled b
 	s.ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		s.attempt.engine, s.attempt.repeat = engine, repeat
 		// A repeat ran nothing, so it has nothing of its own to settle.
-		held.Finish(s.operation, ledger.Outcome{Failure: err, Settled: settled || repeat})
+		held.Finish(repo.LedgerFinishParams{ID: s.operation, Outcome: ledger.Outcome{Failure: err, Settled: settled || repeat}})
 	})
 }

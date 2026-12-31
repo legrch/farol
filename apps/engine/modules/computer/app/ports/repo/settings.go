@@ -18,17 +18,27 @@ type SettingsLedger interface {
 	// operation ID. A refusal inserts and claims nothing and comes without an
 	// admission. A refused claim leaves the record settled with the claim's
 	// refusal and returns it.
-	AdmitEdit(ctx context.Context, operation string, edit ledger.Edit) (ledger.Refusal, SettingsAdmission, error)
+	AdmitEdit(context.Context, EditParams) (ledger.Refusal, SettingsAdmission, error)
 	// ReadEdit reads the operation's record for the observation of edit.
-	ReadEdit(ctx context.Context, operation string, edit ledger.Edit) (SettingsRecord, error)
+	ReadEdit(context.Context, EditParams) (SettingsRecord, error)
 	// SettleEdit settles the finished record of exactly edit.
-	SettleEdit(ctx context.Context, operation string, edit ledger.Edit) error
+	SettleEdit(context.Context, EditParams) error
+}
+
+type EditParams struct {
+	Operation string
+	Edit      ledger.Edit
 }
 
 // SettingsAdmission is one admitted, pending edit. Finish ends it exactly
 // once; observer, when not nil, is retained with the outcome.
 type SettingsAdmission interface {
-	Finish(ctx context.Context, outcome ledger.Outcome, observer SettingsObserver)
+	Finish(context.Context, SettingsFinishParams)
+}
+
+type SettingsFinishParams struct {
+	Outcome  ledger.Outcome
+	Observer SettingsObserver
 }
 
 // SettingsRecord is what an observation reads of a record: whether the
