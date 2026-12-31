@@ -206,13 +206,11 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		s.state.Lock()
 		defer s.state.Unlock()
 		if readback.Err() != nil || s.known != record || current == nil || !status.ApprovalPresent || status.Revision != revision+1 ||
-			status.Generation != record.Approval.Generation || record.RefreshCount == ^uint64(0) ||
-			!authority.SameApprovalPolicy(*current, plan.Approval) || !current.ExpiresAt.Equal(plan.Approval.ExpiresAt) {
+			status.Generation != record.Approval.Generation ||
+			!authority.SameApprovalPolicy(*current, plan.Approval) || !current.ExpiresAt.Equal(plan.Approval.ExpiresAt) ||
+			!record.Renewed(*current) {
 			return s.unavailable()
 		}
-		copy := current.Clone()
-		record.Current = &copy
-		record.RefreshCount++
 		return nil
 	})
 	if err != nil {

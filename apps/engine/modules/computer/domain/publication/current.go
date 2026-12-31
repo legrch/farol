@@ -1,6 +1,7 @@
 package publication
 
 import (
+	"math"
 	"strconv"
 	"time"
 
@@ -72,6 +73,18 @@ func (k *Known) Fence() (string, bool) {
 		return "", false
 	}
 	return k.Publication.Fence, true
+}
+
+// Renewed records one acknowledged renewal. The counter never wraps: at its end
+// nothing is recorded and the answer is false.
+func (k *Known) Renewed(approval authority.Approval) bool {
+	if k.RefreshCount == math.MaxUint64 {
+		return false
+	}
+	current := approval.Clone()
+	k.Current = &current
+	k.RefreshCount++
+	return true
 }
 
 // Clone copies the record with its own published and renewed approvals,

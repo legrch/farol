@@ -209,8 +209,8 @@ func (s *Capability) commit(fence uint64, activate bool, install func()) error {
 		install()
 	}
 	s.state.Unlock()
-	if activate && !s.activation.Withdrawing {
-		s.activation.Active = true
+	if activate {
+		s.activation.Activate()
 	}
 	return nil
 }

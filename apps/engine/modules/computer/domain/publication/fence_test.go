@@ -14,16 +14,19 @@ func TestWithdrawalOutlivesEarlierPublication(t *testing.T) {
 	if !ok || !f.Inactive(first) {
 		t.Fatal(f)
 	}
-	f.Active = true
-	if !f.Current(first) {
+	f.Activate()
+	if !f.Current(first) || !f.Stands(first) || f.Stands(first+1) {
 		t.Fatal(f)
 	}
 	f.Bar()
 	f.Published(first)
-	if f.Current(first) || !f.Withdrawing {
+	if f.Current(first) || f.Stands(first) || !f.Withdrawing {
 		t.Fatal(f)
 	}
 	next, ok := f.Withdraw()
+	if f.Activate(); f.Active {
+		t.Fatal("activated under a withdrawal", f)
+	}
 	f.Published(next)
 	if !ok || f.Withdrawing || !f.Inactive(next) || f.Inactive(first) {
 		t.Fatal(f)
