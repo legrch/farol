@@ -19,12 +19,3 @@ func Require(parts ...Part) error {
 	}
 	return nil
 }
-
-// Optional supplies the zero wiring of a missing owner. A present owner keeps
-// its identity, including any components installed after construction.
-func Optional[T any](owner *T) *T {
-	if owner == nil {
-		return new(T)
-	}
-	return owner
-}
