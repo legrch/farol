@@ -74,7 +74,7 @@ func ServeMethods(tunnel *tunnelcap.Capability, desktop *tunnelsvc.Service) (map
 // modelPolicy is a new policy of the models that Farol may ask Codex for. Each
 // caller keeps its own for as long as it lives.
 func modelPolicy() *modelapp.Service {
-	return modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	return modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, modelapp.Providers())
 }
 
 // codexDiscovery looks for Codex in this account's places. pick runs a found one

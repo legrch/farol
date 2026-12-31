@@ -3,6 +3,7 @@ package policy_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -147,5 +148,16 @@ func TestAgentModelsAnswerAsEffectiveDoes(t *testing.T) {
 	}
 	if _, err := (modelapp.AgentModels{}).Effective(context.Background(), nil, runtimeModels()); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal(err)
+	}
+}
+
+func TestOnlyCodexIsAProvider(t *testing.T) {
+	first := modelapp.Providers()
+	if !slices.Equal(first, []string{"codex"}) {
+		t.Fatal(first)
+	}
+	first[0] = "crossed"
+	if got := modelapp.Providers(); got[0] != "codex" {
+		t.Fatal("the list is shared", got)
 	}
 }
