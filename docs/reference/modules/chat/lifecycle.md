@@ -121,7 +121,9 @@ confirmed leaves the owner unknown: no receipt, and no write is repeated.
 The compound `chat.conversation.start` wire effect now resolves the existing Go
 model policy, mints the private account approval and calls `Conversations.CreateAuthorized`.
 `apps/engine/modules/chat/inbound/rpc/turn` serves it;
-`apps/engine/modules/chat/app/services/turn` owns the handle registry and its order.
+`apps/engine/modules/chat/app/services/turn` owns the handle registry, the one Send
+of each turn and its order. `inbound/peers/conversation.Turns` retains a turn that
+was admitted there through `turn.For(service, live, beforeSend).Retain`.
 It returns the original handle and immutable selection before Prepare or Send.
 The normal host's explicit inspect/confirm flow supplies the observed principal;
 it grants no Computer access. Nothing in Farol withdraws that approval: it ends
@@ -142,13 +144,13 @@ account/profile qualification remains open.
 
 | Case subset                            | Executable source evidence                                                                                                                                                                                                                                  | Layer and remaining witness                                                                               |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval` in `inbound/rpc/turn/start_test.go` and `app/services/turn/consent_test.go` of `apps/engine/modules/chat` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
+| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval` in `inbound/rpc/turn/start_test.go` and `app/services/turn/service_test.go` of `apps/engine/modules/chat` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
 | M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `apps/engine/modules/chat/inbound/rpc/turn/start_test.go`                                                                                                                             | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
 | M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/inbound/rpc/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/chat/conversation.test.ts`                                 | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
 | Explicit confirmation                  | `apps/desktop/chat/account/confirmation.test.ts` and `apps/desktop/chat/account/verification.test.ts`                                                                                                                                                       | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
 
 The injected `TestChatAccountAuthorization*` tests in
-`apps/engine/modules/chat/app/services/turn/consent_test.go` map the M03 account-recheck subset to
+`apps/engine/modules/chat/app/services/turn/service_test.go` map the M03 account-recheck subset to
 actual private approval and final Send capabilities. They include requested
 account mismatch, revocation/replacement/expiry, crossed lineage, exact Follow
 after ACK/settlement, and an expired first-turn capability. The three-turn case

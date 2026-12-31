@@ -39,7 +39,7 @@ func turnsOver(t *testing.T, s *lifecycle.Service) (*conversation.Facade, *turn.
 	if err != nil {
 		t.Fatal(err)
 	}
-	return conversation.New(lifecycle.For(s)), service, conversation.NewTurns(turn.Registry{Turns: service})
+	return conversation.New(lifecycle.For(s)), service, conversation.NewTurns(service)
 }
 
 func mustPromote(t *testing.T, f *conversation.Facade, input conversation.Input) *conversation.Handle {

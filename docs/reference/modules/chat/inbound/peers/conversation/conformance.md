@@ -42,8 +42,8 @@ proves mechanics and never creates ownership. Root wire mapping remains separate
 
 ## Source checkpoint bounds
 
-The facade captures one admitted Turn per opaque handle. Follow uses the latest
-settled handle in the same owned lineage; older results remain independently
+`app/services/turn` retains one admitted turn per opaque handle. A follow-up names
+the latest settled handle in the same owned lineage; older results remain independently
 readable. NewSaved rejects an already-owned provider conversation. Prepare's
 consumer Binding is the original authoritative caller binding, including epoch
 and participant, not fields inferred from DOM. The selected account/model/effort/
@@ -80,25 +80,26 @@ ResolutionSource=unknown; supplied resolution is configured evidence, not provid
 admission. Fresh owner/selection checks produce AdmissionSource=chat-policy and
 ObservationSource=pre-send-browser-verified with the witness ID. This names the
 actual strength: no claim about hidden model internals, quota or unspecified fields.
-Requested/resolved/admitted/observed are independent immutable values in the facade.
+Requested/resolved/admitted/observed are independent immutable values.
 
 Normal root attachment proposal (owned by Lead): existing `farol serve` composition
 injects the bridge-backed Browser implementing Prepare, VerifySend, Send, Observe,
 Cancel and Dispose, plus the existing journal/result ports and infra/intent.SHA256.
-The same lifecycle.Service is captured by inbound/peers/conversation.New. Root maps its
-current caller/config DTOs explicitly to Input/ModelResolution, captures the opaque
-handle from Create or Follow, drives PrepareNext/Send/Observe and consumes Events.
+The same lifecycle.Service stands behind `app/services/turn` and
+`inbound/peers/conversation.New`. Root maps its current caller/config DTOs to the
+turn service's Create command, keeps the opaque handle it answers, drives Send and
+Observe there and reads Events. The published contract admits read intents and
+retains their turns.
 Result delivery
-and frame ACK use their separate methods. The internal agent captures this same
-facade directly. The bridge adapter maps Target/Selection/previous IDs and the exact
+and frame ACK use their separate methods. The bridge adapter maps Target/Selection/previous IDs and the exact
 physical binding to the existing TS driver. It must validate fresh proof/one-shot
 witness and echo VerificationID; no alternate endpoint or executor is required.
 Boot/schema/normal-entrypoint selection and disabling the accepted TS alternative
 remain Root integration work. C12 is NOT proven by this source checkpoint.
 
-The barrier-backed facade test holds provider terminal generation while the actual
+The barrier-backed lifecycle test holds provider terminal generation while the actual
 consumer reads a useful delta, then releases terminal and reads the actual
-retained result. It qualifies the service/facade/encoder path only. Independent DOM
+retained result. It qualifies the service/encoder path only. Independent DOM
 rendering, physical accepted-send ledger, durable filesystem restart and real socket/
 Go-Electron bridge witnesses remain separate Desktop/Lead/native work. Lost Send
 reply, model mismatch, same-chat follow-up, five-plus-one, exact generation and

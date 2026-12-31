@@ -180,7 +180,6 @@ type triedGate struct{ sync.Mutex }
 // registry is one service over scripted conversations. Its IDs count up.
 type registry struct {
 	*Service
-	views   Registry
 	chats   *scriptedChats
 	consent *scriptedConsent
 	// gate is the registry's own.
@@ -200,8 +199,13 @@ func newRegistry(t *testing.T) *registry {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.views = Registry{Turns: r.Service}
 	return r
+}
+
+// retain keeps a conversation under handle, as a peer does.
+func (r *registry) retain(handle string, binding turn.TurnBinding, live capability.LiveConversation, beforeSend func(context.Context) error) error {
+	_, err := For(r.Service, live, beforeSend).Retain(context.Background(), RetainCommand{Handle: handle, Binding: binding})
+	return err
 }
 
 func (r *registry) create(t *testing.T, operation string) *CreateResult {
