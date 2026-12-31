@@ -86,10 +86,8 @@ func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *wo
 	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repository: accessrepo.New(), approval: a.Clone(), clock: clock, revision: 4}}
 	native := &workspacefixture.Settings{}
 	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
-	root := withKnown(withClaims(&ComputerIngress{store: store, native: native, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}), publication, a.Clone())
-	if _, err := root.rootState().Withdraw(); err != nil {
-		t.Fatal(err)
-	}
+	root := withClaims(&ComputerIngress{store: store, native: native, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}})
+	publication = root.publish(publication, a, false)
 	return root, store, native, wire.ComputerSettingsListRequest{Publication: publication, WorkspaceId: "work", RelativePath: "."}
 }
 
@@ -502,9 +500,6 @@ func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.ro
 // known is the root's live publication record, nil without one.
 func (s *ComputerIngress) known() *publicationrules.Known { return s.rootState().Known() }
 
-// setKnown replaces the root's publication record.
-func (s *ComputerIngress) setKnown(known *publicationrules.Known) { s.rootState().SetKnown(known) }
-
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
 	return mapping.PublicationToWire(s.known().Publication)
@@ -513,11 +508,35 @@ func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
 // task is the live record's Task selection, which tests may mutate.
 func (s *ComputerIngress) task() *taskSelection { return s.known().Task.(*taskSelection) }
 
-// withKnown installs a publication record on a literal root, as Publish
-// does.
-func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
-	root.setKnown(&publicationrules.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
-	return root
+// publish publishes approval at a fresh fence of the root, with the Store and
+// Settings revisions and the operation of receipt, and answers the
+// acknowledged receipt.
+func (s *ComputerIngress) publish(receipt wire.ComputerAuthorityPublication, approval authority.Approval, renewable bool) wire.ComputerAuthorityPublication {
+	var selected any = &taskSelection{}
+	if known := s.known(); known != nil {
+		selected = known.Task
+	}
+	out, err := s.rootState().Publish(&s.store, publicationrules.Known{Publication: mapping.PublicationFromWire(receipt),
+		Approval: approval, Task: selected, Renewable: renewable})
+	if err != nil {
+		panic(err)
+	}
+	return mapping.PublicationToWire(out)
+}
+
+// republish publishes a new record that differs from the live one as change
+// makes its receipt and approval differ, under an operation of its own.
+func (s *ComputerIngress) republish(change func(*wire.ComputerAuthorityPublication, *authority.Approval)) wire.ComputerAuthorityPublication {
+	known := s.known()
+	receipt, approval := mapping.PublicationToWire(known.Publication), known.Approval.Clone()
+	receipt.PublishOperationId += "-next"
+	change(&receipt, &approval)
+	return s.publish(receipt, approval, known.Renewable)
+}
+
+// approve publishes approval in place of the live record's.
+func (s *ComputerIngress) approve(approval authority.Approval) wire.ComputerAuthorityPublication {
+	return s.republish(func(_ *wire.ComputerAuthorityPublication, a *authority.Approval) { *a = approval.Clone() })
 }
 
 // editLedgerState changes the ledger's admission state with its Gate held,

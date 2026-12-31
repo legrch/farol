@@ -55,9 +55,9 @@ import (
 func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 	s, _, _, endpoint, in := newConnectorFixture(t)
 	out := connectorOpen(t, s, "open", in)
-	s.root.held.Fence.Lock()
-	s.root.rootState().SetActive(true)
-	s.root.held.Fence.Unlock()
+	if err := s.root.rootState().Activate(s.root.rootState().Revision()); err != nil {
+		t.Fatal(err)
+	}
 	previous := s.root.rootState().Revision()
 	endpoint.closing = make(chan struct{})
 	endpoint.release = make(chan struct{})
@@ -411,9 +411,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			}
 		}},
 		"computer-ingress": {failed: 2, fault: func(_ *testing.T, o *owners) {
-			o.runtime.computer().ingress.held.Fence.Lock()
-			defer o.runtime.computer().ingress.held.Fence.Unlock()
-			o.runtime.computer().ingress.rootState().SetRevision(math.MaxUint64)
+			o.runtime.computer().ingress.rootState().Cross()
 		}},
 		"settings-delivery": {failed: 4, fault: func(t *testing.T, o *owners) {
 			withDeliveryStore(t, o.runtime, deliveryLoadFault{o.store, errors.New("controlled unsettled Settings snapshot")})
@@ -708,6 +706,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	connector, _, _, _, _ := connectorMutationFixture(t)
 	connectorEndpointOf(t, connector).fail = true
 	ledger := connector.mutations()
+	// Only an exhausted fence refuses the withdrawal of a closing run.
 	connector.root.held.Fence.Lock()
 	connector.root.rootState().SetRevision(math.MaxUint64)
 	connector.root.held.Fence.Unlock()

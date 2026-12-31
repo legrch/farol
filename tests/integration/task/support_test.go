@@ -10,7 +10,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -116,11 +115,6 @@ func (s *ComputerIngress) claims() claimcap.Fixture { return claimcap.FixtureOf(
 // rootState reads and sets the root publication state without its locks.
 func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.root) }
 
-// withRenewalCurrent runs inspect while scope is current, as a refresh does.
-func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publication.Renewal, inspect func() error) error {
-	return s.rootState().WithRenewalCurrent(ctx, scope, inspect)
-}
-
 // poison marks the root unknown, as a Store effect of unknown outcome does.
 func (s *ComputerIngress) poison() {
 	s.root.Poison()
@@ -132,9 +126,6 @@ func (s *ComputerIngress) revoked() bool { return s.rootState().Unknown() }
 // known is the root's live publication record, nil without one.
 func (s *ComputerIngress) known() *publicationrules.Known { return s.rootState().Known() }
 
-// setKnown replaces the root's publication record.
-func (s *ComputerIngress) setKnown(known *publicationrules.Known) { s.rootState().SetKnown(known) }
-
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
 	return mapping.PublicationToWire(s.known().Publication)
@@ -143,11 +134,35 @@ func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
 // task is the live record's Task selection, which tests may mutate.
 func (s *ComputerIngress) task() *taskSelection { return s.known().Task.(*taskSelection) }
 
-// withKnown installs a publication record on a literal root, as Publish
-// does.
-func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
-	root.setKnown(&publicationrules.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
-	return root
+// publish publishes approval at a fresh fence of the root, with the Store and
+// Settings revisions and the operation of receipt, and answers the
+// acknowledged receipt.
+func (s *ComputerIngress) publish(receipt wire.ComputerAuthorityPublication, approval authority.Approval, renewable bool) wire.ComputerAuthorityPublication {
+	var selected any = &taskSelection{}
+	if known := s.known(); known != nil {
+		selected = known.Task
+	}
+	out, err := s.rootState().Publish(&s.store, publicationrules.Known{Publication: mapping.PublicationFromWire(receipt),
+		Approval: approval, Task: selected, Renewable: renewable})
+	if err != nil {
+		panic(err)
+	}
+	return mapping.PublicationToWire(out)
+}
+
+// republish publishes a new record that differs from the live one as change
+// makes its receipt and approval differ, under an operation of its own.
+func (s *ComputerIngress) republish(change func(*wire.ComputerAuthorityPublication, *authority.Approval)) wire.ComputerAuthorityPublication {
+	known := s.known()
+	receipt, approval := mapping.PublicationToWire(known.Publication), known.Approval.Clone()
+	receipt.PublishOperationId += "-next"
+	change(&receipt, &approval)
+	return s.publish(receipt, approval, known.Renewable)
+}
+
+// approve publishes approval in place of the live record's.
+func (s *ComputerIngress) approve(approval authority.Approval) wire.ComputerAuthorityPublication {
+	return s.republish(func(_ *wire.ComputerAuthorityPublication, a *authority.Approval) { *a = approval.Clone() })
 }
 
 func operationClaimed(root *ComputerIngress, operation string) bool {

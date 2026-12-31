@@ -97,7 +97,7 @@ func unopenedRenewalFixture(t *testing.T, renewable bool) (*computerConnector, *
 	a.ExpiresAt = j.clock.Now().Add(authority.TaskGrantLifetime)
 	j.approval = a.Clone()
 	j.PutApproval(a)
-	s.root.known().Approval, s.root.known().Renewable = a.Clone(), renewable
+	in.Publication = s.root.renewable(a, renewable)
 	store := &renewalStoreFixture{settingsStoreFixture: j.settingsStoreFixture}
 	s.root.store = store
 	t.Cleanup(func() { _ = s.Shutdown() })
@@ -124,7 +124,7 @@ func TestComputerRenewalFreshOpenAfterIdleWithoutSettingsRead(t *testing.T) {
 					case "withdrawn":
 						_, _ = s.root.rootState().Withdraw()
 					case "unknown":
-						s.root.rootState().SetUnknown(true)
+						s.root.rootState().Cross()
 					case "policy-changed":
 						store.approval.Workspaces[0].RootIdentity.Inode = "changed"
 					}
@@ -283,9 +283,9 @@ func TestComputerRenewalRefusesBoundedChangedRevokedAndUnknownConsent(t *testing
 			case "backend":
 				s.root.peer.BackendGeneration = "changed"
 			case "publication":
-				s.root.known().Publication.SettingsRevision = "other"
+				s.root.republish(func(p *wire.ComputerAuthorityPublication, _ *authority.Approval) { p.SettingsRevision = "other" })
 			case "unknown":
-				s.root.rootState().SetUnknown(true)
+				s.root.rootState().Cross()
 			case "unacknowledged-expiry":
 				store.approval.ExpiresAt = store.approval.ExpiresAt.Add(time.Hour)
 			}
@@ -482,8 +482,9 @@ func TestComputerRenewalClosedConnectorDoesNotBlockSettings(t *testing.T) {
 	if _, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding}); err != nil {
 		t.Fatal(err)
 	}
-	if s.root.attachedRenewal() != nil {
-		t.Fatal("closed scope retained as current")
+	// A closed scope still attached would refuse this: nothing is due yet.
+	if err := s.root.refreshCurrentApproval(context.Background()); err != nil || store.updates != 0 {
+		t.Fatal("closed scope retained as current", err)
 	}
 	start := store.clock.Now()
 	for _, hours := range []int{12, 24, 72} {
@@ -491,7 +492,7 @@ func TestComputerRenewalClosedConnectorDoesNotBlockSettings(t *testing.T) {
 		if got, err := s.root.settingsReads().List(context.Background(), wire.ComputerSettingsListRequest{Publication: s.root.receipt(), WorkspaceId: "work", RelativePath: "."}); err != nil || got == nil {
 			t.Fatal("closed scope poisoned independent Settings", hours, err)
 		}
-		if s.root.attachedRenewal() != nil || connectorSlotUsable(s) {
+		if s.root.refreshCurrentApproval(context.Background()) != nil || connectorSlotUsable(s) {
 			t.Fatal("Settings reopened connector")
 		}
 	}
@@ -505,19 +506,20 @@ func TestComputerRenewalSettingsWithoutConnectorKeepsConsentGuards(t *testing.T)
 		t.Run(mode, func(t *testing.T) {
 			root, fixture, native, request := settingsFixture(t)
 			store := &renewalStoreFixture{settingsStoreFixture: fixture}
-			root.store, root.known().Renewable = store, mode != "bounded"
+			request.Publication = root.renewable(root.known().Approval, mode != "bounded")
+			root.store = store
 			fixture.clock.now = fixture.approval.ExpiresAt.Add(72 * time.Hour)
 			switch mode {
 			case "withdrawn":
 				_, _ = root.rootState().Withdraw()
 			case "unknown":
-				root.rootState().SetUnknown(true)
+				root.rootState().Cross()
 			case "policy-changed":
 				fixture.approval.Workspaces[0].RootIdentity.Inode = "changed"
 			}
 			got, err := root.settingsReads().List(context.Background(), request)
 			if mode == "current" {
-				if err != nil || got == nil || store.updates != 1 || native.Calls != 1 || root.attachedRenewal() != nil {
+				if err != nil || got == nil || store.updates != 1 || native.Calls != 1 || root.refreshCurrentApproval(context.Background()) != nil || store.updates != 1 {
 					t.Fatal("owner-only renewal failed", err)
 				}
 			} else if err == nil || got != nil || store.updates != 0 || native.Calls != 0 {

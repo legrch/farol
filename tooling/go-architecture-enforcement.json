@@ -335,37 +335,7 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.Renewal"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.SetActive"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.SetExhausted"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.SetKnown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
       "detail": "No other production package uses Fixture.SetRevision"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.SetUnknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/publication",
-      "detail": "No other production package uses Fixture.WithRenewalCurrent"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

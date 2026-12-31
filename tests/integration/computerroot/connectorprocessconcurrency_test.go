@@ -76,18 +76,14 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			start := processWireStarted(t, s)
 			originalSlot := connectorSlotHandle(t, s)
 			original := *connectorEndpointOf(t, s).current(t)
-			revision := s.root.rootState().Revision()
 			child.cancelIO = func() {
 				switch change {
 				case "revision":
-					next := s.root.rootState().Revision() + 1
-					s.root.guard.mu.Lock()
-					s.root.rootState().SetRevision(next)
-					s.root.guard.mu.Unlock()
+					if _, err := s.root.rootState().Withdraw(); err != nil {
+						t.Error(err)
+					}
 				case "root-unknown":
-					s.root.mu.Lock()
-					s.root.rootState().SetUnknown(true)
-					s.root.mu.Unlock()
+					s.root.rootState().Cross()
 				case "reconnect":
 					connectorClose(t, s)
 					connectorOpen(t, s, "cancel-successor", launch)
@@ -98,32 +94,33 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			if out != nil || !errors.As(err, &failure) || !failure.Unknown || child.cancels != 1 {
 				t.Fatal("late owner change disclosed original ACK", out, err)
 			}
-			// Restore the fixture's root fences. The original control attempt
-			// remains consumed even if the surrounding authority looks healthy.
-			s.root.guard.mu.Lock()
-			s.root.rootState().SetRevision(revision)
-			s.root.guard.mu.Unlock()
-			s.root.mu.Lock()
-			s.root.rootState().SetUnknown(false)
-			s.root.mu.Unlock()
+			// The original control attempt remains consumed: a second cancel
+			// neither replays it nor repairs the lost ACK.
 			child.cancelIO = nil
 			if out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-after-repair", start.OperationId, start.Handle); out != nil || !errors.As(err, &failure) || !failure.Unknown || child.cancels != 1 {
 				t.Fatal("authority repair replayed or repaired lost ACK", out, err)
 			}
-			if change != "reconnect" {
-				connectorClose(t, s)
-				connectorOpen(t, s, "cancel-successor", launch)
-			}
-			// The wire results show a distinct connector (a new execution) with
-			// identical host metadata (the same binding and launch input).
-			if reopened := connectorEndpointOf(t, s).current(t); reopened.Execution == original.Execution || reopened.Endpoint.Binding != original.Endpoint.Binding {
-				t.Fatal("fixture did not create a distinct connector with identical host metadata")
-			}
-			if out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-reconnected", start.OperationId, start.Handle); out != nil || err == nil || err.Error() != "PROCESS_CONTROL_LIFETIME_MISMATCH" || child.cancels != 1 {
-				t.Fatal("reconnected slot adopted uncertain control", out, err)
-			}
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationId, processWindow{Handle: start.Handle}); out != nil || !errors.As(err, &failure) || !failure.Unknown || child.reads != 0 {
-				t.Fatal("fresh admitted READ cleared lost cancellation ACK", out, err)
+			// An unknown root admits no successor connector.
+			if change != "root-unknown" {
+				if change == "revision" {
+					// Authority comes back only as a later publication.
+					launch.Publication = s.root.approve(s.root.known().Approval)
+				}
+				if change != "reconnect" {
+					connectorClose(t, s)
+					connectorOpen(t, s, "cancel-successor", launch)
+				}
+				// The wire results show a distinct connector (a new execution) with
+				// identical host metadata (the same binding and launch input).
+				if reopened := connectorEndpointOf(t, s).current(t); reopened.Execution == original.Execution || reopened.Endpoint.Binding != original.Endpoint.Binding {
+					t.Fatal("fixture did not create a distinct connector with identical host metadata")
+				}
+				if out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-reconnected", start.OperationId, start.Handle); out != nil || err == nil || err.Error() != "PROCESS_CONTROL_LIFETIME_MISMATCH" || child.cancels != 1 {
+					t.Fatal("reconnected slot adopted uncertain control", out, err)
+				}
+				if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationId, processWindow{Handle: start.Handle}); out != nil || !errors.As(err, &failure) || !failure.Unknown || child.reads != 0 {
+					t.Fatal("fresh admitted READ cleared lost cancellation ACK", out, err)
+				}
 			}
 			child.terminal = true
 			collectionDone := processCollectionDone(s, start.OperationId)

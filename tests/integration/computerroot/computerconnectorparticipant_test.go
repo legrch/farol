@@ -19,7 +19,6 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
@@ -33,6 +32,8 @@ type participantConnectorFixture struct {
 	store    *accessrepo.Store
 	approval authority.Approval
 	receipt  wire.ComputerAuthorityPublication
+	// renewable publishes the record with consent to renew it.
+	renewable bool
 }
 
 func newParticipantConnectorFixture(t *testing.T) *participantConnectorFixture {
@@ -70,14 +71,20 @@ func (f *participantConnectorFixture) approve(t *testing.T, a authority.Approval
 	f.approval = a.Clone()
 }
 
+// unrenewableStore refuses every renewal of the owner approval before it
+// writes.
+type unrenewableStore struct{ accessrepo.Held }
+
+func (unrenewableStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
+	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
+}
+
 // connector starts one backend lifetime over the fixture's current Store.
 func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*computerConnector, *connectorEndpointFixture) {
 	t.Helper()
-	root := withKnown(withClaims(&ComputerIngress{store: f.store, native: &workspacefixture.Settings{}, clock: f.clock, ownerID: "owner", computerID: "computer",
-		peer: wire.Context{ProfileId: "profile", BackendGeneration: backend}}), f.receipt, f.approval.Clone())
-	if _, err := root.rootState().Withdraw(); err != nil {
-		t.Fatal(err)
-	}
+	root := withClaims(&ComputerIngress{store: f.store, native: &workspacefixture.Settings{}, clock: f.clock, ownerID: "owner", computerID: "computer",
+		peer: wire.Context{ProfileId: "profile", BackendGeneration: backend}})
+	f.receipt = root.publish(f.receipt, f.approval, f.renewable)
 	journal, err := accessrepo.NewConnectorJournal(f.store)
 	if err != nil {
 		t.Fatal(err)
@@ -188,9 +195,9 @@ func TestComputerConnectorNewGenerationRevokedOrStoppedGetsNewParticipant(t *tes
 			case "publication":
 				// A new owner publication of the same approval policy.
 				in.Publication.PublishOperationId = "publication-next"
-				s.root.mu.Lock()
-				s.root.known().Publication = mapping.PublicationFromWire(in.Publication)
-				s.root.mu.Unlock()
+				in.Publication = s.root.republish(func(p *wire.ComputerAuthorityPublication, _ *authority.Approval) {
+					p.PublishOperationId = in.Publication.PublishOperationId
+				})
 			case "revoked":
 				journal, err := accessrepo.NewConnectorJournal(f.store)
 				if err != nil {
@@ -394,6 +401,7 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 	for _, mode := range []string{"renewed", "expired", "revoked"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newParticipantConnectorFixture(t)
+			f.renewable = true
 			s, endpoint := f.connector(t, "backend")
 			in := f.open("4")
 			first := participantCycle(t, s, f.clock, in, "first")
@@ -403,10 +411,10 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 			renewed := f.approval.Clone()
 			f.clock.now = original.Add(-time.Minute)
 			renewed.ExpiresAt = f.clock.now.Add(authority.TaskGrantLifetime)
-			f.approve(t, renewed)
-			s.root.mu.Lock()
-			s.root.known().Current = &renewed
-			s.root.mu.Unlock()
+			if err := s.root.refreshCurrentApproval(context.Background()); err != nil {
+				t.Fatal("renewal", err)
+			}
+			f.approval = renewed
 			f.clock.now = original.Add(time.Hour)
 			out, err := s.Open(context.Background(), "open-after-expiry", in)
 			if err != nil || out.Execution.ParticipantId != first.ParticipantId {
@@ -424,6 +432,8 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 			}
 			switch mode {
 			case "expired":
+				// A renewable consent ends only once the Store refuses its renewal.
+				s.root.store = unrenewableStore{f.store}
 				f.clock.now = renewed.ExpiresAt.Add(time.Minute)
 			case "revoked":
 				// Consent is withdrawn by publishing the next generation.
@@ -497,9 +507,9 @@ func TestComputerConnectorRepeatedDeactivateCannotStarveWithdrawal(t *testing.T)
 		t.Fatal("connector Close refused after repeated Deactivate", err)
 	}
 	// An actually active guard is live authority: its Deactivate still works.
-	s.root.guard.mu.Lock()
-	s.root.rootState().SetActive(true)
-	s.root.guard.mu.Unlock()
+	if err := s.root.rootState().Activate(s.root.rootState().Revision()); err != nil {
+		t.Fatal(err)
+	}
 	if got, err := s.root.Deactivate(context.Background(), "deactivate-active"); err != nil || got == nil {
 		t.Fatal("withdrawal of an active guard refused", got, err)
 	}

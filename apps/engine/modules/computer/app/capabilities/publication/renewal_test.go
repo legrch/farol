@@ -113,6 +113,33 @@ func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 	}
 }
 
+// P10b pin. The root renewal scope is one pointer. Attach makes the started
+// slot's built scope the root's and the slot's; Detach clears it only when
+// the closing slot's own scope is still the root's, so a stale slot never
+// clears a newer one, and a nil slot changes nothing.
+func TestConnectorRenewalAttachAndDetachKeepOneRootScope(t *testing.T) {
+	h := newHarness(t)
+	s := Session[*Renewals]{Publications: h.svc, Slot: func(slot *Renewals) *Renewals { return slot }}
+	older, newer := &Renewals{Built: &Renewal{}}, &Renewals{Built: &Renewal{}}
+	s.AttachRenewal(older)
+	if h.svc.renewal != older.Built || older.Renewal != older.Built {
+		t.Fatal("attach")
+	}
+	s.AttachRenewal(newer)
+	if h.svc.renewal != newer.Built || newer.Renewal != newer.Built || older.Renewal != older.Built {
+		t.Fatal("second attach")
+	}
+	s.DetachRenewal(older)
+	s.DetachRenewal(nil)
+	if h.svc.renewal != newer.Built {
+		t.Fatal("a stale or nil slot detached the current scope")
+	}
+	s.DetachRenewal(newer)
+	if h.svc.renewal != nil {
+		t.Fatal("the current slot did not detach its scope")
+	}
+}
+
 func TestCallbacksReportUncertaintyWithoutRetry(t *testing.T) {
 	for _, attached := range []bool{false, true} {
 		root := newLeasing(t).svc

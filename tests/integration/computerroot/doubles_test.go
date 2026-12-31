@@ -343,12 +343,7 @@ func (s *ComputerIngress) requireUnshared(t *testing.T, taskID, turnID string) {
 	store := &chatComputerStore{Repository: accessrepo.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
 	s.store = store
-	fence, err := s.rootState().Withdraw()
-	if err != nil {
-		t.Fatal(err)
-	}
-	publication := wire.ComputerAuthorityPublication{Fence: strconv.FormatUint(fence, 10), StoreRevision: "1", Generation: "3"}
-	withKnown(s, publication, approval.Clone())
+	s.publish(wire.ComputerAuthorityPublication{StoreRevision: "1", PublishOperationId: "probe-publication"}, approval, false)
 	in := readIntentAdmission{Publication: s.receipt(), SessionId: "session", TaskId: taskID, TurnId: turnID, WorkspaceIds: []string{"work"}}
 	if out, err := s.Admit(context.Background(), "probe-without-chat", in); out != nil || failure.Of(err) != failure.Refused || operationClaimed(s, "probe-without-chat") {
 		t.Fatal("admitted or claimed without a Chat owner", out, err)

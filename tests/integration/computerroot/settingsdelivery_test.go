@@ -120,7 +120,7 @@ func deliveryFixture(t *testing.T) (deliveryRoot, *deliveryStoreFixture, *chatMu
 	a.approval.Workspaces[0].WorkspaceID = in.WorkspaceId
 	m.computer.clock.(*computerClockFixture).now = time.Now().Truncate(time.Millisecond)
 	a.approval.ExpiresAt = m.computer.clock.Now().Add(time.Hour)
-	m.computer.known().Approval = a.approval.Clone()
+	in.Publication = m.computer.approve(a.approval)
 	store := &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 8, Current: deliverydomain.Identity{ProfileID: m.computer.peer.ProfileId, OwnerID: m.computer.ownerID, ComputerID: m.computer.computerID, Generation: 3}}}
 	root, err := composeDelivery(m, store)
 	if err != nil {

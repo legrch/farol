@@ -66,7 +66,7 @@ func fullSession(t *testing.T) (*computerConnector, *connectorJournalFixture, *c
 	a.Commands, a.Network, a.Capabilities = authority.FullCommands, authority.ApprovedNetwork, []authority.Capability{authority.Shell}
 	a.ExpiresAt = access.clock.Now().Add(time.Hour)
 	access.PutApproval(*a)
-	s.root.known().Approval = a.Clone()
+	in.Publication = s.root.approve(*a)
 	in.RuntimeId = "full"
 	connectorOpen(t, s, "full-open", in)
 	return s, access, j, in

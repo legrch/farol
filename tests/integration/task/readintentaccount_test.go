@@ -123,9 +123,6 @@ func readAccountAdmitted(t *testing.T) (*chatComputerFixture, *ComputerIngress, 
 	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, _, _ := f.computer(t)
-	computer.known().Publication.SettingsRevision = "1"
-	computer.known().Publication.PublishOperationID = "publication"
-	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	computer.setAccountClock(&readintent.Clock{Now: 1})
 	if err := shareChat(f.ingress, computer); err != nil {
 		t.Fatal(err)

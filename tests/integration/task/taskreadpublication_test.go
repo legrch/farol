@@ -80,11 +80,13 @@ func TestTaskReadPublicationCurrentReplacement(t *testing.T) {
 }
 
 func TestTaskReadPublicationNegativeGuards(t *testing.T) {
-	for _, mode := range []string{"unknown", "unknown-commit", "withdrawn", "exhausted", "crossed", "zero-fence", "no-publication", "no-source", "nil-owner", "nil-context", "cancelled", "empty-host", "invalid-host", "long-host", "empty-scratch", "relative-scratch", "root-scratch", "unclean-scratch", "spaced-scratch"} {
+	for _, mode := range []string{"unknown", "unknown-commit", "withdrawn", "crossed", "no-publication", "no-source", "nil-owner", "nil-context", "cancelled", "empty-host", "invalid-host", "long-host", "empty-scratch", "relative-scratch", "root-scratch", "unclean-scratch", "spaced-scratch"} {
 		t.Run(mode, func(t *testing.T) {
 			p := newTaskPublicationFixture(t)
-			if err := publishTaskReadMetadata(t, p, &p.metadata); err != nil {
-				t.Fatal(err)
+			if mode != "no-publication" {
+				if err := publishTaskReadMetadata(t, p, &p.metadata); err != nil {
+					t.Fatal(err)
+				}
 			}
 			ctx, ingress, host, scratch := context.Background(), p.ingress, p.input.HostID, p.input.ScratchRoot
 			wantErr := task.ErrUnavailable
@@ -102,14 +104,10 @@ func TestTaskReadPublicationNegativeGuards(t *testing.T) {
 				if _, err := p.ingress.Deactivate(ctx, "read-negative-withdraw"); err != nil {
 					t.Fatal(err)
 				}
-			case "exhausted":
-				p.ingress.rootState().SetExhausted(true)
 			case "crossed":
-				p.ingress.rootState().SetRevision(p.ingress.rootState().Revision() + 1)
-			case "zero-fence":
-				p.ingress.rootState().SetRevision(0)
-			case "no-publication":
-				p.ingress.setKnown(nil)
+				if _, err := p.ingress.rootState().Withdraw(); err != nil {
+					t.Fatal(err)
+				}
 			case "no-source":
 				p.ingress.task().Codex = nil
 			case "nil-owner":

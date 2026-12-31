@@ -266,7 +266,7 @@ func TestComputerConnectorWithdrawnReadKeepsWireRefusal(t *testing.T) {
 	s.root.native = spy
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read}
 	access.PutApproval(access.approval)
-	s.root.known().Approval = access.approval.Clone()
+	in.Publication = s.root.approve(access.approval)
 	out, err := s.Open(context.Background(), "open", in)
 	if err != nil {
 		t.Fatal(err)
@@ -581,7 +581,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			return context.Background()
 		}, outcome{claimed: true, class: storeUnavailable}},
 		{"unknown root", func(_ *testing.T, s *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
-			s.root.rootState().SetUnknown(true)
+			s.root.rootState().Cross()
 			return context.Background()
 		}, top},
 		{"foreign publication", func(_ *testing.T, _ *computerConnector, _ *connectorJournalFixture, _ *connectorOpenProbe, in *wire.ComputerConnectorOpen) context.Context {
@@ -595,9 +595,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 		{"settings authority after refresh", func(_ *testing.T, s *computerConnector, _ *connectorJournalFixture, p *connectorOpenProbe, _ *wire.ComputerConnectorOpen) context.Context {
 			p.onApproval = func() {
 				p.onApproval = nil
-				s.root.mu.Lock()
-				s.root.rootState().SetUnknown(true)
-				s.root.mu.Unlock()
+				s.root.rootState().Cross()
 			}
 			return context.Background()
 		}, outcome{claimed: true, log: []string{"approval"}, class: storeUnavailable}},

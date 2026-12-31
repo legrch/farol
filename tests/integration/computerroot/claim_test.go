@@ -91,7 +91,7 @@ func newSharedClaimFixture(t *testing.T) sharedClaimFixture {
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.known().Approval = access.approval.Clone()
+	in.Publication = s.root.approve(access.approval)
 	deps, journal, native := chatMutationDependencies()
 	deps.Native = lostMutationReceipt{native}
 	var err error

@@ -48,9 +48,6 @@ func admitReadIntent(t *testing.T, install func(*container.ChatIngress, *Compute
 	t.Helper()
 	f := newChatComputerFixture(t)
 	computer, _, native, _ := f.computer(t)
-	computer.known().Publication.SettingsRevision = "1"
-	computer.known().Publication.PublishOperationID = "publication"
-	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	if err := install(f.ingress, computer); err != nil {
 		t.Fatal(err)
 	}
@@ -768,15 +765,14 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 	unadmitted := func(t *testing.T) (*chatComputerFixture, *ComputerIngress, *chatComputerStore) {
 		f := newChatComputerFixture(t)
 		computer, store, _, _ := f.computer(t)
-		computer.known().Publication.SettingsRevision = "1"
-		computer.known().Publication.PublishOperationID = "publication"
-		computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 		return f, computer, store
 	}
 	t.Run("repeated task or turn", func(t *testing.T) {
 		for _, ids := range [][2]string{{"original-read-task", "fresh-turn"}, {"fresh-task", "original-read-turn"}} {
 			_, computer, _ := readIntentUnapprovedFixture(t)
-			computer.rootState().SetActive(false)
+			// A later publication of the same approval: the admission before it
+			// no longer holds the fence.
+			computer.approve(computer.known().Approval)
 			computer.store.(*chatComputerStore).revision = 1
 			if out, err := admit(computer, "repeated", ids[0], ids[1]); err == nil || out != nil || operationClaimed(computer, "repeated") {
 				t.Fatal("consumed identity admitted", ids, out, err)
@@ -804,7 +800,7 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 		if out != nil || err == nil || err.Error() != "COMPUTER_ADMISSION_UNKNOWN" || store.admits != 1 {
 			t.Fatal("Store failure", out, err, store.admits)
 		}
-		if heldRoute(computer) != nil || !computer.rootState().Unknown() {
+		if route, err := computer.route.Selected(); route != nil || err == nil || !computer.rootState().Unknown() {
 			t.Fatal("a route was installed or the root left open")
 		}
 	})
@@ -819,9 +815,6 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 	f := newChatComputerFixture(t)
 	f.physical.distinctViews = true
 	computer, _, _, _ := f.computer(t)
-	computer.known().Publication.SettingsRevision = "1"
-	computer.known().Publication.PublishOperationID = "publication"
-	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
 	// No check ahead of a Send, so that a Send asks the conversation itself.
 	shared := container.IntentChat(f.ingress.Facade, func(ctx context.Context, id string, binding conversation.Binding, live *conversation.Handle, _ func(context.Context) error) error {
 		err := f.ingress.Retain(ctx, id, binding, live, nil)

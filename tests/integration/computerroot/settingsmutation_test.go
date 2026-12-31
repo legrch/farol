@@ -20,7 +20,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/edit"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -109,7 +108,7 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 	root, store, _, list := settingsFixture(t)
 	store.approval.Capabilities = []authority.Capability{authority.Write}
 	store.approval.Workspaces[0].Access = authority.WriteAccess
-	root.known().Approval = store.approval.Clone()
+	list.Publication = root.approve(store.approval)
 	deps, journal, native := chatMutationDependencies()
 	joined, err := settingsMutations(root, deps)
 	if err != nil {
@@ -439,11 +438,6 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 // tests read its fields before it moved to the publication service.
 func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.root) }
 
-// withRenewalCurrent runs inspect while scope is current, as a refresh does.
-func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publication.Renewal, inspect func() error) error {
-	return s.rootState().WithRenewalCurrent(ctx, scope, inspect)
-}
-
 // poison marks the root unknown, as a Store effect of unknown outcome does.
 func (s *ComputerIngress) poison() {
 	s.root.Poison()
@@ -455,22 +449,48 @@ func (s *ComputerIngress) revoked() bool { return s.rootState().Unknown() }
 // known is the root's live publication record, nil without one.
 func (s *ComputerIngress) known() *publicationrules.Known { return s.rootState().Known() }
 
-// setKnown replaces the root's publication record.
-func (s *ComputerIngress) setKnown(known *publicationrules.Known) { s.rootState().SetKnown(known) }
-
 // receipt is the live record's wire receipt.
 func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
 	return mapping.PublicationToWire(s.known().Publication)
 }
 
-// attachedRenewal is the root's attached renewal.
-func (s *ComputerIngress) attachedRenewal() *publication.Renewal { return s.rootState().Renewal() }
+// publish publishes approval at a fresh fence of the root, with the Store and
+// Settings revisions and the operation of receipt, and answers the
+// acknowledged receipt.
+func (s *ComputerIngress) publish(receipt wire.ComputerAuthorityPublication, approval authority.Approval, renewable bool) wire.ComputerAuthorityPublication {
+	var selected any = &taskSelection{}
+	if known := s.known(); known != nil {
+		selected = known.Task
+	}
+	out, err := s.rootState().Publish(&s.store, publicationrules.Known{Publication: mapping.PublicationFromWire(receipt),
+		Approval: approval, Task: selected, Renewable: renewable})
+	if err != nil {
+		panic(err)
+	}
+	return mapping.PublicationToWire(out)
+}
 
-// withKnown installs a publication record on a literal root, as Publish
-// does.
-func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
-	root.setKnown(&publicationrules.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
-	return root
+// republish publishes a new record that differs from the live one as change
+// makes its receipt and approval differ, under an operation of its own.
+func (s *ComputerIngress) republish(change func(*wire.ComputerAuthorityPublication, *authority.Approval)) wire.ComputerAuthorityPublication {
+	known := s.known()
+	receipt, approval := mapping.PublicationToWire(known.Publication), known.Approval.Clone()
+	receipt.PublishOperationId += "-next"
+	change(&receipt, &approval)
+	return s.publish(receipt, approval, known.Renewable)
+}
+
+// approve publishes approval in place of the live record's.
+func (s *ComputerIngress) approve(approval authority.Approval) wire.ComputerAuthorityPublication {
+	return s.republish(func(_ *wire.ComputerAuthorityPublication, a *authority.Approval) { *a = approval.Clone() })
+}
+
+// renewable publishes the live record's approval anew with consent to renew it,
+// or without.
+func (s *ComputerIngress) renewable(approval authority.Approval, renewable bool) wire.ComputerAuthorityPublication {
+	receipt := mapping.PublicationToWire(s.known().Publication)
+	receipt.PublishOperationId += "-next"
+	return s.publish(receipt, approval.Clone(), renewable)
 }
 
 // withLedger gives a literal ledger owner its ledger, as its constructor does,

@@ -39,18 +39,24 @@ func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace
 
 func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {
 	t.Helper()
-	s, access, _, endpoint, in := newConnectorFixture(t)
+	s, access, journal, native, in := unopenedConnectorMutationFixture(t)
+	connectorEndpointOf(t, s).open(t, s, "open", in)
+	return s, access, journal, native, in
+}
+
+func unopenedConnectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {
+	t.Helper()
+	s, access, _, _, in := newConnectorFixture(t)
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.known().Approval = access.approval.Clone()
+	in.Publication = s.root.approve(access.approval)
 	deps, journal, native := chatMutationDependencies()
 	var err error
 	s.root.mutations, err = settingsMutations(s.root, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	endpoint.open(t, s, "open", in)
 	return s, access, journal, native, in
 }
 

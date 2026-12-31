@@ -230,9 +230,7 @@ func TestHealthCannotBypassClosedUncertainWithdrawnOrFencedOwner(t *testing.T) {
 			case "authority fence":
 				s.root.rootState().Withdraw()
 			case "unknown effect":
-				s.root.mu.Lock()
-				s.root.rootState().SetUnknown(true)
-				s.root.mu.Unlock()
+				s.root.rootState().Cross()
 			case "cancelled lifetime":
 				s.Cancel()
 			case "nil context":
@@ -517,7 +515,7 @@ func observeMutationFixture(t *testing.T) (*computerConnector, *connectorJournal
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
-	s.root.known().Approval = access.approval.Clone()
+	in.Publication = s.root.approve(access.approval)
 	deps, _, _ := chatMutationDependencies()
 	var err error
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
@@ -576,9 +574,7 @@ func TestHealthRefusalsKeepTheirLayerAndCode(t *testing.T) {
 			s.root.rootState().Withdraw()
 		}},
 		{"unknown effect", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
-			s.root.mu.Lock()
-			s.root.rootState().SetUnknown(true)
-			s.root.mu.Unlock()
+			s.root.rootState().Cross()
 		}},
 		{"ended backend lifetime", observeOwnerRefused, func(_ *testing.T, s *computerConnector, _ *wire.ComputerConnectorHealthRequest, _ *context.Context) {
 			s.Cancel()

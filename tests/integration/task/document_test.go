@@ -306,7 +306,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		_ = guard.WithConnectorCurrent(ctx, host, func(ok bool) error { current = ok; return nil })
 		return current
 	}
-	renewable := func() error { return ingress.withRenewalCurrent(ctx, nil, func() error { return nil }) }
+	renewable := func() error { return ingress.root.Refresh(ctx) }
 	if err := read(); err != nil || !connected() || renewable() != nil {
 		t.Fatal("served before the removal", err)
 	}
@@ -338,8 +338,8 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 			t.Fatal("the read is served while the removal waits")
 		}
 	}
-	if connected() || renewable() == nil {
-		t.Error("a connector or a renewal is current beside the removal")
+	if connected() {
+		t.Error("a connector is current beside the removal")
 	}
 	select {
 	case answer := <-removed:

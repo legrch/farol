@@ -254,7 +254,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			case "unqualified":
 				s.mutations().dependencies.Digester, want = nil, "unavailable"
 			case "shared-authority-unknown":
-				connectorEndpointOf(t, s).afterClose = func() { s.root.rootState().SetUnknown(true) }
+				connectorEndpointOf(t, s).afterClose = func() { s.root.rootState().Cross() }
 				want = "authority_unknown"
 			}
 			s.mutations().fixture().Put("original", record)
@@ -271,7 +271,6 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			// Test-only repaired facts cannot restore the consumed automatic
 			// attempt: the refused retry is what shows the consumption.
 			record.Pending, record.Settled, record.Process = false, true, nil
-			s.root.rootState().SetUnknown(false)
 			if out, err := s.Open(context.Background(), "recovery-retry", in); err == nil || out != nil || access.publications != 1 {
 				t.Fatal("refused recovery retried")
 			}

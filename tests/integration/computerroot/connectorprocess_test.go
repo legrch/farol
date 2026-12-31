@@ -361,7 +361,7 @@ func connectorProcessFixture(t *testing.T, stored ...*storedProcessJournalDouble
 	access.approval.Commands = authority.WorkspaceCommands
 	access.approval.Workspaces[0].ShellVerified = true
 	access.PutApproval(access.approval)
-	s.root.known().Approval = access.approval.Clone()
+	input.Publication = s.root.approve(access.approval)
 	deps, journal, _ := chatMutationDependencies()
 	j := &connectorProcessJournalDouble{chatMutationJournal: journal}
 	deps.Repository = j
@@ -482,11 +482,11 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 			case "withdraw-child":
 				native.afterRead = withdraw
 			case "unknown-before":
-				s.root.rootState().SetUnknown(true)
+				s.root.rootState().Cross()
 			case "unknown-child":
-				native.afterRead = func() { s.root.rootState().SetUnknown(true) }
+				native.afterRead = func() { s.root.rootState().Cross() }
 			case "publication":
-				s.root.known().Publication.SettingsRevision = "99"
+				s.root.republish(func(p *wire.ComputerAuthorityPublication, _ *authority.Approval) { p.SettingsRevision = "99" })
 			case "generation":
 				access.approval.Generation++
 				access.PutApproval(access.approval)
@@ -622,7 +622,7 @@ func TestConnectorRefusedIDHidesNoStoredResult(t *testing.T) {
 		access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write, authority.Shell}
 		access.approval.Workspaces[0].Access = authority.WriteAccess
 		access.PutApproval(access.approval)
-		s.root.known().Approval = access.approval.Clone()
+		input.Publication = s.root.approve(access.approval)
 		selectConnectorProcessSlot(t, s, access, input, "writer")
 		maps.Copy(journal.records, held.records)
 		if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "process-operation", "call", connectorWriteFixture()); out != nil || err == nil {

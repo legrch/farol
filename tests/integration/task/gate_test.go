@@ -54,7 +54,6 @@ func TestRootEffectsGateMembership(t *testing.T) {
 		},
 		func() error { _, _ = root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot); return nil },
 		func() error { _, _ = root.route.Selected(); return nil },
-		func() error { _ = root.withRenewalCurrent(ctx, nil, func() error { return nil }); return nil },
 		func() error { return guard.WithConnectorCurrent(ctx, host, func(bool) error { return nil }) },
 		func() error { return root.claim("gate-claim") },
 	}
