@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
@@ -13,7 +14,7 @@ import (
 func TestOneLifetimeAndOneScratchServeBothUsers(t *testing.T) {
 	directory, lifetime := &working{}, &ending{}
 	opens := 0
-	shared := New(directory, func() (capability.Profile, error) { opens++; return lifetime, nil }, context.WithTimeout)
+	shared := New(directory, func() (capability.Profile, error) { opens++; return lifetime, nil }, context.WithTimeout, time.Now)
 	var both sync.WaitGroup
 	for range 8 {
 		both.Add(1)

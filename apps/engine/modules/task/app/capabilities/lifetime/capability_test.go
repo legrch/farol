@@ -102,7 +102,7 @@ func (w *working) Close(_ context.Context, joins store.ScratchJoins) error {
 // Nothing is opened by making the lifetime.
 func TestNewOpensNothing(t *testing.T) {
 	directory := &working{}
-	New(directory, func() (capability.Profile, error) { t.Fatal("opened by New"); return nil, nil }, context.WithTimeout)
+	New(directory, func() (capability.Profile, error) { t.Fatal("opened by New"); return nil, nil }, context.WithTimeout, time.Now)
 	if directory.opens != 0 {
 		t.Fatal("a scratch nobody asked for was opened")
 	}

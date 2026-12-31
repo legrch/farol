@@ -139,7 +139,7 @@ func (a *taskArea) sharedLifetime() capability.Lifetime {
 		qualified, chats, clients := a.owned.profile, a.owned.chat().conversations, a.codexOf().native.Clients
 		return lifetimecap.New(scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, func() (capability.Profile, error) {
 			return OpenProfile(qualified, chats.Peer(), chats.Owner(), chats, clients)
-		}, context.WithTimeout)
+		}, context.WithTimeout, time.Now)
 	})
 }
 

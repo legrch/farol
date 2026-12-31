@@ -15,7 +15,7 @@ func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
 	lifetime := &stalled{entered: make(chan struct{}), release: make(chan struct{})}
 	defer close(lifetime.release)
 	directory := &working{}
-	shared := New(directory, func() (capability.Profile, error) { return lifetime, nil }, context.WithTimeout)
+	shared := New(directory, func() (capability.Profile, error) { return lifetime, nil }, context.WithTimeout, time.Now)
 	if _, err := shared.Open(); err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
 	}
 	held := &holding{entered: make(chan struct{}), release: make(chan struct{})}
 	defer close(held.release)
-	stuck := New(held, func() (capability.Profile, error) { return nil, nil }, context.WithTimeout)
+	stuck := New(held, func() (capability.Profile, error) { return nil, nil }, context.WithTimeout, time.Now)
 	go func() { _, _ = stuck.Scratch(context.Background()) }()
 	<-held.entered
 	// The release has a budget of its own, which the caller's does not shorten.
@@ -53,7 +53,7 @@ func TestRetireTellsAnOpeningItCannotCallRefused(t *testing.T) {
 		"anything else": {task.ErrState, true},
 	} {
 		directory := &working{}
-		shared := New(directory, func() (capability.Profile, error) { return nil, c.err }, context.WithTimeout)
+		shared := New(directory, func() (capability.Profile, error) { return nil, c.err }, context.WithTimeout, time.Now)
 		if _, err := shared.Open(); err != c.err {
 			t.Fatal(name, err)
 		}
@@ -74,7 +74,7 @@ func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 	directory := &working{err: task.ErrState}
 	opens := 0
 	refused := &opening{"TASK_RUNTIME_UNAVAILABLE", true}
-	shared := New(directory, func() (capability.Profile, error) { opens++; return nil, refused }, context.WithTimeout)
+	shared := New(directory, func() (capability.Profile, error) { opens++; return nil, refused }, context.WithTimeout, time.Now)
 	for range 2 {
 		if got, err := shared.Open(); got != nil || err != error(refused) {
 			t.Fatal(got, err)
@@ -87,7 +87,7 @@ func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 		t.Fatal("a failed opening was tried again", opens, directory.opens)
 	}
 	unopened := &working{}
-	untouched := New(unopened, func() (capability.Profile, error) { t.Fatal("opened to retire"); return nil, nil }, context.WithTimeout)
+	untouched := New(unopened, func() (capability.Profile, error) { t.Fatal("opened to retire"); return nil, nil }, context.WithTimeout, time.Now)
 	for _, s := range []*Capability{shared, untouched} {
 		if err := s.Retire(context.Background(), returned); err != nil {
 			t.Fatal(err)
@@ -100,7 +100,7 @@ func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 
 func TestAClientThatMayRunOnIsNotCalledJoined(t *testing.T) {
 	directory, lifetime := &working{}, &ending{err: task.ErrUnknown}
-	shared := New(directory, func() (capability.Profile, error) { return lifetime, task.ErrState }, context.WithTimeout)
+	shared := New(directory, func() (capability.Profile, error) { return lifetime, task.ErrState }, context.WithTimeout, time.Now)
 	// A lifetime answered beside an error is still ended.
 	if got, err := shared.Open(); got != lifetime || err != task.ErrState {
 		t.Fatal(got, err)
@@ -113,5 +113,42 @@ func TestAClientThatMayRunOnIsNotCalledJoined(t *testing.T) {
 	}
 	if len(directory.closed) != 1 || directory.closed[0] != (store.ScratchJoins{CallsReturned: true}) {
 		t.Fatal(directory.closed)
+	}
+}
+
+// lateNotification is a bounded context whose notification is still on its way.
+type lateNotification struct {
+	context.Context
+	deadline time.Time
+}
+
+func (c lateNotification) Deadline() (time.Time, bool) { return c.deadline, true }
+
+func TestALateReleaseIsUnknownBeforeTheDeadlineIsNotified(t *testing.T) {
+	began := time.Unix(100, 0)
+	for name, c := range map[string]struct {
+		took    time.Duration
+		unknown bool
+	}{
+		"in time":         {releaseBudget - time.Nanosecond, false},
+		"at the deadline": {releaseBudget, true},
+		"late":            {releaseBudget + time.Second, true},
+	} {
+		directory := &working{}
+		bounded := func(ctx context.Context, budget time.Duration) (context.Context, context.CancelFunc) {
+			return lateNotification{ctx, began.Add(budget)}, func() {}
+		}
+		shared := New(directory, func() (capability.Profile, error) { return nil, nil }, bounded, func() time.Time { return began.Add(c.took) })
+		if _, err := shared.Scratch(context.Background()); err != nil {
+			t.Fatal(name, err)
+		}
+		for range 2 {
+			if err := shared.Retire(context.Background(), returned); errors.Is(err, task.ErrUnknown) != c.unknown || !c.unknown && err != nil {
+				t.Fatal(name, "told", err)
+			}
+		}
+		if len(directory.closed) != 1 {
+			t.Fatal(name, "released", len(directory.closed), "times")
+		}
 	}
 }

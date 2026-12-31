@@ -25,6 +25,7 @@ type Capability struct {
 	directory store.ScratchDirectory
 	open      func() (capability.Profile, error)
 	timeout   func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	now       func() time.Time
 
 	// mu guards the rest.
 	mu gate
@@ -52,10 +53,10 @@ type Capability struct {
 
 var _ capability.Lifetime = (*Capability)(nil)
 
-// New opens nothing. timeout is context.WithTimeout, injected because this
-// layer may not reach it.
-func New(directory store.ScratchDirectory, open func() (capability.Profile, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)) *Capability {
-	return &Capability{directory: directory, open: open, timeout: timeout, mu: make(gate, 1)}
+// New opens nothing. timeout is context.WithTimeout and now time.Now,
+// injected because this layer may not reach them.
+func New(directory store.ScratchDirectory, open func() (capability.Profile, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc), now func() time.Time) *Capability {
+	return &Capability{directory: directory, open: open, timeout: timeout, now: now, mu: make(gate, 1)}
 }
 
 // await is true once done is closed. One already closed wins over an ended ctx.

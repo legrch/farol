@@ -257,7 +257,7 @@ func running(t *testing.T) *engine {
 			return nil, err
 		}
 		return made, nil
-	}, context.WithTimeout)
+	}, context.WithTimeout, time.Now)
 	leased := func(write bool) func(context.Context) (time.Time, func(context.Context) error, error) {
 		return func(context.Context) (time.Time, func(context.Context) error, error) {
 			e.writes, e.lease = append(e.writes, write), time.Now().Add(20*time.Second)

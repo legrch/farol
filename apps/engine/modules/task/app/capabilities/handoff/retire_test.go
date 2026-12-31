@@ -152,7 +152,7 @@ func (s *shutting) Close(context.Context) error { close(s.shut); return nil }
 // released as joined.
 func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	directory, lifetime := &working{}, &shutting{shut: make(chan struct{})}
-	shared := lifetimecap.New(directory, func() (capability.Profile, error) { return lifetime, nil }, context.WithTimeout)
+	shared := lifetimecap.New(directory, func() (capability.Profile, error) { return lifetime, nil }, context.WithTimeout, time.Now)
 	s := served(task.HandoffRights{See: true})
 	s.parts = func() (*capability.HandoffParts, error) {
 		if _, err := shared.Open(); err != nil {

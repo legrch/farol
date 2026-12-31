@@ -90,8 +90,8 @@ func (c *Capability) end(ctx context.Context) error {
 // release closes the scratch that was opened, once, with what is known of its
 // users: where a client may run on or a call did not return, the directory stays
 // as it is. Nothing opens after the end, so an opening under way is the last
-// one, and it is closed also when it outlasts the budget. Every later release
-// tells what the first did.
+// one, and it is closed also when it outlasts the budget. What finishes past the
+// budget is unknown. Every later release tells what the first did.
 func (c *Capability) release() error {
 	c.mu.lock()
 	scratching, told := c.scratching, c.unreleased
@@ -109,7 +109,13 @@ func (c *Capability) release() error {
 		c.mu.lock()
 		joins := store.ScratchJoins{ClientsExited: !c.left, CallsReturned: !c.undrained}
 		c.mu.unlock()
-		result <- c.directory.Close(ctx, joins)
+		err := c.directory.Close(ctx, joins)
+		// The clock decides too: a late finish must not pass while the
+		// deadline's notification is still on its way.
+		if deadline, bounded := ctx.Deadline(); ctx.Err() != nil || bounded && !c.now().Before(deadline) {
+			err = errors.Join(task.ErrUnknown, err)
+		}
+		result <- err
 		close(done)
 	}()
 	err := task.ErrUnknown

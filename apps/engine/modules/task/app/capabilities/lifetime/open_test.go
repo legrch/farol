@@ -3,6 +3,7 @@ package lifetime
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -11,7 +12,7 @@ import (
 func TestRetireDoesNotWaitForAStalledOpeningAndTheOpenerEndsWhatArrives(t *testing.T) {
 	directory, lifetime := &working{}, &stalled{}
 	entered, release := make(chan struct{}), make(chan struct{})
-	shared := New(directory, func() (capability.Profile, error) { close(entered); <-release; return lifetime, nil }, context.WithTimeout)
+	shared := New(directory, func() (capability.Profile, error) { close(entered); <-release; return lifetime, nil }, context.WithTimeout, time.Now)
 	if _, err := shared.Scratch(context.Background()); err != nil {
 		t.Fatal(err)
 	}

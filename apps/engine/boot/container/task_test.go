@@ -566,7 +566,7 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 					return nil, h.opening
 				}
 				return profile, nil
-			}, context.WithTimeout)
+			}, context.WithTimeout, time.Now)
 		})
 		if prepare != nil {
 			prepare(h)
