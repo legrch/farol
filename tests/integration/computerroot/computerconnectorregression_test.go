@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -58,7 +57,7 @@ func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T
 	if opened, err := s.Open(context.Background(), "expired-open", in); opened != nil || !errors.As(err, &unpublished) {
 		t.Fatal("pure constructor refusal lost exact phase", opened, err)
 	}
-	if journal.publications != 0 || endpoint.methods != nil || connectorSlotUsable(s) || s.root.claims().State("expired-open") == fence.Absent {
+	if journal.publications != 0 || endpoint.methods != nil || connectorSlotUsable(s) || !operationClaimed(s.root, "expired-open") {
 		t.Fatal("constructor refusal published or discarded its consumed operation")
 	}
 	if duplicate, err := s.Open(context.Background(), "expired-open", in); err == nil || duplicate != nil {
@@ -504,14 +503,14 @@ func TestComputerConnectorEveryFailureAfterPublicationIsUnknownAndNeverRepublish
 			// (startup uncertain, closed guard, transport) and the attempt
 			// window; TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal pins
 			// the consumed origin of a failed recovery.
-			if j.publications != publications+1 || j.withdrawals != withdrawals || s.root.claims().State("failed-open") == fence.Absent {
+			if j.publications != publications+1 || j.withdrawals != withdrawals || !operationClaimed(s.root, "failed-open") {
 				t.Fatal("failed Open published, withdrew or consumed the wrong amount", j.publications-publications, j.withdrawals-withdrawals)
 			}
 			if test.recovery && connectorRecoveryReserved(s) {
 				t.Fatal("failed recovery Open leaked its reservation")
 			}
 			if again, err := s.Open(context.Background(), "after-failed-open", in); again != nil || err == nil || j.publications != publications+1 ||
-				s.root.claims().State("after-failed-open") != fence.Absent || len(p.take()) != 0 {
+				operationClaimed(s.root, "after-failed-open") || len(p.take()) != 0 {
 				t.Fatal("an Open after the unknown one republished or consumed anything", again, err)
 			}
 			first, second := s.Shutdown(), s.Shutdown()
@@ -635,7 +634,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			if log := p.take(); !slices.Equal(log, test.want.log) {
 				t.Fatalf("effects %v, want %v", log, test.want.log)
 			}
-			claimed := s.root.claims().State("refused-open") != fence.Absent
+			claimed := slices.Contains(s.root.claimLog.all(), "refused-open")
 			// No slot is installed: Shutdown below has nothing to settle. The
 			// attempt window follows the claim; the session tests
 			// TestOpenRefusalsBeforeTheClaimConsumeNothing and

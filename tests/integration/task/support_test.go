@@ -3,12 +3,12 @@ package task_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -109,9 +109,6 @@ func (w *computerWorkspaceFixture) Search(_ context.Context, in computerstore.Se
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
 
-// claims reads the root's claim set without its lock.
-func (s *ComputerIngress) claims() claimcap.Fixture { return claimcap.FixtureOf(s.operations) }
-
 // rootState reads and sets the root publication state without its locks.
 func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.root) }
 
@@ -165,14 +162,35 @@ func (s *ComputerIngress) approve(approval authority.Approval) wire.ComputerAuth
 	return s.republish(func(_ *wire.ComputerAuthorityPublication, a *authority.Approval) { *a = approval.Clone() })
 }
 
-func operationClaimed(root *ComputerIngress, operation string) bool {
-	root.mu.Lock()
-	defer root.mu.Unlock()
-	return root.claims().State(operation) != fence.Absent
+// claimLog is what the root's claim function claimed. The admission and the
+// ledger claim through the set itself: a test names those IDs.
+type claimLog struct {
+	mu  sync.Mutex
+	ids []string
 }
 
-func operationClaims(root *ComputerIngress) int {
-	root.mu.Lock()
-	defer root.mu.Unlock()
-	return root.claims().Len()
+func (l *claimLog) add(operation string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.ids = append(l.ids, operation)
 }
+
+func (l *claimLog) all() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.ids)
+}
+
+// operationClaimed claims operation on the root's claim set and reports the
+// refusal, which an ID claimed before gets. A fresh ID is spent by the
+// question, so a test asks when it is done with the ID.
+func operationClaimed(root *ComputerIngress, operation string) bool {
+	_, err := root.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	if err != nil && root.revoked() {
+		panic("a revoked root refuses every claim, so " + operation + " cannot be asked")
+	}
+	return err != nil
+}
+
+// operationClaims is how many IDs the root's claim function claimed.
+func operationClaims(root *ComputerIngress) int { return len(root.claimLog.all()) }

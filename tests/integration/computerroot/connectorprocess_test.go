@@ -721,7 +721,7 @@ func TestConnectorProcessLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 	if out != nil || !errors.As(err, &failure) || *failure != (process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}) {
 		t.Fatal("full ledger did not return the process ceiling result", out, err)
 	}
-	if ledgerSize(s.mutations()) != 4096 || operationClaimed(s.root, "over-ceiling") || operationClaims(s.root) != claims ||
+	if ledgerSize(s.mutations()) != 4096 || operationClaims(s.root) != claims ||
 		journal.reserves != reserves || native.selects != selects || native.spawns != spawns {
 		t.Fatal("ceiling refusal recorded, claimed or reached an effect")
 	}

@@ -20,7 +20,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -930,7 +929,7 @@ func TestComputerConnectorOpenBoundsRecentAttemptsNotLifetime(t *testing.T) {
 		}
 	}
 	publications := j.publications
-	if _, err := s.Open(context.Background(), "storm", in); err == nil || j.publications != publications || s.root.claims().State("storm") != fence.Absent || connectorSlotUsable(s) {
+	if _, err := s.Open(context.Background(), "storm", in); err == nil || j.publications != publications || operationClaimed(s.root, "storm") || connectorSlotUsable(s) {
 		t.Fatal("burst beyond the window allowance admitted an Open", err)
 	}
 	clock.now = clock.now.Add(connectorOpenWindow)
@@ -1795,7 +1794,7 @@ func TestComputerConnectorProductionAdmissionSerializesCloseBehindOpen(t *testin
 	if connectorSlotUsable(s) || j.publications != 1 || starts.Load() != 1 || endpoint.closes != 1 || j.withdrawals != 0 {
 		t.Fatalf("effects: publications=%d starts=%d closes=%d withdrawals=%d", j.publications, starts.Load(), endpoint.closes, j.withdrawals)
 	}
-	if s.root.claims().State("cancelled-close") != fence.Absent {
+	if operationClaimed(s.root, "cancelled-close") {
 		t.Fatal("the cancelled waiter claimed its operation")
 	}
 }

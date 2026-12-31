@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -23,7 +22,7 @@ func TestCheckSettingsEdit(t *testing.T) {
 		if err != nil || out.Refusal != test.want {
 			t.Fatal(name, out, err)
 		}
-		if claim.FixtureOf(h.claims).Len() != 0 {
+		if len(h.asked) != 0 {
 			t.Fatal(name, "check claimed")
 		}
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -16,7 +15,7 @@ func TestRecoveryReservationBeforeAdmission(t *testing.T) {
 		t.Fatal("reservation refused")
 	}
 	refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true})
-	if err != nil || refusal != ledger.Reserved || admission != nil || len(LedgerFixtureOf(h.ledger).Records()) != 0 || claim.FixtureOf(h.claims).Len() != 0 {
+	if err != nil || refusal != ledger.Reserved || admission != nil || len(LedgerFixtureOf(h.ledger).Records()) != 0 || len(h.asked) != 0 {
 		t.Fatal(refusal, err)
 	}
 }

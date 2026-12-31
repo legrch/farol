@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,7 +14,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
@@ -173,7 +173,7 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 // The fixture injects ledger state, not a recovery Open.
 func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
 	s, store, journal, native, in := settingsEditFixture(t)
-	claims := s.computer.claims().Len()
+	claims := operationClaims(s.computer)
 	reserved := false
 	store.after = func() {
 		store.after = nil
@@ -182,7 +182,7 @@ func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
 		}
 		records := len(s.fixture().Records())
 		s.fixture().Gate().Unlock()
-		if records != 0 || s.computer.claims().Len() != claims {
+		if records != 0 || operationClaims(s.computer) != claims {
 			t.Fatal("operation already admitted before approval refresh")
 		}
 		editLedgerState(s, func(v *ledgerdomain.State) { v.Reserved = true })
@@ -192,7 +192,7 @@ func TestSettingsMutationRechecksExclusionBeforeClaim(t *testing.T) {
 	if !reserved || out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
 		t.Fatal("late exclusion did not refuse the edit", reserved, out, err)
 	}
-	if len(s.fixture().Records()) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
+	if len(s.fixture().Records()) != 0 || operationClaims(s.computer) != claims || operationClaimed(s.computer, "raced-edit") || journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
 		t.Fatal("refused edit recorded a claim or dispatched an effect")
 	}
 	if !ledgerState(s).Reserved {
@@ -415,9 +415,6 @@ func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*writecap.Attempt,
 	return ledgercap.FixtureOf(s.Capability)
 }
 
-// claims reads the root's claim set without its lock.
-func (s *ComputerIngress) claims() claimcap.Fixture { return claimcap.FixtureOf(s.operations) }
-
 // withClaims gives a literal root its publication service and claim set, as
 // its constructor does.
 func withClaims(root *ComputerIngress) *ComputerIngress {
@@ -583,17 +580,38 @@ func dropLedgerRecord(s *SettingsMutationIngress, operation string) {
 	s.fixture().Delete(operation)
 }
 
-func operationClaimed(root *ComputerIngress, operation string) bool {
-	root.mu.Lock()
-	defer root.mu.Unlock()
-	return root.claims().State(operation) != fence.Absent
+// claimLog is what the root's claim function claimed. The admission and the
+// ledger claim through the set itself: a test names those IDs.
+type claimLog struct {
+	mu  sync.Mutex
+	ids []string
 }
 
-func operationClaims(root *ComputerIngress) int {
-	root.mu.Lock()
-	defer root.mu.Unlock()
-	return root.claims().Len()
+func (l *claimLog) add(operation string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.ids = append(l.ids, operation)
 }
+
+func (l *claimLog) all() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.ids)
+}
+
+// operationClaimed claims operation on the root's claim set and reports the
+// refusal, which an ID claimed before gets. A fresh ID is spent by the
+// question, so a test asks when it is done with the ID.
+func operationClaimed(root *ComputerIngress, operation string) bool {
+	_, err := root.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	if err != nil && root.revoked() {
+		panic("a revoked root refuses every claim, so " + operation + " cannot be asked")
+	}
+	return err != nil
+}
+
+// operationClaims is how many IDs the root's claim function claimed.
+func operationClaims(root *ComputerIngress) int { return len(root.claimLog.all()) }
 
 // NF-1512-CAP (a). The ledger keeps at most 4,096 records in memory, and a
 // Settings edit never leaves it. The edit that fills it succeeds; the next
@@ -621,7 +639,7 @@ func TestSettingsMutationLedgerCeilingRefusesBeforeClaim(t *testing.T) {
 	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" || errors.As(err, &classified) {
 		t.Fatal("full ledger did not return the Settings ceiling refusal", out, err)
 	}
-	if ledgerSize(s) != 4096 || operationClaimed(s.computer, "over-ceiling") || operationClaims(s.computer) != claims ||
+	if ledgerSize(s) != 4096 || operationClaims(s.computer) != claims ||
 		journal.admits != admits || journal.saves != saves || native.calls != calls {
 		t.Fatal("ceiling refusal recorded, claimed or reached an effect")
 	}
@@ -682,13 +700,13 @@ func TestSettingsMutationEarlyRefusalPrecedesRenewal(t *testing.T) {
 	s, store, journal, native, in := settingsEditFixture(t)
 	reads := 0
 	store.after = func() { reads++ }
-	claims := s.computer.claims().Len()
+	claims := operationClaims(s.computer)
 	editLedgerState(s, func(v *ledgerdomain.State) { v.Reserved = true })
 	out, err := s.edit(context.Background(), "early", in)
 	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" {
 		t.Fatal("reserved ledger did not refuse", out, err)
 	}
-	if reads != 0 || ledgerSize(s) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || native.calls != 0 {
+	if reads != 0 || ledgerSize(s) != 0 || operationClaims(s.computer) != claims || operationClaimed(s.computer, "early") || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("early refusal renewed, recorded or claimed", reads)
 	}
 }
@@ -718,14 +736,15 @@ func TestSettingsMutationBoundsKeepTheirSideOfRenewal(t *testing.T) {
 			s, store, journal, native, in := settingsEditFixture(t)
 			reads := 0
 			store.after = func() { reads++ }
-			claims := s.computer.claims().Len()
+			claims := operationClaims(s.computer)
 			test.change(&in)
 			out, err := s.edit(context.Background(), "bounded", in)
 			var failure *authority.Failure
 			if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_INVALID_REQUEST" {
 				t.Fatal("bound not classified", out, err)
 			}
-			if (reads != 0) != test.renewed || ledgerSize(s) != 0 || s.computer.claims().Len() != claims || journal.admits != 0 || native.calls != 0 {
+			if (reads != 0) != test.renewed || ledgerSize(s) != 0 || operationClaims(s.computer) != claims || operationClaimed(s.computer, "bounded") ||
+				journal.admits != 0 || native.calls != 0 {
 				t.Fatal("bound judged on the wrong side", reads)
 			}
 		})

@@ -61,6 +61,7 @@ type ComputerIngress struct {
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *claimcap.Capability // claim set of this lifetime over mu
+	claimLog            claimLog
 	route               *execution.Holder
 	typed               workspacerpc.Typed // the calls of the typed contract
 	// The late parts: trusted composition assigns them after the connector is
@@ -76,8 +77,13 @@ func (s *ComputerIngress) shared() rootinfra.Root {
 		Clock: s.publicationClock, Approvals: s.approvalClock, Identity: s.publicationIdentity, Claim: s.claim}
 }
 
+// claim is the claim function composition hands to the root's owners; it keeps
+// what it claimed.
 func (s *ComputerIngress) claim(operation string) error {
 	_, err := s.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	if err == nil {
+		s.claimLog.add(operation)
+	}
 	return err
 }
 

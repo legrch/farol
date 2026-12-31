@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -153,7 +152,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	go func() { out, err := s.Open(context.Background(), "automatic", in); done <- openResult{out, err} }()
 	<-entered
 	if out, err := s.cancelProcess(context.Background(), originalSlot, "reserved-cancel", started.OperationId, started.Handle); out != nil || err == nil ||
-		original.Process().Busy || original.Process().Unknown || s.root.claims().State("reserved-cancel") != fence.Absent {
+		original.Process().Busy || original.Process().Unknown || operationClaimed(s.root, "reserved-cancel") {
 		t.Error("control entered during recovery reservation", out, err)
 	}
 	close(release)
@@ -563,7 +562,7 @@ func TestConnectorRecoveryRefusalsBeforePublicationConsumeExactly(t *testing.T) 
 			// and the attempt window apart.
 			answered, _ := healthCall(t, s, context.Background(), stopped, "")
 			if access.publications != 1 || connectorRecoveryReserved(s) || (answered != nil && answered.Status == "ok") == (test.consumed || test.retired) ||
-				(s.root.claims().State("recovery-refused") != fence.Absent) != test.claimed {
+				(operationClaimed(s.root, "recovery-refused")) != test.claimed {
 				t.Fatal("recovery refusal consumed, claimed or published the wrong things", access.publications, answered)
 			}
 			s.mutations().fixture().Gate().Lock()
@@ -631,7 +630,7 @@ func TestConnectorOpenInvalidRequestChangesNothing(t *testing.T) {
 	// (TestOpenRefusalsBeforeTheClaimConsumeNothing pins the window).
 	unchanged := func(operation string) {
 		t.Helper()
-		if got := healthRead(t, s, stopped); got.State != "stopped" || s.root.claims().State(operation) != fence.Absent ||
+		if got := healthRead(t, s, stopped); got.State != "stopped" || operationClaimed(s.root, operation) ||
 			access.publications != 1 || connectorRecoveryReserved(s) {
 			t.Fatal("an invalid Open changed connector state", operation, got, access.publications)
 		}
@@ -843,7 +842,7 @@ func TestConnectorRecoverySettingsCancellationLeavesNoPendingRecord(t *testing.T
 			if recorded != test.want.recorded || recorded && (record.Pending || record.Settled != test.want.settled) {
 				t.Fatalf("cancelled edit left the wrong record: recorded=%v %#v", recorded, record)
 			}
-			if operationClaimed(s.root, "cancelled-edit") != test.want.recorded || (native.calls == 1) != test.want.effect || native.calls > 1 {
+			if (native.calls == 1) != test.want.effect || native.calls > 1 {
 				t.Fatal("cancelled edit claimed or reached an effect", native.calls)
 			}
 			if reserveRecovery(s) != test.want.reserve {
@@ -858,6 +857,11 @@ func TestConnectorRecoverySettingsCancellationLeavesNoPendingRecord(t *testing.T
 			if test.want.recorded && (out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed") ||
 				!test.want.recorded && (err != nil || out == nil || out.Phase != "completed" || native.calls != 1) {
 				t.Fatal("repeat after cancellation", out, err)
+			}
+			// An unrecorded ID was unclaimed, as its completed repeat shows; a
+			// recorded one is claimed.
+			if test.want.recorded && !operationClaimed(s.root, "cancelled-edit") {
+				t.Fatal("admitted edit left its ID unclaimed")
 			}
 			if native.calls > 1 || ledgerRecoveryReserved(s.mutations()) {
 				t.Fatal("repeat replayed the effect or reservation leaked")

@@ -626,9 +626,9 @@ func TestComputerRenewalRetirementWaitsForAnInflightRenewal(t *testing.T) {
 	if err := <-retired; err != nil || !s.root.rootState().Retiring() {
 		t.Fatal("retirement after the renewal", err)
 	}
-	claims := s.root.claims().Len()
+	claims := operationClaims(s.root)
 	store.clock.now = store.approval.ExpiresAt.Add(-4 * time.Minute)
-	if err := s.root.refreshCurrentApproval(ctx); err == nil || store.updates != 1 || s.root.claims().Len() != claims {
+	if err := s.root.refreshCurrentApproval(ctx); err == nil || store.updates != 1 || operationClaims(s.root) != claims {
 		t.Fatal("renewal after retirement", err, store.updates)
 	}
 }

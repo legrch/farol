@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -333,9 +332,9 @@ func TestComputerConnectorClaimSetHasNoCapacityBound(t *testing.T) {
 	in := f.open("4")
 	participantCycle(t, s, f.clock, in, "warm")
 	for i := range 3 {
-		before := s.root.claims().Len()
+		before := operationClaims(s.root)
 		participantCycle(t, s, f.clock, in, fmt.Sprint("cycle-", i))
-		if spent := s.root.claims().Len() - before; spent != 2 {
+		if spent := operationClaims(s.root) - before; spent != 2 {
 			t.Fatalf("one Open/Close cycle spent %d claims", spent)
 		}
 	}
@@ -350,8 +349,10 @@ func TestComputerConnectorClaimSetHasNoCapacityBound(t *testing.T) {
 			t.Fatal("claim refused past the former bound", i, err)
 		}
 	}
-	if s.root.claims().Len() < claims {
-		t.Fatal("claims were evicted", s.root.claims().Len())
+	for i := range claims {
+		if s.root.claim(fmt.Sprint("filler-", i)) == nil {
+			t.Fatal("claims were evicted", i)
+		}
 	}
 	// An ID is refused for the whole lifetime, however long ago it was claimed.
 	for _, id := range []string{"open-before-many", "filler-0", "filler-4031", "filler-4032", "filler-4095", "filler-9999"} {
@@ -490,15 +491,15 @@ func TestComputerConnectorRepeatedDeactivateCannotStarveWithdrawal(t *testing.T)
 	if err != nil || first == nil {
 		t.Fatal("withdrawal of live authority refused", first, err)
 	}
-	claims := s.root.claims().Len()
+	claims := operationClaims(s.root)
 	for i := range 300 {
 		got, err := s.root.Deactivate(context.Background(), fmt.Sprint("save-", i))
 		if err != nil || got == nil {
 			t.Fatal("repeated Deactivate refused", i, got, err)
 		}
 	}
-	if s.root.claims().Len() != claims+300 {
-		t.Fatal("repeated Deactivate did not claim one ID each", s.root.claims().Len()-claims)
+	if operationClaims(s.root) != claims+300 {
+		t.Fatal("repeated Deactivate did not claim one ID each", operationClaims(s.root)-claims)
 	}
 	if _, err = s.root.Deactivate(context.Background(), "deactivate-live"); err == nil {
 		t.Fatal("reused Deactivate operation ID admitted")
@@ -620,7 +621,7 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 					want = []string{"snapshot"}
 				}
 				if out != nil || !errors.Is(err, sentinel) || hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") || !slices.Equal(log, want) ||
-					s.root.claims().State("next") == fence.Absent {
+					!operationClaimed(s.root, "next") {
 					t.Fatal("retained journal failure was not a plain refusal that consumed its attempt", out, err, log)
 				}
 				probe.snapshotErr = nil

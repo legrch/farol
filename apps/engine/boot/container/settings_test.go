@@ -21,7 +21,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
@@ -479,9 +478,6 @@ func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.Delivery
 func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*writecap.Attempt, *commandcap.Attempt] {
 	return ledgercap.FixtureOf(s.Capability)
 }
-
-// claims reads the root's claim set without its lock.
-func (s *ComputerIngress) claims() claimcap.Fixture { return claimcap.FixtureOf(s.operations) }
 
 // withClaims gives a literal root its publication service and claim set, as
 // its constructor does.

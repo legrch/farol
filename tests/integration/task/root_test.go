@@ -61,6 +61,7 @@ type ComputerIngress struct {
 	published  *publicationct.Contract
 	intents    *intentsvc.Service
 	operations *claimcap.Capability
+	claimLog   claimLog
 	route      *execution.Holder
 	typed      workspacerpc.Typed
 
@@ -104,8 +105,13 @@ func (s *ComputerIngress) publishOver(held rootinfra.Root) (err error) {
 	return err
 }
 
+// claim is the claim function composition hands to the root's owners; it keeps
+// what it claimed.
 func (s *ComputerIngress) claim(operation string) error {
 	_, err := s.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	if err == nil {
+		s.claimLog.add(operation)
+	}
 	return err
 }
 

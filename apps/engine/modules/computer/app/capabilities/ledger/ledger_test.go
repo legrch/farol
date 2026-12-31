@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -100,8 +101,10 @@ type harness struct {
 	// onRevoked, when set, runs inside the claim's revocation read.
 	onRevoked func()
 	claims    *claim.Capability
-	ledger    *book[*record]
-	probe     *probe
+	// asked is every ID the claim set was asked to claim before a revocation.
+	asked  []string
+	ledger *book[*record]
+	probe  *probe
 }
 
 func newHarness(t *testing.T) *harness {
@@ -120,7 +123,10 @@ func newHarness(t *testing.T) *harness {
 			h.onRevoked()
 		}
 		return h.revoked
-	}, Valid: func(id string) bool { return id != "" && id != "invalid" }, Unavailable: func() error { return errUnavailable }})
+	}, Valid: func(id string) bool {
+		h.asked = append(h.asked, id)
+		return id != "" && id != "invalid"
+	}, Unavailable: func() error { return errUnavailable }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +135,12 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	return h
+}
+
+// spent claims id and reports the refusal, which an ID claimed before gets.
+func (h *harness) spent(id string) bool {
+	_, err := h.claims.Claim(context.Background(), claim.ClaimCommand{OperationID: id})
+	return err != nil
 }
 
 func TestNewLedgerRequiresEveryPort(t *testing.T) {

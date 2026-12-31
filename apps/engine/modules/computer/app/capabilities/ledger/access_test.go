@@ -110,7 +110,7 @@ func TestViewAdmitInsertsUnderTheGateThenClaimsOutsideIt(t *testing.T) {
 	if r == nil || r.a != a || !r.pending {
 		t.Fatal("record not inserted pending with its attempt", r)
 	}
-	if claim.FixtureOf(h.claims).Len() != 1 {
+	if _, err := h.claims.Claim(context.Background(), claim.ClaimCommand{OperationID: "op"}); err == nil {
 		t.Fatal("the claim did not reach the claim set")
 	}
 	if refusal, err := h.admit(t, "op", &attempt{}, ledger.Admitted); refusal != ledger.Exists || err != nil || len(h.claimed) != 1 {

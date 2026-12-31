@@ -133,7 +133,7 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 	if err := p.ingress.root.Refresh(ctx); err == nil {
 		t.Fatal("retired renewal")
 	}
-	if operationClaims(p.ingress) != claims || p.store.updates != updates || p.store.admits != admits || p.ingress.rootState().Active() {
+	if operationClaims(p.ingress) != claims || operationClaimed(p.ingress, "admit-retired") || p.store.updates != updates || p.store.admits != admits || p.ingress.rootState().Active() {
 		t.Fatal("a retired entry claimed or reached the Store")
 	}
 	revision := p.ingress.rootState().Revision()

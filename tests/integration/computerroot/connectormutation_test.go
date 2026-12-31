@@ -364,7 +364,7 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 		*failure != (authority.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
 		t.Fatal("full ledger did not return the connector mutation ceiling result", out, err)
 	}
-	if ledgerSize(s.mutations()) != 4096 || operationClaimed(s.root, "over-ceiling") || operationClaims(s.root) != claims || journal.admits != admits || native.calls != calls {
+	if ledgerSize(s.mutations()) != 4096 || operationClaims(s.root) != claims || journal.admits != admits || native.calls != calls {
 		t.Fatal("ceiling refusal recorded, claimed or reached an effect")
 	}
 	if err := s.root.claim("over-ceiling"); err != nil {

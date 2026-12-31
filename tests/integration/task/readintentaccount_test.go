@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/tests/support/readintent"
 )
@@ -23,8 +22,8 @@ func approveReadAccountFixture(t *testing.T, computer *ComputerIngress, a intent
 func TestReadIntentAccountExplicitApprovalIsRequiredAndRetained(t *testing.T) {
 	f, computer, a := readIntentUnapprovedFixture(t)
 	ctx := context.Background()
-	before, claims := len(f.journal.entries), computer.claims().Len()
-	if h, err := computer.promoteRead(ctx, "without-confirmation", readIntentPromotion(a)); err == nil || h != nil || len(f.journal.entries) != before || computer.claims().Len() != claims {
+	before, claims := len(f.journal.entries), operationClaims(computer)
+	if h, err := computer.promoteRead(ctx, "without-confirmation", readIntentPromotion(a)); err == nil || h != nil || len(f.journal.entries) != before || operationClaims(computer) != claims {
 		t.Fatal("observation-free intent promoted without approval", h, err)
 	} else if out, mapped := readAccountOutcome(err); mapped != nil || out.Status != "refused" || out.Code != "read_intent_account_not_approved" {
 		t.Fatal("missing approval is not a known refusal", out, mapped)
@@ -33,18 +32,18 @@ func TestReadIntentAccountExplicitApprovalIsRequiredAndRetained(t *testing.T) {
 	if r.Admission != a || r.ApprovalId == "" || r.PrincipalKey != readintent.Account(a).ConfirmedPrincipalKey || len(f.journal.entries) != before || f.physical.sends != 0 {
 		t.Fatal("approval changed owner, journal or browser", r)
 	}
-	claims = computer.claims().Len()
+	claims = operationClaims(computer)
 	want := *r
 	r.ApprovalId = "caller-mutated"
 	for _, operation := range []string{"explicit-account", "duplicate-confirmation"} {
 		got, err := computer.approveReadAccount(ctx, operation, readintent.Account(a))
-		if err != nil || got == nil || *got != want || computer.claims().Len() != claims {
+		if err != nil || got == nil || *got != want || operationClaims(computer) != claims {
 			t.Fatal("exact replay did not retain original private grant", got, err)
 		}
 	}
 	changed := readintent.Account(a)
 	changed.Observation.ObservedAtMillis = "2"
-	if _, err := computer.approveReadAccount(ctx, "refresh-by-replay", changed); err == nil || computer.claims().Len() != claims {
+	if _, err := computer.approveReadAccount(ctx, "refresh-by-replay", changed); err == nil || operationClaims(computer) != claims {
 		t.Fatal("approval silently refreshed", err)
 	}
 	resolveReadSelectionFixture(t, computer, a)
@@ -175,7 +174,7 @@ func TestReadIntentAccountClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 			if len(f.journal.entries) != before || f.physical.sends != 0 {
 				t.Fatal("refusal changed the journal or sent")
 			}
-			if (variant == "stale" || variant == "expired") && computer.claims().State("known-refusal") == fence.Absent {
+			if (variant == "stale" || variant == "expired") && !operationClaimed(computer, "known-refusal") {
 				t.Fatal("refused policy call must retain consumed operation claim")
 			}
 			computer.setAccountClock(&readintent.Clock{Now: 1})

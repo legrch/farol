@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -584,13 +585,13 @@ func TestWithdrawalBarsAnAdmissionBetweenCheckAndClaim(t *testing.T) {
 	if withdrawal := <-done; withdrawal != nil || !operationClaimed(p.ingress, "document-change") {
 		t.Fatal("document withdrawal", withdrawal)
 	}
-	if out != nil || failure.Of(err) != failure.Refused || operationClaimed(p.ingress, "pending") {
-		t.Fatal("barred admission", out, err, operationClaimed(p.ingress, "pending"))
+	if out != nil || failure.Of(err) != failure.Refused {
+		t.Fatal("barred admission", out, err)
 	}
 	if len(p.f.chat.journal.entries) != entries || p.store.admits != 0 {
 		t.Fatal("barred admission wrote a journal", len(p.f.chat.journal.entries)-entries, p.store.admits)
 	}
-	// A fresh publication can use all three untouched IDs.
+	// The barred admission claimed nothing: a fresh publication admits its ID.
 	in.Publication = *p.publish(t, nil)
 	if out, err := p.ingress.Admit(ctx, "pending", in); err != nil || out == nil {
 		t.Fatal("fresh admission", out, err)
@@ -736,10 +737,10 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 		t.Fatal("fence after the crossed admission", p.ingress.rootState().Revision(), fence)
 	}
 	p.store.afterAdmit = nil
-	if out, err := p.ingress.Admit(ctx, "admit-replacement", request("replacement")); err == nil || out != nil || operationClaimed(p.ingress, "admit-replacement") {
+	if out, err := p.ingress.Admit(ctx, "admit-replacement", request("replacement")); err == nil || out != nil {
 		t.Fatal("replacement admission", out, err)
 	}
-	if out, err := p.ingress.Deactivate(ctx, "withdraw-replacement"); err == nil || out != nil || operationClaimed(p.ingress, "withdraw-replacement") {
+	if out, err := p.ingress.Deactivate(ctx, "withdraw-replacement"); err == nil || out != nil || slices.Contains(p.ingress.claimLog.all(), "withdraw-replacement") {
 		t.Fatal("replacement withdrawal", out, err)
 	}
 	if !p.ingress.rootState().Unknown() || p.ingress.rootState().Revision() != fence+1 || p.store.admits != 1 {

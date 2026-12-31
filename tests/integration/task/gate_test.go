@@ -83,7 +83,9 @@ func TestRootEffectsGateMembership(t *testing.T) {
 		t.Fatal("entry crossed a held effects gate", name)
 	case <-time.After(20 * time.Millisecond):
 	}
-	if operationClaims(root) != claims {
+	// The admission claims through the set itself, so it is asked by name; it
+	// claims nothing after the release either way.
+	if operationClaims(root) != claims || operationClaimed(root, "gate-admit") {
 		root.effects.Unlock()
 		t.Fatal("a waiting entry claimed")
 	}

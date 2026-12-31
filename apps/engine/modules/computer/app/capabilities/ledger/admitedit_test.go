@@ -41,7 +41,7 @@ func TestAdmitSettingsEditRefusesWithoutRecordOrClaim(t *testing.T) {
 		if err != nil || refusal != test.want || admission != nil {
 			t.Fatal(name, admission, err)
 		}
-		if len(LedgerFixtureOf(h.ledger).Records()) != before || claim.FixtureOf(h.claims).Len() != 0 {
+		if len(LedgerFixtureOf(h.ledger).Records()) != before || len(h.asked) != 0 {
 			t.Fatal(name, "refusal changed the ledger or claimed")
 		}
 	}
@@ -49,7 +49,7 @@ func TestAdmitSettingsEditRefusesWithoutRecordOrClaim(t *testing.T) {
 
 func TestAdmitSettingsEditRequiresRecord(t *testing.T) {
 	h := newHarness(t)
-	if _, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", nil); !errors.Is(err, errNoRecord) || admission != nil || claim.FixtureOf(h.claims).Len() != 0 {
+	if _, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", nil); !errors.Is(err, errNoRecord) || admission != nil || len(h.asked) != 0 {
 		t.Fatal(admission, err)
 	}
 }
@@ -81,8 +81,8 @@ func TestAdmitSettingsEditSharesTheRootClaimSet(t *testing.T) {
 			t.Fatal(id, "refused attempt was retried", again, err)
 		}
 	}
-	if claim.FixtureOf(h.claims).Len() != 2 {
-		t.Fatal("claim set", claim.FixtureOf(h.claims).Len())
+	if !h.spent("chat") || !h.spent("other") {
+		t.Fatal("claim set", h.asked)
 	}
 }
 
