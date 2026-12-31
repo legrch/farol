@@ -39,7 +39,7 @@ func TestTaskReadScratchCPUCloseUnknownAndMissingJoin(t *testing.T) {
 	requireCode(t, e, CloseUnknown)
 	requireCode(t, e, NonEmpty)
 	var unknown *Failure
-	if !errors.As(e, &unknown) || !unknown.OutcomeUnknown() {
+	if !errors.As(e, &unknown) || unknown.Code != CloseUnknown {
 		t.Fatal("unknown descriptor release hidden by inspection failure", e)
 	}
 	if r.Released || r.Observation != NonEmpty {

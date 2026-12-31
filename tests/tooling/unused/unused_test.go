@@ -14,12 +14,8 @@ type row struct {
 
 // admitted are the functions that stay without a production caller.
 var admitted = []row{
-	{"(*Connector).Settle", "apps/engine/boot/container",
-		"dead, to be deleted"},
 	{"(*Account).Revoke", "apps/engine/modules/chat/inbound/peers/conversation",
-		"dead, to be deleted"},
-	{"(*Handle).Admission", "apps/engine/modules/chat/inbound/peers/conversation",
-		"dead, to be deleted"},
+		"The test of Computer's read of an account withdraws a grant of Chat through it; the contract has no other way."},
 	{"(*Client).State", "apps/engine/modules/chat/infra/clients/exchange",
 		"The tests of the exchange client and of the browser's rpc adapter read the queue of calls through it."},
 	{"(*Attempt).CollectionDone", "apps/engine/modules/computer/app/capabilities/command",
@@ -56,20 +52,8 @@ var admitted = []row{
 		"Only the Darwin launch calls its counterpart, and a test holds this stub to invent nothing; its folder is pinned until the next native qualification."},
 	{"measureLaunch", "apps/engine/modules/computer/infra/clients/process",
 		"Only the Darwin launch calls its counterpart, and a test holds this stub to refuse; its folder is pinned until the next native qualification."},
-	{"(*Failure).OutcomeUnknown", "apps/engine/modules/computer/infra/repos/mutation",
-		"dead, to be deleted"},
-	{"(*Failure).Retry", "apps/engine/modules/computer/infra/repos/mutation",
-		"dead, to be deleted"},
 	{"NativeBoundary", "apps/engine/modules/task/infra/clients/codex",
 		"The codex client's tests take one native boundary by itself, while a program shares what was read through nativeBoundaries."},
-	{"(*Failure).OutcomeUnknown", "apps/engine/modules/task/infra/repos/scratch",
-		"dead, to be deleted"},
-	{"(*Failure).Retry", "apps/engine/modules/task/infra/repos/scratch",
-		"dead, to be deleted"},
-	{"(*Failure).OutcomeUnknown", "pkg/profile",
-		"dead, to be deleted"},
-	{"(*Failure).Retry", "pkg/profile",
-		"dead, to be deleted"},
 }
 
 // wrong are the functions that both platforms report, and those that one reports

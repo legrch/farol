@@ -222,8 +222,8 @@ func inspectNativeTerminalRecords(t *testing.T, root mutationrepo.Root, parent s
 func requireNativeTerminalFailure(t *testing.T, err error, code string) {
 	t.Helper()
 	var failure *mutationrepo.Failure
-	if !errors.As(err, &failure) || failure.Code != code || failure.Retry() != "never" || failure.OutcomeUnknown() {
-		t.Fatalf("want known non-retryable %s, got %v", code, err)
+	if !errors.As(err, &failure) || failure.Code != code {
+		t.Fatalf("want known %s, got %v", code, err)
 	}
 }
 

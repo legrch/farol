@@ -93,11 +93,8 @@ func (d *profileDouble) Close(fd int) error {
 func requireProfileFailure(t *testing.T, err error, code Code) {
 	t.Helper()
 	var failure *Failure
-	if !errors.As(err, &failure) || failure == nil || failure.Code != code || failure.Retry() != "never" || !errors.Is(err, code) {
-		t.Fatalf("expected nonretryable %s; got %v", code, err)
-	}
-	if failure.OutcomeUnknown() != (code == CleanupUnknown) {
-		t.Fatalf("unexpected descriptor cleanup outcome: %v", err)
+	if !errors.As(err, &failure) || failure == nil || failure.Code != code || !errors.Is(err, code) {
+		t.Fatalf("expected %s; got %v", code, err)
 	}
 }
 func requireExactProfileCleanup(t *testing.T, d *profileDouble) {

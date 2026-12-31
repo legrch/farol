@@ -35,12 +35,6 @@ func (f *Failure) Error() string {
 
 func (f *Failure) Unwrap() error { return f.Code }
 
-func (f *Failure) Retry() string { return "never" }
-
-func (f *Failure) OutcomeUnknown() bool {
-	return f.Code == CloseUnknown
-}
-
 func fail(c Code) error {
 	return &Failure{Code: c}
 }

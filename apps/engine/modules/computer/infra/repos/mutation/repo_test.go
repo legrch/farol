@@ -94,7 +94,7 @@ func completed(t *testing.T, s *mutation.State) *mutation.State {
 func code(t *testing.T, err error, want string) {
 	t.Helper()
 	var f *Failure
-	if !errors.As(err, &f) || f.Code != want || f.Retry() != "never" {
+	if !errors.As(err, &f) || f.Code != want {
 		t.Fatalf("got %v, want %s", err, want)
 	}
 }
