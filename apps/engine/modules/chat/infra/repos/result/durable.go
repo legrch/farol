@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 type Code string
@@ -63,6 +64,17 @@ func resultFailure(c Code, unknown bool) error {
 type Root struct {
 	Path, ProfileID string
 	Identity        journal.Root
+}
+
+// RootOf maps the chat profile root the start verified to the open result root.
+func RootOf(chat profile.Root) Root {
+	return Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
+}
+
+// RetiredRootOf maps the bound profile root and the chat owner to the root of
+// the retired archive, which lives beside the profile rather than in Chat.
+func RetiredRootOf(binding profile.Binding, profileID string, owner uint32) Root {
+	return Root{Path: binding.Root, ProfileID: profileID, Identity: journal.Root{Device: binding.Device, Inode: binding.Inode, OwnerUID: owner}}
 }
 
 // resultStorage is private: fixtures exercise codec/publication failure without

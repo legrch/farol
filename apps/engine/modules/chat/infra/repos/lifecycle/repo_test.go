@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // All tests in this file are cheap storage-protocol fixtures, NOT native FS,
@@ -516,4 +517,14 @@ func freezeOn(s *app.Capability, ctx context.Context) error {
 func acknowledgeOn(ctx context.Context, c capability.LiveConversation, resultID string) error {
 	binding, _ := c.Admission()
 	return c.AcknowledgeResult(ctx, binding, resultID)
+}
+
+func TestRootOfNamesEveryFieldAndDefaultsAreTheAcceptedBudgets(t *testing.T) {
+	root := RootOf(profile.Root{Path: "/chat", ProfileID: "profile", Device: 11, Inode: 23, OwnerUID: 501, Mode: 0o700})
+	if root != (Root{Path: "/chat", ProfileID: "profile", Device: 11, Inode: 23, OwnerUID: 501}) {
+		t.Fatalf("journal root = %+v", root)
+	}
+	if limits := Defaults(); limits != (Limits{Bytes: 1048576, Records: 4096}) {
+		t.Fatalf("journal limits = %+v", limits)
+	}
 }

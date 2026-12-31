@@ -10,6 +10,7 @@ import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 type Code string
@@ -57,6 +58,16 @@ type Root struct {
 // Limits are explicit accepted metadata-storage budgets from boot. No entries or
 // unknown fences are evicted at saturation; the write is refused before IO.
 type Limits struct{ Bytes, Records int }
+
+// RootOf maps the chat profile root the start verified to the journal root.
+func RootOf(chat profile.Root) Root {
+	return Root{Path: chat.Path, ProfileID: chat.ProfileID, Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
+}
+
+// Defaults are the accepted metadata budgets of the chat journal.
+func Defaults() Limits {
+	return Limits{Bytes: 1048576, Records: 4096}
+}
 
 // Repository copies alias the SAME owner/mutex/claim, never an independent writer.
 type Repository struct{ owner *owner }

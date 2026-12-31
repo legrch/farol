@@ -173,7 +173,7 @@ func (a *chatArea) physical() (*browser.Adapter, error) {
 // mode a fresh session selects.
 func (a *chatArea) openResults(ctx context.Context) (*result.Native, error) {
 	chat := a.stores.chat
-	return result.NewNative(ctx, a.lifetime, result.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}, a.scope, result.TextLimits(), a.owned.fresh.StoreMode(a.launch.StoreMode))
+	return result.NewNative(ctx, a.lifetime, result.RootOf(chat), a.scope, result.TextLimits(), a.owned.fresh.StoreMode(a.launch.StoreMode))
 }
 
 // startLifecycle starts Chat's lifecycle capability, which opens the journal it
@@ -212,7 +212,7 @@ func (a *chatArea) openHistory() error {
 			return err
 		},
 		Archive: func() (err error) {
-			owned.chat().retiredArchive, err = chatarchive.New(a.scope, chatarchive.Dependencies{Authority: owned.chat().historyAuthority, Store: result.NewRetiredArchive(result.Root{Path: a.launch.Profile.Root, ProfileID: a.scope.ProfileID, Identity: journal.Root{Device: a.launch.Profile.Device, Inode: a.launch.Profile.Inode, OwnerUID: chat.OwnerUID}})})
+			owned.chat().retiredArchive, err = chatarchive.New(a.scope, chatarchive.Dependencies{Authority: owned.chat().historyAuthority, Store: result.NewRetiredArchive(result.RetiredRootOf(a.launch.Profile, a.scope.ProfileID, chat.OwnerUID))})
 			return err
 		},
 	})
@@ -285,19 +285,11 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 	return recovery, err
 }
 
-func (a *storageArea) journalRoot() chatrepo.Root {
-	return chatrepo.Root{Path: a.chat.Path, ProfileID: a.chat.ProfileID, Device: a.chat.Device, Inode: a.chat.Inode, OwnerUID: a.chat.OwnerUID}
-}
-
-func (a *storageArea) journalLimits() chatrepo.Limits {
-	return chatrepo.Limits{Bytes: 1048576, Records: 4096}
-}
-
 // openJournal opens this start's journal the one way Chat selects for it.
 func (a *storageArea) openJournal(ctx context.Context, chats *chatArea) error {
 	return handoff.SelectJournal(a.owned.fresh != nil, a.launch.HostLifetimeID,
 		func() (err error) {
-			a.owned.chat().journal, err = chatrepo.New(ctx, a.journalRoot(), a.journalLimits())
+			a.owned.chat().journal, err = chatrepo.New(ctx, chatrepo.RootOf(a.chat), chatrepo.Defaults())
 			return err
 		},
 		func() error { return a.openHandoff(ctx, chats) })
@@ -321,7 +313,7 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 	binding := handoff.Binding{ProfileID: roots.ProfileID, BackendGeneration: a.generation, BuildID: a.buildID, HostLifetimeID: a.launch.HostLifetimeID, ChildLaunchID: a.launch.ChildLaunchID, ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
 	chats.handoffs, chats.binding = owner, binding
 	a.owned.chat().retirement = chats.retirement()
-	journal := &chatrepo.Opening{Root: a.journalRoot(), Limits: a.journalLimits()}
+	journal := &chatrepo.Opening{Root: chatrepo.RootOf(a.chat), Limits: chatrepo.Defaults()}
 	opened, err := owner.Open(ctx, journal, envelope.NewID, handoff.Start{Mode: handoff.StoreMode(a.launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed})
 	if err != nil {
 		return err

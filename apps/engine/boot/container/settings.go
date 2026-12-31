@@ -52,10 +52,6 @@ import (
 	"github.com/legrch/farol/pkg/progress"
 )
 
-func (a *storageArea) mutationRoot() mutationrepo.Root {
-	return mutationrepo.Root{Path: a.computer.Path, Device: a.computer.Device, Inode: a.computer.Inode, OwnerUID: a.computer.OwnerUID}
-}
-
 // operationsLog is the log of this launch's state directory, with the reading
 // of process ends over it. A launch without one has a log that refuses every
 // call and runs nothing.
@@ -191,7 +187,7 @@ func (r *container) startSettings(ctx context.Context, settings *settingsArea) (
 	// for this start.
 	defer progress.Report(ctx)()
 	// open: the mutation journal.
-	r.computer().mutationStore, err = mutationrepo.New(ctx, settings.stores.mutationRoot())
+	r.computer().mutationStore, err = mutationrepo.New(ctx, mutationrepo.RootOf(settings.stores.computer))
 	if err != nil {
 		return err
 	}

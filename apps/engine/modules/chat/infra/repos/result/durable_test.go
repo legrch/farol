@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // CPU storage only. It models publication/failed readback, not native filesystem
@@ -520,3 +521,14 @@ func requestFixture() store.RetainRequest {
 }
 
 type nilContextFixture struct{ context.Context }
+
+func TestRootOfNamesEveryFieldOfTheChatAndRetiredRoots(t *testing.T) {
+	chat := RootOf(profile.Root{Path: "/chat", ProfileID: "profile", Device: 11, Inode: 23, OwnerUID: 501})
+	if chat != (Root{Path: "/chat", ProfileID: "profile", Identity: journal.Root{Device: 11, Inode: 23, OwnerUID: 501}}) {
+		t.Fatalf("chat root = %+v", chat)
+	}
+	retired := RetiredRootOf(profile.Binding{ProfileID: "bound", Root: "/profile", Device: 31, Inode: 37}, "scope", 503)
+	if retired != (Root{Path: "/profile", ProfileID: "scope", Identity: journal.Root{Device: 31, Inode: 37, OwnerUID: 503}}) {
+		t.Fatalf("retired root = %+v", retired)
+	}
+}

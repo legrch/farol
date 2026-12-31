@@ -2,6 +2,7 @@ package mutation
 
 import (
 	"context"
+	"github.com/legrch/farol/pkg/profile"
 	"testing"
 )
 
@@ -26,5 +27,12 @@ func TestNewRefusesAnUnboundRootBeforeOpeningStorage(t *testing.T) {
 		if repository, err := New(context.Background(), root); repository != nil || err == nil {
 			t.Error(name, "opened")
 		}
+	}
+}
+
+func TestRootOfNamesEveryFieldOfTheComputerRoot(t *testing.T) {
+	root := RootOf(profile.Root{Path: "/computer", ProfileID: "profile", Device: 41, Inode: 43, OwnerUID: 507})
+	if root != (Root{Path: "/computer", Device: 41, Inode: 43, OwnerUID: 507}) {
+		t.Fatalf("computer root = %+v", root)
 	}
 }
