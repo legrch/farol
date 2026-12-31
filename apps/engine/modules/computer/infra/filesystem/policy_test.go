@@ -429,7 +429,7 @@ func repositoryConfigNativeMutation(d storeport.Descriptor, op mutation.Operatio
 
 func repositoryConfigNativeRefused(t *testing.T, home string, d storeport.Descriptor, path string) {
 	t.Helper()
-	w, m := New(home), NewMutable(home)
+	w, m := New(home), newMutable(t, home)
 	read, err := w.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: path})
 	if read != nil {
 		t.Fatal("refused config disclosed response")

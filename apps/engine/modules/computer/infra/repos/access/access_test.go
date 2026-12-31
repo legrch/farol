@@ -136,7 +136,11 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					}
 				}
 				journal := &nativePublicationRecords{}
-				native := &nativePublicationBoundary{producer: filesystem.NewMutable(f.home), store: f.store, t: t, waitBeforeNext: kind == "parents"}
+				producer, err := filesystem.NewMutableWithFilePolicy(f.home, authority.LegacyProtectedFiles)
+				if err != nil {
+					t.Fatal(err)
+				}
+				native := &nativePublicationBoundary{producer: producer, store: f.store, t: t, waitBeforeNext: kind == "parents"}
 				var execute func() error
 				if route == "settings" {
 					s, err := mutationsvc.NewForOwnerExecution(ctx, mutationsvc.OwnerSelection{OperationID: "op", OwnerID: "owner", ProfileID: testBinding.ProfileID, ComputerID: "computer", ComputerGeneration: 3}, nativePublicationApproval{f.store}, journal, native, filesystem.Digester{}, &sync.Mutex{}, f.clock)

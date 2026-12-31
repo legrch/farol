@@ -26,6 +26,22 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// InspectFreshProcesses runs the inspection of a fresh start alone, without the
+// stage files that the start sets aside first.
+func (r *Repository) InspectFreshProcesses(ctx context.Context, selection SettledSelection) (bool, error) {
+	return r.inspectProcessHistoryStream(ctx, selection, nil)
+}
+
+// inspectProcessHistoryStream takes the writer lock for that inspection.
+func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection SettledSelection, qualified func()) (bool, error) {
+	if r == nil || ctx == nil {
+		return false, unavailable()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.qualifyHistoryLocked(ctx, selection, false, qualified)
+}
+
 // Disposable native storage only. Reservations model retained history, not
 // real processes or proof that an uncertain effect has settled.
 func freshHistoryBoundaryFixture(t *testing.T, count int) (SettledSelection, []settledBytes) {

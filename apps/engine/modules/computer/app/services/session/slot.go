@@ -132,6 +132,3 @@ func (s *Slot[A]) Transport() client.ConnectorTransport { return s.transport }
 
 // Closing reports that a Close of this slot has begun.
 func (s *Slot[A]) Closing() bool { return s.closing }
-
-// uncertainStartup reports that the slot's Open has not completed.
-func (s *Slot[A]) uncertainStartup() bool { return s.startupUncertain }

@@ -24,7 +24,7 @@ func editNote(t *testing.T, d store.Descriptor) error {
 			return publish()
 		},
 	}
-	_, err := NewMutable(d.Root+"-home").Mutate(context.Background(), request)
+	_, err := newMutable(t, d.Root+"-home").Mutate(context.Background(), request)
 	return err
 }
 
@@ -185,7 +185,7 @@ func TestReplacementContentNeverTakesTheFoldersList(t *testing.T) {
 		},
 		WithPublication: func(_ context.Context, publish func() error) error { return publish() },
 	}
-	if _, err := NewMutable(d.Root+"-home").Mutate(context.Background(), request); err != nil {
+	if _, err := newMutable(t, d.Root+"-home").Mutate(context.Background(), request); err != nil {
 		t.Fatal(err)
 	}
 	if staged == 0 {
@@ -200,7 +200,7 @@ func TestReplacementContentNeverTakesTheFoldersList(t *testing.T) {
 		BeforePublish:   func(context.Context) error { return nil },
 		WithPublication: request.WithPublication,
 	}
-	if _, err := NewMutable(d.Root+"-home").Mutate(context.Background(), created); err != nil {
+	if _, err := newMutable(t, d.Root+"-home").Mutate(context.Background(), created); err != nil {
 		t.Fatal(err)
 	}
 	if accessListOf(t, filepath.Join(d.Root, "new.md")) == nil {

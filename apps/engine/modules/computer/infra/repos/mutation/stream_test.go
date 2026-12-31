@@ -36,6 +36,17 @@ func streamFixture(t *testing.T, records int, prepare ...func(mutations string))
 	return &nativeSettledObservation{d: d, ctx: context.Background()}, root, entries, selection
 }
 
+// stream hands every record to visit after the names pass, one at a time and in
+// the order of the listing, as an inspection of the history does.
+func (o *nativeSettledObservation) stream(visit func(key string, raw []byte) error) (map[string]recordStamp, error) {
+	if err := o.streamNames(); err != nil {
+		return nil, err
+	}
+	return o.streamRecords(func(key string, raw []byte) recordStep {
+		return func() error { return visit(key, raw) }
+	}, nil)
+}
+
 // Records are read a batch at a time and closed before they are counted: the
 // table is the same size at the first and the last record, and no record
 // descriptor is retained afterwards.

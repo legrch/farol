@@ -53,7 +53,7 @@ func TestMutationUnsupportedNativeRefusesWithoutPublication(t *testing.T) {
 					return publish()
 				},
 			}
-			receipt, err := NewMutable(d.Root+"-home").Mutate(context.Background(), req)
+			receipt, err := newMutable(t, d.Root+"-home").Mutate(context.Background(), req)
 			if receipt != nil {
 				t.Fatal("unsupported mutation returned a receipt", receipt)
 			}

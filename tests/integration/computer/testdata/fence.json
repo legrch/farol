@@ -151,7 +151,7 @@
         "calls": [
           ["admit"],
           ["reserve", "cmd-1"],
-          ["quarantine", "cmd-1"],
+          ["restart"],
           ["admit"],
           ["clear", "cmd-1"]
         ],

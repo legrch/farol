@@ -309,11 +309,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/fence",
-      "detail": "No other production package uses Service.Quarantine"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/folder",
       "detail": "No other production package uses For"
     },

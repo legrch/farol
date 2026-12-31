@@ -445,7 +445,7 @@ func (h *harness) state() observedState {
 	state := observedState{current: h.service.current, opens: len(h.service.recentOpens), digest: h.service.closedDigest, closedParent: h.service.closedParentID,
 		operation: h.service.closedOperationID, hasRetained: h.service.retained != nil}
 	if slot := state.current; slot != nil {
-		state.closing, state.uncertain = slot.Closing(), slot.uncertainStartup()
+		state.closing, state.uncertain = slot.Closing(), slot.startupUncertain
 	}
 	if closed := h.service.closed; closed != nil {
 		state.closed, state.hasClosed = *closed, true

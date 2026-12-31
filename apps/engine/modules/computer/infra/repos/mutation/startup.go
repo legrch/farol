@@ -7,21 +7,11 @@ import (
 	"time"
 )
 
-// inspectProcessHistoryStream qualifies the whole retained namespace, reading
-// every record once, without holding more than a batch of records' bytes.
-// qualified, when set, runs after qualification and before the final recheck.
-func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection SettledSelection, qualified func()) (bool, error) {
-	if r == nil || ctx == nil {
-		return false, unavailable()
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.qualifyHistoryLocked(ctx, selection, false, qualified)
-}
-
-// qualifyHistoryLocked is inspectProcessHistoryStream under the lock the caller
-// holds. named says that the caller has just listed every name under this lock
-// and each is a record's.
+// qualifyHistoryLocked qualifies the whole retained namespace, reading every
+// record once, without holding more than a batch of records' bytes. The caller
+// holds r.mu. named says that the caller has just listed every name under this
+// lock and each is a record's. qualified, when set, runs after qualification and
+// before the final recheck.
 func (r *Repository) qualifyHistoryLocked(ctx context.Context, selection SettledSelection, named bool, qualified func()) (unknown bool, err error) {
 	borrowed, err := r.borrowDisk(ctx)
 	if err != nil {

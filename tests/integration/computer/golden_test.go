@@ -263,9 +263,6 @@ func fence(t *testing.T, root string) owner {
 		case "clear":
 			_, err := current.Clear(ctx, service.ClearCommand{OperationID: first})
 			return said(err, "done")
-		case "quarantine":
-			_, err := current.Quarantine(ctx, service.QuarantineCommand{OperationID: first})
-			return said(err, "done")
 		case "archive":
 			result, err := current.Archive(ctx, service.ArchiveCommand{})
 			return said(err, strconv.FormatBool(err == nil && result.Interrupted))

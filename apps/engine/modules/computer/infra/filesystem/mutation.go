@@ -24,11 +24,7 @@ type Mutable struct {
 	protected  []fileVersion
 }
 
-func NewMutable(trustedHome string) *Mutable {
-	return &Mutable{home: trustedHome, fs: nativeMutationFS()}
-}
-
-// NewMutableWithFilePolicy pairs with NewWithFilePolicy at the SAME trusted
+// NewMutableWithFilePolicy pairs with NewWithFilePolicy at the same trusted
 // composition boundary. It changes filename semantics, never the publication
 // guard, expected digest, descriptor validation or native transaction protocol.
 func NewMutableWithFilePolicy(trustedHome string, selected authority.FilePolicy, protectedRoots ...port.Root) (*Mutable, error) {

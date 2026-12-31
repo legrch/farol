@@ -18,7 +18,7 @@ import (
 func TestRepositoryConfigNativeOrdinaryReadCreateEdit(t *testing.T) {
 	d, home, repo := repositoryConfigNativeFixture(t)
 	d.Root = repo // Keep the independently measured approved ancestor.
-	w, m := New(home), NewMutable(home)
+	w, m := New(home), newMutable(t, home)
 	for _, path := range []string{".npmrc", "nested/.NPMRC"} {
 		before := "repository-marker=before\n"
 		receipt, err := m.Mutate(context.Background(), repositoryConfigNativeMutation(d, mutation.Write{RelativePath: path, Content: before}))
@@ -53,7 +53,7 @@ func TestRepositoryConfigNativeOrdinaryReadCreateEdit(t *testing.T) {
 func TestReadDigestGuardsAnEditNative(t *testing.T) {
 	d := fixture(t)
 	put(t, d, "note.md", []byte("\ufeffbefore\r\nkeep\n"))
-	w, m := New(d.Root+"-home"), NewMutable(d.Root+"-home")
+	w, m := New(d.Root+"-home"), newMutable(t, d.Root+"-home")
 	read, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestAgentStoresNativeReadListSearchCreateEdit(t *testing.T) {
 		for _, direct := range []bool{false, true} {
 			t.Run(name+"/"+strconv.FormatBool(direct), func(t *testing.T) {
 				d := fixture(t)
-				w, m := New(d.Root), NewMutable(d.Root)
+				w, m := New(d.Root), newMutable(t, d.Root)
 				if err := os.Mkdir(filepath.Join(d.Root, name), 0700); err != nil {
 					t.Fatal(err)
 				}
@@ -128,7 +128,7 @@ func TestNativeRemoveOneFilePreservesNeighbor(t *testing.T) {
 	put(t, d, "neighbor.md", []byte("keep"))
 	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: payloadHash([]byte("owned"))}
 	request := store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
-	out, err := NewMutable(d.Root+"-home").Mutate(context.Background(), request)
+	out, err := newMutable(t, d.Root+"-home").Mutate(context.Background(), request)
 	if err != nil || out == nil || out.BeforeSHA256 == nil || *out.BeforeSHA256 != op.ExpectedSHA256 || out.AfterSHA256 != "" {
 		t.Fatalf("bad removal: %+v %v", out, err)
 	}
@@ -165,7 +165,7 @@ func TestNativeRemoveRetainsReplacementAtMoveBoundary(t *testing.T) {
 	put(t, d, "replacement.tmp", []byte("replacement"))
 	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: payloadHash([]byte("owned"))}
 	request := store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
-	m := NewMutable(d.Root + "-home")
+	m := newMutable(t, d.Root+"-home")
 	m.fs = nativeMoveRace{mutationFS: m.fs, before: func() error {
 		return os.Rename(filepath.Join(d.Root, "replacement.tmp"), filepath.Join(d.Root, "owned.md"))
 	}}
