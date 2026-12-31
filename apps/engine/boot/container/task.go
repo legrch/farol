@@ -20,6 +20,7 @@ import (
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	agentsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
