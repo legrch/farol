@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/fence"
 )
 

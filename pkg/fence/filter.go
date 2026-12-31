@@ -4,7 +4,7 @@ package fence
 // that read or change a file's metadata by name, kernel objects shared by one
 // user, and signals where the kernel cannot scope them. ioctl and fcntl carry
 // many calls each, so for them it lists what is allowed. The table in
-// docs/reference/modules/computer/infra/process.md gives the reason of each. It is computed here without any
+// docs/reference/modules/computer/infra/clients/process.md gives the reason of each. It is computed here without any
 // system interface so that every platform can test it.
 
 // instruction is one classic BPF instruction, laid out as struct sock_filter.

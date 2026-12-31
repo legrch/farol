@@ -63,7 +63,7 @@ ports and the domain. The previous record was
 The declaration tests below check source consistency only.
 
 `tests/fixtures/shell-qualified-process.go.txt` is an immutable, non-executed
-copy of `apps/engine/modules/computer/infra/process/process.go` from the
+copy of `apps/engine/modules/computer/infra/clients/process/process.go` from the
 natively qualified `macos-26A434-arm64-engine-watchdog-v34` record at
 `9b14b61f4`. It includes open input and rolling output for Full commands.
 Its independent SHA-256 is

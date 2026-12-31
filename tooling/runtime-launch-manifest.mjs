@@ -43,7 +43,7 @@ function freeze(value) {
 }
 export const RUNTIME_LAUNCH_MANIFEST = freeze({
   schema: "farol-runtime-launches/1",
-  roots: ["apps/desktop", "apps/engine", "cmd"],
+  roots: ["apps/desktop", "apps/engine", "cmd", "pkg"],
   launches: [
     launch(
       "desktop.run-marker",
@@ -140,7 +140,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-command",
-      "apps/engine/modules/computer/infra/process/spawn_darwin.go",
+      "apps/engine/modules/computer/infra/clients/process/spawn_darwin.go",
       "nativeBoundary.Start",
       "go.Command",
       "launch.command.Executable",
@@ -148,7 +148,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "computer.go-watchdog",
-      "apps/engine/modules/computer/infra/process/spawn.go",
+      "apps/engine/modules/computer/infra/clients/process/spawn.go",
       "startWithInput",
       "go.Command",
       "path",
@@ -159,7 +159,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     // the engine prepared, confined unless the owner chose full access.
     launch(
       "computer.go-watchdog-command",
-      "apps/engine/modules/computer/infra/process/anchor.go",
+      "apps/engine/modules/computer/infra/clients/process/anchor.go",
       "watchdogAnchor.start",
       "go.Command",
       "a.order.executable",

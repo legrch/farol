@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -313,7 +313,7 @@ func TestConnectorShellFactoryUsesOriginalLeaseAndPolicy(t *testing.T) {
 func TestConnectorShellFactoryRefusesInvalidInputBeforeAllocation(t *testing.T) {
 	for _, change := range []func(*process.ShellInput){
 		func(r *process.ShellInput) { r.WorkspaceID = "unknown" },
-		func(r *process.ShellInput) { r.RelativeCwd = "../../outside" },
+		func(r *process.ShellInput) { r.RelativeCwd = "../outside" },
 		func(r *process.ShellInput) { r.RelativeCwd = "/outside" },
 		func(r *process.ShellInput) { r.RelativeCwd = strings.Repeat("a", 4097) },
 		func(r *process.ShellInput) { r.Command = "" },

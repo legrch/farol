@@ -125,7 +125,7 @@ Platform record `macos-26A434-arm64-installed-runtime-v19` adds pinned `/usr/bin
 Platform record `macos-26A434-arm64-installed-runtime-v22` requalifies the 13
 compiler inputs changed by `8d97cf00` to carry classified native refusal reasons
 out of the native adapter. On 2026-11-12 at approximately 15:08 UTC, the Lead ran
-`go test -count=1 -v -tags farol_native_process -skip 'TestNativeSeatbeltCredentialAliases' ./apps/engine/modules/computer/infra/process/`
+`go test -count=1 -v -tags farol_native_process -skip 'TestNativeSeatbeltCredentialAliases' ./apps/engine/modules/computer/infra/clients/process/`
 outside the sandbox against clean source `8130facf46a82e6ff0cf6427dac39b1db530cc1e`
 on macOS 27.0.1 build `26A434` arm64, using the module-cache Go 1.26.2 toolchain
 with `GOTOOLCHAIN=local` and `FAROL_TEST_WATCHDOG_NODE` pointing at approved Node
@@ -152,9 +152,9 @@ with Go 1.27.3, `GOTOOLCHAIN=local` and approved Node 24.20.0. It passed: 251
 tests PASS and one SKIP (`TestNativeDrainLeafHelper`), with only the documented
 legacy credential-alias test excluded. The same acceptance limits apply.
 
-Platform record `macos-26A434-arm64-installed-runtime-v25` requalifies X2 held-role removal and C6 in-package file renames, fallback consolidation and plain test folds on 2026-11-14, following v24. On macOS build `26A434` arm64, Go 1.27.3 with `GOTOOLCHAIN=local` and approved Node 24.20.0, the Lead ran `go test -count=1 -v -tags farol_native_process -skip TestNativeSeatbeltCredentialAliases ./modules/computer/infra/process/` outside the sandbox: 223 tests PASS and one SKIP (`TestNativeDrainLeafHelper`). The 250-entry test inventory under all four existing native tags is identical before and after C6. Custom-tag suites remain separate for C8; the process package remains intact. The compiler input list and hashes were generated only after that successful run, with an unchanged-source check. Existing infrastructure-to-service and missing platform-test baseline findings were carried to the renamed paths rather than waived. This record establishes native source qualification, not packaging, installation, update or signed-in ChatGPT acceptance.
+Platform record `macos-26A434-arm64-installed-runtime-v25` requalifies X2 held-role removal and C6 in-package file renames, fallback consolidation and plain test folds on 2026-11-14, following v24. On macOS build `26A434` arm64, Go 1.27.3 with `GOTOOLCHAIN=local` and approved Node 24.20.0, the Lead ran `go test -count=1 -v -tags farol_native_process -skip TestNativeSeatbeltCredentialAliases ./modules/computer/infra/clients/process/` outside the sandbox: 223 tests PASS and one SKIP (`TestNativeDrainLeafHelper`). The 250-entry test inventory under all four existing native tags is identical before and after C6. Custom-tag suites remain separate for C8; the process package remains intact. The compiler input list and hashes were generated only after that successful run, with an unchanged-source check. Existing infrastructure-to-service and missing platform-test baseline findings were carried to the renamed paths rather than waived. This record establishes native source qualification, not packaging, installation, update or signed-in ChatGPT acceptance.
 
-Platform record `macos-26A434-arm64-installed-runtime-v26` requalifies `measure.go` for path-bound workspace approval (owner decision 2026-11-22): the workspace root and each approved scope root are captured live at launch, like subdirectories, instead of being compared with the saved device/inode pair, and every later check including the watchdog release compares against that capture. On 2026-11-22 on macOS build `26A434` arm64, Go 1.27.3 with `GOTOOLCHAIN=local` and approved Node 24.20.0, the Lead ran `go test -count=1 -v -tags farol_native_process -skip TestNativeSeatbeltCredentialAliases ./modules/computer/infra/process/` outside the sandbox: 224 tests PASS (223 previous plus the new stale-saved-identity acceptance test) and one SKIP (`TestNativeDrainLeafHelper`). Only the `measure.go` hash changed; the qualified-process fixture (`process.go`) is unchanged. This record establishes native source qualification, not packaging, installation, update or signed-in ChatGPT acceptance.
+Platform record `macos-26A434-arm64-installed-runtime-v26` requalifies `measure.go` for path-bound workspace approval (owner decision 2026-11-22): the workspace root and each approved scope root are captured live at launch, like subdirectories, instead of being compared with the saved device/inode pair, and every later check including the watchdog release compares against that capture. On 2026-11-22 on macOS build `26A434` arm64, Go 1.27.3 with `GOTOOLCHAIN=local` and approved Node 24.20.0, the Lead ran `go test -count=1 -v -tags farol_native_process -skip TestNativeSeatbeltCredentialAliases ./modules/computer/infra/clients/process/` outside the sandbox: 224 tests PASS (223 previous plus the new stale-saved-identity acceptance test) and one SKIP (`TestNativeDrainLeafHelper`). Only the `measure.go` hash changed; the qualified-process fixture (`process.go`) is unchanged. This record establishes native source qualification, not packaging, installation, update or signed-in ChatGPT acceptance.
 
 Platform record `macos-26A434-arm64-installed-runtime-v27` closes the remaining saved-pair uses on the Shell path. Connector Shell preparation measures the live root identity with no-follow `lstat` (`LiveRootIdentity`) and the command carries that witness instead of the saved pair; confinement joins the approval by workspace ID and path, and platform qualification measures each approved root live. Launch measurement, the watchdog release and result observation compare against that preparation witness, so a root replaced between preparation and launch still refuses. On 2026-11-22 on macOS build `26A434` arm64, Go 1.27.3 with `GOTOOLCHAIN=local` and approved Node 24.20.0, the Lead ran the same native command outside the sandbox: 224 tests PASS and one SKIP (`TestNativeDrainLeafHelper`). The `confinement.go`, `measure.go` and `platform.go` hashes changed; the qualified-process fixture (`process.go`) is unchanged. This record establishes native source qualification, not packaging, installation, update or signed-in ChatGPT acceptance.
 
@@ -446,7 +446,7 @@ watchdog.
 
 The opt-in Darwin test `TestNativeSeatbeltCredentialAliases` is an explicit
 native policy gate (`go test -tags farol_native_process
-./apps/engine/modules/computer/infra/process -run '^TestNativeSeatbeltCredentialAliases$'
+./apps/engine/modules/computer/infra/clients/process -run '^TestNativeSeatbeltCredentialAliases$'
 -count=1`). It runs one bounded `/bin/cat` child under the actual generated
 Seatbelt profile, using only disposable synthetic files. On October 6, 2026,
 the allowed baseline succeeded and direct credential, symlink and outside-root
@@ -763,10 +763,10 @@ stop; an unknown wait/drain/stop retains the exact disposable directory.
 CPU and compile-only checks:
 
 ```sh
-GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test ./apps/engine/modules/computer/infra/process -count=1
-GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -race ./apps/engine/modules/computer/infra/process -count=1
-GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go vet ./apps/engine/modules/computer/infra/process
-GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -tags farol_native_process ./apps/engine/modules/computer/infra/process -run '^$' -count=1
+GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test ./apps/engine/modules/computer/infra/clients/process -count=1
+GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -race ./apps/engine/modules/computer/infra/clients/process -count=1
+GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go vet ./apps/engine/modules/computer/infra/clients/process
+GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -tags farol_native_process ./apps/engine/modules/computer/infra/clients/process -run '^$' -count=1
 ```
 
 After Lead confirms exclusive serialized native-lane access, run the following
@@ -774,7 +774,7 @@ exact selector once with normal local tooling permissions. A denied/unknown
 operation stops this route; do not retry or reroute it:
 
 ```sh
-GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -tags farol_native_process ./apps/engine/modules/computer/infra/process -run '^TestNativeOwnedLeafDrain$' -count=1 -v
+GOCACHE=/private/tmp/farol-shell-lifecycle-go-cache go test -tags farol_native_process ./apps/engine/modules/computer/infra/clients/process -run '^TestNativeOwnedLeafDrain$' -count=1 -v
 ```
 
 On 11 October 2026, the exact selector above passed once on source
@@ -889,7 +889,7 @@ sandbox.
 now allows installed developer tools. The four commands below and
 `task dev:test:tools` passed for it on 30 December 2026 on the owner's Mac
 outside any sandbox, and so did
-`GOFLAGS=-p=2 nice -n 10 go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/process -run '^TestNative(Workspace.*|InstalledPythonGit.*)$'`.
+`GOFLAGS=-p=2 nice -n 10 go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/clients/process -run '^TestNative(Workspace.*|InstalledPythonGit.*)$'`.
 
 **Previous qualification.** The previous record was
 `macos-26A434-arm64-engine-watchdog-v35`. Pending watchdog
@@ -912,9 +912,9 @@ these commands passed on the owner's Mac outside any sandbox at `64f23fb22`, and
 did `task dev:test:tools`, which runs Shell and Git through the built engine:
 
 ```sh
-go test -count=1 -v ./apps/engine/modules/computer/infra/process -run 'Watchdog'
-go test -count=1 -v -tags farol_native_process -skip 'TestNativeSeatbeltCredentialAliases' ./apps/engine/modules/computer/infra/process
-go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/process -run '^TestNativeRootScoped(SupervisorBash|PinnedSleepCancellation)$'
+go test -count=1 -v ./apps/engine/modules/computer/infra/clients/process -run 'Watchdog'
+go test -count=1 -v -tags farol_native_process -skip 'TestNativeSeatbeltCredentialAliases' ./apps/engine/modules/computer/infra/clients/process
+go test -count=1 -v -tags farol_native_root_scoped,farol_native_process ./apps/engine/modules/computer/infra/clients/process -run '^TestNativeRootScoped(SupervisorBash|PinnedSleepCancellation)$'
 go test -count=1 -v -tags farol_native_process ./apps/engine/boot/container -run '^TestNativeFreshShellQuitAndWritableReopen$' -ingress-native
 ```
 

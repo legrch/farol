@@ -61,7 +61,7 @@ func TestTaskReadScratchCPURefusesParentAndChild(t *testing.T) {
 			case "physical-alias":
 				d.paths[2] = "/APP/tmp"
 			case "name":
-				d.childName = "../../elsewhere"
+				d.childName = "../elsewhere"
 			case "collision":
 				d.entries[entry{2, d.childName}] = 4
 			default:

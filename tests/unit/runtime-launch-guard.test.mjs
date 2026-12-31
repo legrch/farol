@@ -49,6 +49,14 @@ const issue = (result, prefix) =>
   result.issues.some((x) => x.startsWith(prefix));
 
 describe("semantic runtime launch ratchet", () => {
+  it("scans the folder of every launch that it declares", () => {
+    const { roots: scanned, launches } = RUNTIME_LAUNCH_MANIFEST;
+    expect(
+      launches
+        .map((row) => row.file)
+        .filter((name) => !scanned.some((root) => name.startsWith(`${root}/`))),
+    ).toEqual([]);
+  });
   it("pins both account lookups to the shell adapter", () => {
     const lookups = RUNTIME_LAUNCH_MANIFEST.launches.filter(
       (row) =>

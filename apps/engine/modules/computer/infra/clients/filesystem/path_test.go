@@ -31,7 +31,7 @@ func TestPathPureIgnoreRules(t *testing.T) {
 	if !ok || !searchIgnored([]searchIgnoreRule{rule}, "Ж.md", false) {
 		t.Fatal("lost Unicode glob class")
 	}
-	for _, pattern := range []string{"../../secret", "/", "escaped\\name", "["} {
+	for _, pattern := range []string{"../secret", "/", "escaped\\name", "["} {
 		if _, ok := searchIgnore("", pattern); ok {
 			t.Fatalf("accepted unsupported ignore %q", pattern)
 		}

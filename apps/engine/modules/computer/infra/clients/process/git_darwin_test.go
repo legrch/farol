@@ -42,7 +42,7 @@ func TestNativeInstalledPythonGitScopeRefusals(t *testing.T) {
 	nativeCLTGitRuntimeResources(t, true, true, true)
 }
 func nativeCLTGitRuntimeResources(t *testing.T, python, security, installed bool) {
-	raw, err := os.ReadFile("../../../../../../tests/fixtures/shell-platform-clt-legacy.json")
+	raw, err := os.ReadFile("../../../../../../../tests/fixtures/shell-platform-clt-legacy.json")
 	if err != nil {
 		t.Fatal(err)
 	}

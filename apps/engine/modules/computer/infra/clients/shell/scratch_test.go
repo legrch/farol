@@ -13,7 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	native "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	native "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 )
 
 // Explicit local filesystem test only. No child, lease, app profile, sandbox or

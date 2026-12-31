@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 )
 
 // CPU composition evidence: real connector admission and lease, and a

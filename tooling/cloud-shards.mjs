@@ -109,7 +109,7 @@ export const goSeconds = Object.freeze({
   "apps/engine/modules/chat/infra/repos/result": 58,
   "apps/engine/modules/computer/infra/clients/lease": 4,
   "apps/engine/modules/computer/infra/peers/intent": 3,
-  "apps/engine/modules/computer/infra/process": 13,
+  "apps/engine/modules/computer/infra/clients/process": 13,
   "apps/engine/modules/computer/infra/repos/access": 14,
   "apps/engine/modules/computer/infra/repos/mutation": 41,
   "apps/engine/modules/release/infra/clients/desktop": 12,

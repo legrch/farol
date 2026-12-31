@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	native "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	native "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 )
 
 // ForGrant selects once, from the connector participant's effective commands.

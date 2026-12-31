@@ -230,7 +230,7 @@ func TestGitMetadataRefusesPipesAndForeignBytes(t *testing.T) {
 			}
 		}},
 		{"group writable pointer", admin + "/commondir", "WORKSPACE_PATH_REFUSED", func(t *testing.T, path string) {
-			if err := os.WriteFile(path, []byte("../../..\n"), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte("../..\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.Chmod(path, 0o620); err != nil {

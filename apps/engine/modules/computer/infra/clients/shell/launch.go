@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/profile"
 )
