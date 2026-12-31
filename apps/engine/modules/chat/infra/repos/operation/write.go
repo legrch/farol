@@ -6,7 +6,6 @@ import (
 	"io/fs"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 )
@@ -17,8 +16,8 @@ import (
 // write and the rename, after everything that takes time. A temporary file that
 // a killed process left stays: no reader looks at it. It is nil only when the
 // record is durable.
-func (r *Repo) Save(ctx context.Context, next operation.Record, hold repo.OperationHold) error {
-	data, err := encode(next)
+func (r *Repo) Save(ctx context.Context, p repo.OperationSaveParams) error {
+	data, err := encode(p.Next)
 	if err != nil {
 		return unsaved(err)
 	}
@@ -56,8 +55,8 @@ func (r *Repo) Save(ctx context.Context, next operation.Record, hold repo.Operat
 	if err != nil {
 		return unsaved(err)
 	}
-	if hold != nil {
-		if err := hold.Verify(); err != nil {
+	if p.Hold != nil {
+		if err := p.Hold.Verify(); err != nil {
 			return unsaved(err)
 		}
 	}

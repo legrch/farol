@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -25,16 +26,16 @@ func TestAVisibleStateIsNotStoredUntilItsDirectorySyncs(t *testing.T) {
 		return nil
 	}}, nil)
 	held := own(t, r)
-	check(t, held.Save(background, state(2), stored, nil), unsure)
+	check(t, held.Save(background, repo.RegistrySaveParams{State: state(2), At: stored, Hold: nil}), unsure)
 	if got := content(t, target); string(got) != string(written(t, 2)) {
 		t.Fatal("the new state is not visible")
 	}
 	previous := state(1)
 	for range 3 {
-		check(t, held.Confirm(background, state(2), &previous), unsure)
+		check(t, held.Confirm(background, repo.ConfirmParams{Next: state(2), Previous: &previous}), unsure)
 	}
 	broken = false
-	check(t, held.Confirm(background, state(2), &previous), saved)
+	check(t, held.Confirm(background, repo.ConfirmParams{Next: state(2), Previous: &previous}), saved)
 }
 
 func TestConfirmAnswersByWhatIsStored(t *testing.T) {
@@ -62,7 +63,7 @@ func TestConfirmAnswersByWhatIsStored(t *testing.T) {
 			}
 			var log []string
 			inject(r, &log, nil, nil)
-			check(t, own(t, r).Confirm(background, next, c.previous), c.want)
+			check(t, own(t, r).Confirm(background, repo.ConfirmParams{Next: next, Previous: c.previous}), c.want)
 			synced := 0
 			for _, step := range log {
 				if step == stepSettle {

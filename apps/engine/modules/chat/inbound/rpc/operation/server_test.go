@@ -195,12 +195,12 @@ func (j *journals) Load(context.Context) (operation.Record, bool, error) {
 	return j.held, j.found, j.load
 }
 
-func (j *journals) Save(_ context.Context, next operation.Record, _ repo.OperationHold) error {
+func (j *journals) Save(_ context.Context, p repo.OperationSaveParams) error {
 	j.writes++
 	if j.save != nil {
 		return j.save
 	}
-	j.held, j.found = next, true
+	j.held, j.found = p.Next, true
 	return nil
 }
 

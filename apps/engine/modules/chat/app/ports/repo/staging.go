@@ -11,11 +11,16 @@ import (
 type Staging interface {
 	// Stage copies the selected files; on a failure it leaves nothing of them,
 	// and answers domain.ErrAttachmentLeftover where it could not.
-	Stage(ctx context.Context, id string, paths []string) ([]task.File, error)
+	Stage(context.Context, StageParams) ([]task.File, error)
 	// Verify reads the copies again and refuses one that changed.
 	Verify(ctx context.Context, files []task.File) error
 	// Remove deletes the copies of one operation; none is no failure.
 	Remove(ctx context.Context, id string) error
 	// Sweep deletes the copies of every operation.
 	Sweep(ctx context.Context) error
+}
+
+type StageParams struct {
+	ID    string
+	Paths []string
 }

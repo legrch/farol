@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -16,7 +17,7 @@ var (
 // Confirm reads the target on the held directory and, only where it is next,
 // syncs the directory: a state that can be read is not yet one that survives a
 // crash.
-func (o *owned) Confirm(ctx context.Context, next conversation.Stored, previous *conversation.Stored) error {
+func (o *owned) Confirm(ctx context.Context, p repo.ConfirmParams) error {
 	o.calls.Lock()
 	defer o.calls.Unlock()
 	if err := o.usable(ctx); err != nil {
@@ -26,12 +27,12 @@ func (o *owned) Confirm(ctx context.Context, next conversation.Stored, previous 
 	switch {
 	case err != nil:
 		return unknown(err)
-	case found && same(got, next):
+	case found && same(got, p.Next):
 		if err := o.held.sync(); err != nil {
 			return unknown(err)
 		}
 		return nil
-	case !found && previous == nil, found && previous != nil && same(got, *previous):
+	case !found && p.Previous == nil, found && p.Previous != nil && same(got, *p.Previous):
 		return unsaved(errKept)
 	}
 	return unknown(errCrossed)

@@ -41,13 +41,24 @@ type Owned interface {
 	Load(ctx context.Context) (state conversation.Stored, found bool, err error)
 	// Save replaces the stored state, dated at. A nil hold is no hold. A save
 	// that was not made for a lost hold also matches the hold's own error.
-	Save(ctx context.Context, state conversation.Stored, at time.Time, hold Hold) error
+	Save(context.Context, RegistrySaveParams) error
 	// Confirm settles what is stored after a save of unknown outcome. nil: next
 	// is stored and durable. ErrRegistryUnsaved: previous is still stored, or
 	// nothing when previous is nil. ErrRegistryUnknown: neither is proven, and a
 	// state that can be read but not made durable is that too.
-	Confirm(ctx context.Context, next conversation.Stored, previous *conversation.Stored) error
+	Confirm(context.Context, ConfirmParams) error
 	// Close gives the ownership up, once a running save has ended. It does nothing
 	// a second time.
 	Close() error
+}
+
+type RegistrySaveParams struct {
+	State conversation.Stored
+	At    time.Time
+	Hold  Hold
+}
+
+type ConfirmParams struct {
+	Next     conversation.Stored
+	Previous *conversation.Stored
 }

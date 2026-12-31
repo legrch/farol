@@ -70,7 +70,7 @@ func TestOpenSettlesTheOwingAgentsOfARealFileOnce(t *testing.T) {
 		first, parts := composed(t, directory)
 		// The file an earlier run left, written by the repository itself.
 		left, _, err := parts.Repository.Own(background)
-		if err != nil || left.Save(background, stored(tasks...), time.Now(), nil) != nil || left.Close() != nil {
+		if err != nil || left.Save(background, repo.RegistrySaveParams{State: stored(tasks...), At: time.Now(), Hold: nil}) != nil || left.Close() != nil {
 			t.Fatal(err)
 		}
 		result := must[*OpenResult](t)(first.Open(background, OpenCommand{}))

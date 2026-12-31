@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -30,7 +31,7 @@ func TestSourcesThatAreNotPlainSmallFilesAreRefused(t *testing.T) {
 		{"relative.txt", domain.ErrAttachmentSelection}, {pick("empty.txt", ""), domain.ErrAttachmentSelection},
 		{text + ".absent", domain.ErrAttachmentMissing}, {pick("a.bin", "x"), domain.ErrAttachmentType}, {oversized, domain.ErrAttachmentSize},
 	} {
-		_, err := r.Stage(ctx, operationID, []string{row.source})
+		_, err := r.Stage(ctx, repo.StageParams{ID: operationID, Paths: []string{row.source}})
 		if err != row.want {
 			t.Error(row.source, err, row.want)
 		}
@@ -57,13 +58,13 @@ func TestTheBudgetLeavesNoPartialOperation(t *testing.T) {
 		{[]string{pick("p.txt", "x"), pick("q.txt", "x"), pick("r.txt", "x"), pick("s.txt", "x"), pick("t.txt", "x")}, domain.ErrAttachmentSelection},
 		{nil, domain.ErrAttachmentSelection},
 	} {
-		if _, err := r.Stage(ctx, operationID, row.paths); err != row.want {
+		if _, err := r.Stage(ctx, repo.StageParams{ID: operationID, Paths: row.paths}); err != row.want {
 			t.Error(len(row.paths), err)
 		}
 		absent(t, filepath.Join(root, operationID))
 	}
 	// A failure leaves the operation free to stage again.
-	if _, err := r.Stage(ctx, operationID, []string{pick("z.txt", "x")}); err != nil {
+	if _, err := r.Stage(ctx, repo.StageParams{ID: operationID, Paths: []string{pick("z.txt", "x")}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -80,7 +81,7 @@ func TestAFailedCopyThatCannotBeTakenBackSaysSo(t *testing.T) {
 		}
 	}}
 	t.Cleanup(func() { _ = os.Chmod(own, 0o700) })
-	files, err := r.Stage(stops, operationID, []string{pick("a.txt", "x"), pick("b.txt", "y")})
+	files, err := r.Stage(stops, repo.StageParams{ID: operationID, Paths: []string{pick("a.txt", "x"), pick("b.txt", "y")}})
 	if files != nil || err != domain.ErrAttachmentLeftover {
 		t.Fatal(files, err)
 	}

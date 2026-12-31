@@ -75,11 +75,11 @@ func (s *store) Load(ctx context.Context) (operation.Record, bool, error) {
 	return record, found, err
 }
 
-func (s *store) Save(ctx context.Context, next operation.Record, hold repo.OperationHold) error {
+func (s *store) Save(ctx context.Context, p repo.OperationSaveParams) error {
 	s.calls = append(s.calls, "save")
-	write := func() error { return s.Operations.Save(ctx, next, hold) }
+	write := func() error { return s.Operations.Save(ctx, p) }
 	if s.saved != nil {
-		return s.saved(write, hold)
+		return s.saved(write, p.Hold)
 	}
 	return write()
 }
@@ -671,7 +671,7 @@ func TestLegacyAnswerKeepsItsTimeThroughRecoveryAndAcknowledgement(t *testing.T)
 		ID: one, Kind: operation.Readonly, Phase: operation.Intended, Created: d.clock.at, Updated: answered,
 		HasResult: true, Result: operation.Result{State: operation.Completed},
 	}
-	must(t, kept.Save(background, legacy, nil))
+	must(t, kept.Save(background, repo.OperationSaveParams{Next: legacy, Hold: nil}))
 	d.clock.at = signedOut.Updated.Add(time.Minute)
 	got, err := s.Recover(background, false, "")
 	must(t, err)

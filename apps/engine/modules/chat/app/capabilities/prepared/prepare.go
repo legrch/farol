@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -91,7 +92,7 @@ func (c *Capability) copied(ctx context.Context, id string, paths []string) ([]t
 	alarm := c.parts.Clock.After(copyLimit, func() { close(late) })
 	defer alarm.Stop()
 	go func() {
-		files, err := c.parts.Files.Stage(reading, id, paths)
+		files, err := c.parts.Files.Stage(reading, repo.StageParams{ID: id, Paths: paths})
 		read <- landed{files, err}
 	}()
 	c.parts.Gate.Unlock()

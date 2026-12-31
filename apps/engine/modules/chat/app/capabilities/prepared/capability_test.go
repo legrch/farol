@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -76,8 +77,8 @@ func (k keeper) Retain(_ context.Context, id string, outcome conversation.Outcom
 	return conversation.Known{State: "retained", Continuity: conversation.View(outcome)}, k.step("keep " + id)
 }
 
-func (e *effects) Stage(_ context.Context, id string, paths []string) ([]task.File, error) {
-	return []task.File{{Name: "a.txt", MIME: "text/plain", Bytes: 1, SHA256: "x", Path: "/staging/" + id + "/a.txt"}}, e.step("stage")
+func (e *effects) Stage(_ context.Context, p repo.StageParams) ([]task.File, error) {
+	return []task.File{{Name: "a.txt", MIME: "text/plain", Bytes: 1, SHA256: "x", Path: "/staging/" + p.ID + "/a.txt"}}, e.step("stage")
 }
 func (e *effects) Verify(context.Context, []task.File) error { return e.step("verify") }
 func (e *effects) Remove(context.Context, string) error      { return e.step("remove") }

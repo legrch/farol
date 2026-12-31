@@ -17,7 +17,7 @@ import (
 // The journal's own directory is closed to others again.
 func TestADirectoryThatOthersCanReach(t *testing.T) {
 	r, state := ledger(t)
-	must(t, r.Save(background, in(operation.Prepared), nil))
+	must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil}))
 	directory := filepath.Join(state, "chatgpt-task-journal")
 	must(t, os.Chmod(directory, 0o755))
 	_, found, err := r.Load(background)
@@ -69,7 +69,7 @@ func TestOnlyAPrivateFileIsRead(t *testing.T) {
 		}, repo.ErrOperationCorrupt},
 	} {
 		r, state := ledger(t)
-		must(t, r.Save(background, in(operation.Prepared), nil))
+		must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil}))
 		c.spoil(t, path(state))
 		if _, found, err := r.Load(background); found || !errors.Is(err, c.want) {
 			t.Error(name, err)
@@ -89,7 +89,7 @@ func TestADirectoryThatMovedIsNotWritten(t *testing.T) {
 		must(t, os.Mkdir(directory, 0o700))
 		return nil
 	})
-	err := r.Save(background, in(operation.Prepared), nil)
+	err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Prepared), Hold: nil})
 	if !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, repo.ErrOperationUnsafe) || stored(t, state) != "" {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestADirectoryThatMovesDuringTheCommit(t *testing.T) {
 				must(t, os.Mkdir(directory, 0o700))
 				return nil
 			})
-			err := r.Save(background, in(operation.Intended), nil)
+			err := r.Save(background, repo.OperationSaveParams{Next: in(operation.Intended), Hold: nil})
 			if !errors.Is(err, repo.ErrOperationUnknown) || errors.Is(err, repo.ErrOperationUnsaved) || stored(t, state) != "" {
 				t.Error(step, err)
 			}
@@ -116,7 +116,7 @@ func TestADirectoryThatMovesDuringTheCommit(t *testing.T) {
 	for _, step := range []string{"flush", "sync"} {
 		r, state := ledger(t)
 		directory := filepath.Dir(path(state))
-		must(t, r.Save(background, in(operation.Intended), nil))
+		must(t, r.Save(background, repo.OperationSaveParams{Next: in(operation.Intended), Hold: nil}))
 		fault(r, step, func() error {
 			must(t, os.Rename(directory, directory+".moved"))
 			must(t, os.Mkdir(directory, 0o700))

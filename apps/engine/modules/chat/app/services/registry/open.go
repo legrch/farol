@@ -65,7 +65,7 @@ func (s *Service) load(ctx context.Context, results []turn.Cancellation) (conver
 		return state, s.write(ctx, restored, nil)
 	}
 	// What can be read may be what a failed directory sync left.
-	if found && s.held.Confirm(ctx, loaded, nil) != nil {
+	if found && s.held.Confirm(ctx, repo.ConfirmParams{Next: loaded, Previous: nil}) != nil {
 		return state, errUnready
 	}
 	return state, nil
