@@ -21,7 +21,7 @@ type fencedProcess interface {
 }
 
 // child is the one retained command. Its answers are those of the pinned Child
-// of infra/process: one stop request whose result is shared and never repeated,
+// of infra/clients/process: one stop request whose result is shared and never repeated,
 // and an outcome that is unknown stays unknown.
 type child struct {
 	handle, scratch string

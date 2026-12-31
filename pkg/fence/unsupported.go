@@ -8,7 +8,7 @@ import (
 )
 
 // Supported reports that this build can fence a command. macOS confines its
-// commands with infra/process.
+// commands with infra/clients/process.
 const Supported = false
 
 // Run refuses: this platform has no fence and no unfenced mode.

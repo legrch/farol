@@ -193,7 +193,7 @@ crash/reopen recovery, installed and live-provider qualification remain open.
   [workspace discovery](modules/computer/discovery.md),
   [context](modules/computer/context.md),
   [write/edit preparation](modules/computer/mutation.md), and
-  [process lifecycle](modules/computer/infra/clients/process.md).
+  [process lifecycle](modules/computer/infra/process.md).
 - Chat: [module overview](modules/chat/README.md),
   [admission](modules/chat/admission.md),
   [lifecycle owner](modules/chat/lifecycle.md), and

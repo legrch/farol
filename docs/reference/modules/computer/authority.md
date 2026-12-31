@@ -306,7 +306,7 @@ same.
 
 The app, the engine and Computer run from the application bundle and attest it.
 The facts carry `executable` and `directory`, and before each start of the tunnel
-client `serve` confirms them with `Bundle` of `infra/tunnel`. It remembers, when
+client `serve` confirms them with `Bundle` of `infra/clients/tunnel`. It remembers, when
 it is composed, the bundle's directory, the Electron runtime and every path below
 the engine's own directory, which the desktop verified before it started the
 engine. Each recheck walks that directory again. It refuses another directory or

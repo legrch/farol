@@ -19,7 +19,7 @@ import (
 )
 
 // The compiler, seal and state of the Linux route over a host and a process
-// that are values. infra/fence proves the kernel's part.
+// that are values. pkg/fence proves the kernel's part.
 func fenceFixture(t *testing.T) (Config, nativeprocess.Command, nativeprocess.SeatbeltSelection, process.Invocation, func(string) (authority.RootIdentity, error)) {
 	t.Helper()
 	command := nativeprocess.Command{WorkspaceID: "work", Root: "/approved/work", Cwd: "/approved/work/project", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}

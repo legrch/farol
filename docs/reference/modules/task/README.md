@@ -49,7 +49,7 @@ owners), `store` (the scratch of a lifetime), `peer` (Computer and Chat), `clien
 serialization gate per dispatch; `infra/intent` supplies the unchanged SHA-256
 intention fingerprint. Trusted composition must inject both. `app` names no
 encoding (ADR-0004): `infra/repos/task` owns the journal records, `infra/intent`
-and `infra/policy` encode what they hash, and `infra/settings` owns the canonical
+and `infra/clients/policy` encode what they hash, and `infra/clients/settings` owns the canonical
 form that saved settings are compared by. These adapters
 perform no provider calls and own no cross-operation singleton state. Chat
 model turns and browser slots remain outside this module. No nested Go module or private transport is

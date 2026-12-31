@@ -565,7 +565,7 @@ the parent's one lost-watchdog cleanup attempt is distinct from permission denia
 The original root exit code/signal, when actually reported, remains separate from
 the controller's refusal status. Scratch and admission remain fail closed.
 
-The watchdog is Farol's own Go program; [process ownership](reference/modules/computer/infra/clients/process.md#the-watchdog-as-a-mode-of-the-engines-executable)
+The watchdog is Farol's own Go program; [process ownership](reference/modules/computer/infra/process.md#the-watchdog-as-a-mode-of-the-engines-executable)
 says what its tests run and what is still owed on macOS. They do not repair a
 native EPERM, qualify native permissions, prove full detached-descendant cleanup or
 qualify the NEW connector.

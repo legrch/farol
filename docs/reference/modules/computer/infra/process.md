@@ -185,7 +185,7 @@ and the separate native, source and installed evidence.
 
 On Linux the engine runs restricted connector commands behind `pkg/fence`. Linux is a development and server platform for now, not a released product: there is no Linux package, and no line of `tooling/shell-platform.json` speaks for it. That record pins the macOS route and the exact list of files in `infra/process`, so the Linux route lives beside it and no pinned file knows about it.
 
-`infra/confinement` takes the same command, approval snapshot and selection as the Seatbelt route and turns the approval into a `fence.Plan`. The plan names everything the command may reach. The pinned scope rules and the pinned child are not exported, so this package holds its own copy of both with the same refusals, states and answers; its tests hold them to that contract. There is no unfenced mode, no switch for one and no fallback.
+`infra/clients/confinement` takes the same command, approval snapshot and selection as the Seatbelt route and turns the approval into a `fence.Plan`. The plan names everything the command may reach. The pinned scope rules and the pinned child are not exported, so this package holds its own copy of both with the same refusals, states and answers; its tests hold them to that contract. There is no unfenced mode, no switch for one and no fallback.
 
 ### What holds the command
 
@@ -262,7 +262,7 @@ The command's exit is recorded before its private directory is removed. A stop, 
 
 ### How Linux is qualified
 
-The tests of `infra/fence` and `infra/confinement` run in `go test ./...` on hosted Ubuntu 24.04. They start real commands. Each rule also runs once with that rule taken out of the test's copy, and the forbidden effect then has to happen. The hosted kernel confines signals itself; one test also starts a command with the rules of the oldest accepted Landlock version, where the filter denies them. That is not a run on such a kernel. arm64 is covered by the filter's tables and tests of the program, not by a run. A developer's macOS run proves only the plan, the rights, the filter program and the state rules.
+The tests of `pkg/fence` and `infra/clients/confinement` run in `go test ./...` on hosted Ubuntu 24.04. They start real commands. Each rule also runs once with that rule taken out of the test's copy, and the forbidden effect then has to happen. The hosted kernel confines signals itself; one test also starts a command with the rules of the oldest accepted Landlock version, where the filter denies them. That is not a run on such a kernel. arm64 is covered by the filter's tables and tests of the program, not by a run. A developer's macOS run proves only the plan, the rights, the filter program and the state rules.
 
 ## Developer Shell direction and current evidence
 
@@ -881,7 +881,7 @@ which covers the Finder login and repeated builds through the scratch owner.
 `macos-26A434-arm64-engine-watchdog-v38`. It changed tool discovery, Git helper
 selection, offline cache access, scratch cache cleanup and the command budget. The
 four commands below, `task dev:test:tools`, the v36 check and `^TestNativeWorkspace`
-of `infra/shell` passed for it on 30 December 2026 on the owner's Mac outside any
+of `infra/clients/shell` passed for it on 30 December 2026 on the owner's Mac outside any
 sandbox.
 
 **Previous qualification.** The previous record was

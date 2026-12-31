@@ -1,6 +1,6 @@
 // Package confinement prepares and owns the commands of the Linux route: it
-// turns one approval into the plan of infra/fence and keeps the one child that
-// runs under it. The names, states and answers are those of infra/process. That
+// turns one approval into the plan of pkg/fence and keeps the one child that
+// runs under it. The names, states and answers are those of infra/clients/process. That
 // package owns the macOS route, and its platform record pins its exact list of
 // files, so this route lives beside it.
 package confinement

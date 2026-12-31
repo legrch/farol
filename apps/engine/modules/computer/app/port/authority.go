@@ -1,5 +1,5 @@
 // Package port keeps only the three port types that the content-pinned files of
-// infra/process name. Moving them changes those files, which needs a new native
+// infra/clients/process name. Moving them changes those files, which needs a new native
 // qualification; every other Computer port lives under app/ports.
 package port
 

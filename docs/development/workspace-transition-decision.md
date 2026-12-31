@@ -177,7 +177,7 @@ verification observations and publication receipts are separate facts.
 
 Do not copy `ShellVerified` across a rebind or treat it as enduring consent.
 It is current readiness evidence: `shellVerified` in Computer's `domain/approval`
-derives it from current generation/build/root checks, and `infra/shell/shell.go`
+derives it from current generation/build/root checks, and `infra/clients/shell/shell.go`
 gates shell preparation on it. Preserve and revalidate that exact effective-approval field;
 invalidate stale proof and withhold shell capability until fresh current checks
 qualify it. Likewise recompute effective capabilities/Commands from current
