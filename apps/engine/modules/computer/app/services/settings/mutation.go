@@ -2,24 +2,10 @@ package settings
 
 import (
 	"context"
-	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
-
-// superseding gives the next revision to a change that changes nothing.
-func superseding(change settings.Change) settings.Change {
-	return func(before *document.Object) (*document.Object, error) {
-		next, err := change(before)
-		if err == nil && next == before {
-			next = before.With("revision", before.Count("revision")+1)
-		}
-		return next, err
-	}
-}
 
 // checks are what one fence of a write asks, in order.
 type checks []func() error
@@ -48,19 +34,6 @@ func (s *Service) durable(expected *document.Object, changed *bool) func() error
 		}
 		return nil
 	}
-}
-
-// code is the refusal of a rule as the desktop knows it.
-func code(err error) string {
-	var choice settings.Refusal
-	var record connector.Refusal
-	switch {
-	case errors.As(err, &choice) && refusals[string(choice)]:
-		return string(choice)
-	case errors.As(err, &record) && refusals[string(record)]:
-		return string(record)
-	}
-	return codeUnavailable
 }
 
 func (s *Service) hold(operation string, lease peer.DocumentLease) {

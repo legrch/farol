@@ -267,6 +267,14 @@ func RecordRoute(route *document.Object, revision uint64, now string) Change {
 	}
 }
 
+// Routed puts the route itself into the document: when it was approved, and over
+// which revision, is no part of what it gives.
+func Routed(route *document.Object) Change {
+	return func(held *document.Object) (*document.Object, error) {
+		return held.With("nativeHosts.taskRoute", route), nil
+	}
+}
+
 // ClearRoute forgets the Task route.
 func ClearRoute(d *document.Object) (*document.Object, error) {
 	if d.At("nativeHosts.taskRoute") == nil {

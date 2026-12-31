@@ -784,7 +784,7 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 		"commands off":     {verified(t), applied("commands", `{"commands":"none"}`), false},
 		"Tasks off":        {routed, applied("clearCodexRoute", "{}"), true},
 		"another route": {routed, func(t *testing.T, s *Service) connector.Recorded {
-			return said(change(t, s, Writer{Edit: routing(route(t, "2"))}))
+			return said(change(t, s, Writer{Edit: rules.Routed(route(t, "2"))}))
 		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1414,36 +1414,6 @@ func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
 	refusal = "CONNECTOR_STOP_REQUIRED"
 	if got := publish(PublishCommand{Withheld: true}); got.Status != Refused || got.Code != refusal || !got.Withheld {
 		t.Fatalf("a withheld publication: %+v", got)
-	}
-}
-
-// A change without an answer comes as itself, and one that cannot be read, or is
-// none that the authority applies, as a change nobody can name. A route change that
-// an earlier engine left open reads no more, well formed as it is: what it was to
-// give or take is unknown.
-func TestWhatWasLeftOpenIsNamedWhereItCanBe(t *testing.T) {
-	const id, at = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "2026-12-23T00:00:00.000Z"
-	commands := Asked{Kind: "commands", Input: []byte(`{"commands":"none"}`)}
-	left := PublishCommand{Unanswered: []Asked{commands}}.left()
-	if left.Unknown || len(left.Changes) != 1 {
-		t.Fatalf("a named change: %+v", left)
-	}
-	if next, err := left.Changes[0](verified(t).With("computer.commands", "verification")); err != nil || next.Text("computer.commands") != "none" {
-		t.Fatal("not the change that was asked", err)
-	}
-	for _, odd := range []Asked{
-		{Kind: "codexRoute", Input: []byte(`{"workspaceId":"` + id + `","transport":"codex-shared-proxy/v1","socketPath":"/s","expectedCodexHome":"/h","projectId":"` + id +
-			`","projectRoot":"/p","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/p/.git","execution":{"sandbox":"read-only","approvalPolicy":"on-request"},` +
-			`"harness":"codex","computerGeneration":1,"hostGeneration":1,"approvedAt":"` + at + `","expiresAt":1}`)},
-		{Kind: "visitStep", Input: []byte(`{"step":"chatgpt"}`)},
-		{Kind: "commands", Input: []byte(`{`)},
-	} {
-		if left := (PublishCommand{Unanswered: []Asked{commands, odd}}).left(); !left.Unknown || len(left.Changes) != 1 {
-			t.Errorf("%s: %+v", odd.Kind, left)
-		}
-	}
-	if left := (PublishCommand{}).left(); left.Unknown || len(left.Changes) != 0 {
-		t.Error("something was left open", left)
 	}
 }
 

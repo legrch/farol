@@ -34,7 +34,7 @@ const (
 
 // The codes of the answers, as the desktop has always spelled them.
 const (
-	codeUnavailable = "SETTINGS_UNAVAILABLE"
+	codeUnavailable = settings.CodeUnavailable
 	codeInvalid     = "SETTINGS_INPUT_INVALID"
 	codeIncomplete  = "SETUP_INCOMPLETE"
 	codeAuthority   = "AUTHORITY_CHANGE_IN_PROGRESS"
@@ -54,15 +54,6 @@ const (
 )
 
 var heldHere = map[Status]string{Refused: codeNotSavedHeldHere, Unknown: codeUnconfirmedHeldHere}
-
-// refusals are what a rule may answer with. Another one means the rule
-// could not read the request: no rule ruled.
-var refusals = map[string]bool{
-	codeInvalid: true, codeAuthority: true, codeUncertain: true,
-	"WORKSPACE_SELECTION_PROTECTED": true, "WORKSPACE_NOT_FOUND": true, "WORKSPACE_ROOT_CHANGED": true,
-	"WORKSPACE_LIMIT_REACHED": true, "WORKSPACE_VERIFICATION_FAILED": true, "CODEX_HOST_INCOMPATIBLE": true,
-	"CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN": true, "CONNECTOR_APP_VERIFICATION_STATE_CHANGED": true,
-}
 
 var (
 	errFenced     = errors.New("TASK_SETTINGS_SOURCE_CHANGED")
@@ -95,7 +86,7 @@ type Outcome struct {
 	Error    string
 	Held     string
 	Withheld bool
-	Stays    *AccessStays
+	Stays    *settings.AccessStays
 	Served   settings.Served
 	// SourceChanged says a credential settlement found another durable document.
 	SourceChanged bool
@@ -170,7 +161,7 @@ type Service struct {
 	holding string
 	// withheld is what the asked documents say of the held one; see judge.
 	withheld bool
-	stays    *AccessStays // protected by mu
+	stays    *settings.AccessStays // protected by mu
 	floor    uint64
 	fenced   bool
 	// sequence counts the states shown; changed is closed at each one.
@@ -203,7 +194,7 @@ type Service struct {
 	withdrawn bool
 	// asked are the reductions that are not known as saved: what is published
 	// gives no more than any of them; see held.go.
-	asked []reduction
+	asked settings.Holds
 	// announced is the owner's reduction under way. recalled says the mark was
 	// read, onDisk what it was last given to say, and recorded that it does.
 	announced          *settings.Reduction

@@ -90,11 +90,11 @@ func (s *Service) later() {
 func (s *Service) heldOver(saved *document.Object) bool {
 	s.turn.lock()
 	defer s.turn.unlock()
-	if !s.owes() || s.covered(s.floored(saved)) || !s.again() {
+	if !s.owes() || s.asked.Covered(s.floored(saved)) || !s.again() {
 		return false
 	}
 	s.settleMark()
-	if s.covered(s.floored(s.current())) {
+	if s.asked.Covered(s.floored(s.current())) {
 		return false
 	}
 	s.mu.lock()
@@ -153,7 +153,7 @@ func (s *Service) restore(ctx context.Context) Outcome {
 	// What the file shows as saved is held no longer. Otherwise it would give back
 	// what a refused write was to take away: the approval stays unpublished.
 	s.settleMark()
-	withheld := !s.covered(s.floored(s.current()))
+	withheld := !s.asked.Covered(s.floored(s.current()))
 	// Otherwise one attempt: whatever becomes of it is not owed, so no asking
 	// repeats it.
 	s.mu.lock()

@@ -3,7 +3,6 @@ package settings
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -33,9 +32,9 @@ type PublishResult struct {
 // a later one is made without it.
 func (s *Service) Publish(ctx context.Context, command PublishCommand) (*PublishResult, error) {
 	defer s.startProbe(ctx)
-	left := command.left()
-	if left.Unknown || len(left.Changes) > 0 {
-		if _, err := s.Withhold(ctx, left); err != nil {
+	changes, unknown := request.Left(command.Operations, command.Barrier, command.Unanswered, command.Withheld)
+	if unknown || len(changes) > 0 {
+		if _, err := s.Withhold(ctx, WithholdCommand{Changes: changes, Unknown: unknown}); err != nil {
 			return nil, err
 		}
 	}
@@ -62,38 +61,13 @@ func (s *Service) Publish(ctx context.Context, command PublishCommand) (*Publish
 	return result, nil
 }
 
-// left is what the engine before this one left open. A change that cannot be read
-// counts as one that nobody can name.
-func (c PublishCommand) left() WithholdCommand {
-	barrier := c.Barrier
-	if barrier == nil && c.Withheld {
-		// An unreadable log has no provable end.
-		barrier = &request.Barrier{}
-	}
-	remaining, unknown := request.Outstanding(c.Operations, barrier)
-	left := WithholdCommand{Unknown: unknown}
-	remaining = append(remaining, c.Unanswered...)
-	for _, open := range remaining {
-		change, err := open.Decided()
-		if err != nil || !admission.Applied(open.Kind) {
-			left.Unknown = true
-			continue
-		}
-		if open.Kind == "commands" {
-			change = settings.ReduceCommands(change)
-		}
-		left.Changes = append(left.Changes, change)
-	}
-	return left
-}
-
 // serve is Publish over a readable document, for a caller that holds the turn.
 func (s *Service) serve(ctx context.Context) Outcome {
 	current := s.current()
 	if current == nil || s.lost() || s.doubted != nil || s.authority == nil {
 		return s.refused(codeUnavailable)
 	}
-	if !s.covered(s.floored(current)) {
+	if !s.asked.Covered(s.floored(current)) {
 		// Held back. While a Stop restricts, that is still what is answered.
 		if s.restricted(ctx) {
 			return s.refused(codeAuthority)

@@ -391,6 +391,10 @@ func TestEveryRefusalHasARow(t *testing.T) {
 		if !ok {
 			return true
 		}
+		// The fallback code and the list of what a rule may answer are no rule.
+		if kind, typed := spec.Type.(*ast.Ident); !typed || kind.Name != "Refusal" {
+			return true
+		}
 		for _, value := range spec.Values {
 			code, err := strconv.Unquote(value.(*ast.BasicLit).Value)
 			if err != nil {

@@ -47,6 +47,6 @@ func (s *Service) Withhold(ctx context.Context, command WithholdCommand) (*Withh
 // what is to be held. The mark says so too where the owner's own change is not
 // known. The caller holds the turn.
 func (s *Service) withhold(marked bool) {
-	s.ask(settings.Reduction{}, marked)
+	s.asked = s.asked.With(settings.Reduction{}, marked)
 	s.holdBack()
 }

@@ -77,16 +77,16 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 		// for it ends everything, also where a Stop keeps it unpublished.
 		ended := s.asked
 		if w.keep {
-			s.asked = nil
+			s.asked = settings.Holds{}
 		} else {
 			if byOwner(ctx) {
-				s.asked = s.rebased(before, saved)
+				s.asked = s.asked.Rebased(before, saved)
 			}
-			s.drop(saved)
+			s.asked = s.asked.After(saved)
 		}
 		// Any other change leaves the rest withdrawn over the saved document, and
 		// owed.
-		if publisher == nil || !s.covered(saved) {
+		if publisher == nil || !s.asked.Covered(saved) {
 			return nil
 		}
 		s.serving()

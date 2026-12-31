@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -201,5 +202,52 @@ func TestUnreadableEvidenceAndOverflow(t *testing.T) {
 	barrier.Order = 2
 	if _, unknown := Outstanding([]Operation{op}, barrier); unknown {
 		t.Error("owner did not settle overflow")
+	}
+}
+
+// A change without an answer comes as itself, and one that cannot be read, or is
+// none that the authority applies, as a change nobody can name. A route change that
+// an earlier engine left open reads no more, well formed as it is: what it was to
+// give or take is unknown.
+func TestWhatWasLeftOpenIsNamedWhereItCanBe(t *testing.T) {
+	const id, at = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "2026-12-23T00:00:00.000Z"
+	commands := Asked{Kind: "commands", Input: []byte(`{"commands":"none"}`)}
+	changes, unknown := Left(nil, nil, []Asked{commands}, false)
+	if unknown || len(changes) != 1 {
+		t.Fatalf("a named change: %d, unknown %v", len(changes), unknown)
+	}
+	if next, err := changes[0](document.New().With("computer.commands", "verification")); err != nil || next.Text("computer.commands") != "none" {
+		t.Fatal("not the change that was asked", err)
+	}
+	for _, odd := range []Asked{
+		{Kind: "codexRoute", Input: []byte(`{"workspaceId":"` + id + `","transport":"codex-shared-proxy/v1","socketPath":"/s","expectedCodexHome":"/h","projectId":"` + id +
+			`","projectRoot":"/p","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/p/.git","execution":{"sandbox":"read-only","approvalPolicy":"on-request"},` +
+			`"harness":"codex","computerGeneration":1,"hostGeneration":1,"approvedAt":"` + at + `","expiresAt":1}`)},
+		{Kind: "visitStep", Input: []byte(`{"step":"chatgpt"}`)},
+		{Kind: "commands", Input: []byte(`{`)},
+	} {
+		if changes, unknown := Left(nil, nil, []Asked{commands, odd}, false); !unknown || len(changes) != 1 {
+			t.Errorf("%s: %d, unknown %v", odd.Kind, len(changes), unknown)
+		}
+	}
+	if changes, unknown := Left(nil, nil, nil, false); unknown || len(changes) != 0 {
+		t.Error("something was left open", len(changes), unknown)
+	}
+}
+
+// An engine that withheld a change nobody can name, or a window that could keep
+// no more, leaves what is unknown.
+func TestAWithheldChangeIsUnknown(t *testing.T) {
+	for name, row := range map[string]struct {
+		barrier           *Barrier
+		withheld, unknown bool
+	}{
+		"nothing":   {nil, false, false},
+		"withheld":  {nil, true, true},
+		"a barrier": {&Barrier{}, false, true},
+	} {
+		if changes, unknown := Left(nil, row.barrier, nil, row.withheld); unknown != row.unknown || len(changes) != 0 {
+			t.Error(name, len(changes), unknown)
+		}
 	}
 }

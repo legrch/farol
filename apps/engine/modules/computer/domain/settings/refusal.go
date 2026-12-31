@@ -1,5 +1,11 @@
 package settings
 
+import (
+	"errors"
+
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+)
+
 // Refusal is a known refusal: the settings are unchanged.
 type Refusal string
 
@@ -25,3 +31,28 @@ const (
 	// is still there.
 	HostIncompatible Refusal = "CODEX_HOST_INCOMPATIBLE"
 )
+
+// CodeUnavailable is the code of an error that no rule ruled.
+const CodeUnavailable = "SETTINGS_UNAVAILABLE"
+
+// refusals are what a rule may answer with. Another one means the rule
+// could not read the request: no rule ruled.
+var refusals = map[string]bool{
+	string(InputInvalid): true, string(AuthorityMoved): true, string(ConnectorUnknown): true,
+	string(RootProtected): true, string(FolderMissing): true, string(RootChanged): true,
+	string(FoldersFull): true, string(CheckOutdated): true, string(HostIncompatible): true,
+	string(connector.RefusedAppUnknown): true, string(connector.RefusedAppChanged): true,
+}
+
+// RuleCode is the refusal of a rule as the desktop knows it.
+func RuleCode(err error) string {
+	var choice Refusal
+	var record connector.Refusal
+	switch {
+	case errors.As(err, &choice) && refusals[string(choice)]:
+		return string(choice)
+	case errors.As(err, &record) && refusals[string(record)]:
+		return string(record)
+	}
+	return CodeUnavailable
+}

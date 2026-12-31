@@ -137,7 +137,7 @@ func (writer Writer) write(ctx context.Context, command ChangeCommand, measured 
 			return s.refused(codeReadFailed)
 		}
 		if err := writer.Saved(saved); err != nil {
-			return s.refused(code(err))
+			return s.refused(settings.RuleCode(err))
 		}
 	}
 	w := writing{change: writer.Edit, proven: writer.Proven, fresh: writer.Host, adopt: writer.Settle,
@@ -180,7 +180,7 @@ func (writer Writer) write(ctx context.Context, command ChangeCommand, measured 
 		before := s.floored(current)
 		next, err := writer.Rule(before)
 		if err != nil {
-			return s.refused(code(err))
+			return s.refused(settings.RuleCode(err))
 		}
 		if writer.Holds != nil && !writer.Holds(next, before) {
 			return s.refused(codeUnavailable)
@@ -188,13 +188,13 @@ func (writer Writer) write(ctx context.Context, command ChangeCommand, measured 
 		if writer.Admit != nil && !writer.Admit() {
 			return s.refused(codeAuthority)
 		}
-		if writer.SkipUnchanged && !writer.Supersedes && next == before && !s.confirms(ctx) && !(w.keep && len(s.asked) > 0) {
+		if writer.SkipUnchanged && !writer.Supersedes && next == before && !s.confirms(ctx) && !(w.keep && !s.asked.None()) {
 			return s.done()
 		}
 		w.change = func(*document.Object) (*document.Object, error) { return next, nil }
 	}
 	if writer.Supersedes {
-		w.change = superseding(w.change)
+		w.change = settings.Superseding(w.change)
 	}
 	if !writer.Host {
 		outcome := s.commit(ctx, w)

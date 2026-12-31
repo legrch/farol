@@ -50,13 +50,7 @@ func (s *Service) lowers(change settings.Change) *settings.Reduction {
 	s.mu.lock()
 	floor := s.floor
 	s.mu.unlock()
-	// Whether the connector stops is not known yet, and is no part of what the
-	// change takes away.
-	candidate, err := settings.Publication(before, change, settings.Write{Floor: floor, Unstopped: true})
-	if err != nil || !settings.TakenByChoice(before, candidate) {
-		return nil
-	}
-	return &settings.Reduction{Before: before, Lowered: candidate}
+	return settings.Lowers(before, change, floor)
 }
 
 // unheard refuses a change over a file that a write left unread. What the owner

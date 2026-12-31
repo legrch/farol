@@ -119,9 +119,11 @@ function codesOf(file: string): string[] {
 
 function answers(files: readonly string[]): string[] {
   // A record that refuses is answered with the settings service's own code.
-  const records = [...constants("app/services/settings").values()].filter(
-    (code) => !folders.has(code) && code !== saved,
-  );
+  // The code of an error that no rule ruled is declared beside the rules.
+  const records = [
+    ...constants("app/services/settings").values(),
+    constants("domain/settings").get("CodeUnavailable")!,
+  ].filter((code) => !folders.has(code) && code !== saved);
   return [...new Set([...files.flatMap(codesOf), ...records])]
     .filter((code) => !inputs.has(code))
     .sort();

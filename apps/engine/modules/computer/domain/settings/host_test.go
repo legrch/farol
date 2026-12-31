@@ -290,3 +290,13 @@ func TestATimeIsSpelledAsTheFileSpellsIt(t *testing.T) {
 		t.Fatal(Moment(at))
 	}
 }
+
+func TestARoutedDocumentHoldsTheRouteItself(t *testing.T) {
+	route := document.New().With("workspaceId", "a")
+	for name, d := range map[string]*document.Object{"without one": rich(t).With("nativeHosts.taskRoute", nil), "with one": rich(t)} {
+		got, err := Routed(route)(d)
+		if err != nil || !document.Same(got.At("nativeHosts.taskRoute"), route) || got.Count("revision") != d.Count("revision") {
+			t.Error(name, err)
+		}
+	}
+}

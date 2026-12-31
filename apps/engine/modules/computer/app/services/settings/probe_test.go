@@ -153,7 +153,7 @@ func TestALookThatFindsNothingLeavesTheCheckToTheNextPublication(t *testing.T) {
 		w.on = nil
 		// This fixture has no Git metadata for route admission. Install the
 		// already approved route before asking for the next publication.
-		outcome(t, change(t, s, Writer{Edit: routing(route(t, "1"))}), Done, "")
+		outcome(t, change(t, s, Writer{Edit: settings.Routed(route(t, "1"))}), Done, "")
 		s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
 		if got := publishes(t, s); got.Status != Refused {
 			t.Fatal(got.Status)

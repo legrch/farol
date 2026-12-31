@@ -100,7 +100,7 @@ func (c Changes) ForgetRoute(ctx context.Context) (connector.Recorded, error) {
 func (c Changes) AnnouncedRoute(route *document.Object) func(context.Context) (unmade func(refused bool) (code string)) {
 	change := settings.Change(settings.ClearRoute)
 	if route != nil {
-		change = routing(route)
+		change = settings.Routed(route)
 	}
 	return Writer{Settings: c.Settings, Edit: change}.announcing(AnnounceCommand{})
 }
@@ -115,8 +115,7 @@ func (s *Service) leaves(ctx context.Context, decided settings.Change) bool {
 	if err != nil || shown.Document == nil || shown.Unread {
 		return false
 	}
-	next, err := decided(shown.Document)
-	return err == nil && next == shown.Document
+	return settings.Leaves(shown.Document, decided)
 }
 
 // Authorities is the document's owner as a change of the authority uses it.

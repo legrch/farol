@@ -69,10 +69,10 @@ func (s *Service) found() {
 		return
 	}
 	for _, taken := range s.onDisk.Reductions {
-		s.ask(taken, true)
+		s.asked = s.asked.With(taken, true)
 	}
 	if s.onDisk.Unknown {
-		s.ask(settings.Reduction{}, true)
+		s.asked = s.asked.With(settings.Reduction{}, true)
 	}
 	s.holdBack()
 }
@@ -99,7 +99,7 @@ func (s *Service) recall() {
 // it already. A failure is tried again: by the next change, and beside the
 // window's asking.
 func (s *Service) record() {
-	s.bring(func() settings.HeldAccess { return s.kept(s.asked) })
+	s.bring(func() settings.HeldAccess { return s.asked.Marked(s.announced) })
 }
 
 // bring has the mark hold exactly what is answered once an earlier call is taken
@@ -111,7 +111,7 @@ func (s *Service) bring(holds func() settings.HeldAccess) {
 		return
 	}
 	idle := s.collect()
-	if held := holds(); !s.recorded || !sameHeld(s.onDisk, held) {
+	if held := holds(); !s.recorded || !s.onDisk.Same(held) {
 		s.recorded = false
 		if mark := s.deps.Held; idle && mark != nil {
 			s.call(&marking{held: held}, func(under *marking) {
@@ -138,6 +138,6 @@ func (s *Service) bring(holds func() settings.HeldAccess) {
 // until that word is saved.
 func (s *Service) unmark() bool {
 	s.announced = nil
-	s.bring(func() settings.HeldAccess { return s.kept(nil) })
+	s.bring(func() settings.HeldAccess { return settings.Holds{}.Marked(s.announced) })
 	return s.recorded || s.deps.Held == nil
 }

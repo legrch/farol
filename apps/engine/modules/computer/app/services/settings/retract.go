@@ -48,7 +48,7 @@ func (s *Service) Retract(ctx context.Context, command RetractCommand) (*Retract
 // withdraws what is published, which grants what he took away. The approval is
 // owed, so that the next reading of the file judges it.
 func (s *Service) retain(ctx context.Context, taken settings.Reduction) {
-	s.ask(taken, true)
+	s.asked = s.asked.With(taken, true)
 	s.settleMark()
 	s.inherited = true
 	s.mu.lock()
@@ -57,7 +57,7 @@ func (s *Service) retain(ctx context.Context, taken settings.Reduction) {
 	if current := s.current(); s.lost() {
 		// The state says what came of it.
 		_ = s.fence(ctx)
-	} else if current != nil && !s.covered(s.floored(current)) && s.doubted == nil && s.authority != nil {
+	} else if current != nil && !s.asked.Covered(s.floored(current)) && s.doubted == nil && s.authority != nil {
 		// Also while a Stop restricts: that refuses every read by itself, but only
 		// for as long as it lasts, and what is shown as served goes at once.
 		_ = s.unpublish(ctx)
@@ -70,7 +70,7 @@ func (s *Service) retain(ctx context.Context, taken settings.Reduction) {
 func (s *Service) miss(ctx context.Context, change settings.Change) {
 	saved, err := s.deps.Documents.Load()
 	if err != nil || saved == nil {
-		s.ask(settings.Reduction{}, true)
+		s.asked = s.asked.With(settings.Reduction{}, true)
 		s.holdBack()
 		return
 	}

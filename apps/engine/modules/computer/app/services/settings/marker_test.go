@@ -213,7 +213,7 @@ func TestAStartDoesNotWaitForAHangingMark(t *testing.T) {
 				release()
 				later(t, s, w)
 				marks(t, w)
-				if !sameHeld(w.mark.held, held) || w.served {
+				if !w.mark.held.Same(held) || w.served {
 					t.Fatal(w.mark.held, w.served)
 				}
 				outcome(t, owned(t, s, keep), Done, "")

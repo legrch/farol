@@ -52,6 +52,43 @@ func as[T any](object *document.Object) (value T, err error) {
 	return value, json.Unmarshal(document.Compact(object), &value)
 }
 
+// Superseding gives the next revision to a change that changes nothing.
+func Superseding(change Change) Change {
+	return func(before *document.Object) (*document.Object, error) {
+		next, err := change(before)
+		if err == nil && next == before {
+			next = before.With("revision", before.Count("revision")+1)
+		}
+		return next, err
+	}
+}
+
+// Leaves reports a change that answers d as it is.
+func Leaves(d *document.Object, change Change) bool {
+	next, err := change(d)
+	return err == nil && next == d
+}
+
+// Inherited classifies one change of the engine before this one over the saved
+// document: candidate is what it makes of it, takes says that it takes something
+// away, and unknown that nobody can say.
+func Inherited(before *document.Object, change Change) (candidate *document.Object, takes, unknown bool) {
+	candidate, err := change(before)
+	switch {
+	case errors.Is(err, FolderMissing):
+		// The folder is not in the document: there is nothing to take from it.
+	case errors.Is(err, HostIncompatible):
+		// The rule refuses it over this document, so the saved Codex stays chosen.
+	case errors.Is(err, AuthorityMoved):
+		// The saved choice already excludes the requested grant.
+	case err != nil:
+		return candidate, false, true
+	case TakesAway(before, candidate):
+		return candidate, true, false
+	}
+	return candidate, false, false
+}
+
 // Held is the connector record of a document with the Computer facts it is
 // judged against.
 func Held(d *document.Object) (connector.Settings, error) { return record(d) }

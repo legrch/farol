@@ -2,8 +2,6 @@ package settings
 
 import (
 	"context"
-	"errors"
-	"slices"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -14,55 +12,23 @@ import (
 // restricted, it is asked again.
 const roomRetry = 30 * time.Second
 
-// covered reports that publishing saved gives back nothing that a refused write
-// was to take away. The caller holds the turn.
-func (s *Service) covered(saved *document.Object) bool {
-	return !slices.ContainsFunc(s.asked, func(asked reduction) bool { return asked.Takes(saved) })
-}
-
-// AccessStays names the single folder whose access is still in the file.
-type AccessStays struct{ Allowed, Folder string }
-
-func (s *Service) remaining(saved *document.Object) *AccessStays {
-	var stays *AccessStays
-	var id string
-	for _, item := range s.asked {
-		if !item.Takes(saved) {
-			continue
-		}
-		allowed, folder, label := item.Stays(saved)
-		if allowed == "" || label == "" || id != "" && id != folder {
-			return nil
-		}
-		if stays == nil || allowed == "folder" {
-			stays = &AccessStays{allowed, label}
-			id = folder
-		}
-	}
-	return stays
-}
-
 // judge shows whether the document is withheld, which a write and a publication
 // may have changed. What cannot be read is, where anything was refused. The
 // caller holds the turn.
 func (s *Service) judge() {
 	current := s.current()
-	withheld := len(s.asked) > 0 && (current == nil || !s.covered(s.floored(current)))
-	var stays *AccessStays
+	withheld := !s.asked.None() && (current == nil || !s.asked.Covered(s.floored(current)))
+	var stays *settings.AccessStays
 	if withheld && current != nil {
-		stays = s.remaining(s.floored(current))
+		stays = s.asked.Stays(s.floored(current))
 	}
 	s.mu.lock()
 	defer s.mu.unlock()
-	if s.withheld != withheld || !equalAccess(s.stays, stays) {
+	if s.withheld != withheld || !s.stays.Same(stays) {
 		s.stays = stays
 		s.withheld = withheld
 		s.mark()
 	}
-}
-
-func equalAccess(a, b *AccessStays) bool {
-	return a == b || a != nil && b != nil && *a == *b
 }
 
 // judged is an outcome with the state after judge.
@@ -77,17 +43,11 @@ func (s *Service) judged(outcome Outcome) Outcome {
 // inherit holds one change of the engine before this one where it still takes
 // something away from the saved document. The caller holds the turn.
 func (s *Service) inherit(ctx context.Context, before *document.Object, change settings.Change) {
-	candidate, err := change(before)
+	candidate, takes, unknown := settings.Inherited(before, change)
 	switch {
-	case errors.Is(err, settings.FolderMissing):
-		// The folder is not in the document: there is nothing to take from it.
-	case errors.Is(err, settings.HostIncompatible):
-		// The rule refuses it over this document, so the saved Codex stays chosen.
-	case errors.Is(err, settings.AuthorityMoved):
-		// The saved choice already excludes the requested grant.
-	case err != nil:
+	case unknown:
 		s.withhold(true)
-	case settings.TakesAway(before, candidate):
+	case takes:
 		s.reduce(ctx, before, candidate)
 		s.holdBack()
 	}

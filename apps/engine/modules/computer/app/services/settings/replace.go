@@ -128,8 +128,8 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 		if written.Publication != settings.DocumentCommitted || s.lost() {
 			return nil, settings.WriteUnknown
 		}
-		if publisher != nil && s.covered(written.Document) {
-			s.drop(written.Document)
+		if publisher != nil && s.asked.Covered(written.Document) {
+			s.asked = s.asked.After(written.Document)
 			s.serving()
 			if err := s.publishing(ctx, publisher, written.Document); err != nil {
 				if s.unwritten(err) {

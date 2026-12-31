@@ -143,3 +143,19 @@ func TestSameOffPreservesEvidenceAndSupersedesEarlierGrants(t *testing.T) {
 		}
 	}
 }
+
+func TestHeldAccessIsTheSameInAnyOrder(t *testing.T) {
+	d := rich(t)
+	read, none := Taken(d, refolded(d, "access", "read")), Taken(d, d.With("computer.commands", "none"))
+	both := HeldAccess{Reductions: []Reduction{read, none}}
+	if !both.Same(HeldAccess{Reductions: []Reduction{none, read}}) {
+		t.Error("order counts")
+	}
+	for name, other := range map[string]HeldAccess{
+		"fewer": {Reductions: []Reduction{read}}, "unknown": {Reductions: both.Reductions, Unknown: true}, "nothing": {},
+	} {
+		if both.Same(other) || other.Same(both) {
+			t.Error(name)
+		}
+	}
+}

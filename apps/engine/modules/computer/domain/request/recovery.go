@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
@@ -88,6 +89,31 @@ func Outstanding(operations []Operation, barrier *Barrier) ([]Asked, bool) {
 		}
 	}
 	return left, overflow
+}
+
+// Left is what the engine before this one left open: the changes that can be
+// named, and whether there is one that nobody can name. withheld says that it
+// withheld such a change, and unanswered are the ones it gave no answer to. A
+// change that cannot be read counts as one that nobody can name.
+func Left(operations []Operation, barrier *Barrier, unanswered []Asked, withheld bool) (changes []settings.Change, unknown bool) {
+	if barrier == nil && withheld {
+		// An unreadable log has no provable end.
+		barrier = &Barrier{}
+	}
+	remaining, unknown := Outstanding(operations, barrier)
+	remaining = append(remaining, unanswered...)
+	for _, open := range remaining {
+		change, err := open.Decided()
+		if err != nil || !admission.Applied(open.Kind) {
+			unknown = true
+			continue
+		}
+		if open.Kind == "commands" {
+			change = settings.ReduceCommands(change)
+		}
+		changes = append(changes, change)
+	}
+	return changes, unknown
 }
 
 func (b Barrier) endedBefore(next Operation) bool {
