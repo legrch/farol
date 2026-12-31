@@ -6,9 +6,10 @@ import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
-func (r *HistoryReader) Read(ctx context.Context, key repo.HistoryKey) (*domainconversation.Result, error) {
+func (r *HistoryReader) Read(ctx context.Context, key domainhandoff.HistoryKey) (*domainconversation.Result, error) {
 	if !opaque.Valid(key.BackendGeneration) || !opaque.Valid(key.OperationID) {
 		return nil, Invalid
 	}

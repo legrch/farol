@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -47,9 +48,9 @@ func (r *HistoryReader) List(ctx context.Context, offset uint32) (*HistoryListin
 		return nil, Refused
 	}
 	out := &HistoryListing{Offset: offset, Total: page.Total, Entries: make([]HistorySummary, 0, len(page.Entries))}
-	seen := make(map[repo.HistoryKey]bool, len(page.Entries))
+	seen := make(map[domainhandoff.HistoryKey]bool, len(page.Entries))
 	for _, v := range page.Entries {
-		key := repo.HistoryKey{BackendGeneration: v.Turn.Binding.BackendGeneration, OperationID: v.Turn.Binding.OperationID}
+		key := domainhandoff.HistoryKey{BackendGeneration: v.Turn.Binding.BackendGeneration, OperationID: v.Turn.Binding.OperationID}
 		if !r.match(v, scope) || seen[key] {
 			return nil, Refused
 		}

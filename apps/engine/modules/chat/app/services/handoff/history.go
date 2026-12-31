@@ -5,6 +5,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -33,7 +34,7 @@ type HistoryReader struct {
 // HistorySummary is an original completed result reference. It contains no
 // payload, physical publication, live handle, admission or provider command.
 type HistorySummary struct {
-	Key                    repo.HistoryKey
+	Key                    domainhandoff.HistoryKey
 	Binding                turn.TurnBinding
 	ResultID               string
 	ProviderConversationID string

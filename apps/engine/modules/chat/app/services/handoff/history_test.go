@@ -54,7 +54,7 @@ func (s *historyStore) HistoryPage(_ context.Context, a repo.HistoryAnchor, owne
 	return p, nil
 }
 
-func (s *historyStore) HistoryFind(_ context.Context, a repo.HistoryAnchor, owner string, key repo.HistoryKey) (*repo.HistoryMatch, error) {
+func (s *historyStore) HistoryFind(_ context.Context, a repo.HistoryAnchor, owner string, key handoff.HistoryKey) (*repo.HistoryMatch, error) {
 	s.finds++
 	if s.hook != nil {
 		s.hook()
@@ -118,7 +118,7 @@ func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing
 	if p, err := r.List(ctx, 1); err == nil || p != nil {
 		t.Fatal("invalid offset accepted")
 	}
-	if p, err := r.Read(ctx, repo.HistoryKey{BackendGeneration: "old", OperationID: "operation"}); err == nil || p != nil {
+	if p, err := r.Read(ctx, handoff.HistoryKey{BackendGeneration: "old", OperationID: "operation"}); err == nil || p != nil {
 		t.Fatal("fresh reader fabricated history")
 	}
 	a.active = false
@@ -198,8 +198,8 @@ func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthor
 	return r, store, a, results, next
 }
 
-func historyKey() repo.HistoryKey {
-	return repo.HistoryKey{BackendGeneration: "generation-1", OperationID: "operation"}
+func historyKey() handoff.HistoryKey {
+	return handoff.HistoryKey{BackendGeneration: "generation-1", OperationID: "operation"}
 }
 
 func TestHistoryReadConstructorAndSelectionRefuseWithoutIO(t *testing.T) {
@@ -212,7 +212,7 @@ func TestHistoryReadConstructorAndSelectionRefuseWithoutIO(t *testing.T) {
 	if got, err := NewHistoryReader(next.History, HistoryDependencies{Authority: a, Results: results}); err == nil || got != nil {
 		t.Fatal("missing byte limit")
 	}
-	for _, key := range []repo.HistoryKey{{}, {BackendGeneration: "generation-2", OperationID: "operation"}, {BackendGeneration: "bad id", OperationID: "operation"}} {
+	for _, key := range []handoff.HistoryKey{{}, {BackendGeneration: "generation-2", OperationID: "operation"}, {BackendGeneration: "bad id", OperationID: "operation"}} {
 		if got, err := r.Read(context.Background(), key); err == nil || got != nil {
 			t.Fatal("invalid selection accepted")
 		}

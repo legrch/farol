@@ -964,7 +964,7 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 		if got, err := repo.HistoryFind(ctx, a, "other-owner", key); got != nil || err != nil {
 			t.Fatal("native wrong-owner leak", err)
 		}
-		if got, err := repo.HistoryFind(ctx, a, "owner", repoport.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: "missing"}); got != nil || err != nil {
+		if got, err := repo.HistoryFind(ctx, a, "owner", handoff.HistoryKey{BackendGeneration: key.BackendGeneration, OperationID: "missing"}); got != nil || err != nil {
 			t.Fatal("native missing lookup", err)
 		}
 		if got, err := repo.HistoryPage(ctx, a, "owner", 1); got == nil || err != nil || got.Entries == nil || len(got.Entries) != 0 {

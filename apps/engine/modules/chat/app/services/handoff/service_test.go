@@ -36,7 +36,7 @@ func (*memoryStore) HistoryPage(context.Context, repo.HistoryAnchor, string, uin
 	return nil, Refused
 }
 
-func (*memoryStore) HistoryFind(context.Context, repo.HistoryAnchor, string, repo.HistoryKey) (*repo.HistoryMatch, error) {
+func (*memoryStore) HistoryFind(context.Context, repo.HistoryAnchor, string, handoff.HistoryKey) (*repo.HistoryMatch, error) {
 	return nil, Refused
 }
 

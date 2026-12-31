@@ -117,7 +117,7 @@ func (*nativeReadHandoffStore) HistoryPage(context.Context, repo.HistoryAnchor, 
 	return nil, chathandoff.Refused
 }
 
-func (*nativeReadHandoffStore) HistoryFind(context.Context, repo.HistoryAnchor, string, repo.HistoryKey) (*repo.HistoryMatch, error) {
+func (*nativeReadHandoffStore) HistoryFind(context.Context, repo.HistoryAnchor, string, handoff.HistoryKey) (*repo.HistoryMatch, error) {
 	return nil, chathandoff.Refused
 }
 

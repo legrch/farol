@@ -202,7 +202,7 @@ func (a *chatArea) conversations() (*ChatIngress, error) {
 // archive over the profile root.
 func (a *chatArea) openHistory() error {
 	owned, qualified, chat := a.owned, a.owned.profile, a.stores.chat
-	return chathandoff.ComposeHistory(chathandoff.HistorySelection{
+	return handoff.SelectHistory(handoff.HistorySelection{
 		Retiring: owned.chat().retirement != nil, Fresh: owned.fresh != nil, StoreMode: handoff.StoreMode(a.launch.StoreMode),
 		Authority: func() (err error) {
 			owned.chat().historyAuthority, err = chathistory.New(a.lifetime, capability.HistoryReadScope{ProfileID: a.scope.ProfileID, BackendGeneration: a.scope.BackendGeneration, OwnerID: a.launch.OwnerID}, gate.New(), func() error {
@@ -315,12 +315,12 @@ func (a *storageArea) journalLimits() chatrepo.Limits {
 
 // openJournal opens this start's journal the one way Chat selects for it.
 func (a *storageArea) openJournal(ctx context.Context, chats *chatArea) error {
-	return chathandoff.OpenJournal(ctx, a.owned.fresh != nil, a.launch.HostLifetimeID,
-		func(ctx context.Context) (err error) {
+	return handoff.SelectJournal(a.owned.fresh != nil, a.launch.HostLifetimeID,
+		func() (err error) {
 			a.owned.chat().journal, err = chatrepo.New(ctx, a.journalRoot(), a.journalLimits())
 			return err
 		},
-		func(ctx context.Context) error { return a.openHandoff(ctx, chats) })
+		func() error { return a.openHandoff(ctx, chats) })
 }
 
 // openHandoff opens this backend's handoff, wires its retirement, then opens

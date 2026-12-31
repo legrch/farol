@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -17,7 +17,7 @@ var reading = invocation.Call[wire.ChatHistoryKey, *chatv1.HistoryResult]{
 // Result is the read of one retained result by its original key. The reply
 // echoes that key; the reader qualifies it against the current authority.
 func (s *Server) Result(ctx context.Context, in *chatv1.HistoryKey) (*chatv1.HistoryResult, error) {
-	v, err := s.history.Read(ctx, repo.HistoryKey{BackendGeneration: in.GetBackendGeneration(), OperationID: in.GetOperationId()})
+	v, err := s.history.Read(ctx, handoff.HistoryKey{BackendGeneration: in.GetBackendGeneration(), OperationID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}
