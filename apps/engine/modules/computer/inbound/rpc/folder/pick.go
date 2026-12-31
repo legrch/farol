@@ -17,7 +17,7 @@ var picking = invocation.Call[wire.FolderPickRequest, *computerv1.FolderPickAnsw
 
 // Pick keeps what the owner picked.
 func (s *Server) Pick(ctx context.Context, in *computerv1.FolderPickRequest) (*computerv1.FolderPickAnswer, error) {
-	result, err := s.approved.Pick(ctx, foldercap.PickCommand{Facts: s.admitted.Facts(), Picked: picked(in.GetPicked())})
+	result, err := s.approved.Pick(ctx, foldercap.PickCommand{Picked: picked(in.GetPicked())})
 	if err != nil {
 		return nil, err
 	}

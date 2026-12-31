@@ -9,7 +9,7 @@ import (
 )
 
 func TestCancelNamesItsEdit(t *testing.T) {
-	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, facts: told}
+	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}}
 	methods := served(t, owner)
 	answers(t, call(t, methods, "computer.folder.cancel", "one", `{"operationId":"operation"}`), `{"status":"done",`+shownState+`}`)
 	owner.outcome = connector.Outcome{Status: connector.RecordUnknown, Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}

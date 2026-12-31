@@ -13,7 +13,7 @@ import (
 func TestPreviewNamesTheChosenFile(t *testing.T) {
 	preview := &folder.Preview{OperationID: "operation", WorkspaceID: "workspace", RelativePath: "a.txt", Bytes: 7,
 		BeforeSHA256: strings.Repeat("b", 64), ExpiresAt: "2026-12-23T10:00:00.000Z"}
-	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, preview: preview, facts: told}
+	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, preview: preview}
 	methods := served(t, owner)
 	answers(t, call(t, methods, "computer.folder.preview", "one", `{"workspaceId":"w","answer":"chosen","path":"/root/a.txt"}`), `{"status":"done",`+shownState+
 		`,"preview":{"operationId":"operation","workspaceId":"workspace","relativePath":"a.txt","bytes":"7","beforeSHA256":"`+preview.BeforeSHA256+`","expiresAt":"2026-12-23T10:00:00.000Z"}}`)

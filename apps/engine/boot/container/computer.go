@@ -30,6 +30,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -38,7 +39,6 @@ import (
 	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
-	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/boot"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
@@ -67,7 +67,7 @@ type computerOwners struct {
 	custody                  *custody.Capability
 	approved                 *foldercap.Capability
 	folders                  *folder.Service
-	folderAdmissions         folderrpc.Admissions
+	folderGuide              *guide.Service
 	tunnel                   *tunnelcap.Capability
 	desktopTunnel            *tunnel.Service // the desktop's use cases over tunnel
 	mutationStore            *mutation.Repo

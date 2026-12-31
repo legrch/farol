@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
@@ -109,10 +110,10 @@ func Custody(keeper *custody.Capability, state func(context.Context) (*computerv
 // Folders are the owner's folder commands, where this launch has their owner.
 // The answer of a command carries what state reads; claim spends an effect's
 // operation ID.
-func Folders(approved *foldercap.Capability, folders *folder.Service, state func(context.Context) (*computerv1.SettingsState, error), admitted folderrpc.Admissions,
+func Folders(approved *foldercap.Capability, folders *folder.Service, state func(context.Context) (*computerv1.SettingsState, error), guided *guide.Service,
 	claim func(string) error) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { folderrpc.New(approved, folders, state, admitted).Register(server) },
+		Register: func(server *connect.Server) { folderrpc.New(approved, folders, state, guided).Register(server) },
 		Procedures: []string{
 			computerv1connect.FolderServiceDiscardProcedure,
 			computerv1connect.FolderServicePickProcedure,
@@ -131,7 +132,7 @@ func Folders(approved *foldercap.Capability, folders *folder.Service, state func
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
 				envelope.When(folders != nil, func() map[string]envelope.Method { return folderrpc.Methods(opened, claim) }),
-				envelope.When(admitted.Guide != nil, func() map[string]envelope.Method { return folderrpc.GuideMethods(opened, claim) }),
+				envelope.When(guided != nil, func() map[string]envelope.Method { return folderrpc.GuideMethods(opened, claim) }),
 			}
 		},
 	}

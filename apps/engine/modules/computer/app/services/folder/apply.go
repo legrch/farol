@@ -11,7 +11,6 @@ import (
 
 // ApplyCommand is the owner's approval of the waiting preview.
 type ApplyCommand struct {
-	Facts            folder.Facts
 	OperationID      string
 	OldText, NewText string
 }
@@ -22,10 +21,28 @@ type ApplyResult struct {
 	Mutation *folder.Mutation
 }
 
+// Apply makes the previewed edit, entered beside the desktop's tasks. Where it
+// is not entered nothing is asked of what holds the edit. A second edit is
+// refused before it is entered, as an edit under way refuses it: one operation is
+// one entry, so a repeated request would end the entry of the edit under way.
+//
 // Apply consumes the preview before the edit is sent. The edit is sent once: an
 // answer that was lost is unknown and nothing is sent again.
 func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult, error) {
-	waiting, code := s.consume(ctx, command)
+	if !s.claim() {
+		return &ApplyResult{Outcome: connector.Declined(folder.CodeInProgress)}, nil
+	}
+	defer func() {
+		s.mu.lock()
+		defer s.mu.unlock()
+		s.entered = false
+	}()
+	leave, entered := s.deps.Enter(command.OperationID)
+	if !entered {
+		return &ApplyResult{Outcome: connector.Declined(folder.CodeInProgress)}, nil
+	}
+	defer leave()
+	waiting, code := s.consume(ctx, s.deps.Facts(), command.OperationID)
 	if code != "" {
 		return &ApplyResult{Outcome: connector.Declined(code)}, nil
 	}
@@ -55,16 +72,28 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 	return &ApplyResult{Outcome: outcome, Mutation: mutation}, nil
 }
 
-// consume takes the preview of an operation and opens the one edit. A preview
-// that no longer holds is dropped, and none is used twice.
-func (s *Service) consume(ctx context.Context, command ApplyCommand) (preview, string) {
+// claim takes the place of the one edit that may be entered, false where it is
+// taken.
+func (s *Service) claim() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
-	if s.busy(command.Facts) {
+	if s.entered {
+		return false
+	}
+	s.entered = true
+	return true
+}
+
+// consume takes the preview of an operation and opens the one edit. A preview
+// that no longer holds is dropped, and none is used twice.
+func (s *Service) consume(ctx context.Context, facts folder.Facts, operationID string) (preview, string) {
+	s.mu.lock()
+	defer s.mu.unlock()
+	if s.busy(facts) {
 		return preview{}, folder.CodeInProgress
 	}
 	waiting := s.preview
-	if waiting == nil || waiting.OperationID != command.OperationID {
+	if waiting == nil || waiting.OperationID != operationID {
 		return preview{}, folder.CodePreviewNotFound
 	}
 	code := s.unfit(ctx, *waiting)

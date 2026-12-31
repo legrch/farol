@@ -258,7 +258,8 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 		Records: records, Browser: browser, Edits: r.computer().settingsDelivery, Folders: owners.folders,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal: folderrepo.New(directory),
-		Now:     time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout,
+		Facts:   owners.launchFacts, Enter: r.computer().desktopFacts.EnterEdit,
+		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout,
 	})
 	area.launch.Model(func(build, home string) {
 		target := config.Path(build, home, directory)

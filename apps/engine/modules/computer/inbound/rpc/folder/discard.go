@@ -15,7 +15,7 @@ var discarding = invocation.Call[wire.Empty, *computerv1.FolderAnswer]{
 
 // Discard drops the pending pick.
 func (s *Server) Discard(ctx context.Context, _ *computerv1.FolderDiscardRequest) (*computerv1.FolderAnswer, error) {
-	result, err := s.approved.Discard(ctx, folder.DiscardCommand{Facts: s.admitted.Facts()})
+	result, err := s.approved.Discard(ctx, folder.DiscardCommand{})
 	if err != nil {
 		return nil, err
 	}

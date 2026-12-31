@@ -11,7 +11,6 @@ import (
 
 // AcknowledgeCommand says the owner saw the outcome.
 type AcknowledgeCommand struct {
-	Facts       folder.Facts
 	OperationID string
 }
 
@@ -22,7 +21,7 @@ type AcknowledgeResult struct{ connector.Outcome }
 // only over the outcome this process offered for it, and a historical one that
 // may have taken effect only while the Computer carries its mark.
 func (s *Service) Acknowledge(ctx context.Context, command AcknowledgeCommand) (*AcknowledgeResult, error) {
-	held, code := s.undelivered(ctx, command.Facts, command.OperationID)
+	held, code := s.undelivered(ctx, s.deps.Facts(), command.OperationID)
 	if code != "" {
 		return &AcknowledgeResult{connector.Declined(code)}, nil
 	}

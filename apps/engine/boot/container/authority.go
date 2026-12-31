@@ -30,7 +30,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
 	routeapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
-	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	continuitypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
@@ -139,11 +138,6 @@ func Tunnel() (*tunnelcap.Capability, *tunnelsvc.Service) {
 	return caller, tunnelsvc.New(tunnelsvc.Deps{Tunnel: caller, Timers: systemclock.System{}})
 }
 
-// folderAdmissions is what the folder commands ask around their owner.
-func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
-	return folderrpc.Admissions{Facts: a.facts.Admissions(a.slot.Busy), Enter: a.facts.EnterEdit}
-}
-
 // launchFacts is what this process knows of the desktop as a launch asks it.
 func (a *authorityArea) launchFacts() folder.Facts {
 	return a.facts.Admissions(a.slot.Busy)()
@@ -178,7 +172,7 @@ func (r *container) startConnection(area *authorityArea) error {
 	area.facts = r.computer().desktopFacts
 	area.compose()
 	r.computer().reserving.Capability, r.computer().authority, r.computer().holds = area.reservation, area.authority, area.holds
-	r.computer().approved, r.computer().folders, r.computer().folderAdmissions = area.folders, area.commands, area.folderAdmissions()
+	r.computer().approved, r.computer().folders = area.folders, area.commands
 	booking := area.reservation
 	owner := area.starts.Capability
 	reopen := resume.New(resume.Deps{
@@ -199,7 +193,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Earlier: area.tunnel.Earlier,
 		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
-	r.computer().folderAdmissions.Guide = guide.New(guide.Deps{
+	r.computer().folderGuide = guide.New(guide.Deps{
 		Settings: area.settings, Authority: area.authority,
 		Folder: area.folders, Connection: r.computer().connection,
 		Resume: reopen, BuildID: r.buildID, NewID: profile.NewID,

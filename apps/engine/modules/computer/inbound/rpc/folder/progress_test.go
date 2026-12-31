@@ -9,7 +9,7 @@ import (
 )
 
 func TestObserveGuideNeverStartsAnAbsentRun(t *testing.T) {
-	s := New(nil, nil, nil, Admissions{Guide: guide.New(guide.Deps{})})
+	s := New(nil, nil, nil, guide.New(guide.Deps{}))
 	if _, err := s.ObserveGuide(context.Background(), &computerv1.FolderObserveGuideRequest{}); err == nil {
 		t.Fatal("missing operation")
 	}

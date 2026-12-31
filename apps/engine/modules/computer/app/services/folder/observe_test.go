@@ -15,7 +15,8 @@ func TestOnlyThePendingEditIsAsked(t *testing.T) {
 	ctx := context.Background()
 	w, s := opened(t, "pending")
 	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: "other"})).Outcome, connector.RecordRefused, folder.CodeNotPending)
-	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA, Facts: folder.Facts{Editing: true}})).Outcome, connector.RecordRefused, folder.CodeInProgress)
+	w.facts = folder.Facts{Editing: true}
+	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA})).Outcome, connector.RecordRefused, folder.CodeInProgress)
 	if len(w.calls) != 0 {
 		t.Fatal(w.calls)
 	}

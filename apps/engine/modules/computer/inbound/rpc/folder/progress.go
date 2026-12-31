@@ -9,10 +9,10 @@ import (
 
 // ObserveGuide reads the named operation without consuming another ID.
 func (s *Server) ObserveGuide(ctx context.Context, in *computerv1.FolderObserveGuideRequest) (*computerv1.FolderGuideAnswer, error) {
-	if in.GetOperationId() == "" || s.admitted.Guide == nil {
+	if in.GetOperationId() == "" || s.guide == nil {
 		return nil, invocation.ErrRequest
 	}
-	result, err := s.admitted.Guide.Observe(ctx, guide.ObserveQuery{OperationID: in.GetOperationId()})
+	result, err := s.guide.Observe(ctx, guide.ObserveQuery{OperationID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}

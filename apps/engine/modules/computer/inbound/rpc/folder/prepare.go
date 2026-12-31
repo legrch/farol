@@ -17,7 +17,7 @@ var preparing = invocation.Call[wire.FolderPrepareRequest, *computerv1.FolderPre
 // to choose. The folder is the one of the document the answer carries, so no
 // path travels beside it.
 func (s *Server) Prepare(ctx context.Context, in *computerv1.FolderPrepareRequest) (*computerv1.FolderPreviewAnswer, error) {
-	result, err := s.folders.Prepare(ctx, folder.PrepareCommand{Facts: s.admitted.Facts(), WorkspaceID: in.GetWorkspaceId()})
+	result, err := s.folders.Prepare(ctx, folder.PrepareCommand{WorkspaceID: in.GetWorkspaceId()})
 	if err != nil {
 		return nil, err
 	}

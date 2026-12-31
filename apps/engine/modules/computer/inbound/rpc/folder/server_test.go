@@ -33,27 +33,13 @@ type recorder struct {
 	preview  *folder.Preview
 	entries  []string
 	matches  []folder.Match
-	// full: no edit is admitted. held counts what the command runs under, asked how
-	// often one was asked for.
-	full               bool
-	held, under, asked int
-	facts              folder.Facts
 	// fails is what every command fails with, lost what a read of the state does.
 	fails, lost error
 	reads       int
 }
 
-func (a *recorder) enter(string) (func(), bool) {
-	a.asked++
-	if a.full {
-		return nil, false
-	}
-	a.held++
-	return func() { a.held-- }, true
-}
-
 func (a *recorder) note(ctx context.Context, command any) error {
-	a.calls, a.under = append(a.calls, command), a.held
+	a.calls = append(a.calls, command)
 	_, a.bounded = ctx.Deadline()
 	return a.fails
 }
@@ -96,37 +82,24 @@ func (a *recorder) Acknowledge(ctx context.Context, c foldersvc.AcknowledgeComma
 	return &foldersvc.AcknowledgeResult{Outcome: a.outcome}, a.note(ctx, c)
 }
 
-// told is what this process holds.
-var told = folder.Facts{Editing: true, Connecting: true}
-
 // shownState is the state of every answer as the desktop reads it.
 const shownState = `"state":{"sequence":"4","served":"none"}`
 
 // served are the methods over owner, opened as boot does.
 func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 	t.Helper()
-	return servedOver(t, owner, owner, owner.enter)
-}
-
-// servedOver has its commands and its entry of an edit apart from what else
-// owner holds.
-func servedOver(t *testing.T, folders interface {
-	Approved
-	Commands
-}, owner *recorder, enter func(string) (func(), bool)) map[string]envelope.Method {
-	t.Helper()
 	// An answer has one of the three statuses.
 	if owner.outcome == (connector.Outcome{}) {
 		owner.outcome.Status = connector.RecordDone
 	}
 	server := connect.NewServer()
-	New(folders, folders, func(ctx context.Context) (*computerv1.SettingsState, error) {
+	New(owner, owner, func(ctx context.Context) (*computerv1.SettingsState, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		owner.reads++
 		return &computerv1.SettingsState{Sequence: "4", Served: "none"}, owner.lost
-	}, Admissions{Facts: func() folder.Facts { return owner.facts }, Enter: enter}).Register(server)
+	}, nil).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		computerv1connect.FolderServiceDiscardProcedure, computerv1connect.FolderServicePickProcedure,
 		computerv1connect.FolderServiceCheckProcedure,
@@ -181,7 +154,7 @@ func effect(method string) bool {
 	return method != "computer.folder.list" && method != "computer.folder.search"
 }
 
-func untouched(a *recorder) bool { return len(a.calls) == 0 && a.asked == 0 && a.reads == 0 }
+func untouched(a *recorder) bool { return len(a.calls) == 0 && a.reads == 0 }
 
 func TestEveryMethodIsServedBesideTheOthers(t *testing.T) {
 	methods := served(t, &recorder{})
@@ -198,7 +171,7 @@ func TestEveryMethodIsServedBesideTheOthers(t *testing.T) {
 // An effect consumes its operation ID before the command and a repeated one runs
 // nothing; a query takes none.
 func TestEffectsAreConsumedOnce(t *testing.T) {
-	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, facts: told}
+	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}}
 	methods := served(t, owner)
 	call(t, methods, "computer.folder.discard", "one", `{}`)
 	// The same ID on any effect is unknown to its caller, and nothing runs.
@@ -222,8 +195,8 @@ func TestEffectsAreConsumedOnce(t *testing.T) {
 			}
 		}
 	}
-	if len(owner.calls) != 1 || owner.asked != 0 || owner.reads != 1 {
-		t.Fatal(owner.calls, owner.asked, owner.reads)
+	if len(owner.calls) != 1 || owner.reads != 1 {
+		t.Fatal(owner.calls, owner.reads)
 	}
 }
 
@@ -265,42 +238,10 @@ func TestAFailedCommandIsNoRefusal(t *testing.T) {
 		}
 		for _, owner := range failing {
 			out, err := served(t, owner)[name].Handle(t.Context(), envelope.Request{OperationID: operation, Body: []byte(body)})
-			if out != nil || !errors.Is(err, lost) || len(owner.calls) != 1 || owner.held != 0 {
+			if out != nil || !errors.Is(err, lost) || len(owner.calls) != 1 {
 				t.Fatal(name, out, err, owner.calls)
 			}
 		}
-	}
-}
-
-// An edit runs as one entry; where that is refused the owner is not asked.
-func TestAnEditRunsUnderItsEntry(t *testing.T) {
-	const method = "computer.folder.apply"
-	entered := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}}
-	edits := served(t, entered)
-	call(t, edits, method, "one", bodies()[method])
-	if len(entered.calls) != 1 || entered.under != 1 || entered.held != 0 {
-		t.Fatal(entered.calls, entered.under, entered.held)
-	}
-	entered.full = true
-	answers(t, call(t, edits, method, "two", bodies()[method]), `{"status":"refused","code":"WORKSPACE_MUTATION_IN_PROGRESS",`+shownState+`}`)
-	if len(entered.calls) != 1 {
-		t.Fatal(entered.calls)
-	}
-	// No other command holds anything.
-	owner := &recorder{}
-	methods := served(t, owner)
-	for name, body := range bodies() {
-		if name == method {
-			continue
-		}
-		operation := ""
-		if effect(name) {
-			operation = name
-		}
-		call(t, methods, name, operation, body)
-	}
-	if owner.asked != 0 || len(owner.calls) != len(bodies())-1 {
-		t.Fatal(owner.asked, owner.calls)
 	}
 }
 
@@ -309,7 +250,7 @@ var passed = regexp.MustCompile(`"deadlineMillis":"[0-9]+"`)
 // A call of an edit is bounded by its caller's deadline, at most 15 seconds away,
 // and a deadline it does not take is judged before anything else.
 func TestAnEditWithoutADeadlineIsRefused(t *testing.T) {
-	owner := &recorder{full: true}
+	owner := &recorder{}
 	methods := served(t, owner)
 	for i, deadline := range []time.Time{time.Now().Add(-time.Second), time.Now().Add(20 * time.Second)} {
 		for _, method := range []string{"computer.folder.apply", "computer.folder.observe", "computer.folder.acknowledge"} {
@@ -320,7 +261,7 @@ func TestAnEditWithoutADeadlineIsRefused(t *testing.T) {
 		}
 	}
 	if !untouched(owner) {
-		t.Fatal(owner.calls, owner.asked, owner.reads)
+		t.Fatal(owner.calls, owner.reads)
 	}
 }
 

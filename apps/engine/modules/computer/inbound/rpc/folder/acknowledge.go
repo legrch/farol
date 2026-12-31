@@ -20,7 +20,7 @@ func (s *Server) Acknowledge(ctx context.Context, in *computerv1.FolderResultReq
 		return nil, err
 	}
 	defer done()
-	result, err := s.folders.Acknowledge(call, folder.AcknowledgeCommand{Facts: s.admitted.Facts(), OperationID: in.GetOperationId()})
+	result, err := s.folders.Acknowledge(call, folder.AcknowledgeCommand{OperationID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}
